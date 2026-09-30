@@ -62,6 +62,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.fill", "Fill in the step", Menu::View),
     def("view.step-evidence", "Evidence for the step", Menu::View),
     def("view.header", "The header block", Menu::View),
+    def("view.constants", "Constants", Menu::View),
     def("view.reset", "Reset the layout", Menu::View),
     def("go.left", "Previous token", Menu::Go),
     def("go.right", "Next token", Menu::Go),

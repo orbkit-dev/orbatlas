@@ -1,0 +1,22 @@
+{
+  "body": {
+    "message": "clockid: SCE_CLOCK_EXAMPLE = 16"
+  },
+  "request": {
+    "body": {
+      "edit": "value",
+      "name": "SCE_CLOCK_EXAMPLE",
+      "source": {
+        "at": "0x0",
+        "image": "libSceTiny.sprx",
+        "kind": "reading"
+      },
+      "value": 16
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/constants/clockid"
+  },
+  "route": "POST /api/libraries/{library}/constants/{set}",
+  "source": "data",
+  "status": 200
+}

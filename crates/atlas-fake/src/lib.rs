@@ -25,15 +25,23 @@ pub mod typed {
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Applied, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, Command, CustomizeForm,
-    CustomizeLocal, Declaration, Edit, EvidenceBlock, FillIn, FormFor, FunctionC, FunctionId,
-    FunctionList, Layout, Layouts, ListQuery, LocalId, ManualPage, PageId, Proposals, Range,
-    Refusal, Revision, SourceForm, StepAt, StepList, Steps, Subject, Token, TokenAt, TokenKind,
-    TokenMenu, Versions,
+    Applied, ArgValues, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, Command,
+    ConstantList, ConstantSet, CustomizeForm, CustomizeLocal, Declaration, Edit, EvidenceBlock,
+    Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId, FunctionList, HeaderProposal,
+    Layout, Layouts, ListQuery, LocalId, ManualPage, PageId, Proposals, Range, Refusal, Revision,
+    SourceForm, StepAt, StepList, Steps, Subject, Token, TokenAt, TokenKind, TokenMenu, Versions,
 };
 
+mod constants;
 mod shapes;
 use serde::{Deserialize, Serialize};
+
+/// An argument: a function and a parameter's position.
+pub type Argument = (FunctionId, usize);
+/// What a family is asked with: the library, the family, the argument it is held to.
+pub type FamilyAsked = (String, Family, Option<Argument>);
+/// What headers are asked with: the library, the tree, the argument whose name proposes them.
+pub type HeadersAsked = (String, String, Argument);
 
 /// Every answer the fake gives, as recorded.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -74,6 +82,18 @@ pub struct Recording {
     /// The function view's answers (ATL-2.3).
     #[serde(default)]
     pub function_views: FunctionViews,
+    /// ATL-2.6: each library's constant sets, each set whole, what a family yields (for an
+    /// argument or none), the headers a parameter proposes, and each argument's values.
+    #[serde(default)]
+    pub constants: Vec<ConstantList>,
+    #[serde(default)]
+    pub constant_sets: Vec<ConstantSet>,
+    #[serde(default)]
+    pub families: Vec<(FamilyAsked, FamilyYield)>,
+    #[serde(default)]
+    pub headers: Vec<(HeadersAsked, Vec<HeaderProposal>)>,
+    #[serde(default)]
+    pub arg_values: Vec<ArgValues>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -198,6 +218,7 @@ impl Fake {
         }
         gaps.extend(self.shape_gaps());
         r.function_views.gaps(r, &mut gaps);
+        gaps.extend(self.constant_gaps());
         for family in Edit::FAMILIES {
             if !r.commands.iter().any(|(e, _)| e.family() == family) {
                 gaps.push(format!("no answer to a {family} command"));
@@ -235,7 +256,10 @@ impl Fake {
                 }
             }
             Edit::Discard => self.recording = self.base.clone(),
-            e => self.apply_shape(e),
+            e => {
+                self.apply_shape(e);
+                self.apply_constant(e);
+            }
         }
         self.recording.function_views.apply(edit);
     }
@@ -533,6 +557,82 @@ impl Atlas for Fake {
     fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
         self.at(at)?;
         self.recording.function_views.check(ask)
+    }
+
+    fn constants(&self, at: Revision, library: &str) -> Result<ConstantList, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .constants
+                .iter()
+                .find(|c| c.library == library),
+            || format!("the constants of {library}"),
+        )
+    }
+
+    fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .constant_sets
+                .iter()
+                .find(|c| c.library == library && c.name == set),
+            || format!("the set {set}"),
+        )
+    }
+
+    fn constant_family(
+        &self,
+        at: Revision,
+        library: &str,
+        family: &Family,
+        argument: Option<&(FunctionId, usize)>,
+    ) -> Result<FamilyYield, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .families
+                .iter()
+                .find(|((l, f, a), _)| l == library && f == family && a.as_ref() == argument)
+                .map(|(_, y)| y),
+            || format!("what {}{}* yields", family.header, family.prefix),
+        )
+    }
+
+    fn constant_headers(
+        &self,
+        at: Revision,
+        library: &str,
+        tree: &str,
+        argument: &(FunctionId, usize),
+    ) -> Result<Vec<HeaderProposal>, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .headers
+                .iter()
+                .find(|((l, t, a), _)| l == library && t == tree && a == argument)
+                .map(|(_, h)| h),
+            || format!("the headers of tree {tree} for arg {}", argument.1),
+        )
+    }
+
+    fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal> {
+        self.at(at)?;
+        let values: Vec<ArgValues> = self
+            .recording
+            .arg_values
+            .iter()
+            .filter(|v| v.function == *function)
+            .cloned()
+            .collect();
+        if values.is_empty() {
+            return Err(not_recorded(format!(
+                "the argument values of {}",
+                function.function
+            )));
+        }
+        Ok(values)
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

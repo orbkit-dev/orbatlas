@@ -7,7 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod constants;
 mod shapes;
+pub use constants::*;
 pub use shapes::*;
 mod function;
 pub use function::*;
@@ -592,6 +594,44 @@ pub enum Edit {
         name: String,
         source: Source,
     },
+    /// A new set, with no values yet (ATL-2.6).
+    ConstantNew {
+        library: String,
+        set: String,
+        kind: SetKind,
+    },
+    ConstantKind {
+        library: String,
+        set: String,
+        kind: SetKind,
+    },
+    /// The set's values from a FreeBSD header's family, or no family (`None`). It cites the
+    /// pinned tree's header, which is its source.
+    ConstantFrom {
+        library: String,
+        set: String,
+        from: Option<Family>,
+    },
+    /// A person's value named no more.
+    ConstantRemoveValue {
+        library: String,
+        set: String,
+        value: i64,
+    },
+    /// The set bound to what it names, with the source the binding rests on.
+    ConstantBind {
+        library: String,
+        set: String,
+        target: BindTarget,
+        source: Source,
+    },
+    ConstantUnbind {
+        library: String,
+        set: String,
+        target: BindTarget,
+    },
+    /// The set removed, with its bindings.
+    ConstantRemove { library: String, set: String },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// Every unsaved edit dropped.
@@ -600,7 +640,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 21] = [
+    pub const FAMILIES: [&'static str; 28] = [
         "function_name",
         "param",
         "returns",
@@ -620,6 +660,13 @@ impl Edit {
         "global_scalar",
         "global_field",
         "constant_value",
+        "constant_new",
+        "constant_kind",
+        "constant_from",
+        "constant_remove_value",
+        "constant_bind",
+        "constant_unbind",
+        "constant_remove",
         "save",
         "discard",
     ];
@@ -646,6 +693,13 @@ impl Edit {
             Edit::GlobalScalar { .. } => "global_scalar",
             Edit::GlobalField { .. } => "global_field",
             Edit::ConstantValue { .. } => "constant_value",
+            Edit::ConstantNew { .. } => "constant_new",
+            Edit::ConstantKind { .. } => "constant_kind",
+            Edit::ConstantFrom { .. } => "constant_from",
+            Edit::ConstantRemoveValue { .. } => "constant_remove_value",
+            Edit::ConstantBind { .. } => "constant_bind",
+            Edit::ConstantUnbind { .. } => "constant_unbind",
+            Edit::ConstantRemove { .. } => "constant_remove",
             Edit::Save { .. } => "save",
             Edit::Discard => "discard",
         }
@@ -711,6 +765,28 @@ pub trait Atlas {
     fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal>;
     /// What a pick would write, or the field refused; a check, not an edit.
     fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal>;
+    /// A library's constant sets, and the arguments callers pass constants to with none (ATL-2.6).
+    fn constants(&self, at: Revision, library: &str) -> Result<ConstantList, Refusal>;
+    fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal>;
+    /// What a family yields, held to what callers pass `argument` where one is given.
+    fn constant_family(
+        &self,
+        at: Revision,
+        library: &str,
+        family: &Family,
+        argument: Option<&(FunctionId, usize)>,
+    ) -> Result<FamilyYield, Refusal>;
+    /// The headers of `tree` a parameter's name proposes.
+    fn constant_headers(
+        &self,
+        at: Revision,
+        library: &str,
+        tree: &str,
+        argument: &(FunctionId, usize),
+    ) -> Result<Vec<HeaderProposal>, Refusal>;
+    /// The values of each argument of `function` callers pass constants to or a set is bound to,
+    /// for its row in the function view.
+    fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }

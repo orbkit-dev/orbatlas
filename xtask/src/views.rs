@@ -3,9 +3,9 @@
 //! fixtures (tiny.rs), `record-spike` the answers of a live serve.
 
 use atlas_api::{
-    Cited, Evidence, GridCell, GridRow, Layout, LayoutField, LayoutRow, Layouts, NameProposal,
-    Open, Proposals, Range, Source, SourceLine, StepItem, StepKind, StepList, StepState,
-    TypeProposal,
+    Cited, Evidence, FunctionId, GridCell, GridRow, Layout, LayoutField, LayoutRow, Layouts,
+    NameProposal, Open, Proposals, Range, Source, SourceLine, StepItem, StepKind, StepList,
+    StepState, TypeProposal,
 };
 use serde_json::Value;
 
@@ -422,6 +422,57 @@ pub fn record_live(
         }
         r.module_state.push((library.to_string(), list));
     }
+    // ATL-2.6: the constants, each set, and the recorded function's argument values.
+    let names: Vec<(FunctionId, String)> = match live(
+        serve,
+        out,
+        &format!("{base}/functions?view=all&search="),
+        "functions",
+    )? {
+        Ok(v) => v["rows"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|row| {
+                        let nid = row["nid"].as_str()?;
+                        Some((
+                            FunctionId {
+                                library: library.into(),
+                                function: nid.into(),
+                            },
+                            row["name"].as_str().unwrap_or(nid).to_string(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let nid_of = |name: &str| {
+        names
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(f, _)| f.clone())
+    };
+    if let Ok(v) = live(serve, out, &format!("{base}/constants"), "constants")? {
+        let list = constants::list(&v)?;
+        for g in list.groups.iter().filter(|g| g.id != "proposed") {
+            for row in &g.rows {
+                let path = format!("{base}/constants/{}", pct(&row.name));
+                if let Ok(s) = live(serve, out, &path, &format!("constant-set-{}", row.name))? {
+                    r.constant_sets
+                        .push(constants::set(library, &s, &nid_of, vec![read.clone()])?);
+                }
+            }
+        }
+        r.constants.push(list);
+    }
+    for f in r.c.iter().map(|c| c.function.clone()).collect::<Vec<_>>() {
+        let path = format!("{base}/functions/{}/steps", pct(&f.function));
+        if let Ok(s) = live(serve, out, &path, "steps-values")? {
+            r.arg_values.extend(constants::arg_values(&f, &s)?);
+        }
+    }
     Ok(())
 }
 
@@ -449,5 +500,275 @@ mod tests {
         // Control: a kind names/ does not have is refused, and a reading with no address.
         assert!(source_of_words("hearsay a forum").is_err());
         assert!(source_of_words("reading libSceTiny.sprx").is_err());
+    }
+}
+
+/// ATL-2.6: serve's constants in atlas-api's types. A function serve names by its name is given
+/// by identity here, through `nid_of`.
+pub mod constants {
+    use atlas_api::{
+        ArgValues, BindTarget, Binding, ConstantGroup, ConstantList, ConstantRow, ConstantSet,
+        ConstantValue, Family, FamilyYield, FunctionId, Gap, HeaderProposal, SetKind, Source,
+        SourceLine, UsedBy,
+    };
+    use serde_json::Value;
+
+    use super::{array, opt_text, step_list, text};
+
+    pub type NidOf<'a> = &'a dyn Fn(&str) -> Option<FunctionId>;
+
+    fn strings(v: &Value) -> Vec<String> {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| match x {
+                        Value::String(s) => s.clone(),
+                        x => x.to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn argument(v: &Value, library: &str) -> Option<(FunctionId, usize)> {
+        Some((
+            FunctionId {
+                library: library.into(),
+                function: v["nid"].as_str()?.into(),
+            },
+            v["position"].as_u64()? as usize,
+        ))
+    }
+
+    pub fn kind(k: &str) -> Result<SetKind, String> {
+        match k {
+            "enum" => Ok(SetKind::Enum),
+            "flags" => Ok(SetKind::Flags),
+            other => Err(format!("a set kind atlas-api lacks: {other}")),
+        }
+    }
+
+    pub fn family(v: &Value) -> Option<Family> {
+        Some(Family {
+            tree: v["tree"].as_str()?.into(),
+            header: v["header"].as_str()?.into(),
+            prefix: v["prefix"].as_str()?.into(),
+        })
+    }
+
+    /// A source as names/ records it for a set: a pick, a FreeBSD one with its `at` as
+    /// `file:line`.
+    pub fn source(v: &Value) -> Result<Source, String> {
+        if v["kind"] == "freebsd" && v["file"].is_null() {
+            let at = v["at"].as_str().ok_or("a freebsd source with no at")?;
+            let (file, line) = at.rsplit_once(':').ok_or("a freebsd at with no line")?;
+            return Ok(Source::Freebsd {
+                commit: text(v, "commit")?,
+                file: file.into(),
+                line: line.parse().map_err(|_| format!("{at}: no line"))?,
+            });
+        }
+        serde_json::from_value(v.clone()).map_err(|e| format!("a source {v}: {e}"))
+    }
+
+    /// What a binding or a bind edit names: serve's `type`, `function` and `param` (or
+    /// `returns`), `structure` and `field`.
+    pub fn target(v: &Value, nid_of: NidOf) -> Result<BindTarget, String> {
+        if let Some(ty) = v["type"].as_str() {
+            return Ok(BindTarget::Type { ty: ty.into() });
+        }
+        if let Some(structure) = v["structure"].as_str() {
+            return Ok(BindTarget::Field {
+                structure: structure.into(),
+                offset: v["field"]
+                    .as_u64()
+                    .ok_or("a field binding with no offset")?,
+            });
+        }
+        let name = v["function"]
+            .as_str()
+            .ok_or_else(|| format!("a binding of nothing: {v}"))?;
+        if v["returns"].as_bool() == Some(true) {
+            let function = nid_of(name).ok_or_else(|| format!("no function {name}"))?;
+            return Ok(BindTarget::Returns { function });
+        }
+        match &v["param"] {
+            Value::String(p) => Ok(BindTarget::LibcParam {
+                function: name.into(),
+                param: p.clone(),
+            }),
+            p => Ok(BindTarget::Param {
+                function: nid_of(name).ok_or_else(|| format!("no function {name}"))?,
+                param: p.as_u64().ok_or("a binding with no param")? as usize,
+            }),
+        }
+    }
+
+    pub fn list(v: &Value) -> Result<ConstantList, String> {
+        let library = text(v, "library")?;
+        let groups = array(v, "groups")?
+            .iter()
+            .map(|g| {
+                Ok(ConstantGroup {
+                    id: text(g, "id")?,
+                    label: text(g, "label")?,
+                    rows: array(g, "rows")?
+                        .iter()
+                        .map(|r| {
+                            Ok(ConstantRow {
+                                name: text(r, "name")?,
+                                sub: r["sub"].as_str().unwrap_or_default().into(),
+                                badge: r["badge"].as_str().unwrap_or_default().into(),
+                                values: r["values"].as_u64().unwrap_or(0) as u32,
+                                argument: argument(r, &library),
+                            })
+                        })
+                        .collect::<Result<_, String>>()?,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(ConstantList { library, groups })
+    }
+
+    pub fn set(
+        library: &str,
+        v: &Value,
+        nid_of: NidOf,
+        sources: Vec<SourceLine>,
+    ) -> Result<ConstantSet, String> {
+        let bindings = array(v, "bindings")?
+            .iter()
+            .map(|b| {
+                let target = target(b, nid_of)?;
+                let label = match &target {
+                    BindTarget::Type { ty } => format!("the type {ty}"),
+                    BindTarget::Param { param, .. } => {
+                        format!("{} arg {param}", b["function"].as_str().unwrap_or_default())
+                    }
+                    BindTarget::Returns { .. } => format!(
+                        "what {} returns",
+                        b["function"].as_str().unwrap_or_default()
+                    ),
+                    BindTarget::Field { structure, offset } => {
+                        format!("{structure} field {offset:#x}")
+                    }
+                    BindTarget::LibcParam { function, param } => format!("{function} · {param}"),
+                };
+                Ok(Binding {
+                    target,
+                    label,
+                    sources: b["sources"]
+                        .as_array()
+                        .map(|a| a.iter().map(source).collect::<Result<_, String>>())
+                        .transpose()?
+                        .unwrap_or_default(),
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let values = array(v, "values")?
+            .iter()
+            .map(|x| {
+                Ok(ConstantValue {
+                    value: x["value"].as_i64().ok_or("a value with no value")?,
+                    words: text(x, "words")?,
+                    name: text(x, "name")?,
+                    origin: text(x, "origin")?,
+                    from: text(x, "from")?,
+                    sites: x["sites"].as_u64().unwrap_or(0) as u32,
+                    passed_to: strings(&x["passed_to"]),
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let gaps = array(v, "gaps")?
+            .iter()
+            .map(|g| {
+                Ok(Gap {
+                    value: g["value"].as_i64().ok_or("a gap with no value")?,
+                    words: text(g, "words")?,
+                    sites: g["sites"].as_u64().unwrap_or(0) as u32,
+                    passed_to: strings(&g["passed_to"]),
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let used_by = array(v, "used_by")?
+            .iter()
+            .map(|u| {
+                Ok(UsedBy {
+                    label: text(u, "label")?,
+                    via: text(u, "via")?,
+                    argument: argument(u, library),
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(ConstantSet {
+            library: library.into(),
+            name: text(v, "name")?,
+            kind: kind(v["kind"].as_str().ok_or("a set with no kind")?)?,
+            from: family(&v["from"]),
+            unread: opt_text(v, "unread"),
+            source: v["source"].as_str().unwrap_or_default().into(),
+            bindings,
+            values,
+            gaps,
+            used_by,
+            preview: strings(&v["preview"]),
+            steps: step_list(&v["steps"], &[], sources)?,
+        })
+    }
+
+    pub fn yields(v: &Value) -> Result<FamilyYield, String> {
+        Ok(FamilyYield {
+            family: family(v).ok_or("a yield of no family")?,
+            members: array(v, "members")?
+                .iter()
+                .filter_map(|m| Some((m[0].as_i64()?, m[1].as_str()?.to_string(), m[2].as_u64()?)))
+                .collect(),
+            covers: strings(&v["covers"]),
+            misses: strings(&v["misses"]),
+            none: opt_text(v, "none"),
+        })
+    }
+
+    pub fn headers(v: &Value) -> Result<Vec<HeaderProposal>, String> {
+        v.as_array()
+            .ok_or("the headers are no array")?
+            .iter()
+            .map(|h| {
+                Ok(HeaderProposal {
+                    header: text(h, "header")?,
+                    prefix: text(h, "prefix")?,
+                    defines: h["defines"].as_u64().unwrap_or(0) as u32,
+                })
+            })
+            .collect()
+    }
+
+    /// Every argument step's values of a function's steps.
+    pub fn arg_values(function: &FunctionId, steps: &Value) -> Result<Vec<ArgValues>, String> {
+        array(steps, "steps")?
+            .iter()
+            .filter(|s| s["values"].is_object())
+            .map(|s| {
+                let v = &s["values"];
+                Ok(ArgValues {
+                    function: function.clone(),
+                    position: s["position"]
+                        .as_u64()
+                        .ok_or("a values step with no position")?
+                        as usize,
+                    set: opt_text(v, "set"),
+                    via: opt_text(v, "via"),
+                    names: v["names"].as_u64().unwrap_or(0) as u32,
+                    passed: strings(&v["passed"]),
+                    gaps: strings(&v["gaps"]),
+                    proposals: array(v, "proposals")?
+                        .iter()
+                        .filter_map(|p| {
+                            Some((p["set"].as_str()?.to_string(), p["covers"].as_u64()? as u32))
+                        })
+                        .collect(),
+                })
+            })
+            .collect()
     }
 }

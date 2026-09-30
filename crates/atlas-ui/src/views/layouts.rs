@@ -115,7 +115,7 @@ fn no_form(ui: &mut Ui, t: &Theme) {
 
 /// The list on the left, the subject in the middle and its steps: on the right where the tab is
 /// wide, else under the subject.
-fn columns(
+pub(crate) fn columns(
     ui: &mut Ui,
     id: &str,
     left: impl FnOnce(&mut Ui),

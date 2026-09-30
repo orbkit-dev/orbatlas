@@ -17,6 +17,7 @@ use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
 use theme::Theme;
 use views::code::CodeView;
+use views::constants::{ConstantsView, ValuesRows};
 use views::function::FunctionView;
 use views::functions::FunctionsView;
 use views::layouts::{LayoutsView, RangesView};
@@ -36,6 +37,8 @@ pub struct Selection {
     pub range: Option<(u64, u64)>,
     /// The step of the function selected, where one is; else its current step is shown.
     pub step: Option<usize>,
+    /// A constant set, by its name (ATL-2.6).
+    pub set: Option<String>,
 }
 
 /// A view, as a dockable tab.
@@ -48,10 +51,11 @@ pub enum Tab {
     Manual,
     Layouts,
     ModuleState,
+    Constants,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
@@ -59,6 +63,7 @@ impl Tab {
         Tab::Manual,
         Tab::Layouts,
         Tab::ModuleState,
+        Tab::Constants,
     ];
 
     pub fn title(self) -> &'static str {
@@ -70,6 +75,7 @@ impl Tab {
             Tab::Manual => "Manual",
             Tab::Layouts => "Layouts",
             Tab::ModuleState => "Module state",
+            Tab::Constants => "Constants",
         }
     }
 
@@ -83,15 +89,22 @@ impl Tab {
             Tab::Manual => "view.manual",
             Tab::Layouts => "view.layouts",
             Tab::ModuleState => "view.module_state",
+            Tab::Constants => "view.constants",
         }
     }
 }
 
 /// The default layout, a suggestion and not a constraint: the functions over the steps on the
-/// left, the code in the centre with the layouts and the module state behind it, the evidence over
+/// left, the code in the centre with the layouts, the module state and the constants behind it,
+/// the evidence over
 /// the manual on the right.
 pub fn default_layout() -> DockState<Tab> {
-    let mut dock = DockState::new(vec![Tab::Code, Tab::Layouts, Tab::ModuleState]);
+    let mut dock = DockState::new(vec![
+        Tab::Code,
+        Tab::Layouts,
+        Tab::ModuleState,
+        Tab::Constants,
+    ]);
     let tree = dock.main_surface_mut();
     let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
     tree.split_below(left, 0.45, vec![Tab::Steps]);
@@ -143,6 +156,8 @@ pub struct AtlasUi {
     pub manual: ManualView,
     pub layouts: LayoutsView,
     pub ranges: RangesView,
+    pub constants: ConstantsView,
+    pub values: ValuesRows,
     pub status: Option<String>,
     pub keys: KeyMap,
     pub palette: Palette,
@@ -170,6 +185,8 @@ impl AtlasUi {
             }),
             layouts: LayoutsView::default(),
             ranges: RangesView::default(),
+            constants: ConstantsView::default(),
+            values: ValuesRows::default(),
             status: None,
             keys: KeyMap::default(),
             palette: Palette::default(),
@@ -488,6 +505,8 @@ impl AtlasUi {
             manual: &mut self.manual,
             layouts: &mut self.layouts,
             ranges: &mut self.ranges,
+            constants: &mut self.constants,
+            values: &mut self.values,
             status: &mut self.status,
             keys: &self.keys,
         };
@@ -503,6 +522,10 @@ impl AtlasUi {
             .show_leaf_collapse_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut viewer);
+        if let Some(set) = self.values.open.take() {
+            self.constants.open(&mut self.sel, &set);
+            self.show_tab(Tab::Constants);
+        }
         let mut palette = std::mem::take(&mut self.palette);
         {
             let this = &*self;
@@ -526,6 +549,8 @@ struct Viewer<'a> {
     manual: &'a mut ManualView,
     layouts: &'a mut LayoutsView,
     ranges: &'a mut RangesView,
+    constants: &'a mut ConstantsView,
+    values: &'a mut ValuesRows,
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
 }
@@ -558,11 +583,15 @@ impl TabViewer for Viewer<'_> {
                 Tab::Code => self
                     .code
                     .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
-                Tab::Steps => self.function.ui(ui, t, self.atlas, self.sel, self.status),
+                Tab::Steps => {
+                    self.values.ui(ui, t, self.atlas, self.sel, self.status);
+                    self.function.ui(ui, t, self.atlas, self.sel, self.status);
+                }
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas),
                 Tab::Layouts => self.layouts.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
+                Tab::Constants => self.constants.ui(ui, t, self.atlas, self.sel, self.status),
             });
     }
 }

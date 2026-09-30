@@ -1,0 +1,16 @@
+{
+  "body": {
+    "message": "a new set clockid (enum)"
+  },
+  "request": {
+    "body": {
+      "edit": "new",
+      "kind": "enum"
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/constants/clockid"
+  },
+  "route": "POST /api/libraries/{library}/constants/{set}",
+  "source": "data",
+  "status": 200
+}

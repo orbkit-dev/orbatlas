@@ -1,0 +1,283 @@
+{
+  "body": {
+    "current": 2,
+    "done": 2,
+    "group": "in_progress",
+    "name": "sceTinyTakesMode",
+    "percent": 42.857142857142854,
+    "ready": false,
+    "steps": [
+      {
+        "elements": [
+          "name"
+        ],
+        "evidence": [
+          {
+            "kind": "page"
+          }
+        ],
+        "form": true,
+        "kind": "name",
+        "label": "name",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "done",
+        "text": "sceTinyTakesMode — hashes to Zvyo9tPRsR8",
+        "why": "established"
+      },
+      {
+        "elements": [
+          "return width",
+          "return type"
+        ],
+        "evidence": [
+          {
+            "index": 2,
+            "kind": "finding",
+            "section": "fact"
+          },
+          {
+            "kind": "page"
+          },
+          {
+            "kind": "declaration"
+          }
+        ],
+        "form": true,
+        "kind": "returns",
+        "label": "returns",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "done",
+        "text": "int32_t",
+        "why": "established"
+      },
+      {
+        "elements": [
+          "integer ceiling",
+          "exact integer arity",
+          "float ceiling",
+          "stack ceiling",
+          "variadic verdict"
+        ],
+        "evidence": [
+          {
+            "index": 0,
+            "kind": "finding",
+            "section": "fact"
+          },
+          {
+            "index": 1,
+            "kind": "finding",
+            "section": "fact"
+          },
+          {
+            "index": 3,
+            "kind": "finding",
+            "section": "fact"
+          },
+          {
+            "index": 4,
+            "kind": "finding",
+            "section": "fact"
+          },
+          {
+            "kind": "callers"
+          }
+        ],
+        "form": true,
+        "kind": "arity",
+        "label": "arity",
+        "notes": [],
+        "open": [
+          {
+            "methods": "no callers in any corpus: only from a console run or a new corpus",
+            "person": false,
+            "what": "integer ceiling"
+          },
+          {
+            "methods": "follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)",
+            "person": true,
+            "what": "exact integer arity"
+          },
+          {
+            "methods": "no callers in any corpus: only from a console run or a new corpus",
+            "person": false,
+            "what": "float ceiling"
+          },
+          {
+            "methods": "no callers in any corpus: only from a console run or a new corpus",
+            "person": false,
+            "what": "stack ceiling"
+          }
+        ],
+        "position": null,
+        "state": "current",
+        "text": "measured floor 1 .. no ceiling: choose it",
+        "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus"
+      },
+      {
+        "elements": [
+          "arg 0 class",
+          "arg 0 width",
+          "arg 0 values",
+          "arg 0 name",
+          "arg 0 type"
+        ],
+        "evidence": [
+          {
+            "index": 5,
+            "kind": "finding",
+            "section": "in_code"
+          },
+          {
+            "kind": "param",
+            "position": 0
+          },
+          {
+            "kind": "callers"
+          },
+          {
+            "kind": "page"
+          }
+        ],
+        "form": true,
+        "kind": "param",
+        "label": "arg 0",
+        "notes": [],
+        "open": [
+          {
+            "methods": "no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured",
+            "person": false,
+            "what": "arg 0 class"
+          },
+          {
+            "methods": "sourced (reading), not measured",
+            "person": false,
+            "what": "arg 0 width"
+          },
+          {
+            "methods": "a person: a name in the set clockid for the value(s) callers pass that it does not name: 99",
+            "person": true,
+            "what": "arg 0 values"
+          }
+        ],
+        "position": 0,
+        "state": "todo",
+        "text": "mode: int32_t",
+        "values": {
+          "gaps": [
+            "99"
+          ],
+          "names": 15,
+          "passed": [
+            "15",
+            "99"
+          ],
+          "proposals": [
+            {
+              "covers": 1,
+              "set": "clockid"
+            }
+          ],
+          "set": "clockid",
+          "via": "own"
+        },
+        "why": "arg 0 class — no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured; arg 0 width — sourced (reading), not measured; arg 0 values — a person: a name in the set clockid for the value(s) callers pass that it does not name: 99"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "kind": "page"
+          }
+        ],
+        "form": true,
+        "kind": "doc",
+        "label": "doc",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "todo",
+        "text": "what it does",
+        "why": "none written in names/ yet"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "kind": "page"
+          }
+        ],
+        "form": true,
+        "kind": "errors",
+        "label": "errors",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "todo",
+        "text": "none listed",
+        "why": "none written in names/ yet"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "kind": "see_also"
+          },
+          {
+            "kind": "page"
+          }
+        ],
+        "form": true,
+        "kind": "see_also",
+        "label": "see also",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "todo",
+        "text": "none listed",
+        "why": "none written in names/ yet"
+      },
+      {
+        "elements": [
+          "exact declaration"
+        ],
+        "evidence": [
+          {
+            "kind": "progress"
+          },
+          {
+            "kind": "declaration"
+          }
+        ],
+        "form": true,
+        "kind": "ready",
+        "label": "ready",
+        "notes": [],
+        "open": [
+          {
+            "methods": "follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width",
+            "person": false,
+            "what": "exact declaration"
+          }
+        ],
+        "position": null,
+        "state": "todo",
+        "text": "when the rest is done",
+        "why": "still open: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width, arg 0 values, exact declaration"
+      }
+    ],
+    "total": 8
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/functions/Zvyo9tPRsR8/steps"
+  },
+  "route": "GET /api/libraries/{library}/functions/{nid}/steps",
+  "source": "data",
+  "status": 200
+}

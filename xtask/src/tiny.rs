@@ -110,6 +110,18 @@ fn answers(dir: &Path, names: &[&str]) -> Result<Result<String, Refusal>, String
     Ok(last)
 }
 
+/// A fixture's request: its path and its body.
+fn request(dir: &Path, name: &str) -> Result<(String, Value), String> {
+    let path = dir.join(format!("{name}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let p = v["request"]["path"]
+        .as_str()
+        .ok_or_else(|| format!("{name}: no path"))?
+        .to_string();
+    Ok((p, v["request"]["body"].clone()))
+}
+
 /// The text a fixture's request typed.
 fn typed(dir: &Path, name: &str) -> Result<String, String> {
     let path = dir.join(format!("{name}.json"));
@@ -119,6 +131,13 @@ fn typed(dir: &Path, name: &str) -> Result<String, String> {
         .as_str()
         .map(String::from)
         .ok_or_else(|| format!("{name}: no text typed"))
+}
+
+fn source_line(pick: Source) -> SourceLine {
+    SourceLine {
+        label: pick.words(),
+        pick,
+    }
 }
 
 fn line(dir: &Path, name: &str) -> Result<SourceLine, String> {
@@ -320,6 +339,103 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         (Edit::Discard, answer(dir, "discard", None)?),
     ];
 
+    // ATL-2.6: the constants, the set recorded whole, its family and headers, the argument
+    // values of the function its binding names, and every edit of a set.
+    let nid_of = |name: &str| {
+        functions
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(f, _)| f.clone())
+    };
+    let constants = views::constants::list(&body(dir, "constants-bound")?)?;
+    let set_sources = vec![
+        source_line(views::constants::source(
+            &request(dir, "constant-value")?.1["source"],
+        )?),
+        source_line(views::constants::source(
+            &request(dir, "constant-bind")?.1["source"],
+        )?),
+    ];
+    let set = views::constants::set(LIBRARY, &body(dir, "constant-set")?, &nid_of, set_sources)?;
+    let (steps_path, _) = request(dir, "steps-values")?;
+    let valued = FunctionId {
+        library: LIBRARY.into(),
+        function: steps_path
+            .split('/')
+            .nth(5)
+            .ok_or("steps-values: no function in the path")?
+            .into(),
+    };
+    let arg_values = views::constants::arg_values(&valued, &body(dir, "steps-values")?)?;
+    let yielded = views::constants::yields(&body(dir, "constant-family")?)?;
+    let argument = (valued.clone(), 0);
+    let proposed = views::constants::headers(&body(dir, "constant-headers")?)?;
+    let mut commands = commands;
+    for name in [
+        "constant-new",
+        "constant-kind",
+        "constant-from",
+        "constant-from-refused",
+        "constant-value",
+        "constant-remove-value",
+        "constant-bind",
+        "constant-bind-param",
+        "constant-unbind",
+        "constant-remove",
+    ] {
+        let (path, b) = request(dir, name)?;
+        let set = path
+            .rsplit('/')
+            .next()
+            .ok_or("no set in the path")?
+            .to_string();
+        let library = LIBRARY.to_string();
+        let edit = match b["edit"].as_str().ok_or("no edit")? {
+            "new" => Edit::ConstantNew {
+                library,
+                set,
+                kind: views::constants::kind(b["kind"].as_str().unwrap_or("enum"))?,
+            },
+            "kind" => Edit::ConstantKind {
+                library,
+                set,
+                kind: views::constants::kind(b["kind"].as_str().unwrap_or_default())?,
+            },
+            "from" => Edit::ConstantFrom {
+                library,
+                set,
+                from: views::constants::family(&b),
+            },
+            "value" => Edit::ConstantValue {
+                library,
+                set,
+                value: b["value"].as_i64().ok_or("a value with no value")?,
+                name: b["name"].as_str().unwrap_or_default().into(),
+                source: views::constants::source(&b["source"])?,
+            },
+            "remove-value" => Edit::ConstantRemoveValue {
+                library,
+                set,
+                value: b["value"].as_i64().ok_or("no value")?,
+            },
+            "bind" => Edit::ConstantBind {
+                library,
+                set,
+                target: views::constants::target(&b, &nid_of)?,
+                source: views::constants::source(&b["source"])?,
+            },
+            "unbind" => Edit::ConstantUnbind {
+                library,
+                set,
+                target: views::constants::target(&b, &nid_of)?,
+            },
+            "remove" => Edit::ConstantRemove { library, set },
+            other => return Err(format!("{name}: an edit of a set atlas-api lacks: {other}")),
+        };
+        let field = matches!(edit, Edit::ConstantFrom { .. }).then_some("prefix");
+        commands.push((edit, answer(dir, name, field)?));
+    }
+
     Ok(Recording {
         recorded_from: "ps4-abi's serve fixtures (abi-serve/fixtures at ps4-abi f6c51e4): its \
                         synthetic repository, built from tiny.c"
@@ -334,6 +450,18 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         proposals: vec![((LAYOUT.into(), Some(1)), proposals)],
         module_state: vec![(LIBRARY.into(), ranges.clone())],
         range_steps: vec![((LIBRARY.into(), range.start, range.end), range_steps)],
+        constants: vec![constants],
+        constant_sets: vec![set],
+        families: vec![(
+            (
+                LIBRARY.into(),
+                yielded.family.clone(),
+                Some(argument.clone()),
+            ),
+            yielded,
+        )],
+        headers: vec![((LIBRARY.into(), "11".into(), argument), proposed)],
+        arg_values,
         ..Recording::default()
     })
 }

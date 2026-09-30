@@ -1,0 +1,27 @@
+{
+  "body": [
+    {
+      "defines": 14,
+      "header": "include/time.h",
+      "prefix": "CLOCK_"
+    },
+    {
+      "defines": 14,
+      "header": "sys/sys/time.h",
+      "prefix": "CLOCK_"
+    },
+    {
+      "defines": 2,
+      "header": "sys/sys/clock.h",
+      "prefix": "CLOCK_"
+    }
+  ],
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/constant-headers?tree=11&nid=Zvyo9tPRsR8&position=0&name=clock_id"
+  },
+  "route": "GET /api/libraries/{library}/constant-headers",
+  "source": "data",
+  "status": 200
+}

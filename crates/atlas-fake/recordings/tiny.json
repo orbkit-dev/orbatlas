@@ -611,6 +611,162 @@
       {
         "Ok": "discarded the edits of names/libSceTiny.yaml · discarded the edits of annotations/ps4/11.00/libSceTiny.yaml"
       }
+    ],
+    [
+      {
+        "edit": "constant_new",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "kind": "enum"
+      },
+      {
+        "Ok": "a new set clockid (enum)"
+      }
+    ],
+    [
+      {
+        "edit": "constant_kind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "kind": "flags"
+      },
+      {
+        "Ok": "clockid is flags"
+      }
+    ],
+    [
+      {
+        "edit": "constant_from",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        }
+      },
+      {
+        "Ok": "clockid takes CLOCK_* from FreeBSD 11 sys/sys/time.h"
+      }
+    ],
+    [
+      {
+        "edit": "constant_from",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_NOSUCH_"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "prefix",
+            "why": "constants[0].from: prefix-matches-nothing: sys/sys/time.h defines no integer constant named CLOCK_NOSUCH_*"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "constant_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16,
+        "name": "SCE_CLOCK_EXAMPLE",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": "clockid: SCE_CLOCK_EXAMPLE = 16"
+      }
+    ],
+    [
+      {
+        "edit": "constant_remove_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16
+      },
+      {
+        "Ok": "clockid: 16 named no more"
+      }
+    ],
+    [
+      {
+        "edit": "constant_bind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 401
+        }
+      },
+      {
+        "Ok": "clockid bound to the type clockid_t"
+      }
+    ],
+    [
+      {
+        "edit": "constant_bind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "param",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "param": 0
+        },
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": "clockid bound to sceTinyTakesMode argument 0"
+      }
+    ],
+    [
+      {
+        "edit": "constant_unbind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "param",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "param": 0
+        }
+      },
+      {
+        "Ok": "clockid unbound from sceTinyTakesMode argument 0"
+      }
+    ],
+    [
+      {
+        "edit": "constant_remove",
+        "library": "libSceTiny",
+        "set": "clockid"
+      },
+      {
+        "Ok": "clockid removed, with its bindings"
+      }
     ]
   ],
   "layouts": [
@@ -1441,5 +1597,528 @@
     "carries": [],
     "source_forms": [],
     "checks": []
-  }
+  },
+  "constants": [
+    {
+      "library": "libSceTiny",
+      "groups": [
+        {
+          "id": "type",
+          "label": "bound to a type",
+          "rows": [
+            {
+              "name": "clockid",
+              "sub": "the type clockid_t, sceTinyTakesMode argument 0",
+              "badge": "FreeBSD + yours",
+              "values": 15,
+              "argument": null
+            }
+          ]
+        },
+        {
+          "id": "param",
+          "label": "bound to a parameter or a field",
+          "rows": []
+        },
+        {
+          "id": "unbound",
+          "label": "bound to nothing yet",
+          "rows": []
+        },
+        {
+          "id": "proposed",
+          "label": "proposed",
+          "rows": []
+        }
+      ]
+    }
+  ],
+  "constant_sets": [
+    {
+      "library": "libSceTiny",
+      "name": "clockid",
+      "kind": "enum",
+      "from": {
+        "tree": "11",
+        "header": "sys/sys/time.h",
+        "prefix": "CLOCK_"
+      },
+      "unread": null,
+      "source": "CLOCK_* from FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named",
+      "bindings": [
+        {
+          "target": {
+            "target": "type",
+            "ty": "clockid_t"
+          },
+          "label": "the type clockid_t",
+          "sources": [
+            {
+              "kind": "freebsd",
+              "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+              "file": "sys/sys/time.h",
+              "line": 401
+            }
+          ]
+        },
+        {
+          "target": {
+            "target": "param",
+            "function": {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            "param": 0
+          },
+          "label": "sceTinyTakesMode arg 0",
+          "sources": [
+            {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          ]
+        }
+      ],
+      "values": [
+        {
+          "value": 0,
+          "words": "0",
+          "name": "CLOCK_REALTIME",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:384",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 1,
+          "words": "1",
+          "name": "CLOCK_VIRTUAL",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:387",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 2,
+          "words": "2",
+          "name": "CLOCK_PROF",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:388",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 4,
+          "words": "4",
+          "name": "CLOCK_MONOTONIC",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:391",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 5,
+          "words": "5",
+          "name": "CLOCK_UPTIME",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:392",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 7,
+          "words": "7",
+          "name": "CLOCK_UPTIME_PRECISE",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:393",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 8,
+          "words": "8",
+          "name": "CLOCK_UPTIME_FAST",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:394",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 9,
+          "words": "9",
+          "name": "CLOCK_REALTIME_PRECISE",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:395",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 10,
+          "words": "10",
+          "name": "CLOCK_REALTIME_FAST",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:396",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 11,
+          "words": "11",
+          "name": "CLOCK_MONOTONIC_PRECISE",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:397",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 12,
+          "words": "12",
+          "name": "CLOCK_MONOTONIC_FAST",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:398",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 13,
+          "words": "13",
+          "name": "CLOCK_SECOND",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:399",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 14,
+          "words": "14",
+          "name": "CLOCK_THREAD_CPUTIME_ID",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:400",
+          "sites": 0,
+          "passed_to": []
+        },
+        {
+          "value": 15,
+          "words": "15",
+          "name": "CLOCK_PROCESS_CPUTIME_ID",
+          "origin": "freebsd",
+          "from": "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:401",
+          "sites": 2,
+          "passed_to": [
+            "sceTinyTakesMode"
+          ]
+        },
+        {
+          "value": 16,
+          "words": "16",
+          "name": "SCE_CLOCK_EXAMPLE",
+          "origin": "yours",
+          "from": "a person's: value: reading libSceTiny.sprx 0x0",
+          "sites": 0,
+          "passed_to": []
+        }
+      ],
+      "gaps": [
+        {
+          "value": 99,
+          "words": "99",
+          "sites": 1,
+          "passed_to": [
+            "sceTinyTakesMode"
+          ]
+        }
+      ],
+      "used_by": [
+        {
+          "label": "sceTinyTakesMode · arg 0",
+          "via": "own",
+          "argument": [
+            {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            0
+          ]
+        },
+        {
+          "label": "every parameter and field of the type clockid_t",
+          "via": "type",
+          "argument": null
+        }
+      ],
+      "preview": [
+        "sceTinyTakesMode(99, …);",
+        "sceTinyTakesMode(CLOCK_PROCESS_CPUTIME_ID, …);"
+      ],
+      "steps": {
+        "name": "clockid",
+        "group": "untouched",
+        "done": 4,
+        "total": 6,
+        "current": 4,
+        "steps": [
+          {
+            "kind": "set_name",
+            "label": "name",
+            "text": "clockid",
+            "state": "done",
+            "why": "",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "set_kind",
+            "label": "kind",
+            "text": "enum (one value at a time)",
+            "state": "done",
+            "why": "",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "values",
+            "label": "values",
+            "text": "15 value(s): CLOCK_* from FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named",
+            "state": "done",
+            "why": "",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "bind",
+            "label": "bind",
+            "text": "the type clockid_t, sceTinyTakesMode argument 0",
+            "state": "done",
+            "why": "",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "gaps",
+            "label": "gaps",
+            "text": "callers pass 99 that no name covers",
+            "state": "current",
+            "why": "a value no name covers stays a number in the C until you name it",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "done",
+            "label": "done",
+            "text": "when the rest is done",
+            "state": "waiting",
+            "why": "",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          }
+        ],
+        "sources": [
+          {
+            "label": "reading libSceTiny.sprx 0x0",
+            "pick": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          },
+          {
+            "label": "freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/sys/time.h:401",
+            "pick": {
+              "kind": "freebsd",
+              "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+              "file": "sys/sys/time.h",
+              "line": 401
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "families": [
+    [
+      [
+        "libSceTiny",
+        {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        [
+          {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          0
+        ]
+      ],
+      {
+        "family": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "members": [
+          [
+            0,
+            "CLOCK_REALTIME",
+            384
+          ],
+          [
+            1,
+            "CLOCK_VIRTUAL",
+            387
+          ],
+          [
+            2,
+            "CLOCK_PROF",
+            388
+          ],
+          [
+            4,
+            "CLOCK_MONOTONIC",
+            391
+          ],
+          [
+            5,
+            "CLOCK_UPTIME",
+            392
+          ],
+          [
+            7,
+            "CLOCK_UPTIME_PRECISE",
+            393
+          ],
+          [
+            8,
+            "CLOCK_UPTIME_FAST",
+            394
+          ],
+          [
+            9,
+            "CLOCK_REALTIME_PRECISE",
+            395
+          ],
+          [
+            10,
+            "CLOCK_REALTIME_FAST",
+            396
+          ],
+          [
+            11,
+            "CLOCK_MONOTONIC_PRECISE",
+            397
+          ],
+          [
+            12,
+            "CLOCK_MONOTONIC_FAST",
+            398
+          ],
+          [
+            13,
+            "CLOCK_SECOND",
+            399
+          ],
+          [
+            14,
+            "CLOCK_THREAD_CPUTIME_ID",
+            400
+          ],
+          [
+            15,
+            "CLOCK_PROCESS_CPUTIME_ID",
+            401
+          ]
+        ],
+        "covers": [
+          "15"
+        ],
+        "misses": [
+          "99"
+        ],
+        "none": null
+      }
+    ]
+  ],
+  "headers": [
+    [
+      [
+        "libSceTiny",
+        "11",
+        [
+          {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          0
+        ]
+      ],
+      [
+        {
+          "header": "include/time.h",
+          "prefix": "CLOCK_",
+          "defines": 14
+        },
+        {
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_",
+          "defines": 14
+        },
+        {
+          "header": "sys/sys/clock.h",
+          "prefix": "CLOCK_",
+          "defines": 2
+        }
+      ]
+    ]
+  ],
+  "arg_values": [
+    {
+      "function": {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      "position": 0,
+      "set": "clockid",
+      "via": "own",
+      "names": 15,
+      "passed": [
+        "15",
+        "99"
+      ],
+      "gaps": [
+        "99"
+      ],
+      "proposals": [
+        [
+          "clockid",
+          1
+        ]
+      ]
+    }
+  ]
 }

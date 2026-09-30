@@ -1,6 +1,7 @@
 //! The views, each a dockable tab.
 
 pub mod code;
+pub mod constants;
 pub mod customize;
 pub mod evidence;
 pub mod function;

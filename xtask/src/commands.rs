@@ -507,6 +507,95 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
     });
 
     plans.extend(function_view_plans(r)?);
+    // ATL-2.6: every other edit of a set, each over a set made first
+    let set_path = format!("/api/libraries/{LIBRARY}/constants/atlas_set");
+    let set_req = |body: Value| Req {
+        path: set_path.clone(),
+        body,
+        field: None,
+    };
+    let make = || vec![set_req(json!({"edit": "new", "kind": "enum"}))];
+    let family = atlas_api::Family {
+        tree: "11".into(),
+        header: "sys/sys/time.h".into(),
+        prefix: "CLOCK_".into(),
+    };
+    let ty = atlas_api::BindTarget::Type {
+        ty: "atlas_t".into(),
+    };
+    let set_plans = [
+        (
+            Edit::ConstantNew {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                kind: atlas_api::SetKind::Enum,
+            },
+            vec![],
+            json!({"edit": "new", "kind": "enum"}),
+        ),
+        (
+            Edit::ConstantKind {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                kind: atlas_api::SetKind::Flags,
+            },
+            make(),
+            json!({"edit": "kind", "kind": "flags"}),
+        ),
+        (
+            Edit::ConstantFrom {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                from: Some(family.clone()),
+            },
+            make(),
+            json!({"edit": "from", "tree": family.tree, "header": family.header,
+                   "prefix": family.prefix}),
+        ),
+        (
+            Edit::ConstantRemoveValue {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                value: 1,
+            },
+            make(),
+            json!({"edit": "remove-value", "value": 1}),
+        ),
+        (
+            Edit::ConstantBind {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                target: ty.clone(),
+                source: read.clone(),
+            },
+            make(),
+            json!({"edit": "bind", "type": "atlas_t", "source": pick(&read)}),
+        ),
+        (
+            Edit::ConstantUnbind {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+                target: ty,
+            },
+            make(),
+            json!({"edit": "unbind", "type": "atlas_t"}),
+        ),
+        (
+            Edit::ConstantRemove {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+            },
+            make(),
+            json!({"edit": "remove"}),
+        ),
+    ];
+    for (edit, setup, body) in set_plans {
+        plans.push(Plan {
+            edit,
+            setup,
+            reqs: vec![set_req(body)],
+        });
+    }
 
     // save and discard, each over the first local named
     let first_edit = CustomizeLocal {

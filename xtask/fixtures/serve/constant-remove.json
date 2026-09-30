@@ -1,0 +1,15 @@
+{
+  "body": {
+    "message": "clockid removed, with its bindings"
+  },
+  "request": {
+    "body": {
+      "edit": "remove"
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/constants/clockid"
+  },
+  "route": "POST /api/libraries/{library}/constants/{set}",
+  "source": "data",
+  "status": 200
+}

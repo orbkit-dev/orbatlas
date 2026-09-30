@@ -1,0 +1,22 @@
+{
+  "body": {
+    "message": "clockid bound to the type clockid_t"
+  },
+  "request": {
+    "body": {
+      "edit": "bind",
+      "source": {
+        "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+        "file": "sys/sys/time.h",
+        "kind": "freebsd",
+        "line": 401
+      },
+      "type": "clockid_t"
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/constants/clockid"
+  },
+  "route": "POST /api/libraries/{library}/constants/{set}",
+  "source": "data",
+  "status": 200
+}

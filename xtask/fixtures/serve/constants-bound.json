@@ -1,0 +1,42 @@
+{
+  "body": {
+    "groups": [
+      {
+        "id": "type",
+        "label": "bound to a type",
+        "rows": [
+          {
+            "badge": "FreeBSD + yours",
+            "name": "clockid",
+            "sub": "the type clockid_t, sceTinyTakesMode argument 0",
+            "values": 15
+          }
+        ]
+      },
+      {
+        "id": "param",
+        "label": "bound to a parameter or a field",
+        "rows": []
+      },
+      {
+        "id": "unbound",
+        "label": "bound to nothing yet",
+        "rows": []
+      },
+      {
+        "id": "proposed",
+        "label": "proposed",
+        "rows": []
+      }
+    ],
+    "library": "libSceTiny"
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/constants"
+  },
+  "route": "GET /api/libraries/{library}/constants",
+  "source": "data",
+  "status": 200
+}

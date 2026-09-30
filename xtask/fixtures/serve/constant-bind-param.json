@@ -1,0 +1,22 @@
+{
+  "body": {
+    "message": "clockid bound to sceTinyTakesMode argument 0"
+  },
+  "request": {
+    "body": {
+      "edit": "bind",
+      "function": "sceTinyTakesMode",
+      "param": 0,
+      "source": {
+        "at": "0x0",
+        "image": "libSceTiny.sprx",
+        "kind": "reading"
+      }
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/constants/clockid"
+  },
+  "route": "POST /api/libraries/{library}/constants/{set}",
+  "source": "data",
+  "status": 200
+}
