@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atlas_format::measured::{read, Image};
 use serde_json::{json, Map, Value};
 
 use crate::roots::{self, Root};
@@ -165,14 +166,14 @@ pub fn availability(
         let mut images = Map::new();
         for (root, doc) in &pairs {
             if let Some(d) = doc {
-                let image = &d["image"];
+                let image = read::<Image>(&d["image"]).unwrap_or_default();
                 images.insert(
                     root.firmware.clone(),
                     json!({
                         "file": root.file(library),
-                        "name": image["name"],
-                        "source_path": image["source_path"],
-                        "sha256": image["sha256"],
+                        "name": image.name,
+                        "source_path": image.source_path,
+                        "sha256": image.sha256,
                     }),
                 );
             }

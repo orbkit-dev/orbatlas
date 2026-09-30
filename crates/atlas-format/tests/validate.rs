@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use atlas_measure::validate::{check_file, check_value, is_under_measured, Fault};
+use atlas_format::validate::{check_file, check_value, is_under_measured, Fault};
 use serde_json::{json, Value};
 
 const FN: &str = "AAAAAAAAAAA";

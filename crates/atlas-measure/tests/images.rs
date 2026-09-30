@@ -13,8 +13,8 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use atlas_format::validate::check_value;
 use atlas_measure::ingest::{ingest, Options};
-use atlas_measure::validate::check_value;
 use atlas_shared::nid;
 use serde_json::{json, Value};
 

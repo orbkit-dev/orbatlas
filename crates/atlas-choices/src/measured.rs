@@ -11,6 +11,9 @@
 
 use std::collections::BTreeSet;
 
+use atlas_format::callers::Callers;
+use atlas_format::hardware::Size;
+use atlas_format::measured::{read, Access, ErrnoWrapper, Extent, Floor, Return, ReturnUse};
 use serde_json::{json, Value};
 
 use crate::names;
@@ -56,20 +59,24 @@ pub fn corpus_contradictions(
         ));
     }
     for (nid, record) in corpus["functions"].as_object().into_iter().flatten() {
-        for (key, what) in [
-            ("arity", "the arity"),
-            ("float_arity", "the float arguments"),
-            ("stack_arity", "the stack arguments"),
+        let Some(callers) = read::<Callers>(record) else {
+            continue;
+        };
+        let callee = &measured["functions"][nid];
+        for (bounds, key, what) in [
+            (&callers.arity, "arity", "the arity"),
+            (&callers.float_arity, "float_arity", "the float arguments"),
+            (&callers.stack_arity, "stack_arity", "the stack arguments"),
         ] {
             let (Some(ceiling), Some(floor)) = (
-                record[key]["ceiling"]["value"].as_u64(),
-                measured["functions"][nid][key]["floor"]["value"].as_u64(),
+                bounds.as_ref().and_then(|b| b.ceiling.as_ref()),
+                read::<Floor>(&callee[key]["floor"]),
             ) else {
                 continue;
             };
+            let (ceiling, answered) = (ceiling.value, floor.answered_calls.is_some());
+            let floor = floor.value;
             if ceiling < floor {
-                let answered =
-                    measured["functions"][nid][key]["floor"]["answered_calls"].is_array();
                 out.push((
                     format!("callers/{id}.functions.{nid}"),
                     if answered {
@@ -206,13 +213,15 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
 pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
-        let (Some(rec), Some(size)) = (
-            measured["structures"].get(key),
-            hw["size"]["bytes"].as_u64(),
-        ) else {
+        let (Some(rec), Some(size)) = (measured["structures"].get(key), read::<Size>(&hw["size"]))
+        else {
             continue;
         };
-        if let Some(extent) = rec["write_extent"]["bytes"].as_u64().filter(|e| *e > size) {
+        let size = size.bytes;
+        if let Some(extent) = read::<Extent>(&rec["write_extent"])
+            .map(|e| e.bytes)
+            .filter(|e| *e > size)
+        {
             out.push((
                 key.clone(),
                 format!(
@@ -221,17 +230,20 @@ pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(Strin
                 ),
             ));
         }
-        for a in rec["accesses"].as_array().into_iter().flatten() {
-            if a["access"] != "write" {
+        let accesses = rec["accesses"].as_array().into_iter().flatten();
+        for a in accesses.filter_map(read::<Access>) {
+            if a.access != "write" {
                 continue;
             }
-            let end = a["offset"].as_u64().unwrap_or(0) + a["width"].as_u64().unwrap_or(0);
+            // A negative offset counts from 0 here, as it did before the typed model (ATL-7.5's
+            // notes): the image's reach below the pointer is not compared.
+            let end = u64::try_from(a.offset).unwrap_or(0) + a.width;
             if end > size {
                 out.push((
                     key.clone(),
                     format!(
                         "the image wrote bytes up to {end} at {} and the console wrote {size}",
-                        a["at"]
+                        Value::from(a.at)
                     ),
                 ));
             }
@@ -325,25 +337,25 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
 pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)> {
     use names::MeasuredReturn::{Address, Bits};
     // The errno-wrapper template returns eax: its callee's result, or 0x80020000 | errno (ABI-43).
-    if let Some(w) = record["errno_wrapper"].as_object() {
+    if let Some(w) = read::<ErrnoWrapper>(&record["errno_wrapper"]) {
+        let shown = |s: Option<String>| s.unwrap_or_else(|| "null".to_string());
         return Some((
             Bits(32),
             format!(
                 "the errno-wrapper template returns eax: on success {}, else 0x80020000 | errno \
                  read through __error, NID {} (ABI-43, ABI-92; every argument goes to the \
                  function at {})",
-                text(&w["success"]),
-                text(&w["errno_function_nid"]),
-                text(&w["callee"])
+                shown(w.success),
+                shown(w.errno_function_nid),
+                shown(w.callee)
             ),
         ));
     }
-    let uses = &record["return_use"];
-    let reads: Vec<(u64, u64)> = uses["reads"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(bits, n)| Some((bits.parse().ok()?, n.as_u64()?)))
+    let uses = read::<ReturnUse>(&record["return_use"]);
+    let reads: Vec<(u64, u64)> = uses
+        .iter()
+        .flat_map(|u| &u.reads)
+        .filter_map(|(bits, n)| Some((bits.parse().ok()?, *n)))
         .collect();
     let top = reads.iter().map(|r| r.1).max();
     let most: Vec<u64> = reads
@@ -352,13 +364,15 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
         .map(|r| r.0)
         .collect();
     let total = reads.iter().fold(0u64, |t, r| t.saturating_add(r.1));
-    let source = text(&uses["source"]);
-    let written: Option<BTreeSet<u64>> = record["returns"].as_array().and_then(|rs| {
+    let source = uses
+        .as_ref()
+        .and_then(|u| u.source.clone())
+        .unwrap_or_else(|| "null".to_string());
+    let returns = read::<Vec<Return>>(&record["returns"]);
+    let written: Option<BTreeSet<u64>> = returns.as_ref().and_then(|rs| {
         rs.iter()
-            .filter(|r| {
-                r["by"] == "instruction" && r["import_value"] != true && r["thread_value"] != true
-            })
-            .map(|r| r["bits"].as_u64())
+            .filter(|r| r.by_own_instruction())
+            .map(|r| r.bits)
             .collect()
     });
     let callee = match written
@@ -368,15 +382,12 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
         Some(w) if w.len() == 1 => Some(w[0]),
         _ => None,
     };
-    let only_instructions = record["returns"].as_array().is_some_and(|rs| {
-        !rs.is_empty()
-            && rs.iter().all(|r| {
-                r["by"] == "instruction" && r["import_value"] != true && r["thread_value"] != true
-            })
-    });
-    if uses["address"]
-        .as_u64()
-        .is_some_and(|a| a.saturating_mul(2) > total)
+    let only_instructions = returns
+        .as_ref()
+        .is_some_and(|rs| !rs.is_empty() && rs.iter().all(Return::by_own_instruction));
+    if uses
+        .as_ref()
+        .is_some_and(|u| u.address.saturating_mul(2) > total)
     {
         return Some((
             Address,

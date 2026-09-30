@@ -17,9 +17,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use atlas_format::validate::check_value;
 use atlas_image::sce::SceImage;
 use atlas_measure::ingest::{holes, ingest, render, Options};
-use atlas_measure::validate::check_value;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceTiny";

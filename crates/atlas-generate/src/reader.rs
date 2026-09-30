@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::Value;
 
+use atlas_format::measured as model;
+
 use crate::progress::{self, Group};
 use atlas_choices::names::Kind;
 
@@ -431,9 +433,10 @@ pub fn library_changes(
     };
     let older = crate::roots::older_measured(roots, library)?;
     let names = progress::names_of(names_dir, library)?;
-    let platform = measured["image"]["platform"]
-        .as_str()
-        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
+    let platform = model::read::<model::Image>(&measured["image"])
+        .and_then(|i| i.platform)
+        .unwrap_or_else(|| atlas_shared::measured::DEFAULT_PLATFORM.to_string());
+    let platform = platform.as_str();
     let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
     let changes = |with: &[(String, Value)], arms: bool| -> Vec<FunctionChanges> {
         crate::versions::differences(&names, &measured, platform, &newest.firmware, with, arms)
@@ -562,12 +565,15 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
 
     // Each library's progress, as `ps4-abi progress` reads it.
     let mut rooted: BTreeMap<String, progress::Rooted> = BTreeMap::new();
-    let mut images: BTreeMap<String, Value> = BTreeMap::new();
+    let mut images: BTreeMap<String, model::Image> = BTreeMap::new();
     for library in &all {
         let Some(measured) = crate::roots::measured_in(&newest, library)? else {
             continue;
         };
-        images.insert(library.clone(), measured["image"].clone());
+        images.insert(
+            library.clone(),
+            model::read(&measured["image"]).unwrap_or_default(),
+        );
         rooted.insert(
             library.clone(),
             progress::load_roots(
@@ -635,9 +641,9 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         let summary = LibrarySummary {
             library: library.clone(),
             url: library_url(library),
-            module: image["source_path"].as_str().unwrap_or("").to_string(),
-            firmware: image["firmware"].as_str().unwrap_or("").to_string(),
-            sha256: image["sha256"].as_str().unwrap_or("").to_string(),
+            module: image.source_path.clone().unwrap_or_default(),
+            firmware: image.firmware.clone().unwrap_or_default(),
+            sha256: image.sha256.clone().unwrap_or_default(),
             named: named.contains(library),
             entries: lib.queued(),
             groups: Group::ALL

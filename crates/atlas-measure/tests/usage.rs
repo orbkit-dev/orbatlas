@@ -86,7 +86,7 @@ fn site<'v>(doc: &'v Value, name: &str) -> &'v Value {
 }
 
 fn usage_faults(doc: &Value) -> Vec<String> {
-    atlas_measure::validate::check_value(doc, false)
+    atlas_format::validate::check_value(doc, false)
         .into_iter()
         .filter(|f| f.at.contains("usage") || f.at.contains(".before") || f.at.contains(".after"))
         .map(|f| format!("{}: {}", f.at, f.code))

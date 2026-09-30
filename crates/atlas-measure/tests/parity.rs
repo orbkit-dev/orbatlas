@@ -170,7 +170,7 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
         };
         let doc = atlas_measure::corpus::ingest(&callee, &request)
             .unwrap_or_else(|e| panic!("{rel}: {e}"));
-        let faults = atlas_measure::validate::check_corpus(&doc);
+        let faults = atlas_format::validate::check_corpus(&doc);
         assert!(faults.is_empty(), "{rel}: {faults:?}");
         let out = measured.join(rel);
         std::fs::create_dir_all(out.parent().expect("a parent")).expect("mkdir");
@@ -201,7 +201,7 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
 
     // ps4-abi's `validate --measured measured/*.json`.
     for library in &libraries {
-        let faults = atlas_measure::validate::check_file(
+        let faults = atlas_format::validate::check_file(
             &measured.join(format!("{library}.json")),
             Some(true),
         );

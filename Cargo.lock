@@ -148,6 +148,7 @@ dependencies = [
  "atlas-decomp",
  "atlas-external",
  "atlas-fake",
+ "atlas-format",
  "atlas-generate",
  "atlas-image",
  "atlas-measure",
@@ -163,6 +164,7 @@ name = "atlas-choices"
 version = "0.1.0"
 dependencies = [
  "atlas-external",
+ "atlas-format",
  "atlas-shared",
  "atlas-testkit",
  "serde",
@@ -213,11 +215,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas-format"
+version = "0.1.0"
+dependencies = [
+ "atlas-shared",
+ "atlas-testkit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "atlas-generate"
 version = "0.1.0"
 dependencies = [
  "atlas-choices",
  "atlas-external",
+ "atlas-format",
  "atlas-shared",
  "atlas-testkit",
  "serde",
@@ -239,6 +252,7 @@ name = "atlas-measure"
 version = "0.1.0"
 dependencies = [
  "atlas-external",
+ "atlas-format",
  "atlas-image",
  "atlas-probe",
  "atlas-shared",

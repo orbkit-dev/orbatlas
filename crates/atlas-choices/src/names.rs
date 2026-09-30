@@ -12,7 +12,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atlas_format::measured::{self as model, Ceiling, Extent, Floor, Variadic};
 use serde_json::{Map, Value};
+
+use crate::entries::ChosenArity;
 
 pub const SCHEMA: &str = "ps4-abi-names/1";
 
@@ -540,18 +543,20 @@ pub fn integer_index<'t>(
 /// `record` holds: `no float ceiling`, `integer floor 2 ≠ ceiling 3`.
 pub fn pending_phrase(code: &str, record: &Value) -> String {
     let value = |key: &str, bound: &str| {
-        record[key][bound]["value"]
-            .as_u64()
-            .map_or_else(|| "none".to_string(), |v| v.to_string())
+        let v = match bound {
+            "floor" => floor_of(record, key).map(|f| f.value),
+            _ => ceiling_of(record, key).map(|c| c.value),
+        };
+        v.map_or_else(|| "none".to_string(), |v| v.to_string())
     };
     let open = |key: &str, what: &str| {
-        let floor = &record[key]["floor"];
+        let floor = floor_of(record, key).map(|f| f.value);
         let corroborated = if key == "arity" {
-            atlas_shared::measured::corroborated_floor(floor)
+            atlas_shared::measured::corroborated_floor(&record[key]["floor"])
         } else {
-            floor["value"].as_u64()
+            floor
         };
-        let uncorroborated = corroborated < floor["value"].as_u64();
+        let uncorroborated = corroborated < floor;
         format!(
             "{what} floor {}{} ≠ ceiling {}",
             value(key, "floor"),
@@ -596,17 +601,28 @@ pub fn is_pending(code: &str) -> bool {
 /// The integer arity a person chose for a function entry (decision-39): its `arity.value`, whether
 /// or not [`check`] accepts it.
 pub fn chosen_arity(entry: &Value) -> Option<u64> {
-    entry["arity"]["value"].as_u64()
+    model::read::<ChosenArity>(&entry["arity"]).map(|a| a.value)
+}
+
+/// The floor `record` measures of `key` (`arity`, `float_arity`, `stack_arity`), as atlas-format
+/// reads it (decision-8).
+fn floor_of(record: &Value, key: &str) -> Option<Floor> {
+    model::read(&record[key]["floor"])
+}
+
+/// The ceiling `record` measures of `key`, as [`floor_of`] reads a floor: a separate fact, on its
+/// own basis, never folded into the floor.
+fn ceiling_of(record: &Value, key: &str) -> Option<Ceiling> {
+    model::read(&record[key]["ceiling"])
 }
 
 /// The integer arities a person may choose for the function `record` measures (decision-39): its
 /// floor to its ceiling, 0 where no floor was measured and [`MAX_INTEGER_ARITY`] where no ceiling
 /// was. The raw floor, as `fewer-than-the-floor` reads it: the function was seen using that many.
 pub fn arity_choices(record: &Value) -> std::ops::RangeInclusive<u64> {
-    let floor = record["arity"]["floor"]["value"].as_u64().unwrap_or(0);
-    let ceiling = record["arity"]["ceiling"]["value"]
-        .as_u64()
-        .unwrap_or(MAX_INTEGER_ARITY)
+    let floor = floor_of(record, "arity").map_or(0, |f| f.value);
+    let ceiling = ceiling_of(record, "arity")
+        .map_or(MAX_INTEGER_ARITY, |c| c.value)
         .min(MAX_INTEGER_ARITY);
     floor..=ceiling
 }
@@ -623,9 +639,11 @@ pub fn settled_arity(entry: &Value, record: &Value) -> Option<u64> {
 /// header and a refusal say them.
 pub fn bounds_phrase(record: &Value) -> String {
     let bound = |b: &str| {
-        record["arity"][b]["value"]
-            .as_u64()
-            .map_or_else(|| format!("no {b}"), |v| format!("{b} {v}"))
+        let v = match b {
+            "floor" => floor_of(record, "arity").map(|f| f.value),
+            _ => ceiling_of(record, "arity").map(|c| c.value),
+        };
+        v.map_or_else(|| format!("no {b}"), |v| format!("{b} {v}"))
     };
     format!("{} .. {}", bound("floor"), bound("ceiling"))
 }
@@ -687,7 +705,7 @@ pub fn not_exact(
             )),
         }
     }
-    if record["variadic"]["value"].as_bool().is_none() {
+    if model::read::<Variadic>(&record["variadic"]).is_none() {
         out.push((
             "variadic-not-measured",
             "nothing measured whether this function is variadic, so a fixed parameter list is a \
@@ -711,10 +729,9 @@ pub fn not_exact(
         ("stack_arity", "stack", stack, false),
     ];
     for (key, what, count, integer) in kinds {
-        let arity = &record[key];
-        let floor = arity["floor"]["value"].as_u64();
+        let floor = floor_of(record, key).map(|f| f.value);
         let exact_floor = if integer {
-            atlas_shared::measured::corroborated_floor(&arity["floor"])
+            atlas_shared::measured::corroborated_floor(&record[key]["floor"])
         } else {
             floor
         };
@@ -734,7 +751,7 @@ pub fn not_exact(
         }
         // decision-39: a chosen arity settles what the integer bounds leave open, never more.
         let settled = integer && chosen.is_some();
-        let Some(ceiling) = arity["ceiling"]["value"].as_u64() else {
+        let Some(ceiling) = ceiling_of(record, key).map(|c| c.value) else {
             if settled {
                 continue;
             }
@@ -977,7 +994,7 @@ fn keys_of(measured: Option<&Value>) -> Vec<&str> {
 /// past the writes leaves the write extent an output's reach, not the object's, and the access
 /// extent only a lower bound, which is never the size.
 pub fn sizing_extent(record: &Value) -> Option<u64> {
-    let write = record["write_extent"]["bytes"].as_u64()?;
+    let write = model::read::<Extent>(&record["write_extent"])?.bytes;
     let console = record["write_extent"]["console"].is_string();
     match access_extent(record) {
         Some(reach) if reach > write && !console => None,
@@ -987,7 +1004,7 @@ pub fn sizing_extent(record: &Value) -> Option<u64> {
 
 /// How far any access through a layout reached, reads included (ABI-151): a lower bound of the size.
 pub fn access_extent(record: &Value) -> Option<u64> {
-    record["access_extent"]["bytes"].as_u64()
+    model::read::<Extent>(&record["access_extent"]).map(|e| e.bytes)
 }
 
 /// The size of a structure bound to `records` (decision-22), with the key that gives it, or `None`
@@ -2344,8 +2361,8 @@ fn check_params(
              claim nothing supports. ABI-6 reads the prologue",
         );
     }
-    let floor = record["arity"]["floor"]["value"].as_u64();
-    let ceiling = record["arity"]["ceiling"]["value"].as_u64();
+    let floor = floor_of(record, "arity").map(|f| f.value);
+    let ceiling = ceiling_of(record, "arity").map(|c| c.value);
     let Some(params) = entry.get("params") else {
         return;
     };
@@ -2387,7 +2404,10 @@ fn check_params(
         // this tool cannot size is reported below, beside the parameter.
         // Option D: a bound not yet measured leaves the entry pending, declared sceFoo(); a count
         // outside a measured bound is a contradiction.
-        let chosen = entry.get("arity").and_then(|a| a["value"].as_u64());
+        let chosen = entry
+            .get("arity")
+            .and_then(model::read::<ChosenArity>)
+            .map(|a| a.value);
         for (code, why) in not_exact(params, chosen, record, sizes) {
             if is_pending(code) {
                 f.wait(format!("{at}.params"), code, why);

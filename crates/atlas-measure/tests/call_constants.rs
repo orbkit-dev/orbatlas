@@ -96,7 +96,7 @@ fn first_value(doc: &mut Value) -> &mut Value {
 }
 
 fn faults(doc: &Value) -> Vec<String> {
-    atlas_measure::validate::check_value(doc, false)
+    atlas_format::validate::check_value(doc, false)
         .into_iter()
         .map(|f| format!("{}: {}", f.at, f.code))
         .collect()
@@ -172,6 +172,6 @@ fn the_constant_a_caller_passes_is_recorded_per_argument_and_a_computed_value_is
     assert_eq!(1, found.len(), "{found:#?}");
     assert_eq!(1, found[0].2.len(), "{found:#?}");
     assert!(!found[0].2[0].0, "{found:#?}");
-    let corpus_faults = atlas_measure::validate::check_corpus(&file);
+    let corpus_faults = atlas_format::validate::check_corpus(&file);
     assert!(corpus_faults.is_empty(), "{corpus_faults:#?}");
 }

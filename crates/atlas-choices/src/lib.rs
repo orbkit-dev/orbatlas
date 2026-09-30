@@ -1,13 +1,15 @@
 //! What a person chose: names/ and annotations/, their model, and the checker that holds them to the
 //! measurement (ps4-abi decision-1, -18, -38, -39, -40, -41).
 //!
-//! - [`names`]: `names/<lib>.yaml` read and written, and every refusal of it against measured/.
+//! - [`names`]: `names/<lib>.yaml` read and written, and every refusal of it against measured/;
+//!   [`entries`]: its entries typed, unknown keys kept.
 //! - [`scopes`]: an entry's `when` and `from`, and the check over every version (decision-29).
 //! - [`constant_sets`]: the sets and their bindings (decision-41).
 //! - [`carry`], [`see_also`]: what a manual page a function takes is held to (decision-40, -33).
 //! - [`layout`]: a FreeBSD structure held to a measured layout (decision-20, -21).
 //! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (decision-38).
-//! - [`measured`]: measured/ as the checker reads it (the comparison is atlas_shared::facts);
+//! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
+//!   (decision-8; the comparison is atlas_shared::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees and the clang through
@@ -18,6 +20,7 @@
 pub mod annotations;
 pub mod carry;
 pub mod constant_sets;
+pub mod entries;
 pub mod headers;
 pub mod layout;
 pub mod libc;

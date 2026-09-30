@@ -13,6 +13,8 @@ atlas-image = { path = "../atlas-image" }
 atlas-external = { path = "../atlas-external" }
 # decision-3: the NID, sha256, measured/'s conventions and the comparison of two measurements.
 atlas-shared = { path = "../atlas-shared" }
+# decision-8: the format's schemas and spellings, and the validator.
+atlas-format = { path = "../atlas-format" }
 iced-x86 = "1"
 serde.workspace = true
 serde_json.workspace = true

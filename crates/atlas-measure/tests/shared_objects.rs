@@ -154,7 +154,7 @@ fn one_buffer_passed_to_two_imports_is_recorded_on_both_and_two_buffers_are_not(
         "pins": [], "functions": {}, "structures": structures,
     });
     let shared_faults = |doc: &Value| -> Vec<String> {
-        atlas_measure::validate::check_value(doc, false)
+        atlas_format::validate::check_value(doc, false)
             .into_iter()
             .filter(|f| f.at.contains("shared_objects"))
             .map(|f| format!("{}: {}", f.at, f.code))

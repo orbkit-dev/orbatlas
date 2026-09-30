@@ -21,6 +21,7 @@ ps4-abi. The data it works on lives in **orbdata**, and what it generates lives 
    ┌─────────────────┼──────────────── domain ───────────────────────┐
    │ atlas-project  atlas-measure  atlas-choices  atlas-decomp        │
    │ atlas-generate atlas-external atlas-image    atlas-probe         │
+   │ atlas-format                                                     │
    └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -39,7 +40,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    nothing of ours either.
 5. **atlas-shared holds the logic more than one crate below the API needs** (decision-3): the NID,
    sha256, the sizes of C spellings. It depends on nothing of ours, and atlas-probe never depends on it.
-6. **atlas-fake implements `Atlas` from recorded answers**, so the front end runs and is tested
+6. **atlas-format holds measured/'s and hardware's format** (decision-8): the typed read models,
+   the conventions and the validator. It depends on atlas-shared alone of ours, and atlas-measure,
+   atlas-choices, atlas-generate, atlas-decomp and atlas-app may hold it.
+7. **atlas-fake implements `Atlas` from recorded answers**, so the front end runs and is tested
    with no backend. A command it has an answer for is applied to an in-memory copy of the
    recording and bumps the revision; one it has none for is refused, never guessed (ATL-2.1). `xtask record` records them from atlas-app over synthetic modules, as
    ps4-abi's fixtures are recorded. A test holds the recordings to the trait: every query and

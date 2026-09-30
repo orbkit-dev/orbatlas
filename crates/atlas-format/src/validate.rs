@@ -14,8 +14,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+pub mod hardware;
+
 /// The versions this validator knows. A file naming any other is rejected, not read hopefully.
-pub const VERSIONS: &[&str] = &["ps4-abi/4"];
+pub const VERSIONS: &[&str] = &[crate::schema::MEASURED];
 
 const ACCESSES: &[&str] = &["read", "write", "execute"];
 const EVIDENCE: &[&str] = &["observed", "static"];
@@ -43,10 +45,10 @@ pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
         Ok(doc) => doc,
         Err(e) => return vec![fault("", "unreadable", e)],
     };
-    if doc.get("schema").and_then(Value::as_str) == Some(crate::hardware::SCHEMA) {
-        return crate::hardware::validate(&doc);
+    if doc.get("schema").and_then(Value::as_str) == Some(crate::schema::HARDWARE) {
+        return hardware::validate(&doc);
     }
-    if doc.get("schema").and_then(Value::as_str) == Some(crate::corpus::SCHEMA) {
+    if doc.get("schema").and_then(Value::as_str) == Some(crate::schema::CALLERS) {
         return check_corpus(&doc);
     }
     check_value(&doc, under_measured)
@@ -339,7 +341,7 @@ impl Checker {
         }
         // A fact that differs between arms is named, never hidden (ABI-112).
         // Where two arms both measured it (atlas_shared::measured::measured_differ).
-        let differs = crate::gates::arms_differ(arms, &["floor", "syscalls", "stub_calls", "end"]);
+        let differs = crate::schema::arms_differ(arms, &["floor", "syscalls", "stub_calls", "end"]);
         let said: Option<Vec<&str>> = g["differs"]
             .as_array()
             .map(|l| l.iter().filter_map(Value::as_str).collect());
@@ -682,7 +684,7 @@ impl Checker {
                 continue;
             };
             if e["size"].as_u64() != Some(u64::from(command.length))
-                || e["direction"] != crate::ingest::direction_name(command.direction)
+                || e["direction"] != crate::schema::direction_name(command.direction)
                 || e["decoded"].as_str() != Some(command.text().as_str())
             {
                 self.fault(
@@ -1127,7 +1129,7 @@ impl Checker {
                         // ABI-154: what the image is to a program, which decides the header.
                         if e["role"]
                             .as_str()
-                            .and_then(crate::images::Role::of)
+                            .and_then(atlas_shared::images::Role::of)
                             .is_none()
                         {
                             self.fault(
@@ -1324,10 +1326,10 @@ impl Checker {
                 Value::Null => {}
                 Value::String(by) => {
                     let named = name
-                        .map(atlas_external::freebsd::export_names)
+                        .map(crate::schema::syscall_export_names)
                         .unwrap_or_default()
                         .iter()
-                        .any(|n| atlas_image::sce::nid(n) == *by);
+                        .any(|n| atlas_shared::nid(n) == *by);
                     if !named {
                         self.fault(
                             &join(&at, "corroborated_by"),
@@ -1482,14 +1484,14 @@ impl Checker {
         for key in ["error", "method", "assumes", "task"] {
             self.string_if(at, c, key, Shape::Any);
         }
-        let errno = atlas_shared::nid(crate::wrappers::ERRNO_FUNCTION);
+        let errno = atlas_shared::nid(crate::schema::ERRNO_FUNCTION);
         if c["errno_function_nid"].as_str() != Some(errno.as_str()) {
             self.fault(
                 &join(at, "errno_function_nid"),
                 "not-errno-function",
                 format!(
                     "errno must be read through {} (NID {errno})",
-                    crate::wrappers::ERRNO_FUNCTION
+                    crate::schema::ERRNO_FUNCTION
                 ),
             );
         }
@@ -1690,14 +1692,14 @@ impl Checker {
                 self.string_if(&at, w, "callee", Shape::Address);
                 self.string_if(&at, w, "errno_function", Shape::Address);
                 // ABI-92: `0x80020000 | errno` holds only if the failure path calls __error.
-                let errno = atlas_shared::nid(crate::wrappers::ERRNO_FUNCTION);
+                let errno = atlas_shared::nid(crate::schema::ERRNO_FUNCTION);
                 if w["errno_function_nid"].as_str() != Some(errno.as_str()) {
                     self.fault(
                         &join(&at, "errno_function_nid"),
                         "not-errno-function",
                         format!(
                             "the failure path's function must be {} (NID {errno})",
-                            crate::wrappers::ERRNO_FUNCTION
+                            crate::schema::ERRNO_FUNCTION
                         ),
                     );
                 }
@@ -2458,7 +2460,7 @@ impl Checker {
                     continue;
                 };
                 let fine = side.as_array().is_some_and(|l| {
-                    l.len() <= crate::ceilings::USAGE_WINDOW
+                    l.len() <= crate::schema::USAGE_WINDOW
                         && l.iter().all(|n| n.as_str().is_some_and(|s| !s.is_empty()))
                 });
                 if !fine {
@@ -2467,7 +2469,7 @@ impl Checker {
                         "bad-value",
                         format!(
                             "a list of at most {} NIDs, or null",
-                            crate::ceilings::USAGE_WINDOW
+                            crate::schema::USAGE_WINDOW
                         ),
                     );
                 }
@@ -3237,11 +3239,11 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
     ) else {
         return c.faults;
     };
-    if map["schema"].as_str() != Some(crate::corpus::SCHEMA) {
+    if map["schema"].as_str() != Some(crate::schema::CALLERS) {
         c.fault(
             "schema",
             "bad-schema-version",
-            format!("not {}", crate::corpus::SCHEMA),
+            format!("not {}", crate::schema::CALLERS),
         );
         return c.faults;
     }
@@ -3254,7 +3256,7 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
     ) {
         c.caller_relocations("corpus.relocations", &corpus["relocations"]);
         let id = corpus["id"].as_str().unwrap_or("");
-        if !crate::corpus::valid_id(id) {
+        if !crate::schema::valid_corpus_id(id) {
             c.fault(
                 "corpus.id",
                 "bad-value",
@@ -3262,7 +3264,7 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
             );
         }
         let expected =
-            atlas_shared::measured::is_retail(id).then_some(crate::corpus::RETAIL_DECISION);
+            atlas_shared::measured::is_retail(id).then_some(crate::schema::RETAIL_DECISION);
         if expected != corpus.get("decision").map(|d| d.as_str().unwrap_or("")) {
             c.fault(
                 "corpus.decision",

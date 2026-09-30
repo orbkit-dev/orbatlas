@@ -40,7 +40,8 @@ fn exact(mut doc: Value) -> Value {
         let record = &mut doc["functions"][nid];
         let floor = record["arity"]["floor"]["value"].clone();
         let bound = |value: Value| {
-            json!({"value": value, "callers": [], "source": "a ceiling written for a test",
+            json!({"value": value, "callers": ["some.sprx:fn_10:0x20"],
+                   "source": "a ceiling written for a test",
                    "assumes": "nothing: a test wrote it", "method": "written by hand",
                    "task": "ABI-97"})
         };
@@ -2010,5 +2011,35 @@ fn a_long_double_is_not_a_vector() {
     assert_eq!(
         Some(1),
         freebsd_compare::integer_index(["double", "int"], 0)
+    );
+}
+
+/// ATL-5.7's open item, closed by atlas-format (decision-8): the measurements this file writes are
+/// valid measured/ files, so a refusal planted against one is refused for what was planted and not
+/// for a document no ingest could write. The control: one with a floor above its ceiling is refused.
+#[test]
+fn test_the_synthetic_measurements_are_valid() {
+    use atlas_format::validate::check_value;
+    let docs = [
+        ("synthetic", synthetic()),
+        ("exact_synthetic", exact_synthetic()),
+        ("measured", measured()),
+        ("synthetic_variadic", synthetic_variadic(true)),
+        (
+            "synthetic_with",
+            synthetic_with(json!([store(0, 4, false), store(4, 12, true)])),
+        ),
+    ];
+    for (name, doc) in &docs {
+        assert_eq!(check_value(doc, false), Vec::new(), "{name}");
+    }
+    let mut bad = exact_synthetic();
+    bad["functions"][PARAM_INIT]["arity"]["ceiling"]["value"] = json!(1);
+    assert!(
+        check_value(&bad, false)
+            .iter()
+            .any(|f| f.code == "floor-above-ceiling"),
+        "{:?}",
+        check_value(&bad, false)
     );
 }

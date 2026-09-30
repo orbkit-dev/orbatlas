@@ -17,6 +17,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use atlas_format::measured as model;
+
 use crate::candidates::{self, Layout};
 use crate::flows;
 use crate::generate;
@@ -1591,10 +1593,9 @@ pub fn load_roots(
             families: &FamiliesOf(headers),
         },
     );
-    let platform = measured["image"]["platform"]
-        .as_str()
-        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM)
-        .to_string();
+    let platform = model::read::<model::Image>(&measured["image"])
+        .and_then(|i| i.platform)
+        .unwrap_or_else(|| atlas_shared::measured::DEFAULT_PLATFORM.to_string());
     let pending = crate::versions::pending(&report.differs, &platform);
     let mut differs = Vec::new();
     for f in report.differs {

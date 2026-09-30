@@ -24,3 +24,20 @@ A crate atlas-format holds the measured/ and hardware schema as typed read model
 - Fences change: atlas-format is below measure, choices, generate, decomp and app; above none of ours but atlas-shared.
 - Touches hashed modules: done inside the one digest batch (ATL-7.7).
 - Reversed if the typed models cannot represent measured/ without loss; the parity tests show it.
+
+## Amendment (ATL-7.5, 2026-10-01)
+
+- The fence, in `FENCES` and deny.toml's `[bans] deny` together: atlas-format may be held by
+  atlas-measure, atlas-choices, atlas-generate, atlas-decomp and atlas-app; it holds atlas-shared
+  (normal) and atlas-testkit (dev, its tests read the reference data) and nothing else of ours, so
+  atlas-shared's and atlas-testkit's fences gain it. atlas-app holds it, as it holds every domain
+  crate; atlas-decomp may, and does not yet.
+- Done before the digest batch, without touching a hashed file: the validator (atlas-measure's
+  `validate` and `hardware`'s validator, with the stepped record's comparison and the bytes'
+  spellings the writer computes by), the typed read models, and the readers of atlas-choices and
+  atlas-generate that move to them. What the validator shares with the writer's hashed modules
+  (the schemas, the corpus id rule, the retail decision, the errno function, the usage window, an
+  ioctl's direction, the arms rule, a syscall's export names) is written twice until ATL-7.7, each
+  copy held equal to atlas-format's by atlas-measure's tests/format.rs, with a control.
+  atlas-shared's `measured` and `runs` are re-exported from atlas-format until ATL-7.7 moves their
+  source.

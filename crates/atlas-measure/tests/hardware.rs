@@ -497,7 +497,7 @@ fn a_run_without_provenance_is_refused() {
 fn a_committed_hardware_file_is_found_by_path() {
     // `validate` dispatches on the schema, so the ordinary validator reads these files too.
     let path = root().join("measured/hardware/libScePad.json");
-    assert!(atlas_measure::validate::check_file(Path::new(&path), None).is_empty());
+    assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());
 }
 
 // --- ABI-27: a run that stamps its own provenance ------------------------------------------------
@@ -847,7 +847,7 @@ fn the_sdk_shape_has_one_definition_that_the_runs_and_the_validator_share() {
         let line = format!("16:18:10.714 <118>stamp    sdk {v}, rc 0");
         let lines = hardware::parse(&line).expect("the line parses");
         let run = hardware::stamped_sdk(&lines);
-        let schema = atlas_measure::validate::is_sdk(v);
+        let schema = atlas_format::validate::is_sdk(v);
         assert_eq!(schema, run.is_ok(), "{v}: {run:?}");
         accepted += usize::from(schema);
     }

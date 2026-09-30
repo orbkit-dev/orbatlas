@@ -15,6 +15,7 @@ const DOMAIN: &[&str] = &[
     "atlas-external",
     "atlas-image",
     "atlas-probe",
+    "atlas-format",
 ];
 const ABOVE_DOMAIN: &[&str] = &[
     "atlas-app",
@@ -73,12 +74,26 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-generate",
             "atlas-external",
             "atlas-image",
+            "atlas-format",
+        ],
+    ),
+    // decision-8: measured/'s and hardware's format and the validator, below every crate that reads
+    // or writes it.
+    (
+        "atlas-format",
+        &[
+            "atlas-measure",
+            "atlas-choices",
+            "atlas-generate",
+            "atlas-decomp",
+            "atlas-app",
         ],
     ),
     // decision-3: the logic shared across layers, below the API; never atlas-probe's.
     (
         "atlas-shared",
         &[
+            "atlas-format",
             "atlas-testkit",
             "atlas-app",
             "atlas-measure",
@@ -274,6 +289,10 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-testkit" if e.to == "atlas-project" && e.kind == "normal" => None,
             "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
             "atlas-shared" => Some("atlas-shared depends on nothing of ours"),
+            // decision-8: the format sits on atlas-shared alone, and its tests on atlas-testkit.
+            "atlas-format" if e.to == "atlas-shared" && e.kind == "normal" => None,
+            "atlas-format" if e.to == "atlas-testkit" && e.kind == "dev" => None,
+            "atlas-format" => Some("atlas-format depends on atlas-shared alone of ours"),
             // decision-6 amended: a crate on itself only turns its own features on, for its tests.
             from if from == e.to && e.kind != "dev" => {
                 Some("a crate depends on itself only as a dev-dependency")
@@ -522,6 +541,7 @@ mod tests {
             ours,
             vec![
                 ("atlas-external", "normal"),
+                ("atlas-format", "normal"),
                 ("atlas-shared", "normal"),
                 ("atlas-testkit", "dev")
             ]
@@ -533,7 +553,7 @@ mod tests {
     fn control_atlas_choices_on_another_domain_crate_is_refused() {
         for to in DOMAIN
             .iter()
-            .filter(|d| !matches!(**d, "atlas-choices" | "atlas-external"))
+            .filter(|d| !matches!(**d, "atlas-choices" | "atlas-external" | "atlas-format"))
         {
             for kind in [Value::Null, json!("dev")] {
                 let broken = violations(&with_edge(workspace(), "atlas-choices", to, kind.clone()));
@@ -578,7 +598,11 @@ mod tests {
         for to in DOMAIN.iter().filter(|d| {
             !matches!(
                 **d,
-                "atlas-decomp" | "atlas-image" | "atlas-choices" | "atlas-external"
+                "atlas-decomp"
+                    | "atlas-image"
+                    | "atlas-choices"
+                    | "atlas-external"
+                    | "atlas-format"
             )
         }) {
             for kind in [Value::Null, json!("dev")] {
@@ -612,6 +636,7 @@ mod tests {
             vec![
                 ("atlas-choices", "normal"),
                 ("atlas-external", "normal"),
+                ("atlas-format", "normal"),
                 ("atlas-shared", "normal"),
                 ("atlas-testkit", "dev")
             ]
@@ -621,10 +646,12 @@ mod tests {
     /// The control: atlas-generate on any other domain crate breaks a fence, for its tests too.
     #[test]
     fn control_atlas_generate_on_another_domain_crate_is_refused() {
-        for to in DOMAIN
-            .iter()
-            .filter(|d| !matches!(**d, "atlas-generate" | "atlas-choices" | "atlas-external"))
-        {
+        for to in DOMAIN.iter().filter(|d| {
+            !matches!(
+                **d,
+                "atlas-generate" | "atlas-choices" | "atlas-external" | "atlas-format"
+            )
+        }) {
             for kind in [Value::Null, json!("dev")] {
                 let broken =
                     violations(&with_edge(workspace(), "atlas-generate", to, kind.clone()));
@@ -655,6 +682,7 @@ mod tests {
             ours,
             vec![
                 ("atlas-external", "normal"),
+                ("atlas-format", "normal"),
                 ("atlas-image", "normal"),
                 ("atlas-probe", "normal"),
                 ("atlas-shared", "normal"),
@@ -669,7 +697,7 @@ mod tests {
         for to in DOMAIN.iter().filter(|d| {
             !matches!(
                 **d,
-                "atlas-measure" | "atlas-external" | "atlas-image" | "atlas-probe"
+                "atlas-measure" | "atlas-external" | "atlas-image" | "atlas-probe" | "atlas-format"
             )
         }) {
             for kind in [Value::Null, json!("dev")] {
@@ -708,7 +736,7 @@ mod tests {
             broken,
             vec![
                 "atlas-probe -> atlas-shared (normal): atlas-probe depends on nothing of ours",
-                "atlas-probe -> atlas-shared (normal): only atlas-testkit, atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate, atlas-external, atlas-image may depend on atlas-shared",
+                "atlas-probe -> atlas-shared (normal): only atlas-format, atlas-testkit, atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate, atlas-external, atlas-image may depend on atlas-shared",
             ]
         );
         for from in ["atlas-ui", "atlas-api", "atlas-cli", "atlas-fake"] {
@@ -893,6 +921,83 @@ mod tests {
                 .any(|b| b.ends_with("only atlas-app, atlas-testkit may depend on atlas-project")),
             "{broken:?}"
         );
+    }
+
+    /// decision-8: atlas-format holds atlas-shared, and atlas-testkit for its tests, and nothing
+    /// else of ours; atlas-measure, atlas-choices, atlas-generate and atlas-app hold it.
+    #[test]
+    fn atlas_format_sits_on_atlas_shared_below_its_readers_and_its_writer() {
+        let metadata = workspace();
+        let edges = edges(&metadata);
+        let mut ours: Vec<(&str, &str)> = edges
+            .iter()
+            .filter(|e| e.ours && e.from == "atlas-format")
+            .map(|e| (e.to, e.kind))
+            .collect();
+        ours.sort();
+        assert_eq!(
+            ours,
+            vec![("atlas-shared", "normal"), ("atlas-testkit", "dev")]
+        );
+        let mut holders: Vec<&str> = edges
+            .iter()
+            .filter(|e| e.to == "atlas-format" && e.kind == "normal")
+            .map(|e| e.from)
+            .collect();
+        holders.sort();
+        assert_eq!(
+            holders,
+            [
+                "atlas-app",
+                "atlas-choices",
+                "atlas-generate",
+                "atlas-measure"
+            ]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-decomp",
+            "atlas-format",
+            Value::Null,
+        ));
+        assert_eq!(broken, Vec::<String>::new());
+    }
+
+    /// The controls: atlas-format on another crate of ours, and atlas-probe, atlas-image,
+    /// atlas-external, atlas-testkit or a front end on atlas-format, are refused.
+    #[test]
+    fn control_atlas_format_above_its_readers_or_on_the_domain_is_refused() {
+        for to in DOMAIN
+            .iter()
+            .chain(ABOVE_DOMAIN)
+            .filter(|d| **d != "atlas-format")
+        {
+            let broken = violations(&with_edge(workspace(), "atlas-format", to, Value::Null));
+            assert!(
+                broken
+                    .iter()
+                    .any(|b| b.ends_with("atlas-format depends on atlas-shared alone of ours")),
+                "{to}: {broken:?}"
+            );
+        }
+        for from in [
+            "atlas-probe",
+            "atlas-image",
+            "atlas-external",
+            "atlas-project",
+            "atlas-testkit",
+            "atlas-ui",
+            "atlas-api",
+            "atlas-cli",
+        ] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-format", Value::Null));
+            assert!(
+                broken.iter().any(|b| b.ends_with(
+                    "only atlas-measure, atlas-choices, atlas-generate, atlas-decomp, atlas-app may depend on atlas-format"
+                )),
+                "{from}: {broken:?}"
+            );
+        }
     }
 
     fn deny_toml() -> String {

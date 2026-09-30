@@ -212,7 +212,7 @@ fn the_measured_file_records_which_callers_had_incomplete_relocations() {
     assert!(doc["functions"][nid(A)].get("callers").is_none());
     assert!(doc["functions"][nid(B)].get("callers").is_some());
     let faults = |d: &Value| -> Vec<String> {
-        atlas_measure::validate::check_value(d, false)
+        atlas_format::validate::check_value(d, false)
             .into_iter()
             .filter(|f| f.at.starts_with("caller_relocations"))
             .map(|f| format!("{}: {}", f.at, f.code))

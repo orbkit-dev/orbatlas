@@ -11,6 +11,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use atlas_format::measured as model;
+
 use atlas_external::freebsd_compare::disagreements;
 use atlas_external::freebsd_man::Prototype;
 
@@ -491,13 +493,14 @@ pub fn compute(
             continue;
         }
         rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        let image = model::read::<model::Image>(&measured["image"]).unwrap_or_default();
         let lede = format!(
             "{} exports without the sce prefix, measured in `measured/{library}.json` ({} from {}, \
              firmware {}).",
             rows.len(),
-            measured["image"]["name"].as_str().unwrap_or("?"),
-            measured["image"]["source_path"].as_str().unwrap_or("?"),
-            measured["image"]["firmware"].as_str().unwrap_or("?"),
+            image.name.as_deref().unwrap_or("?"),
+            image.source_path.as_deref().unwrap_or("?"),
+            image.firmware.as_deref().unwrap_or("?"),
         );
         let exports = rows
             .into_iter()

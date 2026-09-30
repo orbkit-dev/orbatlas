@@ -7,13 +7,15 @@ rust-version.workspace = true
 publish = false
 description = "Headers, manual pages and the public site, from measured/, external/ and names/"
 
-# atlas-choices, atlas-external and atlas-shared only (xtask check-deps, deny.toml).
+# atlas-choices, atlas-external, atlas-shared and atlas-format only (xtask check-deps, deny.toml).
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 atlas-choices = { path = "../atlas-choices" }
 atlas-external = { path = "../atlas-external" }
 atlas-shared = { path = "../atlas-shared" }
+# decision-8: measured/ and hardware facts as typed read models, and the validator.
+atlas-format = { path = "../atlas-format" }
 
 [dev-dependencies]
 atlas-testkit = { path = "../atlas-testkit" }

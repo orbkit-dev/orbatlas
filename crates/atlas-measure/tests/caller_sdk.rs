@@ -197,8 +197,8 @@ fn a_site_at_a_gated_function_counts_toward_the_arm_its_image_selects() {
     };
     let doc = atlas_measure::corpus::ingest(&f.measured, &request).expect("ingests");
     assert_eq!(
-        Vec::<atlas_measure::validate::Fault>::new(),
-        atlas_measure::validate::check_corpus(&doc)
+        Vec::<atlas_format::validate::Fault>::new(),
+        atlas_format::validate::check_corpus(&doc)
     );
     let functions = &doc["functions"];
     let takes = &functions[atlas_shared::nid("sceTinyTakesPath")];
@@ -265,8 +265,8 @@ fn a_system_module_site_counts_toward_no_arm() {
     };
     let doc = atlas_measure::ingest::ingest(&tiny, &options).expect("ingests");
     assert_eq!(
-        Vec::<atlas_measure::validate::Fault>::new(),
-        atlas_measure::validate::check_value(&doc, true)
+        Vec::<atlas_format::validate::Fault>::new(),
+        atlas_format::validate::check_value(&doc, true)
     );
     let gated = &doc["functions"][atlas_shared::nid("sceTinySdkGate")];
     assert!(gated.get("callers").is_none(), "{gated:#}");

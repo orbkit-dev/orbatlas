@@ -19,6 +19,8 @@ atlas-generate = { path = "../atlas-generate" }
 atlas-image = { path = "../atlas-image" }
 # decision-3: the NID, sha256 and measured/'s conventions.
 atlas-shared = { path = "../atlas-shared" }
+# decision-8: measured/ and hardware facts as typed read models, and the validator.
+atlas-format = { path = "../atlas-format" }
 serde.workspace = true
 serde_json.workspace = true
 

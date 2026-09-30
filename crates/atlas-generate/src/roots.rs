@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use atlas_format::measured::{read, Image};
+
 // The platforms a file may name, firmwares compared and the other firmwares' roots, and what a
 // firmware looks like: atlas-shared's (decision-3), which atlas-measure routes a console's run by.
 use atlas_shared::measured::{is_firmware, DEFAULT_PLATFORM};
@@ -84,15 +86,14 @@ pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Ro
         atlas_shared::firmware::REFERENCE.to_string()
     } else {
         let doc = crate::generate::image_for(measured, library).map_err(|e| e.to_string())?;
-        doc["image"]["firmware"]
-            .as_str()
+        read::<Image>(&doc["image"])
+            .and_then(|i| i.firmware)
             .ok_or_else(|| {
                 format!(
                     "{}/{library}.json: the image names no firmware",
                     measured.display()
                 )
             })?
-            .to_string()
     };
     Ok((platform, of_platform(measured, &reference)?))
 }
@@ -104,7 +105,9 @@ pub fn measured_in(root: &Root, library: &str) -> Result<Option<Value>, String> 
         return Ok(None);
     }
     let doc = crate::generate::measured_for(&root.dir, library).map_err(|e| e.0)?;
-    let firmware = doc["image"]["firmware"].as_str().unwrap_or("");
+    let firmware = read::<Image>(&doc["image"])
+        .and_then(|i| i.firmware)
+        .unwrap_or_default();
     if firmware != root.firmware {
         return Err(format!(
             "{}: the image is of firmware {firmware:?}, and this root holds {} (decision-29 §0)",
