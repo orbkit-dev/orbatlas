@@ -29,7 +29,8 @@ const ABOVE_DOMAIN: &[&str] = &[
 /// lists. They change only with a decision (CLAUDE.md).
 pub const FENCES: &[(&str, &[&str])] = &[
     ("atlas-app", &["atlas-cli", "orbatlas"]),
-    ("atlas-project", &["atlas-app"]),
+    // decision-2 amended: pins.toml and the cache, which the tests locate their inputs by.
+    ("atlas-project", &["atlas-app", "atlas-testkit"]),
     ("atlas-measure", &["atlas-app"]),
     (
         "atlas-choices",
@@ -48,7 +49,11 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-generate",
         ],
     ),
-    ("atlas-image", &["atlas-decomp", "atlas-measure"]),
+    // decision-5: the images the code view and the cross-references read.
+    (
+        "atlas-image",
+        &["atlas-app", "atlas-decomp", "atlas-measure"],
+    ),
     ("atlas-probe", &["atlas-image", "atlas-measure"]),
     // decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
     (
@@ -260,6 +265,8 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             // dev-dependency, but of xtask, whose bootstrap fills the paths it names.
             // decision-3: but atlas-shared, the one copy of the NID and sha256.
             "atlas-testkit" if e.to == "atlas-shared" && e.kind == "normal" => None,
+            // decision-2 amended: and atlas-project, where pins.toml and the cache are read.
+            "atlas-testkit" if e.to == "atlas-project" && e.kind == "normal" => None,
             "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
             "atlas-shared" => Some("atlas-shared depends on nothing of ours"),
             from if e.to == "atlas-testkit" && e.kind != "dev" && from != "xtask" => {
@@ -688,6 +695,72 @@ mod tests {
         ));
         assert_eq!(broken.len(), 2, "{broken:?}");
         assert!(broken[0].ends_with("atlas-shared depends on nothing of ours"));
+    }
+
+    /// ATL-5.10: atlas-app holds every domain crate but atlas-probe, atlas-image among them
+    /// (decision-5), and atlas-shared. The controls: a front end or atlas-cli on atlas-image is
+    /// refused.
+    #[test]
+    fn atlas_app_holds_the_domain_and_atlas_image_and_nothing_above_it_does() {
+        let metadata = workspace();
+        let app: Vec<&str> = metadata["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|p| p["name"] == "atlas-app")
+            .expect("atlas-app")["dependencies"]
+            .as_array()
+            .expect("dependencies")
+            .iter()
+            .filter(|d| d["kind"].is_null())
+            .filter_map(|d| d["name"].as_str())
+            .collect();
+        for domain in DOMAIN.iter().filter(|d| **d != "atlas-probe") {
+            assert!(app.contains(domain), "{domain}: {app:?}");
+        }
+        assert!(app.contains(&"atlas-shared"), "{app:?}");
+        for from in ["atlas-cli", "orbatlas", "atlas-ui"] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-image", Value::Null));
+            assert!(
+                broken.iter().any(|b| b.ends_with(
+                    "only atlas-app, atlas-decomp, atlas-measure may depend on atlas-image"
+                )),
+                "{from}: {broken:?}"
+            );
+        }
+    }
+
+    /// decision-2 amended: atlas-testkit holds atlas-project, where pins.toml and the cache are
+    /// read. The controls: atlas-testkit on another domain crate is refused, and so is a front end
+    /// on atlas-project.
+    #[test]
+    fn atlas_testkit_holds_atlas_project_and_no_other_domain_crate() {
+        assert_eq!(violations(&workspace()), Vec::<String>::new());
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-testkit",
+            "atlas-measure",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec![
+                "atlas-testkit -> atlas-measure (normal): atlas-testkit depends on nothing of ours",
+                "atlas-testkit -> atlas-measure (normal): only atlas-app may depend on atlas-measure",
+            ]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-ui",
+            "atlas-project",
+            Value::Null,
+        ));
+        assert!(
+            broken
+                .iter()
+                .any(|b| b.ends_with("only atlas-app, atlas-testkit may depend on atlas-project")),
+            "{broken:?}"
+        );
     }
 
     fn deny_toml() -> String {

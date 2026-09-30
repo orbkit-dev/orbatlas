@@ -1,0 +1,874 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ABI-68, doc-5 §7: a measured layout — the byte grid, a split offered only where `check` would
+//! accept the field it makes, a type only from an access under the field, FreeBSD's layout only
+//! where every access agrees, the list, the definition and the block, an access followed into its
+//! code, every bound key, every status by its mark, and a console's numbers beside the image's.
+//! Each check has its control; every test works on a scratch copy of names/.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use atlas_app::layouts::{self, LayoutView, Tone};
+use atlas_app::workbench::{Tab, Target, Workbench};
+use atlas_app::{NamesPath, Part, Session, Sourced};
+use atlas_choices::names::nid;
+use serde_json::{json, Value};
+
+/// SceImeParam: 96 bytes, three 32-byte clears and one 4-byte value store at 0.
+const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
+/// sceKernelGetSocPowerConsumption's first argument: 24 bytes, six 4-byte stores, three of zero.
+const SOC: &str = "libkernel:CA5jcDb2vYI:arg0";
+/// sceKernelNanosleep's rmtp: one 16-byte clear, struct timespec (ABI-69).
+const RMTP: &str = "libkernel:QvsZxomvUHs:arg1";
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+/// A scratch directory of its own, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "ps4-abi-session-layouts-{name}-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// libSceIme with the synthetic names document, which binds SceImeParam.
+fn ime(dir: &Path) -> Session {
+    std::fs::copy(
+        root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+        dir.join("names/libSceIme.yaml"),
+    )
+    .expect("copy");
+    let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
+    Session::open(path, &root().join("measured/libSceIme.json")).expect("opens")
+}
+
+/// libSceIme with SceImeParam bound again from scratch: one run of filler over its 96 bytes.
+fn ime_filler(dir: &Path) -> Session {
+    let mut s = ime(dir);
+    let mut doc = s.names().clone();
+    doc["structures"] = json!([]);
+    std::fs::write(
+        dir.join("names/libSceIme.yaml"),
+        atlas_choices::names::write(&doc, ""),
+    )
+    .expect("write");
+    s = Session::open(
+        NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path"),
+        &root().join("measured/libSceIme.json"),
+    )
+    .expect("opens");
+    s.name_structure(PARAM, "SceImeParam").expect("named");
+    s.type_source(
+        PARAM,
+        Sourced::Structure,
+        &["structure"],
+        "reading libSceIme.sprx 0x5a7",
+    )
+    .expect("sourced");
+    s
+}
+
+/// libkernel with ps4libdoc's names, the pinned trees' pages, syscalls and headers, and LLVM.
+fn kernel(dir: &Path) -> Session {
+    std::fs::copy(
+        root().join("names/libkernel.yaml"),
+        dir.join("names/libkernel.yaml"),
+    )
+    .expect("copy");
+    let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
+    let pins = root().join("pins.toml");
+    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let mut session = Session::open(path, &root().join("measured/libkernel.json"))
+        .expect("opens")
+        .with_external(&root().join("external/ps4libdoc"))
+        .expect("external/ps4libdoc reads");
+    let first = trees[0].checkout().expect("HOME");
+    session = session
+        .with_syscalls(&first.join("sys/kern/syscalls.master"), trees[0].short())
+        .expect("cargo xtask bootstrap fetched the tree");
+    for tree in &trees {
+        session = session
+            .with_freebsd(tree.checkout().expect("HOME"), &tree.label())
+            .expect("the tree's pages");
+    }
+    session.with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"))
+}
+
+/// A libkernel of one function and the layouts given, with an empty names document: a planted
+/// measurement, for a control.
+fn planted(dir: &Path, structures: Value) -> Session {
+    let fns = json!({nid("sceKernelGetSocPowerConsumption"): {
+        "nid": nid("sceKernelGetSocPowerConsumption"), "library": "libkernel", "address": "0x10",
+        "not_established": {}}});
+    let measured = json!({"schema": "ps4-abi/4", "library": "libkernel", "functions": fns,
+                          "structures": structures});
+    Session::from_parts(
+        NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path"),
+        measured,
+        None,
+    )
+    .expect("opens")
+}
+
+fn select(wb: &mut Workbench, key: &str) {
+    let i = wb
+        .session
+        .structures()
+        .iter()
+        .position(|r| r.key == key)
+        .unwrap_or_else(|| panic!("{key} is measured"));
+    wb.select_layout(i);
+}
+
+/// The grid of the selected layout as text.
+fn grid(wb: &Workbench) -> Vec<String> {
+    let m = wb.layout_model().expect("a layout");
+    layouts::grid_text(&m, &wb.layout_grid())
+}
+
+/// The grid's row at `offset`, one string per lane and FreeBSD's line under it: the 48 columns of
+/// its 16 cells, each cell a separator and two characters.
+fn map_row(wb: &Workbench, offset: u64) -> Vec<String> {
+    let lines = grid(wb);
+    let label = format!("+{offset:04x} ");
+    let y = lines
+        .iter()
+        .position(|l| l.starts_with(&label))
+        .unwrap_or_else(|| panic!("no row {label:?}: {lines:#?}"));
+    let cells = |l: &str| l.chars().skip(6).take(48).collect::<String>();
+    let mut out = vec![cells(&lines[y])];
+    for l in &lines[y + 1..] {
+        if !l.starts_with("      ") && !l.starts_with("  F   ") {
+            break;
+        }
+        out.push(cells(l));
+    }
+    out
+}
+
+/// The symbol of each cell of a lane: its second column.
+fn symbols(lane: &str) -> String {
+    lane.chars().skip(1).step_by(3).collect()
+}
+
+/// The findings of the selected layout, as text.
+fn findings(wb: &Workbench) -> Vec<String> {
+    wb.layout_findings().into_iter().map(|i| i.text).collect()
+}
+
+/// The suggestions for field `i`, as `<rank> <type>  (<why>)`.
+fn types(wb: &Workbench, i: usize) -> Vec<String> {
+    let m = wb.layout_model().expect("a layout");
+    layouts::all_type_suggestions(&wb.session, &m, i)
+        .into_iter()
+        .map(|t| format!("{} {}  ({})", t.rank, t.ty, t.why))
+        .collect()
+}
+
+// --- AC1: the byte grid ---------------------------------------------------------------------------
+
+/// SceImeParam: three 32-byte clears as bands — six rows of ▒, one run of it a row, broken only by
+/// the field boundary at 4 — and the value store at 0 in its own lane under them. The control: the
+/// same record with the store at 32 not of zero is W there, never a band.
+#[test]
+fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
+    let dir = Scratch::new("param");
+    let mut wb = Workbench::new(ime(&dir.0));
+    select(&mut wb, PARAM);
+    let first = map_row(&wb, 0);
+    assert_eq!(2, first.len(), "a band, then the value store: {first:?}");
+    // One band: every column ▒ after the first separator, but the field boundary at byte 4.
+    let band: String = first[0].chars().skip(1).collect();
+    assert_eq!(47, band.chars().count(), "{band:?}");
+    assert_eq!(1, band.matches('│').count(), "{band:?}");
+    assert!(band.chars().all(|c| c == '▒' || c == '│'), "{band:?}");
+    assert_eq!(first[0].chars().nth(12), Some('│'), "a field begins at 4");
+    assert_eq!("WWWW", symbols(&first[1]).trim_end());
+    for row in 1..6 {
+        let lanes = map_row(&wb, row * 16);
+        assert_eq!(1, lanes.len(), "row {row}: {lanes:?}");
+        assert_eq!("▒".repeat(16), symbols(&lanes[0]), "row {row}");
+    }
+    assert!(
+        !grid(&wb).iter().any(|l| l.starts_with("+0060 ")),
+        "96 bytes, six rows"
+    );
+    // The grid as data: the clears first, each a clear.
+    let rows = wb.layout_grid();
+    let m = wb.layout_model().expect("a layout");
+    assert!(rows[0].lanes[0]
+        .iter()
+        .all(|c| c.access.is_some_and(|a| m.accesses[a].clear)));
+
+    let mut measured: Value = serde_json::from_slice(
+        &std::fs::read(root().join("measured/libSceIme.json")).expect("read"),
+    )
+    .expect("JSON");
+    for a in measured["structures"][PARAM]["accesses"]
+        .as_array_mut()
+        .expect("accesses")
+    {
+        if a["offset"] == 32 {
+            a["zero"] = json!(false);
+        }
+    }
+    let text_names = std::fs::read_to_string(dir.0.join("names/libSceIme.yaml")).expect("read");
+    let control = Session::from_parts(
+        NamesPath::new(dir.0.join("names/libSceIme.yaml")).expect("a names path"),
+        measured,
+        Some(&text_names),
+    )
+    .expect("opens");
+    let mut wb = Workbench::new(control);
+    select(&mut wb, PARAM);
+    assert_eq!("W".repeat(16), symbols(&map_row(&wb, 32)[0]));
+    assert_eq!("▒".repeat(16), symbols(&map_row(&wb, 64)[0]));
+}
+
+/// sceKernelGetSocPowerConsumption's arg0 on the real libkernel: 0 0 0 0 W W W W 0 … over 24
+/// bytes, in one lane, the rest of the second row blank. The control: the same layout with the
+/// store at 4 taken out has those four bytes untouched, `·`.
+#[test]
+fn the_grid_has_soc_power_writes_and_zero_writes() {
+    let dir = Scratch::new("soc");
+    let session = kernel(&dir.0);
+    let record = session.measured()["structures"][SOC].clone();
+    let mut wb = Workbench::new(session);
+    select(&mut wb, SOC);
+    let first = map_row(&wb, 0);
+    assert_eq!(
+        1,
+        first.len(),
+        "disjoint accesses share one lane: {first:?}"
+    );
+    assert_eq!("0000WWWW00000000", symbols(&first[0]));
+    let second = map_row(&wb, 16);
+    assert_eq!("WWWW0000        ", symbols(&second[0]));
+    let context = layouts::definition_context(&wb.session, SOC).join(" · ");
+    assert!(
+        context.contains("sceKernelGetSocPowerConsumption"),
+        "{context}"
+    );
+    assert!(context.contains("24 B · write extent"), "{context}");
+
+    let mut record = record;
+    record["accesses"]
+        .as_array_mut()
+        .expect("accesses")
+        .retain(|a| a["offset"] != 4);
+    let mut wb = Workbench::new(planted(&Scratch::new("soc-hole").0, json!({SOC: record})));
+    select(&mut wb, SOC);
+    assert_eq!("0000····00000000", symbols(&map_row(&wb, 0)[0]));
+}
+
+// --- AC2: a split only where check would accept the field -------------------------------------------
+
+/// SceImeParam as one run of filler: a split is offered at 4, where the value store ends, and
+/// splits there; at 32, where only a clear begins, it is offered nowhere, and splitting there
+/// changes nothing. The rule is `check`'s: a named field planted at 32 is refused as
+/// field-not-at-an-access-start.
+#[test]
+fn a_split_is_offered_at_an_access_and_never_at_a_clear() {
+    let dir = Scratch::new("split");
+    let mut wb = Workbench::new(ime_filler(&dir.0));
+    select(&mut wb, PARAM);
+    let m = wb.layout_model().expect("a layout");
+    let offered: Vec<u64> = (0..96)
+        .filter(|b| layouts::split_check(&m, *b).is_ok())
+        .collect();
+    assert_eq!(vec![4], offered, "only where the value store ends");
+
+    // The control: at 32 the cursor says why not, and the split does nothing.
+    let (field, split) = layouts::cursor(&m, 32);
+    assert_eq!("in unmeasured0 (uint8_t[96])", field);
+    assert_eq!(
+        Err("no split at +0x20: only the 32-byte clear at +32 (0x5a2) reaches it".to_string()),
+        split
+    );
+    let before = wb.session.names().clone();
+    let refused = wb.split(32).expect_err("a clear");
+    assert_eq!(before, *wb.session.names());
+    assert!(
+        refused.contains("a clear is the evidence of an extent"),
+        "{refused}"
+    );
+    // And check refuses a named field there, for the same reason.
+    let mut s = ime_filler(&Scratch::new("split-check").0);
+    s.replace_fields(
+        PARAM,
+        vec![
+            json!({"offset": 0, "name": "unmeasured0", "type": "uint8_t[32]",
+                   "sources": [{"for": ["name", "type"], "kind": "measurement", "fact": "a test"}]}),
+            json!({"offset": 32, "name": "x", "type": "uint32_t",
+                   "sources": [{"for": ["name", "type"], "kind": "reading",
+                                "image": "libSceIme.sprx", "at": "0x5a2"}]}),
+            json!({"offset": 36, "name": "unmeasured36", "type": "uint8_t[60]",
+                   "sources": [{"for": ["name", "type"], "kind": "measurement", "fact": "a test"}]}),
+        ],
+    )
+    .expect("planted");
+    assert!(s
+        .faults()
+        .iter()
+        .any(|f| f.code == "field-not-at-an-access-start" && f.at.contains("fields[1]")));
+
+    // At 4 it is offered, and the split makes two runs of filler that check accepts.
+    assert_eq!(
+        ("in unmeasured0 (uint8_t[96])".to_string(), Ok(())),
+        layouts::cursor(&m, 4)
+    );
+    let said = wb.split(4).expect("splits");
+    let m = wb.layout_model().expect("a layout");
+    let spans: Vec<(u64, u64)> = m.fields.iter().filter_map(layouts::span).collect();
+    assert_eq!(vec![(0, 4), (4, 96)], spans, "{said}");
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+    // The boundary is in the grid.
+    assert_eq!(Some('│'), map_row(&wb, 0)[0].chars().nth(12));
+}
+
+/// On sceKernelGetSocPowerConsumption's layout every split offered is at an access start, and a
+/// field typed there from its access is accepted by check. The control: taken where no access
+/// begins — a type typed by hand at a split made by merging — check refuses.
+#[test]
+fn every_split_offered_makes_a_field_check_accepts() {
+    let dir = Scratch::new("soc-split");
+    let record: Value = {
+        let s = kernel(&Scratch::new("soc-read").0);
+        s.measured()["structures"][SOC].clone()
+    };
+    let mut s = planted(&dir.0, json!({SOC: record}));
+    s.name_function(
+        &nid("sceKernelGetSocPowerConsumption"),
+        "sceKernelGetSocPowerConsumption",
+    )
+    .expect("named");
+    s.name_structure(SOC, "SocPower").expect("named");
+    s.type_source(
+        SOC,
+        Sourced::Structure,
+        &["structure"],
+        "reading libkernel.sprx 0x228c3",
+    )
+    .expect("sourced");
+    let mut wb = Workbench::new(s);
+    select(&mut wb, SOC);
+    let m = wb.layout_model().expect("a layout");
+    let offered: Vec<u64> = (0..24)
+        .filter(|b| layouts::split_check(&m, *b).is_ok())
+        .collect();
+    assert_eq!(vec![4, 8, 12, 16, 20], offered);
+    // Split at each, from the end, then type every field from its access, signed where chosen.
+    for at in offered.iter().rev() {
+        wb.split(*at).expect("splits");
+    }
+    let m = wb.layout_model().expect("a layout");
+    assert_eq!(6, m.fields.len());
+    for i in 0..6 {
+        let offered = types(&wb, i).join("\n");
+        assert!(offered.contains("1 uint32_t  (4-byte "), "{offered}");
+        assert!(offered.contains("2 int32_t  (4-byte "), "{offered}");
+        wb.take_type(i, if i == 1 { 2 } else { 1 }).expect("typed");
+    }
+    let m = wb.layout_model().expect("a layout");
+    let typed: Vec<&str> = m.fields.iter().filter_map(|f| f["type"].as_str()).collect();
+    assert_eq!(
+        vec!["uint32_t", "int32_t", "uint32_t", "uint32_t", "uint32_t", "uint32_t"],
+        typed
+    );
+    assert_eq!("field4", m.fields[1]["name"]);
+    assert!(
+        m.fields[1]["sources"][1]["fact"]
+            .as_str()
+            .is_some_and(|f| f.contains("0x228c3") && f.contains("signedness")),
+        "{:?}",
+        m.fields[1]
+    );
+    let faults: Vec<_> = wb
+        .session
+        .faults()
+        .into_iter()
+        .filter(|f| f.at.starts_with("structures."))
+        .collect();
+    assert!(faults.is_empty(), "{faults:?}");
+
+    // The control: merge fields 1 and 2 into 8 bytes of filler, then type them by hand as two
+    // halves at 4 and 6 — 6 is no access start, and check says so.
+    let said = wb.merge(1).expect("merges");
+    let m = wb.layout_model().expect("a layout");
+    assert_eq!("uint8_t[8]", m.fields[1]["type"], "{said}");
+    assert_eq!(
+        None,
+        layouts::type_suggestions(&m, 1)
+            .into_iter()
+            .find(|s| s.width == 8)
+    );
+    let mut fields = m.fields.clone();
+    fields.splice(
+        1..2,
+        [
+            json!({"offset": 4, "name": "a", "type": "uint16_t",
+                   "sources": [{"for": ["name", "type"], "kind": "reading",
+                                "image": "libkernel.sprx", "at": "0x228c3"}]}),
+            json!({"offset": 6, "name": "b", "type": "uint16_t[3]",
+                   "sources": [{"for": ["name", "type"], "kind": "reading",
+                                "image": "libkernel.sprx", "at": "0x228c3"}]}),
+        ],
+    );
+    wb.session.replace_fields(SOC, fields).expect("replaced");
+    assert!(wb
+        .session
+        .faults()
+        .iter()
+        .any(|f| f.code == "field-not-at-an-access-start"));
+}
+
+/// A type is suggested only where an access begins at the field. The control: the filler over
+/// SceImeParam's clears has no suggestion, and taking one there changes nothing.
+#[test]
+fn a_type_is_suggested_only_from_an_access_under_the_field() {
+    let dir = Scratch::new("types");
+    let mut wb = Workbench::new(ime_filler(&dir.0));
+    select(&mut wb, PARAM);
+    let offered = types(&wb, 0);
+    assert!(
+        offered.contains(&"1 uint32_t  (4-byte write at +0, 0x5a7)".to_string()),
+        "{offered:?}"
+    );
+    assert!(offered.contains(&"2 int32_t  (4-byte write at +0, 0x5a7)".to_string()));
+    wb.take_type(0, 1).expect("typed");
+    let m = wb.layout_model().expect("a layout");
+    let spans: Vec<(u64, u64)> = m.fields.iter().filter_map(layouts::span).collect();
+    assert_eq!(vec![(0, 4), (4, 96)], spans);
+    assert_eq!("field0", m.fields[0]["name"]);
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+
+    // The control: the filler at 4 — only clears reach it.
+    assert!(types(&wb, 1).is_empty());
+    let before = wb.session.names().clone();
+    let refused = wb.take_type(1, 1).expect_err("no suggestion");
+    assert_eq!(before, *wb.session.names());
+    assert!(refused.contains("no type suggestion 1"), "{refused}");
+}
+
+// --- AC3: FreeBSD's layout, only where every access agrees ---------------------------------------
+
+/// sceKernelNanosleep's rmtp on the real libkernel: struct timespec is proposed, under the grid, and
+/// taken once the structure is named, with `freebsd` sources at the header's lines, which check
+/// accepts. The control, [`no_freebsd_layout_where_an_access_disagrees`].
+#[test]
+fn freebsd_timespec_is_proposed_for_rmtp_and_taken_with_freebsd_sources() {
+    let dir = Scratch::new("rmtp");
+    let mut wb = Workbench::new(kernel(&dir.0));
+    select(&mut wb, RMTP);
+    let found = findings(&wb);
+    assert!(
+        found
+            .iter()
+            .any(|l| l.contains("FreeBSD proposes struct timespec")),
+        "{found:?}"
+    );
+    let lane: String = map_row(&wb, 0)
+        .into_iter()
+        .find(|l| l.contains('┊'))
+        .unwrap_or_default();
+    assert!(
+        lane.contains("┊tv_sec") && lane.contains("┊tv_nsec"),
+        "{lane}"
+    );
+    // The name, then its source, as a person commits them.
+    let named = wb
+        .commit(Target::StructureName, "SceKernelTimespec")
+        .expect("named");
+    let (then, prefill) = named.then.expect("a source is asked for");
+    assert_eq!("", prefill);
+    let done = wb
+        .commit(then, "reading libkernel.sprx 0x14bb9")
+        .expect("sourced");
+    assert_eq!(None, done.then, "{}", done.message);
+    let said = wb.take_freebsd().expect("taken");
+    assert!(
+        said.contains("taken from FreeBSD: struct timespec"),
+        "{said}"
+    );
+    let m = wb.layout_model().expect("a layout");
+    let names: Vec<&str> = m.fields.iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(vec!["tv_sec", "tv_nsec"], names);
+    for f in &m.fields {
+        let s = &f["sources"][0];
+        assert_eq!("freebsd", s["kind"]);
+        assert!(
+            atlas_choices::names::is_freebsd_header_source(s),
+            "{s}: a header's line"
+        );
+    }
+    let faults: Vec<_> = wb
+        .session
+        .faults()
+        .into_iter()
+        .filter(|f| f.at.starts_with("structures.SceKernelTimespec"))
+        .collect();
+    assert!(faults.is_empty(), "{faults:?}");
+    let rows = layouts::field_rows(&wb.session, &wb.marks().faults, &m);
+    assert_eq!("int64_t", rows[0].ty);
+    assert!(matches!(rows[0].type_status, '◐' | '●'), "{rows:?}");
+    assert_eq!("tv_nsec", rows[1].name);
+}
+
+/// The control: the same rmtp measured with one 16-byte store of something else, which straddles
+/// tv_sec's end: nothing is proposed, nothing is under the grid, and taking FreeBSD's writes nothing.
+#[test]
+fn no_freebsd_layout_where_an_access_disagrees() {
+    let dir = Scratch::new("rmtp-stored");
+    let nanosleep = nid("sceKernelNanosleep");
+    let wrapper = json!({"nid": nanosleep, "library": "libkernel", "address": "0x10",
+        "arity": {"floor": {"value": 2, "source": "a test", "assumes": "a test",
+                            "method": "a test", "task": "ABI-1"}},
+        "wrapper": {"value": true, "syscall": 240}, "not_established": {}});
+    let stored = json!({"from": {"function_nid": nanosleep, "arg": 1},
+        "write_extent": {"bytes": 16, "method": "a test", "assumes": "a test", "task": "ABI-1"},
+        "accesses": [{"offset": 0, "width": 16, "access": "write", "zero": false,
+                      "evidence": "a test", "at": "0x10"}]});
+    let measured = json!({"schema": "ps4-abi/4", "library": "libkernel",
+        "functions": {nanosleep.clone(): wrapper}, "structures": {RMTP: stored}});
+    let names = format!(
+        "schema: \"{}\"\nlibrary: \"libkernel\"\n\nfunctions:\n- function: \"sceKernelNanosleep\"\n",
+        atlas_choices::names::SCHEMA
+    );
+    let pins = root().join("pins.toml");
+    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let master = trees[0]
+        .checkout()
+        .expect("HOME")
+        .join("sys/kern/syscalls.master");
+    let mut s = Session::from_parts(
+        NamesPath::new(dir.0.join("names/libkernel.yaml")).expect("a names path"),
+        measured,
+        Some(&names),
+    )
+    .expect("opens")
+    .with_syscalls(&master, trees[0].short())
+    .expect("the pinned tree")
+    .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
+    s.name_structure(RMTP, "SceKernelTimespec").expect("named");
+    let mut wb = Workbench::new(s);
+    select(&mut wb, RMTP);
+    let found = findings(&wb);
+    assert!(
+        found.iter().any(|l| l.contains("FreeBSD proposes nothing")),
+        "{found:?}"
+    );
+    assert!(found.iter().any(|l| l.contains("straddles")), "{found:?}");
+    assert!(!grid(&wb).iter().any(|l| l.contains('┊')));
+    let before = wb.session.names().clone();
+    let refused = wb.take_freebsd().expect_err("disagrees");
+    assert_eq!(before, *wb.session.names());
+    assert!(refused.contains("straddles the end of tv_sec"), "{refused}");
+}
+
+// --- the list, the definition, the block, the findings ----------------------------------------------
+
+/// The list: `✓` bound, `·` unbound, `▫` no extent; the search narrows by a function's name; the
+/// views all, with extent, bound, unbound. The control: every view and search admits a row the
+/// others hide, and a search cleared lists every row.
+#[test]
+fn the_list_marks_searches_and_narrows_the_layouts() {
+    let dir = Scratch::new("list");
+    let mut wb = Workbench::new(ime(&dir.0));
+    select(&mut wb, PARAM);
+    let layouts = wb.layouts();
+    assert_eq!(37, layouts.rows.len());
+    assert_eq!(37, wb.layout_rows().len());
+    let row = |key: &str| {
+        layouts
+            .rows
+            .iter()
+            .find(|r| r.key == key)
+            .cloned()
+            .expect("listed")
+    };
+    let param = row(PARAM);
+    assert_eq!(
+        ('✓', Some("SceImeParam")),
+        (param.mark(), param.name.as_deref())
+    );
+    let panel = row(&format!("libSceIme:{}:arg1", nid("sceImeGetPanelSize")));
+    assert_eq!(('·', Some(4)), (panel.mark(), panel.extent));
+    assert_eq!("sceImeGetPanelSize", panel.function);
+    let open = row(&format!("libSceIme:{}:arg0", nid("sceImeOpen")));
+    assert_eq!(('▫', None), (open.mark(), open.extent));
+    let count = |wb: &Workbench| wb.layout_rows().len();
+    assert_eq!(LayoutView::WithExtent, LayoutView::All.next());
+    wb.set_layout_view(LayoutView::WithExtent);
+    let extent = count(&wb);
+    wb.set_layout_view(LayoutView::Bound);
+    assert_eq!(1, count(&wb), "bound: SceImeParam");
+    wb.set_layout_view(LayoutView::Unbound);
+    assert_eq!(36, count(&wb), "unbound");
+    wb.set_layout_view(LayoutView::All);
+    assert_eq!(37, count(&wb));
+    assert!(extent > 1 && extent < 37, "{extent}");
+    wb.set_layout_search("panelsize");
+    assert_eq!(3, count(&wb));
+    assert!(!wb
+        .layout_rows()
+        .iter()
+        .any(|i| wb.layouts().rows[*i].key == PARAM));
+    wb.set_layout_search("");
+    assert_eq!(37, count(&wb));
+}
+
+/// The definition is the generator's, each part after its mark, and the block has every
+/// `_Static_assert`. The control: an unbound layout's definition and block say the header carries
+/// nothing.
+#[test]
+fn the_definition_and_the_block_are_the_generators() {
+    let dir = Scratch::new("bar");
+    let wb = Workbench::new(ime(&dir.0));
+    let definition = wb
+        .session
+        .structure_definition(PARAM)
+        .expect("bound")
+        .marked();
+    assert_eq!(
+        "struct ●SceImeParam { ●uint32_t ●size; ◐uint8_t ◐unmeasured4◐[92]; };",
+        definition
+    );
+    let context = layouts::definition_context(&wb.session, PARAM).join(" · ");
+    assert!(
+        context.starts_with("libSceIme:WmYDzdC4EHI:arg0 · arg 0 of sceImeParamInit · 96 B"),
+        "{context}"
+    );
+    let block = wb.structure_block(PARAM).join("\n");
+    assert!(
+        block.contains("_Static_assert(sizeof(SceImeParam) == 96,"),
+        "{block}"
+    );
+    assert!(block.contains("_Static_assert(offsetof(SceImeParam, size) == 0,"));
+    assert!(block.contains("_Static_assert(offsetof(SceImeParam, unmeasured4) == 4,"));
+
+    let unbound = "libSceIme:ziPDcIjO0Vk:arg1";
+    assert!(wb.session.structure_definition(unbound).is_err());
+    assert!(wb.structure_block(unbound)[0].starts_with("○ the header carries no block"));
+}
+
+/// Two layouts bound to one structure: the grid marks each access by its key, and the findings list
+/// the other key as the same layout, leading to its function. The control: one key bound, no digit.
+#[test]
+fn every_bound_key_is_overlaid_and_listed() {
+    let dir = Scratch::new("bound");
+    let one = json!({"from": {"function_nid": nid("sceKernelGetSocPowerConsumption"), "arg": 0},
+        "write_extent": {"bytes": 8, "method": "a test", "assumes": "a test", "task": "ABI-1"},
+        "accesses": [{"offset": 0, "width": 4, "access": "write", "zero": false,
+                      "evidence": "a test", "at": "0x10", "method": "a test", "task": "ABI-1"}]});
+    let mut two = one.clone();
+    two["accesses"][0]["offset"] = json!(4);
+    two["from"]["arg"] = json!(1);
+    let first = "libkernel:CA5jcDb2vYI:arg0";
+    let second = "libkernel:CA5jcDb2vYI:arg1";
+    let mut s = planted(&dir.0, json!({first: one, second: two}));
+    s.name_structure(first, "Pair").expect("named");
+    let mut wb = Workbench::new(s);
+    select(&mut wb, first);
+    assert_eq!("WWWW····        ", symbols(&map_row(&wb, 0)[0]));
+    assert!(!map_row(&wb, 0)[0].contains('1'));
+    // Bound to both: the grid marks each by its key's digit.
+    let entry = wb.session.names()["structures"][0].clone();
+    let mut doc = wb.session.names().clone();
+    let mut e = entry.clone();
+    e["measured"] = json!([first, second]);
+    e["sources"] = json!([{"for": ["binding"], "key": second, "kind": "reading",
+                           "image": "libkernel.sprx", "at": "0x10"}]);
+    doc["structures"] = json!([e]);
+    let names = atlas_choices::names::write(&doc, "");
+    let measured = wb.session.measured().clone();
+    let s = Session::from_parts(
+        NamesPath::new(dir.0.join("names/libkernel.yaml")).expect("a names path"),
+        measured,
+        Some(&names),
+    )
+    .expect("opens");
+    let mut wb = Workbench::new(s);
+    select(&mut wb, first);
+    let row = &map_row(&wb, 0)[0];
+    assert!(row.contains("W1") && row.contains("W2"), "{row}");
+    let found = wb.layout_findings();
+    assert!(
+        found.iter().any(|i| i
+            .text
+            .contains("[1] this layout: libkernel:CA5jcDb2vYI:arg0")),
+        "{found:?}"
+    );
+    let other = found
+        .iter()
+        .find(|i| i.text.contains("[2] bound: libkernel:CA5jcDb2vYI:arg1"))
+        .expect("the other key");
+    let go = other.go.clone().expect("it leads to its function");
+    wb.go(&go).expect("goes");
+    assert_eq!(Tab::Functions, wb.tab);
+    assert_eq!(
+        Some(nid("sceKernelGetSocPowerConsumption")),
+        wb.selected_nid()
+    );
+}
+
+// --- every status has a mark; the contradictions ---------------------------------------------------
+
+/// Every status reads by its mark: the list's `✓ · ▫ ⚠`, the definition's and the fields' `◐ ● ✗`,
+/// a contradiction's `⚠` at its field. The control: no `⚠` or `✗` until a name loses its source.
+#[test]
+fn every_status_of_a_layout_has_a_mark() {
+    let dir = Scratch::new("marks");
+    let mut wb = Workbench::new(ime(&dir.0));
+    select(&mut wb, PARAM);
+    let marks: Vec<char> = wb.layouts().rows.iter().map(|r| r.mark()).collect();
+    assert!(marks.contains(&'✓') && marks.contains(&'·') && marks.contains(&'▫'));
+    assert!(!marks.contains(&'⚠'));
+    let m = wb.layout_model().expect("a layout");
+    let rows = layouts::field_rows(&wb.session, &wb.marks().faults, &m);
+    assert_eq!(('●', '●'), (rows[0].name_status, rows[0].type_status));
+    assert_eq!(('◐', '◐'), (rows[1].name_status, rows[1].type_status));
+    assert!(rows.iter().all(|r| r.faults.is_empty()));
+    assert!(!wb
+        .session
+        .structure_definition(PARAM)
+        .expect("bound")
+        .marked()
+        .contains('✗'));
+    assert!(wb.marks().faults.is_empty());
+
+    wb.session
+        .set_field(PARAM, 0, Part::Name, "wide")
+        .expect("set");
+    let row = wb.layouts().rows[wb.selected[1]].clone();
+    assert_eq!('⚠', row.mark());
+    assert!(wb
+        .session
+        .structure_definition(PARAM)
+        .expect("bound")
+        .marked()
+        .contains("●uint32_t ✗wide;"));
+    let m = wb.layout_model().expect("a layout");
+    let rows = layouts::field_rows(&wb.session, &wb.marks().faults, &m);
+    assert_eq!('✗', rows[0].name_status);
+    assert_eq!(vec!["missing-source"], rows[0].faults);
+    assert_eq!(1, wb.marks().faults.len());
+}
+
+/// A contradiction in a field leads there from the function list. The control: with none, nothing
+/// to go to.
+#[test]
+fn a_contradiction_in_a_field_leads_to_it() {
+    let dir = Scratch::new("help");
+    let mut wb = Workbench::new(ime(&dir.0));
+    select(&mut wb, PARAM);
+    assert!(wb.goto_fault(0).is_err(), "nothing to go to");
+    wb.session
+        .set_field(PARAM, 1, Part::Name, "rest")
+        .expect("set");
+    wb.tab = Tab::Functions;
+    let there = wb.goto_fault(0).expect("goes");
+    assert_eq!((Tab::Structures, Some(1)), (there.tab, there.member));
+    assert_eq!(Tab::Structures, wb.tab);
+    assert_eq!(Some(PARAM.to_string()), wb.selected_key());
+    assert_eq!(
+        json!(4),
+        wb.members()[1]["offset"],
+        "the field's first byte"
+    );
+}
+
+// --- a console's numbers beside the image's (decision-9) ---------------------------------------------
+
+/// The measured document a console's run lays over: a 24-byte write extent, and a console that
+/// wrote `exact` bytes and read at least `floor`.
+fn with_console(dir: &Path, exact: u64, floor: u64) -> Session {
+    let soc = nid("sceKernelGetSocPowerConsumption");
+    let record = json!({"from": {"function_nid": soc, "arg": 0},
+        "write_extent": {"bytes": 24, "method": "write extent of the accesses above: a test",
+                 "assumes": "a test", "task": "ABI-1"},
+        "accesses": [{"offset": 20, "width": 4, "access": "write", "zero": false,
+                      "evidence": "a test", "at": "0x10"}]});
+    let measured = json!({"schema": "ps4-abi/4", "library": "libkernel",
+        "functions": {soc.clone(): {"nid": soc, "library": "libkernel", "address": "0x10",
+                                    "not_established": {}}},
+        "structures": {SOC: record}});
+    let hardware = json!({"library": "libkernel",
+        "runs": {"run-a": {"harness": {"commit": "abc"}, "firmware": "11.00"}},
+        "structures": {SOC: {"from": {"function_nid": soc, "arg": 0},
+            "size": {"bytes": exact, "method": "console, two fills: a test", "assumes": "a test",
+                     "task": "ABI-8", "runs": ["run-a"]},
+            "written": [[0, exact]]}},
+        "read_floors": {SOC: {"floor": {"bytes": floor, "method": "console, page-boundary search",
+                                        "assumes": "a test", "task": "ABI-9"}}}});
+    let doc = atlas_choices::measured::hardware_overlay(Some(&measured), Some(&hardware));
+    Session::from_parts(
+        NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path"),
+        doc,
+        None,
+    )
+    .expect("opens")
+}
+
+/// A console's exact size and its read floor are given beside the image's extent, each with how it
+/// was measured and whether they agree, and neither replaces the other. The control: a console that
+/// wrote less than the image, and a read floor past the console's size, are each a disagreement,
+/// with neither taken.
+#[test]
+fn a_consoles_size_and_read_floor_are_given_beside_the_images() {
+    let dir = Scratch::new("console");
+    let mut wb = Workbench::new(with_console(&dir.0, 72, 48));
+    select(&mut wb, SOC);
+    let found = findings(&wb).join("\n");
+    for line in [
+        "extent   24 B · write extent of the accesses above (ABI-1)",
+        "console  72 B exact · console, two fills",
+        "measured/hardware/libkernel.json, console run(s) run-a",
+        "≤ image 24 B, a floor, within the console's 72 B",
+        "≥ 48 B read on a console (ABI-9): a floor on reads",
+        "≤ reads within the console's exact 72 B",
+    ] {
+        assert!(found.contains(line), "{line:?}:\n{found}");
+    }
+    assert!(!found.contains("they disagree"), "{found}");
+
+    let mut wb = Workbench::new(with_console(&Scratch::new("console-less").0, 16, 96));
+    select(&mut wb, SOC);
+    let items = wb.layout_findings();
+    let disagree: Vec<&str> = items
+        .iter()
+        .filter(|i| i.tone == Tone::Unsourced)
+        .map(|i| i.text.as_str())
+        .collect();
+    assert!(
+        disagree
+            .iter()
+            .any(|l| l.contains("⚠ image 24 B > console 16 B: they disagree")),
+        "{disagree:?}"
+    );
+    assert!(
+        disagree
+            .iter()
+            .any(|l| l.contains("⚠ reads 96 B > console 16 B: they disagree")),
+        "{disagree:?}"
+    );
+}

@@ -130,7 +130,8 @@ impl Said {
         }
     }
 
-    pub(crate) fn of(f: &Function) -> Said {
+    /// What the prototype decomp was told of `f` rests on.
+    pub fn of(f: &Function) -> Said {
         match &f.prototype {
             Prototype::Ours {
                 from: FactFrom::Names | FactFrom::NamesPending,

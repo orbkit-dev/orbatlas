@@ -1,0 +1,176 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What a session holds that its names files do not (ABI-136.8): each entry an edit changed since
+//! the file was read or last saved, and the parts of it that differ, so a front end can mark each
+//! field it shows as unsaved. Computed from the names as edited and the file's text as it was read,
+//! never from what a front end remembers sending.
+
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+/// Every unsaved edit of every library opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Unsaved {
+    pub files: Vec<File>,
+    /// The parts changed across every file: what a top bar counts.
+    pub edits: usize,
+}
+
+/// One names file with edits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct File {
+    pub library: String,
+    pub path: PathBuf,
+    pub entries: Vec<Entry>,
+    /// Top-level keys of the file that changed, besides its functions and structures.
+    pub other: Vec<String>,
+}
+
+/// One entry of `functions` or `structures` that differs from the file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    /// `functions` or `structures`.
+    pub list: String,
+    /// A function's NID, or a structure's name.
+    pub id: String,
+    /// The entry's `when`, where it is a variant (decision-29 §7).
+    pub when: Option<Value>,
+    /// What differs: a key (`function`, `returns`, `doc`, `sources`, …), a parameter's or field's
+    /// key (`params.0.name`), a whole parameter or field added or removed (`params.1`), or
+    /// `removed` for an entry the file has and the session no longer does.
+    pub parts: Vec<String>,
+}
+
+/// An entry's identity across the file and the session: its list, its NID or name, its `when`.
+fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
+    let id = match list {
+        "functions" => entry["function"]
+            .as_str()
+            .map(atlas_choices::names::nid)
+            .unwrap_or_default(),
+        _ => entry["structure"].as_str().unwrap_or_default().to_string(),
+    };
+    (id, entry.get("when").cloned())
+}
+
+/// The keys of an entry's members, as its list names them.
+fn members(list: &str) -> &'static str {
+    if list == "functions" {
+        "params"
+    } else {
+        "fields"
+    }
+}
+
+/// The parts of `now` that differ from `before` (either absent: every key of the other).
+fn parts(list: &str, before: Option<&Value>, now: Option<&Value>) -> Vec<String> {
+    let empty = Map::new();
+    let b = before.and_then(Value::as_object).unwrap_or(&empty);
+    let n = now.and_then(Value::as_object).unwrap_or(&empty);
+    let mut keys: Vec<&String> = b.keys().chain(n.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let key_of_members = members(list);
+    let mut out = Vec::new();
+    for key in keys {
+        if b.get(key) == n.get(key) {
+            continue;
+        }
+        if key == key_of_members {
+            let none = Vec::new();
+            let bm = b.get(key).and_then(Value::as_array).unwrap_or(&none);
+            let nm = n.get(key).and_then(Value::as_array).unwrap_or(&none);
+            for i in 0..bm.len().max(nm.len()) {
+                match (bm.get(i), nm.get(i)) {
+                    (Some(x), Some(y)) if x == y => {}
+                    (Some(x), Some(y)) => {
+                        let (x, y) = (x.as_object(), y.as_object());
+                        let mut inner: Vec<&String> =
+                            x.into_iter().chain(y).flat_map(|m| m.keys()).collect();
+                        inner.sort();
+                        inner.dedup();
+                        for k in inner {
+                            if x.and_then(|m| m.get(k)) != y.and_then(|m| m.get(k)) {
+                                out.push(format!("{key}.{i}.{k}"));
+                            }
+                        }
+                    }
+                    _ => out.push(format!("{key}.{i}")),
+                }
+            }
+        } else {
+            out.push(key.clone());
+        }
+    }
+    out
+}
+
+/// What differs between `before`, the names file as read, and `now`, the session's names.
+pub fn file(
+    library: &str,
+    path: PathBuf,
+    before: &Map<String, Value>,
+    now: &Map<String, Value>,
+) -> File {
+    let mut entries = Vec::new();
+    for list in ["functions", "structures"] {
+        let none = Vec::new();
+        let b = before.get(list).and_then(Value::as_array).unwrap_or(&none);
+        let n = now.get(list).and_then(Value::as_array).unwrap_or(&none);
+        let mut unmatched: Vec<&Value> = b.iter().collect();
+        for entry in n {
+            let who = identity(list, entry);
+            let was = unmatched
+                .iter()
+                .position(|e| identity(list, e) == who)
+                .map(|i| unmatched.remove(i));
+            let p = parts(list, was, Some(entry));
+            if !p.is_empty() {
+                entries.push(Entry {
+                    list: list.into(),
+                    id: who.0,
+                    when: who.1,
+                    parts: p,
+                });
+            }
+        }
+        for gone in unmatched {
+            let (id, when) = identity(list, gone);
+            entries.push(Entry {
+                list: list.into(),
+                id,
+                when,
+                parts: vec!["removed".into()],
+            });
+        }
+    }
+    let mut other: Vec<String> = before
+        .keys()
+        .chain(now.keys())
+        .filter(|k| !matches!(k.as_str(), "functions" | "structures"))
+        .filter(|k| before.get(*k) != now.get(*k))
+        .cloned()
+        .collect();
+    other.sort();
+    other.dedup();
+    File {
+        library: library.into(),
+        path,
+        entries,
+        other,
+    }
+}
+
+impl Unsaved {
+    /// The files, with what they count.
+    pub fn of(files: Vec<File>) -> Unsaved {
+        let edits = files
+            .iter()
+            .map(|f| f.other.len() + f.entries.iter().map(|e| e.parts.len()).sum::<usize>())
+            .sum();
+        Unsaved { files, edits }
+    }
+}

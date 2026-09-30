@@ -1,0 +1,680 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! A function's code (ABI-46, doc-5 §3.3 and §4): its listing from the user's own image, which
+//! abi-core builds and this only holds. ⚠ Nothing here is written anywhere: the listing is shown and
+//! dropped, and the names file is saved from the session, which never sees it.
+//!
+//! Or its C (ABI-82, doc-5 §3.3): Ghidra's decompiler reads the user's image, told what `names/` and
+//! `measured/` say (ABI-80), and the C is held in memory only. It is a reading aid and never a fact
+//! (decision-25): every prototype and type it prints that is not ours is marked as Ghidra's guess,
+//! and every call with what its prototype rests on (ABI-131).
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::Session;
+use atlas_decomp::decomp::{Decomp, Decompiler};
+use atlas_decomp::ghidra_facts::{self, Facts, Function, Library};
+use atlas_decomp::listing::{self, Jump, Line, Naming};
+use atlas_external::freebsd::Syscall;
+use atlas_image::ghidra_image::{self, BinaryImage};
+use atlas_image::image::Image;
+
+pub struct Code {
+    /// The module cache the images are looked up in.
+    cache: PathBuf,
+    /// Per library, its image or doc-5 §4's message saying why there is none, opened when first
+    /// shown: a session holds several libraries (ABI-64).
+    images: RefCell<BTreeMap<String, Result<Image, String>>>,
+    syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
+    /// NID → name for every library, each checked against its NID by whoever supplied it.
+    names: BTreeMap<String, String>,
+    /// Ghidra's decompiler, for the C (ABI-82); `None` shows why there is none.
+    ghidra: Option<Decomp>,
+    /// How long decomp may take to start, or to read one function, before it is killed.
+    timeout: std::time::Duration,
+    reader: RefCell<Reader>,
+    /// How many functions decomp was asked for.
+    asked: Cell<usize>,
+    /// Whether decomp's print options are sent (ABI-166): always, but for a test's control.
+    print_options: bool,
+    /// Per library nothing measures and firmware, the image the store holds of it
+    /// ([`crate::domain::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
+    /// there is none (ABI-136.22).
+    unmeasured: RefCell<BTreeMap<(String, String), Result<Unmeasured, String>>>,
+    /// Per image, the facts decomp would be told, made for a call's card when the image is not
+    /// open in decomp (ABI-136.23), with what they rest on.
+    facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
+}
+
+/// The image of a library nothing measures, as the store holds it, and ps4libdoc's names for what
+/// it exports, each hashed to its NID (decision-8).
+#[derive(Debug, Clone)]
+struct Unmeasured {
+    image: serde_json::Value,
+    names: BTreeMap<String, String>,
+}
+
+impl Code {
+    /// The image `measured` was measured from, looked up in `cache`
+    /// (`<store>/ps4/firmware`, decision-32).
+    pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
+        let image = crate::domain::module_cache::open(cache, measured);
+        Code {
+            cache: cache.to_path_buf(),
+            images: RefCell::new(BTreeMap::from([(image_key(measured), image)])),
+            syscalls: Vec::new(),
+            names: BTreeMap::new(),
+            ghidra: None,
+            timeout: atlas_decomp::decomp::DEFAULT_TIMEOUT,
+            reader: RefCell::new(Reader::default()),
+            asked: Cell::new(0),
+            print_options: true,
+            unmeasured: RefCell::new(BTreeMap::new()),
+            facts: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    /// Which image of `library`, which nothing measures, the store holds for `firmware`, in the
+    /// shape the code reads a measured file's (ABI-136.22); or why the store holds none. Looked for
+    /// once per library and firmware.
+    pub fn unmeasured(
+        &self,
+        session: &Session,
+        library: &str,
+        firmware: &str,
+    ) -> Result<serde_json::Value, String> {
+        let key = (library.to_string(), firmware.to_string());
+        let mut all = self.unmeasured.borrow_mut();
+        let found = all.entry(key).or_insert_with(|| {
+            let image = crate::domain::module_cache::unmeasured(&self.cache, library, firmware)?;
+            let source = image["image"]["source_path"].as_str().unwrap_or("");
+            let names = session
+                .known_names_in(library, source)?
+                .into_iter()
+                .map(|(nid, k)| (nid, k.name))
+                .collect();
+            Ok(Unmeasured { image, names })
+        });
+        found
+            .as_ref()
+            .map(|u| u.image.clone())
+            .map_err(Clone::clone)
+    }
+
+    /// ps4libdoc's names for the exports of the unmeasured image `measured` names; none for any
+    /// other.
+    fn unmeasured_names(&self, measured: &serde_json::Value) -> BTreeMap<String, String> {
+        if !crate::domain::module_cache::is_unmeasured(measured) {
+            return BTreeMap::new();
+        }
+        let key = (
+            measured["library"].as_str().unwrap_or("").to_string(),
+            measured["image"]["firmware"]
+                .as_str()
+                .unwrap_or("")
+                .to_string(),
+        );
+        self.unmeasured
+            .borrow()
+            .get(&key)
+            .and_then(|u| u.as_ref().ok())
+            .map(|u| u.names.clone())
+            .unwrap_or_default()
+    }
+
+    /// The name ps4libdoc gives `nid` of the unmeasured image `measured` names, hashed to it
+    /// (decision-8), else its name in any library.
+    pub fn known_name(&self, measured: &serde_json::Value, nid: &str) -> Option<String> {
+        self.unmeasured_names(measured)
+            .remove(nid)
+            .or_else(|| self.names.get(nid).cloned())
+    }
+
+    /// The listing of the function the image `measured` names exports as `nid`, found by the
+    /// image's own export table: the code of a library nothing measures (ABI-136.22).
+    pub fn export_lines(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Vec<Line>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, naming| {
+            listing::list_export(image, nid, naming)
+        })
+    }
+
+    /// Where the image `measured` names exports the function `nid`, by its own export table; `None`
+    /// where it exports none by that NID, or why the image cannot say.
+    pub fn export_address(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Option<u64>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, _| {
+            Ok(image.export_address(nid))
+        })
+    }
+
+    /// A FreeBSD syscall table, labelled; the first given names a number, and any that lacks it
+    /// marks it.
+    pub fn with_syscalls(mut self, label: &str, table: BTreeMap<u64, Syscall>) -> Code {
+        self.syscalls.push((label.to_string(), table));
+        self
+    }
+
+    /// Names for the NIDs the code calls, in any library.
+    pub fn with_names(mut self, names: BTreeMap<String, String>) -> Code {
+        self.names.extend(names);
+        self
+    }
+
+    /// The listing of `nid`, or why there is none.
+    pub fn lines(&self, session: &Session, nid: &str) -> Result<Vec<Line>, String> {
+        let args = session
+            .function_entry(nid)
+            .and_then(|i| {
+                session.names()["functions"][i]["params"]
+                    .as_array()
+                    .cloned()
+            })
+            .unwrap_or_default()
+            .iter()
+            .map(|p| {
+                p["name"]
+                    .as_str()
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+            })
+            .collect();
+        let measured = session.shown_measured()?;
+        self.with_image(session, args, |image, naming| {
+            listing::list(image, nid, measured, naming)
+        })
+    }
+
+    /// The listing of `nid` in the image `measured` was measured from, one of the current library's
+    /// versions (decision-29 §7): what `=` sets beside the selected version's.
+    pub fn lines_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Vec<Line>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, naming| {
+            listing::list(image, nid, measured, naming)
+        })
+    }
+
+    /// Whether `address` is a function start of the current library's image that it does not
+    /// export (ABI-74), or why the image cannot say.
+    pub fn is_unexported(&self, session: &Session, address: u64) -> Result<bool, String> {
+        self.with_image(session, Vec::new(), |image, _| {
+            Ok(image.unexported(address).is_some())
+        })
+    }
+
+    /// Where the unexported function starting at `address` ends and how many sites of the image
+    /// call it, `None` where no unexported function starts there, or why the image cannot say.
+    pub fn unexported(
+        &self,
+        session: &Session,
+        address: u64,
+    ) -> Result<Option<(u64, usize)>, String> {
+        self.unexported_of(session, session.shown_measured()?, address)
+    }
+
+    /// As [`Self::unexported`], in the image `measured` names.
+    pub fn unexported_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Option<(u64, usize)>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, _| {
+            Ok(image.unexported(address))
+        })
+    }
+
+    /// The listing of the function `[start, end)` of the current library's image, one it does not
+    /// export (ABI-74): labelled by its label in `names/` or `fn_<start>`, with no argument named.
+    pub fn range_lines(
+        &self,
+        session: &Session,
+        start: u64,
+        end: u64,
+    ) -> Result<Vec<Line>, String> {
+        self.range_lines_of(session, session.shown_measured()?, start, end)
+    }
+
+    /// As [`Self::range_lines`], in the image `measured` names.
+    pub fn range_lines_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        start: u64,
+        end: u64,
+    ) -> Result<Vec<Line>, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, naming| {
+            listing::list_range(image, start, end, naming)
+        })
+    }
+
+    /// `f` over the current library's image, opened when first shown, and the names the code calls.
+    fn with_image<R>(
+        &self,
+        session: &Session,
+        args: Vec<Option<String>>,
+        f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
+    ) -> Result<R, String> {
+        // decision-29 §7: the image of the firmware selected, each opened once.
+        self.with_image_of(session, session.shown_measured()?, args, f)
+    }
+
+    /// `f` over the image `measured` was measured from, one of the current library's versions.
+    fn with_image_of<R>(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        args: Vec<Option<String>>,
+        f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut images = self.images.borrow_mut();
+        let image = images
+            .entry(image_key(measured))
+            .or_insert_with(|| crate::domain::module_cache::open(&self.cache, measured))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        // A library nothing measures: ps4libdoc's names for its exports (ABI-136.22).
+        let mut names = self.unmeasured_names(measured);
+        // This library's own names: what ps4libdoc gives, and over it what names/ writes, which
+        // hashes to its NID as surely.
+        for own in measured["functions"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|f| f.0)
+        {
+            if let Some(k) = session.known_name(own) {
+                names.insert(own.clone(), k.name.clone());
+            }
+        }
+        for entry in session.names()["functions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(name) = entry["function"].as_str() {
+                names.insert(atlas_choices::names::nid(name), name.to_string());
+            }
+        }
+        let naming = Naming {
+            image: atlas_image::image::Naming {
+                names,
+                more_names: Some(&self.names),
+                // decision-38: a name for an unexported function holds in the image its
+                // annotations file is keyed to, and in no other.
+                labels: session.labels_of(measured),
+            },
+            syscalls: &self.syscalls,
+            args,
+            errno: Some(crate::generator::errno_of),
+        };
+        f(image, &naming)
+    }
+}
+
+// ATL-5.8: the token model, the marks and the annotations laid over the C are atlas-decomp's.
+pub use atlas_decomp::c::{
+    c_text, calls_line, followable, ioctl_comment, mark_words, ram_address, text, CLine, CToken,
+    Call, MergedValue, Pseudo, Said, C_HEAD, PERSON_MARK,
+};
+
+/// What the facts told decomp about the current library rest on: its revision, then each imported
+/// library's, so an edit of any of them opens the image again.
+type Key = Vec<(String, Option<u64>)>;
+
+/// One library's image as decomp holds it, and the C read from it so far.
+struct Open {
+    sha256: String,
+    facts: Facts,
+    extern_base: u64,
+    c: BTreeMap<u64, Result<Arc<Pseudo>, String>>,
+    /// What of annotations/ the image was opened with: a line for the view, the names of the
+    /// unexported functions a person gave, and the structures laid over its data, which the C
+    /// marks.
+    given: atlas_decomp::c::Given,
+}
+
+/// decomp, and per library what it was opened for and the image open, or why it could not be.
+#[derive(Default)]
+struct Reader {
+    decompiler: Option<Decompiler>,
+    open: BTreeMap<String, (Key, Result<Open, String>)>,
+}
+
+/// Why there is no C when no decompiler was given.
+pub const NO_GHIDRA: &str =
+    "no decompiler was given: the C is read with Ghidra's decompiler, built \
+     by `cargo xtask bootstrap` (decision-25)";
+
+impl Code {
+    /// Ghidra's decompiler (decision-25), for the C `C` shows. Nothing starts until C is asked for.
+    pub fn with_ghidra(mut self, ghidra: Decomp) -> Code {
+        self.ghidra = Some(ghidra);
+        self
+    }
+
+    /// How long decomp may take to start and load an image, or to read one function: a process
+    /// that takes longer is killed and the C says why (decision-25, ABI-136.5). The next function
+    /// asked for starts another.
+    pub fn with_timeout(mut self, timeout: std::time::Duration) -> Code {
+        self.timeout = timeout;
+        self
+    }
+
+    /// Without decomp's print options ([`atlas_decomp::decomp::PRINT_OPTIONS`]): a test's control.
+    pub fn without_print_options(mut self) -> Code {
+        self.print_options = false;
+        self
+    }
+
+    /// How many functions decomp was asked for: none unless the person asks for C.
+    pub fn decompiled_count(&self) -> usize {
+        self.asked.get()
+    }
+
+    fn key(session: &Session, measured: &serde_json::Value, imports: &BTreeSet<String>) -> Key {
+        let mut key = vec![(image_key(measured), Some(session.revision()))];
+        for l in imports {
+            key.push((l.clone(), session.revision_of(l)));
+        }
+        key
+    }
+
+    fn is_current(session: &Session, measured: &serde_json::Value, key: &Key) -> bool {
+        let imports = key.iter().skip(1).map(|(l, _)| l.clone()).collect();
+        *key == Self::key(session, measured, &imports)
+    }
+
+    /// The C of the function at `address` of the current library when it was read already, or why
+    /// it could not be; `None` until [`Self::decompile`] reads it. Never runs decomp: a frame draws
+    /// this.
+    pub fn decompiled(
+        &self,
+        session: &Session,
+        address: u64,
+    ) -> Option<Result<Arc<Pseudo>, String>> {
+        self.decompiled_of(session, shown(session), address)
+    }
+
+    /// As [`Self::decompiled`], in the image `measured` was measured from (decision-29 §7).
+    pub fn decompiled_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Option<Result<Arc<Pseudo>, String>> {
+        let reader = self.reader.borrow();
+        let (key, open) = reader.open.get(&image_key(measured))?;
+        if !Self::is_current(session, measured, key) {
+            return None;
+        }
+        match open {
+            Err(e) => Some(Err(e.clone())),
+            Ok(o) => o.c.get(&address).cloned(),
+        }
+    }
+
+    /// The C of the function at `address` of the current library, read by decomp when it was not
+    /// yet. The image is opened with ABI-80's facts from `names/` and `measured/` of this library
+    /// and of those it imports from, again after any of them is edited. Every failure is a message,
+    /// kept so that it is not asked for again until something changes.
+    pub fn decompile(&self, session: &Session, address: u64) -> Result<Arc<Pseudo>, String> {
+        self.decompile_of(session, shown(session), address)
+    }
+
+    /// As [`Self::decompile`], in the image `measured` was measured from (decision-29 §7).
+    pub fn decompile_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Arc<Pseudo>, String> {
+        if let Some(done) = self.decompiled_of(session, measured, address) {
+            return done;
+        }
+        let library = image_key(measured);
+        let fresh = self
+            .reader
+            .borrow()
+            .open
+            .get(&library)
+            .is_some_and(|(key, open)| open.is_ok() && Self::is_current(session, measured, key));
+        if !fresh {
+            self.open_image(session, measured);
+        }
+        let result = self.read(session, measured, address);
+        if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
+            open.c.insert(address, result.clone());
+        }
+        result
+    }
+
+    /// What decomp is told of the function `jump` leads to from the image `measured` names, by the
+    /// facts it is opened with (ABI-136.23): the one precedence, names/ first, then a wrapper's,
+    /// libc's, FreeBSD's page unchecked, the measurement's. `None` where decomp knows no function
+    /// there. The facts of the image open in decomp are read; else they are made, and kept until
+    /// what they rest on changes. Nothing is decompiled.
+    pub fn function_at(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        jump: &Jump,
+    ) -> Result<Option<Function>, String> {
+        let library = image_key(measured);
+        let address = self.with_image_of(session, measured, Vec::new(), |image, _| {
+            Ok(ghidra_image::address_of(image, jump))
+        })?;
+        let Some(address) = address else {
+            return Ok(None);
+        };
+        if let Some((key, Ok(open))) = self.reader.borrow().open.get(&library) {
+            if Self::is_current(session, measured, key) {
+                return Ok(open.facts.functions.get(&address).cloned());
+            }
+        }
+        let fresh = self
+            .facts
+            .borrow()
+            .get(&library)
+            .filter(|(key, _)| Self::is_current(session, measured, key))
+            .map(|(_, f)| Arc::clone(f));
+        let facts = match fresh {
+            Some(f) => f,
+            None => {
+                let (_, facts, imports) = self.facts_for(session, measured)?;
+                let facts = Arc::new(facts);
+                let key = Self::key(session, measured, &imports);
+                self.facts
+                    .borrow_mut()
+                    .insert(library, (key, Arc::clone(&facts)));
+                facts
+            }
+        };
+        Ok(facts.functions.get(&address).cloned())
+    }
+
+    /// Open the current library's image in decomp with the facts, in place of an older opening.
+    fn open_image(&self, session: &Session, measured: &serde_json::Value) {
+        let library = image_key(measured);
+        let prepared = self.facts_for(session, measured);
+        let mut reader = self.reader.borrow_mut();
+        let entry = match prepared {
+            Err(e) => (Self::key(session, measured, &BTreeSet::new()), Err(e)),
+            Ok((written, facts, imports)) => {
+                let key = Self::key(session, measured, &imports);
+                match (&self.ghidra, measured["image"]["sha256"].as_str()) {
+                    (None, _) => (key, Err(NO_GHIDRA.into())),
+                    (_, None) => (
+                        key,
+                        Err(format!(
+                            "measured/{}.json records no image sha256: no C is read",
+                            measured["library"].as_str().unwrap_or("?")
+                        )),
+                    ),
+                    (Some(ghidra), Some(sha256)) => {
+                        let timeout = self.timeout;
+                        let print_options = self.print_options;
+                        let decompiler = reader.decompiler.get_or_insert_with(|| {
+                            let mut d = Decompiler::new(ghidra.clone());
+                            d.set_timeout(timeout);
+                            d.set_print_options(print_options);
+                            d
+                        });
+                        // A label changes the XML and not always the commands: start afresh.
+                        decompiler.close(sha256);
+                        let extern_base = written.extern_base;
+                        let path = session
+                            .annotations_path(measured)
+                            .map(|p| p.display().to_string());
+                        let a = atlas_decomp::c::given(
+                            session.annotations_for(measured),
+                            path.as_deref(),
+                            &facts,
+                        );
+                        // ABI-131: decomp recovers the parameters of each callee we give no prototype.
+                        decompiler.open_annotated(
+                            sha256,
+                            written,
+                            facts.commands.clone(),
+                            facts.recoverable.clone(),
+                            a.decomp.clone(),
+                        );
+                        let open = Open {
+                            sha256: sha256.to_string(),
+                            facts,
+                            extern_base,
+                            c: BTreeMap::new(),
+                            given: a,
+                        };
+                        (key, Ok(open))
+                    }
+                }
+            }
+        };
+        reader.open.insert(library, entry);
+    }
+
+    /// The image as decomp's XML, the facts, and the other libraries it imports from.
+    fn facts_for(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+    ) -> Result<(BinaryImage, Facts, BTreeSet<String>), String> {
+        let ghidra = self.ghidra.as_ref().ok_or(NO_GHIDRA)?;
+        if !ghidra.binary.is_file() {
+            return Err(format!(
+                "no {}: run `cargo xtask bootstrap` to build Ghidra's decompiler (decision-25)",
+                ghidra.binary.display()
+            ));
+        }
+        self.with_image_of(session, measured, Vec::new(), |image, naming| {
+            let written = ghidra_image::binary_image(image, naming);
+            // The image's own library: the current one, or one nothing measures (ABI-136.22),
+            // whose names/ holds nothing.
+            let own = measured["library"].as_str().unwrap_or("");
+            let imports: BTreeSet<String> = ghidra_image::imported_libraries(image)
+                .into_iter()
+                .filter(|l| l != own)
+                .collect();
+            let names = if crate::domain::module_cache::is_unmeasured(measured) {
+                serde_json::Map::new()
+            } else {
+                session.names().clone()
+            };
+            let mut parts = vec![(measured.clone(), names)];
+            parts.extend(imports.iter().filter_map(|l| session.library_parts(l)));
+            let libraries: Vec<Library> = parts
+                .iter()
+                .map(|(measured, names)| Library { measured, names })
+                .collect();
+            // ABI-159: libc's declaration of each function linked by libc whose page agrees.
+            let types = session.header_types();
+            let report = crate::generator::LibcReport {
+                pages: session.freebsd_pages(),
+            };
+            let families = crate::settings::pinned_families();
+            let libc = ghidra_facts::Libc {
+                pages: Some(&report),
+                types: match &types {
+                    Some(t) => t,
+                    None => &ghidra_facts::NoHeaders,
+                },
+                families,
+            };
+            let facts = ghidra_facts::facts_with(
+                image,
+                naming,
+                &libraries,
+                &written,
+                &crate::generator::Generated,
+                &libc,
+            );
+            Ok((written, facts, imports))
+        })
+    }
+
+    /// decomp's C of `address`, each of its names and types told what it rests on.
+    fn read(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Arc<Pseudo>, String> {
+        let library = image_key(measured);
+        let (sha256, extern_base) = match self.reader.borrow().open.get(&library) {
+            Some((_, Ok(o))) => (o.sha256.clone(), o.extern_base),
+            Some((_, Err(e))) => return Err(e.clone()),
+            None => return Err("the image is not open".into()),
+        };
+        self.asked.set(self.asked.get() + 1);
+        let decompiled = {
+            let mut reader = self.reader.borrow_mut();
+            let decompiler = reader.decompiler.as_mut().ok_or(NO_GHIDRA)?;
+            decompiler
+                .decompile(&sha256, address)
+                .map_err(|e| e.to_string())?
+        };
+        let reader = self.reader.borrow();
+        let Some((_, Ok(open))) = reader.open.get(&library) else {
+            return Err("the image is not open".into());
+        };
+        self.with_image_of(session, measured, Vec::new(), |image, _| {
+            let p = atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
+                ghidra_image::destination(image, extern_base, at)
+            });
+            Ok(Arc::new(p))
+        })
+    }
+}
+
+/// Which image a measurement was taken from: its library and its sha256, so two firmwares' images
+/// of one library are held apart (decision-29 §7).
+pub fn image_key(measured: &serde_json::Value) -> String {
+    format!(
+        "{} {}",
+        measured["library"].as_str().unwrap_or(""),
+        measured["image"]["sha256"].as_str().unwrap_or("")
+    )
+}
+
+/// The measurement of the image the code panel shows: the selected firmware's, else the declared
+/// one's.
+fn shown(session: &Session) -> &serde_json::Value {
+    session.shown_measured().unwrap_or(session.measured())
+}

@@ -1,0 +1,255 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What there is to open, and a workbench opened with every input the repository pins: what the TUI
+//! did before a person saw anything, kept for `ps4-abi serve`'s Launcher (ABI-139).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::code::Code;
+use crate::settings::Settings;
+use crate::workbench::Workbench;
+use crate::xrefs::{Config, Xrefs};
+use crate::{NamesPath, Session};
+
+/// A measured library, and whether it has a names file yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Library {
+    pub library: String,
+    pub named: bool,
+}
+
+/// Every library measured under `root`'s measured/ and every set in `sets`, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choices {
+    pub libraries: Vec<Library>,
+    pub sets: Vec<String>,
+}
+
+/// What there is to open under `root`: every measured library, whether it has a names file yet, and
+/// every set in `sets`.
+pub fn choices(root: &Path, sets: &Path) -> Choices {
+    let libraries = atlas_generate::generate::measured_libraries(&under(root, "measured"))
+        .into_iter()
+        .map(|library| Library {
+            named: under(root, format!("names/{library}.yaml")).is_file(),
+            library,
+        })
+        .collect();
+    Choices {
+        libraries,
+        sets: crate::domain::sets::names_in(sets),
+    }
+}
+
+/// A set resolved against what is measured (ABI-129): its members, `(library, nid)`, and the
+/// library that exports most of them, which opens first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Set {
+    pub name: String,
+    pub library: String,
+    pub members: BTreeSet<(String, String)>,
+}
+
+/// Set `name` of `sets`, resolved against `root`'s measured/ and external/ps4libdoc; refused where a
+/// function of it is not measured, or none is.
+pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
+    let set = crate::domain::sets::load(sets, name)?;
+    let exports = crate::domain::sets::Exports::load(
+        &under(root, "measured"),
+        &under(root, "external/ps4libdoc"),
+    )?;
+    let (resolved, faults) = crate::domain::sets::resolve(&set, &exports);
+    if !faults.is_empty() {
+        return Err(faults.join("\n"));
+    }
+    let mut counts = BTreeMap::<String, usize>::new();
+    for r in &resolved {
+        for library in &r.measured {
+            *counts.entry(library.clone()).or_default() += 1;
+        }
+    }
+    let library = counts
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
+        .map(|(l, _)| l.clone())
+        .ok_or_else(|| format!("set {name}: no function of it is measured here"))?;
+    Ok(Set {
+        name: name.to_string(),
+        library,
+        members: crate::domain::sets::members(&resolved),
+    })
+}
+
+/// Where a workbench reads what the repository pins and the store holds.
+#[derive(Debug, Clone)]
+pub struct Inputs {
+    /// The repository: external/ps4libdoc, FreeBSD's descriptions.
+    pub root: PathBuf,
+    /// The modules, `<store>/ps4/firmware` (decision-32).
+    pub modules: PathBuf,
+    /// The caller corpora and the cross-reference cache; `None` indexes the system modules alone
+    /// and keeps nothing.
+    pub corpora: Option<PathBuf>,
+    pub xrefs_cache: Option<PathBuf>,
+    /// Where `ps4-abi hints` writes each library's name hints (ABI-42), when it has.
+    pub hints: Option<PathBuf>,
+    /// The version to start at, else the reference (decision-29 §7).
+    pub platform: Option<String>,
+    pub firmware: Option<String>,
+    /// FreeBSD pages read beside the pinned trees', each a tree's root and its label: a test's own
+    /// page for its own module, where no pinned tree has one.
+    pub freebsd_pages: Vec<(PathBuf, String)>,
+    /// How long Ghidra's decomp may take to start, or to read one function, before it is killed
+    /// and the C says why (ABI-136.5).
+    pub decomp_timeout: std::time::Duration,
+    /// The pinned tools; `None` takes the settings this process runs with
+    /// ([`crate::settings::current`]).
+    pub settings: Option<Settings>,
+}
+
+impl Inputs {
+    /// What a workbench over the repository at `root` reads: the pinned inputs, the modules in
+    /// `modules`, and nothing else.
+    pub fn new(root: impl Into<PathBuf>, modules: impl Into<PathBuf>) -> Inputs {
+        Inputs {
+            root: root.into(),
+            modules: modules.into(),
+            corpora: None,
+            xrefs_cache: None,
+            hints: None,
+            platform: None,
+            firmware: None,
+            freebsd_pages: Vec::new(),
+            decomp_timeout: atlas_decomp::decomp::DEFAULT_TIMEOUT,
+            settings: None,
+        }
+    }
+}
+
+/// `relative` under `root`, and `relative` itself where `root` is the working directory: a path a
+/// front end may show, which never names where the repository lies on the host (ABI-136.4).
+pub fn under(root: &Path, relative: impl AsRef<Path>) -> PathBuf {
+    if root.as_os_str().is_empty() || root == Path::new(".") {
+        relative.as_ref().to_path_buf()
+    } else {
+        root.join(relative)
+    }
+}
+
+/// [`open`] over `library`'s names file and measurement in `inputs.root`: `names/<library>.yaml`
+/// beside `measured/<library>.json`. With `inputs.root` the working directory, every path the
+/// workbench shows (the bar, a save, the header's provenance) is relative to the repository, so no
+/// front end is answered where it lies on the host (ABI-136.4).
+pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String> {
+    let names = under(&inputs.root, format!("names/{library}.yaml"));
+    let measured = under(&inputs.root, format!("measured/{library}.json"));
+    if !measured.is_file() {
+        return Err(format!("no library {library} is measured"));
+    }
+    open(&names, &measured, inputs)
+}
+
+/// A workbench over `names` beside `measured`, with every input `inputs` names: ps4libdoc's names,
+/// every pinned FreeBSD tree's pages, syscalls and headers, FreeBSD's descriptions, the name hints,
+/// the code of the image in the store with Ghidra's decompiler, and the cross-references; at the
+/// version asked for, else the reference.
+pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench, String> {
+    let root = &inputs.root;
+    let settings = match &inputs.settings {
+        Some(s) => s.clone(),
+        None => crate::settings::current()?.clone(),
+    };
+    let path = NamesPath::new(names)?;
+    let mut session = Session::open(path, measured)?;
+    // decision-38: a person's names for the code of each image, beside names/.
+    session = session.with_annotations(&under(root, atlas_choices::annotations::DIR))?;
+    let external = under(root, "external/ps4libdoc");
+    if external.is_dir() {
+        session = session.with_external(&external)?;
+    }
+    // decision-15, ABI-49: FreeBSD's manual pages from every tree pins.toml pins, in its order.
+    let trees = settings.trees.clone();
+    // ABI-53: the syscall table of the first tree, for the names an argument's flow proposes.
+    if let Some(tree) = trees.first() {
+        let master = tree.checkout()?.join("sys/kern/syscalls.master");
+        session = session.with_syscalls(&master, tree.short())?;
+    }
+    // decision-20: every tree's headers, laid out by the pinned LLVM, propose a layout's fields.
+    let llvm = settings.bin.clone();
+    session = session.with_freebsd_headers(trees.clone(), llvm);
+    let mut code = Code::open(&inputs.modules, session.measured());
+    for tree in &trees {
+        let dir = tree.checkout()?.to_path_buf();
+        session = session.with_freebsd(&dir, &tree.label())?;
+        code = code.with_syscalls(&tree.label(), tree.syscalls()?);
+    }
+    for (dir, label) in &inputs.freebsd_pages {
+        session = session.with_freebsd(dir, label)?;
+    }
+    // decision-24: FreeBSD's descriptions, as `ps4-abi generate` reads them.
+    // decision-40: a tree given beside the pinned ones (serve's fixtures) is matched and carried from
+    // as they are, pinned at the commit its label names.
+    let mut docs = atlas_external::freebsd_doc::Docs::load(
+        &trees,
+        &under(root, atlas_external::freebsd_doc::DIR),
+    );
+    for (dir, label) in &inputs.freebsd_pages {
+        let commit = label.rsplit(' ').next().unwrap_or_default().to_string();
+        docs = docs.and_then(|d| d.with_tree(dir, label, &commit));
+    }
+    session = session.with_docs(docs);
+    // decision-29 §7: every opening starts at the reference, unless it names another version.
+    if inputs.platform.is_some() || inputs.firmware.is_some() {
+        let mut to = session.selection().clone();
+        if let Some(platform) = &inputs.platform {
+            if *platform != to.platform {
+                session.select_platform(platform)?;
+                to = session.selection().clone();
+            }
+        }
+        if let Some(fw) = &inputs.firmware {
+            to.firmware = fw.clone();
+        }
+        session.select(to)?;
+    }
+    // ABI-42: name hints, when `ps4-abi hints` has written them for this library.
+    if let Some(dir) = &inputs.hints {
+        let library = session.measured()["library"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        session = session.with_hints_dir(dir);
+        let hints = dir.join(format!("{library}.json"));
+        if hints.is_file() {
+            session = session.with_hints(&hints)?;
+        }
+    }
+    if external.is_dir() {
+        // No library and no module file: only ps4libdoc's list of known names, each hashed.
+        let known = atlas_external::ps4libdoc::known_names("", "", &external)?;
+        code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
+    }
+    // ABI-82: the C, read by the pinned Ghidra decompiler when first asked for (decision-25).
+    code = code
+        .with_ghidra(settings.decomp.clone())
+        .with_timeout(inputs.decomp_timeout);
+    let xrefs = Xrefs::new(Config {
+        modules: inputs.modules.clone(),
+        corpora: inputs.corpora.clone(),
+        cache: inputs.xrefs_cache.clone(),
+        measured_dir: Some(
+            measured
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+        ),
+    });
+    Ok(Workbench::new(session)
+        .with_mandoc(&settings.mandoc)
+        .with_code(code)
+        .with_xrefs(xrefs))
+}

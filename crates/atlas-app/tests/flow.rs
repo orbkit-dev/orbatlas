@@ -1,0 +1,330 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ABI-53: a name proposed for an argument by where it goes, over a module built from
+//! abi-core/tests/synthetic/tiny.c, so the flow is known by construction.
+
+mod support;
+
+use atlas_app::{NamesPath, Session};
+use atlas_choices::names::nid;
+use serde_json::{json, Value};
+
+/// tiny.c's module, measured, and a names file naming sceTinyTakesPath's parameter `path`.
+fn session(dir: &std::path::Path) -> Session {
+    let module = support::sce_module::build(&dir.join("build"), &[]).expect("tiny.c builds");
+    let options = atlas_measure::ingest::Options {
+        library: "libSceTiny".into(),
+        firmware: Some("n/a: built from tests/synthetic/tiny.c".into()),
+        source_path: Some("tests/synthetic/tiny.c".into()),
+        ..Default::default()
+    };
+    let measured = atlas_measure::ingest::ingest(&module, &options).expect("ingests");
+    let names = format!(
+        "schema: \"{}\"\nlibrary: \"libSceTiny\"\n\nfunctions:\n- function: \"sceTinyTakesPath\"\n  \
+         returns: \"int32_t\"\n  params:\n  - {{\"name\": \"path\", \"type\": \"const char *\", \
+         \"sources\": [{{\"for\": [\"name\", \"type\"], \"kind\": \"reading\", \"image\": \
+         \"tiny.oelf\", \"at\": \"0x250\"}}]}}\n  sources:\n  - {{\"for\": [\"returns\"], \"kind\": \
+         \"measurement\", \"fact\": \"a test\"}}\n",
+        atlas_choices::names::SCHEMA
+    );
+    std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+    let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
+    Session::from_parts(path, measured, Some(&names)).expect("opens")
+}
+
+/// sceTinyPassesSecond's second argument reaches sceTinyTakesPath's `path`: the name is proposed
+/// at position 1 with the chain, and accepting it writes the chain as an argument-flow source the
+/// check accepts. The control: sceTinyPassesComputed computes what it passes, and nothing is
+/// proposed for either of its arguments.
+#[test]
+fn a_passed_argument_is_proposed_its_callees_name_and_a_computed_one_nothing() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-flow-{}", std::process::id()));
+    let mut s = session(&dir);
+    let passes = nid("sceTinyPassesSecond");
+    let proposals = s.flow_proposals(&passes, 1);
+    assert_eq!(1, proposals.len(), "{proposals:?}");
+    let (name, source) = &proposals[0];
+    assert_eq!("path", name);
+    assert_eq!("argument-flow", source["kind"]);
+    let chain = source["chain"].as_str().expect("a chain");
+    assert!(
+        chain.contains("reaches parameter 0 of sceTinyTakesPath")
+            && chain.contains("its names entry, whose name and type: reading tiny.oelf 0x250"),
+        "{chain}"
+    );
+    assert!(s.flow_proposals(&passes, 0).is_empty());
+    let computed = nid("sceTinyPassesComputed");
+    assert!(s.flow_proposals(&computed, 0).is_empty());
+    assert!(s.flow_proposals(&computed, 1).is_empty());
+
+    s.name_function(&passes, "sceTinyPassesSecond")
+        .expect("names");
+    s.set_returns(&passes, "int32_t").expect("returns");
+    s.set_source(
+        &passes,
+        atlas_app::Sourced::Function,
+        json!({"for": ["returns"], "kind": "measurement", "fact": "a test"}),
+    )
+    .expect("sourced");
+    s.add_param(&passes).expect("a parameter");
+    s.add_param(&passes).expect("a parameter");
+    s.accept_flow(&passes, 1).expect("accepted");
+    let i = s.function_entry(&passes).expect("an entry");
+    let param: &Value = &s.names()["functions"][i]["params"][1];
+    // ABI-143: a whole pass proposes the callee parameter's sourced type with the name.
+    assert_eq!(
+        ("path", "const char *"),
+        (
+            param["name"].as_str().unwrap_or(""),
+            param["type"].as_str().unwrap_or("")
+        )
+    );
+    assert!(param["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .any(|x| x["kind"] == "argument-flow" && x["for"] == json!(["name", "type"])));
+    assert!(!s
+        .faults()
+        .iter()
+        .any(|f| f.at.contains("sceTinyPassesSecond.params[1]")
+            && f.message.contains("backs the name")));
+    assert!(s.accept_flow(&computed, 1).is_err());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The session of [`session`] with sceTinyPassesSecond named and its return sourced, and a FreeBSD
+/// page for it, built here, naming its second parameter `second`.
+fn with_page(dir: &std::path::Path, second: &str) -> Session {
+    let root = dir.join("freebsd");
+    let man = root.join("lib/libc/sys");
+    std::fs::create_dir_all(&man).expect("mkdir");
+    std::fs::write(
+        man.join("sceTinyPassesSecond.2"),
+        format!(
+            ".Sh SYNOPSIS\n.Ft int\n.Fn sceTinyPassesSecond \"int32_t a\" \"const char *{second}\"\n"
+        ),
+    )
+    .expect("write");
+    let mut s = session(dir)
+        .with_freebsd(&root, "FreeBSD 11 @ 0123456789ab")
+        .expect("pages");
+    let passes = nid("sceTinyPassesSecond");
+    s.name_function(&passes, "sceTinyPassesSecond")
+        .expect("names");
+    s.set_returns(&passes, "int32_t").expect("returns");
+    s.set_source(
+        &passes,
+        atlas_app::Sourced::Function,
+        json!({"for": ["returns"], "kind": "measurement", "fact": "a test"}),
+    )
+    .expect("sourced");
+    s.add_param(&passes).expect("a parameter");
+    s.add_param(&passes).expect("a parameter");
+    s
+}
+
+/// ABI-62: FreeBSD's page and the flow to sceTinyTakesPath both name the second argument `path`:
+/// one suggestion, two origins, no conflict. Taking it writes the name, the page's type and both
+/// sources, and the check accepts the file. The control: a page naming it `name` gives two
+/// suggestions, the page's ranked first, both marked conflicting; and a name set without a
+/// suggestion's source is refused by the check.
+#[test]
+fn agreeing_origins_make_one_suggestion_and_differing_ones_a_conflict() {
+    use atlas_app::Origin;
+    let dir = std::env::temp_dir().join(format!("ps4-abi-suggest-{}", std::process::id()));
+    let passes = nid("sceTinyPassesSecond");
+
+    let mut s = with_page(&dir.join("agree"), "path");
+    let list = s.suggestions(&passes, 1);
+    assert_eq!(1, list.len(), "{list:#?}");
+    let one = &list[0];
+    assert_eq!(
+        ("path", 1, false),
+        (one.name.as_str(), one.rank, one.conflict)
+    );
+    assert_eq!(vec![Origin::FreeBsdPage, Origin::FlowNames], one.origins());
+    assert_eq!(Some("const char *"), one.ty.as_deref());
+    assert_eq!(
+        json!({"for": ["name", "type"], "kind": "freebsd", "commit": "0123456789ab",
+               "at": "lib/libc/sys/sceTinyPassesSecond.2:3"}),
+        one.backing[0].source
+    );
+    assert_eq!("argument-flow", one.backing[1].source["kind"]);
+
+    assert_eq!("a", s.take_suggestion(&passes, 0, 1).expect("taken"));
+    assert_eq!("path", s.take_suggestion(&passes, 1, 1).expect("taken"));
+    assert!(s.take_suggestion(&passes, 1, 2).is_err());
+    let i = s.function_entry(&passes).expect("an entry");
+    let param: Value = s.names()["functions"][i]["params"][1].clone();
+    assert_eq!(
+        (Some("path"), Some("const char *")),
+        (param["name"].as_str(), param["type"].as_str())
+    );
+    assert_eq!(
+        Some(vec![
+            one.backing[0].source.clone(),
+            one.backing[1].source.clone()
+        ]),
+        param["sources"].as_array().cloned()
+    );
+    assert!(s.faults().is_empty(), "{:?}", s.faults());
+    s.save().expect("the check accepts it");
+
+    // The control of the check: the same name typed, with no source, is refused.
+    s.set_param(&passes, 1, atlas_app::Part::Name, "path")
+        .expect("set");
+    assert!(s
+        .faults()
+        .iter()
+        .any(|f| f.at.contains("sceTinyPassesSecond.params[1]") && f.code == "missing-source"));
+
+    // The control of the merge: the page and the flow differ.
+    let s = with_page(&dir.join("differ"), "name");
+    let list = s.suggestions(&passes, 1);
+    let shown: Vec<(&str, usize, bool, Vec<Origin>)> = list
+        .iter()
+        .map(|x| (x.name.as_str(), x.rank, x.conflict, x.origins()))
+        .collect();
+    assert_eq!(
+        vec![
+            ("name", 1, true, vec![Origin::FreeBsdPage]),
+            ("path", 2, true, vec![Origin::FlowNames]),
+        ],
+        shown
+    );
+    assert!(s.param_evidence(&passes, 1).contains(
+        "suggests 1 const char * name (FreeBSD 11 @ 0123456789ab) | 2 const char * path (flow to names/) \
+         ⚠ they differ"
+    ));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// ABI-144: sceTinyPassesComputed passes `p + a` to sceTinyTakesPath: the ingest records a derived
+/// edge from each of its two arguments, which gives context — the parameter `path`, `const char *`,
+/// after arithmetic — in the evidence, the workbench's parameters and progress, and never a name.
+/// The control: sceTinyPassesSecond passes its second argument unchanged, which is a flow (ABI-53)
+/// and no derived edge.
+#[test]
+fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-derived-{}", std::process::id()));
+    let s = session(&dir);
+    let computed = nid("sceTinyPassesComputed");
+    let record = &s.measured()["functions"][&computed];
+    let edges = record["derived_flows"]["edges"]
+        .as_array()
+        .expect("derived edges");
+    let positions: Vec<u64> = edges
+        .iter()
+        .filter_map(|e| e["position"].as_u64())
+        .collect();
+    assert_eq!(vec![0, 1], positions, "{edges:#?}");
+    for e in edges {
+        assert_eq!(json!([0, 1]), e["args"], "{e:#?}");
+        assert_eq!(json!([nid("sceTinyTakesPath")]), e["nids"]);
+        assert_eq!(0, e["callee_position"]);
+        assert!(!e["via"].as_array().expect("via").is_empty());
+    }
+    let derived_faults = |doc: &Value| {
+        atlas_measure::validate::check_value(doc, false)
+            .into_iter()
+            .filter(|f| f.at.contains("derived_flows"))
+            .count()
+    };
+    assert_eq!(0, derived_faults(s.measured()));
+    // The validator's control: an instruction that is no address is refused.
+    let mut planted = s.measured().clone();
+    planted["functions"][&computed]["derived_flows"]["edges"][0]["via"] = json!(["add"]);
+    assert_eq!(1, derived_faults(&planted));
+    for position in [0, 1] {
+        let context = s.derived_context(&computed, position);
+        assert_eq!(1, context.len(), "{context:?}");
+        assert!(
+            context[0].starts_with(
+                "reaches sceTinyTakesPath parameter 0 path const char * after arithmetic"
+            ) && context[0].contains("weaker than an unmoved flow"),
+            "{context:?}"
+        );
+        assert!(s.suggestions(&computed, position).is_empty());
+        assert!(s
+            .param_evidence(&computed, position)
+            .contains("derived: reaches"));
+    }
+    let progress = s.progress(&[]);
+    let row = progress
+        .entries
+        .iter()
+        .find(|e| e.row.key == computed)
+        .expect("a row");
+    let class = row
+        .row
+        .progress
+        .elements
+        .iter()
+        .find(|e| e.what == "arg 1 class");
+    {
+        let class = class.expect("arg 1 class");
+        assert!(!class.established, "{class:?}");
+        assert!(class
+            .methods_text()
+            .contains("derived: reaches sceTinyTakesPath"));
+    }
+    // The site's "still open" card is the same text, from the same progress.
+    let view = atlas_generate::reader::entry_view(row);
+    assert!(
+        view.open
+            .iter()
+            .any(|o| o.what == "arg 1 class" && o.methods.contains("derived: reaches")),
+        "{:?}",
+        view.open
+    );
+
+    let passes = nid("sceTinyPassesSecond");
+    assert!(s.measured()["functions"][&passes]["derived_flows"].is_null());
+    assert!(s.derived_context(&passes, 1).is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// ABI-144: sceTinyIoctlPair stores its arguments into the 16-byte structure an ioctl passes: each is
+/// proposed as a field of it, at its offset, with the direction, in the evidence and in progress, and
+/// no name is. The control: sceTinyStoresPair stores the same pair where no ioctl reads it.
+#[test]
+fn an_argument_stored_into_an_ioctls_structure_is_proposed_as_a_field() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-ioctl-{}", std::process::id()));
+    let s = session(&dir);
+    let pair = nid("sceTinyIoctlPair");
+    for (position, offset) in [(0, "offset 0"), (1, "offset 8")] {
+        let context = s.ioctl_context(&pair, position);
+        assert_eq!(1, context.len(), "{context:?}");
+        assert!(
+            context[0].starts_with(&format!(
+                "a field at {offset} (64 bits) of the 16-byte structure"
+            )) && context[0].contains("_IOW(0x80, 2, 16)")
+                && context[0].contains("the kernel reads 16 byte(s)"),
+            "{context:?}"
+        );
+        assert!(s
+            .param_evidence(&pair, position)
+            .contains("ioctl field: a field at"));
+        assert!(s.suggestions(&pair, position).is_empty());
+    }
+    let progress = s.progress(&[]);
+    let row = progress
+        .entries
+        .iter()
+        .find(|e| e.row.key == pair)
+        .expect("a row");
+    let view = atlas_generate::reader::entry_view(row);
+    assert!(
+        view.open
+            .iter()
+            .any(|o| o.methods.contains("ioctl field: a field at offset 8")),
+        "{:?}",
+        view.open
+    );
+    let control = nid("sceTinyStoresPair");
+    assert!(s.ioctl_context(&control, 0).is_empty());
+    assert!(s.ioctl_context(&control, 1).is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}

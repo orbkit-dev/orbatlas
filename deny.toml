@@ -13,14 +13,16 @@ deny = [
     # atlas-app joins the domain; only the front ends' binaries hold it.
     { crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas"] },
     # The domain, reached only through atlas-app and each other.
-    { crate = "atlas-project", wrappers = ["atlas-app"] },
+    # decision-2 amended: atlas-testkit reads pins.toml and the cache through atlas-project.
+    { crate = "atlas-project", wrappers = ["atlas-app", "atlas-testkit"] },
     { crate = "atlas-measure", wrappers = ["atlas-app"] },
     { crate = "atlas-choices", wrappers = ["atlas-app", "atlas-decomp", "atlas-generate"] },
     { crate = "atlas-decomp", wrappers = ["atlas-app"] },
     { crate = "atlas-generate", wrappers = ["atlas-app"] },
     # decision-4: atlas-measure reads FreeBSD's syscall table and ps4libdoc's names.
     { crate = "atlas-external", wrappers = ["atlas-app", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate"] },
-    { crate = "atlas-image", wrappers = ["atlas-decomp", "atlas-measure"] },
+    # decision-5: atlas-app opens the images the code view and the cross-references read.
+    { crate = "atlas-image", wrappers = ["atlas-app", "atlas-decomp", "atlas-measure"] },
     { crate = "atlas-probe", wrappers = ["atlas-image", "atlas-measure"] },
     # decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
     { crate = "atlas-testkit", wrappers = ["xtask", "atlas-app", "atlas-project", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image"] },

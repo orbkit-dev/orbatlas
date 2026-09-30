@@ -1,0 +1,270 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The manual page's fields (decision-33, ABI-134): the return doc, an error, a see_also with its
+//! proposals, each committed through the workbench with the source it asks for, and the page
+//! `ps4-abi manuals` would write from the unsaved edits. On a scratch copy of names/libkernel.yaml,
+//! read back from the file saved.
+
+mod support;
+
+use std::path::PathBuf;
+
+use atlas_app::workbench::{Target, Workbench};
+use atlas_app::{NamesPath, Session};
+use atlas_choices::names;
+use serde_json::{json, Value};
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+const RUN: &str = "2026-09-24-orb93b";
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    /// names/libkernel.yaml copied, and one console run recorded in hardware/.
+    fn new(name: &str) -> Scratch {
+        let dir = std::env::temp_dir().join(format!(
+            "ps4-abi-session-manual-{name}-{}",
+            std::process::id()
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+        std::fs::create_dir_all(dir.join("hardware")).expect("mkdir");
+        std::fs::copy(
+            root().join("names/libkernel.yaml"),
+            dir.join("names/libkernel.yaml"),
+        )
+        .expect("copy");
+        std::fs::write(
+            dir.join(format!("hardware/{RUN}.json")),
+            json!({"schema": "ps4-abi-hw-run/1", "run": RUN}).to_string(),
+        )
+        .expect("write");
+        Scratch(dir)
+    }
+
+    fn names(&self) -> PathBuf {
+        self.0.join("names/libkernel.yaml")
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn docs() -> atlas_external::freebsd_doc::Docs {
+    static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
+        std::sync::OnceLock::new();
+    DOCS.get_or_init(|| {
+        atlas_external::freebsd_doc::Docs::load(
+            &support::settings().trees,
+            &root().join(atlas_external::freebsd_doc::DIR),
+        )
+        .expect("the pinned trees and external/freebsd-man")
+    })
+    .clone()
+}
+
+/// libkernel from the scratch names and the committed measurement, with ps4libdoc's names and
+/// FreeBSD's descriptions; sceKernelUnlink selected.
+fn wb(s: &Scratch) -> Workbench {
+    let session = Session::open(
+        NamesPath::new(s.names()).expect("a names path"),
+        &root().join("measured/libkernel.json"),
+    )
+    .expect("opens")
+    .with_external(&root().join("external/ps4libdoc"))
+    .expect("external/ps4libdoc reads")
+    .with_docs(Ok(docs()));
+    let mut wb = Workbench::new(session).with_mandoc(&support::settings().mandoc);
+    let i = wb
+        .marks()
+        .rows
+        .iter()
+        .position(|r| r.nid == unlink())
+        .expect("measured");
+    wb.select(i);
+    wb
+}
+
+fn unlink() -> String {
+    names::nid("sceKernelUnlink")
+}
+
+/// sceKernelUnlink's entry as the file on disk has it.
+fn saved(s: &Scratch) -> Value {
+    let doc = names::read(&std::fs::read_to_string(s.names()).expect("saved")).expect("reads");
+    doc["functions"]
+        .as_array()
+        .expect("functions")
+        .iter()
+        .find(|e| e["function"] == "sceKernelUnlink")
+        .expect("the entry")
+        .clone()
+}
+
+/// `text` set for `target` with its source in one edit (ABI-136.19): the run recorded, as the form
+/// for `part` offers it. The control: the text alone is refused.
+fn with_source(wb: &mut Workbench, target: Target, text: &str, part: &str) {
+    assert!(wb.commit(target, text).is_err(), "{part} alone is refused");
+    let form = wb.source_form(part, None).expect("a form");
+    // The scratch run's record names no call, so none called the function: the form says how a
+    // run is made, and the run in hardware/ is cited by its id.
+    let runs = &form
+        .kinds
+        .iter()
+        .find(|k| k.kind == "console-run")
+        .expect("a console run is offered")
+        .level;
+    assert_eq!(Some(atlas_app::source_form::NO_RUN), runs.none.as_deref());
+    let pick = json!({"kind": "console-run", "run": RUN})
+        .as_object()
+        .cloned()
+        .expect("a pick");
+    let done = wb
+        .sourced(target, text, &pick, &[])
+        .expect("set with its source");
+    assert_eq!(None, done.then, "{}", done.message);
+}
+
+/// The return doc, two errors and two see_also are each committed, the prose with its source, a
+/// see_also from the proposal and one typed; the file saved holds them and the check agrees.
+#[test]
+fn each_manual_field_is_committed_and_saved() {
+    let s = Scratch::new("edit");
+    let mut wb = wb(&s);
+
+    with_source(
+        &mut wb,
+        Target::ReturnsDoc,
+        "Zero once the entry is gone.",
+        "returns_doc",
+    );
+    with_source(
+        &mut wb,
+        Target::Error,
+        "ENOENT The path names nothing.",
+        "errors",
+    );
+    with_source(
+        &mut wb,
+        Target::Error,
+        "0x80020002 The same, as SCE returns it.",
+        "errors",
+    );
+
+    // The matched FreeBSD page is proposed.
+    let proposed = wb.session.see_also_proposals(&unlink());
+    assert_eq!(Some("unlink(2)"), proposed.first().map(String::as_str));
+    let added = wb.commit(Target::SeeAlso, &proposed[0]).expect("added");
+    assert_eq!(None, added.then, "{}", added.message);
+    // A declared function, typed.
+    wb.commit(Target::SeeAlso, "sceKernelUsleep(3)")
+        .expect("added");
+
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+    let message = wb.save(&[]).message;
+    assert!(message.starts_with("saved"), "{message}");
+
+    let entry = saved(&s);
+    assert_eq!("Zero once the entry is gone.", entry["returns_doc"]);
+    assert_eq!(
+        json!([
+            {"code": "ENOENT", "text": "The path names nothing."},
+            {"code": "0x80020002", "text": "The same, as SCE returns it."}
+        ]),
+        entry["errors"]
+    );
+    assert_eq!(
+        json!(["unlink(2)", "sceKernelUsleep(3)"]),
+        entry["see_also"]
+    );
+    let sources = entry["sources"].as_array().expect("sources");
+    for part in ["returns_doc", "errors"] {
+        assert!(
+            sources.iter().any(|x| x["for"] == json!([part])
+                && x["kind"] == "console-run"
+                && x["run"] == RUN),
+            "{part}: {sources:?}"
+        );
+    }
+
+    // An error's code alone removes it, the error left keeping its source; the same see_also
+    // again removes it.
+    wb.commit(Target::Error, "ENOENT").expect("removed");
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+    let removed = wb.commit(Target::SeeAlso, "unlink(2)").expect("removed");
+    assert_eq!("see also removed", removed.message);
+    wb.save(&[]);
+    let entry = saved(&s);
+    assert_eq!(1, entry["errors"].as_array().map_or(0, Vec::len));
+    assert_eq!(json!(["sceKernelUsleep(3)"]), entry["see_also"]);
+}
+
+/// The controls: nothing is filled that was not committed (an empty see_also is refused), a
+/// see_also naming nothing declared or pinned is refused, and a refusal changes neither the session
+/// nor the file.
+#[test]
+fn nothing_is_filled_that_was_not_committed_and_a_refusal_writes_nothing() {
+    let s = Scratch::new("cancel");
+    let before = std::fs::read(s.names()).expect("read");
+    let mut wb = wb(&s);
+    let names = wb.session.names().clone();
+
+    assert!(!wb.session.see_also_proposals(&unlink()).is_empty());
+    assert_eq!("", wb.current(Target::SeeAlso));
+    assert!(
+        wb.commit(Target::SeeAlso, "").is_err(),
+        "an empty see_also was taken"
+    );
+    let refused = wb
+        .commit(Target::SeeAlso, "nosuchpage(2)")
+        .expect_err("refused");
+    assert!(refused.contains("neither"), "{refused}");
+
+    assert_eq!(&names, wb.session.names());
+    wb.save(&[]);
+    assert_eq!(before, std::fs::read(s.names()).expect("read"));
+}
+
+/// The page `ps4-abi manuals` writes: before an edit, the committed man/ page rendered by the pinned
+/// mandoc; after one, the unsaved text is on it.
+#[test]
+fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
+    let bin = support::pins::mandoc(&root().join("pins.toml")).expect("pins.toml pins mandoc");
+    assert!(
+        bin.is_file(),
+        "no {}: run `cargo xtask bootstrap`",
+        bin.display()
+    );
+    let s = Scratch::new("preview");
+    let mut wb = wb(&s);
+    let committed =
+        std::fs::read_to_string(root().join("man/man3/sceKernelUnlink.3")).expect("man/");
+    assert_eq!(Ok(committed.clone()), wb.session.manual_page(&unlink()));
+
+    let shown = wb.manual_page(&unlink(), 78);
+    assert_eq!(
+        atlas_generate::manuals::render(&bin, &committed, 78).expect("renders"),
+        shown
+    );
+    assert!(
+        shown.iter().any(|l| l.starts_with("SCEKERNELUNLINK(3)")),
+        "{shown:?}"
+    );
+
+    with_source(
+        &mut wb,
+        Target::ReturnsDoc,
+        "Zero once the entry is gone.",
+        "returns_doc",
+    );
+    let text = wb.manual_page(&unlink(), 78).join("\n");
+    assert!(text.contains("Zero once the entry is gone."), "{text}");
+    assert_ne!(Ok(committed), wb.session.manual_page(&unlink()));
+}

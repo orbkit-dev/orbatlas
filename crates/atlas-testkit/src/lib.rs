@@ -15,7 +15,8 @@
 
 pub mod elf;
 pub mod imports;
-pub mod pins;
+// decision-2 amended (ATL-5.10): pins.toml and the cache are atlas-project's, which atlas-app reads at run time.
+pub use atlas_project::pins;
 pub mod sce;
 
 // decision-3: the NID and sha256 are atlas-shared's, the one copy every layer uses.

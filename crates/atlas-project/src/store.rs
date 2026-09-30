@@ -80,6 +80,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The sha256 of `bytes`, in lower-case hex.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 /// Whether a file starts with an ELF's or a SELF's magic: the executables the tool reads.
 pub fn is_executable(path: &Path) -> Result<bool> {
     let mut head = [0u8; 4];

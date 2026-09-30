@@ -5,6 +5,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// pins.toml as it was when this crate was built.
+const BUILT: &str = include_str!("../../../pins.toml");
+
 /// One pinned FreeBSD tree, `[freebsd.<name>]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tree {
@@ -203,6 +206,12 @@ impl Pins {
         Pins::read(&workspace_root().join("pins.toml"))
     }
 
+    /// The pins this orbatlas was built with: pins.toml as it was at build time, which is what a
+    /// running orbatlas reads its tools by (atlas-app, decision-2 amended).
+    pub fn built() -> Result<Pins, String> {
+        Pins::parse(BUILT)
+    }
+
     /// Each way these pins disagree with the files under `root` that pin the same things
     /// (rust-toolchain.toml's channel, the linker script's bytes), as a line; empty when they agree.
     pub fn disagreements(&self, root: &Path) -> Vec<String> {
@@ -228,10 +237,10 @@ impl Pins {
         }
         let (path, want) = &self.linker_script;
         match std::fs::read(root.join(path)) {
-            Ok(bytes) if crate::sha256(&bytes) == *want => {}
+            Ok(bytes) if crate::store::sha256_hex(&bytes) == *want => {}
             Ok(bytes) => out.push(format!(
                 "[sce-linker-script] sha256 is {want}, {path}'s is {}",
-                crate::sha256(&bytes)
+                crate::store::sha256_hex(&bytes)
             )),
             Err(e) => out.push(format!("[sce-linker-script] {path}: {e}")),
         }

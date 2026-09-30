@@ -1,10 +1,13 @@
-//! A data repository opened as a project: its project file, the store of binaries, the pins it was made with.
+//! A data repository opened as a project: its project file, the store of binaries, the pins it was made with, and where
+//! the pinned tools are ([`pins`]: pins.toml read, and the cache `cargo xtask bootstrap` fills; decision-2
+//! amended).
 //!
 //! The project file is docs/project-file.md; the store is ps4-abi's decision-32, carried over
 //! with its layout and manifest unchanged, so a store ps4-abi filled opens here.
 #![forbid(unsafe_code)]
 
 pub mod locate;
+pub mod pins;
 pub mod project;
 pub mod store;
 

@@ -49,3 +49,17 @@ read must be one code path, not two that drift (the owner's "reuse, one path").
   depend on, and atlas-testkit keeps the builder.
 - atlas-probe's tests, which in ps4-abi ran the pinned llvm-objdump, cannot use it; ATL-5.3 settles
   how they find the LLVM.
+
+## Amendment (ATL-5.10, 2026-09-30)
+
+- The reversal this decision foresaw: atlas-app reads the pinned tools at run time (Ghidra's
+  decomp for the C, mandoc for the manual pages, the FreeBSD trees and the pinned clang for the
+  pages, headers and constant families). `pins` (pins.toml read, and where bootstrap puts each input)
+  moves to **atlas-project**, the crate of the project, the store and the pins, which depends on
+  nothing of ours; atlas-testkit re-exports it as `atlas_testkit::pins`, so the tests and xtask's
+  bootstrap keep one path. `Pins::built()` is pins.toml as the running orbatlas was built with it,
+  held equal to the workspace's by a test.
+- atlas-testkit may depend on atlas-project (normal) as on atlas-shared, and atlas-project's fence
+  gains atlas-testkit (`FENCES` and deny.toml, with a test and its controls).
+- atlas-app's `settings` locates the tools from those pins in the cache under `$HOME`; the domain
+  crates are still handed every path and look nothing up.

@@ -1,0 +1,225 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ABI-136.22: a call into a library nothing measures opens its code, read-only. tiny_caller.c's
+//! module is measured and imports tiny.c's exports from libSceTiny, which the store holds and no
+//! measured/ file does. Following the import leads to the export the image's own table gives the
+//! NID; its listing and its C are shown through the same code view and follow as an export's, its
+//! calls followed onward, its name ps4libdoc's where it hashes to the NID, and every edit refused.
+//! The controls: a store without the image refuses with what to copy; a NID the image does not
+//! export is refused; with no ps4libdoc the name is the NID.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use atlas_app::code::Code;
+use atlas_app::workbench::{Followed, Target, Workbench};
+use atlas_app::{NamesPath, Session};
+use atlas_choices::names::nid;
+use atlas_decomp::listing::Jump;
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+/// tiny's module and the caller's in `<dir>/ps4/firmware/1.00`, tiny's only when `tiny`; the
+/// caller's measurement.
+fn store(dir: &Path, tiny: bool) -> serde_json::Value {
+    let lib = dir.join("ps4/firmware/1.00/system/common/lib");
+    std::fs::create_dir_all(&lib).expect("mkdir");
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    if tiny {
+        let module = support::sce_module::build(&dir.join("build"), &flags).expect("tiny.c builds");
+        std::fs::copy(&module, lib.join("libSceTiny.sprx")).expect("placed");
+    }
+    let caller = support::sce_module::build_caller(&dir.join("build")).expect("tiny_caller.c");
+    let placed = lib.join("libSceTinyCaller.sprx");
+    std::fs::copy(&caller, &placed).expect("placed");
+    let options = atlas_measure::ingest::Options {
+        library: "libSceTinyCaller".into(),
+        ..Default::default()
+    };
+    atlas_measure::ingest::ingest(&placed, &options).expect("ingests")
+}
+
+/// The workbench over the caller, sceTinyCallerTwo selected; with `external`, ps4libdoc naming
+/// sceTinyPassesSecond, as external/ holds it.
+fn wb(dir: &Path, measured: serde_json::Value, external: bool) -> Workbench {
+    std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+    let path = NamesPath::new(dir.join("names/libSceTinyCaller.yaml")).expect("a names path");
+    let mut session = Session::from_parts(path, measured, None).expect("opens");
+    let cache = dir.join("ps4/firmware");
+    let mut code = Code::open(&cache, session.measured());
+    if external {
+        let ext = dir.join("external");
+        std::fs::create_dir_all(&ext).expect("mkdir");
+        let known =
+            serde_json::json!({"names": {nid("sceTinyPassesSecond"): "sceTinyPassesSecond"}});
+        std::fs::write(ext.join("known-names.json"), known.to_string()).expect("written");
+        session = session.with_external(&ext).expect("external/");
+        let names = atlas_external::ps4libdoc::known_names("", "", &ext).expect("known names");
+        code = code.with_names(names.into_iter().map(|(n, k)| (n, k.name)).collect());
+    }
+    let g = support::pins::ghidra(&root().join("pins.toml")).expect("the [ghidra] pin");
+    assert!(
+        g.binary.is_file(),
+        "no {}: run `cargo xtask bootstrap`",
+        g.binary.display()
+    );
+    let mut wb = Workbench::new(session).with_code(code.with_ghidra(g));
+    let two = nid("sceTinyCallerTwo");
+    let i = wb
+        .session
+        .functions()
+        .iter()
+        .position(|r| r.nid == two)
+        .expect("listed");
+    wb.select(i);
+    wb
+}
+
+/// The line of the listing shown whose jump is the import of `name`.
+fn import_line(wb: &Workbench, name: &str) -> usize {
+    let want = nid(name);
+    wb.code_lines()
+        .expect("lists")
+        .iter()
+        .position(|l| matches!(&l.jump, Some(Jump::Import { nid, .. }) if *nid == want))
+        .expect("the import is called")
+}
+
+#[test]
+fn a_call_into_a_library_nothing_measures_opens_its_code_read_only() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-unmeasured-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let measured = store(&dir, true);
+    let mut wb = wb(&dir, measured.clone(), true);
+    let second = nid("sceTinyPassesSecond");
+
+    let at = import_line(&wb, "sceTinyPassesSecond");
+    let followed = wb.follow(at).expect("follows");
+    let Followed::Place {
+        library,
+        function,
+        message,
+    } = followed.clone()
+    else {
+        panic!("{followed:?}")
+    };
+    assert_eq!(
+        ("libSceTiny", second.as_str()),
+        (library.as_str(), function.as_str())
+    );
+    assert!(
+        message.contains("sceTinyPassesSecond") && message.contains("not measured"),
+        "{message}"
+    );
+    assert_eq!(None, wb.unmeasured, "following changes nothing");
+
+    // Its place: the export by the image's own table, named by ps4libdoc, the current library and
+    // its selection as they were.
+    wb.show(&library, &function).expect("its place shows");
+    assert_eq!("libSceTinyCaller", wb.session.library());
+    assert_eq!(Some(nid("sceTinyCallerTwo")), wb.selected_nid());
+    let u = wb.unmeasured.clone().expect("shown unmeasured");
+    assert_eq!("sceTinyPassesSecond", u.name);
+    assert_eq!("/system/common/lib/libSceTiny.sprx", u.source_path);
+    assert!(
+        u.banner.contains("libSceTiny is not measured"),
+        "{}",
+        u.banner
+    );
+    assert!(u.banner.contains("decision-37"), "{}", u.banner);
+    let lines = wb.code_lines().expect("its listing");
+    let text: Vec<String> = lines.iter().map(atlas_app::code::text).collect();
+    assert_eq!("  sceTinyPassesSecond:", text[0], "{text:?}");
+    // No mark of a measurement: nothing measures it.
+    assert!(lines.iter().all(|l| l.marks.is_empty()), "{text:?}");
+
+    // Its calls followed onward: sceTinyTakesPath, an export of the same image nothing measures.
+    let onward = lines
+        .iter()
+        .position(|l| matches!(l.jump, Some(Jump::Export { .. })))
+        .expect("a call of an export of its own image");
+    match wb.follow(onward).expect("follows onward") {
+        Followed::Place {
+            library, function, ..
+        } => assert_eq!(
+            ("libSceTiny", nid("sceTinyTakesPath")),
+            (library.as_str(), function)
+        ),
+        other => panic!("{other:?}"),
+    }
+
+    // Ghidra's C, of the same place, its name ps4libdoc's and a call of it followable.
+    let c = wb.decompile_shown().expect("its C");
+    assert_eq!("sceTinyPassesSecond", c.name, "{c:?}");
+    let (line, call) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.calls
+                .iter()
+                .position(|k| k.jump.is_some())
+                .map(|k| (i, k))
+        })
+        .expect("a call of the C leads somewhere");
+    match wb.follow_c(line, call).expect("the C's call follows") {
+        Followed::Place { library, .. } => assert_eq!("libSceTiny", library),
+        other => panic!("{other:?}"),
+    }
+
+    // Read-only: an edit is refused, and nothing is unsaved.
+    let start = lines.iter().find_map(|l| l.address).expect("an address");
+    let refused = wb
+        .commit(Target::Label { address: start }, "tiny_label")
+        .expect_err("read-only");
+    assert!(refused.contains("read-only"), "{refused}");
+    assert!(!wb.session.any_dirty());
+
+    // Back to the caller's place: the export of the current library again.
+    wb.show("libSceTinyCaller", &nid("sceTinyCallerTwo"))
+        .expect("back");
+    assert_eq!(None, wb.unmeasured);
+    assert_eq!(
+        format!("  {}:", nid("sceTinyCallerTwo")),
+        atlas_app::code::text(&wb.code_lines().expect("lists")[0])
+    );
+
+    // The control: a NID the image does not export is refused.
+    let none = wb
+        .show("libSceTiny", &nid("sceTinyNoSuchFunction"))
+        .expect_err("not exported");
+    assert!(none.contains("exports no function"), "{none}");
+
+    // The control: with no ps4libdoc, the function is its NID.
+    let mut bare = self::wb(&dir, measured, false);
+    bare.show("libSceTiny", &second).expect("its place shows");
+    let first = atlas_app::code::text(&bare.code_lines().expect("lists")[0]);
+    assert_eq!(format!("  {second}:"), first);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_store_without_the_image_refuses_the_follow_and_says_what_to_copy() {
+    let dir =
+        std::env::temp_dir().join(format!("ps4-abi-unmeasured-absent-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let measured = store(&dir, false);
+    let mut wb = wb(&dir, measured, true);
+    let at = import_line(&wb, "sceTinyPassesSecond");
+    let refused = wb.follow(at).expect_err("no image");
+    assert!(
+        refused.contains("No libSceTiny.sprx for firmware 1.00")
+            && refused.contains("ps4-abi store add-firmware"),
+        "{refused}"
+    );
+    let shown = wb
+        .show("libSceTiny", &nid("sceTinyPassesSecond"))
+        .expect_err("no image");
+    assert!(shown.contains("No libSceTiny.sprx"), "{shown}");
+    assert_eq!(None, wb.unmeasured);
+    std::fs::remove_dir_all(&dir).ok();
+}

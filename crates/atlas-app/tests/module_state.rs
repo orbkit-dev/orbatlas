@@ -1,0 +1,261 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ABI-136.9: module state as steps. Over tiny.c's module (built with a compiler, so its ranges are
+//! known by construction): the measured candidate ranges list, a range that a function hands out
+//! flagged API (control: one that does not is not), a range's steps, and a person reshaping a range
+//! — a scalar over one value, a split refused inside an access, a merge refused for non-adjacency —
+//! with the control that the unsplit candidate stays one structure. No console binary enters the
+//! repository.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use atlas_app::steps::{Kind, State};
+use atlas_app::workbench::{Target, Workbench};
+use atlas_app::{NamesPath, Part, Session};
+use atlas_choices::names::nid;
+use serde_json::Value;
+
+struct Scratch(PathBuf);
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// tiny.c built and measured, and a session over it with annotations/ under `dir`.
+fn session(dir: &Path) -> (Session, Value) {
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let module = support::sce_module::build(&dir.join("build"), &flags)
+        .unwrap_or_else(|e| panic!("tiny.c builds: {e}"));
+    let placed = dir.join("ps4/firmware/1.00/system/common/lib/libSceTiny.sprx");
+    std::fs::create_dir_all(placed.parent().expect("a parent")).expect("mkdir");
+    std::fs::copy(&module, &placed).expect("placed");
+    let options = atlas_measure::ingest::Options {
+        library: "libSceTiny".into(),
+        firmware: Some("1.00".into()),
+        source_path: Some("/system/common/lib/libSceTiny.sprx".into()),
+        ..Default::default()
+    };
+    let measured = atlas_measure::ingest::ingest(&placed, &options).expect("tiny ingests");
+    std::fs::create_dir_all(dir.join("names")).expect("mkdir");
+    let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
+    let session = Session::from_parts(path, measured.clone(), None)
+        .expect("opens")
+        .with_annotations(&dir.join("annotations"))
+        .expect("annotations/");
+    (session, measured)
+}
+
+/// tiny_state's candidate range, shared by sceTinyStateSet and sceTinyStateGet: three accesses at
+/// +0, +4, +8, and no function returns a pointer into it — the control that is not API.
+fn state_range(m: &Value) -> (u64, u64) {
+    let set = m["functions"][nid("sceTinyStateSet")]["address"].clone();
+    m["globals"]["candidates"]["ranges"]
+        .as_array()
+        .expect("candidates")
+        .iter()
+        .find(|r| r["functions"].as_array().is_some_and(|f| f.contains(&set)))
+        .map(|r| {
+            (
+                atlas_choices::names::parse_address(r["start"].as_str().unwrap()).unwrap(),
+                atlas_choices::names::parse_address(r["end"].as_str().unwrap()).unwrap(),
+            )
+        })
+        .expect("tiny_state is a candidate range")
+}
+
+#[test]
+fn a_handed_out_range_is_api_and_a_range_becomes_steps() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-modstate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let (session, measured) = session(&dir);
+    let (start, end) = state_range(&measured);
+
+    // AC #1: the candidate ranges are listed, each with its counts.
+    let ranges = session.module_ranges();
+    assert!(ranges.len() >= 2, "tiny has candidate ranges: {ranges:?}");
+    let state = ranges
+        .iter()
+        .find(|r| r.start == start)
+        .expect("tiny_state is listed");
+    assert!(state.addresses >= 2 && state.functions >= 2);
+
+    // AC #4: a range a function hands out (returns a pointer into) is API; tiny_state, which no
+    // function returns a pointer into, is not (the control). tiny's __error returns &tiny_errno_slot.
+    assert!(
+        !state.api,
+        "tiny_state is not handed out: no function returns a pointer into it"
+    );
+    assert!(
+        session.range_hands_out(&measured, start, end).is_none(),
+        "tiny_state hands nothing out"
+    );
+    let api = ranges
+        .iter()
+        .find(|r| r.api)
+        .expect("a range a function returns a pointer into is flagged API");
+    assert!(session
+        .range_hands_out(&measured, api.start, api.end)
+        .is_some());
+
+    // AC #3: the API range's steps — the range (measured, done), a bind step (it is API), the
+    // structure to name, a field per access, done.
+    let steps = atlas_app::steps::of_range(
+        &session,
+        &measured,
+        api.start,
+        api.end,
+        session.range_hands_out(&measured, api.start, api.end),
+    );
+    assert_eq!(Kind::Range, steps.steps[0].kind);
+    assert_eq!(State::Done, steps.steps[0].state);
+    assert!(steps.steps.iter().any(|s| s.kind == Kind::Bind));
+    // tiny_state's steps (not API) have no bind step, but do have a structure and fields.
+    let plain = atlas_app::steps::of_range(&session, &measured, start, end, None);
+    assert!(!plain.steps.iter().any(|s| s.kind == Kind::Bind));
+    assert!(plain.steps.iter().any(|s| s.kind == Kind::Structure));
+    assert!(plain.steps.iter().any(|s| s.kind == Kind::Field));
+    assert!(plain.steps.iter().any(|s| s.kind == Kind::Done));
+}
+
+#[test]
+fn a_person_reshapes_a_range_into_annotations() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-reshape-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let (session, measured) = session(&dir);
+    let (start, end) = state_range(&measured);
+    let mut wb = Workbench::new(session);
+
+    // AC #6, the control: the unsplit candidate is named as one structure over the whole range.
+    wb.commit(
+        Target::Global {
+            at: start,
+            size: end - start,
+        },
+        "TinyState",
+    )
+    .expect("the whole range is one structure");
+    assert_eq!(
+        Some(("TinyState".to_string(), end - start)),
+        wb.session.global(start)
+    );
+
+    // Remove the structure, then reshape into a scalar.
+    wb.commit(
+        Target::Global {
+            at: start,
+            size: end - start,
+        },
+        "",
+    )
+    .expect("removed the structure");
+    // A scalar of 16 bytes would swallow the accesses at +4 and +8: refused as a structure.
+    let refused = wb
+        .commit(
+            Target::GlobalScalar {
+                at: start,
+                size: 16,
+                part: Part::Name,
+            },
+            "gTinyState",
+        )
+        .expect_err("a scalar over inner accesses is refused");
+    assert!(refused.contains("access-inside-a-scalar"), "{refused}");
+    // A scalar over the first byte's 4-byte value alone is accepted.
+    let name = Target::GlobalScalar {
+        at: start,
+        size: 4,
+        part: Part::Name,
+    };
+    let ty = Target::GlobalScalar {
+        at: start,
+        size: 4,
+        part: Part::Type,
+    };
+    wb.commit(name, "gTinyStart")
+        .expect("a scalar over one access");
+    // Its type, then its source, which the commit asks for; the name stays (control: the type is
+    // kept when the name changes).
+    let (then, offered) = wb
+        .commit(ty, "int32_t")
+        .expect("typed")
+        .then
+        .expect("a source");
+    wb.commit(then, &offered).expect("the type's source");
+    assert_eq!("int32_t", wb.current(ty));
+    wb.commit(name, "gTinyFirst").expect("renamed");
+    assert_eq!("int32_t", wb.current(ty), "a rename keeps the type");
+    wb.commit(name, "gTinyStart").expect("named back");
+    assert_eq!(
+        Some(("gTinyStart".to_string(), 4)),
+        wb.session.global(start)
+    );
+    assert!(wb
+        .session
+        .module_ranges()
+        .iter()
+        .any(|r| r.start == start && r.structure.as_deref() == Some("gTinyStart")));
+
+    // A split point inside an access is refused: a structure whose edge cuts the 4-byte access at
+    // +0 (ending at +2) runs across the range's edge.
+    let refused = wb
+        .commit(Target::Global { at: start, size: 2 }, "Half")
+        .expect_err("a split inside an access is refused");
+    assert!(refused.contains("access-across-the-range"), "{refused}");
+
+    // A merge of ranges that are not adjacent is refused before anything is written.
+    let bad = wb
+        .merge_ranges(start, start + 1, end, "Merged")
+        .expect_err("start+1 is no candidate boundary");
+    assert!(bad.contains("adjacent candidate ranges"), "{bad}");
+}
+
+/// AC #2: an API structure's steps. sceTinyPassesField's arg0 layout, unnamed, has a Structure
+/// step to do (every field hangs on it), a measured Size step, and Ready; naming the structure
+/// makes the Structure step done — the control that the list follows what serve computes.
+#[test]
+fn an_api_structure_becomes_steps() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-layoutsteps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let (session, measured) = session(&dir);
+    let key = format!("libSceTiny:{}:arg0", nid("sceTinyPassesField"));
+    assert!(
+        measured["structures"].get(&key).is_some(),
+        "sceTinyPassesField's arg0 is a measured layout"
+    );
+    let mut wb = Workbench::new(session);
+    // Select the layout so layout_model/layout_steps read it.
+    let i = wb
+        .layouts()
+        .rows
+        .iter()
+        .position(|r| r.key == key)
+        .expect("the layout is listed");
+    wb.select_layout(i);
+
+    let steps = wb.layout_steps().expect("the layout has steps");
+    assert_eq!(Kind::Structure, steps.steps[0].kind);
+    // Unnamed: the first step to do is the structure's name, so it is the current step.
+    assert_eq!(State::Current, steps.steps[0].state, "unnamed: current");
+    assert!(steps.steps.iter().any(|s| s.kind == Kind::Size));
+    assert!(steps.steps.iter().any(|s| s.kind == Kind::Ready));
+
+    // Name it, and the Structure step is no longer to do.
+    wb.commit(Target::StructureName, "TinyObject")
+        .expect("named");
+    let steps = wb.layout_steps().expect("steps again");
+    let structure = &steps.steps[0];
+    assert_eq!(Kind::Structure, structure.kind);
+    assert!(
+        structure.text.contains("TinyObject"),
+        "named: {structure:?}"
+    );
+    // Named but not yet sourced: what remains is the source (decision-18).
+    assert!(structure.why.contains("source"), "{}", structure.why);
+}

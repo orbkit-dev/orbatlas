@@ -1,0 +1,92 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! decision-39, ABI-157: the arity step of the Workbench. sceKernelRename's shape
+//! (`abi-core/tests/synthetic/rename-like.json`, floor 2, ceiling 3) laid over a scratch copy of
+//! libSceIme's measurement; the person chooses 2 from FreeBSD's syscalls.master:270, and the header
+//! declares `rename(from, to)`. The control is the same entry before the choice: `f()`.
+
+mod rename;
+mod support;
+
+use atlas_app::workbench::Target;
+use atlas_app::Sourced;
+use atlas_choices::names::nid;
+use rename::{Tree, RENAME, SOURCE};
+
+/// AC3: the step offers 2 and 3; 4 is refused beside the field with the bounds; 2 asks for its
+/// source, and once sourced the declaration is `(from, to)`, the save checks clean and the header
+/// says who chose the number. The control: before the choice, `sceKernelRename()`.
+#[test]
+fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
+    let tree = Tree::new("rename");
+    let mut wb = tree.wb();
+    let n = nid(RENAME);
+    let offer = wb.session.arity_choice(&n).expect("measured");
+    assert_eq!(vec![2, 3], offer.values);
+    assert_eq!("floor 2 .. ceiling 3", offer.bounds);
+    assert_eq!(None, offer.exact);
+    assert_eq!(None, offer.chosen);
+    assert_eq!(
+        "int sceKernelRename();",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+
+    let refused = wb
+        .commit(Target::Arity, "4")
+        .expect_err("outside the bounds");
+    assert!(refused.contains("floor 2 .. ceiling 3"), "{refused}");
+    assert!(wb.commit(Target::Arity, "two").is_err());
+    assert_eq!(None, wb.session.arity_choice(&n).expect("measured").chosen);
+
+    let committed = wb.commit(Target::Arity, "2").expect("within");
+    let (then, _) = committed.then.expect("its source is asked for");
+    assert_eq!(
+        Target::Source {
+            what: Sourced::Arity,
+            part: "arity"
+        },
+        then
+    );
+    // Unsourced, it is not yet settled, and a save is refused.
+    assert!(!wb.session.arity_choice(&n).expect("measured").settled);
+    assert!(wb
+        .session
+        .faults()
+        .iter()
+        .any(|f| f.code == "missing-source"));
+    let done = wb.commit(then, SOURCE).expect("sourced");
+    assert_eq!(None, done.then, "{}", done.message);
+    let offer = wb.session.arity_choice(&n).expect("measured");
+    assert!(offer.settled);
+    assert_eq!(Some(2), offer.chosen);
+    assert_eq!(
+        "int sceKernelRename(char *from, char *to);",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+    let message = wb.save(&[]).message;
+    assert!(message.starts_with("saved"), "{message}");
+
+    let header = atlas_generate::generate::generate(
+        &tree.0.join("names"),
+        &tree.0.join("measured"),
+        &["libSceIme".to_string()],
+        atlas_app::settings::headers(),
+    )
+    .expect("generates")["libSceIme.h"]
+        .replace("\n * ", " ");
+    assert!(
+        header.contains("int sceKernelRename(char *from, char *to);"),
+        "{header}"
+    );
+    assert!(header.contains("ARITY CHOSEN BY A PERSON"), "{header}");
+
+    // Cleared, the list waits for the measurement again.
+    let cleared = wb.commit(Target::Arity, "").expect("cleared");
+    assert_eq!(None, cleared.then);
+    assert_eq!(
+        "int sceKernelRename();",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+}

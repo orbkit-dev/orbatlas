@@ -147,8 +147,13 @@ dependencies = [
  "atlas-decomp",
  "atlas-external",
  "atlas-generate",
+ "atlas-image",
  "atlas-measure",
  "atlas-project",
+ "atlas-shared",
+ "atlas-testkit",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -273,6 +278,7 @@ dependencies = [
 name = "atlas-testkit"
 version = "0.1.0"
 dependencies = [
+ "atlas-project",
  "atlas-shared",
  "iced-x86",
  "toml",

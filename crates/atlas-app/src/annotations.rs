@@ -1,0 +1,789 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The annotations files a session holds (decision-38, ABI-153): one per image of a library, read
+//! when the library opens, edited in memory, held at every edit to what `ps4-abi check` holds the
+//! file to (abi-core's [`atlas_choices::annotations::check`], and no rule of this crate's), and written
+//! only by [`File::save_checked`], only under a directory called `annotations`.
+
+use std::path::{Component, Path, PathBuf};
+
+use atlas_choices::annotations::{self as core, Annotations, Storage};
+use atlas_choices::names::{parse_address, Fault};
+use serde_json::{json, Map, Value};
+
+use crate::{unsaved, Refusal};
+
+/// A path this crate may write annotations to: `annotations/<platform>/<firmware>/<library>.yaml`,
+/// with no `measured` or `names` anywhere in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationsPath(PathBuf);
+
+impl AnnotationsPath {
+    pub fn new(path: impl Into<PathBuf>) -> Result<AnnotationsPath, String> {
+        let path: PathBuf = path.into();
+        let root = path.parent().and_then(Path::parent).and_then(Path::parent);
+        let in_annotations = root
+            .and_then(Path::file_name)
+            .is_some_and(|d| d == core::DIR);
+        let yaml = path.extension().is_some_and(|e| e == "yaml");
+        let other = path
+            .components()
+            .any(|c| matches!(c, Component::Normal(n) if n == "measured" || n == "names"));
+        if !in_annotations || !yaml || other {
+            return Err(format!(
+                "{} is not an annotations file: this tool writes \
+                 annotations/<platform>/<firmware>/<library>.yaml (decision-38)",
+                path.display()
+            ));
+        }
+        Ok(AnnotationsPath(path))
+    }
+
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// What `check` needs of an image's measurement: its library, its image, where its exports are,
+/// and its global state (ABI-152), which a global structure is held to. Kept instead of the
+/// measurement, which can be megabytes.
+fn image_of(measured: &Value) -> Value {
+    let exports: Map<String, Value> = measured["functions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(nid, r)| (nid.clone(), json!({"address": r["address"]})))
+        .collect();
+    json!({
+        "library": measured["library"],
+        "image": measured["image"],
+        "functions": exports,
+        "globals": measured["globals"],
+    })
+}
+
+/// One image's annotations file, as read and as edited.
+#[derive(Clone)]
+pub(crate) struct File {
+    pub path: AnnotationsPath,
+    /// The image it is for, as measured: see [`image_of`].
+    image: Value,
+    pub doc: Map<String, Value>,
+    preamble: String,
+    on_disk: Option<String>,
+    reported: Option<Option<String>>,
+    pub dirty: bool,
+}
+
+impl File {
+    /// The file of the image `measured` was measured from, at `firmware` of `platform`, under
+    /// `root`; a file that does not exist yet starts as an empty one for that image.
+    pub fn open(
+        root: &Path,
+        platform: &str,
+        firmware: &str,
+        measured: &Value,
+    ) -> Result<File, String> {
+        let library = measured["library"].as_str().unwrap_or("");
+        let path = AnnotationsPath::new(core::path_for(root, platform, firmware, library))?;
+        let on_disk = crate::on_disk_at(path.as_path())?;
+        let (doc, preamble) = match &on_disk {
+            Some(text) => (
+                core::read(text).map_err(|e| format!("{}{e}", path.as_path().display()))?,
+                core::preamble(text),
+            ),
+            None => (
+                core::empty(
+                    library,
+                    measured["image"]["source_path"].as_str().unwrap_or(""),
+                    measured["image"]["sha256"].as_str().unwrap_or(""),
+                ),
+                core::default_preamble(library),
+            ),
+        };
+        Ok(File {
+            path,
+            image: image_of(measured),
+            doc,
+            preamble,
+            on_disk,
+            reported: None,
+            dirty: false,
+        })
+    }
+
+    pub fn sha256(&self) -> &str {
+        self.image["image"]["sha256"].as_str().unwrap_or("")
+    }
+
+    fn shown(&self) -> String {
+        self.path.as_path().display().to_string()
+    }
+
+    /// What it says, where it is this image's; else why nothing of it is applied (decision-38).
+    pub fn annotations(&self) -> Result<Annotations, String> {
+        core::for_image(&self.doc, self.sha256()).map_err(|why| format!("{}: {why}", self.shown()))
+    }
+
+    /// Whether the file on disk exists or an edit made one.
+    pub fn exists(&self) -> bool {
+        self.on_disk.is_some() || self.dirty
+    }
+
+    pub fn faults(&self) -> Vec<Fault> {
+        core::check(&self.doc, Some(&self.image)).faults
+    }
+
+    pub fn list(&self, section: &str) -> &[Value] {
+        self.doc
+            .get(section)
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn list_mut(&mut self, section: &str) -> Result<&mut Vec<Value>, Refusal> {
+        self.doc
+            .entry(section.to_string())
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "`{section}` in {} is not a list",
+                    self.path.as_path().display()
+                ))
+            })
+    }
+
+    /// `edit` made where it adds no contradiction `check` would refuse; else nothing changes and the
+    /// refusal is check's. A missing source is what the next line asks for, so it is let through.
+    /// A file refused for another image's sha256 takes no edit.
+    pub fn checked<R>(
+        &mut self,
+        edit: impl FnOnce(&mut File) -> Result<R, Refusal>,
+    ) -> Result<R, Refusal> {
+        self.annotations().map_err(Refusal)?;
+        let mut had = self.faults();
+        let (before, dirty) = (self.doc.clone(), self.dirty);
+        let out = edit(self)?;
+        let new = self.faults().into_iter().find(|f| {
+            match had
+                .iter()
+                .position(|h| h.code == f.code && h.message == f.message)
+            {
+                Some(i) => {
+                    had.remove(i);
+                    false
+                }
+                None => f.code != "missing-source",
+            }
+        });
+        if let Some(f) = new {
+            self.doc = before;
+            self.dirty = dirty;
+            return Err(Refusal(format!("{}: {}", f.code, f.message)));
+        }
+        self.dirty = true;
+        Ok(out)
+    }
+
+    // --- unexported functions --------------------------------------------------------------------
+
+    fn label_index(&self, address: u64) -> Option<usize> {
+        self.list("functions")
+            .iter()
+            .position(|l| l["address"].as_str().and_then(parse_address) == Some(address))
+    }
+
+    pub fn label(&self, address: u64) -> Option<String> {
+        self.label_index(address).and_then(|i| {
+            self.list("functions")[i]["name"]
+                .as_str()
+                .map(str::to_string)
+        })
+    }
+
+    /// The unexported function at `address` named `name`; an empty name removes it. Whether it
+    /// stands now.
+    pub fn set_label(&mut self, address: u64, name: &str) -> Result<bool, Refusal> {
+        let name = name.trim();
+        let existing = self.label_index(address);
+        if name.is_empty() {
+            if let Some(i) = existing {
+                self.checked(|f| {
+                    f.list_mut("functions")?.remove(i);
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        self.checked(|f| {
+            let list = f.list_mut("functions")?;
+            match existing
+                .and_then(|i| list.get_mut(i))
+                .and_then(Value::as_object_mut)
+            {
+                Some(l) if l.get("name").and_then(Value::as_str) == Some(name) => {}
+                Some(l) => {
+                    l.insert("name".into(), json!(name));
+                    crate::unsource(l, &[json!("name")]);
+                }
+                None => list.push(json!({"address": format!("{address:#x}"), "name": name})),
+            }
+            Ok(true)
+        })
+    }
+
+    pub fn source_label(&mut self, address: u64, source: Value) -> Result<(), Refusal> {
+        let i = self
+            .label_index(address)
+            .ok_or_else(|| Refusal(format!("no name for {address:#x}")))?;
+        self.checked(|f| match f.list_mut("functions")?.get_mut(i) {
+            Some(Value::Object(l)) => {
+                crate::put_source(l, source);
+                Ok(())
+            }
+            _ => Err(Refusal("that entry is not an object".into())),
+        })
+    }
+
+    // --- locals ----------------------------------------------------------------------------------
+
+    fn local_index(&self, function: u64, storage: Storage) -> Option<usize> {
+        self.list("locals").iter().position(|l| {
+            l["function"].as_str().and_then(parse_address) == Some(function)
+                && l.as_object().and_then(|o| Storage::of(o).ok()) == Some(storage)
+        })
+    }
+
+    /// The name and the type a person gave the local at `storage` of `function`.
+    pub fn local(&self, function: u64, storage: Storage) -> Option<(String, Option<String>)> {
+        let l = &self.list("locals")[self.local_index(function, storage)?];
+        Some((
+            l["name"].as_str().unwrap_or("").to_string(),
+            l["type"].as_str().map(str::to_string),
+        ))
+    }
+
+    /// The local's `part` (`name` or `type`) set to `text`: an empty type removes the type, an
+    /// empty name the whole entry. Whether an entry stands now.
+    pub fn set_local(
+        &mut self,
+        function: u64,
+        storage: Storage,
+        part: &str,
+        text: &str,
+    ) -> Result<bool, Refusal> {
+        let text = text.trim();
+        let existing = self.local_index(function, storage);
+        if part == "name" && text.is_empty() {
+            if let Some(i) = existing {
+                self.checked(|f| {
+                    f.list_mut("locals")?.remove(i);
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        if part == "type" && existing.is_none() {
+            return Err(Refusal(
+                "a type is given to a named local: name it first (Enter)".into(),
+            ));
+        }
+        self.checked(|f| {
+            let list = f.list_mut("locals")?;
+            let entry = match existing.and_then(|i| list.get_mut(i)) {
+                Some(e) => e,
+                None => {
+                    let mut e = storage.keys();
+                    e.insert("function".into(), json!(format!("{function:#x}")));
+                    list.push(Value::Object(e));
+                    let last = list.len() - 1;
+                    &mut list[last]
+                }
+            };
+            let Some(e) = entry.as_object_mut() else {
+                return Err(Refusal("that entry is not an object".into()));
+            };
+            if e.get(part).and_then(Value::as_str) != Some(text) {
+                if text.is_empty() {
+                    e.remove(part);
+                } else {
+                    e.insert(part.into(), json!(text));
+                }
+                crate::unsource(e, &[json!(part)]);
+            }
+            Ok(true)
+        })
+    }
+
+    pub fn source_local(
+        &mut self,
+        function: u64,
+        storage: Storage,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        let i = self.local_index(function, storage).ok_or_else(|| {
+            Refusal(format!(
+                "no name for the local at {storage} of {function:#x}"
+            ))
+        })?;
+        self.checked(|f| match f.list_mut("locals")?.get_mut(i) {
+            Some(Value::Object(l)) => {
+                crate::put_source(l, source);
+                Ok(())
+            }
+            _ => Err(Refusal("that entry is not an object".into())),
+        })
+    }
+
+    // --- global structures (ABI-152's measured accesses hold them) --------------------------------
+
+    fn global_index(&self, at: u64) -> Option<usize> {
+        self.list("globals")
+            .iter()
+            .position(|g| g["at"].as_str().and_then(parse_address) == Some(at))
+    }
+
+    /// The structure or scalar a person laid at `at`: its name and its size.
+    pub fn global(&self, at: u64) -> Option<(String, u64)> {
+        let g = &self.list("globals")[self.global_index(at)?];
+        Some((
+            g["structure"]
+                .as_str()
+                .or_else(|| g["name"].as_str())
+                .unwrap_or("")
+                .to_string(),
+            g["size"].as_u64().unwrap_or(0),
+        ))
+    }
+
+    /// The structure over `[at, at + size)` named `name`: a new one, or the one at `at` renamed
+    /// and its range set; an empty name removes it with its fields. Whether it stands now.
+    pub fn set_global(&mut self, at: u64, size: u64, name: &str) -> Result<bool, Refusal> {
+        let name = name.trim();
+        let existing = self.global_index(at);
+        if name.is_empty() {
+            if let Some(i) = existing {
+                self.checked(|f| {
+                    f.list_mut("globals")?.remove(i);
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        self.checked(|f| {
+            let list = f.list_mut("globals")?;
+            match existing
+                .and_then(|i| list.get_mut(i))
+                .and_then(Value::as_object_mut)
+            {
+                Some(g) => {
+                    if g.get("structure").and_then(Value::as_str) != Some(name) {
+                        g.insert("structure".into(), json!(name));
+                        crate::unsource(g, &[json!("structure")]);
+                    }
+                    // A structure never carries a scalar's keys: reshaping a scalar into one drops
+                    // them (ABI-136.9).
+                    g.remove("name");
+                    g.remove("type");
+                    g.insert("size".into(), json!(size));
+                }
+                None => list.push(json!({
+                    "structure": name,
+                    "at": format!("{at:#x}"),
+                    "size": size,
+                })),
+            }
+            Ok(true)
+        })
+    }
+
+    /// A plain scalar global over `[at, at + size)` named `name`, its type `ty` where given
+    /// (ABI-136.9): keyed by `name`, no fields; an empty name removes it. Held to check's rules
+    /// (one access, at the start) as it is typed. Whether one stands now.
+    pub fn set_global_scalar(
+        &mut self,
+        at: u64,
+        size: u64,
+        name: &str,
+        ty: Option<&str>,
+    ) -> Result<bool, Refusal> {
+        let name = name.trim();
+        let existing = self.global_index(at);
+        if name.is_empty() {
+            if let Some(i) = existing {
+                self.checked(|f| {
+                    f.list_mut("globals")?.remove(i);
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        self.checked(|f| {
+            let list = f.list_mut("globals")?;
+            match existing
+                .and_then(|i| list.get_mut(i))
+                .and_then(Value::as_object_mut)
+            {
+                Some(g) => {
+                    if g.get("name").and_then(Value::as_str) != Some(name) {
+                        g.insert("name".into(), json!(name));
+                        crate::unsource(g, &[json!("name")]);
+                    }
+                    g.remove("structure");
+                    g.remove("fields");
+                    g.insert("size".into(), json!(size));
+                    if g.get("type").and_then(Value::as_str) != ty {
+                        match ty {
+                            Some(t) => {
+                                g.insert("type".into(), json!(t));
+                            }
+                            None => {
+                                g.remove("type");
+                            }
+                        }
+                        crate::unsource(g, &[json!("type")]);
+                    }
+                }
+                None => {
+                    let mut e = Map::new();
+                    e.insert("name".into(), json!(name));
+                    e.insert("at".into(), json!(format!("{at:#x}")));
+                    e.insert("size".into(), json!(size));
+                    if let Some(t) = ty {
+                        e.insert("type".into(), json!(t));
+                    }
+                    list.push(Value::Object(e));
+                }
+            }
+            Ok(true)
+        })
+    }
+
+    /// The scalar at `at`: its name and its type, where a scalar is laid there.
+    pub fn global_scalar(&self, at: u64) -> Option<(String, Option<String>)> {
+        let g = &self.list("globals")[self.global_index(at)?];
+        if g.get("structure").is_some() {
+            return None;
+        }
+        Some((
+            g["name"].as_str()?.to_string(),
+            g["type"].as_str().map(str::to_string),
+        ))
+    }
+
+    /// Whether the global at `at` is a scalar (keyed by `name`), where one is there.
+    pub fn global_is_scalar(&self, at: u64) -> Option<bool> {
+        let g = &self.list("globals")[self.global_index(at)?];
+        Some(g.get("structure").is_none() && g.get("name").is_some())
+    }
+
+    /// The image structure named `name` (ABI-166), `size` bytes: a new one, or its size set; an
+    /// empty name is no structure. Held to check's rules. It holds no field until one is named.
+    pub fn set_structure(&mut self, name: &str, size: u64) -> Result<(), Refusal> {
+        let name = name.trim().trim_start_matches("struct ").trim();
+        if name.is_empty() {
+            return Err(Refusal("a structure is named".into()));
+        }
+        self.checked(|f| {
+            let list = f.list_mut("structures")?;
+            let at = list.iter().position(|s| s["name"].as_str() == Some(name));
+            match at
+                .and_then(|i| list.get_mut(i))
+                .and_then(Value::as_object_mut)
+            {
+                Some(s) => {
+                    s.insert("size".into(), json!(size));
+                }
+                None => list.push(json!({"name": name, "size": size})),
+            }
+            Ok(())
+        })
+    }
+
+    /// The source a person typed for the image structure `name`'s name.
+    pub fn source_structure(&mut self, name: &str, source: Value) -> Result<(), Refusal> {
+        self.checked(|f| {
+            let list = f.list_mut("structures")?;
+            match list.iter_mut().find(|s| s["name"].as_str() == Some(name)) {
+                Some(Value::Object(s)) => {
+                    crate::put_source(s, source);
+                    Ok(())
+                }
+                _ => Err(Refusal(format!("no structure {name}"))),
+            }
+        })
+    }
+
+    pub fn source_global(&mut self, at: u64, source: Value) -> Result<(), Refusal> {
+        let i = self
+            .global_index(at)
+            .ok_or_else(|| Refusal(format!("no structure at {at:#x}")))?;
+        self.checked(|f| match f.list_mut("globals")?.get_mut(i) {
+            Some(Value::Object(g)) => {
+                crate::put_source(g, source);
+                Ok(())
+            }
+            _ => Err(Refusal("that entry is not an object".into())),
+        })
+    }
+
+    fn field_index(&self, at: u64, offset: u64) -> Option<(usize, usize)> {
+        let i = self.global_index(at)?;
+        let j = self.list("globals")[i]["fields"]
+            .as_array()?
+            .iter()
+            .position(|f| f["offset"].as_u64() == Some(offset))?;
+        Some((i, j))
+    }
+
+    /// The name and the type of the field at `offset` of the structure at `at`.
+    pub fn global_field(&self, at: u64, offset: u64) -> Option<(String, Option<String>)> {
+        let (i, j) = self.field_index(at, offset)?;
+        let f = &self.list("globals")[i]["fields"][j];
+        Some((
+            f["name"].as_str().unwrap_or("").to_string(),
+            f["type"].as_str().map(str::to_string),
+        ))
+    }
+
+    /// The field at `offset` of the structure at `at`, `size` bytes, its `part` (`name` or
+    /// `type`) set to `text`: an empty name removes the field, an empty type the type. Whether a
+    /// field stands now.
+    pub fn set_global_field(
+        &mut self,
+        at: u64,
+        offset: u64,
+        size: u64,
+        part: &str,
+        text: &str,
+    ) -> Result<bool, Refusal> {
+        let text = text.trim();
+        let Some(i) = self.global_index(at) else {
+            return Err(Refusal(format!(
+                "no structure at {at:#x}: name the structure first"
+            )));
+        };
+        let existing = self.field_index(at, offset).map(|(_, j)| j);
+        if part == "name" && text.is_empty() {
+            if let Some(j) = existing {
+                self.checked(|f| {
+                    if let Some(Value::Array(fields)) = f.list_mut("globals")?[i].get_mut("fields")
+                    {
+                        fields.remove(j);
+                    }
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        if part == "type" && existing.is_none() {
+            return Err(Refusal(
+                "a type is given to a named field: name it first".into(),
+            ));
+        }
+        self.checked(|f| {
+            let Some(g) = f.list_mut("globals")?[i].as_object_mut() else {
+                return Err(Refusal("that entry is not an object".into()));
+            };
+            let fields = g
+                .entry("fields")
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .ok_or_else(|| Refusal("`fields` is not a list".into()))?;
+            let j = match existing {
+                Some(j) => j,
+                None => {
+                    // Kept in ascending order, as check holds them.
+                    let j = fields
+                        .iter()
+                        .position(|x| x["offset"].as_u64().is_some_and(|o| o > offset))
+                        .unwrap_or(fields.len());
+                    fields.insert(j, json!({"offset": offset, "size": size}));
+                    j
+                }
+            };
+            let Some(e) = fields.get_mut(j).and_then(Value::as_object_mut) else {
+                return Err(Refusal("that field is not an object".into()));
+            };
+            if part == "name" {
+                e.insert("size".into(), json!(size));
+            }
+            if e.get(part).and_then(Value::as_str) != Some(text) {
+                if text.is_empty() {
+                    e.remove(part);
+                } else {
+                    e.insert(part.into(), json!(text));
+                }
+                crate::unsource(e, &[json!(part)]);
+            }
+            Ok(true)
+        })
+    }
+
+    pub fn source_global_field(
+        &mut self,
+        at: u64,
+        offset: u64,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        let (i, j) = self
+            .field_index(at, offset)
+            .ok_or_else(|| Refusal(format!("no field at +{offset} of the structure at {at:#x}")))?;
+        self.checked(|f| match f.list_mut("globals")?[i]["fields"].get_mut(j) {
+            Some(Value::Object(e)) => {
+                crate::put_source(e, source);
+                Ok(())
+            }
+            _ => Err(Refusal("that field is not an object".into())),
+        })
+    }
+
+    // --- saving ----------------------------------------------------------------------------------
+
+    fn render(&self) -> String {
+        core::write(&self.doc, &self.preamble)
+    }
+
+    /// Written where check accepts it and over the file this session read, unless `overwrite`
+    /// confirms the change a refusal reported (as names/ is, ABI-98, ABI-111).
+    pub fn save_checked(&mut self, overwrite: bool) -> Result<(), Refusal> {
+        let shown = self.shown();
+        if let Some(first) = self.faults().first() {
+            return Err(Refusal(format!(
+                "not saved {shown}: {} contradiction(s), first {}: {}: {}",
+                self.faults().len(),
+                first.at,
+                first.code,
+                first.message
+            )));
+        }
+        let text = self.render();
+        let now = crate::on_disk_at(self.path.as_path()).map_err(Refusal)?;
+        if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
+            self.reported = Some(now);
+            return Err(Refusal(format!(
+                "not saved {shown}: {}",
+                crate::CHANGED_ON_DISK
+            )));
+        }
+        if let Some(dir) = self.path.as_path().parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| Refusal(format!("not saved {shown}: {}: {e}", dir.display())))?;
+        }
+        crate::write_atomically(self.path.as_path(), &text)
+            .map_err(|e| Refusal(format!("not saved {shown}: {e}")))?;
+        self.on_disk = Some(text);
+        self.reported = None;
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// Every unsaved edit dropped: the file read again as it is on disk now.
+    pub fn discard(&mut self) -> Result<(), String> {
+        let now = crate::on_disk_at(self.path.as_path())?;
+        let (doc, preamble) = match &now {
+            Some(text) => (
+                core::read(text).map_err(|e| format!("{}{e}", self.shown()))?,
+                core::preamble(text),
+            ),
+            None => (
+                core::empty(
+                    self.image["library"].as_str().unwrap_or(""),
+                    self.image["image"]["source_path"].as_str().unwrap_or(""),
+                    self.sha256(),
+                ),
+                self.preamble.clone(),
+            ),
+        };
+        self.doc = doc;
+        self.preamble = preamble;
+        self.on_disk = now;
+        self.reported = None;
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// What differs from the file: each entry by its identity, its parts that differ.
+    pub fn unsaved(&self) -> unsaved::File {
+        let before = self
+            .on_disk
+            .as_deref()
+            .and_then(|t| core::read(t).ok())
+            .unwrap_or_default();
+        let library = self.image["library"].as_str().unwrap_or("").to_string();
+        let mut entries = Vec::new();
+        for (list, id) in [
+            (
+                "functions",
+                &(|v: &Value| v["address"].as_str().unwrap_or("").to_string())
+                    as &dyn Fn(&Value) -> String,
+            ),
+            ("locals", &|v: &Value| {
+                let storage = v.as_object().and_then(|o| Storage::of(o).ok());
+                format!(
+                    "{} {}",
+                    v["function"].as_str().unwrap_or(""),
+                    storage.map_or_else(String::new, |s| s.to_string())
+                )
+            }),
+            ("globals", &|v: &Value| {
+                v["at"].as_str().unwrap_or("").to_string()
+            }),
+        ] {
+            let empty = Vec::new();
+            let b = before.get(list).and_then(Value::as_array).unwrap_or(&empty);
+            let n = self
+                .doc
+                .get(list)
+                .and_then(Value::as_array)
+                .unwrap_or(&empty);
+            let mut unmatched: Vec<&Value> = b.iter().collect();
+            for entry in n {
+                let who = id(entry);
+                let was = unmatched
+                    .iter()
+                    .position(|e| id(e) == who)
+                    .map(|i| unmatched.remove(i));
+                let mut parts: Vec<String> = entry
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, _)| k.clone())
+                    .chain(
+                        was.and_then(Value::as_object)
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, _)| k.clone()),
+                    )
+                    .filter(|k| was.map(|w| &w[k.as_str()]) != Some(&entry[k.as_str()]))
+                    .collect();
+                parts.sort();
+                parts.dedup();
+                if !parts.is_empty() {
+                    entries.push(unsaved::Entry {
+                        list: format!("annotations.{list}"),
+                        id: who,
+                        when: None,
+                        parts,
+                    });
+                }
+            }
+            for gone in unmatched {
+                entries.push(unsaved::Entry {
+                    list: format!("annotations.{list}"),
+                    id: id(gone),
+                    when: None,
+                    parts: vec!["removed".into()],
+                });
+            }
+        }
+        unsaved::File {
+            library,
+            path: self.path.as_path().to_path_buf(),
+            entries,
+            other: Vec::new(),
+        }
+    }
+}
