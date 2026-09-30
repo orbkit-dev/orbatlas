@@ -54,3 +54,12 @@ shared logic, "ugly, but better than keeping copies".
   helpers, from ps4-abi's names.rs. atlas-choices holds a names file's types to it, and
   atlas-external's freebsd_layout sizes the fixed-width spelling of a FreeBSD member by it, so its
   own size column (`spelling_size`) is gone and one table exists.
+
+## Amendment (ATL-5.8, 2026-09-30)
+
+- `ioccom` joins it: an ioctl command decoded by FreeBSD's `sys/sys/ioccom.h`, from ps4-abi's
+  ioccom.rs (without its serde derive, which nothing used). The measurement reads it (ps4-abi's
+  flows and ingest: a pointer's length at an ioctl call, ATL-5.7) and the C comments each ioctl
+  command with it (atlas-decomp); atlas-measure may not hold atlas-external, where FreeBSD's
+  knowledge otherwise lives, so the one copy is here. atlas-decomp's tests hold its constants to
+  the pinned tree's header.

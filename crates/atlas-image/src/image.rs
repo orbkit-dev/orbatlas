@@ -162,6 +162,17 @@ impl Image {
         self.unexported.get(&address).copied()
     }
 
+    /// The instructions from `address` as atlas-probe's disassembler follows a function, at most
+    /// `limit` of them: for a reader above this crate, which may not hold atlas-probe (ATL-5.8).
+    pub fn decode(&self, address: u64, limit: usize) -> Result<Vec<iced_x86::Instruction>, String> {
+        atlas_probe::disasm::decode(&self.module, address, limit).map_err(|e| e.to_string())
+    }
+
+    /// The bytes of the image from `address` to the end of its segment.
+    pub fn bytes_from(&self, address: u64) -> Result<Vec<u8>, String> {
+        self.module.bytes_from(address).map_err(|e| e.to_string())
+    }
+
     /// The address the image's own export table gives the function `nid`; `None` where it exports
     /// no function by that NID (ABI-136.22: the code of a library nothing measures).
     pub fn export_address(&self, nid: &str) -> Option<u64> {

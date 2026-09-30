@@ -1,9 +1,11 @@
 //! What more than one layer computes, written once (decision-3): a symbol's NID ([`nid`]), Sony's
 //! base64 alphabet it is written in ([`SCE_ALPHABET`]), sha256 in hex ([`sha256`], [`sha256_file`]),
-//! and the bytes a C spelling occupies ([`types`]). It depends on nothing of ours, and atlas-probe,
-//! which holds no platform knowledge, never depends on it.
+//! the bytes a C spelling occupies ([`types`]), and an ioctl command as FreeBSD's `ioccom.h` reads
+//! it ([`ioccom`]). It depends on nothing of ours, and atlas-probe, which holds no platform
+//! knowledge, never depends on it.
 #![forbid(unsafe_code)]
 
+pub mod ioccom;
 pub mod types;
 
 /// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).

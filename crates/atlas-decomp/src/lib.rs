@@ -1,2 +1,21 @@
-//! Ghidra's native decompiler as a reading aid (decision-25): what is known, told as its commands; its C, token by token.
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Ghidra's native decompiler as a reading aid (ps4-abi's decision-25), and the listing: what is
+//! known told as decomp's commands, its C token by token and line by line, each line carrying the
+//! addresses of the instructions it prints. Carried from ps4-abi's abi-core and abi-session (ATL-5.8).
+//!
+//! - [`decomp`]: the `decomp` process per image, kept warm, its C read back as tokens.
+//! - [`ghidra_facts`]: what names/, measured/, FreeBSD and libc say, as decomp's commands.
+//! - [`listing`]: one function's disassembly as lines of spans, named and marked.
+//! - [`c`]: the C as lines, each name and type told what it rests on.
+//!
+//! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
+//! are built from the user's image at run time and dropped. decomp's path is the caller's
+//! ([`decomp::Decomp`]): nothing here reads pins.toml or knows where a tool is.
 #![forbid(unsafe_code)]
+
+pub mod c;
+pub mod decomp;
+pub mod ghidra_facts;
+pub mod listing;

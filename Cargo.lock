@@ -177,6 +177,11 @@ dependencies = [
  "atlas-choices",
  "atlas-external",
  "atlas-image",
+ "atlas-shared",
+ "atlas-testkit",
+ "iced-x86",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

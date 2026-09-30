@@ -1,0 +1,508 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ps4-abi's ABI-46: the code listing over tiny.c's module, whose calls, strings and syscalls this
+//! repository chose (ps4-abi's tests/listing.rs, ATL-5.8). The measurement laid over the code (the
+//! argument uses, the flows, the SDK gates) is written here by hand in measured/'s shape, as the
+//! ingest records it: the ingest is atlas-measure's, and what it records is held there (ATL-5.7).
+//! The errno template's recogniser is the measurement's too; the listing is given one here.
+//!
+//! Not moved: ps4-abi's module-cache lookups (found, missing, another sha256, a SELF in the cache)
+//! are the store's (atlas-project, atlas-app), the ingest's use sites atlas-measure's, and Jump's
+//! JSON shape was serve's.
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use atlas_decomp::listing::{self, Jump, Line, Mark, Naming, SpanKind};
+use atlas_image::image::{self, Image};
+use atlas_testkit::nid;
+use serde_json::{json, Value};
+
+/// tiny.c's module, built with `flags`.
+fn build(name: &str, flags: &[&str]) -> Vec<u8> {
+    let dir = std::env::temp_dir().join(format!("atlas-decomp-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let module = atlas_testkit::sce::build(&dir, flags).unwrap_or_else(|e| panic!("{e}"));
+    let raw = std::fs::read(module).expect("tiny.oelf");
+    let _ = std::fs::remove_dir_all(&dir);
+    raw
+}
+
+fn raw() -> &'static Vec<u8> {
+    static RAW: OnceLock<Vec<u8>> = OnceLock::new();
+    RAW.get_or_init(|| build("listing", &[]))
+}
+
+/// tiny.c built with `.eh_frame_hdr`, which lists its hidden functions' starts (ABI-74).
+fn unwound() -> &'static Vec<u8> {
+    static RAW: OnceLock<Vec<u8>> = OnceLock::new();
+    RAW.get_or_init(|| {
+        build(
+            "listing-unwound",
+            &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        )
+    })
+}
+
+fn image() -> Image {
+    Image::read(raw().clone()).expect("tiny's image")
+}
+
+/// Where the image exports `name`.
+fn address(image: &Image, name: &str) -> u64 {
+    image
+        .export_address(&nid(name))
+        .unwrap_or_else(|| panic!("{name} is exported"))
+}
+
+/// A measurement of every export, as the ingest keys it: by NID, with its address.
+fn measured(image: &Image) -> Value {
+    let mut functions = serde_json::Map::new();
+    for (at, nids) in image.exports() {
+        for n in nids {
+            functions.insert(n.clone(), json!({"address": format!("{at:#x}")}));
+        }
+    }
+    json!({"functions": functions})
+}
+
+/// FreeBSD's table as far as the test needs it: munmap standard, 99 a compatibility entry.
+type Tables = Vec<(String, BTreeMap<u64, atlas_external::freebsd::Syscall>)>;
+
+fn table() -> &'static Tables {
+    static T: OnceLock<Tables> = OnceLock::new();
+    T.get_or_init(|| {
+        let text = "73\tAUE_MUNMAP\tSTD\t{ int munmap(void *addr, size_t len); }\n\
+                99\tAUE_ACCEPT\tCOMPAT|NOARGS { int accept(int s, caddr_t name, \\\n\
+                \t\tint *anamelen); } accept accept_args int\n";
+        vec![("a test table".into(), atlas_external::freebsd::parse(text))]
+    })
+}
+
+/// The errno template's recogniser, as the test knows tiny.c's: sceTinyErrnoWrapper's failure path
+/// calls the second function it calls. atlas-measure's recogniser reads it from the code.
+fn errno_of_tiny(image: &Image, at: u64) -> Option<u64> {
+    if at != address(image, "sceTinyErrnoWrapper") {
+        return None;
+    }
+    let calls: Vec<u64> = image
+        .decode(at, 64)
+        .ok()?
+        .iter()
+        .filter(|i| i.is_call_near())
+        .map(|i| i.near_branch_target())
+        .collect();
+    calls.get(1).copied()
+}
+
+fn naming() -> Naming<'static> {
+    let exports = [
+        "fnThreeArgs",
+        "fnBumps",
+        "sceTinyTakesPath",
+        "sceTinyPassesSecond",
+        "sceTinyLogs",
+        "sceTinySyscalls",
+        "sceTinyErrnoWrapper",
+    ];
+    Naming {
+        image: image::Naming {
+            names: exports.iter().map(|n| (nid(n), n.to_string())).collect(),
+            ..Default::default()
+        },
+        syscalls: table(),
+        args: vec![None, Some("path".into())],
+        errno: Some(errno_of_tiny),
+    }
+}
+
+fn lines_in(measured: &Value, function: &str) -> Vec<Line> {
+    listing::list(&image(), &nid(function), measured, &naming()).expect("lists")
+}
+
+fn lines(function: &str) -> Vec<Line> {
+    lines_in(&measured(&image()), function)
+}
+
+fn show(lines: &[Line]) -> String {
+    lines.iter().map(|l| l.text() + "\n").collect()
+}
+
+/// The instruction lines whose mnemonic is `m`.
+fn with_mnemonic<'a>(lines: &'a [Line], m: &str) -> Vec<&'a Line> {
+    lines
+        .iter()
+        .filter(|l| l.address.is_some() && l.of(SpanKind::Mnemonic).first() == Some(&m))
+        .collect()
+}
+
+#[test]
+fn a_call_to_an_export_is_named_and_one_to_a_hidden_function_stays_an_address() {
+    let passes = lines("sceTinyPassesSecond");
+    let calls = with_mnemonic(&passes, "call");
+    let named: Vec<&&Line> = calls
+        .iter()
+        .filter(|l| l.of(SpanKind::Name) == ["sceTinyTakesPath"])
+        .collect();
+    assert_eq!(1, named.len(), "{}", show(&passes));
+    assert!(
+        matches!(&named[0].jump, Some(Jump::Export { nids, .. }) if nids == &[nid("sceTinyTakesPath")])
+    );
+
+    // The control: tiny_errno_callee is not exported, so nothing names it.
+    let wrapper = lines("sceTinyErrnoWrapper");
+    let first = with_mnemonic(&wrapper, "call")[0];
+    assert!(first.of(SpanKind::Name).is_empty(), "{}", show(&wrapper));
+    assert!(
+        matches!(first.jump, Some(Jump::Address(_))),
+        "{:?}",
+        first.jump
+    );
+    assert!(first.of(SpanKind::Address).len() == 2, "{}", first.text());
+}
+
+/// ABI-74: with `.eh_frame` listing it, the call of the hidden tiny_errno_callee is labelled
+/// `fn_<addr>` with the one site of the image that calls it, and its target lists as a function of
+/// its own. The controls: the same call in an image without `.eh_frame_hdr` stays an address, and
+/// an address inside the function, which is no start, is not labelled.
+#[test]
+fn a_call_to_an_unexported_function_start_is_labelled_with_its_callers() {
+    let image = Image::read(unwound().clone()).expect("the image opens");
+    let measured = measured(&image);
+    let wrapper =
+        listing::list(&image, &nid("sceTinyErrnoWrapper"), &measured, &naming()).expect("lists");
+    let calls = with_mnemonic(&wrapper, "call");
+    let Some(Jump::Function {
+        address,
+        end,
+        callers,
+    }) = calls[0].jump.clone()
+    else {
+        panic!("{:?}\n{}", calls[0].jump, show(&wrapper));
+    };
+    let label = format!("fn_{address:x}");
+    assert_eq!(vec![label.as_str()], calls[0].of(SpanKind::Name));
+    assert_eq!(1, callers, "{}", show(&wrapper));
+    assert!(
+        calls[0]
+            .text()
+            .contains("not exported · 1 site(s) of the image call it"),
+        "{}",
+        calls[0].text()
+    );
+    // tiny_errno_location, the other hidden callee, is labelled the same way.
+    assert!(
+        matches!(calls[1].jump, Some(Jump::Function { callers: 1, .. })),
+        "{:?}",
+        calls[1].jump
+    );
+
+    // Its own listing: labelled by its address, ending in a return.
+    let own = listing::list_range(&image, address, end, &naming()).expect("lists");
+    assert_eq!(format!("{label}:"), own[0].text(), "{}", show(&own));
+    assert!(!with_mnemonic(&own, "ret").is_empty(), "{}", show(&own));
+    assert_eq!(Some((end, 1)), image.unexported(address));
+
+    // The controls: an address inside it is no function start, and an export is not unexported.
+    assert_eq!(None, image.unexported(address + 1));
+    let export = crate::address(&image, "sceTinyErrnoWrapper");
+    assert_eq!(None, image.unexported(export));
+    let bare = with_mnemonic(&lines("sceTinyErrnoWrapper"), "call")[0].clone();
+    assert!(
+        matches!(bare.jump, Some(Jump::Address(a)) if a == address),
+        "{:?}",
+        bare.jump
+    );
+    assert!(bare.of(SpanKind::Name).is_empty(), "{}", bare.text());
+    assert!(!bare.text().contains("not exported"), "{}", bare.text());
+}
+
+#[test]
+fn a_call_through_the_plt_is_named_by_its_import() {
+    let three = lines("fnThreeArgs");
+    let calls = with_mnemonic(&three, "call");
+    assert!(
+        calls
+            .iter()
+            .any(|l| l.of(SpanKind::Name) == ["sceTinyHelper"]
+                && matches!(&l.jump, Some(Jump::Import { nid, .. }) if nid == "sceTinyHelper")),
+        "{}",
+        show(&three)
+    );
+    // The control: fnBumps reads module data, which is neither an export nor an import.
+    let bumps = lines("fnBumps");
+    assert!(
+        bumps.iter().all(|l| l.of(SpanKind::Name).is_empty()),
+        "{}",
+        show(&bumps)
+    );
+}
+
+#[test]
+fn a_string_in_the_module_is_named_by_its_text_and_other_data_is_not() {
+    let logs = lines("sceTinyLogs");
+    let lea = with_mnemonic(&logs, "lea");
+    assert_eq!(1, lea.len(), "{}", show(&logs));
+    assert_eq!(vec!["\"tiny: nothing to open\""], lea[0].of(SpanKind::Name));
+    assert!(
+        with_mnemonic(&logs, "call")
+            .iter()
+            .any(|l| l.of(SpanKind::Name) == ["sceTinyLog"]),
+        "{}",
+        show(&logs)
+    );
+    // The control: fnBumps's rip-relative operand points at a counter, not text.
+    let bumps = lines("fnBumps");
+    assert!(!show(&bumps).contains('"'), "{}", show(&bumps));
+}
+
+#[test]
+fn a_syscall_is_named_by_freebsd_marked_where_reused_and_left_a_number_where_no_table_has_it() {
+    let calls = lines("sceTinySyscalls");
+    let syscalls = with_mnemonic(&calls, "syscall");
+    assert_eq!(3, syscalls.len(), "{}", show(&calls));
+    assert_eq!(vec!["73"], syscalls[0].of(SpanKind::Immediate));
+    assert_eq!(vec!["munmap"], syscalls[0].of(SpanKind::Name));
+    assert!(!syscalls[0].text().contains('⚠'), "{}", syscalls[0].text());
+    assert_eq!(vec!["accept"], syscalls[1].of(SpanKind::Name));
+    assert!(
+        syscalls[1].text().contains("⚠ a number Sony reused")
+            && syscalls[1].text().contains("COMPAT"),
+        "{}",
+        syscalls[1].text()
+    );
+    // The control: 600 is in no table, so it stays a number.
+    assert_eq!(vec!["600"], syscalls[2].of(SpanKind::Immediate));
+    assert!(
+        syscalls[2].of(SpanKind::Name).is_empty(),
+        "{}",
+        syscalls[2].text()
+    );
+    assert!(
+        syscalls[2].text().contains("not in a test table"),
+        "{}",
+        syscalls[2].text()
+    );
+    // The same numbers, as the decompiler's facts read them from every function of the image.
+    let numbers = listing::syscall_numbers(&image());
+    assert!(
+        [73, 99, 600].iter().all(|n| numbers.contains(n)),
+        "{numbers:?}"
+    );
+}
+
+/// The addresses of the first call, the first `cmp` and the first instruction `branch` of the
+/// function at `at`.
+fn gate_parts(image: &Image, at: u64, branch: &str) -> (u64, u64, u64) {
+    let insns = image.decode(at, 64).expect("its instructions");
+    let first = |f: &dyn Fn(&iced_x86::Instruction) -> bool| {
+        insns
+            .iter()
+            .find(|i| f(i))
+            .map(|i| i.ip())
+            .unwrap_or_else(|| panic!("no such instruction at {at:#x}"))
+    };
+    let formatted = |i: &iced_x86::Instruction| format!("{:?}", i.mnemonic()).to_lowercase();
+    (
+        first(&|i| i.is_call_near()),
+        first(&|i| formatted(i) == "cmp"),
+        first(&|i| formatted(i) == branch),
+    )
+}
+
+/// ABI-112: a gate's call, compare and branch are annotated where they are, in the function that
+/// holds them, the record written as the ingest writes it; the control, a compare that is no gate,
+/// carries none of it.
+#[test]
+fn an_sdk_gate_is_annotated_on_its_call_compare_and_branch() {
+    let image = image();
+    let mut measured = measured(&image);
+    let gate = |holder: &str| {
+        let at = address(&image, holder);
+        let (call, cmp, jb) = gate_parts(&image, at, "jb");
+        json!({"in": format!("{at:#x}"), "call": format!("{call:#x}"), "at": format!("{cmp:#x}"),
+               "branch": format!("{jb:#x}"), "condition": "jb",
+               "constant": "0x05000000", "threshold": "0x05000000"})
+    };
+    measured["functions"][nid("sceTinySdkGate")]["sdk_gates"] =
+        json!({"gates": [gate("sceTinySdkGate")]});
+    // A gate in a callee is recorded on its caller.
+    measured["functions"][nid("sceTinySdkViaCallee")]["sdk_gates"] =
+        json!({"gates": [gate("sceTinySdkGatedCallee")]});
+
+    let lines = |f: &str| lines_in(&measured, f);
+    let held = lines("sceTinySdkGate");
+    let text = show(&held);
+    let jb = with_mnemonic(&held, "jb");
+    assert!(
+        jb[0]
+            .text()
+            .contains("sdk < 0x05000000 (SDK 5.00, display only)"),
+        "{text}"
+    );
+    let cmp = with_mnemonic(&held, "cmp");
+    assert!(cmp[0].text().contains("compared with 0x05000000"), "{text}");
+    assert!(
+        with_mnemonic(&held, "call")[0]
+            .text()
+            .contains("the calling process's compiled SDK"),
+        "{text}"
+    );
+    // The callee holding a caller's gate shows it too.
+    let callee = show(&lines("sceTinySdkGatedCallee"));
+    assert!(callee.contains("SDK gate: branch taken"), "{callee}");
+    for other in ["sceTinySdkCmpRegister", "sceTinySdkNoBranch", "fnThreeArgs"] {
+        let t = show(&lines(other));
+        assert!(!t.contains("SDK gate"), "{other}: {t}");
+    }
+}
+
+#[test]
+fn the_errno_template_is_labelled_part_by_part_and_nothing_else_is() {
+    let wrapper = lines("sceTinyErrnoWrapper");
+    let text = show(&wrapper);
+    assert!(text.contains(".errno_failure:"), "{text}");
+    let js = with_mnemonic(&wrapper, "js");
+    assert_eq!(vec![".errno_failure"], js[0].of(SpanKind::Name), "{text}");
+    let lea = with_mnemonic(&wrapper, "lea");
+    assert!(lea[0].text().contains("0x80020000 | errno"), "{text}");
+    let calls = with_mnemonic(&wrapper, "call");
+    assert!(
+        calls[0].text().contains("every argument passed on"),
+        "{text}"
+    );
+    assert!(calls[1].text().contains("returns &errno"), "{text}");
+    // The controls: a function that is not the template carries none of it, and with no
+    // recogniser the template itself carries none.
+    for other in ["sceTinyPassesSecond", "fnThreeArgs", "sceTinySyscalls"] {
+        let t = show(&lines(other));
+        assert!(!t.contains("errno"), "{other}: {t}");
+    }
+    let blind = listing::list(
+        &image(),
+        &nid("sceTinyErrnoWrapper"),
+        &measured(&image()),
+        &Naming {
+            errno: None,
+            ..naming()
+        },
+    )
+    .expect("lists");
+    assert!(!show(&blind).contains("errno template"), "{}", show(&blind));
+}
+
+/// The argument registers under their names, where each argument went at a call, and the
+/// instructions the run tied to an argument or to the return, laid over the code from a record
+/// written as the ingest writes it (`arity`, `uses`, `flows`, `returns`, `structures`).
+#[test]
+fn argument_registers_flows_and_uses_are_laid_over_the_code() {
+    let image = image();
+    let mut measured = measured(&image);
+    let passes = address(&image, "sceTinyPassesSecond");
+    let call = image
+        .decode(passes, 64)
+        .expect("its instructions")
+        .iter()
+        .find(|i| i.is_call_near())
+        .map(|i| i.ip())
+        .expect("its call");
+    let record = &mut measured["functions"][nid("sceTinyPassesSecond")];
+    record["arity"] = json!({"floor": {"value": 2}});
+    record["uses"] = json!({"sites": [{"at": format!("{call:#x}"), "register": "rsi",
+                                        "how": "moved to a call"}]});
+    record["flows"] = json!({"edges": [{"at": format!("{call:#x}"), "position": 1,
+        "callee_position": 0, "to": "export", "nids": [nid("sceTinyTakesPath")], "moved": true}]});
+    // fnThreeArgs's third argument written through, as a layout's accesses carry it.
+    let three = address(&image, "fnThreeArgs");
+    let store = image
+        .decode(three, 64)
+        .expect("its instructions")
+        .iter()
+        .find(|i| {
+            // A store: a memory destination, as `mov dword ptr [rbx],eax` writes it.
+            let t = format!("{i}");
+            t.starts_with("mov") && t.split(',').next().is_some_and(|d| d.contains('['))
+        })
+        .map(|i| i.ip())
+        .expect("the store through the third argument");
+    measured["structures"] = json!({"fnThreeArgs.2": {"from": {"function_nid": nid("fnThreeArgs"),
+        "arg": 2}, "accesses": [{"at": format!("{store:#x}"), "access": "write"}]}});
+    let no_args = address(&image, "fnNoArgs");
+    let ret_write = image
+        .decode(no_args, 64)
+        .expect("its instructions")
+        .first()
+        .map(|i| i.ip())
+        .expect("an instruction");
+    measured["functions"][nid("fnNoArgs")]["returns"] =
+        json!([{"by": "instruction", "at": format!("{ret_write:#x}")}]);
+
+    let lines = |f: &str| lines_in(&measured, f);
+    let listed = lines("sceTinyPassesSecond");
+    let text = show(&listed);
+    assert!(text.contains("; rdi = arg0 · rsi = arg1/path"), "{text}");
+    assert!(text.contains("arg1/path → sceTinyTakesPath#0"), "{text}");
+    let call_line = with_mnemonic(&listed, "call")[0];
+    assert!(
+        call_line.marks.contains(&Mark::Use {
+            register: "rsi".into(),
+            how: "moved to a call".into()
+        }),
+        "{:?}",
+        call_line.marks
+    );
+    assert!(
+        lines("fnThreeArgs")
+            .iter()
+            .any(|l| l.marks.contains(&Mark::Use {
+                register: "rdx".into(),
+                how: "written through".into()
+            })),
+        "{}",
+        show(&lines("fnThreeArgs"))
+    );
+    assert!(
+        lines("fnNoArgs")
+            .iter()
+            .any(|l| l.marks.contains(&Mark::ReturnWritten)),
+        "the return written is marked"
+    );
+    // The control: with no record and no argument names, nothing marks a use, no flow is drawn
+    // and no register is named.
+    let none = listing::list(
+        &image,
+        &nid("sceTinyPassesSecond"),
+        &crate::measured(&image),
+        &Naming {
+            args: Vec::new(),
+            ..naming()
+        },
+    )
+    .expect("lists");
+    assert!(
+        none.iter()
+            .all(|l| !l.marks.iter().any(|m| matches!(m, Mark::Use { .. }))),
+        "{}",
+        show(&none)
+    );
+    assert!(!show(&none).contains("rdi ="), "{}", show(&none));
+    assert!(!show(&none).contains('→'), "{}", show(&none));
+}
+
+/// ABI-136.22: the code of a library nothing measures is listed by its own export table. The
+/// control: a NID it does not export is refused, naming it.
+#[test]
+fn an_export_nothing_measures_is_listed_by_the_images_own_table() {
+    let listed =
+        listing::list_export(&image(), &nid("sceTinyPassesSecond"), &naming()).expect("lists");
+    assert_eq!(
+        "sceTinyPassesSecond:",
+        listed[0].text(),
+        "{}",
+        show(&listed)
+    );
+    assert!(!with_mnemonic(&listed, "call").is_empty());
+    let why = listing::list_export(&image(), "nothing", &naming()).expect_err("refused");
+    assert!(why.contains("nothing"), "{why}");
+}
