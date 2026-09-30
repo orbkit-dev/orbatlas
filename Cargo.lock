@@ -214,6 +214,12 @@ dependencies = [
 [[package]]
 name = "atlas-probe"
 version = "0.1.0"
+dependencies = [
+ "iced-x86",
+ "object",
+ "serde_json",
+ "x86jit-core",
+]
 
 [[package]]
 name = "atlas-project"
@@ -1341,6 +1347,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
+name = "iced-x86"
+version = "1.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c447cff8c7f384a7d4f741cfcff32f75f3ad02b406432e8d6c878d56b1edf6b"
+dependencies = [
+ "lazy_static",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2072,6 +2087,15 @@ dependencies = [
  "objc2 0.5.2",
  "objc2-core-location",
  "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "object"
+version = "0.36.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62948e14d923ea95ea2c7c86c71013138b66525b86bdc08d2dcc262bdb497b87"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -3900,6 +3924,14 @@ name = "x11rb-protocol"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
+
+[[package]]
+name = "x86jit-core"
+version = "0.3.0"
+source = "git+https://github.com/mikolajmikolajczyk/x86jit?rev=96fd5c6d53ad401eaecfc94c8748378d52bcbd1d#96fd5c6d53ad401eaecfc94c8748378d52bcbd1d"
+dependencies = [
+ "iced-x86",
+]
 
 [[package]]
 name = "xcursor"
