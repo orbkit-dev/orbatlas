@@ -10,16 +10,12 @@
 mod support;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::{Code, Said};
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 const PAGE: &str = "lib/libc/string/memcpy.3";
 
@@ -38,8 +34,7 @@ fn wb(dir: &Path, from: &str, name: &str) -> Workbench {
         ..Default::default()
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("the trees");
+    let trees = support::settings().trees;
     let page = trees[0].checkout().expect("a tree").join(PAGE);
     let text = std::fs::read_to_string(&page)
         .unwrap_or_else(|e| panic!("{}: {e}: run `cargo xtask bootstrap`", page.display()));
@@ -52,11 +47,11 @@ fn wb(dir: &Path, from: &str, name: &str) -> Workbench {
         .expect("opens")
         .with_freebsd(&pages, &trees[0].label())
         .expect("the page")
-        .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
+        .with_freebsd_headers(trees, support::settings().bin);
     let names = BTreeMap::from([(nid("memcpy"), name.to_string())]);
     let code = Code::open(&cache, session.measured())
         .with_names(names)
-        .with_ghidra(support::pins::ghidra(&pins).expect("the [ghidra] pin"));
+        .with_ghidra(support::settings().decomp);
     let mut wb = Workbench::new(session).with_code(code);
     let copy = nid("sceLibcCallerCopy");
     let i = wb

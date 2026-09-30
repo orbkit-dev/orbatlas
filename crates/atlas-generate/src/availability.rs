@@ -32,7 +32,7 @@ pub fn gate(sdk_gates: &Value, g: &Value) -> Value {
     let mut what = Vec::new();
     if let (Some(b), Some(a)) = (below, above) {
         for key in ARM_FACTS {
-            if atlas_choices::measured::measured_differ(&b[*key], &a[*key]) {
+            if atlas_shared::measured::measured_differ(&b[*key], &a[*key]) {
                 what.push(Value::from(format!(
                     "{key} {} below {}, {} from it",
                     b[*key],
@@ -59,7 +59,7 @@ fn export(
     nid: &str,
     library: &str,
     docs: &[(&Root, Option<&Value>)],
-    rows: &[crate::firmware::Row],
+    rows: &[atlas_shared::firmware::Row],
     platform: &str,
     known: &BTreeMap<String, atlas_external::ps4libdoc::Known>,
 ) -> Value {
@@ -72,7 +72,7 @@ fn export(
         return Value::Null;
     };
     let declared = record_in(docs.last().and_then(|(_, d)| *d)).unwrap_or(Value::Null);
-    let here = roots::facts(&declared);
+    let here = atlas_shared::facts::facts(&declared);
     let exists = docs
         .iter()
         .find(|(_, d)| record_in(*d).is_some())
@@ -86,7 +86,7 @@ fn export(
     let mut agrees = BTreeMap::new();
     for (root, doc) in older {
         if let Some(old) = record_in(*doc) {
-            let whats = roots::differences(&here, &roots::facts(&old));
+            let whats = atlas_shared::facts::differences(&here, &atlas_shared::facts::facts(&old));
             agrees.insert(root.firmware.clone(), whats.is_empty());
             for what in whats {
                 differs.push(json!({"firmware": root.firmware, "what": what}));
@@ -106,7 +106,7 @@ fn export(
         .find(|r| r.platform == platform && r.firmware == exists.firmware)
         .and_then(|r| r.sdk)
         .map_or(Value::Null, |v| {
-            Value::from(atlas_choices::measured::hex32(v))
+            Value::from(atlas_shared::measured::hex32(v))
         });
     let gates: Vec<Value> = declared["sdk_gates"]["gates"]
         .as_array()
@@ -141,7 +141,7 @@ pub fn availability(
     roots: &[Root],
     libraries: &[String],
     external: Option<&Path>,
-    rows: &[crate::firmware::Row],
+    rows: &[atlas_shared::firmware::Row],
     platform: &str,
 ) -> Result<Value, String> {
     let Some(newest) = roots.last() else {
@@ -206,7 +206,7 @@ pub fn availability(
             "sdk": rows.iter()
                 .find(|row| row.platform == platform && row.firmware == r.firmware)
                 .and_then(|row| row.sdk)
-                .map(atlas_choices::measured::hex32),
+                .map(atlas_shared::measured::hex32),
         })).collect::<Vec<_>>(),
         "lowest_measured": lowest,
         "libraries": libs,

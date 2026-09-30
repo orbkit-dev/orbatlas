@@ -97,10 +97,10 @@ fn intersect(a: Arm, b: Arm) -> bool {
 
 /// An arm as the files write it: `[from, below)` in raw values.
 pub fn arm_shown(arm: Arm) -> String {
-    let end = |v: Option<u32>| v.map_or_else(|| "open".to_string(), crate::measured::hex32);
+    let end = |v: Option<u32>| v.map_or_else(|| "open".to_string(), atlas_shared::measured::hex32);
     match arm {
-        (None, Some(b)) => format!("below {}", crate::measured::hex32(b)),
-        (Some(f), None) => format!("from {}", crate::measured::hex32(f)),
+        (None, Some(b)) => format!("below {}", atlas_shared::measured::hex32(b)),
+        (Some(f), None) => format!("from {}", atlas_shared::measured::hex32(f)),
         (f, b) if f.is_none() && b.is_none() => "every value".to_string(),
         (f, b) => format!("[{}, {})", end(f), end(b)),
     }
@@ -142,7 +142,7 @@ pub fn parse_when(v: &Value) -> Result<Scope, String> {
             for f in list {
                 let f = f
                     .as_str()
-                    .filter(|f| crate::measured::is_firmware(f))
+                    .filter(|f| atlas_shared::measured::is_firmware(f))
                     .ok_or_else(|| format!("{f} is not a firmware, e.g. \"9.00\""))?;
                 if !set.insert(f.to_string()) {
                     return Err(format!("firmware {f} is named twice"));
@@ -170,8 +170,8 @@ pub fn parse_when(v: &Value) -> Result<Scope, String> {
                 (Some(f), Some(b)) if f >= b => {
                     return Err(format!(
                         "from {} is not below {}",
-                        crate::measured::hex32(f),
-                        crate::measured::hex32(b)
+                        atlas_shared::measured::hex32(f),
+                        atlas_shared::measured::hex32(b)
                     ))
                 }
                 _ => {}
@@ -205,7 +205,7 @@ fn at_of(section: &str, name: &str) -> String {
 fn gated_nid(section: &str, entry: &Value) -> Option<String> {
     if section == "functions" {
         let name = entry.get("function")?.as_str()?;
-        return names::is_c_identifier(name).then(|| names::nid(name));
+        return names::is_c_identifier(name).then(|| atlas_shared::nid(name));
     }
     let key = names::bound_keys(entry).into_iter().next()?;
     key.split(':').nth(1).map(str::to_string)
@@ -303,16 +303,16 @@ pub fn resolve_declared(
 pub fn firmware_of(measured: &Value) -> String {
     measured["image"]["firmware"]
         .as_str()
-        .unwrap_or(crate::measured::REFERENCE)
+        .unwrap_or(atlas_shared::measured::REFERENCE)
         .to_string()
 }
 
 // --- the facts a version shows ------------------------------------------------------------------------
 
-/// A function's facts at one version: [`crate::facts::facts`] of the record, and the arm's own
+/// A function's facts at one version: [`atlas_shared::facts::facts`] of the record, and the arm's own
 /// facts where the function has gates.
 fn function_facts(record: &Value, arm: Option<&Value>) -> BTreeMap<String, String> {
-    let mut out = crate::facts::facts(record);
+    let mut out = atlas_shared::facts::facts(record);
     if let Some(a) = arm {
         // A null is not measured, and leaves the fact out (crate::measured::measured_differ).
         for key in ["floor", "syscalls", "stub_calls", "end"] {
@@ -486,7 +486,7 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
                                 "its run's gates cut at {}",
                                 thresholds
                                     .iter()
-                                    .map(|t| crate::measured::hex32(*t))
+                                    .map(|t| atlas_shared::measured::hex32(*t))
                                     .collect::<Vec<_>>()
                                     .join(", ")
                             )
@@ -497,7 +497,7 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
                             format!(
                                 "{} is no measured gate's threshold: {known} (ABI-112, \
                                  decision-29 §2)",
-                                crate::measured::hex32(bound)
+                                atlas_shared::measured::hex32(bound)
                             ),
                         );
                     }
@@ -619,7 +619,10 @@ pub fn report_versions(
     headers: &dyn HeaderMembers,
     readiness: &dyn Readiness,
 ) -> Report {
-    let firmware = declared.map_or_else(|| crate::measured::REFERENCE.to_string(), firmware_of);
+    let firmware = declared.map_or_else(
+        || atlas_shared::measured::REFERENCE.to_string(),
+        firmware_of,
+    );
     let (resolved, _) = resolve_declared(names, &firmware, declared);
     let mut report =
         names::report_plain(&resolved, declared, hardware, corpora, headers, readiness);
@@ -675,7 +678,7 @@ pub fn report_versions(
             .filter(|n| names::is_c_identifier(n))
             .collect();
         for name in named {
-            let nid = names::nid(&name);
+            let nid = atlas_shared::nid(&name);
             let Some(record) = functions.get(&nid) else {
                 continue;
             };
@@ -794,7 +797,7 @@ fn facts_shown(section: &str, entry: &Value, measured: &Value) -> String {
     let facts = if section == "functions" {
         gated_nid(section, entry)
             .and_then(|n| measured["functions"].get(&n).filter(|r| r.is_object()))
-            .map(crate::facts::facts)
+            .map(atlas_shared::facts::facts)
     } else {
         names::bound_keys(entry)
             .first()

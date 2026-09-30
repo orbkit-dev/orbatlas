@@ -17,8 +17,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-mod support;
-
 use atlas_image::sce::SceImage;
 use atlas_measure::ingest::{holes, ingest, render, Options};
 use atlas_measure::validate::check_value;
@@ -948,7 +946,7 @@ fn holes_are_what_no_access_reached_and_a_read_counts() {
 /// The counts docs/phase-1-artifacts.md states, out of the committed file. Always runs.
 #[test]
 fn the_committed_libsceime_file_holds_the_stated_counts() {
-    let text = support::committed("measured/libSceIme.json");
+    let text = atlas_testkit::reference::text("measured/libSceIme.json");
     let doc: Value = serde_json::from_str(&text).expect("JSON");
     let functions: Vec<&Value> = doc["functions"]
         .as_object()
@@ -1031,7 +1029,7 @@ fn first_difference(committed: &str, ours: &str) -> Option<String> {
 /// candidate that fails says which condition and why rather than vanishing.
 #[test]
 fn the_committed_libkernel_file_holds_six_proven_wrappers_and_the_failures_say_why() {
-    let text = support::committed("measured/libkernel.json");
+    let text = atlas_testkit::reference::text("measured/libkernel.json");
     let doc: Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(188, doc["functions"]["eV9wAD2riIA"]["wrapper"]["syscall"]); // sceKernelStat
     for name in [
@@ -1067,7 +1065,7 @@ fn the_committed_libkernel_file_holds_six_proven_wrappers_and_the_failures_say_w
 /// comparison this gate replaced removed every ceiling before comparing, so it passed this plant.
 #[test]
 fn a_planted_ceiling_in_libkernel_is_a_difference_the_gate_names() {
-    let text = support::committed("measured/libkernel.json");
+    let text = atlas_testkit::reference::text("measured/libkernel.json");
     assert_eq!(None, first_difference(&text, &text));
     let mut doc: Value = serde_json::from_str(&text).expect("JSON");
     let (nid, ceiling) = doc["functions"]

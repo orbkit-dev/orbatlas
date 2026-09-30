@@ -13,7 +13,7 @@ use crate::roots::Root;
 
 /// The platform's roots under `paths.measured`, oldest first, and the newest's directory.
 fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
-    let roots = crate::roots::of_platform(&paths.measured, crate::firmware::REFERENCE)?;
+    let roots = crate::roots::of_platform(&paths.measured, atlas_shared::firmware::REFERENCE)?;
     let newest = roots
         .last()
         .map_or_else(|| paths.measured.clone(), |r| r.dir.clone());
@@ -22,11 +22,11 @@ fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
 
 /// `include/orbis`: a header for every library names/ names or the newest root measures, their
 /// names headers, `types.h` and the availability of every measured export (decision-29 §4), by file
-/// name. `rows` is the firmware table ([`crate::firmware::ROWS`]).
+/// name. `rows` is the firmware table ([`atlas_shared::firmware::ROWS`]).
 pub fn headers(
     paths: &Paths,
     pinned: &crate::Pinned,
-    rows: &[crate::firmware::Row],
+    rows: &[atlas_shared::firmware::Row],
 ) -> Result<BTreeMap<String, String>, String> {
     let (roots, newest) = roots(paths)?;
     let mut wanted: std::collections::BTreeSet<String> = crate::generate::libraries(&paths.names)
@@ -58,7 +58,7 @@ pub fn headers(
         &crate::generate::measured_libraries(&newest),
         Some(&paths.external),
         rows,
-        crate::roots::DEFAULT_PLATFORM,
+        atlas_shared::measured::DEFAULT_PLATFORM,
     )?;
     written.insert(
         crate::availability::FILE.to_string(),
@@ -90,7 +90,7 @@ pub fn manuals(
     let declared =
         crate::manuals::declared(&paths.names, &roots, &paths.external, &all).map_err(|e| e.0)?;
     let known = |name: &str, section: &str| {
-        (section == crate::manuals::SECTION && declared.contains_key(name))
+        (section == atlas_choices::see_also::SECTION && declared.contains_key(name))
             || docs.has_page(name, section)
     };
     let messages = crate::manuals::lint(pinned.mandoc(), &pages, &known)?;

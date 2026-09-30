@@ -11,7 +11,7 @@ mod support;
 
 use atlas_app::workbench::Target;
 use atlas_app::Sourced;
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use rename::{Tree, RENAME, SOURCE};
 
 /// AC3: the step offers 2 and 3; 4 is refused beside the field with the bounds; 2 asks for its

@@ -35,6 +35,7 @@ pub mod marks;
 pub mod settings;
 pub mod source_form;
 pub mod steps;
+#[cfg(feature = "tiny")]
 pub mod tiny;
 pub mod unsaved;
 pub mod versions;
@@ -58,8 +59,8 @@ impl NamesPath {
         let dir = path.parent();
         let named = |p: Option<&Path>, n: &str| p.and_then(Path::file_name).is_some_and(|d| d == n);
         let platform = dir.and_then(Path::file_name).is_some_and(|d| {
-            d != atlas_generate::roots::DEFAULT_PLATFORM
-                && d.to_str().is_some_and(atlas_generate::roots::is_platform)
+            d != atlas_shared::measured::DEFAULT_PLATFORM
+                && d.to_str().is_some_and(atlas_shared::roots::is_platform)
         });
         let in_names =
             named(dir, "names") || (platform && named(dir.and_then(Path::parent), "names"));
@@ -334,7 +335,7 @@ impl Library {
             console: Default::default(),
             firmwares: Vec::new(),
             older: Vec::new(),
-            platform: atlas_generate::roots::DEFAULT_PLATFORM.into(),
+            platform: atlas_shared::measured::DEFAULT_PLATFORM.into(),
             reference: atlas_shared::firmware::REFERENCE.into(),
             annotations: Vec::new(),
         })
@@ -912,7 +913,7 @@ impl Session {
             .to_path_buf();
         let lib = Library::open(path, measured_dir, library)?;
         // decision-29 §1, §2b: PS4's root and names directory, which another platform's sit under.
-        let base = if lib.platform == atlas_generate::roots::DEFAULT_PLATFORM {
+        let base = if lib.platform == atlas_shared::measured::DEFAULT_PLATFORM {
             (measured_dir.to_path_buf(), names_dir.clone())
         } else {
             let up = |p: &Path| p.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -1210,13 +1211,13 @@ impl Session {
 
     fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
         let mut faults = lib.faults();
-        if atlas_generate::manuals::has_see_also(&lib.names) {
+        if atlas_choices::see_also::has_see_also(&lib.names) {
             let docs = self
                 .docs
                 .as_ref()
                 .map_err(|why| format!("its see_also cannot be checked: {why}"))?;
             let declared = self.declared_functions_of(lib);
-            faults.extend(atlas_generate::manuals::see_also_faults(
+            faults.extend(atlas_choices::see_also::see_also_faults(
                 &lib.names,
                 &|n| declared.contains(n),
                 docs,
@@ -2627,7 +2628,7 @@ impl Session {
             |f| {
                 f["function"]
                     .as_str()
-                    .is_some_and(|name| names::nid(name) == nid)
+                    .is_some_and(|name| atlas_shared::nid(name) == nid)
             },
             arm,
         )
@@ -3335,7 +3336,7 @@ impl Session {
     /// naming both hashes.
     pub fn name_check(&self, nid: &str, name: &str) -> Result<String, Refusal> {
         let name = name.trim();
-        let hashed = names::nid(name);
+        let hashed = atlas_shared::nid(name);
         if hashed != nid {
             return refuse(format!(
                 "{name:?} hashes to {hashed}, not {nid}: that is not this function's name"
@@ -3610,7 +3611,7 @@ impl Session {
 
     /// Add `name(section)` to the function's `see_also`, or remove it where it is there already
     /// (decision-33). ⚠ It names a function the headers declare or a page in a pinned FreeBSD tree
-    /// (`atlas_generate::manuals::see_also_fault`, check's rule); anything else is refused. `Ok(true)` when
+    /// (`atlas_choices::see_also::see_also_fault`, check's rule); anything else is refused. `Ok(true)` when
     /// it was added.
     pub fn toggle_see_also(&mut self, nid: &str, typed: &str) -> Result<bool, Refusal> {
         let typed = typed.trim();
@@ -3622,7 +3623,7 @@ impl Session {
         if let Some((name, section)) = atlas_external::page_ref(typed).filter(|_| !present) {
             let declared = self.declared_functions();
             let has_page = |n: &str, s: &str| self.docs.as_ref().is_ok_and(|d| d.has_page(n, s));
-            if let Some(why) = atlas_generate::manuals::see_also_fault(
+            if let Some(why) = atlas_choices::see_also::see_also_fault(
                 name,
                 section,
                 &|n| declared.contains(n),
@@ -3695,7 +3696,7 @@ impl Session {
             declared
                 .into_iter()
                 .take(8)
-                .map(|n| format!("{n}({})", atlas_generate::manuals::SECTION)),
+                .map(|n| format!("{n}({})", atlas_choices::see_also::SECTION)),
         );
         out.retain(|p| !listed.contains(&p.as_str()));
         out
@@ -3725,7 +3726,7 @@ impl Session {
         self.runs
             .get_or_init(|| atlas_measure::hardware::run_calls(&self.hardware_dir()))
             .iter()
-            .filter(|c| names::nid(&c.function) == nid)
+            .filter(|c| atlas_shared::nid(&c.function) == nid)
             .collect()
     }
 
@@ -4024,7 +4025,7 @@ impl Session {
         let end = fields.as_array().into_iter().flatten().fold(0, |end, f| {
             let size = f["type"]
                 .as_str()
-                .and_then(|t| names::type_size(t, &none))
+                .and_then(|t| atlas_shared::types::type_size(t, &none))
                 .unwrap_or(0);
             end.max(f["offset"].as_u64().unwrap_or(0) + size)
         });
@@ -4279,7 +4280,7 @@ impl Session {
         let typed = self.function_entry(nid).is_some_and(|i| {
             self.list("functions")[i]["params"][position]["type"]
                 .as_str()
-                .is_some_and(names::is_pointer)
+                .is_some_and(atlas_shared::types::is_pointer)
         });
         measured["structures"][self.layout_key(nid, position)].is_object() || classed || typed
     }
@@ -4540,7 +4541,8 @@ fn pointee(ty: &str) -> Option<String> {
         return None;
     }
     let base = words.join(" ");
-    let scalar = names::type_size(&base, &Default::default()).is_some() || base == "void";
+    let scalar =
+        atlas_shared::types::type_size(&base, &Default::default()).is_some() || base == "void";
     (!scalar && !base.is_empty()).then_some(base)
 }
 
@@ -4712,10 +4714,11 @@ impl Session {
 /// The type of parameter `j` of the function `nid` in a names document, where a source backs it, and
 /// that source described.
 fn typed_param(names: &Map<String, Value>, nid: &str, j: usize) -> Option<(String, String)> {
-    let entry = names["functions"]
-        .as_array()?
-        .iter()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid))?;
+    let entry = names["functions"].as_array()?.iter().find(|e| {
+        e["function"]
+            .as_str()
+            .is_some_and(|n| atlas_shared::nid(n) == nid)
+    })?;
     let param = &entry["params"][j];
     let ty = param["type"].as_str()?;
     let whence = names::describe_sources(param)
@@ -4779,7 +4782,7 @@ impl Session {
         &self,
         section: &str,
         mine: impl Fn(&Value) -> bool,
-        arm: atlas_generate::versions::Arm,
+        arm: atlas_choices::scopes::Arm,
     ) -> Option<usize> {
         let list = self.list(section);
         let firmware = &self.selection.firmware;
@@ -4814,9 +4817,9 @@ impl Session {
 
     /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (decision-29 §1).
     pub fn platforms(&self) -> Vec<String> {
-        let mut out = vec![atlas_generate::roots::DEFAULT_PLATFORM.to_string()];
+        let mut out = vec![atlas_shared::measured::DEFAULT_PLATFORM.to_string()];
         if let Some(c) = &self.catalog {
-            for p in atlas_generate::roots::PLATFORMS.iter().skip(1) {
+            for p in atlas_shared::roots::PLATFORMS.iter().skip(1) {
                 if c.base.0.join(p).is_dir() {
                     out.push(p.to_string());
                 }
@@ -4892,14 +4895,14 @@ impl Session {
     }
 
     /// The selected arm, where function `nid`'s gates have it.
-    pub fn selected_arm(&self, nid: &str) -> Option<atlas_generate::versions::Arm> {
+    pub fn selected_arm(&self, nid: &str) -> Option<atlas_choices::scopes::Arm> {
         self.selection
             .arm
             .filter(|a| self.gate_arms(nid).contains(a))
     }
 
     /// The arms of function `nid`'s gates at the selected firmware, lowest first: what `@` offers.
-    pub fn gate_arms(&self, nid: &str) -> Vec<atlas_generate::versions::Arm> {
+    pub fn gate_arms(&self, nid: &str) -> Vec<atlas_choices::scopes::Arm> {
         atlas_generate::versions::arms(self.record(nid))
     }
 
@@ -4956,10 +4959,10 @@ impl Session {
     /// Open the current library on `platform`, from `measured/<platform>/` and `names/<platform>/`
     /// (PS4's from the directories the session was opened on).
     pub fn select_platform(&mut self, platform: &str) -> Result<(), String> {
-        if !atlas_generate::roots::is_platform(platform) {
+        if !atlas_shared::roots::is_platform(platform) {
             return Err(format!(
                 "{platform} is no platform: one of {}",
-                atlas_generate::roots::PLATFORMS.join(", ")
+                atlas_shared::roots::PLATFORMS.join(", ")
             ));
         }
         if self.any_dirty() {
@@ -4968,7 +4971,7 @@ impl Session {
         let Some(c) = self.catalog.as_ref() else {
             return Err("this session has no directory to open another platform from".into());
         };
-        let (measured, names_dir) = if platform == atlas_generate::roots::DEFAULT_PLATFORM {
+        let (measured, names_dir) = if platform == atlas_shared::measured::DEFAULT_PLATFORM {
             c.base.clone()
         } else {
             (c.base.0.join(platform), c.base.1.join(platform))

@@ -412,7 +412,7 @@ pub fn model(session: &Session, key: &str) -> Model {
 /// A field's `[offset, end)`, when its type can be sized.
 pub fn span(field: &Value) -> Option<(u64, u64)> {
     let offset = field["offset"].as_u64()?;
-    let size = names::type_size(field["type"].as_str()?, &Default::default())?;
+    let size = atlas_shared::types::type_size(field["type"].as_str()?, &Default::default())?;
     Some((offset, offset + size))
 }
 
@@ -1526,7 +1526,7 @@ pub fn field_rows(session: &Session, faults: &[Fault], m: &Model) -> Vec<FieldRo
                 evidence: session.field_evidence(
                     &m.keys[0],
                     offset,
-                    names::type_size(&ty, &Default::default()),
+                    atlas_shared::types::type_size(&ty, &Default::default()),
                 ),
                 name,
                 ty,

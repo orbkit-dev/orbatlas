@@ -15,7 +15,8 @@ depend on what, and the order of work.
   `cargo xtask bootstrap` (`--verify` fetches nothing) where ps4-abi's scripts put it
   (`~/.cache/ps4-abi-*`), so their cache is reused. Nothing of that cache is ever deleted. Tests
   find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
-  when one is missing.
+  when one is missing. The reference data the outputs are held to (a data repository at the commit
+  `[reference]` pins, today ps4-abi's) is read only through `atlas_testkit::reference`.
 - ⚠ A test that reads the owner's store (the console's modules) lives in its crate's
   `tests/store.rs`, `#[ignore = "reads the store: cargo xtask store-tests"]`, so `cargo test
   --workspace` needs no store. `cargo xtask store-tests` runs every one with `ORBATLAS_STORE` set
@@ -33,7 +34,7 @@ depend on what, and the order of work.
   prek, or that prek does not exist, so a clone without hooks is caught by its first test run.
   check-deps also refuses a repository with core.bare = true or core.worktree set (ATL-4).
 - ⚠ A test that runs git or prek runs it in a temporary directory with every GIT_* variable cleared
-  (`tools::without_git_env`); a hook's GIT_DIR once reinitialised this repository as bare.
+  (`atlas_project::git`, re-exported as `atlas_testkit::git`); a hook's GIT_DIR once reinitialised this repository as bare.
 - ⚠ **The allowed dependencies change only with a decision.** They are written twice, on purpose:
   `FENCES` in `xtask/src/deps.rs` and the `wrappers` of `deny.toml`'s `[bans] deny` (each fenced crate
   names the only crates that may depend on it directly). check-deps and a test hold the two lists

@@ -20,8 +20,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atlas_choices::constant_sets::{self, Families};
+use atlas_choices::constant_sets;
 use atlas_choices::names;
+use atlas_external::constants::Families;
 use atlas_external::freebsd::Syscall;
 use atlas_external::freebsd_layout::{Layout, PinnedTypes};
 use atlas_external::freebsd_man::split_param;
@@ -773,7 +774,7 @@ pub struct Enums {
 }
 
 impl Enums {
-    pub fn of(libraries: &[Library], families: &dyn constant_sets::Families) -> Enums {
+    pub fn of(libraries: &[Library], families: &dyn atlas_external::constants::Families) -> Enums {
         let mut out = Enums {
             bindings: Vec::new(),
             names: Vec::new(),

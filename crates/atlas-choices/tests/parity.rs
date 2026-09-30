@@ -71,20 +71,22 @@ struct Inputs {
 }
 
 fn inputs(library: &str) -> Inputs {
-    let names = names::read(&support::committed(&format!("names/{library}.yaml")))
-        .unwrap_or_else(|e| panic!("{library}: {e}"));
-    let measured = support::committed_json(&format!("measured/{library}.json"));
+    let names = names::read(&atlas_testkit::reference::text(&format!(
+        "names/{library}.yaml"
+    )))
+    .unwrap_or_else(|e| panic!("{library}: {e}"));
+    let measured = atlas_testkit::reference::json(&format!("measured/{library}.json"));
     let hardware_path = format!("measured/hardware/{library}.json");
-    let hardware = support::listed("measured/hardware")
+    let hardware = atlas_testkit::reference::listed("measured/hardware")
         .contains(&hardware_path)
-        .then(|| support::committed_json(&hardware_path));
+        .then(|| atlas_testkit::reference::json(&hardware_path));
     // Every measured/callers/<id>/<lib>.json, in path order (ps4-abi's corpora_beside).
-    let mut paths: Vec<String> = support::listed("measured/callers")
+    let mut paths: Vec<String> = atlas_testkit::reference::listed("measured/callers")
         .into_iter()
         .filter(|p| p.ends_with(&format!("/{library}.json")))
         .collect();
     paths.sort();
-    let corpora = support::committed_files(&paths)
+    let corpora = atlas_testkit::reference::texts(&paths)
         .into_values()
         .map(|t| serde_json::from_str(&t).expect("a corpus"))
         .collect();
@@ -115,7 +117,7 @@ fn codes(r: &Report) -> BTreeSet<(String, &'static str)> {
 /// a see_also or a carry, so the check reads no page for them, as ps4-abi's did not.
 #[test]
 fn every_committed_names_file_has_ps4_abis_verdict() {
-    let listed: BTreeSet<String> = support::listed("names")
+    let listed: BTreeSet<String> = atlas_testkit::reference::listed("names")
         .into_iter()
         .filter(|p| p.ends_with(".yaml"))
         .collect();
@@ -123,7 +125,12 @@ fn every_committed_names_file_has_ps4_abis_verdict() {
         .iter()
         .map(|l| format!("names/{l}.yaml"))
         .collect();
-    assert_eq!(want, listed, "names/ at {}", support::COMMIT);
+    assert_eq!(
+        want,
+        listed,
+        "names/ at {}",
+        atlas_testkit::reference::commit()
+    );
     for library in LIBRARIES {
         let i = inputs(library);
         assert!(!i.corpora.is_empty(), "{library}: its corpora");
@@ -274,7 +281,7 @@ fn the_writer_gives_every_committed_file_back_byte_for_byte() {
         .iter()
         .map(|l| format!("names/{l}.yaml"))
         .collect();
-    for (path, text) in support::committed_files(&paths) {
+    for (path, text) in atlas_testkit::reference::texts(&paths) {
         let (doc, comments) = names::read_commented(&text).unwrap_or_else(|e| panic!("{path}{e}"));
         assert_eq!(
             text,

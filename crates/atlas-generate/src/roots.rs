@@ -15,13 +15,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-// The platforms a file may name, firmwares compared and the other firmwares' roots: atlas-shared's
-// (decision-3), which atlas-measure routes a console's run by.
-pub use atlas_shared::roots::{compare, firmware_dirs, is_platform, PLATFORMS};
-
-// What an absent `platform` means, the pending code of an entry an older version contradicts
-// (decision-29 §2), and what a firmware looks like: the names check's, one copy.
-pub use atlas_choices::measured::{is_firmware, DEFAULT_PLATFORM, DIFFERS};
+// The platforms a file may name, firmwares compared and the other firmwares' roots, and what a
+// firmware looks like: atlas-shared's (decision-3), which atlas-measure routes a console's run by.
+use atlas_shared::measured::{is_firmware, DEFAULT_PLATFORM};
+use atlas_shared::roots::{compare, firmware_dirs, is_platform};
 
 /// The subdirectories of a root that hold other roots, which no single-root reader enters.
 pub const NESTED: &[&str] = &["firmware", "ps5"];
@@ -84,7 +81,7 @@ pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Ro
         .unwrap_or(DEFAULT_PLATFORM)
         .to_string();
     let reference = if platform == DEFAULT_PLATFORM {
-        crate::firmware::REFERENCE.to_string()
+        atlas_shared::firmware::REFERENCE.to_string()
     } else {
         let doc = crate::generate::image_for(measured, library).map_err(|e| e.to_string())?;
         doc["image"]["firmware"]
@@ -130,9 +127,9 @@ pub fn older_measured(roots: &[Root], library: &str) -> Result<Vec<(String, Valu
     Ok(out)
 }
 
-/// What is compared of one function between two versions, and how a difference is worded: one
-/// rule for two firmwares and for two images of one library (ABI-149), in [`atlas_choices::facts`].
-pub use atlas_choices::facts::{differences, facts};
+// What is compared of one function between two versions, and how a difference is worded: one
+// rule for two firmwares and for two images of one library (ABI-149), atlas_shared::facts.
+use atlas_shared::facts::{differences, facts};
 
 /// Lay over `newest` — the declared version's measurement, at `firmware` — what `older` roots show of
 /// each function (decision-29 §3), as `functions.<nid>.versions`: `since`, the lowest firmware that
@@ -216,14 +213,14 @@ pub fn version_lines(record: &Value) -> Vec<String> {
 /// What each other image of the library shows of `record` (ABI-149), a sentence each: the same, what
 /// differs, absent there, or only there. Empty for a library of one image.
 pub fn image_lines(record: &Value) -> Vec<String> {
-    use crate::images::Verdict;
+    use atlas_shared::images::Verdict;
     let mut out = Vec::new();
-    if let Some(image) = crate::images::only_in(record) {
+    if let Some(image) = atlas_shared::images::only_in(record) {
         out.push(format!(
             "only in {image}: measured there; the library's base image does not export it"
         ));
     }
-    for (image, verdict) in crate::images::verdicts(record) {
+    for (image, verdict) in atlas_shared::images::verdicts(record) {
         match verdict {
             Verdict::Same => out.push(format!(
                 "the same in {image}: every fact both images measured agrees"
@@ -238,12 +235,13 @@ pub fn image_lines(record: &Value) -> Vec<String> {
 }
 
 /// The system image function `nid` of `measured` is only in, if it is only in one (ABI-154), by the
-/// role [`crate::images::role`] reads. Such a
+/// role [`atlas_shared::images::role`] reads. Such a
 /// function resolves only in a process that loads that image, and is declared in its own header,
 /// never in the base image's: the one rule the headers, manuals, site and progress ask.
 pub fn system_image<'m>(measured: &'m Value, nid: &str) -> Option<&'m str> {
-    crate::images::only_in(&measured["functions"][nid])
-        .filter(|image| crate::images::role(measured, image) == crate::images::Role::System)
+    atlas_shared::images::only_in(&measured["functions"][nid]).filter(|image| {
+        atlas_shared::images::role(measured, image) == atlas_shared::images::Role::System
+    })
 }
 
 /// The header that declares a system image's own functions, as `#include` names it:

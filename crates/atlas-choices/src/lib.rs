@@ -7,8 +7,8 @@
 //! - [`carry`], [`see_also`]: what a manual page a function takes is held to (decision-40, -33).
 //! - [`layout`]: a FreeBSD structure held to a measured layout (decision-20, -21).
 //! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (decision-38).
-//! - [`measured`], [`facts`]: measured/ as the checker reads it; [`headers`], [`libc`]: the pinned
-//!   FreeBSD trees as it looks things up in them.
+//! - [`measured`]: measured/ as the checker reads it (the comparison is atlas_shared::facts);
+//!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees and the clang through
 //! [`headers::PinnedHeaders`], the pages through atlas-external's `Docs`. Nothing here reads
@@ -25,6 +25,3 @@ pub mod measured;
 pub mod names;
 pub mod scopes;
 pub mod see_also;
-
-// decision-3 (amended, ATL-5.7): one comparison, which atlas-measure's images holds to as well.
-pub use atlas_shared::facts;

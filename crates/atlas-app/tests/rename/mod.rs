@@ -11,7 +11,8 @@ use std::path::PathBuf;
 
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
+use atlas_shared::nid;
 use serde_json::Value;
 
 pub const RENAME: &str = "sceKernelRename";
@@ -38,7 +39,10 @@ impl Tree {
                 .expect("JSON")
         };
         let mut measured = read("measured/libSceIme.json");
-        measured["functions"][nid(RENAME)] = read("abi-core/tests/synthetic/rename-like.json");
+        measured["functions"][nid(RENAME)] = serde_json::from_str(
+            &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
+        )
+        .expect("JSON");
         std::fs::write(dir.join("measured/libSceIme.json"), measured.to_string()).expect("write");
         let source = "{\"for\": [\"name\", \"type\"], \"kind\": \"freebsd\", \"commit\": \
              \"5ed7eb0d97ba4436218e810f61bd059acba984c2\", \"at\": \"sys/kern/syscalls.master:270\"}";

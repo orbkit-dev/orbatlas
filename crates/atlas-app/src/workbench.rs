@@ -1447,7 +1447,7 @@ impl Workbench {
                     .into_iter()
                     .flatten()
                     .filter_map(|e| e["function"].as_str())
-                    .find(|n| atlas_choices::names::nid(n) == *nid)
+                    .find(|n| atlas_shared::nid(n) == *nid)
                     .unwrap_or(nid);
                 Ok(Followed::Place {
                     message: format!("{library}: {name}"),
@@ -1668,7 +1668,7 @@ impl Workbench {
                 .find(|e| {
                     e["function"]
                         .as_str()
-                        .is_some_and(|n| atlas_choices::names::nid(n) == function)
+                        .is_some_and(|n| atlas_shared::nid(n) == function)
                 })
                 .cloned()
         });

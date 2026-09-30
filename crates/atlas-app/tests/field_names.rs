@@ -11,7 +11,7 @@ mod support;
 use atlas_app::layouts::{self, Named};
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session, Sourced};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 /// A scratch directory of its own, removed when dropped.

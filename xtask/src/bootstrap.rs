@@ -67,8 +67,7 @@ pub fn inputs(pins: &Pins, cache: &Cache, verify: bool) -> Vec<(String, Result<S
 
 /// `git -C dir`, without any GIT_* variable: a hook's GIT_DIR must not aim it elsewhere.
 fn git(dir: &Path) -> Command {
-    let mut c = Command::new("git");
-    crate::tools::without_git_env(&mut c, std::env::vars_os());
+    let mut c = atlas_testkit::git::git();
     c.arg("-C").arg(dir);
     c
 }

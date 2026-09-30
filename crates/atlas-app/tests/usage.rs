@@ -14,7 +14,7 @@ use atlas_app::findings::Section;
 use atlas_app::workbench::{Pointed, Workbench};
 use atlas_app::xrefs::{Config, Xrefs};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 
 const A: &str = "fnTwoArgs";
 const B: &str = "fnThreeArgs";

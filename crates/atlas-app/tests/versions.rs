@@ -17,9 +17,9 @@ use std::sync::OnceLock;
 use atlas_app::findings::Finding;
 use atlas_app::workbench::{Tab, Workbench};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_generate::progress::{self, Group};
 use atlas_generate::versions::Selection;
+use atlas_shared::nid;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceTiny";

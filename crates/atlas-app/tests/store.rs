@@ -20,9 +20,9 @@ use atlas_app::code::{c_text, Code};
 use atlas_app::launch::{self, Inputs};
 use atlas_app::workbench::{Entry, Followed, Tab, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
-use atlas_choices::names::nid;
 use atlas_decomp::decomp::Decomp as Ghidra;
 use atlas_decomp::listing::{Jump, SpanKind};
+use atlas_shared::nid;
 use serde_json::json;
 
 const BOUND: Duration = Duration::from_millis(50);
@@ -222,7 +222,7 @@ const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 fn an_access_leads_to_the_code_at_its_instruction() {
     let s = Scratch::new("layouts-code");
     std::fs::copy(
-        root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+        atlas_testkit::synthetic("libSceIme.names.yaml"),
         s.0.join("names/libSceIme.yaml"),
     )
     .expect("copy");

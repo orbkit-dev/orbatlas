@@ -14,15 +14,11 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::{c_text, Code};
 use atlas_app::workbench::{Followed, Workbench};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_decomp::decomp::Decomp as Ghidra;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 fn ghidra() -> Ghidra {
-    let g = support::pins::ghidra(&root().join("pins.toml")).expect("the [ghidra] pin");
+    let g = support::settings().decomp;
     assert!(
         g.binary.is_file(),
         "no {}: run `cargo xtask bootstrap`",

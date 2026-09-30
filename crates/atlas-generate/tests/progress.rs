@@ -10,9 +10,11 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
+use atlas_choices::names::Kind;
 use atlas_external::freebsd_man::{Param, Prototype};
-use atlas_generate::progress::{self, Entry, Group, Inputs, Kind, Library, Method};
+use atlas_generate::progress::{self, Entry, Group, Inputs, Library, Method};
+use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 const PARAM_KEY: &str = "libSceIme:WmYDzdC4EHI:arg0";

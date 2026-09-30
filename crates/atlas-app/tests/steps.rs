@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use atlas_app::findings::Section;
 use atlas_app::steps::{self, Evidence, Kind, State, Steps};
 use atlas_app::workbench::{Target, Workbench};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use rename::{Tree, RENAME, SOURCE};
 
 fn steps_of(wb: &Workbench) -> (Steps, usize) {

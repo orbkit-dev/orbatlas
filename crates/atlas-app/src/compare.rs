@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use atlas_generate::versions::{self, Arm, Selection};
+use atlas_choices::scopes::Arm;
+use atlas_generate::versions::{self, Selection};
 use serde::Serialize;
 use serde_json::Value;
 

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::names::{self, is_c_identifier, parse_address, Fault, FormatError};
+use crate::names::{self, is_c_identifier, parse_address, Fault, Faults, FormatError};
 
 pub const SCHEMA: &str = "ps4-abi-annotations/1";
 /// The data directory, at the repository's root.
@@ -544,28 +544,8 @@ pub struct Report {
     pub pending: Vec<Fault>,
 }
 
-#[derive(Default)]
-struct Faults(Vec<Fault>, Vec<Fault>);
-
+// The names check's collector, with what an annotations entry adds to it.
 impl Faults {
-    fn add(&mut self, at: impl Into<String>, code: &'static str, message: impl Into<String>) {
-        self.0.push(Fault {
-            at: at.into(),
-            code,
-            message: message.into(),
-        });
-    }
-
-    fn unknown_keys(&mut self, at: &str, entry: &Map<String, Value>, known: &[&str], what: &str) {
-        for key in entry.keys().filter(|k| !known.contains(&k.as_str())) {
-            self.add(
-                format!("{at}.{key}"),
-                "unknown-key",
-                format!("{what} has no key {key:?}"),
-            );
-        }
-    }
-
     fn name(&mut self, at: &str, entry: &Map<String, Value>) -> Option<String> {
         match entry.get("name").and_then(Value::as_str) {
             Some(n) if is_c_identifier(n) => Some(n.to_string()),
@@ -623,7 +603,7 @@ impl Faults {
 fn is_type_spelling(t: &str) -> bool {
     let t = t.trim();
     // ABI-166: a local's array, as names/ spells a field's: `uint8_t [64]`.
-    let t = names::array(t).map_or(t, |(base, _)| base);
+    let t = atlas_shared::types::array(t).map_or(t, |(base, _)| base);
     t.chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
@@ -835,7 +815,7 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
         let ty = entry.get("type").and_then(Value::as_str);
         if let Some(t) = ty {
             let text = t.trim();
-            let base = names::array(text)
+            let base = atlas_shared::types::array(text)
                 .map_or(text, |(b, _)| b)
                 .trim_end_matches(['*', ' ']);
             if let Some(tag) = base.strip_prefix("struct ") {
@@ -854,7 +834,9 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                 .iter()
                 .flat_map(|(n, s)| [(n.clone(), *s), (format!("struct {n}"), *s)])
                 .collect();
-            if let Some(size) = names::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok()) {
+            if let Some(size) =
+                atlas_shared::types::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok())
+            {
                 let name = entry.get("name").and_then(Value::as_str).unwrap_or("?");
                 let taken = stack.entry(func).or_default();
                 if let Some((_, _, other)) = taken

@@ -7,7 +7,7 @@
 //! a proven wrapper's syscall unmoved is not applicable in progress, with the chain as the reason.
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 fn bound(value: u64) -> Value {

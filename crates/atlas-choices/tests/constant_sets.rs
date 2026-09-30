@@ -11,7 +11,8 @@
 mod support;
 
 use atlas_choices::constant_sets;
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
+use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 const FREEBSD_11: &str = "5ed7eb0d97ba4436218e810f61bd059acba984c2";

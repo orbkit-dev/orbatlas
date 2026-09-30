@@ -22,7 +22,14 @@ atlas-shared = { path = "../atlas-shared" }
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# The synthetic project of tiny.c (`tiny`): xtask's `record` and this crate's tests only, never a
+# front end's build (decision-6).
+tiny = []
+
 [dev-dependencies]
+# Its own `tiny`, for tests/atlas.rs.
+atlas-app = { path = ".", features = ["tiny"] }
 atlas-testkit = { path = "../atlas-testkit" }
 # The recording atlas-fake answers from, held to what atlas-app answers (tests/atlas.rs).
 atlas-fake = { path = "../atlas-fake" }

@@ -102,8 +102,8 @@ pub fn headers() -> &'static dyn atlas_choices::names::HeaderMembers {
 }
 
 /// The constant families as check reads them, through [`headers`].
-pub fn families() -> atlas_generate::progress::FamiliesOf<'static> {
-    atlas_generate::progress::FamiliesOf(headers())
+pub fn families() -> atlas_choices::names::FamiliesOf<'static> {
+    atlas_choices::names::FamiliesOf(headers())
 }
 
 /// No pinned header can be read: the tools are not where bootstrap puts them.

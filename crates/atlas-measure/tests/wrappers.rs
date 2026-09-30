@@ -4,8 +4,6 @@
 //! ABI-43: the errno-wrapper template, recognised in built code, and not recognised when an argument
 //! is written before the call or the error is converted another way.
 
-mod support;
-
 use atlas_measure::wrappers::{
     errno_conversion, errno_function_nid, forwarder, recognise, Forwarder, Shape,
 };
@@ -326,7 +324,7 @@ fn the_errno_return_shape_is_recognised_and_its_perturbations_are_not() {
 #[test]
 fn the_errno_function_is_error_by_its_nid() {
     // ps4-abi's external/ps4libdoc at b2e04c4.
-    let root = support::checkout();
+    let root = atlas_testkit::reference::root();
     let known = atlas_external::ps4libdoc::known_names(
         "libkernel",
         "/system/common/lib/libkernel.sprx",

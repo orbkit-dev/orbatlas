@@ -116,7 +116,7 @@ struct Inputs {
 fn inputs() -> &'static Inputs {
     static INPUTS: std::sync::OnceLock<Inputs> = std::sync::OnceLock::new();
     INPUTS.get_or_init(|| {
-        let measured = support::committed_json("measured/libkernel.json");
+        let measured = atlas_testkit::reference::json("measured/libkernel.json");
         let known = support::known_names("libkernel", &measured)
             .into_iter()
             .map(|(nid, k)| (nid, k.name))
@@ -147,7 +147,7 @@ fn names(extra: Value) -> Map<String, Value> {
 }
 
 fn nid() -> String {
-    atlas_choices::names::nid("sceKernelUnlink")
+    atlas_shared::nid("sceKernelUnlink")
 }
 
 fn faults(names_doc: &Map<String, Value>, measured: &Value, docs: &Docs) -> Vec<(String, String)> {

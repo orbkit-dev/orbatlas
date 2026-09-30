@@ -8,12 +8,8 @@
 mod support;
 
 use atlas_app::{NamesPath, Session, Sourced};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
-
-fn root() -> std::path::PathBuf {
-    support::root().to_path_buf()
-}
 
 const AGREES: &str = "libkernel:agrees:arg1";
 const STRADDLES: &str = "libkernel:straddles:arg1";
@@ -61,8 +57,7 @@ fn session(dir: &std::path::Path) -> Session {
         atlas_choices::names::SCHEMA
     );
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let trees = support::settings().trees;
     let master = trees[0]
         .checkout()
         .expect("HOME")
@@ -75,7 +70,7 @@ fn session(dir: &std::path::Path) -> Session {
     .expect("opens")
     .with_syscalls(&master, trees[0].short())
     .expect("cargo xtask bootstrap fetched the tree")
-    .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"))
+    .with_freebsd_headers(trees, support::settings().bin)
 }
 
 fn name(s: &mut Session, key: &str) {

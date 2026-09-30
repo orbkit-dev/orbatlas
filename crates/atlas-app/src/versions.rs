@@ -5,7 +5,8 @@
 //! at each step — a platform, then its measured firmwares, then the arms of the selected function's
 //! gates. The selection itself is the session's.
 
-use atlas_generate::versions::{self, Arm};
+use atlas_choices::scopes::Arm;
+use atlas_generate::versions;
 use serde::Serialize;
 
 use crate::Session;

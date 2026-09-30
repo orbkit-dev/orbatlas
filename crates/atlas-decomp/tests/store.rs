@@ -6,8 +6,7 @@
 //! 5 s and then from the cache, and libkernel's facts — its measured noreturn and syscall fixup, the
 //! proven thin wrapper unlink, decomp's recovery of a callee nothing prototypes, clock_gettime's
 //! FreeBSD types, and sceKernelGetProcessTime's CLOCK_PROCESS_CPUTIME_ID. Each check keeps its
-//! control. The measurement and names/ are ps4-abi's committed data at [`COMMIT`], read with git
-//! from the checkout at `$ORBATLAS_PS4_ABI` (default `$HOME/src/orbis-ports/ps4-abi`).
+//! control. The measurement and names/ are the reference data's (atlas_testkit::reference).
 //!
 //! What the generator declares is atlas-generate's, which this crate may not hold: a names entry is
 //! declared by [`NamesEntries`] as tests/ghidra_facts.rs declares it, and nothing is declared from
@@ -38,9 +37,6 @@ use atlas_image::image::{self, Image};
 use atlas_testkit::{nid, sha256};
 use serde_json::{json, Map, Value};
 
-/// ps4-abi's data commit (2026-09-30) the measurement and names/ are read at.
-const COMMIT: &str = "b2e04c4";
-
 // --- inputs ---------------------------------------------------------------------------------------
 
 /// `<store>/ps4/firmware/11.00/system/common/lib/<name>`, read. The store is `$ORBATLAS_STORE`.
@@ -60,34 +56,9 @@ fn module(name: &str) -> Vec<u8> {
     })
 }
 
-fn ps4_abi() -> PathBuf {
-    std::env::var_os("ORBATLAS_PS4_ABI").map_or_else(
-        || PathBuf::from(std::env::var("HOME").expect("HOME")).join("src/orbis-ports/ps4-abi"),
-        PathBuf::from,
-    )
-}
-
-/// `git <args>` in the ps4-abi checkout, every GIT_* variable cleared; its output, or `None` where
-/// git refuses (a path the commit does not hold).
-fn git(args: &[&str]) -> Option<Vec<u8>> {
-    let mut c = Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            c.env_remove(&key);
-        }
-    }
-    let out = c
-        .arg("-C")
-        .arg(ps4_abi())
-        .args(args)
-        .output()
-        .expect("git runs: a missing git is a failure, never a skip");
-    out.status.success().then_some(out.stdout)
-}
-
-/// The file at `path` at [`COMMIT`], or `None` where the commit has none.
+/// The file at `path` at the reference commit, or `None` where the commit has none.
 fn committed(path: &str) -> Option<String> {
-    git(&["show", &format!("{COMMIT}:{path}")]).map(|b| String::from_utf8(b).expect("UTF-8"))
+    atlas_testkit::reference::file(path).map(|b| String::from_utf8(b).expect("UTF-8"))
 }
 
 fn committed_json(path: &str) -> Option<Value> {
@@ -98,17 +69,8 @@ fn committed_json(path: &str) -> Option<Value> {
 /// every caller corpus overlaid and the console's run beside it, none contradicting it.
 fn libkernel_measured() -> Value {
     let image = committed_json("measured/libkernel.json").expect("measured/libkernel.json");
-    let listed = git(&[
-        "ls-tree",
-        "-r",
-        "--name-only",
-        COMMIT,
-        "--",
-        "measured/callers",
-    ])
-    .expect("measured/callers");
     let mut corpora = Vec::new();
-    for p in String::from_utf8(listed).expect("UTF-8").lines() {
+    for p in &atlas_testkit::reference::listed("measured/callers") {
         if p.ends_with("/libkernel.json") {
             corpora.push(committed_json(p).expect("a corpus"));
         }
@@ -191,7 +153,7 @@ struct Kernel {
     known: BTreeMap<String, String>,
 }
 
-/// The console's libkernel of 11.00, its measurement and names/ at [`COMMIT`], and ps4libdoc's
+/// The console's libkernel of 11.00, its measurement and names/ at the reference commit, and ps4libdoc's
 /// names of its exports.
 fn libkernel() -> &'static Kernel {
     static K: OnceLock<Kernel> = OnceLock::new();
@@ -211,7 +173,7 @@ fn libkernel() -> &'static Kernel {
         let external = scratch("ps4libdoc");
         let file = format!("{source}.json");
         let text = committed(&format!("external/ps4libdoc/{file}"))
-            .unwrap_or_else(|| panic!("external/ps4libdoc/{file} at {COMMIT}"));
+            .unwrap_or_else(|| panic!("external/ps4libdoc/{file}: not in the reference"));
         let to = external.join(&file);
         std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
         std::fs::write(&to, text).expect("written");

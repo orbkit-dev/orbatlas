@@ -1,43 +1,48 @@
-//! What the tests of the front ends read: a project made from ps4-abi's committed data at
-//! [`COMMIT`] by atlas-app's own import (`import_ps4_abi`, from the checkout at `$ORBATLAS_PS4_ABI`,
-//! default `$HOME/src/orbis-ports/ps4-abi`, never its working tree) into the temporary directory,
-//! and the owner's store, `$ORBATLAS_STORE`, read only. ⚠ A missing input is a failure, never a
-//! skip.
+//! What the tests of the front ends read: a project made by atlas-app's own import
+//! (`import_ps4_abi`) from the reference data pins.toml's `[reference]` pins
+//! (`atlas_app::commands::project::reference`, never the clone's working tree) into the temporary
+//! directory, and the owner's store, `$ORBATLAS_STORE`, read only. ⚠ A missing input is a failure,
+//! never a skip.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// ps4-abi's data commit (2026-09-30) the outputs are held to.
-pub const COMMIT: &str = "b2e04c4";
-
-pub fn ps4_abi() -> PathBuf {
-    let dir = std::env::var_os("ORBATLAS_PS4_ABI").map_or_else(
-        || PathBuf::from(std::env::var("HOME").expect("HOME")).join("src/orbis-ports/ps4-abi"),
-        PathBuf::from,
-    );
-    assert!(
-        dir.join(".git").exists(),
-        "{}: no ps4-abi checkout; set ORBATLAS_PS4_ABI to one holding {COMMIT}",
-        dir.display()
-    );
-    dir
+/// The reference data's clone and its pinned commit.
+pub fn reference() -> &'static (PathBuf, String) {
+    static REFERENCE: OnceLock<(PathBuf, String)> = OnceLock::new();
+    REFERENCE.get_or_init(|| {
+        let (dir, commit) =
+            atlas_app::commands::project::reference().unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            dir.join(".git").exists(),
+            "{}: no clone of the reference data; set ORBATLAS_REFERENCE to one holding {commit}",
+            dir.display()
+        );
+        (dir, commit)
+    })
 }
 
-/// The project made from [`COMMIT`], once, shared by every test after. ⚠ Read only: a test that
+fn import(into: &Path) {
+    let (dir, commit) = reference();
+    atlas_app::commands::project::import_ps4_abi(dir, commit, into)
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// The project made from the reference, once, shared by every test after. ⚠ Read only: a test that
 /// changes it works on [`scratch`] instead.
 pub fn project() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("orbatlas-project-{COMMIT}"));
+        let commit = &reference().1;
+        let dir = std::env::temp_dir().join(format!("orbatlas-project-{commit}"));
         if dir.join("orbatlas.toml").is_file() {
             return dir;
         }
         let part =
-            std::env::temp_dir().join(format!("orbatlas-project-{COMMIT}.{}", std::process::id()));
+            std::env::temp_dir().join(format!("orbatlas-project-{commit}.{}", std::process::id()));
         std::fs::remove_dir_all(&part).ok();
-        atlas_app::commands::project::import_ps4_abi(&ps4_abi(), COMMIT, &part)
-            .unwrap_or_else(|e| panic!("{e}"));
+        import(&part);
         // Another test binary may have finished first: its copy is the same commit's.
         if std::fs::rename(&part, &dir).is_err() {
             std::fs::remove_dir_all(&part).ok();
@@ -47,7 +52,7 @@ pub fn project() -> &'static Path {
     })
 }
 
-/// A project of this test's own, made from [`COMMIT`] under `name`, removed when dropped.
+/// A project of this test's own, made from the reference under `name`, removed when dropped.
 pub struct Scratch(pub PathBuf);
 
 impl Scratch {
@@ -60,8 +65,7 @@ impl Scratch {
     /// With the project imported into it.
     pub fn project(name: &str) -> Scratch {
         let s = Scratch::new(name);
-        atlas_app::commands::project::import_ps4_abi(&ps4_abi(), COMMIT, &s.0)
-            .unwrap_or_else(|e| panic!("{e}"));
+        import(&s.0);
         s
     }
 
@@ -76,22 +80,10 @@ impl Drop for Scratch {
     }
 }
 
-/// The file at `path` at [`COMMIT`], from the checkout.
+/// The file at `path` at the reference's commit, as [`project`] holds it.
 pub fn committed(path: &str) -> String {
-    let mut c = std::process::Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            c.env_remove(&key);
-        }
-    }
-    let out = c
-        .arg("-C")
-        .arg(ps4_abi())
-        .args(["show", &format!("{COMMIT}:{path}")])
-        .output()
-        .expect("git runs");
-    assert!(out.status.success(), "{path} at {COMMIT}");
-    String::from_utf8(out.stdout).expect("UTF-8")
+    let at = project().join(path);
+    std::fs::read_to_string(&at).unwrap_or_else(|e| panic!("{}: {e}", at.display()))
 }
 
 /// The owner's store, `$ORBATLAS_STORE` (read only). A test that reads it fails without it.

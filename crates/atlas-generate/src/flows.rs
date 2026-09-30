@@ -205,11 +205,11 @@ impl Chain {
 }
 
 fn function_entry<'n>(names: &'n Map<String, Value>, nid: &str) -> Option<&'n Value> {
-    names
-        .get("functions")?
-        .as_array()?
-        .iter()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid))
+    names.get("functions")?.as_array()?.iter().find(|e| {
+        e["function"]
+            .as_str()
+            .is_some_and(|n| atlas_shared::nid(n) == nid)
+    })
 }
 
 /// A function as a chain names it: its name in names/, else ps4libdoc's, else its NID.
@@ -228,8 +228,8 @@ pub fn argument(record: &Value, position: usize, moved: bool) -> Option<String> 
     if moved {
         return Some(String::new());
     }
-    let floor = atlas_choices::measured::corroborated_floor(&record["arity"]["floor"]).unwrap_or(0)
-        as usize;
+    let floor =
+        atlas_shared::measured::corroborated_floor(&record["arity"]["floor"]).unwrap_or(0) as usize;
     let ceiling = record["arity"]["ceiling"]["value"].as_u64().unwrap_or(0) as usize;
     if position < floor {
         return Some(format!(
@@ -419,11 +419,14 @@ fn unmeasured_param_names(
     if !crate::libc_report::LIBC_LIBRARIES.contains(&library) {
         return Vec::new();
     }
-    let Some(known) = libs.known(library, nid).filter(|n| names::nid(n) == nid) else {
+    let Some(known) = libs
+        .known(library, nid)
+        .filter(|n| atlas_shared::nid(n) == nid)
+    else {
         return Vec::new();
     };
     let pages = sources.pages.iter().map(|(_, p)| p);
-    let Some((i, proto)) = crate::libc_report::libc_page(pages, &known) else {
+    let Some((i, proto)) = atlas_choices::libc::libc_page(pages, &known) else {
         return Vec::new();
     };
     let tree = &sources.pages[i].0;
@@ -563,7 +566,7 @@ fn ioctl_data(libs: &dyn Libraries, sources: &Sources, hop: &Hop) -> Vec<Named> 
     let [command] = commands[..] else {
         return Vec::new();
     };
-    let Some(ioctl) = crate::ioccom::decode(command).filter(|i| i.length > 0) else {
+    let Some(ioctl) = atlas_shared::ioccom::decode(command).filter(|i| i.length > 0) else {
         return Vec::new();
     };
     let Some((commit, table)) = sources.syscalls else {
@@ -586,10 +589,10 @@ fn ioctl_data(libs: &dyn Libraries, sources: &Sources, hop: &Hop) -> Vec<Named> 
             ioctl.text(),
             ioctl.length,
             match ioctl.direction {
-                crate::ioccom::Direction::Out => "the kernel writes",
-                crate::ioccom::Direction::In => "the kernel reads",
-                crate::ioccom::Direction::InOut => "the kernel reads and writes",
-                crate::ioccom::Direction::Void => "no pointer carries",
+                atlas_shared::ioccom::Direction::Out => "the kernel writes",
+                atlas_shared::ioccom::Direction::In => "the kernel reads",
+                atlas_shared::ioccom::Direction::InOut => "the kernel reads and writes",
+                atlas_shared::ioccom::Direction::Void => "no pointer carries",
             }
         ),
         origin: Whence::Ioctl,
@@ -789,7 +792,7 @@ pub fn ioctl_fields(
         let Some(command) = f["command"]
             .as_str()
             .and_then(|c| u64::from_str_radix(c.trim_start_matches("0x"), 16).ok())
-            .and_then(crate::ioccom::decode)
+            .and_then(atlas_shared::ioccom::decode)
         else {
             continue;
         };

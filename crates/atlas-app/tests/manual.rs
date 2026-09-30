@@ -93,7 +93,7 @@ fn wb(s: &Scratch) -> Workbench {
 }
 
 fn unlink() -> String {
-    names::nid("sceKernelUnlink")
+    atlas_shared::nid("sceKernelUnlink")
 }
 
 /// sceKernelUnlink's entry as the file on disk has it.
@@ -236,7 +236,7 @@ fn nothing_is_filled_that_was_not_committed_and_a_refusal_writes_nothing() {
 /// mandoc; after one, the unsaved text is on it.
 #[test]
 fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
-    let bin = support::pins::mandoc(&root().join("pins.toml")).expect("pins.toml pins mandoc");
+    let bin = support::settings().mandoc;
     assert!(
         bin.is_file(),
         "no {}: run `cargo xtask bootstrap`",

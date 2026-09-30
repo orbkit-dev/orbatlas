@@ -13,7 +13,7 @@ use atlas_choices::annotations::{self, check, read, write, Register, Storage};
 use serde_json::{json, Map, Value};
 
 fn measured() -> Value {
-    support::committed_json("measured/libSceIme.json")
+    atlas_testkit::reference::json("measured/libSceIme.json")
 }
 
 /// An address in libSceIme's image that no export has.
@@ -264,8 +264,8 @@ fn tiny() -> &'static Value {
             "image": {"name": "libSceTiny.sprx", "source_path": "/system/common/lib/libSceTiny.sprx",
                       "sha256": "7".repeat(64), "firmware": "1.00"},
             "functions": {
-                atlas_choices::names::nid("sceTinyStateSet"): {"address": set},
-                atlas_choices::names::nid("sceTinyStateGet"): {"address": get},
+                atlas_shared::nid("sceTinyStateSet"): {"address": set},
+                atlas_shared::nid("sceTinyStateGet"): {"address": get},
             },
             "structures": {},
             "globals": {
@@ -283,7 +283,7 @@ fn tiny() -> &'static Value {
 /// Where tiny_state is: the candidate range sceTinyStateSet and sceTinyStateGet share.
 fn tiny_state() -> u64 {
     let m = tiny();
-    let set = m["functions"][atlas_choices::names::nid("sceTinyStateSet")]["address"].clone();
+    let set = m["functions"][atlas_shared::nid("sceTinyStateSet")]["address"].clone();
     m["globals"]["candidates"]["ranges"]
         .as_array()
         .expect("candidates")

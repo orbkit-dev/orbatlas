@@ -11,9 +11,9 @@ use std::sync::OnceLock;
 
 mod support;
 
-use atlas_choices::names;
 use atlas_generate::availability::{self, availability};
-use atlas_generate::{firmware, roots};
+use atlas_generate::roots;
+use atlas_shared::firmware;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceTiny";
@@ -141,7 +141,8 @@ fn with_one_root_every_export_is_since_the_reference() {
         }
     }
     // ps4libdoc's name and range, apart from what is measured.
-    let modlist = &doc["libraries"]["libkernel"]["exports"][names::nid("sceKernelGetModuleList")];
+    let modlist =
+        &doc["libraries"]["libkernel"]["exports"][atlas_shared::nid("sceKernelGetModuleList")];
     assert_eq!("sceKernelGetModuleList", modlist["ps4libdoc"]["name"]);
     assert!(modlist["ps4libdoc"]["firmware"].is_string(), "{modlist}");
 }
@@ -150,7 +151,7 @@ fn with_one_root_every_export_is_since_the_reference() {
 #[test]
 fn the_module_list_gate_is_listed_with_its_measured_arms() {
     let doc = committed();
-    let e = &doc["libraries"]["libkernel"]["exports"][names::nid("sceKernelGetModuleList")];
+    let e = &doc["libraries"]["libkernel"]["exports"][atlas_shared::nid("sceKernelGetModuleList")];
     assert_eq!(
         serde_json::json!([{
             "threshold": "0x05000000",
@@ -164,7 +165,7 @@ fn the_module_list_gate_is_listed_with_its_measured_arms() {
     let m = measured("libkernel");
     assert_eq!(
         serde_json::json!(["stub_calls"]),
-        m["functions"][names::nid("sceKernelGetModuleList")]["sdk_gates"]["differs"]
+        m["functions"][atlas_shared::nid("sceKernelGetModuleList")]["sdk_gates"]["differs"]
     );
 }
 
@@ -215,7 +216,7 @@ fn over(newer: &Value, older: Option<&Value>) -> Value {
 }
 
 fn export<'d>(doc: &'d Value, name: &str) -> &'d Value {
-    &doc["libraries"][LIBRARY]["exports"][names::nid(name)]
+    &doc["libraries"][LIBRARY]["exports"][atlas_shared::nid(name)]
 }
 
 #[test]
@@ -269,7 +270,7 @@ fn a_behaviour_difference_moves_as_declared_since_above_exists_since() {
 /// lower arm; `differs` recomputed as the ingest writes it.
 fn planted(doc: &Value, edit: impl Fn(&mut Value)) -> Value {
     let mut d = doc.clone();
-    let g = &mut d["functions"][names::nid(GATE)]["sdk_gates"];
+    let g = &mut d["functions"][atlas_shared::nid(GATE)]["sdk_gates"];
     let upper = g["arms"][1].clone();
     for key in ["floor", "syscalls", "stub_calls", "end"] {
         g["arms"][0][key] = upper[key].clone();

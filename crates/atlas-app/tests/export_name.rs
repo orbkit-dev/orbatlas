@@ -7,7 +7,7 @@
 mod support;
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 fn root() -> std::path::PathBuf {
@@ -63,7 +63,7 @@ fn session(dir: &std::path::Path) -> Session {
     .expect("opens")
     .with_external(&root().join("external/ps4libdoc"))
     .expect("external/ps4libdoc reads");
-    for tree in support::pins::read_freebsd(&root().join("pins.toml")).expect("pins") {
+    for tree in support::settings().trees {
         s = s
             .with_freebsd(tree.checkout().expect("HOME"), &tree.label())
             .expect("cargo xtask bootstrap fetched the tree");

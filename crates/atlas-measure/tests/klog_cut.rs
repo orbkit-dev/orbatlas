@@ -7,8 +7,6 @@
 //! Each rule is paired with its control: without the rule the id is there, and a value that is not a
 //! user id (a handle, an rc, -1, a fill, a byte past the extent, another tag's dump) is kept.
 
-mod support;
-
 use std::collections::BTreeSet;
 
 use atlas_measure::hardware::{self, cut, extract, mask_user_ids, user_id_tags, USER_TOKEN};
@@ -133,7 +131,7 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
 /// the owner's console's ids is left in either form, and only the lines that held it changed.
 #[test]
 fn no_user_id_is_left_in_ps4_abis_klogs_once_masked() {
-    let dir = support::checkout().join("hardware");
+    let dir = atlas_testkit::reference::root().join("hardware");
     let mut masked_runs = 0;
     let mut seen = 0;
     let mut records = Vec::new();

@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The firmware table routes a console's run to its root (ps4-abi ABI-116, decision-29 §6), on a
-//! synthetic second row and ps4-abi's committed run 2026-09-24-orb91 (b2e04c4). Carried from
+//! synthetic second row and ps4-abi's committed run 2026-09-24-orb91 (atlas_testkit::reference). Carried from
 //! ps4-abi's tests/firmware_roots.rs; its roots of measurements (generate, check, progress over two
 //! firmwares) are atlas-generate's and atlas-app's.
-
-mod support;
 
 use std::path::PathBuf;
 
@@ -14,9 +12,9 @@ use atlas_measure::firmware::{self, Row};
 use atlas_measure::hardware;
 use serde_json::{json, Value};
 
-/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (b2e04c4).
+/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (atlas_testkit::reference).
 fn root() -> PathBuf {
-    support::checkout()
+    atlas_testkit::reference::root().to_path_buf()
 }
 
 fn external() -> PathBuf {

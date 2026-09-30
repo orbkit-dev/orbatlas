@@ -35,3 +35,16 @@ one (`atlas_fake::replay`). The fences allowed atlas-app only to the front ends'
 
 - xtask builds the whole domain. Its tests (check-deps, deny, bootstrap) compile slower.
 - Reversed if the recorder moves out of xtask (to a crate of its own that only xtask runs).
+
+## Amendment (ATL-7.1, 2026-10-01)
+
+- `atlas_app::tiny` is behind a feature, `tiny`, so no front end's build carries the synthetic
+  project: xtask turns it on (its `record`), and atlas-app's own tests through a dev-dependency of
+  atlas-app on itself (`[dev-dependencies] atlas-app = { path = ".", features = ["tiny"] }`).
+- That self-edge is an edge to `cargo metadata` and cargo-deny, so atlas-app's fence gains
+  atlas-app (`FENCES` and deny.toml's `[bans] deny`, in the same commit). check-deps refuses a
+  crate on itself as anything but a dev-dependency, and `tiny` turned on by anything but xtask and
+  atlas-app's own tests, each with its control.
+- Alternatives: `required-features` on the test, which `cargo test -p atlas-app` would skip
+  silently; the recording's test moved into xtask, which would take atlas-app's trait tests with
+  it. Reversed if the synthetic project moves to a crate of its own.

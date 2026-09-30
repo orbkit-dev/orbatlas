@@ -9,7 +9,6 @@ mod support;
 use std::path::PathBuf;
 
 use atlas_app::{NamesPath, Part, Session, Sourced};
-use atlas_choices::names;
 use serde_json::json;
 
 mod bounds;
@@ -96,7 +95,7 @@ fn placeholders(text: &str) -> Vec<String> {
 fn arg0_is_shown_and_never_written() {
     let tree = Tree::new("arg0");
     let mut session = tree.session();
-    let shown = declared(&session, &names::nid("sceImeOpen"));
+    let shown = declared(&session, &atlas_shared::nid("sceImeOpen"));
     assert!(
         shown.contains("●int32_t ◐sceImeOpen(●void *○arg0);"),
         "{shown}"
@@ -121,7 +120,7 @@ fn arg0_is_shown_and_never_written() {
 fn the_declaration_follows_the_names_entry() {
     let tree = Tree::new("edit");
     let mut session = tree.session();
-    let nid = names::nid("sceImeOpen");
+    let nid = atlas_shared::nid("sceImeOpen");
     session
         .set_param(&nid, 0, Part::Name, "param")
         .expect("named");
@@ -154,7 +153,7 @@ fn a_pending_entry_is_shown_unspecified_and_says_what_it_waits_for() {
     )
     .expect("the real measurement");
     let mut session = tree.session();
-    let nid = names::nid("sceImeOpen");
+    let nid = atlas_shared::nid("sceImeOpen");
     let shown = declared(&session, &nid);
     assert!(shown.contains("●int32_t ◐sceImeOpen(○);"), "{shown}");
     let findings = session.function_findings(&nid);

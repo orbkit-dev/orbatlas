@@ -94,11 +94,9 @@ fn header(names: &str, with_older: bool) -> Result<String, String> {
     } else {
         std::fs::remove_dir_all(s.join("measured/firmware")).expect("rm");
     }
-    let roots = atlas_generate::roots::of_platform(
-        &s.join("measured"),
-        atlas_generate::firmware::REFERENCE,
-    )
-    .expect("roots");
+    let roots =
+        atlas_generate::roots::of_platform(&s.join("measured"), atlas_shared::firmware::REFERENCE)
+            .expect("roots");
     atlas_generate::generate::generate_roots(
         &s.join("names"),
         &roots,
@@ -198,7 +196,7 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
         .expect("write");
         let roots = atlas_generate::roots::of_platform(
             &s.join("measured"),
-            atlas_generate::firmware::REFERENCE,
+            atlas_shared::firmware::REFERENCE,
         )
         .expect("roots");
         assert_eq!(2, roots.len());
@@ -227,7 +225,7 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
     assert_eq!(committed, generated(&as_older(&measured)));
     // The control: 9.00 measured sceImeOpen's floor one lower.
     let mut differs = as_older(&measured);
-    let nid = atlas_choices::names::nid("sceImeOpen");
+    let nid = atlas_shared::nid("sceImeOpen");
     let floor = differs["functions"][&nid]["arity"]["floor"]["value"]
         .as_u64()
         .expect("sceImeOpen has a floor");

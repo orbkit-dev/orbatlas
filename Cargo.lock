@@ -143,6 +143,7 @@ name = "atlas-app"
 version = "0.1.0"
 dependencies = [
  "atlas-api",
+ "atlas-app",
  "atlas-choices",
  "atlas-decomp",
  "atlas-external",
@@ -285,6 +286,7 @@ dependencies = [
  "atlas-project",
  "atlas-shared",
  "iced-x86",
+ "serde_json",
  "toml",
 ]
 

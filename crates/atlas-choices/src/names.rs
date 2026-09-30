@@ -76,14 +76,14 @@ const STRUCTURE_KEYS: &[&str] = &[
 const FIELD_KEYS: &[&str] = &["offset", "name", "type", "note", "unsure", "sources"];
 
 // The widths of the spellings: atlas_shared::types (decision-3), one table with atlas-external.
-pub use atlas_shared::types::{array, is_pointer, sized_spellings, type_size};
+use atlas_shared::types::{array, is_pointer, type_size};
 use atlas_shared::types::{collapse, without_qualifiers, SIZES};
 const FILLER_BASES: &[&str] = &["uint8_t", "char", "unsigned char"];
 
 // --- the NID --------------------------------------------------------------------------------------
 
 /// A symbol's NID (atlas_shared, decision-3).
-pub use atlas_shared::nid;
+use atlas_shared::nid;
 
 // --- the file format --------------------------------------------------------------------------------
 
@@ -547,7 +547,7 @@ pub fn pending_phrase(code: &str, record: &Value) -> String {
     let open = |key: &str, what: &str| {
         let floor = &record[key]["floor"];
         let corroborated = if key == "arity" {
-            crate::measured::corroborated_floor(floor)
+            atlas_shared::measured::corroborated_floor(floor)
         } else {
             floor["value"].as_u64()
         };
@@ -714,7 +714,7 @@ pub fn not_exact(
         let arity = &record[key];
         let floor = arity["floor"]["value"].as_u64();
         let exact_floor = if integer {
-            crate::measured::corroborated_floor(&arity["floor"])
+            atlas_shared::measured::corroborated_floor(&arity["floor"])
         } else {
             floor
         };
@@ -916,8 +916,9 @@ pub trait HeaderMembers {
     }
 }
 
-/// A names check's [`HeaderMembers`] as the families a constant set reads (decision-41).
-struct FamiliesOf<'h>(&'h dyn HeaderMembers);
+/// A names check's [`HeaderMembers`] as the families a constant set reads (decision-41): the one
+/// lookup both use.
+pub struct FamiliesOf<'h>(pub &'h dyn HeaderMembers);
 
 impl atlas_external::constants::Families for FamiliesOf<'_> {
     fn family(
@@ -1076,8 +1077,10 @@ pub struct Fault {
     pub message: String,
 }
 
+/// What a check found: its contradictions, and what waits for a measurement. The names check's and
+/// the annotations check's, one collector.
 #[derive(Default)]
-struct Faults(Vec<Fault>, Vec<Fault>);
+pub(crate) struct Faults(pub(crate) Vec<Fault>, pub(crate) Vec<Fault>);
 
 impl Faults {
     /// An entry waiting for a measurement, not a contradiction (ABI-97, option D).
@@ -1098,7 +1101,12 @@ impl Faults {
         }
     }
 
-    fn add(&mut self, at: impl Into<String>, code: &'static str, message: impl Into<String>) {
+    pub(crate) fn add(
+        &mut self,
+        at: impl Into<String>,
+        code: &'static str,
+        message: impl Into<String>,
+    ) {
         self.0.push(Fault {
             at: at.into(),
             code,
@@ -1106,7 +1114,13 @@ impl Faults {
         });
     }
 
-    fn unknown_keys(&mut self, at: &str, entry: &Map<String, Value>, known: &[&str], what: &str) {
+    pub(crate) fn unknown_keys(
+        &mut self,
+        at: &str,
+        entry: &Map<String, Value>,
+        known: &[&str],
+        what: &str,
+    ) {
         for key in entry.keys().filter(|k| !known.contains(&k.as_str())) {
             self.add(
                 format!("{at}.{key}"),

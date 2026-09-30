@@ -83,6 +83,18 @@ fn control_an_incomplete_pin_is_refused() {
         .contains("[ghidra] has no tag"));
     let branch = t.replace(&p.ps4libdoc.branches["doc"], "8bff4863");
     assert!(Pins::parse(&branch).expect_err("refused").contains("doc"));
+    let reference = t.replace(&p.reference.commit, &p.reference.commit[..7]);
+    assert!(Pins::parse(&reference)
+        .expect_err("refused")
+        .contains("[reference] commit"));
+    let absolute = t.replace(
+        &format!("path = {:?}", p.reference.path),
+        &format!("path = \"/{}\"", p.reference.path),
+    );
+    assert_ne!(absolute, t, "the plant took");
+    assert!(Pins::parse(&absolute)
+        .expect_err("refused")
+        .contains("[reference] path"));
 }
 
 /// ⚠ The pinned LLVM is there, or this fails: a test that needs it never skips.

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 
 fn root() -> PathBuf {
     support::root().to_path_buf()

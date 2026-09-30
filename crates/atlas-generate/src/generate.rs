@@ -86,16 +86,7 @@ fn short(sha: &str) -> String {
     format!("{}…", sha.chars().take(12).collect::<String>())
 }
 
-fn text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Array(items) => {
-            let inner: Vec<String> = items.iter().map(|i| format!("'{}'", text(i))).collect();
-            format!("[{}]", inner.join(", "))
-        }
-        other => other.to_string(),
-    }
-}
+use atlas_choices::measured::text;
 
 /// `method` and `task` off one fact, refusing a fact that cannot be attributed.
 fn fact(at: &str, obj: &Value, what: &str) -> Result<(String, String), Refused> {
@@ -168,7 +159,7 @@ fn image_line(measured: &Value) -> String {
 
 /// The image `record` was measured in: the base image's, or the other image it is only in.
 fn image_line_of(measured: &Value, record: &Value) -> String {
-    let image = match crate::images::only_in(record) {
+    let image = match atlas_shared::images::only_in(record) {
         Some(other) => &measured["other_images"][other],
         None => &measured["image"],
     };
@@ -662,7 +653,7 @@ fn declarator(
 ) -> Vec<Part> {
     let spelling = spelling.trim();
     let name = name.filter(|n| !n.is_empty());
-    if let Some((base, count)) = names::array(spelling) {
+    if let Some((base, count)) = atlas_shared::types::array(spelling) {
         let name = match name {
             Some(n) => part(n, named),
             None => on_screen(format!("arg{i}"), Status::Unknown),
@@ -836,7 +827,11 @@ pub fn function_declaration_as_written(
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid));
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
     if let Some(entry) = entry {
         let sizes = names::structure_sizes(names_doc, measured);
         let header = named_declaration(entry, record, &sizes).map_err(|r| r.0)?;
@@ -859,7 +854,11 @@ pub fn function_declaration(
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid));
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
     if let Some(entry) = entry {
         return named_declaration(entry, record, &names::structure_sizes(names_doc, measured))
             .map_err(|r| r.0);
@@ -920,7 +919,11 @@ fn block_lines(
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid));
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
     let doc = doc_block(nid, entry, measured, known, docs);
     let doc = doc.as_ref().map(|d| d.0.as_slice());
     if let Some(entry) = entry {
@@ -961,7 +964,11 @@ pub fn function_provenance_of(
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid));
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
     if let Some(entry) = entry {
         return function_provenance(
             entry,
@@ -1023,7 +1030,7 @@ fn function_provenance(
 ) -> Result<Provenance, Refused> {
     let name = entry["function"].as_str().unwrap_or("");
     let returns = entry["returns"].as_str().unwrap_or("");
-    let nid = names::nid(name);
+    let nid = atlas_shared::nid(name);
     let head = format!("/* {name} — NID {nid}.");
     let mut lines: Vec<String> = Vec::new();
     let w = |s: String| [s];
@@ -1385,7 +1392,7 @@ pub fn exact_integer_arity(record: &Value) -> Result<u64, &'static str> {
     };
     // A floor FreeBSD's syscall table raised is exact only where an export corroborates the
     // syscall number it rests on.
-    let rests = atlas_choices::measured::corroborated_floor(&record["arity"]["floor"]);
+    let rests = atlas_shared::measured::corroborated_floor(&record["arity"]["floor"]);
     if floor.is_some() && rests < floor {
         return Err("a floor only FreeBSD's syscall table gives, uncorroborated");
     }
@@ -1563,7 +1570,7 @@ pub fn return_fact(measured: &names::MeasuredReturn) -> String {
 }
 
 // What the measurement says of the return, and how it was learned: the names check's, one rule.
-pub use atlas_choices::measured::measured_return;
+use atlas_choices::measured::measured_return;
 
 /// The methods of the facts [`measured_return`] rests on, each once: the errno-wrapper template's,
 /// or the callers' reads' and the function's own writes'.
@@ -2108,7 +2115,7 @@ fn functions_body(
     let mut freebsd_used = false;
     let sizes = names::structure_sizes(names_doc, measured);
     for entry in entries {
-        let nid = names::nid(entry["function"].as_str().unwrap_or(""));
+        let nid = atlas_shared::nid(entry["function"].as_str().unwrap_or(""));
         let doc = doc_block(&nid, Some(entry), measured, known, docs);
         freebsd_used |= doc.as_ref().is_some_and(|d| d.1);
         // decision-29 §3: what older roots show otherwise, where one does.
@@ -2292,7 +2299,9 @@ pub fn system_images(measured: &Value) -> Vec<&str> {
         .into_iter()
         .flatten()
         .map(|(name, _)| name.as_str())
-        .filter(|name| crate::images::role(measured, name) == crate::images::Role::System)
+        .filter(|name| {
+            atlas_shared::images::role(measured, name) == atlas_shared::images::Role::System
+        })
         .collect()
 }
 
@@ -2307,7 +2316,7 @@ pub fn unprefixed_fault(
     entry: &Value,
     names_path: &str,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
-    runs: &[crate::inputs::RunCall],
+    runs: &[atlas_shared::runs::RunCall],
 ) -> Option<String> {
     let name = entry["function"].as_str().unwrap_or("");
     let object = entry.as_object().cloned().unwrap_or_default();
@@ -2328,7 +2337,7 @@ pub fn unprefixed_fault(
         }
     }
     let trees = docs.map(|d| d.trees.as_slice()).unwrap_or_default();
-    crate::libc_report::libc_page(trees.iter().map(|t| &t.pages), name).map(|(i, page)| {
+    atlas_choices::libc::libc_page(trees.iter().map(|t| &t.pages), name).map(|(i, page)| {
         format!(
             "{names_path}: {name} has FreeBSD's page for {} in the tree at {}: a name libc \
              declares is declared by libc, not here (decision-17)",
@@ -2351,7 +2360,7 @@ pub fn unprefixed_header_text(
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
     headers: &dyn names::HeaderMembers,
-    runs: &[crate::inputs::RunCall],
+    runs: &[atlas_shared::runs::RunCall],
 ) -> Result<Option<String>, Refused> {
     let mut entries: Vec<&Value> = names_doc
         .get("functions")
@@ -2476,7 +2485,7 @@ impl<'m> HeaderOf<'m> {
     fn of_entry(measured: &'m Value, entry: &Value) -> HeaderOf<'m> {
         HeaderOf::of(
             measured,
-            &names::nid(entry["function"].as_str().unwrap_or("")),
+            &atlas_shared::nid(entry["function"].as_str().unwrap_or("")),
         )
     }
 
@@ -2511,7 +2520,7 @@ fn alone_candidates<'m>(
     let named: BTreeSet<String> = named
         .iter()
         .filter_map(|e| e["function"].as_str())
-        .map(names::nid)
+        .map(atlas_shared::nid)
         .collect();
     let mut candidates: Vec<(&str, &str, &Value)> = measured["functions"]
         .as_object()
@@ -2988,8 +2997,8 @@ pub fn generate_library(
         .parent()
         .map_or_else(|| "hardware".into(), |p| p.join("hardware"));
     // Only a run whose record is of a run schema: what `ingest-klog` holds to its raw capture.
-    let recorded = crate::inputs::run_ids(&hardware);
-    let runs: Vec<crate::inputs::RunCall> = crate::inputs::run_calls(&hardware)
+    let recorded = atlas_shared::runs::run_ids(&hardware);
+    let runs: Vec<atlas_shared::runs::RunCall> = atlas_shared::runs::run_calls(&hardware)
         .into_iter()
         .filter(|c| recorded.contains(&c.run))
         .collect();
@@ -3192,12 +3201,12 @@ fn names_header(
         if part != HeaderOf::Base {
             break;
         }
-        let only_there = match crate::images::role(measured, name) {
-            crate::images::Role::System => format!(
+        let only_there = match atlas_shared::images::role(measured, name) {
+            atlas_shared::images::Role::System => format!(
                 " What only it exports is named in <{}>, for system processes only.",
                 crate::roots::system_header(name).replace(".h", ".names.h")
             ),
-            crate::images::Role::Variant => String::new(),
+            atlas_shared::images::Role::Variant => String::new(),
         };
         out.extend(wrap(
             &format!(

@@ -190,7 +190,7 @@ fn names_index(names_dir: &Path, library: &str) -> Result<NamesIndex, String> {
         let Some(name) = entry["function"].as_str() else {
             continue;
         };
-        let nid = atlas_choices::names::nid(name);
+        let nid = atlas_shared::nid(name);
         for (i, param) in entry["params"].as_array().into_iter().flatten().enumerate() {
             let ty = param["type"].as_str().unwrap_or("?").to_string();
             index.params.insert((nid.clone(), i as u64), ty);

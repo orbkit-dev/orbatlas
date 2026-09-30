@@ -12,8 +12,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
 use atlas_generate::progress;
+use atlas_shared::nid;
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -23,7 +24,7 @@ fn root() -> PathBuf {
 /// The groups of every row, by kind and key, as `ps4-abi progress` computes them for `names`.
 fn cli_groups(
     names: &serde_json::Map<String, Value>,
-) -> BTreeMap<(progress::Kind, String), progress::Group> {
+) -> BTreeMap<(atlas_choices::names::Kind, String), progress::Group> {
     let measured_dir = root().join("measured");
     let measured: Value = serde_json::from_str(
         &std::fs::read_to_string(measured_dir.join("libkernel.json")).expect("measured"),
@@ -81,12 +82,13 @@ fn the_session_groups_and_refuses_as_the_cli_does() {
         .expect("marked");
     let judge = |session: &Session| {
         let faults = session.faults();
-        let session_groups: BTreeMap<(progress::Kind, String), progress::Group> = session
-            .progress(&faults)
-            .entries
-            .into_iter()
-            .map(|e| ((e.row.kind, e.row.key), e.group))
-            .collect();
+        let session_groups: BTreeMap<(atlas_choices::names::Kind, String), progress::Group> =
+            session
+                .progress(&faults)
+                .entries
+                .into_iter()
+                .map(|e| ((e.row.kind, e.row.key), e.group))
+                .collect();
         (faults, session_groups)
     };
     let (faults, session_groups) = judge(&session);
@@ -94,6 +96,6 @@ fn the_session_groups_and_refuses_as_the_cli_does() {
     assert_eq!(cli_groups(session.names()), session_groups);
     assert_eq!(
         Some(&progress::Group::Ready),
-        session_groups.get(&(progress::Kind::Function, nid("sceKernelStat")))
+        session_groups.get(&(atlas_choices::names::Kind::Function, nid("sceKernelStat")))
     );
 }

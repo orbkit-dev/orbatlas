@@ -49,7 +49,7 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let out = g.out.clone().unwrap_or_else(|| "include/orbis".into());
     let pinned = settings.pinned();
     let written = if g.libraries.is_empty() {
-        atlas_generate::outputs::headers(&paths, &pinned, atlas_generate::firmware::ROWS)
+        atlas_generate::outputs::headers(&paths, &pinned, atlas_shared::firmware::ROWS)
     } else {
         some_headers(&paths, &pinned, &g.libraries)
     };
@@ -108,7 +108,7 @@ fn some_headers(
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, String> {
     let roots =
-        atlas_generate::roots::of_platform(&paths.measured, atlas_generate::firmware::REFERENCE)?;
+        atlas_generate::roots::of_platform(&paths.measured, atlas_shared::firmware::REFERENCE)?;
     let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
     atlas_generate::generate::generate_roots(
         &paths.names,

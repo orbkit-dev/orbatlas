@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::Code;
 use atlas_app::workbench::{Entry, Pointed, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::json;
 
 /// sceImeGetPanelSize: named in the synthetic names file, floor 3, three pointers.
@@ -51,7 +51,7 @@ impl Drop for Scratch {
 /// libSceIme with the synthetic names document, and ps4libdoc's names when `external`.
 fn ime(dir: &Path, external: bool) -> Session {
     std::fs::copy(
-        root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+        atlas_testkit::synthetic("libSceIme.names.yaml"),
         dir.join("names/libSceIme.yaml"),
     )
     .expect("copy");

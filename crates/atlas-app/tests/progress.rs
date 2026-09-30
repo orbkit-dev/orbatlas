@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use atlas_app::layouts::Tone;
 use atlas_app::workbench::{Entry, Tab, Workbench};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_generate::progress::Group;
+use atlas_shared::nid;
 
 fn root() -> PathBuf {
     support::root().to_path_buf()
@@ -92,7 +92,7 @@ fn from_disk(names_dir: &Path) -> BTreeMap<String, Group> {
     .expect("loads")
     .entries
     .into_iter()
-    .filter(|e| e.row.kind == atlas_generate::progress::Kind::Function)
+    .filter(|e| e.row.kind == atlas_choices::names::Kind::Function)
     .map(|e| (e.row.key, e.group))
     .collect()
 }

@@ -33,7 +33,8 @@ const LIMIT: usize = 4000;
 /// The longest string shown for an address, and the shortest that counts as one.
 const STRING_MAX: usize = 160;
 const STRING_MIN: usize = 4;
-const INT_REGS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+/// The integer argument registers of the System V AMD64 convention, in argument order.
+pub const INT_REGS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
 
 /// What a piece of a line is, for colouring. A terminal maps these to its own colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

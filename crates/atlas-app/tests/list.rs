@@ -16,7 +16,7 @@ use atlas_app::code::Code;
 use atlas_app::marks::View;
 use atlas_app::workbench::{Followed, Tab, Workbench};
 use atlas_app::{NamesPath, Part, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::json;
 
 /// sceImeGetPanelSize: named in the synthetic names file, floor 3, three pointers.
@@ -53,7 +53,7 @@ impl Drop for Scratch {
 /// `external`.
 fn ime(dir: &Path, external: bool) -> Session {
     std::fs::copy(
-        root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+        atlas_testkit::synthetic("libSceIme.names.yaml"),
         dir.join("names/libSceIme.yaml"),
     )
     .expect("copy");
@@ -479,9 +479,7 @@ fn every_status_has_a_mark() {
 
     // `[F …]`: a thin wrapper named for its syscall copies a whole prototype.
     let kernel = Scratch::new("kernel");
-    let tree = support::pins::read_freebsd(&root().join("pins.toml"))
-        .expect("pins")
-        .remove(0);
+    let tree = support::settings().trees.remove(0);
     let wrapper = json!({"nid": nid("sceKernelMunmap"), "library": "libkernel", "address": "0x10",
         "arity": {"floor": {"value": 2, "source": "a test", "assumes": "a test",
                             "method": "a test", "task": "ABI-1"}},

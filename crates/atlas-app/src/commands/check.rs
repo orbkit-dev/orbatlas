@@ -126,7 +126,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         }
     }
     let pinned = settings.pinned();
-    let families = atlas_generate::progress::FamiliesOf(pinned.headers());
+    let families = atlas_choices::names::FamiliesOf(pinned.headers());
     let readiness = atlas_generate::progress::Checklist {
         families: &families,
     };

@@ -16,12 +16,8 @@ use atlas_app::code::{c_text, Code};
 use atlas_app::steps::{self, Kind, State};
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_generate::libc_report::LibcDeclared;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 /// What tiny.c exports under -DTINY_LIBC beside [`support::sce_module::EXPORTS`].
 const LIBC_EXPORTS: &[&str] = &["pthread_once", "sceTinyCallsOnce", "getpid"];
@@ -98,8 +94,7 @@ fn tiny(dir: &Path, page: &str) -> Workbench {
     std::fs::create_dir_all(pages.join("share/man/man3")).expect("mkdir");
     std::fs::write(pages.join(PAGE), page).expect("write");
 
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("the trees");
+    let trees = support::settings().trees;
     let label = trees[0].label();
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured, None)
@@ -108,15 +103,14 @@ fn tiny(dir: &Path, page: &str) -> Workbench {
         .expect("external/ps4libdoc")
         .with_freebsd(&pages, &label)
         .expect("the page")
-        .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
-    let code = Code::open(&cache, session.measured())
-        .with_ghidra(support::pins::ghidra(&pins).expect("the [ghidra] pin"));
+        .with_freebsd_headers(trees, support::settings().bin);
+    let code = Code::open(&cache, session.measured()).with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)
 }
 
 /// FreeBSD 11's own pthread_once page, read from the pinned tree at run time.
 fn pinned_page() -> String {
-    let trees = support::pins::read_freebsd(&root().join("pins.toml")).expect("the trees");
+    let trees = support::settings().trees;
     let file = trees[0].checkout().expect("a tree").join(PAGE);
     std::fs::read_to_string(&file)
         .unwrap_or_else(|e| panic!("{}: {e}: run `cargo xtask bootstrap`", file.display()))

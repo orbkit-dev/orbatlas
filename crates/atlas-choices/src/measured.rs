@@ -19,10 +19,7 @@ use crate::names;
 pub const DIFFERS: &str = "differs-in-older-version";
 
 // decision-3 (amended, ATL-5.7): the conventions atlas-measure writes measured/ by, one copy.
-pub use atlas_shared::measured::{
-    corroborated_floor, hex32, is_firmware, is_retail, measured_differ, rank, DEFAULT_PLATFORM,
-    REFERENCE,
-};
+use atlas_shared::measured::rank;
 
 const CODE: &str = "corpus-contradicts-measured";
 
@@ -410,8 +407,9 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
     }
 }
 
-/// A value as prose writes it: a string as it is, a list quoted, anything else as JSON.
-fn text(v: &Value) -> String {
+/// A value as prose writes it: a string as it is, a list quoted, anything else as JSON. The one
+/// rule, which atlas-generate's headers write by too.
+pub fn text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Array(items) => {

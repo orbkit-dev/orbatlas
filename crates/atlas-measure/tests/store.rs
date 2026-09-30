@@ -15,8 +15,6 @@
 //! ⚠ Those are ignored by `cargo test`: they read the store, `$ORBATLAS_STORE` (read only).
 //! `cargo xtask store-tests` runs them; without it they fail, never skip.
 
-mod support;
-
 use std::path::{Path, PathBuf};
 
 use atlas_external::ps4libdoc::{ExportIndex, ImportFault};
@@ -169,13 +167,15 @@ fn module(name: &str) -> Vec<u8> {
 }
 
 fn external() -> PathBuf {
-    support::checkout().join("external/ps4libdoc")
+    atlas_testkit::reference::root().join("external/ps4libdoc")
 }
 
 /// Every `measured/<lib>.json` ps4-abi committed at b2e04c4, parsed.
 fn measured() -> Vec<(String, Value)> {
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(support::checkout().join("measured")).expect("measured/") {
+    for entry in
+        std::fs::read_dir(atlas_testkit::reference::root().join("measured")).expect("measured/")
+    {
         let path = entry.expect("an entry").path();
         if path.extension().is_some_and(|e| e == "json") {
             let doc: Value =

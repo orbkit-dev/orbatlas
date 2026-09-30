@@ -98,7 +98,7 @@ fn measured_text(record: &Value) -> String {
 // One tree's pages, the page an export takes, and the rule that makes an export libc's
 // (decision-17) or Sony's own (decision-19): atlas-choices', which the names check holds a names
 // entry to by the same rule.
-pub use atlas_choices::libc::{libc_page, page_in, Pages};
+use atlas_choices::libc::{libc_page, page_in, Pages};
 
 /// What one tree's page says of one export: agrees, disagrees, or there is none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

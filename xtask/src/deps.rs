@@ -28,8 +28,12 @@ const ABOVE_DOMAIN: &[&str] = &[
 /// Who may depend directly on each fenced crate: deny.toml's `[bans] deny` wrappers, the same
 /// lists. They change only with a decision (CLAUDE.md).
 pub const FENCES: &[(&str, &[&str])] = &[
-    // decision-6: and xtask, whose `record` asks it over tiny.c.
-    ("atlas-app", &["atlas-cli", "orbatlas", "xtask"]),
+    // decision-6: and xtask, whose `record` asks it over tiny.c; amended (ATL-7.1): and itself, a
+    // dev-dependency that turns on its `tiny` for its own tests.
+    (
+        "atlas-app",
+        &["atlas-cli", "orbatlas", "xtask", "atlas-app"],
+    ),
     // decision-2 amended: pins.toml and the cache, which the tests locate their inputs by.
     ("atlas-project", &["atlas-app", "atlas-testkit"]),
     ("atlas-measure", &["atlas-app"]),
@@ -270,6 +274,10 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-testkit" if e.to == "atlas-project" && e.kind == "normal" => None,
             "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
             "atlas-shared" => Some("atlas-shared depends on nothing of ours"),
+            // decision-6 amended: a crate on itself only turns its own features on, for its tests.
+            from if from == e.to && e.kind != "dev" => {
+                Some("a crate depends on itself only as a dev-dependency")
+            }
             from if e.to == "atlas-testkit" && e.kind != "dev" && from != "xtask" => {
                 Some("atlas-testkit is a dev-dependency only")
             }
@@ -290,6 +298,30 @@ pub fn violations(metadata: &Value) -> Vec<String> {
                     e.kind,
                     wrappers.join(", "),
                     e.to
+                ));
+            }
+        }
+    }
+    broken.extend(tiny_holders(metadata));
+    broken
+}
+
+/// decision-6 amended: atlas-app's `tiny` (the synthetic project of tiny.c) is turned on by
+/// xtask's `record` and by atlas-app's own tests alone, so no front end is built with it.
+fn tiny_holders(metadata: &Value) -> Vec<String> {
+    let mut broken = Vec::new();
+    for p in metadata["packages"].as_array().into_iter().flatten() {
+        let from = p["name"].as_str().unwrap_or("");
+        for d in p["dependencies"].as_array().into_iter().flatten() {
+            let kind = d["kind"].as_str().unwrap_or("normal");
+            let tiny = d["features"]
+                .as_array()
+                .is_some_and(|f| f.iter().any(|f| f == "tiny"));
+            let allowed = from == "xtask" || (from == "atlas-app" && kind == "dev");
+            if d["name"] == "atlas-app" && tiny && !allowed {
+                broken.push(format!(
+                    "{from} -> atlas-app ({kind}): only xtask and atlas-app's own tests turn on \
+                     atlas-app's tiny"
                 ));
             }
         }
@@ -343,7 +375,7 @@ mod tests {
             broken,
             vec![
                 "atlas-ui -> atlas-app (normal): atlas-ui depends on atlas-api and nothing else of ours",
-                "atlas-ui -> atlas-app (normal): only atlas-cli, orbatlas, xtask may depend on atlas-app",
+                "atlas-ui -> atlas-app (normal): only atlas-cli, orbatlas, xtask, atlas-app may depend on atlas-app",
             ]
         );
     }
@@ -754,11 +786,80 @@ mod tests {
             let broken = violations(&with_edge(workspace(), from, "atlas-app", Value::Null));
             assert!(
                 broken.iter().any(|b| b.ends_with(
-                    "only atlas-cli, orbatlas, xtask may depend on atlas-app"
+                    "only atlas-cli, orbatlas, xtask, atlas-app may depend on atlas-app"
                 )),
                 "{from}: {broken:?}"
             );
         }
+    }
+
+    /// decision-6 amended: atlas-app's `tiny` is turned on by xtask and by atlas-app's own
+    /// dev-dependency on itself, and by nothing else. The controls: a front end turning it on is
+    /// refused, and so is atlas-app on itself as a normal dependency.
+    #[test]
+    fn only_xtask_and_atlas_apps_tests_turn_on_tiny() {
+        let metadata = workspace();
+        let holders: Vec<(String, String)> = metadata["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .flat_map(|p| {
+                let from = p["name"].as_str().unwrap_or("").to_string();
+                p["dependencies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|d| d["name"] == "atlas-app")
+                    .filter(|d| {
+                        d["features"]
+                            .as_array()
+                            .is_some_and(|f| f.contains(&json!("tiny")))
+                    })
+                    .map(move |d| {
+                        (
+                            from.clone(),
+                            d["kind"].as_str().unwrap_or("normal").to_string(),
+                        )
+                    })
+            })
+            .collect();
+        assert_eq!(
+            holders,
+            [
+                ("atlas-app".to_string(), "dev".to_string()),
+                ("xtask".to_string(), "normal".to_string())
+            ]
+        );
+        assert_eq!(violations(&metadata), Vec::<String>::new());
+        let mut planted = workspace();
+        let cli = planted["packages"]
+            .as_array_mut()
+            .expect("packages")
+            .iter_mut()
+            .find(|p| p["name"] == "atlas-cli")
+            .expect("atlas-cli");
+        cli["dependencies"]
+            .as_array_mut()
+            .expect("dependencies")
+            .iter_mut()
+            .find(|d| d["name"] == "atlas-app")
+            .expect("atlas-cli holds atlas-app")["features"] = json!(["tiny"]);
+        assert_eq!(
+            violations(&planted),
+            vec!["atlas-cli -> atlas-app (normal): only xtask and atlas-app's own tests turn on atlas-app's tiny".to_string()]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-app",
+            "atlas-app",
+            Value::Null,
+        ));
+        assert!(
+            broken
+                .iter()
+                .any(|b| b.ends_with("a crate depends on itself only as a dev-dependency")),
+            "{broken:?}"
+        );
     }
 
     /// decision-2 amended: atlas-testkit holds atlas-project, where pins.toml and the cache are
@@ -857,13 +958,13 @@ mod tests {
     #[test]
     fn control_a_wrapper_added_to_deny_toml_alone_is_found() {
         let planted = deny_toml().replace(
-            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask"] }"#,
-            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask", "atlas-ui"] }"#,
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask", "atlas-app"] }"#,
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask", "atlas-app", "atlas-ui"] }"#,
         );
         assert_ne!(planted, deny_toml(), "the plant took");
         assert_eq!(
             fence_differences(&planted),
-            Ok(vec![r#"atlas-app: deny.toml allows ["atlas-cli", "atlas-ui", "orbatlas", "xtask"], check-deps allows ["atlas-cli", "orbatlas", "xtask"]"#.to_string()])
+            Ok(vec![r#"atlas-app: deny.toml allows ["atlas-app", "atlas-cli", "atlas-ui", "orbatlas", "xtask"], check-deps allows ["atlas-app", "atlas-cli", "orbatlas", "xtask"]"#.to_string()])
         );
     }
 

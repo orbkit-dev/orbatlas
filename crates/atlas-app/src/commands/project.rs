@@ -52,14 +52,18 @@ pub const PS4_ABI_DATA: &[&str] = &[
 
 /// `git` in `checkout`, every GIT_* variable of this process cleared.
 fn git(checkout: &Path) -> std::process::Command {
-    let mut c = std::process::Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            c.env_remove(&key);
-        }
-    }
+    let mut c = atlas_project::git::git();
     c.arg("-C").arg(checkout);
     c
+}
+
+/// The reference data's clone and commit, as the pins this orbatlas was built with pin them
+/// (`[reference]`; the clone `$ORBATLAS_REFERENCE`, else under `$HOME`): what
+/// [`import_ps4_abi`] is handed by `cargo xtask ps4-abi-project` and the front ends' tests.
+pub fn reference() -> Result<(PathBuf, String), String> {
+    let pins = atlas_project::pins::Pins::built()?;
+    let cache = atlas_project::pins::Cache::from_env()?;
+    Ok((cache.reference(&pins.reference), pins.reference.commit))
 }
 
 fn git_out(checkout: &Path, args: &[&str]) -> Result<Vec<u8>, String> {

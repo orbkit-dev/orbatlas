@@ -22,7 +22,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 use support::Scratch;
 

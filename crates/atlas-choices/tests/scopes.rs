@@ -299,7 +299,7 @@ fn a_malformed_when_is_refused() {
 fn with_lower_floor(floor: u64) -> Value {
     let (_, newer) = docs();
     let mut doc = newer.clone();
-    let arms = doc["functions"][names::nid(GATE)]["sdk_gates"]["arms"]
+    let arms = doc["functions"][atlas_shared::nid(GATE)]["sdk_gates"]["arms"]
         .as_array_mut()
         .expect("arms");
     assert_eq!(Some("0x05000000"), arms[0]["sdk"]["below"].as_str());
@@ -369,7 +369,7 @@ fn as_older(doc: &Value) -> Value {
 #[test]
 fn todays_names_files_pass_unchanged_against_one_root_and_two() {
     for library in ["libkernel", "libSceIme"] {
-        let text = support::committed(&format!("names/{library}.yaml"));
+        let text = atlas_testkit::reference::text(&format!("names/{library}.yaml"));
         let (names_doc, comments) = names::read_commented(&text).expect("reads");
         // Byte for byte: the reader and the writer with the two new keys give the file back.
         assert_eq!(
@@ -377,7 +377,7 @@ fn todays_names_files_pass_unchanged_against_one_root_and_two() {
             names::write_commented(&names_doc, &names::preamble(&text), &comments),
             "{library}"
         );
-        let measured = support::committed_json(&format!("measured/{library}.json"));
+        let measured = atlas_testkit::reference::json(&format!("measured/{library}.json"));
         let one = support::report(&names_doc, Some(&measured), None, &[]);
         assert!(one.faults.is_empty(), "{library}: {:?}", one.faults);
         let two = scopes::report_versions(

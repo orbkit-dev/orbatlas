@@ -49,7 +49,7 @@ fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
     let id = match list {
         "functions" => entry["function"]
             .as_str()
-            .map(atlas_choices::names::nid)
+            .map(atlas_shared::nid)
             .unwrap_or_default(),
         _ => entry["structure"].as_str().unwrap_or_default().to_string(),
     };

@@ -13,14 +13,10 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::{NamesPath, Origin, Session, Suggestion};
-use atlas_choices::names::nid;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 const PAGES: &[&str] = &["lib/libc/string/memcpy.3", "lib/libc/string/memmove.3"];
 
@@ -38,7 +34,7 @@ fn session(dir: &Path, from: &str) -> Session {
         ..Default::default()
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
-    let trees = support::pins::read_freebsd(&root().join("pins.toml")).expect("the trees");
+    let trees = support::settings().trees;
     let tree = trees[0].checkout().expect("a tree");
     let pages = dir.join("freebsd");
     std::fs::create_dir_all(pages.join("lib/libc/string")).expect("mkdir");

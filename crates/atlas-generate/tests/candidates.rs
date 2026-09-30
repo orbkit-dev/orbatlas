@@ -10,8 +10,8 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_choices::names::nid;
 use atlas_generate::candidates::{collect, render, Basis, NamesNeed, Report, Setup};
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 const LIB: &str = "libSceTest";

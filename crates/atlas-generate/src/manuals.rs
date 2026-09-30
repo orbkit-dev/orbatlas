@@ -22,7 +22,7 @@ use atlas_external::freebsd_carry::{Carried, Match};
 /// Where `ps4-abi manuals` writes, relative to the repository root.
 pub const DIR: &str = "man";
 /// The section of every page: Sony's functions are library functions, as FreeBSD's section 3 is.
-pub use atlas_choices::see_also::SECTION;
+use atlas_choices::see_also::SECTION;
 /// `.Dd` of every page: the date the page's format was set, so a regeneration changes no byte.
 pub const DATE: &str = "September 28, 2026";
 /// `.Os` of every page.
@@ -179,7 +179,11 @@ impl Library<'_> {
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid))
+            .find(|e| {
+                e["function"]
+                    .as_str()
+                    .is_some_and(|n| atlas_shared::nid(n) == nid)
+            })
     }
 }
 
@@ -403,7 +407,7 @@ pub fn return_facts(record: Option<&Value>) -> Vec<String> {
     if record.is_some_and(atlas_external::freebsd_man::converts_errno) {
         facts.push(atlas_external::freebsd_doc::ERRNO.to_string());
     }
-    if let Some((w, _)) = record.and_then(crate::generate::measured_return) {
+    if let Some((w, _)) = record.and_then(atlas_choices::measured::measured_return) {
         facts.push(crate::generate::return_fact(&w));
     }
     facts
@@ -737,7 +741,7 @@ fn declared_in(r: &Read) -> Vec<(String, String)> {
             .into_iter()
             .flatten()
             .filter_map(|e| e["function"].as_str())
-            .map(|n| (n.to_string(), names::nid(n)))
+            .map(|n| (n.to_string(), atlas_shared::nid(n)))
             .collect();
     let header = r.n.has_names || !alone.is_empty();
     entries
@@ -785,7 +789,7 @@ fn declared_of(read: &[Read]) -> Result<BTreeMap<String, Declared>, Refused> {
     Ok(out)
 }
 
-pub use atlas_choices::see_also::{has_see_also, see_also_fault, see_also_faults};
+use atlas_choices::see_also::see_also_faults;
 
 /// Every function the headers declare, by name, over every library of `names_dir` and of the newest
 /// root of the platform whose reference root is `measured_dir`, but `except`: what a `see_also` may
@@ -797,7 +801,7 @@ pub fn declared_beside(
     external: &Path,
     except: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
-    let roots = crate::roots::of_platform(measured_dir, crate::firmware::REFERENCE)?;
+    let roots = crate::roots::of_platform(measured_dir, atlas_shared::firmware::REFERENCE)?;
     let newest = roots
         .last()
         .map_or_else(|| measured_dir.to_path_buf(), |r| r.dir.clone());
@@ -876,7 +880,7 @@ pub fn carried_pages(
             docs: Some(docs),
         };
         for entry in r.n.names_doc["functions"].as_array().into_iter().flatten() {
-            let Some(nid) = entry["function"].as_str().map(names::nid) else {
+            let Some(nid) = entry["function"].as_str().map(atlas_shared::nid) else {
                 continue;
             };
             let Some(m) = freebsd_page(&lib, &nid, Some(entry)) else {

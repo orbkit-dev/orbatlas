@@ -196,7 +196,7 @@ impl Progress {
 }
 
 // The kinds of row, and which faults contradict one (ABI-111), are the names check's: one rule.
-pub use atlas_choices::names::{contradicts, is_under, Kind};
+use atlas_choices::names::{contradicts, Kind};
 
 /// One function or one layout, with its checklist.
 #[derive(Debug, Clone, PartialEq)]
@@ -365,22 +365,8 @@ pub struct Facts<'a> {
     pub families: &'a dyn Families,
 }
 
-use atlas_choices::constant_sets::Families;
-
-/// A names check's [`names::HeaderMembers`] as the families a constant set reads: the one lookup
-/// both use.
-pub struct FamiliesOf<'h>(pub &'h dyn names::HeaderMembers);
-
-impl Families for FamiliesOf<'_> {
-    fn family(
-        &self,
-        tree: &str,
-        header: &str,
-        prefix: &str,
-    ) -> Result<atlas_choices::constant_sets::Family, String> {
-        self.0.family(tree, header, prefix)
-    }
-}
+use atlas_choices::names::FamiliesOf;
+use atlas_external::constants::Families;
 
 fn items<'d>(names: &'d Map<String, Value>, section: &str) -> &'d [Value] {
     names
@@ -390,9 +376,11 @@ fn items<'d>(names: &'d Map<String, Value>, section: &str) -> &'d [Value] {
 }
 
 fn function_entry<'d>(names: &'d Map<String, Value>, nid: &str) -> Option<&'d Value> {
-    items(names, "functions")
-        .iter()
-        .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid))
+    items(names, "functions").iter().find(|e| {
+        e["function"]
+            .as_str()
+            .is_some_and(|n| atlas_shared::nid(n) == nid)
+    })
 }
 
 fn structure_entry<'d>(names: &'d Map<String, Value>, key: &str) -> Option<&'d Value> {
@@ -930,7 +918,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             type_methods,
         ));
     }
-    let width = generate::measured_return(record).is_some();
+    let width = atlas_choices::measured::measured_return(record).is_some();
     if !width {
         own_missing.push("return width".into());
     }
@@ -990,14 +978,14 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
 
 /// Where function `nid` is libc's to declare, what each pinned tree's page says of it: its name (in
 /// names/, else ps4libdoc's) has a page in a pinned tree, by the rule generate refuses a names entry
-/// by ([`crate::libc_report::libc_page`]), and the verdicts are libc-report's
+/// by ([`atlas_choices::libc::libc_page`]), and the verdicts are libc-report's
 /// ([`crate::libc_report::verdicts`]). `None` for a function in the naming queue: an sce name, one
 /// without the prefix that no tree has a page for (decision-19), or one nothing names.
 pub fn linked_by_libc(facts: &Facts, nid: &str) -> Option<Vec<TreeVerdict>> {
     let name = function_entry(facts.names, nid)
         .and_then(|e| e["function"].as_str())
         .or_else(|| facts.known.get(nid).map(String::as_str))?;
-    crate::libc_report::libc_page(facts.pages.iter().map(|(_, p)| p), name)?;
+    atlas_choices::libc::libc_page(facts.pages.iter().map(|(_, p)| p), name)?;
     Some(crate::libc_report::verdicts(
         facts.pages.iter().map(|(l, p)| (l.as_str(), p)),
         name,
@@ -1113,7 +1101,7 @@ pub fn entry_rows(facts: &Facts, section: &str, entry: &Value) -> Vec<Row> {
     if section == "functions" {
         return entry["function"]
             .as_str()
-            .map(|n| vec![function_row(facts, &names::nid(n))])
+            .map(|n| vec![function_row(facts, &atlas_shared::nid(n))])
             .unwrap_or_default();
     }
     let keys = names::bound_keys(entry);
@@ -1145,7 +1133,7 @@ pub fn rows(facts: &Facts) -> Vec<Row> {
         .collect();
     for entry in items(facts.names, "functions") {
         if let Some(name) = entry["function"].as_str() {
-            let nid = names::nid(name);
+            let nid = atlas_shared::nid(name);
             if !facts.measured["functions"][&nid].is_object() {
                 out.push(function_row(facts, &nid));
             }
@@ -1204,7 +1192,7 @@ fn fault_prefixes(names: &Map<String, Value>, row: &Row) -> Vec<String> {
         let mine = match row.kind {
             Kind::Function => entry["function"]
                 .as_str()
-                .is_some_and(|n| names::nid(n) == row.key),
+                .is_some_and(|n| atlas_shared::nid(n) == row.key),
             Kind::Structure if row.key.is_empty() => {
                 entry["structure"].as_str() == row.name.as_deref()
                     && names::bound_keys(entry).is_empty()
@@ -1251,7 +1239,7 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
         facts.measured,
         image["platform"]
             .as_str()
-            .unwrap_or(crate::roots::DEFAULT_PLATFORM),
+            .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM),
         image["firmware"].as_str().unwrap_or("?"),
         &[],
         true,
@@ -1259,7 +1247,7 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
     // ABI-117's pending `differs-in-older-version`: what an arm contradicts of an unscoped entry.
     let platform = image["platform"]
         .as_str()
-        .unwrap_or(crate::roots::DEFAULT_PLATFORM);
+        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
     let pending = crate::versions::pending(&report.differs, platform);
     over_range(&mut lib, facts.names, &differences, &pending);
     lib
@@ -1605,7 +1593,7 @@ pub fn load_roots(
     );
     let platform = measured["image"]["platform"]
         .as_str()
-        .unwrap_or(crate::roots::DEFAULT_PLATFORM)
+        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM)
         .to_string();
     let pending = crate::versions::pending(&report.differs, &platform);
     let mut differs = Vec::new();

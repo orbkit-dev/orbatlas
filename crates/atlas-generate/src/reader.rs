@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::progress::{self, Group, Kind};
+use crate::progress::{self, Group};
+use atlas_choices::names::Kind;
 
 // --- addresses ------------------------------------------------------------------------------------
 
@@ -251,7 +252,7 @@ pub struct LibraryChanges {
 }
 
 /// The changelog: only what both sides measured and measured otherwise ([`crate::roots::differences`],
-/// [`atlas_choices::measured::measured_differ`]).
+/// [`atlas_shared::measured::measured_differ`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Changelog {
     /// Every firmware measured, oldest first; with one there is nothing to compare between firmwares.
@@ -397,7 +398,7 @@ pub fn xrefs(
         .map(|(section, name)| {
             let ours = declared
                 .get(name)
-                .filter(|_| section == crate::manuals::SECTION);
+                .filter(|_| section == atlas_choices::see_also::SECTION);
             Xref {
                 name: name.clone(),
                 section: section.clone(),
@@ -432,7 +433,7 @@ pub fn library_changes(
     let names = progress::names_of(names_dir, library)?;
     let platform = measured["image"]["platform"]
         .as_str()
-        .unwrap_or(crate::roots::DEFAULT_PLATFORM);
+        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
     let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
     let changes = |with: &[(String, Value)], arms: bool| -> Vec<FunctionChanges> {
         crate::versions::differences(&names, &measured, platform, &newest.firmware, with, arms)
@@ -471,7 +472,7 @@ fn names_entry(names: &serde_json::Map<String, Value>, nid: &str) -> Option<Stri
         .into_iter()
         .flatten()
         .filter_map(|e| e["function"].as_str())
-        .find(|n| atlas_choices::names::nid(n) == nid)
+        .find(|n| atlas_shared::nid(n) == nid)
         .map(str::to_string)
 }
 
@@ -503,7 +504,7 @@ fn download(url: &str, bytes: &[u8]) -> Download {
 /// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
 /// manuals` would refuse.
 pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
-    let roots = crate::roots::of_platform(&paths.measured, crate::firmware::REFERENCE)?;
+    let roots = crate::roots::of_platform(&paths.measured, atlas_shared::firmware::REFERENCE)?;
     let newest = roots.last().ok_or("no root to read")?.clone();
     let all = crate::manuals::libraries(&paths.names, &newest.dir);
     let named: BTreeSet<String> = crate::generate::libraries(&paths.names)
@@ -718,7 +719,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
     }
 
     // The libc report, as `ps4-abi libc-report` computes it, over the declared root's libraries.
-    let trees: Vec<(&str, &crate::libc_report::Pages)> = docs
+    let trees: Vec<(&str, &atlas_choices::libc::Pages)> = docs
         .trees
         .iter()
         .map(|t| (t.label.as_str(), &t.pages))
@@ -746,7 +747,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
 
     Ok(Site {
         index: Index {
-            platform: crate::roots::DEFAULT_PLATFORM.to_string(),
+            platform: atlas_shared::measured::DEFAULT_PLATFORM.to_string(),
             declared: newest.firmware.clone(),
             firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
             libraries: summaries,

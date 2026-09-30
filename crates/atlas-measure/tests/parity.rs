@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-5.7's first criterion: measured/ regenerated from the owner's store equals ps4-abi's committed
-//! measured/ at [`COMMIT`] byte for byte, but for the measuring tool's revision (this build's
-//! measuring digest where ps4-abi's was 559afa7d). The regeneration is ps4-abi's regen script
+//! measured/ at the reference commit (atlas_testkit::reference) byte for byte, but for the
+//! measuring tool's revision (this build's measuring digest where ps4-abi's was 559afa7d). The regeneration is ps4-abi's regen script
 //! translated to this crate's API: every library of `measured/*.json` from firmware 11.00's
 //! /system/common/lib with the system modules as callers (libkernel and libkernel_devtoollog with
 //! FreeBSD's table and libkernel_sys.sprx, libSceGnmDriver with its Neo variant), every caller corpus
@@ -23,14 +23,11 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atlas_measure::ceilings::Corpus;
 use atlas_measure::ingest::{ingest, render, KernelTable, Options};
 use serde_json::Value;
 
-/// ps4-abi's data commit (2026-09-30) whose measured/ the ingest is held to.
-const COMMIT: &str = "b2e04c4";
 /// Its measuring digest, which its files name as the tool's revision.
 const THEIR_DIGEST: &str = "559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159";
 const FIRMWARE: &str = "11.00";
@@ -38,11 +35,6 @@ const CALLERS_NAME: &str = "system modules, /system/common/lib, firmware 11.00";
 
 fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").expect("HOME"))
-}
-
-fn ps4_abi() -> PathBuf {
-    std::env::var_os("ORBATLAS_PS4_ABI")
-        .map_or_else(|| home().join("src/orbis-ports/ps4-abi"), PathBuf::from)
 }
 
 fn store() -> PathBuf {
@@ -55,48 +47,6 @@ fn store() -> PathBuf {
 fn sweep_cache() -> PathBuf {
     std::env::var_os("ORBATLAS_SWEEP_CACHE")
         .map_or_else(|| home().join(".cache/ps4-abi-sweep"), PathBuf::from)
-}
-
-/// `git` in the ps4-abi checkout, every GIT_* variable cleared.
-fn git(args: &[&str]) -> Vec<u8> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(ps4_abi()).args(args);
-    for (k, _) in std::env::vars_os() {
-        if k.to_string_lossy().starts_with("GIT_") {
-            cmd.env_remove(k);
-        }
-    }
-    let out = cmd.output().expect("git runs");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    out.stdout
-}
-
-/// ps4-abi's measured/, hardware/ and external/ps4libdoc at [`COMMIT`], unpacked under `into`.
-fn committed(into: &Path) {
-    std::fs::create_dir_all(into).expect("mkdir");
-    let tar = git(&[
-        "archive",
-        "--format=tar",
-        COMMIT,
-        "measured",
-        "hardware",
-        "external/ps4libdoc",
-    ]);
-    let tar_path = into.join("committed.tar");
-    std::fs::write(&tar_path, tar).expect("write the archive");
-    let status = Command::new("tar")
-        .arg("-xf")
-        .arg(&tar_path)
-        .arg("-C")
-        .arg(into)
-        .status()
-        .expect("tar runs");
-    assert!(status.success());
-    std::fs::remove_file(&tar_path).ok();
 }
 
 fn files(dir: &Path, root: &Path, out: &mut BTreeSet<String>) {
@@ -158,8 +108,7 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
         PathBuf::from,
     );
     let _ = std::fs::remove_dir_all(&scratch);
-    let theirs = scratch.join("ps4-abi");
-    committed(&theirs);
+    let theirs = atlas_testkit::reference::root();
     let ours = scratch.join("orbatlas");
     let measured = ours.join("measured");
     std::fs::create_dir_all(&measured).expect("mkdir");

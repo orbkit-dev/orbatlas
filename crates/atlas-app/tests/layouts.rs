@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use atlas_app::layouts::{self, LayoutView, Tone};
 use atlas_app::workbench::{Tab, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 /// SceImeParam: 96 bytes, three 32-byte clears and one 4-byte value store at 0.
@@ -54,7 +54,7 @@ impl Drop for Scratch {
 /// libSceIme with the synthetic names document, which binds SceImeParam.
 fn ime(dir: &Path) -> Session {
     std::fs::copy(
-        root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+        atlas_testkit::synthetic("libSceIme.names.yaml"),
         dir.join("names/libSceIme.yaml"),
     )
     .expect("copy");
@@ -96,8 +96,7 @@ fn kernel(dir: &Path) -> Session {
     )
     .expect("copy");
     let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let trees = support::settings().trees;
     let mut session = Session::open(path, &root().join("measured/libkernel.json"))
         .expect("opens")
         .with_external(&root().join("external/ps4libdoc"))
@@ -111,7 +110,7 @@ fn kernel(dir: &Path) -> Session {
             .with_freebsd(tree.checkout().expect("HOME"), &tree.label())
             .expect("the tree's pages");
     }
-    session.with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"))
+    session.with_freebsd_headers(trees, support::settings().bin)
 }
 
 /// A libkernel of one function and the layouts given, with an empty names document: a planted
@@ -554,8 +553,7 @@ fn no_freebsd_layout_where_an_access_disagrees() {
         "schema: \"{}\"\nlibrary: \"libkernel\"\n\nfunctions:\n- function: \"sceKernelNanosleep\"\n",
         atlas_choices::names::SCHEMA
     );
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let trees = support::settings().trees;
     let master = trees[0]
         .checkout()
         .expect("HOME")
@@ -568,7 +566,7 @@ fn no_freebsd_layout_where_an_access_disagrees() {
     .expect("opens")
     .with_syscalls(&master, trees[0].short())
     .expect("the pinned tree")
-    .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
+    .with_freebsd_headers(trees, support::settings().bin);
     s.name_structure(RMTP, "SceKernelTimespec").expect("named");
     let mut wb = Workbench::new(s);
     select(&mut wb, RMTP);

@@ -5,7 +5,7 @@
 //! function's floor or below its callers' ceiling, and the chain says which.
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 /// Two unmoved edges, positions 0 and 1, to parameters 0 and 1 of `pthread_exit`.

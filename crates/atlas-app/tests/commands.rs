@@ -33,9 +33,17 @@ impl Drop for Scratch {
 #[test]
 fn an_imported_project_holds_the_commits_data_and_records_where_it_came_from() {
     let s = Scratch::new("import");
-    let project = import_ps4_abi(&support::ps4_abi(), support::COMMIT, &s.0)
-        .unwrap_or_else(|e| panic!("{e}"));
-    assert!(project.file.orbatlas.commit.starts_with(support::COMMIT));
+    let project = import_ps4_abi(
+        atlas_testkit::reference::dir(),
+        atlas_testkit::reference::commit(),
+        &s.0,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(project
+        .file
+        .orbatlas
+        .commit
+        .starts_with(atlas_testkit::reference::commit()));
     assert_eq!(project.file.orbatlas.commit.len(), 40);
     assert_eq!(
         project.file.orbatlas.measuring_digest,
@@ -57,12 +65,16 @@ fn an_imported_project_holds_the_commits_data_and_records_where_it_came_from() {
     }
     assert!(!s.0.join(".ps4-abi.tar").exists(), "the archive is removed");
     // The controls: a directory that holds something, and a commit the checkout lacks.
-    let Err(again) = import_ps4_abi(&support::ps4_abi(), support::COMMIT, &s.0) else {
+    let Err(again) = import_ps4_abi(
+        atlas_testkit::reference::dir(),
+        atlas_testkit::reference::commit(),
+        &s.0,
+    ) else {
         panic!("a non-empty directory is refused");
     };
     assert!(again.contains("not empty"), "{again}");
     let t = Scratch::new("nocommit");
-    let Err(why) = import_ps4_abi(&support::ps4_abi(), "0000000000000000", &t.0) else {
+    let Err(why) = import_ps4_abi(atlas_testkit::reference::dir(), "0000000000000000", &t.0) else {
         panic!("no such commit is refused");
     };
     assert!(why.contains("git rev-parse"), "{why}");
@@ -81,7 +93,12 @@ fn open_refuses_what_is_not_a_project_and_a_layout_it_does_not_read() {
         .expect("no orbatlas.toml");
     assert!(why.contains("is not a project"), "{why}");
     let p = Scratch::new("open-project");
-    import_ps4_abi(&support::ps4_abi(), support::COMMIT, &p.0).unwrap_or_else(|e| panic!("{e}"));
+    import_ps4_abi(
+        atlas_testkit::reference::dir(),
+        atlas_testkit::reference::commit(),
+        &p.0,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     // A project whose file puts measured/ elsewhere.
     let file = p.0.join(PROJECT_FILE);
     let text = std::fs::read_to_string(&file).expect("the file");

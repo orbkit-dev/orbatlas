@@ -10,7 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atlas_choices::constant_sets::{self as sets, Families, Target};
+use atlas_choices::constant_sets::{self as sets, Target};
+use atlas_external::constants::Families;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -335,7 +336,7 @@ pub fn set_view(session: &Session, name: &str) -> Result<SetView, Refusal> {
             ),
             Target::Param { function, param } => (
                 format!("{function} · arg {param}"),
-                Some(atlas_choices::names::nid(function)),
+                Some(atlas_shared::nid(function)),
                 Some(*param),
                 "own",
             ),
@@ -347,7 +348,7 @@ pub fn set_view(session: &Session, name: &str) -> Result<SetView, Refusal> {
             ),
             Target::Returns { function } => (
                 format!("what {function} returns"),
-                Some(atlas_choices::names::nid(function)),
+                Some(atlas_shared::nid(function)),
                 None,
                 "own",
             ),
@@ -973,7 +974,7 @@ impl Session {
         let declares = |t: &str| crate::constants::declares_type(&trees, t);
         let pages = self.freebsd_pages();
         let libc_params = |f: &str| {
-            let (_, p) = atlas_generate::libc_report::libc_page(pages.iter().map(|(_, p)| p), f)?;
+            let (_, p) = atlas_choices::libc::libc_page(pages.iter().map(|(_, p)| p), f)?;
             Some(p.params.iter().map(|q| q.name.clone()).collect())
         };
         sets::check(doc, families(), &declares, &libc_params)

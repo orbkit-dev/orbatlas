@@ -12,8 +12,9 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
 use atlas_generate::progress::{self, Inputs};
+use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 const RENAME: &str = "sceKernelRename";
@@ -31,7 +32,10 @@ fn measured() -> Value {
         serde_json::from_str(&std::fs::read_to_string(root().join(p)).expect("read")).expect("JSON")
     };
     let mut doc = read("measured/libSceIme.json");
-    let record = read("abi-core/tests/synthetic/rename-like.json");
+    let record: Value = serde_json::from_str(
+        &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
+    )
+    .expect("JSON");
     assert_eq!(record["nid"], nid(RENAME));
     doc["functions"][nid(RENAME)] = record;
     doc

@@ -7,7 +7,7 @@
 mod support;
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 /// tiny.c's module, measured, and a names file naming sceTinyTakesPath's parameter `path`.

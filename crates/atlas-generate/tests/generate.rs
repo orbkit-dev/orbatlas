@@ -194,9 +194,8 @@ fn measured_doc() -> Value {
 }
 
 fn names_doc() -> Map<String, Value> {
-    let text =
-        std::fs::read_to_string(root().join("abi-core/tests/synthetic/libSceIme.names.yaml"))
-            .expect("the test names document");
+    let text = std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+        .expect("the test names document");
     read(&text).expect("reads")
 }
 
@@ -407,14 +406,14 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     // decision-29 §4: the availability data beside the headers, byte for byte (ABI-118).
     let roots = atlas_generate::roots::of_platform(
         &root().join("measured"),
-        atlas_generate::firmware::REFERENCE,
+        atlas_shared::firmware::REFERENCE,
     )
     .expect("the roots");
     let doc = atlas_generate::availability::availability(
         &roots,
         &atlas_generate::generate::measured_libraries(&root().join("measured")),
         Some(&root().join("external/ps4libdoc")),
-        atlas_generate::firmware::ROWS,
+        atlas_shared::firmware::ROWS,
         "ps4",
     )
     .expect("the committed roots give availability");
@@ -558,7 +557,7 @@ fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
                 .next()
         })
         .filter(|name| {
-            let r = &measured["functions"][atlas_choices::names::nid(name)];
+            let r = &measured["functions"][atlas_shared::nid(name)];
             let zero = |key: &str| r[key]["ceiling"]["value"].as_u64() == Some(0);
             !(zero("arity")
                 && zero("float_arity")
@@ -631,7 +630,7 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
 #[test]
 fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() {
     let names = names_doc();
-    let nid = atlas_choices::names::nid("sceImeOpen");
+    let nid = atlas_shared::nid("sceImeOpen");
     let (written, pending) = atlas_generate::generate::function_declaration_as_written(
         &real_measured_doc(),
         &names,
@@ -667,7 +666,7 @@ fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() 
 #[test]
 fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
     let names = names_doc();
-    let nid = atlas_choices::names::nid("sceImeOpen");
+    let nid = atlas_shared::nid("sceImeOpen");
     let pending =
         atlas_generate::generate::function_declaration(&real_measured_doc(), &names, &nid, None)
             .expect("pending is declared, unspecified");
@@ -1245,7 +1244,7 @@ fn every_name_in_a_names_header_hashes_to_its_nid() {
             let macro_name = words.nth(1).expect("a macro name");
             let nid = words.next().expect("a NID").trim_matches('"');
             let name = macro_name.trim_start_matches("ORBIS_NID_");
-            assert_eq!(nid, atlas_choices::names::nid(name), "{line}");
+            assert_eq!(nid, atlas_shared::nid(name), "{line}");
             checked += 1;
         }
         assert!(checked > 50, "{library}: {checked}");
@@ -1281,7 +1280,7 @@ fn declarable() -> Value {
     let mut floor = fact(2, "ABI-1");
     floor.as_object_mut().expect("an object").remove("callers");
     json!({
-        "nid": atlas_choices::names::nid(MEASURED_ONLY),
+        "nid": atlas_shared::nid(MEASURED_ONLY),
         "library": "libSceIme",
         "address": "0x10",
         "arity": {"floor": floor, "ceiling": fact(2, "ABI-7")},
@@ -1305,7 +1304,7 @@ fn declarable() -> Value {
 /// external/.
 fn header_with(record: Value) -> String {
     let mut measured = measured_doc();
-    let nid = atlas_choices::names::nid(MEASURED_ONLY);
+    let nid = atlas_shared::nid(MEASURED_ONLY);
     measured["functions"][&nid] = record;
     let known = [(nid, MEASURED_ONLY.to_string())].into_iter().collect();
     atlas_generate::generate::header_text(
@@ -1509,7 +1508,7 @@ fn kernel_table(nr: u64, name: &str, by: Option<&str>) -> Value {
 /// on 136, corroborated by an export named `mkdir`, is still declared, and says so.
 #[test]
 fn a_floor_the_table_gives_is_declared_only_when_an_export_corroborates_its_number() {
-    let mkdir = atlas_choices::names::nid("mkdir");
+    let mkdir = atlas_shared::nid("mkdir");
     let mut record = declarable();
     record["arity"]["floor"]["kernel_table"] = kernel_table(136, "mkdir", Some(&mkdir));
     let text = header_with(record);
@@ -1536,7 +1535,7 @@ fn a_floor_the_table_gives_is_declared_only_when_an_export_corroborates_its_numb
 #[test]
 fn test_a_names_entry_wins_over_a_declaration_from_measurement() {
     let named = "sceImeParamInit";
-    let nid = atlas_choices::names::nid(named);
+    let nid = atlas_shared::nid(named);
     let mut measured = measured_doc();
     let mut record = declarable();
     record["nid"] = json!(nid);
@@ -1566,7 +1565,7 @@ fn test_a_names_entry_wins_over_a_declaration_from_measurement() {
 #[test]
 fn a_name_without_the_sce_prefix_is_never_declared_from_its_measurement() {
     let name = "pthread_test_measured_only";
-    let nid = atlas_choices::names::nid(name);
+    let nid = atlas_shared::nid(name);
     let mut measured = measured_doc();
     let mut record = declarable();
     record["nid"] = json!(nid);
@@ -1632,7 +1631,7 @@ fn generated_with_runs(
     for (run, function) in runs {
         let dir = scratch.0.join("hardware").join(run);
         std::fs::create_dir_all(&dir).expect("mkdir");
-        let record = json!({"schema": atlas_generate::inputs::RUN_DIR_SCHEMA, "run": run,
+        let record = json!({"schema": atlas_shared::runs::RUN_DIR_SCHEMA, "run": run,
                             "log": "run.klog", "targets": {},
                             "calls": {"init": {"function": function, "library": "libSceIme"}}});
         std::fs::write(dir.join("run.json"), record.to_string()).expect("write");
@@ -1736,7 +1735,7 @@ fn a_console_run_does_not_make_a_name_libc_declares_ours() {
         json!({"function": name, "returns": "int32_t",
                "sources": [console_run(&["function", "returns"], NONSCE_RUN)]})
     };
-    let call = |function: &str| atlas_generate::inputs::RunCall {
+    let call = |function: &str| atlas_shared::runs::RunCall {
         run: NONSCE_RUN.into(),
         tag: "t".into(),
         function: function.into(),
@@ -2129,7 +2128,7 @@ fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
     .into_iter()
     .map(|(nid, k)| (nid, k.name))
     .collect();
-    let usleep = atlas_choices::names::nid("sceKernelUsleep");
+    let usleep = atlas_shared::nid("sceKernelUsleep");
     let block = |measured: &Value| {
         let text = atlas_generate::generate::header_text_with(
             "libkernel",
@@ -2165,7 +2164,7 @@ fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
 fn a_page_that_disagrees_with_the_measurement_describes_nothing() {
     let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
         .expect("measured");
-    let nid = atlas_choices::names::nid("sceKernelMunmap");
+    let nid = atlas_shared::nid("sceKernelMunmap");
     let known = |n: &str| (n == nid).then(|| "sceKernelMunmap".to_string());
     let record = measured["functions"][&nid].clone();
     let found = shared_docs()

@@ -30,7 +30,3 @@ pub fn read_corpora(measured_dir: &Path, library: &str) -> Result<Vec<Value>, St
     }
     Ok(out)
 }
-
-// How a run lies under `hardware/`, every run found there, and what a run called: atlas-shared's
-// (decision-3), which atlas-measure's klog ingest reads the runs by.
-pub use atlas_shared::runs::{run_calls, run_ids, RunCall, RUN_DIR_SCHEMA, RUN_RECORD, RUN_SCHEMA};

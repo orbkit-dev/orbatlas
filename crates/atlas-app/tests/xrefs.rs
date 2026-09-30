@@ -12,7 +12,7 @@ use std::path::Path;
 use atlas_app::workbench::Workbench;
 use atlas_app::xrefs::{Config, Sites, Xrefs};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 
 /// tiny and its caller in a module cache and a corpus under `dir`, tiny measured with its callers
 /// swept over the system modules, and the workbench over it with the cross-references looking there.

@@ -3,12 +3,10 @@
 
 //! ABI-96: how measured/ is written, and the proof that writing it smaller changed no fact.
 
-mod support;
-
 use atlas_measure::ingest::{render, SHORT_ARRAY};
 use serde_json::{json, Value};
 
-use support::git;
+use atlas_testkit::reference::git;
 
 fn pretty(doc: &Value) -> String {
     serde_json::to_string_pretty(doc).expect("renders") + "\n"
@@ -85,7 +83,7 @@ fn scalars_and_keys_are_written_as_serde_json_writes_them() {
 /// puts on one line (a small corpus file may hold none, and then the two forms agree).
 #[test]
 fn every_measured_file_is_what_render_writes() {
-    let files: Vec<String> = support::listed("measured")
+    let files: Vec<String> = atlas_testkit::reference::listed("measured")
         .into_iter()
         .filter(|f| f.ends_with(".json"))
         .collect();
@@ -97,7 +95,7 @@ fn every_measured_file_is_what_render_writes() {
     }
     let mut with_short = 0;
     for file in &files {
-        let text = support::committed(file);
+        let text = atlas_testkit::reference::text(file);
         let doc: Value = serde_json::from_str(&text).expect("parses");
         assert!(render(&doc) == text, "{file}: not what render writes");
         if has_short_array(&doc) {

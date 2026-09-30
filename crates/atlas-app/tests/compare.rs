@@ -18,17 +18,13 @@ use std::sync::OnceLock;
 use atlas_app::code::Code;
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceTiny";
 const GROWS: &str = "sceTinyGrows";
 const GATE: &str = "sceTinySdkGate";
 const SOURCE: &str = "system/common/lib/libSceTiny.sprx";
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
 
 struct Scratch(PathBuf);
 
@@ -123,7 +119,7 @@ fn open(scratch: &Scratch, older: Option<&Build>, ghidra: bool) -> Workbench {
         Session::open(path, &scratch.join(&format!("measured/{LIBRARY}.json"))).expect("opens");
     let mut code = Code::open(&cache, session.measured());
     if ghidra {
-        let g = support::pins::ghidra(&root().join("pins.toml")).expect("the [ghidra] pin");
+        let g = support::settings().decomp;
         assert!(
             g.binary.is_file(),
             "no {}: run `cargo xtask bootstrap`",

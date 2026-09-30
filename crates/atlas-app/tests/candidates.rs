@@ -9,12 +9,8 @@
 mod support;
 
 use atlas_app::{Kinship, NamesPath, Session, Sourced};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
-
-fn root() -> std::path::PathBuf {
-    support::root().to_path_buf()
-}
 
 fn key(name: &str) -> String {
     format!("libkernel:{}:arg1", nid(name))
@@ -61,8 +57,7 @@ fn session(dir: &std::path::Path) -> Session {
         atlas_choices::names::SCHEMA
     );
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("pins");
+    let trees = support::settings().trees;
     let master = trees[0]
         .checkout()
         .expect("HOME")

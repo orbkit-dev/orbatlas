@@ -37,8 +37,8 @@ pub fn functions(a: &Value, b: &Value, a_is: &str, b_is: &str) -> BTreeMap<Strin
             (true, false) => what.push(format!("absent at {a_is}, exported at {b_is}")),
             _ => {
                 let (fa, fb) = (
-                    atlas_generate::roots::facts(ra),
-                    atlas_generate::roots::facts(rb),
+                    atlas_shared::facts::facts(ra),
+                    atlas_shared::facts::facts(rb),
                 );
                 // Only a fact both measured can differ (atlas_measure::gates::measured_differ).
                 for (k, x) in &fa {

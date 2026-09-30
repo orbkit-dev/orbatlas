@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Console runs into `measured/hardware/` (ABI-23, decision-9): that ps4-abi's committed files
-//! (b2e04c4) are what its committed klogs give, that every claim a run record makes is checked
+//! (atlas_testkit::reference) are what its committed klogs give, that every claim a run record makes is checked
 //! against its log, and that the validator refuses what the schema forbids. That the names checker
 //! and the generator refuse a console and an image that disagree is atlas-choices' and
 //! atlas-generate's (their overlays of measured/hardware).
@@ -16,12 +16,10 @@ use std::path::{Path, PathBuf};
 use atlas_measure::hardware::{self, ingest, validate};
 use serde_json::{json, Value};
 
-mod support;
-
-/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (b2e04c4), which the runs below
+/// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (atlas_testkit::reference), which the runs below
 /// are read from.
 fn root() -> PathBuf {
-    support::checkout()
+    atlas_testkit::reference::root().to_path_buf()
 }
 
 fn external() -> PathBuf {

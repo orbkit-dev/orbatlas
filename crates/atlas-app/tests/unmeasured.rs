@@ -11,17 +11,13 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::Code;
 use atlas_app::workbench::{Followed, Target, Workbench};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_decomp::listing::Jump;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 /// tiny's module and the caller's in `<dir>/ps4/firmware/1.00`, tiny's only when `tiny`; the
 /// caller's measurement.
@@ -61,7 +57,7 @@ fn wb(dir: &Path, measured: serde_json::Value, external: bool) -> Workbench {
         let names = atlas_external::ps4libdoc::known_names("", "", &ext).expect("known names");
         code = code.with_names(names.into_iter().map(|(n, k)| (n, k.name)).collect());
     }
-    let g = support::pins::ghidra(&root().join("pins.toml")).expect("the [ghidra] pin");
+    let g = support::settings().decomp;
     assert!(
         g.binary.is_file(),
         "no {}: run `cargo xtask bootstrap`",

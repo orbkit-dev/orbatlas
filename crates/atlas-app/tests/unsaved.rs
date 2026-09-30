@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use atlas_app::workbench::{Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::json;
 
 struct Scratch(PathBuf);

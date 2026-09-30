@@ -1,16 +1,13 @@
-//! `cargo xtask ps4-abi-project [--out <dir>]`: a scratch project made from ps4-abi's committed
-//! data at [`COMMIT`] (atlas_app::commands::project::import_ps4_abi, from the checkout at
-//! `$ORBATLAS_PS4_ABI`, default `$HOME/src/orbis-ports/ps4-abi`), by default under the temporary
-//! directory, for `orbatlas` to open over the store (ATL-5.11). Never ps4-abi's working tree.
+//! `cargo xtask ps4-abi-project [--out <dir>]`: a scratch project made from the reference data
+//! pins.toml's `[reference]` pins, today ps4-abi's committed data (atlas_app::commands::project's
+//! `reference` and `import_ps4_abi`), by default under the temporary directory, for `orbatlas` to
+//! open over the store (ATL-5.11). Never the clone's working tree.
 //!
 //! `cargo xtask store-tests`: the tests that read the owner's store (`$ORBATLAS_STORE`, required),
 //! each a crate's `tests/store.rs`, ignored by `cargo test` and run here with `--ignored`.
 
 use std::path::PathBuf;
 use std::process::Command;
-
-/// ps4-abi's data commit (2026-09-30) the parity tests are held to.
-pub const COMMIT: &str = "b2e04c4";
 
 /// The crates whose tests/store.rs read the store, in the order they are run (a test holds it to
 /// the workspace).
@@ -23,18 +20,13 @@ pub const STORE_TESTS: &[&str] = &[
     "orbatlas",
 ];
 
-pub fn ps4_abi() -> Result<PathBuf, String> {
-    match std::env::var_os("ORBATLAS_PS4_ABI") {
-        Some(dir) => Ok(PathBuf::from(dir)),
-        None => std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("src/orbis-ports/ps4-abi"))
-            .ok_or_else(|| "HOME is not set".to_string()),
-    }
-}
-
 pub fn run(args: &[String]) -> Result<(), String> {
+    let (reference, commit) = atlas_app::commands::project::reference()?;
     let out = match args {
-        [] => std::env::temp_dir().join(format!("orbatlas-ps4-abi-{COMMIT}")),
+        [] => std::env::temp_dir().join(format!(
+            "orbatlas-ps4-abi-{}",
+            commit.get(..7).unwrap_or(&commit)
+        )),
         [flag, dir] if flag == "--out" => PathBuf::from(dir),
         _ => return Err("usage: cargo xtask ps4-abi-project [--out <dir>]".into()),
     };
@@ -49,7 +41,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         );
         return Ok(());
     }
-    atlas_app::commands::project::import_ps4_abi(&ps4_abi()?, COMMIT, &out)?;
+    atlas_app::commands::project::import_ps4_abi(&reference, &commit, &out)?;
     println!("{}", out.display());
     Ok(())
 }

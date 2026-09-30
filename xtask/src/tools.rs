@@ -37,18 +37,7 @@ fn git_in(dir: &Path, scrub: bool) -> Command {
     c
 }
 
-/// `cmd` given `env` without every GIT_* variable in it.
-pub fn without_git_env(
-    cmd: &mut Command,
-    env: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
-) {
-    cmd.env_clear();
-    for (k, v) in env {
-        if !k.to_string_lossy().starts_with("GIT_") {
-            cmd.env(k, v);
-        }
-    }
-}
+use atlas_testkit::git::without_git_env;
 
 /// The checkout of the clone `dir` belongs to: the parent of git's common directory, the same
 /// for every worktree.

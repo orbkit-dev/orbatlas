@@ -11,17 +11,13 @@
 mod support;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::Code;
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::json;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
 
 const PAGES: &[&str] = &["lib/libc/sys/open.2", "lib/libc/sys/ioctl.2"];
 
@@ -82,8 +78,7 @@ fn wb(dir: &Path, bound: bool) -> Workbench {
         ..Default::default()
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("the trees");
+    let trees = support::settings().trees;
     let pages = dir.join("freebsd");
     for page in PAGES {
         let from = trees[0].checkout().expect("a tree").join(page);
@@ -100,14 +95,14 @@ fn wb(dir: &Path, bound: bool) -> Workbench {
         .expect("opens")
         .with_freebsd(&pages, &trees[0].label())
         .expect("the pages")
-        .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
+        .with_freebsd_headers(trees, support::settings().bin);
     let known: BTreeMap<String, String> = ["open", "ioctl"]
         .iter()
         .map(|n| (nid(n), n.to_string()))
         .collect();
     let code = Code::open(&cache, session.measured())
         .with_names(known)
-        .with_ghidra(support::pins::ghidra(&pins).expect("the [ghidra] pin"));
+        .with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)
 }
 
@@ -219,7 +214,7 @@ fn a_binding_to_a_return_or_a_libc_parameter_that_does_not_exist_is_refused() {
 /// The ioctl decoding's constants are the pinned tree's sys/sys/ioccom.h.
 #[test]
 fn the_ioctl_rule_is_the_pinned_headers() {
-    let trees = support::pins::read_freebsd(&root().join("pins.toml")).expect("the trees");
+    let trees = support::settings().trees;
     let header = trees[0]
         .checkout()
         .expect("a tree")

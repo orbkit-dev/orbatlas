@@ -42,7 +42,7 @@ impl Tree {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
         std::fs::copy(
-            root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+            atlas_testkit::synthetic("libSceIme.names.yaml"),
             dir.join("names/libSceIme.yaml"),
         )
         .expect("copy");

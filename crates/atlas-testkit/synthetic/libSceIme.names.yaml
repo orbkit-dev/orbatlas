@@ -1,0 +1,61 @@
+# A names document WRITTEN FOR THE TESTS, never read as names/: libSceIme.yaml as it stood before
+# ABI-52, each name and type given a source of the right shape and no truth (decision-18). The
+# tests perturb it; names/libSceIme.yaml is what the headers are generated from.
+#
+# Names and types for libSceIme. WRITTEN BY A PERSON. ⚠ It holds no measurements: not an arity, not a
+# width, not a size, not an offset — those are measured/libSceIme.json, and `ps4-abi check` refuses this
+# file the moment it contradicts one (decision-1).
+#
+# The format is YAML whose scalars are written as JSON, one item per line, read by a strict reader that
+# names any line it does not recognise, and which any YAML reader also accepts. See docs/names-schema.md.
+#
+# ⚠ Every name below is checked against Sony's own image, not against a list: the NID that image exports
+# is SHA-1 of the name with a fixed suffix, so `sceImeParamInit` is verified by hashing to WmYDzdC4EHI
+# and a misspelling cannot pass. What is NOT checkable and is ours: every parameter name, every field
+# name, every type, and every return type. Those are choices, and where one is a guess it says
+# `unsure: true` and the generated header repeats that to its reader.
+#
+# 4 of the library's 54 exports are named here. The other 50 are not declared at all, which is the
+# honest state: a NID with no entry here gets no declaration rather than a guessed one.
+schema: "ps4-abi-names/1"
+library: "libSceIme"
+
+functions:
+- function: "sceImeParamInit"
+  returns: "int32_t"
+  params:
+  - {"name": "param", "type": "SceImeParam *", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["returns"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}
+  note: "Measured: floor 1, and the one argument is used as an address and written for 96 bytes. Ours: the name of the parameter, and the choice to call what it points at SceImeParam — which rests on the function's own name and on nothing measured. int32_t is a choice too: nothing here measures a return type."
+- function: "sceImeOpen"
+  returns: "int32_t"
+  params:
+  - {"name": "param", "type": "const SceImeParam *", "unsure": true, "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["returns"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}
+  note: "Measured: floor 1, the argument used as an address, 64 bits wide. ⚠ That it is the SAME structure sceImeParamInit fills is an inference from the two names and is marked unsure; no measurement relates the two. `const` is a choice: nothing was written through this argument on the path the run took, which is not proof that nothing ever is."
+- function: "sceImeGetPanelSize"
+  returns: "int32_t"
+  params:
+  - {"name": "param", "type": "const void *", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  - {"name": "width", "type": "uint32_t *", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  - {"name": "height", "type": "uint32_t *", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["returns"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}
+  note: "Measured: floor 3, all three arguments used as addresses, and 4 bytes written through each of the second and third. Ours: the names, and `const void *` for the first — deliberately, because the measurement says only that it is an address and naming a structure there would be an invention. The 4-byte out-parameters are as narrow as the measurement allows."
+- function: "sceImeClose"
+  returns: "int32_t"
+  sources:
+  - {"for": ["returns"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}
+  note: "⚠ No parameters are named, and that is the point. The run reached the function's two calls without touching an argument register, so measured/libSceIme.json carries no arity for it at all. The generated declaration is sceImeClose(), with unspecified arguments, which claims nothing — never sceImeClose(void), which would claim there are none."
+
+structures:
+- structure: "SceImeParam"
+  measured: "libSceIme:WmYDzdC4EHI:arg0"
+  fields:
+  - {"offset": 0, "name": "size", "type": "uint32_t", "unsure": true, "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  - {"offset": 4, "name": "unmeasured4", "type": "uint8_t[92]", "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}
+  sources:
+  - {"for": ["structure"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}
+  note: "Measured: 96 bytes written through the first argument of sceImeParamInit, as three 32-byte stores of zero at 0, 64 and 32 — an unrolled clear, so those are accesses and not members — plus one 4-byte non-zero store at 0. Ours: everything else. Only the 4-byte store at offset 0 distinguishes itself from the clear, which is why one field is named there and marked unsure, and the remaining 92 bytes are uint8_t filler rather than invented fields. ⚠ Calling the first field `size` is a guess from a common convention, and plan.md records that this API does NOT use a cbSize convention: 0 of 56 callees in libSceIme validate a size field. Distrust it accordingly."

@@ -555,7 +555,7 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
             add(at, 0, shown.clone(), basis(shown, s, Some(uses)));
         }
     }
-    const INT_REGS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+    use atlas_decomp::listing::INT_REGS;
     for layout in measured["structures"].as_object().into_iter().flatten() {
         let layout = layout.1;
         if layout["from"]["function_nid"] != nid {

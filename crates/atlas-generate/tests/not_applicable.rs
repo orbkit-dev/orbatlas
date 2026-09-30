@@ -10,8 +10,9 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
 use atlas_generate::progress::{self, Entry, Facts, Library, Method};
+use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 fn bound(value: u64) -> Value {
@@ -76,7 +77,7 @@ fn library(measured: &Value, names: &Map<String, Value>) -> Library {
             known: &BTreeMap::new(),
             pages: &[],
             others: &atlas_generate::flows::Nothing,
-            families: &atlas_generate::progress::FamiliesOf(support::pinned().headers()),
+            families: &atlas_choices::names::FamiliesOf(support::pinned().headers()),
         },
         &Default::default(),
     )
@@ -266,7 +267,7 @@ fn an_argument_passed_to_a_wrapper_of_another_library_is_not_applicable_through_
                 known: &BTreeMap::new(),
                 pages: &[],
                 others,
-                families: &atlas_generate::progress::FamiliesOf(support::pinned().headers()),
+                families: &atlas_choices::names::FamiliesOf(support::pinned().headers()),
             },
             &Default::default(),
         )

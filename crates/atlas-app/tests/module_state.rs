@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use atlas_app::steps::{Kind, State};
 use atlas_app::workbench::{Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::Value;
 
 struct Scratch(PathBuf);

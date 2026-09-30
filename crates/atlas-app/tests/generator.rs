@@ -8,12 +8,12 @@
 mod support;
 
 use atlas_app::generator::{errno_of, LibcReport};
-use atlas_choices::names::nid;
 use atlas_decomp::ghidra_facts::LibcPages;
 use atlas_image::image::Image;
+use atlas_shared::nid;
 
 /// Every pinned tree's pages, labelled, as the session reads them.
-fn pages() -> Vec<(String, atlas_generate::libc_report::Pages)> {
+fn pages() -> Vec<(String, atlas_choices::libc::Pages)> {
     support::settings()
         .trees
         .iter()

@@ -309,7 +309,7 @@ impl Code {
             .flatten()
         {
             if let Some(name) = entry["function"].as_str() {
-                names.insert(atlas_choices::names::nid(name), name.to_string());
+                names.insert(atlas_shared::nid(name), name.to_string());
             }
         }
         let naming = Naming {

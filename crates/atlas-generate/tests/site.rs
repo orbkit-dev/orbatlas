@@ -693,7 +693,7 @@ fn the_changelog_lists_only_what_both_versions_measured() {
     .expect("write");
     let roots = atlas_generate::roots::of_platform(
         &dir.join("measured"),
-        atlas_generate::firmware::REFERENCE,
+        atlas_shared::firmware::REFERENCE,
     )
     .expect("two roots");
     assert_eq!(2, roots.len());

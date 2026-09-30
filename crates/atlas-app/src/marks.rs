@@ -203,7 +203,7 @@ pub fn place(session: &Session, at: &str) -> Option<Place> {
     if let Some(rest) = at.strip_prefix("functions.") {
         let (name, tail) = head(rest);
         return Some(Place::Function {
-            nid: names::nid(&name),
+            nid: atlas_shared::nid(&name),
             param: param(&tail),
         });
     }
@@ -211,7 +211,7 @@ pub fn place(session: &Session, at: &str) -> Option<Place> {
         let (i, tail) = rest.split_once(']')?;
         let name = session.names()["functions"][i.parse::<usize>().ok()?]["function"].as_str()?;
         return Some(Place::Function {
-            nid: names::nid(name),
+            nid: atlas_shared::nid(name),
             param: param(tail),
         });
     }
@@ -244,7 +244,7 @@ impl Marks {
         let of: std::collections::BTreeMap<&str, &progress::Entry> = progress
             .entries
             .iter()
-            .filter(|e| e.row.kind == progress::Kind::Function)
+            .filter(|e| e.row.kind == atlas_choices::names::Kind::Function)
             .map(|e| (e.row.key.as_str(), e))
             .collect();
         let rows = session
@@ -286,14 +286,14 @@ impl Marks {
         self.progress
             .entries
             .iter()
-            .find(|e| e.row.kind == progress::Kind::Function && e.row.key == nid)
+            .find(|e| e.row.kind == atlas_choices::names::Kind::Function && e.row.key == nid)
     }
 
     /// The progress entry of layout `key`, or of the structure `name` bound to none when `key` is
     /// empty.
     pub fn layout_progress(&self, key: &str, name: Option<&str>) -> Option<&progress::Entry> {
         self.progress.entries.iter().find(|e| {
-            e.row.kind == progress::Kind::Structure
+            e.row.kind == atlas_choices::names::Kind::Structure
                 && e.row.key == key
                 && (!key.is_empty() || e.row.name.as_deref() == name)
         })

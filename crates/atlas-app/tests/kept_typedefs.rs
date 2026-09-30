@@ -12,8 +12,8 @@ mod support;
 use std::collections::BTreeSet;
 
 use atlas_app::generator::Generated;
-use atlas_choices::names::nid;
 use atlas_decomp::ghidra_facts::{names_prototype, Declarations, Library, KEPT};
+use atlas_shared::nid;
 use serde_json::Value;
 
 /// ABI-166, never worse than today: over every committed names/ file, each function whose

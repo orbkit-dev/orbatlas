@@ -107,7 +107,7 @@ fn a_library_opened_in_a_relative_repository_shows_no_host_path() {
     assert!(Path::new(&rel).is_relative() && Path::new(&rel).join("names").is_dir());
     let shown = |inputs: &launch::Inputs| {
         let mut wb = launch::open_library("libSceIme", inputs).expect("opens");
-        let nid = atlas_choices::names::nid("sceImeGetPanelSize");
+        let nid = atlas_shared::nid("sceImeGetPanelSize");
         let i = wb
             .marks()
             .rows

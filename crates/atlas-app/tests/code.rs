@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::Code;
 use atlas_app::workbench::{Followed, Target, Workbench};
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
 use atlas_decomp::listing::Jump;
+use atlas_shared::nid;
 
 fn files(dir: &Path, into: &mut BTreeSet<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("a directory").flatten() {

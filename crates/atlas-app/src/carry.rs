@@ -129,9 +129,7 @@ impl Session {
             .as_array()
             .into_iter()
             .flatten()
-            .find(|e| {
-                e["function"].as_str().map(atlas_choices::names::nid) == Some(nid.to_string())
-            })
+            .find(|e| e["function"].as_str().map(atlas_shared::nid) == Some(nid.to_string()))
             .and_then(|e| e["function"].as_str())
             .unwrap_or_default()
             .to_string();

@@ -104,7 +104,7 @@ fn the_proposed_fields_pass_check_over_the_layout_they_agree_with() {
     let short = fields(&layout, &record(24, &[(0, 4)]));
     let end = short.last().map_or(0, |f| {
         f["offset"].as_u64().unwrap_or(0)
-            + atlas_choices::names::type_size(f["type"].as_str().unwrap_or(""), &Default::default())
+            + atlas_shared::types::type_size(f["type"].as_str().unwrap_or(""), &Default::default())
                 .unwrap_or(0)
     });
     assert_eq!(24, end);

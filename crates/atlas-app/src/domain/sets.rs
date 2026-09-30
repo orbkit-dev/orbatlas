@@ -9,9 +9,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atlas_choices::names::nid;
 use atlas_external::ps4libdoc::ExportIndex;
 use atlas_generate::progress::{self, Group};
+use atlas_shared::nid;
 
 pub const SCHEMA: &str = "ps4-abi-set/1";
 
@@ -301,7 +301,7 @@ pub fn layouts(
             .entries
             .iter()
             .map(|e| &e.row)
-            .filter(|r| r.kind == progress::Kind::Structure && !r.key.is_empty())
+            .filter(|r| r.kind == atlas_choices::names::Kind::Structure && !r.key.is_empty())
     };
     let reached: Vec<&progress::Row> = layouts()
         .filter(|r| {
@@ -356,9 +356,9 @@ pub fn rows(resolved: &[Resolved], libraries: &BTreeMap<String, progress::Librar
         let mut found = false;
         for library in &r.measured {
             let entry = libraries.get(library).and_then(|lib| {
-                lib.entries
-                    .iter()
-                    .find(|e| e.row.kind == progress::Kind::Function && e.row.key == r.nid)
+                lib.entries.iter().find(|e| {
+                    e.row.kind == atlas_choices::names::Kind::Function && e.row.key == r.nid
+                })
             });
             if let Some(entry) = entry {
                 found = true;
@@ -506,7 +506,7 @@ mod tests {
     fn library(layouts: &[(&str, &str, Option<&str>)]) -> progress::Library {
         let entry = |key: &str, from: &str, name: Option<&str>| progress::Entry {
             row: progress::Row {
-                kind: progress::Kind::Structure,
+                kind: atlas_choices::names::Kind::Structure,
                 key: key.into(),
                 name: name.map(str::to_string),
                 ready: false,

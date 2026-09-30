@@ -14,11 +14,7 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::Code;
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 /// locals.c's module in a store under `dir`, measured, and its sha256.
 fn placed(dir: &Path) -> (serde_json::Value, String) {
@@ -62,8 +58,7 @@ fn annotations(dir: &Path, sha: &str, locals: &[String], structures: &[String]) 
 fn c_of(dir: &Path, measured: &serde_json::Value, function: &str, options: bool) -> String {
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceLocals.yaml")).expect("a names path");
-    let pins = root().join("pins.toml");
-    let trees = support::pins::read_freebsd(&pins).expect("the trees");
+    let trees = support::settings().trees;
     let page = "lib/libc/string/memcpy.3";
     let pages = dir.join("freebsd");
     std::fs::create_dir_all(pages.join("lib/libc/string")).expect("mkdir");
@@ -76,8 +71,8 @@ fn c_of(dir: &Path, measured: &serde_json::Value, function: &str, options: bool)
         .expect("annotations/")
         .with_freebsd(&pages, &trees[0].label())
         .expect("the page")
-        .with_freebsd_headers(trees, support::pins::llvm_bin(&pins).expect("LLVM"));
-    let g = support::pins::ghidra(&pins).expect("the [ghidra] pin");
+        .with_freebsd_headers(trees, support::settings().bin);
+    let g = support::settings().decomp;
     assert!(g.binary.is_file(), "no decomp: run `cargo xtask bootstrap`");
     let names = BTreeMap::from([(nid("memcpy"), "memcpy".to_string())]);
     let mut code = Code::open(&dir.join("ps4/firmware"), session.measured())

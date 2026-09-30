@@ -7,7 +7,7 @@
 //! control: the same record with the syscall corroborated, or with the ceiling from the image.
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 const RETAIL: &str = "1 call site(s) in 1 caller image(s) of retail title CUSA00001 \

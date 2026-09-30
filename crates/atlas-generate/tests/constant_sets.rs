@@ -12,8 +12,9 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
 use atlas_generate::progress::{self, Inputs};
+use atlas_shared::nid;
 use serde_json::{json, Map, Value};
 
 const FREEBSD_11: &str = "5ed7eb0d97ba4436218e810f61bd059acba984c2";
@@ -118,7 +119,7 @@ fn a_constant_set_changes_no_header() {
     )
     .expect("json");
     let doc = names::read(
-        &std::fs::read_to_string(root.join("abi-core/tests/synthetic/libSceIme.names.yaml"))
+        &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
             .expect("the test names document"),
     )
     .expect("reads");

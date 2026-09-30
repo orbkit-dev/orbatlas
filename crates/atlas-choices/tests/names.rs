@@ -12,7 +12,9 @@ use std::collections::BTreeSet;
 
 mod support;
 
-use atlas_choices::names::{is_filler, nid, read, type_size, Fault, SCHEMA};
+use atlas_choices::names::{is_filler, read, Fault, SCHEMA};
+use atlas_shared::nid;
+use atlas_shared::types::type_size;
 use serde_json::{json, Map, Value};
 use support::check;
 
@@ -21,7 +23,7 @@ const STRUCT: &str = "libSceIme:WmYDzdC4EHI:arg0";
 
 /// ps4-abi's measured/libSceIme.json as it is committed.
 fn real_measured() -> Value {
-    support::committed_json("measured/libSceIme.json")
+    atlas_testkit::reference::json("measured/libSceIme.json")
 }
 
 /// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over it:
@@ -50,7 +52,8 @@ fn exact(mut doc: Value) -> Value {
 }
 
 fn names_text() -> String {
-    support::committed("abi-core/tests/synthetic/libSceIme.names.yaml")
+    std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+        .expect("the test names document")
 }
 
 fn real_names() -> Map<String, Value> {
@@ -241,7 +244,7 @@ fn settled(names: &Map<String, Value>, measurements: &Value) {
 #[test]
 fn test_the_real_names_file_is_consistent_with_the_real_measurements() {
     accept(&real_names(), &measured());
-    let committed = support::committed("names/libSceIme.yaml");
+    let committed = atlas_testkit::reference::text("names/libSceIme.yaml");
     let committed = read(&committed).expect("reads");
     accept(&committed, &real_measured());
     // Option D: sceImeOpen and sceImeGetPanelSize rest on floors alone, so they are pending.
@@ -1329,7 +1332,7 @@ fn sizes_compile(shift: u64) -> Result<(), String> {
         .expect("clang's directory");
     let mut source =
         String::from("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n");
-    for (i, (spelling, size)) in atlas_choices::names::sized_spellings().enumerate() {
+    for (i, (spelling, size)) in atlas_shared::types::sized_spellings().enumerate() {
         let size = size + if i == 0 { shift } else { 0 };
         source.push_str(&format!(
             "_Static_assert(sizeof({spelling}) == {size}, \"{spelling}\");\n"
@@ -1342,7 +1345,7 @@ fn sizes_compile(shift: u64) -> Result<(), String> {
 /// the same asserts with one size moved by a byte do not compile.
 #[test]
 fn every_size_in_the_type_table_is_the_pinned_compilers() {
-    assert!(atlas_choices::names::sized_spellings().count() > 20);
+    assert!(atlas_shared::types::sized_spellings().count() > 20);
     sizes_compile(0).expect("every size holds");
     assert!(sizes_compile(1).is_err(), "a moved size must not compile");
 }
@@ -1407,12 +1410,12 @@ fn a_written_document_reads_back_unchanged() {
 /// Every committed names file, not only libSceIme's, survives a rewrite unchanged.
 #[test]
 fn every_committed_names_file_rewrites_to_itself() {
-    let paths: Vec<String> = support::listed("names")
+    let paths: Vec<String> = atlas_testkit::reference::listed("names")
         .into_iter()
         .filter(|p| p.ends_with(".yaml"))
         .collect();
     assert!(paths.len() >= 3, "{paths:?}");
-    for (path, text) in support::committed_files(&paths) {
+    for (path, text) in atlas_testkit::reference::texts(&paths) {
         {
             let doc = read(&text).expect("reads");
             assert_eq!(
@@ -1565,7 +1568,7 @@ fn a_source_outside_decision_18_or_missing_its_keys_is_refused() {
 /// the committed libSceIme names file, whose field0 and unmeasured4 are.
 #[test]
 fn a_measurement_backs_only_a_mechanical_field_name() {
-    let committed = support::committed("names/libSceIme.yaml");
+    let committed = atlas_testkit::reference::text("names/libSceIme.yaml");
     let mut doc = read(&committed).expect("reads");
     accept(&doc, &measured());
     structure(&mut doc, "SceImeParam")["fields"][0]["name"] = json!("size");

@@ -7,7 +7,7 @@
 mod support;
 
 use atlas_app::{NamesPath, Session};
-use atlas_choices::names::nid;
+use atlas_shared::nid;
 use serde_json::json;
 
 fn root() -> std::path::PathBuf {
@@ -54,9 +54,7 @@ fn session_of(dir: &std::path::Path, records: &[serde_json::Value], named: &[&st
         names.push_str(&format!("- function: \"{name}\"\n"));
     }
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    let tree = support::pins::read_freebsd(&root().join("pins.toml"))
-        .expect("pins")
-        .remove(0);
+    let tree = support::settings().trees.remove(0);
     let master = tree
         .checkout()
         .expect("HOME")
@@ -179,7 +177,10 @@ fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Valu
         atlas_choices::names::SCHEMA
     );
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-    let tree = support::pins::freebsd_at(&root().join("pins.toml"), "5ed7eb0d97ba")
+    let tree = support::settings()
+        .trees
+        .into_iter()
+        .find(|t| t.commit.starts_with("5ed7eb0d97ba"))
         .expect("pins.toml pins the FreeBSD 11 tree");
     Session::from_parts(
         NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path"),

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use atlas_app::domain::module_cache;
-use atlas_choices::names::nid;
 use atlas_decomp::listing::{self, Line, Naming};
+use atlas_shared::nid;
 use serde_json::Value;
 
 const FIRMWARE: &str = "1.00";

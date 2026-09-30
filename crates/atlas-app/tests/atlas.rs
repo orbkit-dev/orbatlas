@@ -100,7 +100,7 @@ impl Local for atlas_app::api::App {
     fn recorded_local(&self, at: Revision) -> Option<atlas_api::CustomizeForm> {
         let f = atlas_api::FunctionId {
             library: tiny::TINY.into(),
-            function: atlas_choices::names::nid(tiny::TINY_FUNCTION),
+            function: atlas_shared::nid(tiny::TINY_FUNCTION),
         };
         let c = self.function_c(at, &f).ok()?;
         let storage = c
@@ -126,7 +126,7 @@ fn text_of(app: &atlas_app::api::App, name: &str) -> bool {
     let at = app.revision();
     let f = atlas_api::FunctionId {
         library: tiny::TINY.into(),
-        function: atlas_choices::names::nid(tiny::TINY_FUNCTION),
+        function: atlas_shared::nid(tiny::TINY_FUNCTION),
     };
     let c = app.function_c(at, &f).expect("the C");
     c.lines
@@ -153,7 +153,7 @@ fn an_edit_is_by_identity_against_a_revision_and_undone_and_redone() {
     // changes anything.
     let f = atlas_api::FunctionId {
         library: tiny::TINY.into(),
-        function: atlas_choices::names::nid(tiny::TINY_FUNCTION),
+        function: atlas_shared::nid(tiny::TINY_FUNCTION),
     };
     assert_eq!(
         app.function_c(r1, &f).err(),
@@ -219,7 +219,7 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
     let returns = Edit::Returns {
         function: atlas_api::FunctionId {
             library: tiny::TINY.into(),
-            function: atlas_choices::names::nid(tiny::TINY_PAGE),
+            function: atlas_shared::nid(tiny::TINY_PAGE),
         },
         ty: "int".into(),
         source: atlas_api::Source::Reading {
@@ -241,7 +241,7 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
             r1,
             &atlas_api::FunctionId {
                 library: tiny::TINY.into(),
-                function: atlas_choices::names::nid(tiny::TINY_PAGE),
+                function: atlas_shared::nid(tiny::TINY_PAGE),
             },
         )
         .expect("the declaration");

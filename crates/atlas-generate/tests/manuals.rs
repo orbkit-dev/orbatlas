@@ -40,11 +40,8 @@ fn declared() -> &'static BTreeMap<String, manuals::Declared> {
 }
 
 fn roots() -> Vec<atlas_generate::roots::Root> {
-    atlas_generate::roots::of_platform(
-        &root().join("measured"),
-        atlas_generate::firmware::REFERENCE,
-    )
-    .expect("the roots")
+    atlas_generate::roots::of_platform(&root().join("measured"), atlas_shared::firmware::REFERENCE)
+        .expect("the roots")
 }
 
 fn external() -> PathBuf {
@@ -137,7 +134,7 @@ impl Inputs {
 }
 
 fn nid(name: &str) -> String {
-    atlas_choices::names::nid(name)
+    atlas_shared::nid(name)
 }
 
 /// A names document with one entry, `sceKernelUsleep`'s, as `entry` spells it.
@@ -526,10 +523,10 @@ fn a_see_also_naming_nothing_declared_or_pinned_is_refused() {
     let is = |n: &str| declared.contains_key(n);
     let good = usleep_names(json!({"function": "sceKernelUsleep",
         "see_also": ["sceKernelUnlink(3)", "nanosleep(2)", "fstat(2)", "intro(2)"]}));
-    assert!(manuals::see_also_faults(&good, &is, docs).is_empty());
+    assert!(atlas_choices::see_also::see_also_faults(&good, &is, docs).is_empty());
     let bad = usleep_names(json!({"function": "sceKernelUsleep",
         "see_also": ["sceKernelNoSuch(3)", "nosuchpage(2)", "sceKernelUnlink(2)"]}));
-    let faults = manuals::see_also_faults(&bad, &is, docs);
+    let faults = atlas_choices::see_also::see_also_faults(&bad, &is, docs);
     let at: Vec<&str> = faults.iter().map(|f| f.at.as_str()).collect();
     assert_eq!(
         vec![
@@ -562,7 +559,7 @@ fn every_page_passes_the_pinned_mandoc_lint_and_a_planted_fault_fails() {
     let pages = pages();
     let declared = declared();
     let known = |n: &str, s: &str| {
-        (s == manuals::SECTION && declared.contains_key(n)) || docs.has_page(n, s)
+        (s == atlas_choices::see_also::SECTION && declared.contains_key(n)) || docs.has_page(n, s)
     };
     let messages = manuals::lint(&mandoc(), pages, &known).expect("mandoc runs");
     assert_eq!(Vec::<String>::new(), messages);

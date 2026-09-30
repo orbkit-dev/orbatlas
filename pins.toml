@@ -98,6 +98,15 @@ channel = "1.95"
 path = "crates/atlas-testkit/synthetic/sce.ld"
 sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
 
+# The reference data the tests hold orbatlas's outputs to: a data repository's committed files at one
+# commit, read with git from its clone at `path` under $HOME (`$ORBATLAS_REFERENCE` names another
+# clone), never its working tree, and nothing of it copied into this repository
+# (atlas_testkit::reference). Today ps4-abi's data commit of 2026-09-30.
+[reference]
+repository = "ps4-abi"
+path = "src/orbis-ports/ps4-abi"
+commit = "b2e04c426651584873d21ef33fa48676371f5191"
+
 # The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
 # store is held to (ATL-5.7's parity with ps4-abi's b2e04c4). A change to that code changes it:
 # regenerate measured/, and pin the new one here.

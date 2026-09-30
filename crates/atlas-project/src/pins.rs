@@ -63,6 +63,17 @@ pub struct Ps4libdoc {
     pub branches: BTreeMap<String, String>,
 }
 
+/// `[reference]`: the data repository whose committed files the tests hold the outputs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reference {
+    /// The repository's name: `ps4-abi`.
+    pub repository: String,
+    /// Its clone, relative to the home directory.
+    pub path: String,
+    /// A full 40-digit commit.
+    pub commit: String,
+}
+
 /// Everything pins.toml pins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pins {
@@ -75,6 +86,7 @@ pub struct Pins {
     pub rust_channel: String,
     /// `[sce-linker-script]`: the path from the workspace root, and its sha256.
     pub linker_script: (String, String),
+    pub reference: Reference,
 }
 
 fn is_hex(s: &str, n: usize) -> bool {
@@ -181,6 +193,19 @@ impl Pins {
             branches,
         };
 
+        let r = table(&t, "reference")?;
+        let reference = Reference {
+            repository: string(r, "reference", "repository")?,
+            path: string(r, "reference", "path")?,
+            commit: hex(r, "reference", "commit", 40)?,
+        };
+        if Path::new(&reference.path).is_absolute() {
+            return Err(format!(
+                "pins.toml: [reference] path {:?} is not relative to the home directory",
+                reference.path
+            ));
+        }
+
         let s = table(&t, "sce-linker-script")?;
         Ok(Pins {
             freebsd,
@@ -193,6 +218,7 @@ impl Pins {
                 string(s, "sce-linker-script", "path")?,
                 hex(s, "sce-linker-script", "sha256", 64)?,
             ),
+            reference,
         })
     }
 
@@ -270,6 +296,8 @@ pub struct Cache {
     pub home: PathBuf,
     /// orbsdk's cache: `$ORBIS_CACHE`, else `<home>/.orbis`.
     pub orbis: PathBuf,
+    /// Another clone of the reference repository than `[reference] path`: `$ORBATLAS_REFERENCE`.
+    pub reference: Option<PathBuf>,
 }
 
 impl Cache {
@@ -280,7 +308,14 @@ impl Cache {
         let orbis = std::env::var_os("ORBIS_CACHE")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".orbis"));
-        Ok(Cache { home, orbis })
+        let reference = std::env::var_os("ORBATLAS_REFERENCE")
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from);
+        Ok(Cache {
+            home,
+            orbis,
+            reference,
+        })
     }
 
     /// The cache under `home`, with orbsdk's under it too: for a test that must touch nothing of the
@@ -289,6 +324,7 @@ impl Cache {
         Cache {
             home: home.to_path_buf(),
             orbis: home.join(".orbis"),
+            reference: None,
         }
     }
 
@@ -329,6 +365,13 @@ impl Cache {
         self.dot_cache()
             .join("ps4-abi-mandoc")
             .join(&mandoc.version)
+    }
+
+    /// The reference repository's clone: `$ORBATLAS_REFERENCE`, else `<home>/<path>`.
+    pub fn reference(&self, reference: &Reference) -> PathBuf {
+        self.reference
+            .clone()
+            .unwrap_or_else(|| self.home.join(&reference.path))
     }
 
     /// `~/.cache/ps4-abi-ps4libdoc/repo.git`, a bare clone.

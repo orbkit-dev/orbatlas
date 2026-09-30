@@ -5,11 +5,12 @@
 //! atlas-generate, so the generator's declaration of a function ([`Generated`]) and libc-report's
 //! verdict on a libc export ([`LibcReport`]) reach it through its traits, implemented here.
 
+use atlas_choices::libc::Pages;
 use atlas_decomp::ghidra_facts::{
     read_back, Declarations, Declared, LibcDeclaration, LibcDeclared, LibcPages, Library, Part,
 };
 use atlas_generate::generate::{self, Status};
-use atlas_generate::libc_report::{self, Pages, LIBC_LIBRARIES};
+use atlas_generate::libc_report::{self, LIBC_LIBRARIES};
 use serde_json::Value;
 
 /// No constant family can be read: the pinned tools were not located.

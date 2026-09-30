@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use atlas_external::freebsd_carry::{carry, chosen, matched, section_faults, Chosen, SECTIONS};
 use atlas_external::freebsd_doc::Docs;
 
-use crate::names::{self, Fault};
+use crate::names::Fault;
 
 /// Whether any function of `names_doc` names a FreeBSD page or carries a section: only then does
 /// `check` read the pinned trees for them (decision-40).
@@ -61,7 +61,7 @@ pub fn faults(
         if carried.is_empty() {
             continue;
         }
-        let nid = names::nid(function);
+        let nid = atlas_shared::nid(function);
         let record = measured["functions"].get(&nid);
         let Some(m) = matched(docs, &nid, record, Some(entry), known) else {
             out.push(Fault {

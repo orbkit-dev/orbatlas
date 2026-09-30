@@ -14,12 +14,8 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::Code;
 use atlas_app::workbench::{Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
-use atlas_choices::names::nid;
 use atlas_decomp::decomp::TokenKind;
-
-fn root() -> PathBuf {
-    support::root().to_path_buf()
-}
+use atlas_shared::nid;
 
 struct Scratch(PathBuf);
 
@@ -53,7 +49,7 @@ fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
         .expect("opens")
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
-    let g = support::pins::ghidra(&root().join("pins.toml")).expect("the [ghidra] pin");
+    let g = support::settings().decomp;
     assert!(g.binary.is_file(), "no decomp: run `cargo xtask bootstrap`");
     let code = Code::open(&dir.join("ps4/firmware"), session.measured()).with_ghidra(g);
     Workbench::new(session).with_code(code)

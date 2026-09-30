@@ -139,7 +139,7 @@ struct Inputs {
 fn inputs() -> Inputs {
     let roots = atlas_generate::roots::of_platform(
         &root().join("measured"),
-        atlas_generate::firmware::REFERENCE,
+        atlas_shared::firmware::REFERENCE,
     )
     .expect("the roots");
     let external = root().join("external/ps4libdoc");
@@ -187,7 +187,7 @@ fn names(extra: Value) -> Map<String, Value> {
 }
 
 fn nid() -> String {
-    atlas_choices::names::nid("sceKernelUnlink")
+    atlas_shared::nid("sceKernelUnlink")
 }
 
 fn library<'a>(i: &'a Inputs, names_doc: &'a Map<String, Value>, docs: &'a Docs) -> Library<'a> {

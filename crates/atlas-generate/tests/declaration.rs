@@ -101,7 +101,7 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
             .flatten()
         {
             let name = entry["function"].as_str().expect("a name");
-            let nid = names::nid(name);
+            let nid = atlas_shared::nid(name);
             let d = function_declaration(&measured, &doc, &nid, None).expect("declared");
             let lines = declared(&header, name);
             assert!(
@@ -142,7 +142,7 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
 fn each_part_carries_its_status() {
     let kernel = measured_for(&root().join("measured"), "libkernel").expect("measured");
     let doc = names_doc("libkernel");
-    let d = function_declaration(&kernel, &doc, &names::nid("sceKernelMunmap"), None)
+    let d = function_declaration(&kernel, &doc, &atlas_shared::nid("sceKernelMunmap"), None)
         .expect("declared");
     assert_eq!("int sceKernelMunmap(void *addr, size_t len);", d.text());
     assert_eq!(d.text(), d.shown());
@@ -161,12 +161,13 @@ fn each_part_carries_its_status() {
     let ime = measured_for(&root().join("measured"), "libSceIme").expect("measured");
     let doc = names_doc("libSceIme");
     // Pending (ABI-97, option D): its floor of 1 has no ceiling, so it claims nothing yet.
-    let open = function_declaration(&ime, &doc, &names::nid("sceImeOpen"), None).expect("open");
+    let open =
+        function_declaration(&ime, &doc, &atlas_shared::nid("sceImeOpen"), None).expect("open");
     assert_eq!("int32_t sceImeOpen();", open.text());
     assert_eq!("●int32_t ◐sceImeOpen(○);", open.marked());
     // Over bounds a test plants, the same entry is its fixed list, with no edit to names/.
     let mut exact = ime.clone();
-    let record = &mut exact["functions"][names::nid("sceImeOpen")];
+    let record = &mut exact["functions"][atlas_shared::nid("sceImeOpen")];
     let bound = |v: u64| {
         serde_json::json!({"value": v, "callers": ["test.sprx:fn_0:0x0"], "source": "a test",
                            "assumes": "a test wrote it", "method": "by hand", "task": "ABI-97"})
@@ -174,11 +175,13 @@ fn each_part_carries_its_status() {
     record["arity"]["ceiling"] = bound(1);
     record["float_arity"] = serde_json::json!({"ceiling": bound(0)});
     record["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
-    let open = function_declaration(&exact, &doc, &names::nid("sceImeOpen"), None).expect("open");
+    let open =
+        function_declaration(&exact, &doc, &atlas_shared::nid("sceImeOpen"), None).expect("open");
     assert_eq!("int32_t sceImeOpen(void *);", open.text());
     assert_eq!("int32_t sceImeOpen(void *arg0);", open.shown());
     assert_eq!("●int32_t ◐sceImeOpen(●void *○arg0);", open.marked());
-    let close = function_declaration(&ime, &doc, &names::nid("sceImeClose"), None).expect("close");
+    let close =
+        function_declaration(&ime, &doc, &atlas_shared::nid("sceImeClose"), None).expect("close");
     assert_eq!("int32_t sceImeClose();", close.text());
     assert_eq!("●int32_t ◐sceImeClose(○);", close.marked());
 }
@@ -188,7 +191,7 @@ fn each_part_carries_its_status() {
 #[test]
 fn a_perturbed_names_entry_changes_the_bar_and_the_header_alike() {
     let measured = measured_for(&root().join("measured"), "libkernel").expect("measured");
-    let nid = names::nid("sceKernelMunmap");
+    let nid = atlas_shared::nid("sceKernelMunmap");
     let header = |doc: &Map<String, Value>| {
         header_text(
             "libkernel",

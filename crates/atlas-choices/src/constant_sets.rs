@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-pub use atlas_external::constants::{Families, Family};
+use atlas_external::constants::Families;
 
 /// The kinds of set: one value at a time, or values OR'd together.
 pub const KINDS: &[&str] = &["enum", "flags"];

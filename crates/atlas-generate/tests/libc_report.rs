@@ -8,9 +8,9 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_choices::names::nid;
 use atlas_generate::libc_report::{current, pinned_trees, report};
 use atlas_generate::libc_versions::Versions;
+use atlas_shared::nid;
 use serde_json::{json, Value};
 
 fn root() -> PathBuf {

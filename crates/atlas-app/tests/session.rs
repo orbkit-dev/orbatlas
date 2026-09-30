@@ -10,7 +10,8 @@ mod support;
 use std::path::PathBuf;
 
 use atlas_app::{NamesPath, Session, CHANGED_ON_DISK};
-use atlas_choices::names::{self, nid};
+use atlas_choices::names;
+use atlas_shared::nid;
 
 fn root() -> PathBuf {
     support::root().to_path_buf()
@@ -30,7 +31,7 @@ impl Tree {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
         std::fs::copy(
-            root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+            atlas_testkit::synthetic("libSceIme.names.yaml"),
             dir.join("names/libSceIme.yaml"),
         )
         .expect("copy");

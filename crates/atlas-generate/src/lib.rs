@@ -11,7 +11,8 @@
 //!   FreeBSD's pages (decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
 //! - [`reader`], [`site`]: the public site, which never carries Sony's code (decision-34).
-//! - [`roots`], [`images`], [`firmware`], [`inputs`]: measured/ as the generator reads it.
+//! - [`roots`], [`inputs`]: measured/ as the generator reads it (the firmware table, the other
+//!   images and the runs are atlas-shared's, decision-3).
 //!
 //! ⚠ Every pinned input is passed by the caller: the FreeBSD trees, the clang and mandoc
 //! ([`Pinned`]). Nothing here reads pins.toml or knows where the cache is (decision-2).
@@ -22,7 +23,6 @@ pub mod availability;
 pub mod candidates;
 pub mod flows;
 pub mod generate;
-pub mod images;
 pub mod inputs;
 pub mod libc_report;
 pub mod libc_versions;
@@ -33,9 +33,6 @@ pub mod reader;
 pub mod roots;
 pub mod site;
 pub mod versions;
-
-// decision-3: the firmware table and the ioctl decoder, one copy each, which atlas-measure reads too.
-pub use atlas_shared::{firmware, ioccom};
 
 use std::path::{Path, PathBuf};
 

@@ -1,0 +1,42 @@
+{
+  "nid": "52NcYU9+lEo",
+  "library": "libSceIme",
+  "address": "0x162e0",
+  "arity": {
+    "floor": {
+      "value": 2,
+      "source": "a test: sceKernelRename's shape, written by hand",
+      "assumes": "a test",
+      "method": "a test",
+      "task": "ABI-1",
+      "kernel_table": {
+        "own_floor": null,
+        "method": "a test",
+        "assumes": "a test",
+        "task": "ABI-89",
+        "syscalls": [
+          {"nr": 128, "freebsd_name": "rename", "kernel_arity": 2, "arguments": [0, 1], "corroborated_by": "NN01qLRhiqU"}
+        ]
+      }
+    },
+    "ceiling": {
+      "value": 3,
+      "callers": ["libSceCompanionHttpd.sprx:fn_32f40:0x32fc6"],
+      "source": "a test: one caller that leaves rdx set",
+      "assumes": "a test",
+      "method": "a test",
+      "task": "ABI-7"
+    }
+  },
+  "float_arity": {"ceiling": {"value": 0, "callers": [], "source": "a test", "assumes": "a test", "method": "a test", "task": "ABI-38"}},
+  "stack_arity": {"ceiling": {"value": 0, "callers": [], "source": "a test", "assumes": "a test", "method": "a test", "task": "ABI-31"}},
+  "variadic": {"value": false, "method": "a test", "task": "ABI-6"},
+  "classes": [
+    {"position": 0, "class": "pointer", "method": "a test", "task": "ABI-1"},
+    {"position": 1, "class": "pointer", "method": "a test", "task": "ABI-1"}
+  ],
+  "return_use": {"reads": {"32": 5}, "widest_read": 32, "address": 0, "sites": 5, "source": "5 call sites", "task": "ABI-28"},
+  "returns": [{"by": "instruction", "bits": 32, "import_value": false, "at": "0x162f0", "ret_at": "0x162f4", "task": "ABI-18"}],
+  "not_established": {"fields": "a test"},
+  "assumptions": {"import_call_returns": "placeholder", "ceiling_from_first_call": false}
+}

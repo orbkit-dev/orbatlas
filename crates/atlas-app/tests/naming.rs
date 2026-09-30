@@ -47,7 +47,7 @@ impl Tree {
         for (sub, file) in [("names", "libSceIme.yaml"), ("measured", "libSceIme.json")] {
             let from = match sub {
                 // The pre-ABI-52 document, whose names the tests edit (decision-18).
-                "names" => root().join("abi-core/tests/synthetic/libSceIme.names.yaml"),
+                "names" => atlas_testkit::synthetic("libSceIme.names.yaml"),
                 _ => root().join(sub).join(file),
             };
             std::fs::copy(from, dir.join(sub).join(file)).expect("copy");
@@ -333,14 +333,14 @@ fn a_misspelled_name_is_refused_and_nothing_is_set() {
     let mut wb = tree.wb();
     select_function(&mut wb, KEYBOARD_OPEN);
     // What a front end shows as it is typed: the hash, and whether it is this function's.
-    assert_ne!(KEYBOARD_OPEN, names::nid("sceImeKeyboardOpn"));
+    assert_ne!(KEYBOARD_OPEN, atlas_shared::nid("sceImeKeyboardOpn"));
     let refused = wb
         .commit(Target::FunctionName, "sceImeKeyboardOpn")
         .expect_err("refused");
     assert!(refused.contains("not this function's name"), "{refused}");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_none());
     // Fixed.
-    assert_eq!(KEYBOARD_OPEN, names::nid("sceImeKeyboardOpen"));
+    assert_eq!(KEYBOARD_OPEN, atlas_shared::nid("sceImeKeyboardOpen"));
     wb.commit(Target::FunctionName, "sceImeKeyboardOpen")
         .expect("named");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_some());
@@ -593,7 +593,7 @@ fn a_known_function_name_is_offered_and_still_checked() {
         .any(|l| l.contains("ps4libdoc name: sceImeKeyboardOpen")));
     let offered = wb.current(Target::FunctionName);
     assert_eq!("sceImeKeyboardOpen", offered);
-    assert_eq!(KEYBOARD_OPEN, names::nid(&offered));
+    assert_eq!(KEYBOARD_OPEN, atlas_shared::nid(&offered));
     wb.commit(Target::FunctionName, &offered).expect("named");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_some());
     // ⚠ And a parameter gets nothing offered: it starts unnamed, since a name needs a source.
@@ -1172,7 +1172,7 @@ fn with_dir_run(tree: &Tree, run: &str, tag: &str, function: &str, lines: &[&str
 #[test]
 fn a_function_has_the_console_runs_that_called_it_with_their_lines() {
     let tree = Tree::new("runs");
-    assert_eq!(PANEL_SIZE, names::nid("sceImeGetPanelSize"));
+    assert_eq!(PANEL_SIZE, atlas_shared::nid("sceImeGetPanelSize"));
     with_runs(&tree, &["2026-09-26-later"]);
     with_dir_run(
         &tree,
@@ -1249,7 +1249,7 @@ fn a_run_that_called_the_function_is_offered_as_its_console_run_source() {
     let labels: Vec<&str> = offered.choices.iter().map(|c| c.label.as_str()).collect();
     assert_eq!(vec!["2026-09-25-panel"], labels);
     assert_eq!(json!("2026-09-25-panel"), offered.choices[0].set["run"]);
-    let none = runs(&names::nid("sceImeClose"));
+    let none = runs(&atlas_shared::nid("sceImeClose"));
     assert!(none.choices.is_empty());
     assert_eq!(Some(atlas_app::source_form::NO_RUN), none.none.as_deref());
 
@@ -1277,6 +1277,6 @@ fn a_run_that_called_the_function_is_offered_as_its_console_run_source() {
         "{message}"
     );
     // The control: a function no run called is offered none.
-    let (_, message) = returns(&names::nid("sceImeClose"));
+    let (_, message) = returns(&atlas_shared::nid("sceImeClose"));
     assert!(!message.contains("runs that called it"), "{message}");
 }
