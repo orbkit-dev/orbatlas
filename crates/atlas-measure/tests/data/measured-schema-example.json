@@ -1,0 +1,244 @@
+{
+  "example": "Not a measurement. A valid ps4-abi/4 file, written by hand to document the schema and to be perturbed by abi-core/tests/validate.rs. The sha256 is all zeros and the image does not exist.",
+  "functions": {
+    "AAAAAAAAAAA": {
+      "address": "0x1a20",
+      "arity": {
+        "ceiling": {
+          "assumes": "each caller was compiled against Sony's prototype and type-checked against it; an argument register a caller does not set is evidence about the caller, and becomes evidence about the interface only under that assumption",
+          "callers": [
+            "libSceExampleClient.sprx:fn_3120:0x3141",
+            "libSceExampleClient.sprx:fn_4400:0x4418"
+          ],
+          "method": "sigprobe calls[] at a call site found by orbsdk/tools/orbis-callsites.py (ABI-7)",
+          "source": "two call sites in one caller image",
+          "value": 3
+        },
+        "floor": {
+          "assumes": "the path this run took is representative of the function; a register the run never reached is silence, not absence",
+          "method": "sigprobe probe libSceExample.sprx f=0x1a20 --json --sce --import-return placeholder (sigprobe/7)",
+          "source": "callee libSceExample.sprx 0x1a20",
+          "value": 2
+        }
+      },
+      "assumptions": {
+        "ceiling_from_first_call": true,
+        "import_call_returns": "placeholder"
+      },
+      "callers": [
+        {
+          "first_call": true,
+          "id": "libSceExampleClient.sprx:fn_3120:0x3141",
+          "image_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "first_call": true,
+          "id": "libSceExampleClient.sprx:fn_4400:0x4418",
+          "image_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "classes": [
+        {
+          "class": "pointer",
+          "method": "the value was used as an address by the callee (sigprobe/7)",
+          "position": 1
+        }
+      ],
+      "library": "libSceExample",
+      "nid": "AAAAAAAAAAA",
+      "not_established": {
+        "float_arguments": "no xmm register was seen carrying an argument, and no run poisoned them to find out",
+        "int_registers_unseen": [
+          "rcx",
+          "r8",
+          "r9"
+        ],
+        "note_registers": "a register listed here was not seen in use on the path the run took; that is not evidence that it is not a parameter",
+        "return_type": "the width of the returned value was not measured"
+      },
+      "variadic": {
+        "method": "prologue: no testb %al,%al and no spill of xmm0..xmm7 (ABI-6)",
+        "value": false
+      },
+      "widths": [
+        {
+          "at": "0x3138",
+          "bits": 64,
+          "method": "the instruction that wrote the register in the caller: movq (ABI-7)",
+          "position": 0
+        },
+        {
+          "at": "0x313c",
+          "bits": 32,
+          "method": "the instruction that wrote the register in the caller: movl (ABI-7)",
+          "position": 1
+        }
+      ]
+    },
+    "BBBBBBBBBBB": {
+      "address": "0x2c90",
+      "arity": {
+        "floor": {
+          "assumes": "the path this run took is representative of the function",
+          "method": "sigprobe probe libSceExample.sprx g=0x2c90 --json --sce --import-return placeholder (sigprobe/7)",
+          "source": "callee libSceExample.sprx 0x2c90, third argument dereferenced and written",
+          "value": 3
+        }
+      },
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "library": "libSceExample",
+      "nid": "BBBBBBBBBBB",
+      "not_established": {
+        "ceiling": "no caller was examined, so nothing here bounds the arity from above; 3 is a floor and the function may take more",
+        "variadic": "the prologue was not read"
+      },
+      "returns": [
+        {
+          "assumes": "the run followed one path, and a return on another may write another width. A width, not a type",
+          "by": "callee",
+          "call_at": "0x2cb4",
+          "import_value": false,
+          "method": "sigprobe run of the callee: who last wrote rax before the ret that left the function",
+          "ret_at": "0x2cc1",
+          "task": "ABI-18"
+        }
+      ]
+    },
+    "CCCCCCCCCCC": {
+      "address": "0x3400",
+      "assumptions": {
+        "ceiling_from_first_call": null,
+        "import_call_returns": "placeholder"
+      },
+      "library": "libSceExample",
+      "nid": "CCCCCCCCCCC",
+      "not_established": {
+        "arity": "the run returned without touching an argument register, so nothing was established in either direction. ⚠ This is a result: arity unknown, not arity zero, and the record carries no arity rather than a floor of 0",
+        "ceiling": "no caller was examined",
+        "why": "the function returned a constant after four instructions"
+      },
+      "returns": [
+        {
+          "assumes": "the run followed one path, and a return on another may write another width. A width, not a type",
+          "at": "0x3406",
+          "bits": 32,
+          "by": "instruction",
+          "import_value": false,
+          "method": "sigprobe run of the callee: who last wrote rax before the ret that left the function",
+          "ret_at": "0x340c",
+          "source_bits": null,
+          "task": "ABI-18"
+        }
+      ]
+    }
+  },
+  "image": {
+    "firmware": "11.00",
+    "name": "libSceExample.sprx",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_path": "/system/common/lib/libSceExample.sprx"
+  },
+  "library": "libSceExample",
+  "module": "libSceExample",
+  "pins": [
+    {
+      "name": "module cache",
+      "note": "the firmware and the console path of the image, from where it lies in the store: <platform>/firmware/<firmware>/<console path>",
+      "revision": "11.00/system/common/lib/libSceExample.sprx"
+    }
+  ],
+  "reproduce": [
+    {
+      "command": "sigprobe probe <image> <nid>=<address> --sce --json --import-return placeholder",
+      "name": "the arity floors and the field accesses"
+    }
+  ],
+  "schema": "ps4-abi/4",
+  "structures": {
+    "libSceExample:BBBBBBBBBBB:arg2": {
+      "access_extent": {
+        "assumes": "every access the run made lies inside the object: a lower bound of its size, never the size",
+        "bytes": 24,
+        "method": "access extent: the highest offset any access reached, reads included, plus its width",
+        "task": "ABI-151"
+      },
+      "accesses": [
+        {
+          "access": "read",
+          "at": "0x2c9c",
+          "evidence": "observed",
+          "method": "sigprobe field access, argument pointed at a trapped region (sigprobe/7)",
+          "offset": 0,
+          "width": 4,
+          "zero": null
+        },
+        {
+          "access": "write",
+          "at": "0x2ca4",
+          "evidence": "observed",
+          "method": "sigprobe field access, argument pointed at a trapped region (sigprobe/7)",
+          "offset": 0,
+          "width": 8,
+          "zero": true
+        },
+        {
+          "access": "write",
+          "at": "0x2cb0",
+          "evidence": "observed",
+          "method": "sigprobe field access, argument pointed at a trapped region (sigprobe/7)",
+          "offset": 8,
+          "width": 4,
+          "zero": false
+        },
+        {
+          "access": "write",
+          "at": "0x2cbc",
+          "evidence": "observed",
+          "method": "sigprobe field access, argument pointed at a trapped region (sigprobe/7)",
+          "offset": 16,
+          "width": 8,
+          "zero": true
+        }
+      ],
+      "from": {
+        "arg": 2,
+        "function_nid": "BBBBBBBBBBB"
+      },
+      "holes": [
+        {
+          "bytes": 4,
+          "note": "untouched inside the written extent. It may be padding, or a field this call had no value for; nothing in this method can tell those apart",
+          "offset": 12
+        }
+      ],
+      "not_established": {
+        "fields_complete": "an offset absent from accesses was not accessed on this path; it may still exist",
+        "reads": "the run poisoned this argument and watched writes; a field the function only reads would not appear here"
+      },
+      "write_extent": {
+        "assumes": "the call wrote the whole of the object it was given; a field this call had no value for is not written and does not extend the extent",
+        "bytes": 24,
+        "method": "write extent: the highest offset written minus the lowest, from the run above"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "ps4-abi/tools/ingest.py",
+      "note": "reads the SCE symbol table for an export address (st_value), which is the one fact no tool in orbsdk exposes; everything else it calls out to",
+      "revision": "0000000"
+    },
+    {
+      "name": "sigprobe",
+      "report_schema": "sigprobe/7",
+      "revision": "19719de"
+    },
+    {
+      "name": "orbsdk/tools/orbis-callsites.py",
+      "revision": "0000000"
+    }
+  ]
+}

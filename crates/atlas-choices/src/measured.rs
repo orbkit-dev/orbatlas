@@ -6,8 +6,8 @@
 //! between them reported, the floor that rests on the function's own code, the return a
 //! measurement establishes, and the conventions the files are written in.
 //!
-//! ⚠ Nothing here writes measured/: that is atlas-measure's (ATL-5.7). What both sides need moves to
-//! atlas-shared when atlas-measure arrives (decision-3), never as a copy.
+//! ⚠ Nothing here writes measured/: that is atlas-measure's. What both sides need is atlas-shared's
+//! (decision-3, amended in ATL-5.7), re-exported here, never a copy.
 
 use std::collections::BTreeSet;
 
@@ -15,73 +15,14 @@ use serde_json::{json, Value};
 
 use crate::names;
 
-/// The firmware everything in `measured/` itself describes, as `measured/` and the module cache
-/// name it. Another row's facts go to `measured/firmware/<fw>/`.
-pub const REFERENCE: &str = "11.00";
-
-/// What an absent `platform` means, wherever the key is optional.
-pub const DEFAULT_PLATFORM: &str = "ps4";
-
 /// The pending code of a names entry an older version contradicts (decision-29 §2).
 pub const DIFFERS: &str = "differs-in-older-version";
 
-/// Whether `s` is a firmware as `measured/` and the module cache name one: `<major>.<two digits>`,
-/// e.g. `11.00` or `9.00`.
-pub fn is_firmware(s: &str) -> bool {
-    s.split_once('.').is_some_and(|(major, minor)| {
-        !major.is_empty()
-            && major.len() <= 2
-            && major.bytes().all(|b| b.is_ascii_digit())
-            && minor.len() == 2
-            && minor.bytes().all(|b| b.is_ascii_digit())
-    })
-}
-
-/// The one rule for a difference between two versions of a fact (owner, 2026-09-27): both sides
-/// measured a value and the values differ. A null on either side is missing coverage, not a
-/// behaviour difference, and never counts as one.
-pub fn measured_differ(a: &Value, b: &Value) -> bool {
-    !a.is_null() && !b.is_null() && a != b
-}
-
-/// The raw value as the files write it: `0x` and eight hex digits.
-pub fn hex32(v: u32) -> String {
-    format!("{v:#010x}")
-}
-
-/// The floor that rests on nothing but the function's own code and syscall numbers an export
-/// corroborates (ABI-89, decision-28): the floor itself where FreeBSD's table raised none of it.
-pub fn corroborated_floor(floor: &Value) -> Option<u64> {
-    let value = floor["value"].as_u64()?;
-    let Some(table) = floor.get("kernel_table").filter(|t| t.is_object()) else {
-        return Some(value);
-    };
-    let own = table["own_floor"].as_u64().unwrap_or(0);
-    let corroborated = table["syscalls"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|s| s["corroborated_by"].is_string())
-        .flat_map(|s| s["arguments"].as_array().cloned().unwrap_or_default())
-        .filter_map(|a| a.as_u64())
-        .map(|a| a + 1)
-        .max()
-        .unwrap_or(0);
-    Some(own.max(corroborated).min(value))
-}
-
-// --- caller corpora (decision-10) -----------------------------------------------------------------
-
-/// Whether a corpus is a retail title's, `cusa-<titleid>` (decision-13).
-pub fn is_retail(id: &str) -> bool {
-    id.starts_with("cusa-")
-}
-
-/// How strong a corpus's evidence is, for choosing between files that both have a fact: Sony's
-/// applications before retail titles (decision-10). Lower is stronger.
-pub fn rank(id: &str) -> (u8, String) {
-    (u8::from(is_retail(id)), id.to_string())
-}
+// decision-3 (amended, ATL-5.7): the conventions atlas-measure writes measured/ by, one copy.
+pub use atlas_shared::measured::{
+    corroborated_floor, hex32, is_firmware, is_retail, measured_differ, rank, DEFAULT_PLATFORM,
+    REFERENCE,
+};
 
 const CODE: &str = "corpus-contradicts-measured";
 

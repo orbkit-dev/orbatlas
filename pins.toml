@@ -97,3 +97,9 @@ channel = "1.95"
 [sce-linker-script]
 path = "crates/atlas-testkit/synthetic/sce.ld"
 sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
+
+# The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
+# store is held to (ATL-5.7's parity with ps4-abi's b2e04c4). A change to that code changes it:
+# regenerate measured/, and pin the new one here.
+[orbatlas]
+measuring_digest = "b5502d26c06092d5f9d3ca233e5e2b801fa8ac349f4b7a733c5a7234b1f99a9f"

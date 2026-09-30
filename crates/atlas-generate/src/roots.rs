@@ -10,14 +10,14 @@
 //! roots together (`generate`, `check`, `progress`) declare from the newest and record the older
 //! ones' differences (decision-29 §3), with what is below.
 
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-/// The platforms a file may name (decision-29 §6b: PS5 beside PS4, and nothing else).
-pub const PLATFORMS: &[&str] = &["ps4", "ps5"];
+// The platforms a file may name, firmwares compared and the other firmwares' roots: atlas-shared's
+// (decision-3), which atlas-measure routes a console's run by.
+pub use atlas_shared::roots::{compare, firmware_dirs, is_platform, PLATFORMS};
 
 // What an absent `platform` means, the pending code of an entry an older version contradicts
 // (decision-29 §2), and what a firmware looks like: the names check's, one copy.
@@ -25,35 +25,6 @@ pub use atlas_choices::measured::{is_firmware, DEFAULT_PLATFORM, DIFFERS};
 
 /// The subdirectories of a root that hold other roots, which no single-root reader enters.
 pub const NESTED: &[&str] = &["firmware", "ps5"];
-
-/// Whether `s` is a platform a file may name.
-pub fn is_platform(s: &str) -> bool {
-    PLATFORMS.contains(&s)
-}
-
-// --- several roots of one platform (ABI-116) --------------------------------------------------------
-
-/// `a` against `b` as firmwares, `<major>.<minor>` compared as numbers: 9.00 is older than 11.00.
-pub fn compare(a: &str, b: &str) -> Ordering {
-    let key = |s: &str| -> (u32, u32) {
-        let (major, minor) = s.split_once('.').unwrap_or((s, ""));
-        (major.parse().unwrap_or(0), minor.parse().unwrap_or(0))
-    };
-    key(a).cmp(&key(b)).then_with(|| a.cmp(b))
-}
-
-/// The names of the directories under `measured/firmware/`, sorted as firmwares.
-pub fn firmware_dirs(measured: &Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(measured.join("firmware"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    out.sort_by(|a, b| compare(a, b));
-    out
-}
 
 /// One root of a platform: the firmware it holds, where it lies, and how a header cites it.
 #[derive(Debug, Clone, PartialEq, Eq)]

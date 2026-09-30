@@ -229,8 +229,16 @@ dependencies = [
 name = "atlas-measure"
 version = "0.1.0"
 dependencies = [
+ "atlas-external",
  "atlas-image",
  "atlas-probe",
+ "atlas-shared",
+ "atlas-testkit",
+ "iced-x86",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
 ]
 
 [[package]]
@@ -256,6 +264,7 @@ dependencies = [
 name = "atlas-shared"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "sha1",
  "sha2",
 ]

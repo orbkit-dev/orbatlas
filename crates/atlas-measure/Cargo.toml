@@ -9,3 +9,20 @@ publish = false
 [dependencies]
 atlas-probe = { path = "../atlas-probe" }
 atlas-image = { path = "../atlas-image" }
+# decision-4: FreeBSD's syscall table (the kernel arities) and ps4libdoc's names of a run's calls.
+atlas-external = { path = "../atlas-external" }
+# decision-3: the NID, sha256, measured/'s conventions and the comparison of two measurements.
+atlas-shared = { path = "../atlas-shared" }
+iced-x86 = "1"
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+sha2 = "0.10"
+
+[dev-dependencies]
+atlas-testkit = { path = "../atlas-testkit" }
+iced-x86 = { version = "1", features = ["code_asm"] }
+toml = "1"
+# tests/measuring_sources.rs includes build.rs.
+sha2 = "0.10"

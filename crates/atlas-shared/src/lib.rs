@@ -1,11 +1,20 @@
 //! What more than one layer computes, written once (decision-3): a symbol's NID ([`nid`]), Sony's
 //! base64 alphabet it is written in ([`SCE_ALPHABET`]), sha256 in hex ([`sha256`], [`sha256_file`]),
-//! the bytes a C spelling occupies ([`types`]), and an ioctl command as FreeBSD's `ioccom.h` reads
-//! it ([`ioccom`]). It depends on nothing of ours, and atlas-probe, which holds no platform
-//! knowledge, never depends on it.
+//! the bytes a C spelling occupies ([`types`]), an ioctl command as FreeBSD's `ioccom.h` reads it
+//! ([`ioccom`]), and what atlas-measure writes measured/ by and atlas-choices and atlas-generate
+//! read it by: its conventions ([`measured`]), the comparison of two measurements ([`facts`]), the
+//! firmware table ([`firmware`]), the roots' platforms and firmwares ([`roots`]), a library's other
+//! images ([`images`]) and a console's runs under hardware/ ([`runs`]). It depends on nothing of
+//! ours, and atlas-probe, which holds no platform knowledge, never depends on it.
 #![forbid(unsafe_code)]
 
+pub mod facts;
+pub mod firmware;
+pub mod images;
 pub mod ioccom;
+pub mod measured;
+pub mod roots;
+pub mod runs;
 pub mod types;
 
 /// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).

@@ -1,0 +1,110 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The conventions measured/ is written in, which atlas-measure writes by and atlas-choices reads by
+//! (decision-3, amended in ATL-5.7): the reference firmware and the default platform, what a firmware
+//! is, the one rule for a difference, the raw value's spelling, the floor that rests on the
+//! function's own code, and how strong a caller corpus is.
+
+use serde_json::Value;
+
+/// The firmware everything in `measured/` itself describes, as `measured/` and the module cache
+/// name it. Another row's facts go to `measured/firmware/<fw>/`.
+pub const REFERENCE: &str = "11.00";
+
+/// What an absent `platform` means, wherever the key is optional.
+pub const DEFAULT_PLATFORM: &str = "ps4";
+
+/// Whether `s` is a firmware as `measured/` and the module cache name one: `<major>.<two digits>`,
+/// e.g. `11.00` or `9.00`.
+pub fn is_firmware(s: &str) -> bool {
+    s.split_once('.').is_some_and(|(major, minor)| {
+        !major.is_empty()
+            && major.len() <= 2
+            && major.bytes().all(|b| b.is_ascii_digit())
+            && minor.len() == 2
+            && minor.bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
+/// The one rule for a difference between two versions of a fact (owner, 2026-09-27): both sides
+/// measured a value and the values differ. A null on either side is missing coverage, not a
+/// behaviour difference, and never counts as one.
+pub fn measured_differ(a: &Value, b: &Value) -> bool {
+    !a.is_null() && !b.is_null() && a != b
+}
+
+/// The raw value as the files write it: `0x` and eight hex digits.
+pub fn hex32(v: u32) -> String {
+    format!("{v:#010x}")
+}
+
+/// The floor that rests on nothing but the function's own code and syscall numbers an export
+/// corroborates (ABI-89, decision-28): the floor itself where FreeBSD's table raised none of it.
+pub fn corroborated_floor(floor: &Value) -> Option<u64> {
+    let value = floor["value"].as_u64()?;
+    let Some(table) = floor.get("kernel_table").filter(|t| t.is_object()) else {
+        return Some(value);
+    };
+    let own = table["own_floor"].as_u64().unwrap_or(0);
+    let corroborated = table["syscalls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["corroborated_by"].is_string())
+        .flat_map(|s| s["arguments"].as_array().cloned().unwrap_or_default())
+        .filter_map(|a| a.as_u64())
+        .map(|a| a + 1)
+        .max()
+        .unwrap_or(0);
+    Some(own.max(corroborated).min(value))
+}
+
+/// Whether a corpus is a retail title's, `cusa-<titleid>` (decision-13).
+pub fn is_retail(id: &str) -> bool {
+    id.starts_with("cusa-")
+}
+
+/// How strong a corpus's evidence is, for choosing between files that both have a fact: Sony's
+/// applications before retail titles (decision-10). Lower is stronger.
+pub fn rank(id: &str) -> (u8, String) {
+    (u8::from(is_retail(id)), id.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_firmware_is_major_dot_two_digits() {
+        assert!(is_firmware("11.00") && is_firmware("9.00"));
+        // The controls: one digit after the dot, none before, a letter.
+        assert!(!is_firmware("9.0") && !is_firmware(".00") && !is_firmware("9.0a"));
+    }
+
+    #[test]
+    fn only_two_measured_values_can_differ() {
+        assert!(measured_differ(&json!(1), &json!(2)));
+        assert!(!measured_differ(&json!(1), &json!(1)));
+        assert!(!measured_differ(&Value::Null, &json!(2)));
+    }
+
+    #[test]
+    fn a_kernel_table_floor_rests_on_what_an_export_corroborates() {
+        let floor = json!({"value": 3, "kernel_table": {"own_floor": 1, "syscalls": [
+            {"arguments": [2], "corroborated_by": "x"}, {"arguments": [4]}]}});
+        assert_eq!(corroborated_floor(&floor), Some(3));
+        // The control: without the corroboration only the function's own floor stands.
+        let bare = json!({"value": 3, "kernel_table": {"own_floor": 1, "syscalls": [
+            {"arguments": [2]}]}});
+        assert_eq!(corroborated_floor(&bare), Some(1));
+        assert_eq!(corroborated_floor(&json!({"value": 2})), Some(2));
+    }
+
+    #[test]
+    fn sonys_applications_rank_before_a_retail_title() {
+        assert!(rank("npxs") < rank("cusa-00001"));
+        assert_eq!(hex32(0x8096_0002), "0x80960002");
+    }
+}

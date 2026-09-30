@@ -63,3 +63,21 @@ shared logic, "ugly, but better than keeping copies".
   command with it (atlas-decomp); atlas-measure may not hold atlas-external, where FreeBSD's
   knowledge otherwise lives, so the one copy is here. atlas-decomp's tests hold its constants to
   the pinned tree's header.
+
+## Amendment (ATL-5.7, 2026-09-30)
+
+- `measured` joins it: the conventions measured/ is written in, which atlas-measure writes by and
+  atlas-choices reads by (`REFERENCE`, `DEFAULT_PLATFORM`, `is_firmware`, `measured_differ`, `hex32`,
+  `corroborated_floor`, `is_retail`, `rank`). They move out of atlas-choices' `measured`, which
+  re-exports them; atlas-measure's `gates`, `corpus`, `ingest` and `firmware` re-export them where
+  ps4-abi defined them.
+- `facts` joins it, moved from atlas-choices (which re-exports it): what is compared of a function
+  or a layout between two measurements, which atlas-choices' scopes and atlas-measure's images
+  (ABI-149) both hold to.
+- `firmware` (the firmware table: `Row`, `ROWS`, the stamp and record readers), `roots` (the
+  platforms a file may name, firmwares compared, `firmware_dirs`), `images` (an other image's
+  `Role` and the verdicts a measured file records) and `runs` (a console's runs under hardware/:
+  the manifests, `run_ids`, `run_calls`) join it: atlas-measure writes by them and atlas-generate
+  reads by them, and each was a copy in both. atlas-generate's `firmware`, `roots`, `images` and
+  `inputs` re-export them; its `ioccom` copy is gone for ATL-5.8's.
+- atlas-shared now depends on serde_json, since all of these work on measured/'s JSON.

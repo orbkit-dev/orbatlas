@@ -3,7 +3,9 @@
 
 //! What is compared of one function, or of one layout, between two measurements of it, and how a
 //! difference is worded: two firmwares' roots (decision-29 §3), two versions side by side
-//! (atlas-generate's compare), two images of one library (ABI-149, the images comparison). One rule for all of them.
+//! (atlas-generate's compare), two images of one library (ABI-149, atlas-measure's images). One rule
+//! for all of them, in atlas-shared because atlas-choices and atlas-measure both hold to it
+//! (decision-3).
 
 use std::collections::{BTreeMap, BTreeSet};
 

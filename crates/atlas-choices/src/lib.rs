@@ -18,7 +18,6 @@
 pub mod annotations;
 pub mod carry;
 pub mod constant_sets;
-pub mod facts;
 pub mod headers;
 pub mod layout;
 pub mod libc;
@@ -26,3 +25,6 @@ pub mod measured;
 pub mod names;
 pub mod scopes;
 pub mod see_also;
+
+// decision-3 (amended, ATL-5.7): one comparison, which atlas-measure's images holds to as well.
+pub use atlas_shared::facts;

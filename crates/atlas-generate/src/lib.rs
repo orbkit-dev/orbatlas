@@ -20,12 +20,10 @@
 pub mod ascii;
 pub mod availability;
 pub mod candidates;
-pub mod firmware;
 pub mod flows;
 pub mod generate;
 pub mod images;
 pub mod inputs;
-pub mod ioccom;
 pub mod libc_report;
 pub mod libc_versions;
 pub mod manuals;
@@ -35,6 +33,9 @@ pub mod reader;
 pub mod roots;
 pub mod site;
 pub mod versions;
+
+// decision-3: the firmware table and the ioctl decoder, one copy each, which atlas-measure reads too.
+pub use atlas_shared::{firmware, ioccom};
 
 use std::path::{Path, PathBuf};
 

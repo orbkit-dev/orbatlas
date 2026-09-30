@@ -41,6 +41,8 @@ pub const FENCES: &[(&str, &[&str])] = &[
         "atlas-external",
         &[
             "atlas-app",
+            // decision-4: FreeBSD's syscall table and ps4libdoc's names, which the ingest reads.
+            "atlas-measure",
             "atlas-choices",
             "atlas-decomp",
             "atlas-generate",
@@ -389,7 +391,7 @@ mod tests {
             broken,
             vec![
                 "atlas-project -> atlas-external (dev): atlas-project depends on nothing of ours",
-                "atlas-project -> atlas-external (dev): only atlas-app, atlas-choices, atlas-decomp, atlas-generate may depend on atlas-external",
+                "atlas-project -> atlas-external (dev): only atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate may depend on atlas-external",
             ]
         );
     }
@@ -590,6 +592,52 @@ mod tests {
                     broken
                         .iter()
                         .any(|b| b.starts_with(&format!("atlas-generate -> {to} ("))
+                            && b.contains(": only ")),
+                    "{to} {kind}: {broken:?}"
+                );
+            }
+        }
+    }
+
+    /// ATL-5.7: atlas-measure holds atlas-probe and atlas-image (the running and the images),
+    /// atlas-external (decision-4) and atlas-shared (decision-3), and atlas-testkit for its tests, and
+    /// nothing else of ours: it writes measured/, never through what a person chose.
+    #[test]
+    fn atlas_measure_holds_the_probe_the_images_external_and_shared() {
+        let metadata = workspace();
+        let mut ours: Vec<(&str, &str)> = edges(&metadata)
+            .into_iter()
+            .filter(|e| e.ours && e.from == "atlas-measure")
+            .map(|e| (e.to, e.kind))
+            .collect();
+        ours.sort();
+        assert_eq!(
+            ours,
+            vec![
+                ("atlas-external", "normal"),
+                ("atlas-image", "normal"),
+                ("atlas-probe", "normal"),
+                ("atlas-shared", "normal"),
+                ("atlas-testkit", "dev")
+            ]
+        );
+    }
+
+    /// The control: atlas-measure on any other domain crate breaks a fence, for its tests too.
+    #[test]
+    fn control_atlas_measure_on_another_domain_crate_is_refused() {
+        for to in DOMAIN.iter().filter(|d| {
+            !matches!(
+                **d,
+                "atlas-measure" | "atlas-external" | "atlas-image" | "atlas-probe"
+            )
+        }) {
+            for kind in [Value::Null, json!("dev")] {
+                let broken = violations(&with_edge(workspace(), "atlas-measure", to, kind.clone()));
+                assert!(
+                    broken
+                        .iter()
+                        .any(|b| b.starts_with(&format!("atlas-measure -> {to} ("))
                             && b.contains(": only ")),
                     "{to} {kind}: {broken:?}"
                 );

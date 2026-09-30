@@ -18,7 +18,8 @@ deny = [
     { crate = "atlas-choices", wrappers = ["atlas-app", "atlas-decomp", "atlas-generate"] },
     { crate = "atlas-decomp", wrappers = ["atlas-app"] },
     { crate = "atlas-generate", wrappers = ["atlas-app"] },
-    { crate = "atlas-external", wrappers = ["atlas-app", "atlas-choices", "atlas-decomp", "atlas-generate"] },
+    # decision-4: atlas-measure reads FreeBSD's syscall table and ps4libdoc's names.
+    { crate = "atlas-external", wrappers = ["atlas-app", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate"] },
     { crate = "atlas-image", wrappers = ["atlas-decomp", "atlas-measure"] },
     { crate = "atlas-probe", wrappers = ["atlas-image", "atlas-measure"] },
     # decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
