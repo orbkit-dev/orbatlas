@@ -1,0 +1,417 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! `check`: a names file held to the measurements it names (ps4-abi's `check`, carried from its
+//! probe-cli at f6c51e4), or an annotations file to the measurement of the image it names
+//! (decision-38). 0 consistent, 1 a contradiction or an unreadable file, 2 usage. The paths the
+//! check reads beside the files (external/ps4libdoc, external/freebsd-man) are the working
+//! directory's, as ps4-abi's were; the pinned trees are the settings'.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use atlas_choices::names::{self, Fault};
+
+use super::Io;
+use crate::settings::Settings;
+
+/// What `check` was asked.
+#[derive(Debug, Clone, Default)]
+pub struct Check {
+    /// The names file (or an annotations file) and, optionally, the measured file.
+    pub positional: Vec<String>,
+    pub hardware: Option<String>,
+    pub corpora: Vec<String>,
+    pub no_corpora: bool,
+    pub no_hardware: bool,
+    pub older: Vec<String>,
+    pub ps4_names: Option<String>,
+    pub ps4_measured: Option<String>,
+}
+
+/// The exit code of a usage error; its text is written to `err`, and the caller adds its usage.
+pub const USAGE: i32 = 2;
+
+fn read_json(path: &str) -> Result<Value, String> {
+    std::fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{path}: {e}"))
+}
+
+fn read_names(path: &str) -> Result<Map<String, Value>, String> {
+    std::fs::read_to_string(path)
+        .map_err(|e| format!(": {e}"))
+        .and_then(|text| names::read(&text).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{path}{e}"))
+}
+
+/// `check`, as ps4-abi's `check` ran it.
+pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
+    // decision-38: an annotations file is held to the measurement of the image it names.
+    if let Some(first) = c.positional.first() {
+        let schema = format!("schema: \"{}\"", atlas_choices::annotations::SCHEMA);
+        if std::fs::read_to_string(first).is_ok_and(|t| t.lines().any(|l| l == schema)) {
+            return check_annotations(first, c.positional.get(1).map(String::as_str), io);
+        }
+    }
+    let mut hardware_path = c.hardware.clone();
+    let mut corpus_paths = c.corpora.clone();
+    let (names_path, measured_path) = match c.positional.as_slice() {
+        [n] if hardware_path.is_some() => (n.clone(), None),
+        [n, m] => (n.clone(), Some(m.clone())),
+        _ => {
+            io.err("check needs <measured.json>, --hardware, or both");
+            return USAGE;
+        }
+    };
+    // ABI-128: what generate and the workbench read beside the measured file, read here too unless
+    // named or left out, so the three cannot disagree. A PS5 file is held to its PS4 entries.
+    if let (Some(m), None) = (measured_path.as_deref(), c.ps4_names.as_deref()) {
+        let (dir, library) = beside(m);
+        if hardware_path.is_none() && !c.no_hardware {
+            let path = dir.join("hardware").join(format!("{library}.json"));
+            hardware_path = path.is_file().then(|| path.display().to_string());
+        }
+        if corpus_paths.is_empty() && !c.no_corpora {
+            corpus_paths = corpora_beside(&dir, &library);
+        }
+    }
+    let names = match read_names(&names_path) {
+        Ok(names) => names,
+        Err(e) => {
+            io.err(&e);
+            return 1;
+        }
+    };
+    let (measured, hardware) = match (
+        measured_path.as_deref().map(read_json).transpose(),
+        hardware_path.as_deref().map(read_json).transpose(),
+    ) {
+        (Ok(m), Ok(h)) => (m, h),
+        (Err(e), _) | (_, Err(e)) => {
+            io.err(&e);
+            return 1;
+        }
+    };
+    let against = [measured_path.as_deref(), hardware_path.as_deref()]
+        .into_iter()
+        .flatten()
+        .chain(corpus_paths.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    let mut corpora = Vec::new();
+    for p in &corpus_paths {
+        match read_json(p) {
+            Ok(doc) => corpora.push(doc),
+            Err(e) => {
+                io.err(&e);
+                return 1;
+            }
+        }
+    }
+    // decision-29 §2: an older root's measurement of the library, each by its image's firmware.
+    let mut older = Vec::new();
+    for path in &c.older {
+        match read_json(path) {
+            Ok(doc) => {
+                let fw = doc["image"]["firmware"].as_str().unwrap_or("?").to_string();
+                older.push((fw, doc));
+            }
+            Err(e) => {
+                io.err(&e);
+                return 1;
+            }
+        }
+    }
+    let pinned = settings.pinned();
+    let families = atlas_generate::progress::FamiliesOf(pinned.headers());
+    let readiness = atlas_generate::progress::Checklist {
+        families: &families,
+    };
+    // decision-29 §2b: a PS5 names file, its from: "ps4" entries taken from the PS4 file.
+    let report = match (c.ps4_names.as_deref(), c.ps4_measured.as_deref()) {
+        (None, None) => atlas_choices::scopes::report_versions(
+            &names,
+            measured.as_ref(),
+            hardware.as_ref(),
+            &corpora,
+            &older,
+            pinned.headers(),
+            &readiness,
+        ),
+        (Some(ps4_names), Some(ps4_measured)) => {
+            let ps4 = match read_names(ps4_names) {
+                Ok(doc) => doc,
+                Err(e) => {
+                    io.err(&e);
+                    return 1;
+                }
+            };
+            let ps4_measured = match read_json(ps4_measured) {
+                Ok(doc) => doc,
+                Err(e) => {
+                    io.err(&e);
+                    return 1;
+                }
+            };
+            let Some(declared) = measured.as_ref() else {
+                io.err("a PS5 names file is checked against its <measured.json>");
+                return USAGE;
+            };
+            atlas_choices::scopes::report_ps5(
+                &names,
+                &ps4,
+                &ps4_measured,
+                declared,
+                &older,
+                pinned.headers(),
+                &readiness,
+            )
+        }
+        _ => {
+            io.err("--ps4-names and --ps4-measured go together");
+            return USAGE;
+        }
+    };
+    for d in &report.differs {
+        io.out(&format!(
+            "{names_path}:{}: pending: {}: {}",
+            d.at, d.code, d.message
+        ));
+    }
+    let mut faults = report.faults;
+    // decision-33: a see_also names a function the headers declare or a page in a pinned FreeBSD
+    // tree; both are read only when the file has one.
+    if atlas_choices::see_also::has_see_also(&names) {
+        match see_also_faults(&names, &names_path, measured_path.as_deref(), settings) {
+            Ok(found) => faults.extend(found),
+            Err(e) => {
+                io.err(&format!(
+                    "{names_path}: its see_also cannot be checked: {e}"
+                ));
+                return 1;
+            }
+        }
+    }
+    // decision-40: a FreeBSD page a person matched, and the sections carried, held to the pinned
+    // trees and to the measurement; read only when the file names one.
+    if atlas_choices::carry::has_carry(&names) {
+        match carry_faults(&names, measured.as_ref(), settings) {
+            Ok(found) => faults.extend(found),
+            Err(e) => {
+                io.err(&format!(
+                    "{names_path}: its FreeBSD page cannot be checked: {e}"
+                ));
+                return 1;
+            }
+        }
+    }
+    for f in &faults {
+        io.err(&format!("{names_path}:{}: {}: {}", f.at, f.code, f.message));
+    }
+    // ABI-97, option D: waiting for exact arity is not a contradiction. Listed, and exit 0.
+    for p in &report.pending {
+        io.out(&format!(
+            "{names_path}:{}: pending: waiting for exact arity: {}: {}",
+            p.at, p.code, p.message
+        ));
+    }
+    // ABI-104: marked ready while elements are missing is the person's call. Listed, and exit 0.
+    for m in &report.missing {
+        io.out(&format!("{names_path}:{}: {}: {}", m.at, m.code, m.message));
+    }
+    if faults.is_empty() {
+        let pending = report.pending.len();
+        if pending > 0 {
+            io.out(&format!(
+                "{names_path}: consistent with {against}; {pending} bound(s) pending, declared \
+                 sceFoo() until measured"
+            ));
+        } else {
+            io.out(&format!("{names_path}: consistent with {against}"));
+        }
+        0
+    } else {
+        io.err(&format!("{} contradiction(s) with {against}", faults.len()));
+        1
+    }
+}
+
+/// `check annotations/<platform>/<firmware>/<lib>.yaml [<measured.json>]` (decision-38).
+fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32 {
+    let doc = match std::fs::read_to_string(path)
+        .map_err(|e| format!(": {e}"))
+        .and_then(|t| atlas_choices::annotations::read(&t).map_err(|e| e.to_string()))
+    {
+        Ok(doc) => doc,
+        Err(e) => {
+            io.err(&format!("{path}{e}"));
+            return 1;
+        }
+    };
+    let measured_path = match measured {
+        Some(m) => m.to_string(),
+        None => match measured_of_annotations(Path::new(path)) {
+            Ok(m) => m.display().to_string(),
+            Err(e) => {
+                io.err(&format!("{path}: {e}"));
+                return 1;
+            }
+        },
+    };
+    let measured = match read_json(&measured_path) {
+        Ok(m) => m,
+        Err(e) => {
+            io.err(&e);
+            return 1;
+        }
+    };
+    let report = atlas_choices::annotations::check(&doc, Some(&measured));
+    for w in &report.pending {
+        io.out(&format!(
+            "{path}:{}: pending: {}: {}",
+            w.at, w.code, w.message
+        ));
+    }
+    for f in &report.faults {
+        io.err(&format!("{path}:{}: {}: {}", f.at, f.code, f.message));
+    }
+    if report.faults.is_empty() {
+        io.out(&format!("{path}: consistent with {measured_path}"));
+        0
+    } else {
+        io.err(&format!(
+            "{} contradiction(s) with {measured_path}",
+            report.faults.len()
+        ));
+        1
+    }
+}
+
+/// The measurement of the image `annotations/<platform>/<firmware>/<lib>.yaml` is for: the
+/// platform's reference root where its image is of that firmware, else its root at that firmware
+/// (decision-29 §1).
+fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
+    let parts = || -> Option<(PathBuf, String, String, String)> {
+        let library = path.file_stem()?.to_str()?.to_string();
+        let fw_dir = path.parent()?;
+        let firmware = fw_dir.file_name()?.to_str()?.to_string();
+        let platform_dir = fw_dir.parent()?;
+        let platform = platform_dir.file_name()?.to_str()?.to_string();
+        let root = platform_dir.parent()?.parent()?.to_path_buf();
+        Some((root, platform, firmware, library))
+    };
+    let (root, platform, firmware, library) = parts().ok_or_else(|| {
+        "not annotations/<platform>/<firmware>/<library>.yaml: name its <measured.json>".to_string()
+    })?;
+    let base = if platform == atlas_shared::measured::DEFAULT_PLATFORM {
+        root.join("measured")
+    } else {
+        root.join("measured").join(&platform)
+    };
+    for candidate in [
+        base.join(format!("{library}.json")),
+        base.join("firmware")
+            .join(&firmware)
+            .join(format!("{library}.json")),
+    ] {
+        let fw = std::fs::read_to_string(&candidate)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|m| m["image"]["firmware"].as_str().map(str::to_string));
+        if fw.as_deref() == Some(firmware.as_str()) {
+            return Ok(candidate);
+        }
+    }
+    Err(format!(
+        "no measurement of {library} at {platform} {firmware} beside it: the image it names cannot \
+         be held to anything"
+    ))
+}
+
+/// Each `see_also` of `names` (read from `names_path`) that names neither a function the headers
+/// declare nor a page in a pinned FreeBSD tree (decision-33).
+fn see_also_faults(
+    names: &Map<String, Value>,
+    names_path: &str,
+    measured_path: Option<&str>,
+    settings: &Settings,
+) -> Result<Vec<Fault>, String> {
+    let names_dir = Path::new(names_path)
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let measured_dir = measured_path.map_or_else(|| "measured".into(), |m| beside(m).0);
+    let docs = atlas_external::freebsd_doc::Docs::load(
+        &settings.trees,
+        Path::new(atlas_external::freebsd_doc::DIR),
+    )?;
+    let declared = atlas_generate::manuals::declared_beside(
+        &names_dir,
+        &measured_dir,
+        Path::new("external/ps4libdoc"),
+        None,
+    )?;
+    Ok(atlas_choices::see_also::see_also_faults(
+        names,
+        &|n| declared.contains(n),
+        &docs,
+    ))
+}
+
+/// decision-40's refusals of `names`, measured as `measured`: the pinned trees read as they are,
+/// ps4libdoc's names beside.
+fn carry_faults(
+    names: &Map<String, Value>,
+    measured: Option<&Value>,
+    settings: &Settings,
+) -> Result<Vec<Fault>, String> {
+    let measured = measured.ok_or("a carry is checked against a <measured.json>")?;
+    let mut docs = atlas_external::freebsd_doc::Docs::load(
+        &settings.trees,
+        Path::new(atlas_external::freebsd_doc::DIR),
+    )?;
+    docs.live = true;
+    let library = names["library"].as_str().unwrap_or_default();
+    let known = atlas_external::ps4libdoc::known_names_of(
+        library,
+        measured,
+        Path::new("external/ps4libdoc"),
+    )?;
+    Ok(atlas_choices::carry::faults(
+        names,
+        measured,
+        &|n| known.get(n).map(|k| k.name.clone()),
+        &docs,
+    ))
+}
+
+/// The directory a measured file is in and its library, from `<dir>/<lib>.json`.
+fn beside(measured: &str) -> (PathBuf, String) {
+    let path = Path::new(measured);
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or_else(|| ".".into(), Path::to_path_buf);
+    let library = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    (dir, library)
+}
+
+/// Every `<dir>/callers/<id>/<library>.json`, in order.
+fn corpora_beside(dir: &Path, library: &str) -> Vec<String> {
+    let mut paths: Vec<String> = std::fs::read_dir(dir.join("callers"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path().join(format!("{library}.json")))
+        .filter(|p| p.is_file())
+        .map(|p| p.display().to_string())
+        .collect();
+    paths.sort();
+    paths
+}

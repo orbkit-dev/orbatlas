@@ -9,3 +9,8 @@ publish = false
 [dependencies]
 atlas-app = { path = "../atlas-app" }
 atlas-api = { path = "../atlas-api" }
+
+[dev-dependencies]
+# The sha256 of a manifest a test writes by hand.
+sha2 = "0.10"
+serde_json.workspace = true

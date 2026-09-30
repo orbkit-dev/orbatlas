@@ -6,10 +6,27 @@
 //! sweep cache is keyed by what lies below the corpus's root, so tiny.c's module ingested from two
 //! stores at different places gives the same bytes and the second reads the first's cache entries.
 //! The store itself (its manifest, its listing) is atlas-project's.
+//!
+//! And the measurement on the console's own modules in the owner's store (ATL-5.11; ps4-abi's
+//! abi-core/tests/probe_sce.rs and formats.rs at f6c51e4): plan.md §2's regression table on
+//! libkernel with FreeBSD's kernel arities, every image ps4-abi measured at b2e04c4 relocated as the
+//! ingest relocates it, the ingest's refusal of an image with a relocation it does not apply, and
+//! the retail eboots of the caller corpora read through `unwrap_self` against ps4libdoc's names.
+//! ⚠ Those are ignored by `cargo test`: they read the store, `$ORBATLAS_STORE` (read only).
+//! `cargo xtask store-tests` runs them; without it they fail, never skip.
+
+mod support;
 
 use std::path::{Path, PathBuf};
 
-use atlas_measure::ingest::placement;
+use atlas_external::ps4libdoc::{ExportIndex, ImportFault};
+use atlas_image::callsites;
+use atlas_image::sce::{check_relocations, load_spec, unwrap_self, SceImage};
+use atlas_measure::ingest::{ingest, placement, Options};
+use atlas_probe::{
+    probe, Arity, Evidence, Module, ProbeConfig, RelocKind, Sandbox, Stop, TableBase,
+};
+use serde_json::Value;
 
 struct Scratch(PathBuf);
 
@@ -131,4 +148,419 @@ fn two_stores_at_different_places_give_the_same_file_and_share_the_sweep_cache()
     // sees a difference where there is one.
     let (other, _) = ingest_at(&s.0.join("three"), "system/priv/lib", &cache, &built);
     assert_ne!(first, other);
+}
+
+// --- On the owner's store ------------------------------------------------------------------------
+
+/// `$ORBATLAS_STORE`.
+fn store() -> PathBuf {
+    std::env::var_os("ORBATLAS_STORE")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .expect("this test reads the store: set ORBATLAS_STORE (cargo xtask store-tests)")
+}
+
+/// A module of 11.00's /system/common/lib as the store holds it.
+fn module(name: &str) -> Vec<u8> {
+    let path = store()
+        .join("ps4/firmware/11.00/system/common/lib")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn external() -> PathBuf {
+    support::checkout().join("external/ps4libdoc")
+}
+
+/// Every `measured/<lib>.json` ps4-abi committed at b2e04c4, parsed.
+fn measured() -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(support::checkout().join("measured")).expect("measured/") {
+        let path = entry.expect("an entry").path();
+        if path.extension().is_some_and(|e| e == "json") {
+            let doc: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
+            out.push((path.display().to_string(), doc));
+        }
+    }
+    assert!(out.len() >= 9, "{} measured libraries", out.len());
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The image a measured file names, from the store, held to the sha256 the file records.
+fn image_of(doc: &Value) -> Vec<u8> {
+    let firmware = doc["image"]["firmware"].as_str().expect("a firmware");
+    let source = doc["image"]["source_path"].as_str().expect("a source path");
+    let path = store()
+        .join("ps4/firmware")
+        .join(firmware)
+        .join(source.trim_start_matches('/'));
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert_eq!(
+        doc["image"]["sha256"],
+        atlas_shared::sha256(&bytes),
+        "{}",
+        path.display()
+    );
+    bytes
+}
+
+/// libkernel of 11.00 and the address of each export named, by its NID.
+fn libkernel(names: &[&str]) -> (Module, Vec<u64>) {
+    let elf = unwrap_self(module("libkernel.sprx")).expect("an ELF");
+    let image = SceImage::parse(&elf).expect("an SCE image");
+    let module = Module::parse_with(&elf, &load_spec()).expect("a module");
+    let at = names
+        .iter()
+        .map(|n| {
+            let id = atlas_shared::nid(n);
+            image
+                .exports
+                .iter()
+                .find(|e| e.nid == id && e.is_function)
+                .unwrap_or_else(|| panic!("{n} is exported"))
+                .address
+        })
+        .collect();
+    (module, at)
+}
+
+/// plan.md §2's table on the real module, with the kernel arities of the pinned FreeBSD 11 tree.
+/// sceKernelStat: syscall 188 reads two, so a floor of two. sceKernelDebugOutText: truth 2, but only
+/// the first is observable (moved to rdx before the vendor syscall 601, in no table), so a floor of
+/// one. The control: without the table, sceKernelStat's floor falls, as decision-1 says it must.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_regression_table_on_libkernel() {
+    let tree = atlas_testkit::pins::freebsd("11").unwrap_or_else(|e| panic!("{e}"));
+    let master = tree.join("sys/kern/syscalls.master");
+    let text = std::fs::read_to_string(&master)
+        .unwrap_or_else(|e| panic!("{}: {e}: run `cargo xtask bootstrap`", master.display()));
+    let kernel_arity =
+        atlas_external::freebsd::kernel_arity(&atlas_external::freebsd::parse(&text));
+    let (module, at) = libkernel(&["sceKernelStat", "sceKernelDebugOutText"]);
+    let config = ProbeConfig {
+        kernel_arity,
+        ..ProbeConfig::default()
+    };
+    let stat = probe(&module, at[0], &config).expect("probes");
+    assert_eq!(stat.arity, Arity::AtLeast(2), "{stat:#?}");
+    assert!(stat.ints[1]
+        .evidence
+        .iter()
+        .any(|e| matches!(e, Evidence::PassedToSyscall { nr: 188, .. })));
+    let out = probe(&module, at[1], &config).expect("probes");
+    assert_eq!(out.arity, Arity::AtLeast(1), "{out:#?}");
+
+    let bare = probe(&module, at[0], &ProbeConfig::default()).expect("probes");
+    assert_ne!(bare.arity, Arity::AtLeast(2), "{bare:#?}");
+}
+
+/// Every image ps4-abi measured, relocated as the ingest relocates it: of the four types
+/// atlas-probe applies, every one applied, and some of each kind.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn every_measured_image_has_every_relocation_applied() {
+    for (file, doc) in measured() {
+        let elf = unwrap_self(image_of(&doc)).expect("an image");
+        let module = Module::parse_with(&elf, &load_spec()).expect("parses");
+        let summary = check_relocations(&module).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(
+            module.relocations.len(),
+            summary.relative + summary.imports,
+            "{file}"
+        );
+        assert!(
+            summary.relative > 0 && summary.imports > 0,
+            "{file}: {summary:?}"
+        );
+    }
+}
+
+/// The controls, on libSceIme's real image: a relocation of a type atlas-probe does not apply
+/// (DTPMOD64, which ten 11.00 system modules carry), one aimed where nothing is mapped, and the
+/// tables read from the wrong base.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn an_image_with_an_unapplied_or_unknown_relocation_is_refused() {
+    let elf = unwrap_self(module("libSceIme.sprx")).expect("an image");
+    let clean = Module::parse_with(&elf, &load_spec()).expect("parses");
+    assert!(check_relocations(&clean).is_ok());
+
+    for r_type in [16, 0x7777] {
+        let mut planted = clean.clone();
+        planted.relocations[0].kind = RelocKind::Other { r_type };
+        let why = check_relocations(&planted).expect_err("refused");
+        assert!(why.contains(&format!("1 of type {r_type}")), "{why}");
+    }
+
+    let mut unmapped = clean.clone();
+    unmapped.relocations[0].offset = 0x7fff_0000_0000;
+    let why = check_relocations(&unmapped).expect_err("refused");
+    assert!(why.contains("1 of"), "{why}");
+
+    // The convention under test: SCE relocation tables are offsets into PT_SCE_DYNLIBDATA. Read as
+    // addresses, the same tags give either no table or relocations nobody applies.
+    let mut spec = load_spec();
+    for table in &mut spec.relocation_tables {
+        table.base = TableBase::Vaddr;
+    }
+    let wrong = Module::parse_with(&elf, &spec)
+        .map_err(|e| e.to_string())
+        .and_then(|m| check_relocations(&m).map(|_| m.relocations.len()));
+    assert!(wrong.is_err(), "{wrong:?}");
+}
+
+/// The ingest refuses the planted image before measuring anything. The planted entry is found by
+/// its bytes, as the parse read them, and not through any tag constant. The control is the clean
+/// image, which parses with that relocation applied.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_ingest_refuses_an_image_with_an_unknown_relocation() {
+    let bytes = module("libSceIme.sprx");
+    let elf = unwrap_self(bytes.clone()).expect("an image");
+    assert_eq!(bytes, elf, "libSceIme.sprx is a plain ELF in the store");
+    let clean = Module::parse_with(&elf, &load_spec()).expect("parses");
+    let r = clean.relocations[0];
+    let RelocKind::Relative { addend } = r.kind else {
+        panic!("the first relocation is {:?}", r.kind);
+    };
+    let mut entry = Vec::new();
+    for word in [r.offset, 8, addend as u64] {
+        entry.extend_from_slice(&word.to_le_bytes());
+    }
+    let at: Vec<usize> = elf
+        .windows(24)
+        .enumerate()
+        .filter(|(_, w)| *w == entry.as_slice())
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(1, at.len(), "the first relocation's entry, found once");
+    let mut planted = elf.clone();
+    planted[at[0] + 8..at[0] + 16].copy_from_slice(&0x7777u64.to_le_bytes());
+
+    let s = Scratch::new("formats");
+    let path = s.0.join("libSceIme.sprx");
+    std::fs::write(&path, &planted).expect("written");
+    let options = Options {
+        library: "libSceIme".into(),
+        firmware: Some("11.00".into()),
+        source_path: Some("/system/common/lib/libSceIme.sprx".into()),
+        ..Options::default()
+    };
+    let why = format!("{:?}", ingest(&path, &options).expect_err("refused"));
+    assert!(why.contains("1 of type 30583"), "{why}");
+}
+
+/// Each retail eboot of the caller corpora in the store.
+fn eboots() -> Vec<(String, Vec<u8>)> {
+    let corpora = store().join("ps4/callers");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&corpora).expect("the caller corpora") {
+        let dir = entry.expect("an entry").path();
+        let id = dir
+            .file_name()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
+        if id.starts_with("cusa-") {
+            let path = dir.join("eboot.bin");
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            out.push((id, bytes));
+        }
+    }
+    assert!(!out.is_empty(), "no retail corpus in {}", corpora.display());
+    out.sort();
+    out
+}
+
+/// What is wrong with an image's imports, held to ps4libdoc: `(checked, faults)`. An import of a
+/// library ps4libdoc has no table for (the title's own modules) is not checked.
+fn import_faults(imports: &[(String, String)], index: &ExportIndex) -> (usize, Vec<String>) {
+    let mut checked = 0;
+    let mut faults = Vec::new();
+    for (nid, library) in imports {
+        if !index.knows_library(library) {
+            continue;
+        }
+        checked += 1;
+        if let Err(fault) = index.check_import(nid, library) {
+            faults.push(format!("{nid} ({library}): {fault:?}"));
+        }
+    }
+    (checked, faults)
+}
+
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn a_retail_eboot_read_through_unwrap_self_imports_what_ps4libdoc_names() {
+    let index = ExportIndex::load(&external()).expect("the index");
+    for (id, raw) in eboots() {
+        let elf = unwrap_self(raw.clone()).expect("unwraps");
+        assert_ne!(raw, elf, "{id}: its eboot is a SELF, not a plain ELF");
+        assert!(
+            SceImage::parse(&raw).is_err(),
+            "{id}: the container itself is no ELF"
+        );
+        let image = SceImage::parse(&elf).expect("an SCE image");
+        let (checked, faults) = import_faults(&image.imports, &index);
+        assert!(faults.is_empty(), "{id}: {faults:?}");
+        assert!(
+            checked * 2 > image.imports.len() && checked > 500,
+            "{id}: {checked} of {} imports checked",
+            image.imports.len()
+        );
+        // The call-site reader resolves every import to the same library.
+        let sites = callsites::Image::parse(&elf).expect("parses");
+        let mut theirs: Vec<(String, String)> = sites
+            .imports
+            .iter()
+            .filter_map(|i| Some((i.nid.clone(), i.library.clone()?)))
+            .collect();
+        let mut ours = image.imports.clone();
+        ours.sort();
+        theirs.sort();
+        assert_eq!(ours, theirs, "{id}");
+    }
+}
+
+/// The controls: an import with one character of its NID changed, one named under another library,
+/// and the eboot with its payload shifted by 8 bytes, so that the rebuilt image is not the one the
+/// container carries.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn a_wrong_nid_a_wrong_library_or_a_misread_container_is_seen() {
+    let index = ExportIndex::load(&external()).expect("the index");
+    let (id, raw) = eboots().remove(0);
+    let image = SceImage::parse(&unwrap_self(raw.clone()).expect("unwraps")).expect("an image");
+    let (nid, library) = image
+        .imports
+        .iter()
+        .find(|(n, l)| index.check_import(n, l).is_ok())
+        .cloned()
+        .expect("an import ps4libdoc names");
+
+    let mut changed = nid.clone().into_bytes();
+    changed[0] = if changed[0] == b'A' { b'B' } else { b'A' };
+    let changed = String::from_utf8(changed).expect("ASCII");
+    let (_, faults) = import_faults(&[(changed, library.clone())], &index);
+    assert_eq!(1, faults.len());
+    let other = if library == "libkernel" {
+        "libSceIme"
+    } else {
+        "libkernel"
+    };
+    assert!(matches!(
+        index.check_import(&nid, other),
+        Err(ImportFault::OtherLibrary(_))
+    ));
+
+    let mut shifted = raw.clone();
+    shifted[0x1000..].rotate_right(8);
+    let seen = unwrap_self(shifted)
+        .map_err(|e| e.to_string())
+        .and_then(|elf| SceImage::parse(&elf).map_err(|e| e.to_string()))
+        .map(|image| import_faults(&image.imports, &index));
+    match seen {
+        Err(_) => {}
+        Ok((checked, faults)) => assert!(
+            checked == 0 || !faults.is_empty(),
+            "{id}: a shifted container still gave {checked} named imports"
+        ),
+    }
+}
+
+/// callsites keeps what an image imports apart from what it exports: an import resolves through
+/// DT_SCE_IMPORT_LIB and DT_SCE_NEEDED_MODULE only. The control rewrites, in libSceIme's real
+/// image, the tag naming one import's library (then its module) to the export (then the
+/// module-info) tag with the same id and name; the import then resolves to no library (module).
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn an_import_never_resolves_through_an_export_librarys_id() {
+    const DT_SCE_MODULE_INFO: u64 = 0x6100_000d;
+    const DT_SCE_NEEDED_MODULE: u64 = 0x6100_000f;
+    const DT_SCE_EXPORT_LIB: u64 = 0x6100_0013;
+    const DT_SCE_IMPORT_LIB: u64 = 0x6100_0015;
+    let elf = module("libSceIme.sprx");
+    let clean = callsites::Image::parse(&elf).expect("parses");
+    let import = clean
+        .imports
+        .iter()
+        .find(|i| i.library.as_deref() == Some("libkernel"))
+        .expect("libSceIme imports libkernel");
+    let parts: Vec<&str> = import.raw.split('#').collect();
+    let lib_id = atlas_image::sce::decode_id(parts[1]).expect("a library id");
+    let mod_id = atlas_image::sce::decode_id(parts[2]).expect("a module id");
+
+    let u64_at = |d: &[u8], at: usize| u64::from_le_bytes(d[at..at + 8].try_into().unwrap());
+    let u16_at = |d: &[u8], at: usize| usize::from(u16::from_le_bytes([d[at], d[at + 1]]));
+    let (phoff, phentsize, phnum) = (
+        u64_at(&elf, 0x20) as usize,
+        u16_at(&elf, 0x36),
+        u16_at(&elf, 0x38),
+    );
+    let dynamic = (0..phnum)
+        .map(|i| phoff + i * phentsize)
+        .find(|&at| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) == 2)
+        .map(|at| {
+            (
+                u64_at(&elf, at + 8) as usize,
+                u64_at(&elf, at + 32) as usize,
+            )
+        })
+        .expect("PT_DYNAMIC");
+    let retag = |from: u64, to: u64, id: u64| -> Vec<u8> {
+        let mut out = elf.clone();
+        let entry = (0..dynamic.1 / 16)
+            .map(|i| dynamic.0 + i * 16)
+            .find(|&at| u64_at(&elf, at) == from && u64_at(&elf, at + 8) >> 48 == id)
+            .expect("the tag naming the import's id");
+        out[entry..entry + 8].copy_from_slice(&to.to_le_bytes());
+        out
+    };
+    let find = |image: &callsites::Image| {
+        image
+            .imports
+            .iter()
+            .find(|i| i.raw == import.raw)
+            .map(|i| (i.library.clone(), i.module.clone()))
+            .expect("still imported")
+    };
+    assert_eq!(
+        (Some("libkernel".to_string()), import.module.clone()),
+        find(&clean)
+    );
+    assert!(import.module.is_some());
+
+    let lib = retag(DT_SCE_IMPORT_LIB, DT_SCE_EXPORT_LIB, lib_id);
+    let seen = find(&callsites::Image::parse(&lib).expect("parses"));
+    assert_eq!((None, import.module.clone()), seen);
+
+    let module = retag(DT_SCE_NEEDED_MODULE, DT_SCE_MODULE_INFO, mod_id);
+    let seen = find(&callsites::Image::parse(&module).expect("parses"));
+    assert_eq!((Some("libkernel".to_string()), None), seen);
+}
+
+/// SIG-3's milestone: sceKernelStat runs, through the worker it calls, to syscall 188 with its first
+/// argument still in rdi; sceKernelFstat to 189. Each is the other's control: the number read at the
+/// stop is the function's own.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn sce_kernel_stat_runs_to_its_syscall() {
+    let (module, at) = libkernel(&["sceKernelStat", "sceKernelFstat"]);
+    for (entry, want) in [(at[0], 188), (at[1], 189)] {
+        let mut s = Sandbox::new(&module, 100_000).expect("a sandbox");
+        s.enter(entry);
+        s.set_reg(x86jit_core::Reg::Rdi, 0x1234_5678);
+        let stop = loop {
+            match s.run() {
+                Stop::Call { .. } => continue,
+                other => break other,
+            }
+        };
+        assert_eq!(stop, Stop::Syscall, "from {entry:#x}");
+        assert_eq!(s.reg(x86jit_core::Reg::Rax), want, "from {entry:#x}");
+        assert_eq!(s.reg(x86jit_core::Reg::Rdi), 0x1234_5678);
+    }
 }

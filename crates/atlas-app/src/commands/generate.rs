@@ -1,0 +1,309 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! `generate`, `manuals`, `libc-report` and `site`: the outputs of a data directory, as ps4-abi's
+//! commands of those names wrote them (carried from its probe-cli at f6c51e4), through
+//! atlas-generate. Each writes into its directory, or with `check` compares what is there with what
+//! it would write and reports each difference. 0 written or current, 1 refused or stale.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use atlas_generate::reader::Paths;
+
+use super::Io;
+use crate::settings::Settings;
+
+/// Where a command reads the data and writes its output; each defaults to ps4-abi's layout under
+/// the working directory.
+#[derive(Debug, Clone, Default)]
+pub struct Generate {
+    pub out: Option<PathBuf>,
+    pub measured: Option<PathBuf>,
+    pub names: Option<PathBuf>,
+    pub external: Option<PathBuf>,
+    pub freebsd_man: Option<PathBuf>,
+    /// The site only: the headers it offers.
+    pub include: Option<PathBuf>,
+    /// Only these libraries (generate and manuals); every one when empty.
+    pub libraries: Vec<String>,
+    pub check: bool,
+}
+
+impl Generate {
+    fn paths(&self) -> Paths {
+        let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
+        Paths {
+            measured: or(&self.measured, "measured"),
+            names: or(&self.names, "names"),
+            external: or(&self.external, "external/ps4libdoc"),
+            freebsd_man: or(&self.freebsd_man, atlas_external::freebsd_doc::DIR),
+            include: or(&self.include, "include"),
+        }
+    }
+}
+
+/// `generate`: include/orbis/*.h and the availability of every measured export.
+pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
+    let paths = g.paths();
+    let out = g.out.clone().unwrap_or_else(|| "include/orbis".into());
+    let pinned = settings.pinned();
+    let written = if g.libraries.is_empty() {
+        atlas_generate::outputs::headers(&paths, &pinned, atlas_generate::firmware::ROWS)
+    } else {
+        some_headers(&paths, &pinned, &g.libraries)
+    };
+    let written = match written {
+        Ok(w) => w,
+        Err(e) => {
+            io.err(&format!("REFUSED  {e}"));
+            return 1;
+        }
+    };
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        io.err(&format!("{}: {e}", out.display()));
+        return 1;
+    }
+    let mut stale = 0;
+    for (name, text) in &written {
+        let path = out.join(name);
+        if g.check {
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                io.err(&format!(
+                    "{}: not what generate would write now",
+                    path.display()
+                ));
+                stale += 1;
+            }
+            continue;
+        }
+        if let Err(e) = std::fs::write(&path, text) {
+            io.err(&format!("{}: {e}", path.display()));
+            return 1;
+        }
+        io.out(&format!(
+            "{}: {} lines",
+            path.display(),
+            text.lines().count()
+        ));
+    }
+    // Every library, unless some were named: only then is a file no library gives stale.
+    if g.check && g.libraries.is_empty() {
+        for extra in extra_files(&out, &written) {
+            io.err(&format!(
+                "{}: generate writes no such file",
+                extra.display()
+            ));
+            stale += 1;
+        }
+    }
+    i32::from(stale > 0)
+}
+
+/// The headers of `wanted` alone, as ps4-abi's `generate --library` wrote them: no availability,
+/// which a run over some libraries would leave the others out of.
+fn some_headers(
+    paths: &Paths,
+    pinned: &atlas_generate::Pinned,
+    wanted: &[String],
+) -> Result<BTreeMap<String, String>, String> {
+    let roots =
+        atlas_generate::roots::of_platform(&paths.measured, atlas_generate::firmware::REFERENCE)?;
+    let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
+    atlas_generate::generate::generate_roots(
+        &paths.names,
+        &roots,
+        Some(&paths.external),
+        Some(&docs),
+        pinned.headers(),
+        wanted,
+    )
+    .map_err(|e| e.0)
+}
+
+/// `manuals`: man/, a page for every declared function, each linted by the pinned mandoc.
+pub fn manuals(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
+    let paths = g.paths();
+    let out = g
+        .out
+        .clone()
+        .unwrap_or_else(|| atlas_generate::manuals::DIR.into());
+    if !g.libraries.is_empty() {
+        io.err("manuals --library is not carried over: every page is written");
+        return super::USAGE;
+    }
+    let (pages, lint) = match atlas_generate::outputs::manuals(&paths, &settings.pinned()) {
+        Ok(p) => p,
+        Err(e) => {
+            io.err(&format!("REFUSED  {e}"));
+            return 1;
+        }
+    };
+    let mut bad = lint.len();
+    for m in &lint {
+        io.err(m);
+    }
+    for (name, text) in &pages {
+        let path = out.join(name);
+        if g.check {
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                io.err(&format!(
+                    "{}: not what manuals would write now",
+                    path.display()
+                ));
+                bad += 1;
+            }
+            continue;
+        }
+        if let Err(e) = write(&path, text.as_bytes()) {
+            io.err(&format!("FAILED  {e}"));
+            return 1;
+        }
+    }
+    for extra in extra_files(&out, &pages) {
+        if g.check {
+            io.err(&format!("{}: manuals writes no such file", extra.display()));
+            bad += 1;
+        } else if let Err(e) = std::fs::remove_file(&extra) {
+            io.err(&format!("FAILED  {}: {e}", extra.display()));
+            return 1;
+        }
+    }
+    if !g.check {
+        io.out(&format!("{}: {} pages", out.display(), pages.len()));
+    }
+    i32::from(bad > 0)
+}
+
+/// `libc-report`: include/libc-report.md (decision-17).
+pub fn libc_report(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
+    let paths = g.paths();
+    let path = g
+        .out
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("include/libc-report.md"));
+    let text = match atlas_generate::outputs::libc_report(&paths, &settings.pinned()) {
+        Ok(text) => text,
+        Err(e) => {
+            io.err(&e);
+            return 1;
+        }
+    };
+    if g.check {
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            io.err(&format!(
+                "{}: not what libc-report would write now",
+                path.display()
+            ));
+            return 1;
+        }
+        return 0;
+    }
+    if let Err(e) = write(&path, text.as_bytes()) {
+        io.err(&e);
+        return 1;
+    }
+    io.out(&format!(
+        "{}: {} lines",
+        path.display(),
+        text.lines().count()
+    ));
+    0
+}
+
+/// `site`: the public site into `out` (decision-34). Refused, naming each, where a file would
+/// carry what the site may not publish, a path of `stores` among them. Nothing is uploaded.
+pub fn site(g: &Generate, settings: &Settings, stores: &[&Path], io: &mut Io<'_>) -> i32 {
+    let Some(out) = g.out.clone() else {
+        io.err("site needs --out <dir>");
+        return super::USAGE;
+    };
+    let paths = g.paths();
+    let files = match atlas_generate::outputs::site(&paths, &settings.pinned(), stores) {
+        Ok(files) => files,
+        Err(e) => {
+            io.err(&format!("REFUSED  {e}"));
+            return 1;
+        }
+    };
+    let mut bad = 0;
+    for (name, bytes) in &files {
+        let path = out.join(name);
+        if g.check {
+            if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
+                io.err(&format!(
+                    "{}: not what site would write now",
+                    path.display()
+                ));
+                bad += 1;
+            }
+            continue;
+        }
+        if let Err(e) = write(&path, bytes) {
+            io.err(&format!("FAILED  {e}"));
+            return 1;
+        }
+    }
+    for extra in extra_files(&out, &files) {
+        if g.check {
+            io.err(&format!("{}: site writes no such file", extra.display()));
+            bad += 1;
+        } else if let Err(e) = std::fs::remove_file(&extra) {
+            io.err(&format!("FAILED  {}: {e}", extra.display()));
+            return 1;
+        }
+    }
+    if !g.check {
+        let bytes: usize = files.values().map(Vec::len).sum();
+        io.out(&format!(
+            "{}: {} files, {bytes} bytes",
+            out.display(),
+            files.len()
+        ));
+    }
+    i32::from(bad > 0)
+}
+
+/// `bytes` into `path`, its directory made first.
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Every file under `dir`, at any depth, that is not one of `files` (keyed by their path relative
+/// to `dir`, `/`-separated). A name beginning with `.` is the file browser's, not the tool's.
+pub fn extra_files<V>(dir: &Path, files: &BTreeMap<String, V>) -> Vec<PathBuf> {
+    let mut extra = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(at) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(dir)
+                .map(|r| {
+                    r.components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                })
+                .unwrap_or_default();
+            if !files.contains_key(&relative) {
+                extra.push(path);
+            }
+        }
+    }
+    extra.sort();
+    extra
+}

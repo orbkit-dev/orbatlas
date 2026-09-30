@@ -10,3 +10,8 @@ publish = false
 atlas-ui = { path = "../atlas-ui" }
 atlas-app = { path = "../atlas-app" }
 atlas-api = { path = "../atlas-api" }
+
+[dev-dependencies]
+# The recording the front end ran over before atlas-app (ATL-1), which the application is held to.
+atlas-fake = { path = "../atlas-fake" }
+serde_json.workspace = true

@@ -6,8 +6,8 @@
 //! the address of its instruction, that every failure (a timeout, a crash, a garbage image, a bad
 //! address, a command decomp refuses) is a result naming why, and that the caller's commands reach
 //! decomp. Nothing here checks what Ghidra infers. ⚠ A missing decomp is a failure, never a skip.
-//! ps4-abi's check that the console's libSceIme decompiles in under 5 s reads the store, and is left
-//! to the parity run on the owner's store (ATL-5.11).
+//! ps4-abi's check that the console's libSceIme decompiles in under 5 s reads the store: it is
+//! tests/store.rs (ATL-5.11).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};

@@ -16,6 +16,10 @@ depend on what, and the order of work.
   (`~/.cache/ps4-abi-*`), so their cache is reused. Nothing of that cache is ever deleted. Tests
   find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
   when one is missing.
+- ⚠ A test that reads the owner's store (the console's modules) lives in its crate's
+  `tests/store.rs`, `#[ignore = "reads the store: cargo xtask store-tests"]`, so `cargo test
+  --workspace` needs no store. `cargo xtask store-tests` runs every one with `ORBATLAS_STORE` set
+  (required: without it they fail, never skip). The store is read only.
 
 ## Hard rules at commit time (ATL-3)
 

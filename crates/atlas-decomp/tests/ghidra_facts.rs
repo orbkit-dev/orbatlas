@@ -12,10 +12,8 @@
 //! may not hold: the tests give them through [`Declarations`] and [`LibcPages`] written here, a
 //! names entry read as the generator writes it, a page's verdict chosen by the test. The
 //! measurement is written by hand in measured/'s shape (the ingest is atlas-measure's, ATL-5.7).
-//! Not moved, because they read the console's libkernel from the store or the committed names/:
-//! the libkernel facts, the proven thin wrapper unlink, decomp's recovery of a callee's parameters,
-//! sceKernelGetProcessTime's CLOCK_PROCESS_CPUTIME_ID, and every committed names/ prototype held to
-//! the typedefs kept (ATL-5.11's parity run).
+//! The ones that read the console's libkernel from the store are tests/store.rs (ATL-5.11); the two
+//! that need the generator's declarations of the committed names/ are atlas-app's tests/store.rs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;

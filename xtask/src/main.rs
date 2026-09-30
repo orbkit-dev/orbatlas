@@ -7,13 +7,16 @@
 //! `cargo xtask setup` installs the pinned prek and cargo-deny and the hooks, and
 //! `cargo xtask deny` runs cargo-deny's bans (tools.rs, ATL-3);
 //! `cargo xtask bootstrap [--verify]` fetches and verifies every input pins.toml pins (bootstrap.rs,
-//! ATL-5.1).
+//! ATL-5.1);
+//! `cargo xtask ps4-abi-project [--out <dir>]` makes a scratch project from ps4-abi's committed data
+//! and `cargo xtask store-tests` runs the tests that read the owner's store (project.rs, ATL-5.11).
 
 mod bootstrap;
 mod code_views;
 mod commands;
 mod deps;
 mod function_views;
+mod project;
 mod record;
 mod spike;
 mod tools;
@@ -28,11 +31,14 @@ fn main() -> ExitCode {
         Some("record-spike") => spike::run(&args[1..]),
         Some("record") => record::run(&args[1..]),
         Some("bootstrap") => bootstrap::run(&args[1..]),
+        Some("ps4-abi-project") => project::run(&args[1..]),
+        Some("store-tests") => project::store_tests(&args[1..]),
         Some("setup") => tools::setup(),
         Some("deny") => tools::deny(&tools::root().join("Cargo.toml")),
         _ => Err(
             "usage: cargo xtask check-deps | setup | deny | bootstrap [--verify] \
-             | record-spike --ps4-abi <checkout> [--port <n>] | record [--check]"
+             | record-spike --ps4-abi <checkout> [--port <n>] | record [--check] \
+             | ps4-abi-project [--out <dir>] | store-tests"
                 .into(),
         ),
     };

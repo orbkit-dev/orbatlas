@@ -21,6 +21,9 @@ serde_json.workspace = true
 sha2 = "0.10"
 
 [dev-dependencies]
+# tests/store.rs sets a register of the sandbox, as ps4-abi's probe_sce did (x86jit's Reg): the
+# revision atlas-probe pins.
+x86jit-core = { git = "https://github.com/mikolajmikolajczyk/x86jit", rev = "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d" }
 atlas-testkit = { path = "../atlas-testkit" }
 iced-x86 = { version = "1", features = ["code_asm"] }
 toml = "1"

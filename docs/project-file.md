@@ -118,6 +118,20 @@ The commands, each a function of `Store`:
 A firmware or corpus is added once. To replace one, remove its directory and its rows from the
 manifest by hand, then add it again.
 
+## Opening a project
+
+`orbatlas <project> [--library <name>]` opens the project over the located store in a window
+(`--no-window` prints what it would show first and exits); the project becomes the working
+directory, so nothing it shows names where it lies. What `Project::check` finds is printed as a
+note and does not stop it. atlas-cli's `measure`, `check`, `generate`, `manuals`, `libc-report`,
+`site`, `validate` and `store` are ps4-abi's commands of those names (`measure` was `ingest`), run
+in the project as ps4-abi's ran in its repository.
+
+A project can be made from ps4-abi's committed data: `cargo xtask ps4-abi-project [--out <dir>]`
+extracts its data directories at b2e04c4 with `git archive` (never the working tree) into the
+temporary directory and writes an orbatlas.toml recording that commit and the measuring digest
+its measured/ names (`atlas_app::commands::project::import_ps4_abi`).
+
 ## Tests
 
 `crates/atlas-project/tests/` builds every input itself: an ELF header, a file with a SELF's magic, a

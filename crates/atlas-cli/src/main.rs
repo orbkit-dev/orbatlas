@@ -1,4 +1,409 @@
-//! The command line: measure, check, generate over atlas-app.
+//! The command line over atlas-app (ATL-5.11): ps4-abi's `ingest` (as `measure`), `validate`,
+//! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, read one way ([`args`]) and
+//! run by `atlas_app::commands`. Nothing here reads a file of its own.
 #![forbid(unsafe_code)]
 
-fn main() {}
+mod args;
+
+use std::path::PathBuf;
+
+use args::{parse, Parsed, Spec};
+use atlas_app::commands::check::Check;
+use atlas_app::commands::generate::Generate;
+use atlas_app::commands::measure::Measure;
+use atlas_app::commands::store::StoreCommand;
+use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
+
+const USAGE: &str = "usage:
+  atlas-cli measure --image <elf> --library <name> [--out <file> | --stdout]
+                [--module <name>] [--firmware <text>] [--source-path <path>]
+                [--import-return placeholder|zero|negative] [--budget INSNS]
+                [--kernel-arity-from <syscalls.master> --kernel-arity-commit <freebsd commit>]
+                [--callers <dir of caller images> --callers-name <how the corpus is named>]
+                [--other-image <elf>]... [--system-image <elf>]... [--no-cache]
+                 one image of a library into measured/<library>.json, as ps4-abi's ingest wrote
+                 it; the caller sweep resumes from $ORBATLAS_SWEEP_CACHE, else
+                 ~/.cache/ps4-abi-sweep, unless --no-cache
+  atlas-cli validate [--measured] <file>...
+  atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
+                [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
+                [--older <measured/firmware/fw/lib.json>]...
+                [--ps4-names <names/lib.yaml> --ps4-measured <measured/lib.json>]   a PS5 file
+  atlas-cli check <annotations/platform/fw/lib.yaml> [<measured.json>]
+                 reads external/ps4libdoc and external/freebsd-man in the working directory
+  atlas-cli generate [--library <name>]... [--out <dir>] [--measured <dir>] [--names <dir>]
+                   [--external <dir>] [--freebsd-man <dir>] [--check]
+  atlas-cli manuals [--out <dir>] [--measured <dir>] [--names <dir>] [--external <dir>]
+                  [--freebsd-man <dir>] [--check]
+  atlas-cli libc-report [--out <file>] [--measured <dir>] [--external <dir>] [--check]
+  atlas-cli site --out <dir> [--measured <dir>] [--names <dir>] [--external <dir>]
+               [--freebsd-man <dir>] [--include <dir>] [--check]
+  atlas-cli store init <dir>
+  atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
+  atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
+  atlas-cli store add-hardware <log>
+  atlas-cli store list | verify | path
+                 the store is $ORBATLAS_STORE, else store = \"<path>\" in
+                 ~/.config/orbatlas/config.toml (docs/project-file.md)";
+
+const MEASURE: Spec = Spec {
+    name: "measure",
+    switches: &["--stdout", "--no-cache"],
+    values: &[
+        "--image",
+        "--library",
+        "--out",
+        "--module",
+        "--firmware",
+        "--source-path",
+        "--budget",
+        "--kernel-arity-from",
+        "--kernel-arity-commit",
+        "--callers",
+        "--callers-name",
+        "--import-return",
+    ],
+    repeated: &["--other-image", "--system-image"],
+    exclusive: &[("--out", "--stdout")],
+    positional: (0, 0),
+};
+const VALIDATE: Spec = Spec {
+    name: "validate",
+    switches: &["--measured"],
+    values: &[],
+    repeated: &[],
+    exclusive: &[],
+    positional: (1, usize::MAX),
+};
+const CHECK: Spec = Spec {
+    name: "check",
+    switches: &["--no-corpora", "--no-hardware"],
+    values: &["--hardware", "--ps4-names", "--ps4-measured"],
+    repeated: &["--corpus", "--older"],
+    exclusive: &[
+        ("--no-corpora", "--corpus"),
+        ("--no-hardware", "--hardware"),
+    ],
+    positional: (1, 2),
+};
+const GENERATE: Spec = Spec {
+    name: "generate",
+    switches: &["--check"],
+    values: &[
+        "--out",
+        "--measured",
+        "--names",
+        "--external",
+        "--freebsd-man",
+    ],
+    repeated: &["--library"],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const MANUALS: Spec = Spec {
+    name: "manuals",
+    switches: &["--check"],
+    values: &[
+        "--out",
+        "--measured",
+        "--names",
+        "--external",
+        "--freebsd-man",
+    ],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const LIBC_REPORT: Spec = Spec {
+    name: "libc-report",
+    switches: &["--check"],
+    values: &["--out", "--measured", "--external"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const SITE: Spec = Spec {
+    name: "site",
+    switches: &["--check"],
+    values: &[
+        "--out",
+        "--measured",
+        "--names",
+        "--external",
+        "--freebsd-man",
+        "--include",
+    ],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const STORE: Spec = Spec {
+    name: "store",
+    switches: &[],
+    values: &["--platform", "--firmware", "--id"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (1, 2),
+};
+
+/// Every subcommand's spec, in the usage's order.
+const SPECS: &[&Spec] = &[
+    &MEASURE,
+    &VALIDATE,
+    &CHECK,
+    &GENERATE,
+    &MANUALS,
+    &LIBC_REPORT,
+    &SITE,
+    &STORE,
+];
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let code = run(
+        &args,
+        &mut Io {
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    std::process::exit(code)
+}
+
+/// Why, and the usage: the exit code of a usage error.
+fn usage(io: &mut Io<'_>, why: &str) -> i32 {
+    io.err(&format!("{why}\n{USAGE}"));
+    USAGE_CODE
+}
+
+/// A command's own code, with the usage added after a usage error it found itself.
+fn with_usage(io: &mut Io<'_>, code: i32) -> i32 {
+    if code == USAGE_CODE {
+        io.err(USAGE);
+    }
+    code
+}
+
+fn run(args: &[String], io: &mut Io<'_>) -> i32 {
+    let Some((cmd, rest)) = args.split_first() else {
+        return usage(io, "no subcommand");
+    };
+    let Some(spec) = SPECS.iter().find(|s| s.name == cmd) else {
+        return usage(io, &format!("no subcommand {cmd}"));
+    };
+    let p = match parse(spec, rest) {
+        Ok(p) => p,
+        Err(u) => return usage(io, &u.0),
+    };
+    // The commands that read the pinned tools refuse, naming what is missing, when they are not
+    // where `cargo xtask bootstrap` puts them.
+    macro_rules! located {
+        () => {
+            match atlas_app::settings::Settings::located() {
+                Ok(s) => s,
+                Err(e) => {
+                    io.err(&format!("FAILED  {e}"));
+                    return 1;
+                }
+            }
+        };
+    }
+    match spec.name {
+        "measure" => measure(&p, io),
+        "validate" => {
+            atlas_app::commands::measure::validate(&p.positional, p.has("--measured"), io)
+        }
+        "check" => {
+            let s = located!();
+            let code = atlas_app::commands::check::check(&check(&p), &s, io);
+            with_usage(io, code)
+        }
+        "generate" => {
+            let s = located!();
+            atlas_app::commands::generate::generate(&generate(&p), &s, io)
+        }
+        "manuals" => {
+            let s = located!();
+            atlas_app::commands::generate::manuals(&generate(&p), &s, io)
+        }
+        "libc-report" => {
+            let s = located!();
+            atlas_app::commands::generate::libc_report(&generate(&p), &s, io)
+        }
+        "site" => {
+            let s = located!();
+            // decision-34: the store's path is never published; where none is located, none is
+            // named.
+            let store = atlas_app::commands::store::located(&Locator::from_process()).ok();
+            let stores: Vec<&std::path::Path> = store.iter().map(|s| s.root.as_path()).collect();
+            let code = atlas_app::commands::generate::site(&generate(&p), &s, &stores, io);
+            with_usage(io, code)
+        }
+        "store" => match store(&p) {
+            Ok(command) => {
+                atlas_app::commands::store::store(&command, &Locator::from_process(), io)
+            }
+            Err(why) => usage(io, &why),
+        },
+        other => usage(io, &format!("no subcommand {other}")),
+    }
+}
+
+fn path(p: &Parsed, flag: &str) -> Option<PathBuf> {
+    p.value(flag).map(PathBuf::from)
+}
+
+fn owned(p: &Parsed, flag: &str) -> Option<String> {
+    p.value(flag).map(str::to_string)
+}
+
+fn measure(p: &Parsed, io: &mut Io<'_>) -> i32 {
+    let (Some(image), Some(library)) = (p.value("--image"), p.value("--library")) else {
+        return usage(io, "measure needs --image and --library");
+    };
+    let budget = match p.value("--budget").map(parse_number).transpose() {
+        Ok(b) => b,
+        Err(e) => return usage(io, &e),
+    };
+    let m = Measure {
+        image: PathBuf::from(image),
+        library: library.to_string(),
+        module: owned(p, "--module"),
+        firmware: owned(p, "--firmware"),
+        source_path: owned(p, "--source-path"),
+        import_return: owned(p, "--import-return"),
+        budget,
+        kernel_arity_from: path(p, "--kernel-arity-from"),
+        kernel_arity_commit: owned(p, "--kernel-arity-commit"),
+        callers: path(p, "--callers"),
+        callers_name: owned(p, "--callers-name"),
+        other_images: p.all("--other-image").iter().map(PathBuf::from).collect(),
+        system_images: p.all("--system-image").iter().map(PathBuf::from).collect(),
+        sweep_cache: (!p.has("--no-cache")).then(atlas_app::commands::measure::sweep_cache),
+        out: path(p, "--out"),
+        stdout: p.has("--stdout"),
+    };
+    let code = atlas_app::commands::measure::measure(&m, io);
+    with_usage(io, code)
+}
+
+/// A number in decimal or with `0x`.
+fn parse_number(s: &str) -> Result<u64, String> {
+    let parsed = match s.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => s.parse(),
+    };
+    parsed.map_err(|e| format!("{s}: {e}"))
+}
+
+fn check(p: &Parsed) -> Check {
+    Check {
+        positional: p.positional.clone(),
+        hardware: owned(p, "--hardware"),
+        corpora: p.all("--corpus").to_vec(),
+        no_corpora: p.has("--no-corpora"),
+        no_hardware: p.has("--no-hardware"),
+        older: p.all("--older").to_vec(),
+        ps4_names: owned(p, "--ps4-names"),
+        ps4_measured: owned(p, "--ps4-measured"),
+    }
+}
+
+fn generate(p: &Parsed) -> Generate {
+    Generate {
+        out: path(p, "--out"),
+        measured: path(p, "--measured"),
+        names: path(p, "--names"),
+        external: path(p, "--external"),
+        freebsd_man: path(p, "--freebsd-man"),
+        include: path(p, "--include"),
+        libraries: p.all("--library").to_vec(),
+        check: p.has("--check"),
+    }
+}
+
+/// `store <sub> [<path>]` with the flags its subcommand takes, or why not.
+fn store(p: &Parsed) -> Result<StoreCommand, String> {
+    let sub = p.positional[0].as_str();
+    let arg = p.positional.get(1).map(PathBuf::from);
+    let takes = |flags: &[&str], arg_needed: bool| -> Result<(), String> {
+        for f in STORE.values {
+            if p.value(f).is_some() && !flags.contains(f) {
+                return Err(format!("store {sub} takes no {f}"));
+            }
+        }
+        match (arg_needed, &arg) {
+            (true, None) => Err(format!("store {sub} needs a path")),
+            (false, Some(a)) => Err(format!("store {sub} takes no {:?}", a.display())),
+            _ => Ok(()),
+        }
+    };
+    let path = || arg.clone().unwrap_or_default();
+    Ok(match sub {
+        "init" => {
+            takes(&[], true)?;
+            StoreCommand::Init(path())
+        }
+        "add-firmware" => {
+            takes(&["--platform", "--firmware"], true)?;
+            let (Some(platform), Some(firmware)) = (p.value("--platform"), p.value("--firmware"))
+            else {
+                return Err("store add-firmware needs --platform and --firmware".into());
+            };
+            StoreCommand::AddFirmware {
+                dump: path(),
+                platform: platform.into(),
+                firmware: firmware.into(),
+            }
+        }
+        "add-callers" => {
+            takes(&["--platform", "--id"], true)?;
+            StoreCommand::AddCallers {
+                dir: path(),
+                id: owned(p, "--id"),
+                platform: owned(p, "--platform"),
+            }
+        }
+        "add-hardware" => {
+            takes(&[], true)?;
+            StoreCommand::AddHardware(path())
+        }
+        "list" => {
+            takes(&[], false)?;
+            StoreCommand::List
+        }
+        "verify" => {
+            takes(&[], false)?;
+            StoreCommand::Verify
+        }
+        "path" => {
+            takes(&[], false)?;
+            StoreCommand::Path
+        }
+        _ => return Err(format!("no store subcommand {sub}")),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every subcommand and every flag a spec accepts is in the usage, so the usage cannot drift
+    /// from what is read. The control: a flag no spec takes is in no usage line.
+    #[test]
+    fn every_specs_flags_are_in_the_usage() {
+        for spec in SPECS {
+            assert!(
+                USAGE.contains(&format!("atlas-cli {} ", spec.name)),
+                "{}",
+                spec.name
+            );
+            for flag in spec.flags() {
+                assert!(USAGE.contains(flag), "{} {flag}", spec.name);
+            }
+        }
+        assert!(!USAGE.contains("--no-such-flag"));
+        assert!(!SPECS.iter().any(|s| s.flags().contains("--no-such-flag")));
+    }
+}

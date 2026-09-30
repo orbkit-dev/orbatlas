@@ -21,6 +21,7 @@ pub mod api;
 pub mod carry;
 pub mod cite;
 pub mod code;
+pub mod commands;
 pub mod compare;
 pub mod constants;
 pub mod domain;
