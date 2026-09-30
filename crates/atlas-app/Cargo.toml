@@ -1,0 +1,16 @@
+[package]
+name = "atlas-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+atlas-api = { path = "../atlas-api" }
+atlas-project = { path = "../atlas-project" }
+atlas-measure = { path = "../atlas-measure" }
+atlas-external = { path = "../atlas-external" }
+atlas-choices = { path = "../atlas-choices" }
+atlas-decomp = { path = "../atlas-decomp" }
+atlas-generate = { path = "../atlas-generate" }

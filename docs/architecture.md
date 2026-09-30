@@ -1,0 +1,96 @@
+# orbatlas — architecture (proposal, 2026-09-30)
+
+orbatlas measures a platform's API from its own binaries, lets a person name what a measurement
+cannot give, with the evidence beside every field, and generates the headers. It is the tool half of
+ps4-abi. The data it works on lives in **orbdata**, and what it generates lives in **orbabi**
+(ps4-abi decision-42).
+
+## Layers, and what may depend on what
+
+```
+            ┌──────────── front ends ────────────┐
+            │  orbatlas (desktop)    atlas-cli   │
+            │        │                   │       │
+            │     atlas-ui               │       │
+            └────────┼───────────────────┼───────┘
+                     ▼                   ▼
+                  atlas-api  ◄──── atlas-fake (recorded answers)
+                     ▲
+                  atlas-app  (the Atlas trait over the domain)
+                     │
+   ┌─────────────────┼──────────────── domain ───────────────────────┐
+   │ atlas-project  atlas-measure  atlas-choices  atlas-decomp        │
+   │ atlas-generate atlas-external atlas-image    atlas-probe         │
+   └──────────────────────────────────────────────────────────────────┘
+```
+
+Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs it:
+
+1. **atlas-ui depends on atlas-api and nothing else of ours.** It never sees a domain type. What
+   it draws arrives as atlas-api's types, and what it changes leaves as atlas-api's commands.
+2. **atlas-api depends on nothing of ours.** It is types plus one trait, `Atlas`: queries (what a
+   view shows) and commands (an edit, a save). The one application API, the successor of
+   `docs/serve-api.md`.
+3. **atlas-app is the only crate that joins the domain crates.** It implements `Atlas` and owns the
+   editing model: the session, revisions, one path for every edit (ps4-abi's abi-session).
+4. **Domain crates never depend on atlas-app, atlas-api or a front end.** atlas-probe depends on
+   nothing: it holds no platform knowledge (ps4-abi's rule). atlas-image is where the platform
+   lives.
+5. **atlas-fake implements `Atlas` from recorded answers**, so the front end runs and is tested
+   with no backend. `xtask record` records them from atlas-app over synthetic modules, as
+   ps4-abi's fixtures are recorded. A test holds the recordings to the trait: every query and
+   command has one.
+
+## The API
+
+- **Queries** are pure reads, keyed by what they show plus the project's **revision**. An edit
+  bumps the revision. A front end caches by (query, revision), so a view can never show state
+  from before an edit. ps4-abi's stale C cannot exist here.
+- **Commands** take what they change by **identity**, never by position: a local is
+  `(function, storage)`, not `(line, token)`. A command carries the revision it was made against.
+  A mismatch is refused as `Stale`, and the front end reads again.
+- **Answers** are typed. `Refused { field, why }` says which field of a form it is about, so the
+  UI puts it there.
+- Every choice carries its source in the same command. A command that would leave a name
+  unsourced does not exist.
+
+## The front end (atlas-ui, egui)
+
+- **Views in containers.** Every view is a dockable tab of egui_dock: functions, code (listing /
+  C), steps, evidence, manual, layouts, module state, constants, experiments. The user arranges
+  them, and the arrangement is saved per viewer. orbatlas ships a **default layout**: a
+  suggestion, not a constraint.
+- **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
+  current subject, and every view shows its side of that subject. No view reaches into another.
+- **No keyboard-only features.** Everything is reachable with the mouse: a menu bar, context
+  menus on every token, buttons in each view. The keys are the platform's standard ones (⌘S save,
+  ⌘Z undo, ⌘F find, ⌘K the command palette, Esc closes, arrows move, Enter opens) plus the
+  command palette, which lists every command with its key, if it has one. The key map is data
+  and can be changed.
+- **Components, one each:** `Chip` (a source), `Badge` (a state), `Card`, `StepList`,
+  `SourceForm`, `CodeLine` / `Token`, `CallCard`, `TokenMenu`, `Dialog`. They are drawn from a
+  `Theme` of tokens (colours, radii, spacing, fonts), the canvas designs' tokens.
+- **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
+  egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
+
+## Tests
+
+- **Domain:** unit and integration tests on modules the tests compile (ps4-abi's rule: no console
+  binary in a repository).
+- **API:** the recordings are the contract. atlas-app must still produce every recorded answer,
+  and atlas-fake must answer every query and command.
+- **Front end:** egui_kittest drives atlas-ui over atlas-fake by accessibility labels (right click
+  a token, Esc, the menu is gone) and compares snapshots. Every check has a control that fails when
+  what it tests is taken away.
+- **orbdata's gate**, not orbatlas's: that the data reproduces from the store with the pinned
+  orbatlas.
+
+## Order of work
+
+1. **The front end first, on atlas-fake.** ps4-abi's serve front end is the specification: the
+   canvas boards and its features. It gets the overhaul above. The recordings come from ps4-abi's
+   abi-serve fixtures, translated to atlas-api's types.
+2. atlas-api settles as the front end needs it.
+3. The domain crates move over from ps4-abi, cleaned up and split, each with its tests, behind
+   atlas-app. The recordings are then regenerated from atlas-app.
+4. orbdata and orbabi are split out of ps4-abi (git filter-repo). ps4-abi is archived.

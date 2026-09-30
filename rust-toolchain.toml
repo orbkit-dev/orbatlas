@@ -1,0 +1,5 @@
+# Pinned: a toolchain that drifts turns a reproducible measurement into an anecdote.
+# The egui spike decides whether this moves (egui's minimum Rust version).
+[toolchain]
+channel = "1.83"
+components = ["rustfmt", "clippy"]

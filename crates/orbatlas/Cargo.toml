@@ -1,0 +1,12 @@
+[package]
+name = "orbatlas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+atlas-ui = { path = "../atlas-ui" }
+atlas-app = { path = "../atlas-app" }
+atlas-api = { path = "../atlas-api" }
