@@ -1,5 +1,6 @@
 //! What a test needs to build its own inputs: where each pinned input lives ([`pins`]), and SCE
-//! modules compiled from the synthetic C sources with the pinned LLVM ([`sce`]). A dev-dependency
+//! modules compiled from the synthetic C sources with the pinned LLVM ([`sce`]), and ELF images
+//! assembled byte by byte ([`elf`], [`imports`]). A dev-dependency
 //! only (decision-2), except for xtask, whose `bootstrap` fills the paths [`pins`] names.
 //!
 //! ⚠ A missing input is an `Err` naming `cargo xtask bootstrap`. A test turns it into a failure,
@@ -12,6 +13,8 @@
 //! # let _ = (module, atlas_testkit::nid("fnThreeArgs"));
 //! ```
 
+pub mod elf;
+pub mod imports;
 pub mod pins;
 pub mod sce;
 

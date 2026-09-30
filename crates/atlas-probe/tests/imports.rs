@@ -3,7 +3,7 @@
 
 //! An application's function reads an imported global before its call. Found on a real image, where
 //! every probed caller faulted in an unmapped vendor segment before reaching its call. The real
-//! platform's `LoadSpec` is tested where it is defined, in abi-core.
+//! platform's `LoadSpec` is tested where it is defined, in atlas-image.
 
 mod support;
 

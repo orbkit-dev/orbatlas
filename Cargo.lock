@@ -201,6 +201,9 @@ name = "atlas-image"
 version = "0.1.0"
 dependencies = [
  "atlas-probe",
+ "atlas-testkit",
+ "iced-x86",
+ "sha1",
 ]
 
 [[package]]
@@ -234,6 +237,7 @@ dependencies = [
 name = "atlas-testkit"
 version = "0.1.0"
 dependencies = [
+ "iced-x86",
  "sha1",
  "sha2",
  "toml",

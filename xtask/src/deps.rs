@@ -409,6 +409,40 @@ mod tests {
         );
     }
 
+    /// ATL-5.5: atlas-image holds atlas-probe, and atlas-testkit for its tests, and nothing else of
+    /// ours: it is where the platform lives, below everything that reads an image.
+    #[test]
+    fn atlas_image_holds_atlas_probe_and_its_tests_atlas_testkit() {
+        let metadata = workspace();
+        let mut ours: Vec<(&str, &str)> = edges(&metadata)
+            .into_iter()
+            .filter(|e| e.ours && e.from == "atlas-image")
+            .map(|e| (e.to, e.kind))
+            .collect();
+        ours.sort();
+        assert_eq!(
+            ours,
+            vec![("atlas-probe", "normal"), ("atlas-testkit", "dev")]
+        );
+    }
+
+    /// The control: atlas-image on any other domain crate breaks a fence.
+    #[test]
+    fn control_atlas_image_on_another_domain_crate_is_refused() {
+        for to in DOMAIN
+            .iter()
+            .filter(|d| !matches!(**d, "atlas-image" | "atlas-probe"))
+        {
+            let broken = violations(&with_edge(workspace(), "atlas-image", to, Value::Null));
+            assert!(
+                broken
+                    .iter()
+                    .any(|b| b.starts_with(&format!("atlas-image -> {to} (normal): only "))),
+                "{to}: {broken:?}"
+            );
+        }
+    }
+
     fn deny_toml() -> String {
         std::fs::read_to_string(crate::tools::root().join("deny.toml")).expect("deny.toml")
     }
