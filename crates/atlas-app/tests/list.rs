@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use atlas_app::code::Code;
 use atlas_app::marks::View;
-use atlas_app::workbench::{Followed, Tab, Workbench};
+use atlas_app::workbench::{grouped, Followed, Shown, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::json;
@@ -70,21 +70,22 @@ fn ime(dir: &Path, external: bool) -> Session {
     }
 }
 
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("measured");
-    wb.select(i);
+/// The rows the function list shows of every row: each row's mark and the name shown, its tag,
+/// and `⚠` for a contradiction.
+fn rows(wb: &Workbench) -> Vec<String> {
+    listed(wb, View::All, "")
 }
 
-/// The rows the function list shows: each row's mark and the name shown, its tag, and `⚠` for a
-/// contradiction.
-fn rows(wb: &Workbench) -> Vec<String> {
+/// The rows `view` and `search` admit, grouped by progress as the list shows them.
+fn listed(wb: &Workbench, view: View, search: &str) -> Vec<String> {
     let marks = wb.marks();
-    wb.visible()
+    let admitted = marks
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| view.admits(r) && (search.is_empty() || r.matches(search)))
+        .map(|(i, _)| i);
+    grouped(admitted, |i| (marks.rows[i].group, marks.rows[i].permille))
         .into_iter()
         .map(|i| {
             let r = &marks.rows[i];
@@ -111,31 +112,32 @@ fn declared(wb: &Workbench, nid: &str) -> String {
 // --- AC1: what the selection shows ------------------------------------------------------------------
 
 /// The status after the declaration names the library, the NID, the address and whether it is
-/// named, and the findings its facts. The control: another function selected changes the status,
-/// the declaration and the findings, so none of them comes from anything but the selection.
+/// named, and the findings its facts. The control: another function asked for changes the status,
+/// the declaration and the findings, so none of them comes from anything but the function named.
 #[test]
-fn the_status_the_declaration_and_the_findings_follow_the_selection() {
+fn the_status_the_declaration_and_the_findings_follow_the_function() {
     let dir = Scratch::new("layout");
-    let mut wb = Workbench::new(ime(&dir.0, true));
-    select(&mut wb, PANEL_SIZE);
+    let wb = Workbench::new(ime(&dir.0, true));
     assert_eq!(
         vec!["libSceIme", "ziPDcIjO0Vk", "0x18a0", "✓ named"],
-        wb.status()[..4].to_vec()
+        wb.status(PANEL_SIZE)[..4].to_vec()
     );
     assert!(declared(&wb, PANEL_SIZE).contains("sceImeGetPanelSize("));
-    let arity = &wb.findings()[0];
+    let arity = &wb.findings(PANEL_SIZE)[0];
     assert_eq!(
         ("arity", "floor 3 .. ceiling 3 (1 caller(s))"),
         (arity.label.as_str(), arity.text.as_str())
     );
 
-    select(&mut wb, &nid("sceImeOpen"));
-    let status = wb.status().join(" · ");
+    let status = wb.status(&nid("sceImeOpen")).join(" · ");
     assert!(!status.contains("ziPDcIjO0Vk · 0x18a0"), "{status}");
     let open = declared(&wb, &nid("sceImeOpen"));
     assert!(open.contains("sceImeOpen("), "{open}");
     assert!(!open.contains("sceImeGetPanelSize("), "{open}");
-    assert_ne!("floor 3 .. ceiling 3 (1 caller(s))", wb.findings()[0].text);
+    assert_ne!(
+        "floor 3 .. ceiling 3 (1 caller(s))",
+        wb.findings(&nid("sceImeOpen"))[0].text
+    );
 }
 
 /// The parameters: each argument's row, its measurement and its suggestions ranked; the first
@@ -157,7 +159,6 @@ fn a_suggestion_under_a_parameter_is_taken_by_its_rank() {
     .expect("write");
     let session = ime(&dir.0, false).with_hints(&hints).expect("hints");
     let mut wb = Workbench::new(session);
-    select(&mut wb, PANEL_SIZE);
     let (head, params) = wb.parameters(PANEL_SIZE);
     assert_eq!(Some("sceImeGetPanelSize"), head.name.as_deref());
     assert_eq!(
@@ -189,16 +190,13 @@ fn a_suggestion_under_a_parameter_is_taken_by_its_rank() {
 
 // --- AC3: the list's search and views narrow the rows ----------------------------------------------
 
-/// The search narrows the list by name or NID, and a move stays among the rows it leaves. The
-/// control: with no search every row is listed.
+/// The search narrows the list by name or NID. The control: with no search every row is listed.
 #[test]
 fn the_search_narrows_the_rows() {
     let dir = Scratch::new("search");
-    let mut wb = Workbench::new(ime(&dir.0, true));
-    select(&mut wb, PANEL_SIZE);
+    let wb = Workbench::new(ime(&dir.0, true));
     assert_eq!(54, rows(&wb).len());
-    wb.set_search("keyboard");
-    let listed = rows(&wb);
+    let listed_now = listed(&wb, View::All, "keyboard");
     let expected = wb
         .marks()
         .rows
@@ -206,19 +204,15 @@ fn the_search_narrows_the_rows() {
         .filter(|r| r.shown().to_lowercase().contains("keyboard"))
         .count();
     assert!(expected > 1 && expected < 54);
-    assert_eq!(expected, listed.len(), "{listed:?}");
-    assert!(listed.iter().all(|r| r.to_lowercase().contains("keyboard")));
-    // The selection moved onto a row the list shows, and a move stays among them.
-    wb.move_by(1).expect("moves");
-    let name = wb.marks().rows[wb.selected[0]].shown().to_string();
-    assert!(name.to_lowercase().contains("keyboard"), "{name}");
+    assert_eq!(expected, listed_now.len(), "{listed_now:?}");
+    assert!(listed_now
+        .iter()
+        .all(|r| r.to_lowercase().contains("keyboard")));
     // By NID.
-    wb.set_search(PANEL_SIZE);
-    let by_nid = rows(&wb);
+    let by_nid = listed(&wb, View::All, PANEL_SIZE);
     assert_eq!(1, by_nid.len(), "{by_nid:?}");
     assert!(by_nid[0].contains("sceImeGetPanelSize"), "{by_nid:?}");
-    wb.set_search("");
-    assert_eq!(54, rows(&wb).len());
+    assert_eq!(54, listed(&wb, View::All, "").len());
 }
 
 /// The views all, sce, named, unnamed and with a contradiction each narrow the rows to what their
@@ -228,97 +222,29 @@ fn the_search_narrows_the_rows() {
 fn the_views_narrow_the_rows_to_what_they_name() {
     let dir = Scratch::new("views");
     let mut wb = Workbench::new(ime(&dir.0, true));
-    select(&mut wb, PANEL_SIZE);
     let total = 54;
     assert_eq!(View::Sce, View::All.next());
-    assert_eq!("view: sce", wb.set_view(View::Sce));
-    let sce = rows(&wb);
+    let sce = listed(&wb, View::Sce, "");
     assert!(sce.len() < total, "{sce:?}");
     assert!(sce.iter().all(|r| r
         .split_whitespace()
         .nth(1)
         .is_some_and(|n| n.starts_with("sce"))));
     assert!(!sce.iter().any(|r| r.contains("InitializeImeModule")));
-    wb.set_view(View::Named);
-    let named = rows(&wb);
+    let named = listed(&wb, View::Named, "");
     assert_eq!(4, named.len(), "{named:?}");
     assert!(named.iter().all(|r| r.starts_with("✓ ")), "{named:?}");
-    wb.set_view(View::Unnamed);
-    let unnamed = rows(&wb);
+    let unnamed = listed(&wb, View::Unnamed, "");
     assert_eq!(total - 4, unnamed.len());
     assert!(!unnamed.iter().any(|r| r.starts_with("✓ ")), "{unnamed:?}");
-    wb.set_view(View::Contradiction);
-    assert!(rows(&wb).is_empty());
+    assert!(listed(&wb, View::Contradiction, "").is_empty());
     wb.session
         .set_returns(&nid("sceImeClose"), "int")
         .expect("set");
-    let blamed = rows(&wb);
+    let blamed = listed(&wb, View::Contradiction, "");
     assert_eq!(1, blamed.len(), "{blamed:?}");
     assert!(blamed[0].contains("sceImeClose ⚠"), "{blamed:?}");
-    wb.set_view(View::All);
-    assert_eq!(total, rows(&wb).len());
-}
-
-/// The contradictions, the first first, and each leads to its entry, at the parameter it names; the
-/// save names the blocking entry. The control: with none, going to the first moves nothing.
-#[test]
-fn a_contradiction_leads_to_the_entry_that_blocks_a_save() {
-    let dir = Scratch::new("faults");
-    let mut wb = Workbench::new(ime(&dir.0, true));
-    select(&mut wb, &nid("sceImeOpen"));
-    assert!(wb.marks().faults.is_empty());
-    let none = wb.goto_fault(0).expect_err("none");
-    assert!(none.contains("no contradiction"), "{none}");
-    assert_eq!(Some(nid("sceImeOpen")), wb.selected_nid());
-
-    // A parameter name with no source, and a return type with none.
-    wb.session
-        .set_param(PANEL_SIZE, 1, Part::Name, "wide")
-        .expect("set");
-    wb.session
-        .set_returns(&nid("sceImeClose"), "int")
-        .expect("set");
-    assert_eq!(2, wb.marks().faults.len());
-    let first = wb.marks().faults[0].at.clone();
-
-    let there = wb.goto_fault(0).expect("goes");
-    assert!(there.message.starts_with(&first), "{}", there.message);
-    let (want, param) = if first.contains("sceImeGetPanelSize") {
-        (PANEL_SIZE.to_string(), Some(1))
-    } else {
-        (nid("sceImeClose"), None)
-    };
-    assert_eq!(Some(want), wb.selected_nid());
-    assert_eq!((Tab::Functions, param), (there.tab, there.member));
-    // The blocking entry is what a save names.
-    let saved = wb.save(&[]);
-    assert!(saved.message.starts_with("not saved"), "{}", saved.message);
-
-    wb.goto_fault(1).expect("goes");
-    let second = wb.marks().faults[1].at.clone();
-    let want = if second.contains("sceImeGetPanelSize") {
-        PANEL_SIZE.to_string()
-    } else {
-        nid("sceImeClose")
-    };
-    assert_eq!(Some(want), wb.selected_nid());
-}
-
-/// The next library open, by name, round. The control: with one library open, there is no next.
-#[test]
-fn the_next_library_is_among_those_opened() {
-    let dir = Scratch::new("libraries");
-    let mut wb = Workbench::new(ime(&dir.0, true));
-    assert!(wb.next_library().is_err());
-    assert_eq!("libSceIme", wb.session.library());
-
-    wb.open_library("libSceKeyboard").expect("opens");
-    wb.open_library("libSceIme").expect("opens again");
-    assert_eq!(2, wb.session.libraries().len());
-    wb.next_library().expect("the next");
-    assert_eq!("libSceKeyboard", wb.session.library());
-    wb.next_library().expect("the next");
-    assert_eq!("libSceIme", wb.session.library());
+    assert_eq!(total, listed(&wb, View::All, "").len());
 }
 
 // --- the code: a call followed ----------------------------------------------------------------------
@@ -342,20 +268,20 @@ fn tiny(dir: &Path) -> Workbench {
 }
 
 /// ABI-136.15: in the code of sceTinyPassesSecond, its call of sceTinyTakesPath leads to that
-/// function's place, answered and never gone to: the library, the selection, the tab and the code
-/// shown are as they were, and asking again answers the same. Going there is `show`, as the place's
-/// URL does. The control: a line that calls nothing leads nowhere.
+/// function's place, answered and never gone to: the library current is as it was, and asking
+/// again answers the same. What the place shows is `shown`, as the place's URL does. The control:
+/// a line that calls nothing leads nowhere.
 #[test]
 fn following_a_call_answers_its_place_and_keeps_no_state() {
     let dir = Scratch::new("follow");
     let mut wb = tiny(&dir.0);
     let passes = nid("sceTinyPassesSecond");
     let takes = nid("sceTinyTakesPath");
-    select(&mut wb, &passes);
-    let refused = wb.follow(0).expect_err("nothing");
+    let shown = wb.shown("libSceTiny", &passes).expect("shown");
+    let refused = wb.follow(&shown, 0).expect_err("nothing");
     assert!(refused.contains("nothing to follow"), "{refused}");
 
-    let lines = wb.code_lines().expect("the image was found");
+    let lines = wb.code_lines(&shown).expect("the image was found");
     let call = lines
         .iter()
         .position(|l| {
@@ -365,17 +291,8 @@ fn following_a_call_answers_its_place_and_keeps_no_state() {
         .expect("a call of sceTinyTakesPath");
     let text = atlas_app::code::text(&lines[call]);
     assert!(text.contains("call") && text.contains('⏎'), "{text}");
-    let state = |wb: &Workbench| {
-        (
-            wb.session.library().to_string(),
-            wb.selected,
-            wb.tab,
-            wb.unexported,
-            wb.code_cursor,
-        )
-    };
-    let before = state(&wb);
-    let place = wb.follow(call).expect("follows");
+    let before = wb.session.library().to_string();
+    let place = wb.follow(&shown, call).expect("follows");
     let Followed::Place {
         library,
         function,
@@ -389,12 +306,11 @@ fn following_a_call_answers_its_place_and_keeps_no_state() {
         (library.as_str(), function.as_str())
     );
     assert!(message.contains(&takes), "{message}");
-    assert_eq!(before, state(&wb), "following changes nothing");
-    assert_eq!(Some(passes.clone()), wb.selected_nid());
-    assert_eq!(place, wb.follow(call).expect("follows again"));
+    assert_eq!(before, wb.session.library(), "following changes nothing");
+    assert_eq!(place, wb.follow(&shown, call).expect("follows again"));
 
-    wb.show(&library, &function).expect("the place shows");
-    assert_eq!(Some(takes), wb.selected_nid());
+    let there = wb.shown(&library, &function).expect("the place shows");
+    assert_eq!(Shown::Export(takes), there);
 }
 
 // --- AC2: every status has a mark -------------------------------------------------------------------
@@ -419,7 +335,6 @@ fn every_status_has_a_mark() {
         .with_freebsd(&dir.0.join("freebsd"), "FreeBSD 11 @ abc123abc123")
         .expect("pages");
     let mut wb = Workbench::new(session);
-    select(&mut wb, PANEL_SIZE);
     let list = rows(&wb);
     let row = |name: &str| {
         list.iter()

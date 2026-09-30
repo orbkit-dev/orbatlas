@@ -11,8 +11,8 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use atlas_app::layouts::{self, LayoutView, Tone};
-use atlas_app::workbench::{Tab, Target, Workbench};
+use atlas_app::layouts::{self, Go, LayoutView, Tone};
+use atlas_app::workbench::{On, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
 use atlas_shared::nid;
 use serde_json::{json, Value};
@@ -129,26 +129,24 @@ fn planted(dir: &Path, structures: Value) -> Session {
     .expect("opens")
 }
 
-fn select(wb: &mut Workbench, key: &str) {
-    let i = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == key)
-        .unwrap_or_else(|| panic!("{key} is measured"));
-    wb.select_layout(i);
+/// Refused where `key` is no layout the session lists.
+fn listed(wb: &Workbench, key: &str) {
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == key),
+        "{key} is measured"
+    );
 }
 
-/// The grid of the selected layout as text.
-fn grid(wb: &Workbench) -> Vec<String> {
-    let m = wb.layout_model().expect("a layout");
-    layouts::grid_text(&m, &wb.layout_grid())
+/// The grid of layout `key` as text.
+fn grid(wb: &Workbench, key: &str) -> Vec<String> {
+    let m = wb.layout_model(key).expect("a layout");
+    layouts::grid_text(&m, &wb.layout_grid(key))
 }
 
 /// The grid's row at `offset`, one string per lane and FreeBSD's line under it: the 48 columns of
 /// its 16 cells, each cell a separator and two characters.
-fn map_row(wb: &Workbench, offset: u64) -> Vec<String> {
-    let lines = grid(wb);
+fn map_row(wb: &Workbench, key: &str, offset: u64) -> Vec<String> {
+    let lines = grid(wb, key);
     let label = format!("+{offset:04x} ");
     let y = lines
         .iter()
@@ -170,14 +168,17 @@ fn symbols(lane: &str) -> String {
     lane.chars().skip(1).step_by(3).collect()
 }
 
-/// The findings of the selected layout, as text.
-fn findings(wb: &Workbench) -> Vec<String> {
-    wb.layout_findings().into_iter().map(|i| i.text).collect()
+/// The findings of layout `key`, as text.
+fn findings(wb: &Workbench, key: &str) -> Vec<String> {
+    wb.layout_findings(key)
+        .into_iter()
+        .map(|i| i.text)
+        .collect()
 }
 
 /// The suggestions for field `i`, as `<rank> <type>  (<why>)`.
-fn types(wb: &Workbench, i: usize) -> Vec<String> {
-    let m = wb.layout_model().expect("a layout");
+fn types(wb: &Workbench, key: &str, i: usize) -> Vec<String> {
+    let m = wb.layout_model(key).expect("a layout");
     layouts::all_type_suggestions(&wb.session, &m, i)
         .into_iter()
         .map(|t| format!("{} {}  ({})", t.rank, t.ty, t.why))
@@ -192,9 +193,9 @@ fn types(wb: &Workbench, i: usize) -> Vec<String> {
 #[test]
 fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
     let dir = Scratch::new("param");
-    let mut wb = Workbench::new(ime(&dir.0));
-    select(&mut wb, PARAM);
-    let first = map_row(&wb, 0);
+    let wb = Workbench::new(ime(&dir.0));
+    listed(&wb, PARAM);
+    let first = map_row(&wb, PARAM, 0);
     assert_eq!(2, first.len(), "a band, then the value store: {first:?}");
     // One band: every column ▒ after the first separator, but the field boundary at byte 4.
     let band: String = first[0].chars().skip(1).collect();
@@ -204,17 +205,17 @@ fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
     assert_eq!(first[0].chars().nth(12), Some('│'), "a field begins at 4");
     assert_eq!("WWWW", symbols(&first[1]).trim_end());
     for row in 1..6 {
-        let lanes = map_row(&wb, row * 16);
+        let lanes = map_row(&wb, PARAM, row * 16);
         assert_eq!(1, lanes.len(), "row {row}: {lanes:?}");
         assert_eq!("▒".repeat(16), symbols(&lanes[0]), "row {row}");
     }
     assert!(
-        !grid(&wb).iter().any(|l| l.starts_with("+0060 ")),
+        !grid(&wb, PARAM).iter().any(|l| l.starts_with("+0060 ")),
         "96 bytes, six rows"
     );
     // The grid as data: the clears first, each a clear.
-    let rows = wb.layout_grid();
-    let m = wb.layout_model().expect("a layout");
+    let rows = wb.layout_grid(PARAM);
+    let m = wb.layout_model(PARAM).expect("a layout");
     assert!(rows[0].lanes[0]
         .iter()
         .all(|c| c.access.is_some_and(|a| m.accesses[a].clear)));
@@ -238,10 +239,10 @@ fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
         Some(&text_names),
     )
     .expect("opens");
-    let mut wb = Workbench::new(control);
-    select(&mut wb, PARAM);
-    assert_eq!("W".repeat(16), symbols(&map_row(&wb, 32)[0]));
-    assert_eq!("▒".repeat(16), symbols(&map_row(&wb, 64)[0]));
+    let wb = Workbench::new(control);
+    listed(&wb, PARAM);
+    assert_eq!("W".repeat(16), symbols(&map_row(&wb, PARAM, 32)[0]));
+    assert_eq!("▒".repeat(16), symbols(&map_row(&wb, PARAM, 64)[0]));
 }
 
 /// sceKernelGetSocPowerConsumption's arg0 on the real libkernel: 0 0 0 0 W W W W 0 … over 24
@@ -252,16 +253,16 @@ fn the_grid_has_soc_power_writes_and_zero_writes() {
     let dir = Scratch::new("soc");
     let session = kernel(&dir.0);
     let record = session.measured()["structures"][SOC].clone();
-    let mut wb = Workbench::new(session);
-    select(&mut wb, SOC);
-    let first = map_row(&wb, 0);
+    let wb = Workbench::new(session);
+    listed(&wb, SOC);
+    let first = map_row(&wb, SOC, 0);
     assert_eq!(
         1,
         first.len(),
         "disjoint accesses share one lane: {first:?}"
     );
     assert_eq!("0000WWWW00000000", symbols(&first[0]));
-    let second = map_row(&wb, 16);
+    let second = map_row(&wb, SOC, 16);
     assert_eq!("WWWW0000        ", symbols(&second[0]));
     let context = layouts::definition_context(&wb.session, SOC).join(" · ");
     assert!(
@@ -275,9 +276,9 @@ fn the_grid_has_soc_power_writes_and_zero_writes() {
         .as_array_mut()
         .expect("accesses")
         .retain(|a| a["offset"] != 4);
-    let mut wb = Workbench::new(planted(&Scratch::new("soc-hole").0, json!({SOC: record})));
-    select(&mut wb, SOC);
-    assert_eq!("0000····00000000", symbols(&map_row(&wb, 0)[0]));
+    let wb = Workbench::new(planted(&Scratch::new("soc-hole").0, json!({SOC: record})));
+    listed(&wb, SOC);
+    assert_eq!("0000····00000000", symbols(&map_row(&wb, SOC, 0)[0]));
 }
 
 // --- AC2: a split only where check would accept the field -------------------------------------------
@@ -290,8 +291,8 @@ fn the_grid_has_soc_power_writes_and_zero_writes() {
 fn a_split_is_offered_at_an_access_and_never_at_a_clear() {
     let dir = Scratch::new("split");
     let mut wb = Workbench::new(ime_filler(&dir.0));
-    select(&mut wb, PARAM);
-    let m = wb.layout_model().expect("a layout");
+    listed(&wb, PARAM);
+    let m = wb.layout_model(PARAM).expect("a layout");
     let offered: Vec<u64> = (0..96)
         .filter(|b| layouts::split_check(&m, *b).is_ok())
         .collect();
@@ -305,7 +306,7 @@ fn a_split_is_offered_at_an_access_and_never_at_a_clear() {
         split
     );
     let before = wb.session.names().clone();
-    let refused = wb.split(32).expect_err("a clear");
+    let refused = wb.split(PARAM, 32).expect_err("a clear");
     assert_eq!(before, *wb.session.names());
     assert!(
         refused.contains("a clear is the evidence of an extent"),
@@ -336,13 +337,13 @@ fn a_split_is_offered_at_an_access_and_never_at_a_clear() {
         ("in unmeasured0 (uint8_t[96])".to_string(), Ok(())),
         layouts::cursor(&m, 4)
     );
-    let said = wb.split(4).expect("splits");
-    let m = wb.layout_model().expect("a layout");
+    let said = wb.split(PARAM, 4).expect("splits");
+    let m = wb.layout_model(PARAM).expect("a layout");
     let spans: Vec<(u64, u64)> = m.fields.iter().filter_map(layouts::span).collect();
     assert_eq!(vec![(0, 4), (4, 96)], spans, "{said}");
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     // The boundary is in the grid.
-    assert_eq!(Some('│'), map_row(&wb, 0)[0].chars().nth(12));
+    assert_eq!(Some('│'), map_row(&wb, PARAM, 0)[0].chars().nth(12));
 }
 
 /// On sceKernelGetSocPowerConsumption's layout every split offered is at an access start, and a
@@ -370,25 +371,26 @@ fn every_split_offered_makes_a_field_check_accepts() {
     )
     .expect("sourced");
     let mut wb = Workbench::new(s);
-    select(&mut wb, SOC);
-    let m = wb.layout_model().expect("a layout");
+    listed(&wb, SOC);
+    let m = wb.layout_model(SOC).expect("a layout");
     let offered: Vec<u64> = (0..24)
         .filter(|b| layouts::split_check(&m, *b).is_ok())
         .collect();
     assert_eq!(vec![4, 8, 12, 16, 20], offered);
     // Split at each, from the end, then type every field from its access, signed where chosen.
     for at in offered.iter().rev() {
-        wb.split(*at).expect("splits");
+        wb.split(SOC, *at).expect("splits");
     }
-    let m = wb.layout_model().expect("a layout");
+    let m = wb.layout_model(SOC).expect("a layout");
     assert_eq!(6, m.fields.len());
     for i in 0..6 {
-        let offered = types(&wb, i).join("\n");
+        let offered = types(&wb, SOC, i).join("\n");
         assert!(offered.contains("1 uint32_t  (4-byte "), "{offered}");
         assert!(offered.contains("2 int32_t  (4-byte "), "{offered}");
-        wb.take_type(i, if i == 1 { 2 } else { 1 }).expect("typed");
+        wb.take_type(SOC, i, if i == 1 { 2 } else { 1 })
+            .expect("typed");
     }
-    let m = wb.layout_model().expect("a layout");
+    let m = wb.layout_model(SOC).expect("a layout");
     let typed: Vec<&str> = m.fields.iter().filter_map(|f| f["type"].as_str()).collect();
     assert_eq!(
         vec!["uint32_t", "int32_t", "uint32_t", "uint32_t", "uint32_t", "uint32_t"],
@@ -412,8 +414,8 @@ fn every_split_offered_makes_a_field_check_accepts() {
 
     // The control: merge fields 1 and 2 into 8 bytes of filler, then type them by hand as two
     // halves at 4 and 6 — 6 is no access start, and check says so.
-    let said = wb.merge(1).expect("merges");
-    let m = wb.layout_model().expect("a layout");
+    let said = wb.merge(SOC, 1).expect("merges");
+    let m = wb.layout_model(SOC).expect("a layout");
     assert_eq!("uint8_t[8]", m.fields[1]["type"], "{said}");
     assert_eq!(
         None,
@@ -447,24 +449,24 @@ fn every_split_offered_makes_a_field_check_accepts() {
 fn a_type_is_suggested_only_from_an_access_under_the_field() {
     let dir = Scratch::new("types");
     let mut wb = Workbench::new(ime_filler(&dir.0));
-    select(&mut wb, PARAM);
-    let offered = types(&wb, 0);
+    listed(&wb, PARAM);
+    let offered = types(&wb, PARAM, 0);
     assert!(
         offered.contains(&"1 uint32_t  (4-byte write at +0, 0x5a7)".to_string()),
         "{offered:?}"
     );
     assert!(offered.contains(&"2 int32_t  (4-byte write at +0, 0x5a7)".to_string()));
-    wb.take_type(0, 1).expect("typed");
-    let m = wb.layout_model().expect("a layout");
+    wb.take_type(PARAM, 0, 1).expect("typed");
+    let m = wb.layout_model(PARAM).expect("a layout");
     let spans: Vec<(u64, u64)> = m.fields.iter().filter_map(layouts::span).collect();
     assert_eq!(vec![(0, 4), (4, 96)], spans);
     assert_eq!("field0", m.fields[0]["name"]);
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
 
     // The control: the filler at 4 — only clears reach it.
-    assert!(types(&wb, 1).is_empty());
+    assert!(types(&wb, PARAM, 1).is_empty());
     let before = wb.session.names().clone();
-    let refused = wb.take_type(1, 1).expect_err("no suggestion");
+    let refused = wb.take_type(PARAM, 1, 1).expect_err("no suggestion");
     assert_eq!(before, *wb.session.names());
     assert!(refused.contains("no type suggestion 1"), "{refused}");
 }
@@ -478,15 +480,15 @@ fn a_type_is_suggested_only_from_an_access_under_the_field() {
 fn freebsd_timespec_is_proposed_for_rmtp_and_taken_with_freebsd_sources() {
     let dir = Scratch::new("rmtp");
     let mut wb = Workbench::new(kernel(&dir.0));
-    select(&mut wb, RMTP);
-    let found = findings(&wb);
+    listed(&wb, RMTP);
+    let found = findings(&wb, RMTP);
     assert!(
         found
             .iter()
             .any(|l| l.contains("FreeBSD proposes struct timespec")),
         "{found:?}"
     );
-    let lane: String = map_row(&wb, 0)
+    let lane: String = map_row(&wb, RMTP, 0)
         .into_iter()
         .find(|l| l.contains('┊'))
         .unwrap_or_default();
@@ -496,20 +498,20 @@ fn freebsd_timespec_is_proposed_for_rmtp_and_taken_with_freebsd_sources() {
     );
     // The name, then its source, as a person commits them.
     let named = wb
-        .commit(Target::StructureName, "SceKernelTimespec")
+        .commit(On::Layout(RMTP), Target::StructureName, "SceKernelTimespec")
         .expect("named");
     let (then, prefill) = named.then.expect("a source is asked for");
     assert_eq!("", prefill);
     let done = wb
-        .commit(then, "reading libkernel.sprx 0x14bb9")
+        .commit(On::Layout(RMTP), then, "reading libkernel.sprx 0x14bb9")
         .expect("sourced");
     assert_eq!(None, done.then, "{}", done.message);
-    let said = wb.take_freebsd().expect("taken");
+    let said = wb.take_freebsd(RMTP).expect("taken");
     assert!(
         said.contains("taken from FreeBSD: struct timespec"),
         "{said}"
     );
-    let m = wb.layout_model().expect("a layout");
+    let m = wb.layout_model(RMTP).expect("a layout");
     let names: Vec<&str> = m.fields.iter().filter_map(|f| f["name"].as_str()).collect();
     assert_eq!(vec!["tv_sec", "tv_nsec"], names);
     for f in &m.fields {
@@ -569,33 +571,33 @@ fn no_freebsd_layout_where_an_access_disagrees() {
     .with_freebsd_headers(trees, support::settings().bin);
     s.name_structure(RMTP, "SceKernelTimespec").expect("named");
     let mut wb = Workbench::new(s);
-    select(&mut wb, RMTP);
-    let found = findings(&wb);
+    listed(&wb, RMTP);
+    let found = findings(&wb, RMTP);
     assert!(
         found.iter().any(|l| l.contains("FreeBSD proposes nothing")),
         "{found:?}"
     );
     assert!(found.iter().any(|l| l.contains("straddles")), "{found:?}");
-    assert!(!grid(&wb).iter().any(|l| l.contains('┊')));
+    assert!(!grid(&wb, RMTP).iter().any(|l| l.contains('┊')));
     let before = wb.session.names().clone();
-    let refused = wb.take_freebsd().expect_err("disagrees");
+    let refused = wb.take_freebsd(RMTP).expect_err("disagrees");
     assert_eq!(before, *wb.session.names());
     assert!(refused.contains("straddles the end of tv_sec"), "{refused}");
 }
 
 // --- the list, the definition, the block, the findings ----------------------------------------------
 
-/// The list: `✓` bound, `·` unbound, `▫` no extent; the search narrows by a function's name; the
-/// views all, with extent, bound, unbound. The control: every view and search admits a row the
-/// others hide, and a search cleared lists every row.
+/// The list: `✓` bound, `·` unbound, `▫` no extent; a search admits by a function's name; the
+/// views all, with extent, bound, unbound (the list shown and its filters are the front end's,
+/// decision-10; what each admits is computed here). The control: every view and search admits a
+/// row the others hide, and an empty search admits every row.
 #[test]
 fn the_list_marks_searches_and_narrows_the_layouts() {
     let dir = Scratch::new("list");
-    let mut wb = Workbench::new(ime(&dir.0));
-    select(&mut wb, PARAM);
+    let wb = Workbench::new(ime(&dir.0));
+    listed(&wb, PARAM);
     let layouts = wb.layouts();
     assert_eq!(37, layouts.rows.len());
-    assert_eq!(37, wb.layout_rows().len());
     let row = |key: &str| {
         layouts
             .rows
@@ -614,25 +616,25 @@ fn the_list_marks_searches_and_narrows_the_layouts() {
     assert_eq!("sceImeGetPanelSize", panel.function);
     let open = row(&format!("libSceIme:{}:arg0", nid("sceImeOpen")));
     assert_eq!(('▫', None), (open.mark(), open.extent));
-    let count = |wb: &Workbench| wb.layout_rows().len();
+    let admitted = |view: LayoutView, search: &str| -> Vec<String> {
+        layouts
+            .rows
+            .iter()
+            .filter(|r| view.admits(r) && (search.is_empty() || r.matches(search)))
+            .map(|r| r.key.clone())
+            .collect()
+    };
+    let count = |view: LayoutView| admitted(view, "").len();
     assert_eq!(LayoutView::WithExtent, LayoutView::All.next());
-    wb.set_layout_view(LayoutView::WithExtent);
-    let extent = count(&wb);
-    wb.set_layout_view(LayoutView::Bound);
-    assert_eq!(1, count(&wb), "bound: SceImeParam");
-    wb.set_layout_view(LayoutView::Unbound);
-    assert_eq!(36, count(&wb), "unbound");
-    wb.set_layout_view(LayoutView::All);
-    assert_eq!(37, count(&wb));
+    let extent = count(LayoutView::WithExtent);
+    assert_eq!(1, count(LayoutView::Bound), "bound: SceImeParam");
+    assert_eq!(36, count(LayoutView::Unbound), "unbound");
+    assert_eq!(37, count(LayoutView::All));
     assert!(extent > 1 && extent < 37, "{extent}");
-    wb.set_layout_search("panelsize");
-    assert_eq!(3, count(&wb));
-    assert!(!wb
-        .layout_rows()
-        .iter()
-        .any(|i| wb.layouts().rows[*i].key == PARAM));
-    wb.set_layout_search("");
-    assert_eq!(37, count(&wb));
+    let panelsize = admitted(LayoutView::All, "panelsize");
+    assert_eq!(3, panelsize.len());
+    assert!(!panelsize.iter().any(|k| k == PARAM));
+    assert_eq!(37, admitted(LayoutView::All, "").len());
 }
 
 /// The definition is the generator's, each part after its mark, and the block has every
@@ -685,10 +687,10 @@ fn every_bound_key_is_overlaid_and_listed() {
     let second = "libkernel:CA5jcDb2vYI:arg1";
     let mut s = planted(&dir.0, json!({first: one, second: two}));
     s.name_structure(first, "Pair").expect("named");
-    let mut wb = Workbench::new(s);
-    select(&mut wb, first);
-    assert_eq!("WWWW····        ", symbols(&map_row(&wb, 0)[0]));
-    assert!(!map_row(&wb, 0)[0].contains('1'));
+    let wb = Workbench::new(s);
+    listed(&wb, first);
+    assert_eq!("WWWW····        ", symbols(&map_row(&wb, first, 0)[0]));
+    assert!(!map_row(&wb, first, 0)[0].contains('1'));
     // Bound to both: the grid marks each by its key's digit.
     let entry = wb.session.names()["structures"][0].clone();
     let mut doc = wb.session.names().clone();
@@ -705,11 +707,11 @@ fn every_bound_key_is_overlaid_and_listed() {
         Some(&names),
     )
     .expect("opens");
-    let mut wb = Workbench::new(s);
-    select(&mut wb, first);
-    let row = &map_row(&wb, 0)[0];
+    let wb = Workbench::new(s);
+    listed(&wb, first);
+    let row = &map_row(&wb, first, 0)[0];
     assert!(row.contains("W1") && row.contains("W2"), "{row}");
-    let found = wb.layout_findings();
+    let found = wb.layout_findings(first);
     assert!(
         found.iter().any(|i| i
             .text
@@ -720,12 +722,14 @@ fn every_bound_key_is_overlaid_and_listed() {
         .iter()
         .find(|i| i.text.contains("[2] bound: libkernel:CA5jcDb2vYI:arg1"))
         .expect("the other key");
+    // Where it leads is answered; going there is the front end's (decision-10).
     let go = other.go.clone().expect("it leads to its function");
-    wb.go(&go).expect("goes");
-    assert_eq!(Tab::Functions, wb.tab);
+    let (library, to) = match &go {
+        Go::Code { library, nid, .. } | Go::Function { library, nid } => (library, nid),
+    };
     assert_eq!(
-        Some(nid("sceKernelGetSocPowerConsumption")),
-        wb.selected_nid()
+        ("libkernel", nid("sceKernelGetSocPowerConsumption")),
+        (library.as_str(), to.clone())
     );
 }
 
@@ -737,11 +741,11 @@ fn every_bound_key_is_overlaid_and_listed() {
 fn every_status_of_a_layout_has_a_mark() {
     let dir = Scratch::new("marks");
     let mut wb = Workbench::new(ime(&dir.0));
-    select(&mut wb, PARAM);
+    listed(&wb, PARAM);
     let marks: Vec<char> = wb.layouts().rows.iter().map(|r| r.mark()).collect();
     assert!(marks.contains(&'✓') && marks.contains(&'·') && marks.contains(&'▫'));
     assert!(!marks.contains(&'⚠'));
-    let m = wb.layout_model().expect("a layout");
+    let m = wb.layout_model(PARAM).expect("a layout");
     let rows = layouts::field_rows(&wb.session, &wb.marks().faults, &m);
     assert_eq!(('●', '●'), (rows[0].name_status, rows[0].type_status));
     assert_eq!(('◐', '◐'), (rows[1].name_status, rows[1].type_status));
@@ -757,7 +761,13 @@ fn every_status_of_a_layout_has_a_mark() {
     wb.session
         .set_field(PARAM, 0, Part::Name, "wide")
         .expect("set");
-    let row = wb.layouts().rows[wb.selected[1]].clone();
+    let row = wb
+        .layouts()
+        .rows
+        .iter()
+        .find(|r| r.key == PARAM)
+        .cloned()
+        .expect("listed");
     assert_eq!('⚠', row.mark());
     assert!(wb
         .session
@@ -765,34 +775,11 @@ fn every_status_of_a_layout_has_a_mark() {
         .expect("bound")
         .marked()
         .contains("●uint32_t ✗wide;"));
-    let m = wb.layout_model().expect("a layout");
+    let m = wb.layout_model(PARAM).expect("a layout");
     let rows = layouts::field_rows(&wb.session, &wb.marks().faults, &m);
     assert_eq!('✗', rows[0].name_status);
     assert_eq!(vec!["missing-source"], rows[0].faults);
     assert_eq!(1, wb.marks().faults.len());
-}
-
-/// A contradiction in a field leads there from the function list. The control: with none, nothing
-/// to go to.
-#[test]
-fn a_contradiction_in_a_field_leads_to_it() {
-    let dir = Scratch::new("help");
-    let mut wb = Workbench::new(ime(&dir.0));
-    select(&mut wb, PARAM);
-    assert!(wb.goto_fault(0).is_err(), "nothing to go to");
-    wb.session
-        .set_field(PARAM, 1, Part::Name, "rest")
-        .expect("set");
-    wb.tab = Tab::Functions;
-    let there = wb.goto_fault(0).expect("goes");
-    assert_eq!((Tab::Structures, Some(1)), (there.tab, there.member));
-    assert_eq!(Tab::Structures, wb.tab);
-    assert_eq!(Some(PARAM.to_string()), wb.selected_key());
-    assert_eq!(
-        json!(4),
-        wb.members()[1]["offset"],
-        "the field's first byte"
-    );
 }
 
 // --- a console's numbers beside the image's (decision-9) ---------------------------------------------
@@ -834,9 +821,9 @@ fn with_console(dir: &Path, exact: u64, floor: u64) -> Session {
 #[test]
 fn a_consoles_size_and_read_floor_are_given_beside_the_images() {
     let dir = Scratch::new("console");
-    let mut wb = Workbench::new(with_console(&dir.0, 72, 48));
-    select(&mut wb, SOC);
-    let found = findings(&wb).join("\n");
+    let wb = Workbench::new(with_console(&dir.0, 72, 48));
+    listed(&wb, SOC);
+    let found = findings(&wb, SOC).join("\n");
     for line in [
         "extent   24 B · write extent of the accesses above (ABI-1)",
         "console  72 B exact · console, two fills",
@@ -849,9 +836,9 @@ fn a_consoles_size_and_read_floor_are_given_beside_the_images() {
     }
     assert!(!found.contains("they disagree"), "{found}");
 
-    let mut wb = Workbench::new(with_console(&Scratch::new("console-less").0, 16, 96));
-    select(&mut wb, SOC);
-    let items = wb.layout_findings();
+    let wb = Workbench::new(with_console(&Scratch::new("console-less").0, 16, 96));
+    listed(&wb, SOC);
+    let items = wb.layout_findings(SOC);
     let disagree: Vec<&str> = items
         .iter()
         .filter(|i| i.tone == Tone::Unsourced)

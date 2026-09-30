@@ -35209,7 +35209,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "no site calls it in the images indexed"
+                  "none": "the code shown is no export: no call sites of it are listed"
                 }
               },
               {
@@ -35242,7 +35242,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "an unexported function: the hints read the strings of exports"
                 }
               },
               {
@@ -35373,7 +35373,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "no site calls it in the images indexed"
+                  "none": "the code shown is no export: no call sites of it are listed"
                 }
               },
               {
@@ -35406,7 +35406,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "an unexported function: the hints read the strings of exports"
                 }
               },
               {
@@ -35537,7 +35537,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "no site calls it in the images indexed"
+                  "none": "the code shown is no export: no call sites of it are listed"
                 }
               },
               {
@@ -35570,7 +35570,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "an unexported function: the hints read the strings of exports"
                 }
               },
               {

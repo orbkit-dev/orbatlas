@@ -9,7 +9,7 @@
 mod rename;
 mod support;
 
-use atlas_app::workbench::Target;
+use atlas_app::workbench::{On, Target};
 use atlas_app::Sourced;
 use atlas_shared::nid;
 use rename::{Tree, RENAME, SOURCE};
@@ -33,13 +33,15 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
     );
 
     let refused = wb
-        .commit(Target::Arity, "4")
+        .commit(On::Function(&n), Target::Arity, "4")
         .expect_err("outside the bounds");
     assert!(refused.contains("floor 2 .. ceiling 3"), "{refused}");
-    assert!(wb.commit(Target::Arity, "two").is_err());
+    assert!(wb.commit(On::Function(&n), Target::Arity, "two").is_err());
     assert_eq!(None, wb.session.arity_choice(&n).expect("measured").chosen);
 
-    let committed = wb.commit(Target::Arity, "2").expect("within");
+    let committed = wb
+        .commit(On::Function(&n), Target::Arity, "2")
+        .expect("within");
     let (then, _) = committed.then.expect("its source is asked for");
     assert_eq!(
         Target::Source {
@@ -55,7 +57,7 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
         .faults()
         .iter()
         .any(|f| f.code == "missing-source"));
-    let done = wb.commit(then, SOURCE).expect("sourced");
+    let done = wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
     assert_eq!(None, done.then, "{}", done.message);
     let offer = wb.session.arity_choice(&n).expect("measured");
     assert!(offer.settled);
@@ -83,7 +85,9 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
     assert!(header.contains("ARITY CHOSEN BY A PERSON"), "{header}");
 
     // Cleared, the list waits for the measurement again.
-    let cleared = wb.commit(Target::Arity, "").expect("cleared");
+    let cleared = wb
+        .commit(On::Function(&n), Target::Arity, "")
+        .expect("cleared");
     assert_eq!(None, cleared.then);
     assert_eq!(
         "int sceKernelRename();",

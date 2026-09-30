@@ -61,14 +61,11 @@ impl Tree {
     pub fn wb(&self) -> Workbench {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
         let session = Session::open(path, &self.0.join("measured/libSceIme.json")).expect("opens");
-        let mut wb = Workbench::new(session);
-        let i = wb
-            .marks()
-            .rows
-            .iter()
-            .position(|r| r.nid == nid(RENAME))
-            .expect("the function is measured");
-        wb.select(i);
+        let wb = Workbench::new(session);
+        assert!(
+            wb.marks().rows.iter().any(|r| r.nid == nid(RENAME)),
+            "the function is measured"
+        );
         wb
     }
 }

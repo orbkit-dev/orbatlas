@@ -1,8 +1,8 @@
 //! Repository tasks: the dependency rules checked, fake answers recorded from atlas-app.
 //!
 //! `cargo xtask check-deps` holds the workspace to docs/architecture.md's rules;
-//! `cargo xtask record-spike` records ATL-1's answers from ps4-abi's serve (spike.rs; the owner's
-//! own recording, until ATL-5.11 records it from atlas-app on real data);
+//! `cargo xtask record-spike` records ATL-1's answers from atlas-app over ps4-abi's data and the
+//! owner's store (spike.rs, the owner's own recording, ATL-6);
 //! `cargo xtask record` makes atlas-fake's committed recording from atlas-app over tiny.c (record.rs);
 //! `cargo xtask setup` installs the pinned prek and cargo-deny and the hooks, and
 //! `cargo xtask deny` runs cargo-deny's bans (tools.rs, ATL-3);
@@ -12,15 +12,11 @@
 //! and `cargo xtask store-tests` runs the tests that read the owner's store (project.rs, ATL-5.11).
 
 mod bootstrap;
-mod code_views;
-mod commands;
 mod deps;
-mod function_views;
 mod project;
 mod record;
 mod spike;
 mod tools;
-mod views;
 
 use std::process::ExitCode;
 
@@ -37,7 +33,7 @@ fn main() -> ExitCode {
         Some("deny") => tools::deny(&tools::root().join("Cargo.toml")),
         _ => Err(
             "usage: cargo xtask check-deps | setup | deny | bootstrap [--verify] \
-             | record-spike --ps4-abi <checkout> [--port <n>] | record [--check] \
+             | record-spike | record [--check] \
              | ps4-abi-project [--out <dir>] | store-tests"
                 .into(),
         ),

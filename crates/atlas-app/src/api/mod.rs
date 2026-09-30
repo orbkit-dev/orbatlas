@@ -25,7 +25,7 @@ use atlas_api::{
 use serde_json::{Map, Value};
 
 use crate::launch::Inputs;
-use crate::workbench::{CardFrom, CodeView, SourceWith, Target, Workbench};
+use crate::workbench::{CardFrom, CodeView, On, Shown, SourceWith, Target, Workbench};
 use crate::Edits;
 
 /// The width a manual page is rendered at: the preview's and FreeBSD's alike.
@@ -167,56 +167,41 @@ fn offered(form: &SourceForm) -> Vec<SourceLine> {
         .collect()
 }
 
-// --- where a query is: the library current, the function and the layout selected ----------------
+// --- what a query names: the library current, a function, a layout, the code shown -------------
 
 /// Make `lib` current.
 fn library(wb: &mut Workbench, lib: &str) -> Result<(), Refusal> {
-    wb.unmeasured = None;
     if wb.session.library() != lib {
         wb.open_library(lib).map_err(missing)?;
     }
     Ok(())
 }
 
-/// Make function `nid` of `lib` the selected one.
-fn select(wb: &mut Workbench, lib: &str, nid: &str) -> Result<(), Refusal> {
+/// Refused where `lib` measures no function `nid`.
+fn function_of(wb: &mut Workbench, lib: &str, nid: &str) -> Result<(), Refusal> {
     library(wb, lib)?;
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .ok_or_else(|| missing(format!("{lib} measures no function {nid}")))?;
-    wb.select(i);
-    // The export is what the code shows, whatever was shown before.
-    wb.unexported = None;
-    Ok(())
+    if wb.marks().rows.iter().any(|r| r.nid == nid) {
+        Ok(())
+    } else {
+        Err(missing(format!("{lib} measures no function {nid}")))
+    }
 }
 
-/// Make layout `key` of `lib` the selected one.
-fn select_layout(wb: &mut Workbench, lib: &str, key: &str) -> Result<(), Refusal> {
+/// Refused where `lib` has no layout `key`.
+fn layout_of(wb: &mut Workbench, lib: &str, key: &str) -> Result<(), Refusal> {
     library(wb, lib)?;
-    let i = wb
-        .layouts()
-        .rows
-        .iter()
-        .position(|r| r.key == key)
-        .ok_or_else(|| missing(format!("{lib} has no layout {key}")))?;
-    wb.select_layout(i);
-    Ok(())
+    if wb.layouts().rows.iter().any(|r| r.key == key) {
+        Ok(())
+    } else {
+        Err(missing(format!("{lib} has no layout {key}")))
+    }
 }
 
-/// Show `function` of `lib` in the code views: an export by its NID, or `fn_<address>`, a function
-/// start the image does not export; in a library nothing measures, read-only (ABI-136.22).
-fn show(wb: &mut Workbench, lib: &str, function: &str) -> Result<(), Refusal> {
-    if !wb.is_measured(lib) {
-        return wb.show(lib, function).map_err(missing);
-    }
-    library(wb, lib)?;
-    if !function.starts_with("fn_") {
-        return select(wb, lib, function);
-    }
-    wb.show(lib, function).map_err(missing)
+/// What the code views show of `function` of `lib`: an export by its NID, or `fn_<address>`, a
+/// function start the image does not export; in a library nothing measures, read-only
+/// (ABI-136.22).
+fn show(wb: &mut Workbench, lib: &str, function: &str) -> Result<Shown, Refusal> {
+    wb.shown(lib, function).map_err(missing)
 }
 
 /// Whether `target` edits annotations/: a name of an unexported function, a local, a global
@@ -537,7 +522,7 @@ impl App {
         held.code_workbench(lib).and_then(f)
     }
 
-    /// `f` over function `nid` of `lib`, selected.
+    /// `f` over function `nid` of `lib`.
     fn on_function<T>(
         &self,
         lib: &str,
@@ -545,12 +530,12 @@ impl App {
         f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
         self.on(lib, |wb| {
-            select(wb, lib, nid)?;
+            function_of(wb, lib, nid)?;
             f(wb)
         })
     }
 
-    /// `f` over layout `key` of `lib`, selected.
+    /// `f` over layout `key` of `lib`.
     fn on_layout<T>(
         &self,
         lib: &str,
@@ -558,21 +543,21 @@ impl App {
         f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
         self.on(lib, |wb| {
-            select_layout(wb, lib, key)?;
+            layout_of(wb, lib, key)?;
             f(wb)
         })
     }
 
-    /// `f` over the code of `function` of `lib`, shown.
+    /// `f` over the code of `function` of `lib`, as the code views show it.
     fn on_shown<T>(
         &self,
         lib: &str,
         function: &str,
-        f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
+        f: impl FnOnce(&mut Workbench, &Shown) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
         self.on_code(lib, |wb| {
-            show(wb, lib, function)?;
-            f(wb)
+            let shown = show(wb, lib, function)?;
+            f(wb, &shown)
         })
     }
 
@@ -605,8 +590,8 @@ impl App {
     /// shown at the line's address.
     fn reading_pick(&self, f: &FunctionId, target: &Target) -> Result<Source, String> {
         let form = self
-            .on_shown(&f.library, &f.function, |wb| {
-                wb.annotation_source_form(*target).map_err(refused)
+            .on_shown(&f.library, &f.function, |wb, shown| {
+                wb.annotation_source_form(shown, *target).map_err(refused)
             })
             .map_err(|r| r.to_string())?;
         let kind = form
@@ -633,13 +618,12 @@ impl App {
     fn banner(&self, f: &FunctionId) -> Option<String> {
         self.on_code(&f.library, |wb| {
             if wb.is_measured(&f.library) {
-                return Err(missing(format!(
-                    "{} is measured: its functions are read from measured/",
-                    f.library
-                )));
+                return Ok(None);
             }
-            show(wb, &f.library, &f.function)?;
-            Ok(wb.unmeasured.as_ref().map(|u| u.banner.clone()))
+            Ok(match show(wb, &f.library, &f.function)? {
+                Shown::Unmeasured(u) => Some(u.banner),
+                _ => None,
+            })
         })
         .ok()
         .flatten()
@@ -647,8 +631,8 @@ impl App {
 
     /// The C of `f`, with the banner of a library nothing measures.
     fn c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
-        let p = self.on_shown(&f.library, &f.function, |wb| {
-            wb.decompile_shown().map_err(refused)
+        let p = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.decompile(shown).map_err(refused)
         })?;
         let mut c = code::function_c(f, &p).map_err(unread)?;
         c.banner = self.banner(f);
@@ -661,8 +645,8 @@ impl App {
         view: CodeView,
         t: &TokenAt,
     ) -> Result<crate::workbench::TokenMenu, Refusal> {
-        self.on_shown(&t.function.library, &t.function.function, |wb| {
-            wb.token_menu(view, t.line, t.token).map_err(refused)
+        self.on_shown(&t.function.library, &t.function.function, |wb, shown| {
+            wb.token_menu(shown, view, t.line, t.token).map_err(refused)
         })
     }
 
@@ -696,7 +680,7 @@ impl App {
         function::Reads {
             steps: self.on_function(lib, nid, |wb| {
                 let marks = wb.marks();
-                let findings = wb.findings();
+                let findings = wb.findings(nid);
                 Ok(crate::steps::of(
                     &wb.session,
                     nid,
@@ -708,12 +692,12 @@ impl App {
             declaration: self.on_function(lib, nid, |wb| {
                 Ok(function::Said {
                     header: wb.header_block(nid),
-                    status: wb.status(),
+                    status: wb.status(nid),
                     libc: wb.session.libc_declaration(nid),
                 })
             }),
-            findings: self.on_function(lib, nid, |wb| Ok(wb.findings())),
-            callers: self.on_function(lib, nid, |wb| wb.sites().map_err(refused)),
+            findings: self.on_function(lib, nid, |wb| Ok(wb.findings(nid))),
+            callers: self.on_function(lib, nid, |wb| wb.sites(nid).map_err(refused)),
             progress: self.on_function(lib, nid, |wb| {
                 Ok(wb
                     .marks()
@@ -785,8 +769,8 @@ impl App {
 
     fn form(&self, of: &FormFor) -> Result<crate::source_form::Form, Refusal> {
         if let Some((f, t)) = self.annotation_of(of)? {
-            return self.on_shown(&f.library, &f.function, |wb| {
-                wb.annotation_source_form(t).map_err(refused)
+            return self.on_shown(&f.library, &f.function, |wb, shown| {
+                wb.annotation_source_form(shown, t).map_err(refused)
             });
         }
         if let Some((library, set, part)) = Self::constant_part(of) {
@@ -796,7 +780,7 @@ impl App {
         }
         let (f, part) = Self::part_of(of)?;
         self.on_function(&f.library, &f.function, |wb| {
-            wb.source_form(&part, None).map_err(refused)
+            wb.source_form(&f.function, &part, None).map_err(refused)
         })
     }
 
@@ -818,11 +802,11 @@ impl App {
             .and_then(|r| r.name);
         self.on_layout(lib, key, |wb| {
             let m = wb
-                .layout_model()
+                .layout_model(key)
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
-            let grid = wb.layout_grid();
+            let grid = wb.layout_grid(key);
             let fields = crate::layouts::field_rows(&wb.session, &wb.marks().faults, &m);
-            let findings = wb.layout_findings();
+            let findings = wb.layout_findings(key);
             let block = wb.structure_block(key);
             Ok(layouts::layout(key, name, block, &grid, &fields, &findings))
         })
@@ -1514,7 +1498,9 @@ impl App {
                 text,
                 ..
             } => self.on_function(lib, nid, |wb| {
-                wb.commit(*target, text).map(|c| c.message).map_err(refused)
+                wb.commit(On::Function(nid), *target, text)
+                    .map(|c| c.message)
+                    .map_err(refused)
             }),
             Req::LayoutCommit {
                 lib,
@@ -1524,10 +1510,11 @@ impl App {
                 source,
                 ..
             } => self.on_layout(lib, key, |wb| {
-                let first = wb.commit(*target, text).map_err(refused)?;
+                let on = On::Layout(key);
+                let first = wb.commit(on, *target, text).map_err(refused)?;
                 match (first.then, source) {
                     (Some((then, _)), Some(source)) => wb
-                        .commit(then, &typed_words(source))
+                        .commit(on, then, &typed_words(source))
                         .map(|c| c.message)
                         .map_err(refused),
                     _ => Ok(first.message),
@@ -1542,7 +1529,7 @@ impl App {
                 also,
                 ..
             } => self.on_function(lib, nid, |wb| {
-                wb.sourced(*target, text, &pick_map(source), also)
+                wb.sourced(nid, *target, text, &pick_map(source), also)
                     .map(|c| c.message)
                     .map_err(field_refused)
             }),
@@ -1562,8 +1549,8 @@ impl App {
                 }
                 let with = SourceWith::Pick(pick_map(source));
                 self.on(lib, |wb| {
-                    show(wb, lib, nid)?;
-                    wb.commit_annotation(*target, text, &with)
+                    let shown = show(wb, lib, nid)?;
+                    wb.commit_annotation(&shown, *target, text, &with)
                         .map(|c| c.committed.message)
                         .map_err(field_refused)
                 })
@@ -1577,14 +1564,15 @@ impl App {
             } => {
                 let with = SourceWith::Pick(pick_map(source));
                 self.on(lib, |wb| {
-                    show(wb, lib, nid)?;
-                    let (function, storage) = wb.value_target(at.0, at.1).map_err(refused)?;
+                    let shown = show(wb, lib, nid)?;
+                    let (function, storage) =
+                        wb.value_target(&shown, at.0, at.1).map_err(refused)?;
                     let target = Target::Local {
                         function,
                         storage,
                         part: crate::Part::Name,
                     };
-                    wb.commit_annotation(target, text, &with)
+                    wb.commit_annotation(&shown, target, text, &with)
                         .map(|c| c.committed.message)
                         .map_err(field_refused)
                 })
@@ -1598,22 +1586,22 @@ impl App {
             } => {
                 let with = SourceWith::Pick(pick_map(source));
                 self.on(lib, |wb| {
-                    show(wb, lib, nid)?;
+                    let shown = show(wb, lib, nid)?;
                     let address = match from {
-                        LabelFrom::C(line) => wb.label_target_c(*line),
-                        LabelFrom::Shown => wb.label_target(usize::MAX),
+                        LabelFrom::C(line) => wb.label_target_c(&shown, *line),
+                        LabelFrom::Shown => wb.label_target(&shown, usize::MAX),
                     }
                     .map_err(refused)?;
-                    wb.commit_annotation(Target::Label { address }, text, &with)
+                    wb.commit_annotation(&shown, Target::Label { address }, text, &with)
                         .map(|c| c.committed.message)
                         .map_err(field_refused)
                 })
             }
             Req::Split { lib, key, at } => {
-                self.on_layout(lib, key, |wb| wb.split(*at).map_err(refused))
+                self.on_layout(lib, key, |wb| wb.split(key, *at).map_err(refused))
             }
             Req::Merge { lib, key, index } => {
-                self.on_layout(lib, key, |wb| wb.merge(*index).map_err(refused))
+                self.on_layout(lib, key, |wb| wb.merge(key, *index).map_err(refused))
             }
             Req::TakeName {
                 lib,
@@ -1624,14 +1612,16 @@ impl App {
                 let what = field.map_or(crate::layouts::Named::Structure, |i| {
                     crate::layouts::Named::Field(i)
                 });
-                wb.take_name(what, *rank).map_err(refused)
+                wb.take_name(key, what, *rank).map_err(refused)
             }),
             Req::TakeType {
                 lib,
                 key,
                 index,
                 rank,
-            } => self.on_layout(lib, key, |wb| wb.take_type(*index, *rank).map_err(refused)),
+            } => self.on_layout(lib, key, |wb| {
+                wb.take_type(key, *index, *rank).map_err(refused)
+            }),
             Req::Carry { lib, nid, slug } => self.on_function(lib, nid, |wb| {
                 let s = crate::carry::section_of(slug).ok_or_else(|| {
                     missing(format!(
@@ -1662,7 +1652,7 @@ impl App {
                 })
             }),
             Req::Ready { lib, nid } => {
-                self.on_function(lib, nid, |wb| wb.toggle_ready().map_err(refused))
+                self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
                 let edit = constant_edit(&wb.session, set, ask)?;
@@ -1771,11 +1761,14 @@ impl Atlas for App {
     fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
         let f = &call.function;
-        let card = self.on_shown(&f.library, &f.function, |wb| {
-            wb.card(CardFrom::C {
-                line: call.line,
-                call: call.call,
-            })
+        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.card(
+                shown,
+                CardFrom::C {
+                    line: call.line,
+                    call: call.call,
+                },
+            )
             .map_err(refused)
         })?;
         Ok(code::card(&card))
@@ -1867,7 +1860,7 @@ impl Atlas for App {
         let (_, findings) = self.layout_findings(key)?;
         let lib = layout_library(key)?.library;
         let steps = self.on_layout(&lib, key, |wb| {
-            wb.layout_steps()
+            wb.layout_steps(key)
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))
         })?;
         let sources = self.offered_for(FormFor::Structure { layout: key.into() });
@@ -1884,7 +1877,7 @@ impl Atlas for App {
         let lib = layout_library(key)?.library;
         let (names, types) = self.on_layout(&lib, key, |wb| {
             let m = wb
-                .layout_model()
+                .layout_model(key)
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
             let what = field.map_or(crate::layouts::Named::Structure, |i| {
                 crate::layouts::Named::Field(i)
@@ -2060,8 +2053,8 @@ impl Atlas for App {
             .collect();
         let of = &ask.of;
         let c = if let Some((f, t)) = self.annotation_of(of)? {
-            self.on_shown(&f.library, &f.function, |wb| {
-                Ok(wb.check_annotation_source(&t, &pick))
+            self.on_shown(&f.library, &f.function, |wb, shown| {
+                Ok(wb.check_annotation_source(shown, &t, &pick))
             })?
         } else if let Some((library, _, part)) = Self::constant_part(of) {
             self.on(library, |wb| {
@@ -2075,7 +2068,8 @@ impl Atlas for App {
         } else {
             let (f, part) = Self::part_of(of)?;
             self.on_function(&f.library, &f.function, |wb| {
-                wb.check_source(&part, &ask.also, &pick).map_err(refused)
+                wb.check_source(&f.function, &part, &ask.also, &pick)
+                    .map_err(refused)
             })?
         };
         Ok(function::checked(&c))
@@ -2237,8 +2231,8 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        let lines = self.on_shown(&function.library, &function.function, |wb| {
-            wb.code_lines().map_err(refused)
+        let lines = self.on_shown(&function.library, &function.function, |wb, shown| {
+            wb.code_lines(shown).map_err(refused)
         })?;
         Ok(code::listing(function, &lines, self.banner(function)))
     }
@@ -2246,8 +2240,9 @@ impl Atlas for App {
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
         let f = &call.function;
-        let card = self.on_shown(&f.library, &f.function, |wb| {
-            wb.card(CardFrom::Listing(call.line)).map_err(refused)
+        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.card(shown, CardFrom::Listing(call.line))
+                .map_err(refused)
         })?;
         Ok(code::card(&card))
     }
@@ -2269,10 +2264,10 @@ impl Atlas for App {
     ) -> Result<atlas_api::Followed, Refusal> {
         self.at(at)?;
         let f = &call.function;
-        let place = self.on_shown(&f.library, &f.function, |wb| {
+        let place = self.on_shown(&f.library, &f.function, |wb, shown| {
             match view {
-                View::C => wb.follow_c(call.line, call.call),
-                View::Listing => wb.follow(call.line),
+                View::C => wb.follow_c(shown, call.line, call.call),
+                View::Listing => wb.follow(shown, call.line),
             }
             .map_err(refused)
         })?;
@@ -2293,8 +2288,8 @@ impl Atlas for App {
             (crate::Part::Name, ask.name.clone()),
             (crate::Part::Type, ask.ty.clone()),
         ];
-        let p = self.on_shown(&f.library, &f.function, |wb| {
-            wb.trial_local((i, j), &parts).map_err(refused)
+        let p = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.trial_local(shown, (i, j), &parts).map_err(refused)
         })?;
         code::function_c(f, &p).map(|c| c.lines).map_err(unread)
     }
@@ -2303,8 +2298,9 @@ impl Atlas for App {
         self.at(at)?;
         let f = &token.function;
         let g = self.on(&f.library, |wb| {
-            show(wb, &f.library, &f.function)?;
-            wb.global_target(token.line, token.token).map_err(refused)
+            let shown = show(wb, &f.library, &f.function)?;
+            wb.global_target(&shown, token.line, token.token)
+                .map_err(refused)
         })?;
         let source = self
             .reading_pick(f, &Target::GlobalSource { at: g.start })
@@ -2390,7 +2386,7 @@ impl App {
         let nid = f.function.as_str();
         self.on_function(&f.library, nid, |wb| {
             let marks = wb.marks();
-            let findings = wb.findings();
+            let findings = wb.findings(nid);
             Ok(crate::steps::of(
                 &wb.session,
                 nid,

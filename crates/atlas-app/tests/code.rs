@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use atlas_app::code::Code;
-use atlas_app::workbench::{Followed, Target, Workbench};
+use atlas_app::workbench::{Followed, On, Shown, Target, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_decomp::listing::Jump;
 use atlas_shared::nid;
@@ -29,15 +29,15 @@ fn files(dir: &Path, into: &mut BTreeSet<PathBuf>) {
 }
 
 /// The code shown as plain text, each line with its marks, or why there is none.
-fn code_text(wb: &Workbench) -> Vec<String> {
-    match wb.code_lines() {
+fn code_text(wb: &Workbench, shown: &Shown) -> Vec<String> {
+    match wb.code_lines(shown) {
         Ok(lines) => lines.iter().map(atlas_app::code::text).collect(),
         Err(why) => why.lines().map(str::to_string).collect(),
     }
 }
 
 /// The workbench over tiny's module, measured from where it lies in `<dir>/ps4/firmware`, with the
-/// code looked for there, and sceTinyPassesSecond selected.
+/// code looked for there.
 fn wb(dir: &Path) -> Workbench {
     wb_with(dir, &[])
 }
@@ -61,31 +61,25 @@ fn wb_with(dir: &Path, flags: &[&str]) -> Workbench {
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
     let code = Code::open(&cache, session.measured());
-    let mut wb = Workbench::new(session).with_code(code);
-    select(&mut wb, &nid("sceTinyPassesSecond"));
-    wb
+    Workbench::new(session).with_code(code)
 }
 
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("listed");
-    wb.select(i);
+/// What the code views show of export `nid` of libSceTiny.
+fn export(wb: &mut Workbench, nid: &str) -> Shown {
+    wb.shown("libSceTiny", nid).expect("listed")
 }
 
 #[test]
 fn the_code_writes_nothing_and_the_saved_names_file_holds_none_of_it() {
     let dir = std::env::temp_dir().join(format!("ps4-abi-session-code-{}", std::process::id()));
     let mut wb = wb(&dir);
+    let passes_shown = export(&mut wb, &nid("sceTinyPassesSecond"));
     let mut before = BTreeSet::new();
     files(&dir, &mut before);
 
-    let shown = code_text(&wb);
+    let shown = code_text(&wb, &passes_shown);
     let instructions: Vec<String> = wb
-        .code_lines()
+        .code_lines(&passes_shown)
         .expect("the image was found")
         .iter()
         .filter(|l| l.address.is_some())
@@ -114,7 +108,7 @@ fn the_code_writes_nothing_and_the_saved_names_file_holds_none_of_it() {
         )
         .expect("sourced");
     // The listing takes the name names/ now holds.
-    assert_eq!("  sceTinyPassesSecond:", code_text(&wb)[0]);
+    assert_eq!("  sceTinyPassesSecond:", code_text(&wb, &passes_shown)[0]);
     let message = wb.save(&[]).message;
     let saved = std::fs::read_to_string(dir.join("names/libSceTiny.yaml"))
         .unwrap_or_else(|e| panic!("{e}: {message}"));
@@ -151,24 +145,25 @@ fn a_missing_image_says_what_to_copy_in_place_of_the_code() {
         std::process::id()
     ));
     let mut wb = wb(&dir);
+    let passes = nid("sceTinyPassesSecond");
+    let passes_shown = export(&mut wb, &passes);
     std::fs::remove_file(dir.join("ps4/firmware/1.00/system/common/lib/libSceTiny.sprx"))
         .expect("removed");
     wb.code = Some(Code::open(&dir.join("ps4/firmware"), wb.session.measured()));
     std::fs::remove_dir_all(&dir).ok();
-    let shown = code_text(&wb).join("\n");
+    let shown = code_text(&wb, &passes_shown).join("\n");
     assert!(
         shown.contains("No libSceTiny.sprx for firmware 1.00"),
         "{shown}"
     );
     assert!(shown.contains("ps4-abi store add-firmware"), "{shown}");
     // The findings do not need the image.
-    let nid = wb.selected_nid().expect("selected");
-    assert!(!wb.session.function_evidence(&nid).is_empty());
+    assert!(!wb.session.function_evidence(&passes).is_empty());
 }
 
 /// The line of the code whose jump `pick` accepts.
-fn call_line(wb: &Workbench, pick: impl Fn(&Jump) -> bool) -> Option<usize> {
-    wb.code_lines()
+fn call_line(wb: &Workbench, shown: &Shown, pick: impl Fn(&Jump) -> bool) -> Option<usize> {
+    wb.code_lines(shown)
         .expect("the image was found")
         .iter()
         .position(|l| l.jump.as_ref().is_some_and(&pick))
@@ -188,21 +183,21 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let mut wb = wb_with(&dir, &flags);
     let wrapper = nid("sceTinyErrnoWrapper");
-    select(&mut wb, &wrapper);
-    let call = call_line(&wb, |j| matches!(j, Jump::Function { .. })).expect("fn_ is a jump");
-    let lines = wb.code_lines().expect("lists");
+    let caller = export(&mut wb, &wrapper);
+    let call =
+        call_line(&wb, &caller, |j| matches!(j, Jump::Function { .. })).expect("fn_ is a jump");
+    let lines = wb.code_lines(&caller).expect("lists");
     let Some(Jump::Function { address, .. }) = lines[call].jump else {
         unreachable!()
     };
     let label = format!("fn_{address:x}");
-    wb.code_cursor = call;
-    let drawn = code_text(&wb)[call].clone();
+    let drawn = code_text(&wb, &caller)[call].clone();
     assert!(
         drawn.contains(&label) && drawn.contains("1 site(s)") && drawn.contains('⏎'),
         "{drawn}"
     );
 
-    let followed = wb.follow(call).expect("follows");
+    let followed = wb.follow(&caller, call).expect("follows");
     let Followed::Place {
         library,
         function,
@@ -215,18 +210,21 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
         ("libSceTiny", label.as_str()),
         (library.as_str(), function.as_str())
     );
-    assert_eq!(None, wb.unexported, "following changes nothing");
-    wb.show(&library, &function).expect("its place shows");
+    let place = wb.shown(&library, &function).expect("its place shows");
+    assert!(
+        matches!(place, Shown::Unexported { start, .. } if start == address),
+        "{place:?}"
+    );
     assert_eq!("libSceTiny", wb.session.library());
-    let shown = code_text(&wb);
+    let shown = code_text(&wb, &place);
     assert_eq!(format!("  {label}:"), shown[0], "{shown:?}");
     assert!(message.contains(&label), "{message}");
-    // The list's selection is still the caller: only the code moved.
-    assert_eq!(Some(wrapper.clone()), wb.selected_nid());
 
-    wb.show("libSceTiny", &wrapper).expect("the caller's place");
-    assert_eq!(None, wb.unexported);
-    let back = code_text(&wb);
+    let again = wb
+        .shown("libSceTiny", &wrapper)
+        .expect("the caller's place");
+    assert_eq!(Shown::Export(wrapper.clone()), again);
+    let back = code_text(&wb, &again);
     assert_eq!(format!("  {wrapper}:"), back[0], "{back:?}");
     std::fs::remove_dir_all(&dir).ok();
 
@@ -234,11 +232,13 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
     let dir =
         std::env::temp_dir().join(format!("ps4-abi-session-code-bare-{}", std::process::id()));
     let mut wb = wb_with(&dir, &[]);
-    select(&mut wb, &wrapper);
-    assert_eq!(None, call_line(&wb, |j| matches!(j, Jump::Function { .. })));
-    let bare = call_line(&wb, |j| matches!(j, Jump::Address(_))).expect("an address");
-    let refused = wb.follow(bare).expect_err("nowhere");
-    assert_eq!(None, wb.unexported);
+    let caller = export(&mut wb, &wrapper);
+    assert_eq!(
+        None,
+        call_line(&wb, &caller, |j| matches!(j, Jump::Function { .. }))
+    );
+    let bare = call_line(&wb, &caller, |j| matches!(j, Jump::Address(_))).expect("an address");
+    let refused = wb.follow(&caller, bare).expect_err("nowhere");
     assert!(refused.contains("nowhere to go"), "{refused}");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -254,8 +254,9 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let mut wb = wb_with(&dir, &flags);
     let wrapper = nid("sceTinyErrnoWrapper");
-    select(&mut wb, &wrapper);
-    let lines = wb.code_lines().expect("lists");
+    let caller = export(&mut wb, &wrapper);
+    let on = On::Code(&caller);
+    let lines = wb.code_lines(&caller).expect("lists");
     let calls: Vec<(usize, u64)> = lines
         .iter()
         .enumerate()
@@ -270,16 +271,16 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
     let (old, other) = (format!("fn_{callee:x}"), format!("fn_{location:x}"));
 
     // A line that calls no unexported function, while an export is listed: nothing to name.
-    assert!(wb.label_target(0).is_err());
+    assert!(wb.label_target(&caller, 0).is_err());
 
-    let target = wb.label_target(callee_line).expect("labelable");
+    let target = wb.label_target(&caller, callee_line).expect("labelable");
     assert_eq!(callee, target);
     let label = Target::Label { address: callee };
-    assert_eq!("", wb.current(label));
+    assert_eq!("", wb.current(on, label));
     // A name that is not a C identifier is refused.
-    let refused = wb.commit(label, "bad name").expect_err("refused");
+    let refused = wb.commit(on, label, "bad name").expect_err("refused");
     assert!(refused.contains("not a C identifier"), "{refused}");
-    let committed = wb.commit(label, "tiny_callee").expect("labelled");
+    let committed = wb.commit(on, label, "tiny_callee").expect("labelled");
     let offered = format!("reading libSceTiny.sprx {callee:#x}");
     assert_eq!(
         Some((Target::LabelSource { address: callee }, offered.clone())),
@@ -288,11 +289,11 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
         committed.message
     );
     let done = wb
-        .commit(Target::LabelSource { address: callee }, &offered)
+        .commit(on, Target::LabelSource { address: callee }, &offered)
         .expect("sourced");
     assert_eq!(None, done.then, "{}", done.message);
 
-    let shown = code_text(&wb);
+    let shown = code_text(&wb, &caller);
     assert!(
         shown[callee_line].contains("tiny_callee") && !shown[callee_line].contains(&old),
         "{shown:?}"
@@ -304,16 +305,18 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
         library,
         function,
         message,
-    } = wb.follow(callee_line).expect("follows")
+    } = wb.follow(&caller, callee_line).expect("follows")
     else {
         panic!("not a function")
     };
-    wb.show(&library, &function).expect("its place shows");
-    assert_eq!("  tiny_callee:", code_text(&wb)[0]);
+    let place = wb.shown(&library, &function).expect("its place shows");
+    assert_eq!("  tiny_callee:", code_text(&wb, &place)[0]);
     assert!(message.contains("tiny_callee"), "{message}");
-    assert_eq!(Ok(callee), wb.label_target(0));
-    assert_eq!("tiny_callee", wb.current(Target::Label { address: callee }));
-    wb.show("libSceTiny", &wrapper).expect("the caller's place");
+    assert_eq!(Ok(callee), wb.label_target(&place, 0));
+    assert_eq!(
+        "tiny_callee",
+        wb.current(On::Code(&place), Target::Label { address: callee })
+    );
 
     // decision-38: the name is saved to the image's annotations, and names/ is not written.
     let message = wb.save(&[]).message;
@@ -361,10 +364,12 @@ fn a_label_is_refused_at_an_export_and_twice_under_one_name() {
         .expect_err("an export");
     assert!(refused.0.contains("is the export"), "{refused}");
     // The workbench refuses to label an export too, before anything is typed.
-    wb.unexported = Some((export, export + 1));
-    let not = wb.label_target(usize::MAX).expect_err("an export");
+    let listed = Shown::Unexported {
+        start: export,
+        end: export + 1,
+    };
+    let not = wb.label_target(&listed, usize::MAX).expect_err("an export");
     assert!(not.contains("nothing to label"), "{not}");
-    wb.unexported = None;
     assert_eq!(Ok(true), wb.session.set_label(0x77770, "helper"));
     let twice = wb.session.set_label(0x88880, "helper").expect_err("taken");
     assert!(twice.0.contains("already names 0x77770"), "{twice}");

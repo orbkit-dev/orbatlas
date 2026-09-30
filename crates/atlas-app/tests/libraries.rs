@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ABI-64, doc-5 §3.6: several libraries open in one session, each held to its own measurement,
-//! saved file by file, with a history of jumps.
+//! saved file by file. Where a person goes among them is the front end's (decision-10).
 //!
 //! Every test works on a scratch copy of names/ and measured/; the committed files are never
 //! opened for writing.
@@ -11,13 +11,12 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_app::workbench::{Tab, Workbench};
+use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
 use serde_json::Value;
 
 /// sceImeKeyboardOpen, in libSceIme; the name hashes to it.
 const KEYBOARD_OPEN: &str = "eaFXjfJv3xs";
-const PANEL_SIZE: &str = "ziPDcIjO0Vk";
 
 fn root() -> PathBuf {
     support::root().to_path_buf()
@@ -104,10 +103,6 @@ fn name_sourced(session: &mut Session, nid: &str, name: &str) {
             serde_json::json!({"for": ["returns"], "kind": "measurement", "fact": "a test"}),
         )
         .expect("sourced");
-}
-
-fn selected(wb: &Workbench) -> Option<String> {
-    wb.selected_nid()
 }
 
 /// AC1: a library opened by a jump carries the measurement the generator reads — the image's with
@@ -206,53 +201,6 @@ fn save_writes_each_changed_file_that_check_accepts_and_names_each_refused() {
     assert!(!wb.session.any_dirty());
     let again = wb.save(&[]).message;
     assert!(again.contains("nothing"), "{again}");
-}
-
-/// AC3, since ABI-136.15 (the way back is the browser's history, not the workbench's): libSceIme →
-/// libSceKeyboard → libScePad by jumps, each landing on the function asked for with the code at its
-/// top, and a library opened again shows its list where the person left it. The control: a jump to a
-/// NID the library does not measure is refused and leaves the place alone.
-#[test]
-fn jumps_land_where_asked_and_a_library_opened_again_is_where_it_was_left() {
-    let tree = Tree::new("history", &["libSceKeyboard", "libScePad"], true);
-    let mut wb = tree.wb();
-    let start = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == PANEL_SIZE)
-        .expect("measured");
-    wb.select(start);
-    wb.selected[1] = 3;
-    wb.code_cursor = 7;
-
-    wb.open_library("libSceKeyboard").expect("opens");
-    let (keyboard, _) = a_named_function(&wb);
-    wb.open_library("libSceIme").expect("opens again");
-    assert_eq!(Some(PANEL_SIZE.to_string()), selected(&wb));
-    assert_eq!([start, 3], wb.selected);
-
-    wb.jump_to("libSceKeyboard", &keyboard).expect("jumps");
-    assert_eq!("libSceKeyboard", wb.session.library());
-    assert_eq!(Some(keyboard.clone()), selected(&wb));
-    assert_eq!(Tab::Functions, wb.tab);
-    assert_eq!(0, wb.code_cursor);
-
-    // The control: a NID libScePad does not measure.
-    let refused = wb.jump_to("libScePad", KEYBOARD_OPEN);
-    assert!(refused.is_err(), "{refused:?}");
-    assert_eq!("libSceKeyboard", wb.session.library());
-    assert_eq!(Some(keyboard.clone()), selected(&wb));
-
-    wb.open_library("libScePad").expect("opens");
-    let (pad, _) = a_named_function(&wb);
-    wb.open_library("libSceKeyboard").expect("opens again");
-    wb.jump_to("libScePad", &pad).expect("jumps");
-    assert_eq!(Some(pad), selected(&wb));
-
-    wb.open_library("libSceIme").expect("opens again");
-    assert_eq!(Some(PANEL_SIZE.to_string()), selected(&wb));
-    assert_eq!([start, 3], wb.selected);
 }
 
 /// Edits made in a library survive a jump away and back: the session keeps each library's state.

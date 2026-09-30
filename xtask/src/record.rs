@@ -155,32 +155,110 @@ fn form(a: &dyn Atlas, q: &mut Questions, of: FormFor) {
 
 /// Every question the recording answers, found by asking `a`.
 fn questions(a: &dyn Atlas) -> Result<Questions, String> {
-    let at = a.revision();
     let lib = tiny::TINY.to_string();
+    let plan = Plan {
+        library: lib.clone(),
+        whole: whole(),
+        recorded_from: "atlas-app over the synthetic project of atlas_app::tiny, built from \
+                        tiny.c by atlas-testkit (`cargo xtask record`)"
+            .into(),
+        versions: vec![lib.clone()],
+        lists: vec![
+            ListQuery::of(&lib),
+            ListQuery {
+                view: ListView::Named,
+                search: "Takes".into(),
+                ..ListQuery::of(&lib)
+            },
+            ListQuery {
+                set: Some(tiny::SET.into()),
+                ..ListQuery::of(&lib)
+            },
+        ],
+    };
+    let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
+    let answered = replay::ask_queries(&q, a);
+    q.commands = commands(a, &answered)?;
+    Ok(q)
+}
+
+/// What a family yields and the headers proposed for the argument tiny's set is bound to.
+fn tiny_families(_: &dyn Atlas, q: &mut Questions) {
+    let lib = tiny::TINY.to_string();
+    let mode = (f("sceTinyTakesMode"), 0);
+    q.families.push((
+        lib.clone(),
+        Family {
+            tree: "11".into(),
+            header: "sys/sys/time.h".into(),
+            prefix: "CLOCK_".into(),
+        },
+        Some(mode.clone()),
+    ));
+    q.headers.push((lib, "11".into(), mode));
+}
+
+/// A binding of tiny's set checked at a line of FreeBSD 11's sys/sys/time.h, and past its end.
+fn tiny_bindings(_: &dyn Atlas, q: &mut Questions) {
+    for line in ["401", "100000"] {
+        let mut pick = atlas_api::Pick::new();
+        for (k, v) in [
+            ("kind", "freebsd"),
+            ("commit", "5ed7eb0d97ba4436218e810f61bd059acba984c2"),
+            ("file", "sys/sys/time.h"),
+            ("line", line),
+        ] {
+            pick.insert(k.into(), v.into());
+        }
+        once(
+            &mut q.checks,
+            atlas_api::CheckAsk {
+                of: FormFor::Binding {
+                    library: tiny::TINY.into(),
+                    set: tiny::CONSTANTS.into(),
+                },
+                pick,
+                also: vec![],
+            },
+        );
+    }
+}
+
+/// What a recording is found from: the library open, the functions recorded whole, what it says
+/// it was recorded from, the libraries whose versions it records and the lists.
+pub struct Plan {
+    pub library: String,
+    pub whole: Vec<FunctionId>,
+    pub recorded_from: String,
+    pub versions: Vec<String>,
+    pub lists: Vec<ListQuery>,
+}
+
+/// What more a plan asks, of the Atlas and the questions found so far.
+pub type More<'a> = &'a dyn Fn(&dyn Atlas, &mut Questions);
+
+/// Every question of `plan` but the commands, found by asking `a`: each function recorded whole
+/// (its C, its tokens, calls, locals, globals and label, its listing, steps, forms and pages),
+/// the first unexported start the C calls, the layouts, the module state and the constants of
+/// the library; `after_constants` and `after_forms` ask what else the plan records there.
+pub fn found(
+    a: &dyn Atlas,
+    plan: &Plan,
+    after_constants: More,
+    after_forms: More,
+) -> Result<Questions, String> {
+    let at = a.revision();
+    let lib = plan.library.clone();
     let mut q = Questions {
-        recorded_from:
-            "atlas-app over the synthetic project of atlas_app::tiny, built from tiny.c \
-                        by atlas-testkit (`cargo xtask record`)"
-                .into(),
+        recorded_from: plan.recorded_from.clone(),
         project: true,
         ..Questions::default()
     };
-    q.versions.push(lib.clone());
-    q.lists = vec![
-        ListQuery::of(&lib),
-        ListQuery {
-            view: ListView::Named,
-            search: "Takes".into(),
-            ..ListQuery::of(&lib)
-        },
-        ListQuery {
-            set: Some(tiny::SET.into()),
-            ..ListQuery::of(&lib)
-        },
-    ];
-    let mut functions = whole();
+    q.versions = plan.versions.clone();
+    q.lists = plan.lists.clone();
+    let mut functions = plan.whole.clone();
     // The first unexported start the C calls: its own code, named by a label.
-    for g in whole() {
+    for g in plan.whole.clone() {
         let Ok(c) = a.function_c(at, &g) else {
             continue;
         };
@@ -408,17 +486,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             }
         }
     }
-    let mode = (f("sceTinyTakesMode"), 0);
-    q.families.push((
-        lib.clone(),
-        Family {
-            tree: "11".into(),
-            header: "sys/sys/time.h".into(),
-            prefix: "CLOCK_".into(),
-        },
-        Some(mode.clone()),
-    ));
-    q.headers.push((lib.clone(), "11".into(), mode));
+    after_constants(a, &mut q);
     // ATL-2.9: the form of every subject the views name with a source.
     let answered = replay::ask_queries(&q, a);
     for of in atlas_fake::source_subjects(&answered) {
@@ -426,30 +494,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             form(a, &mut q, of);
         }
     }
-    for line in ["401", "100000"] {
-        let mut pick = atlas_api::Pick::new();
-        for (k, v) in [
-            ("kind", "freebsd"),
-            ("commit", "5ed7eb0d97ba4436218e810f61bd059acba984c2"),
-            ("file", "sys/sys/time.h"),
-            ("line", line),
-        ] {
-            pick.insert(k.into(), v.into());
-        }
-        once(
-            &mut q.checks,
-            atlas_api::CheckAsk {
-                of: FormFor::Binding {
-                    library: lib.clone(),
-                    set: tiny::CONSTANTS.into(),
-                },
-                pick,
-                also: vec![],
-            },
-        );
-    }
-    let answered = replay::ask_queries(&q, a);
-    q.commands = commands(a, &answered)?;
+    after_forms(a, &mut q);
     Ok(q)
 }
 

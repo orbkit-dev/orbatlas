@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use atlas_app::workbench::{Target, Workbench};
+use atlas_app::workbench::{On, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::json;
@@ -49,15 +49,9 @@ fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
         Some(NAMES),
     )
     .expect("opens");
-    let mut wb = Workbench::new(session);
+    let wb = Workbench::new(session);
     let open = nid("sceXOpen");
-    let at = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == open)
-        .expect("listed");
-    wb.select(at);
+    assert!(wb.marks().rows.iter().any(|r| r.nid == open), "listed");
     (Scratch(dir), file, wb)
 }
 
@@ -97,6 +91,7 @@ fn the_unsaved_edits_are_the_parts_that_differ_from_the_file() {
 
     wb.session.add_param(&open).expect("adds");
     wb.commit(
+        On::Function(&open),
         Target::Param {
             index: 0,
             part: Part::Name,
@@ -156,15 +151,25 @@ fn the_head_carries_each_manual_field_and_its_source() {
     // Each set with its source in one edit (ABI-136.19); the line alone is refused, and nothing of
     // it is kept.
     assert!(wb
-        .commit(Target::Error, "EINVAL the path is empty")
+        .commit(
+            On::Function(&open),
+            Target::Error,
+            "EINVAL the path is empty"
+        )
         .is_err());
     let (head, _) = wb.parameters(&open);
     assert!(head.errors.is_empty(), "{:?}", head.errors);
     let reading = json!({"kind": "reading", "image": "libX.sprx", "at": "0x0"});
     let reading = reading.as_object().expect("a pick");
-    wb.sourced(Target::Error, "EINVAL the path is empty", reading, &[])
-        .expect("an error");
-    wb.sourced(Target::ReturnsDoc, "zero on success", reading, &[])
+    wb.sourced(
+        &open,
+        Target::Error,
+        "EINVAL the path is empty",
+        reading,
+        &[],
+    )
+    .expect("an error");
+    wb.sourced(&open, Target::ReturnsDoc, "zero on success", reading, &[])
         .expect("a returns doc");
     let (head, _) = wb.parameters(&open);
     assert_eq!(
@@ -187,6 +192,7 @@ fn the_head_carries_each_manual_field_and_its_source() {
     );
     // Control: the form's source for the returns_doc alone backs it, and nothing is unsourced.
     wb.sourced(
+        &open,
         Target::Source {
             what: atlas_app::Sourced::Function,
             part: "returns_doc",

@@ -83,14 +83,9 @@ fn c_of(dir: &Path, measured: &serde_json::Value, function: &str, options: bool)
     }
     let mut wb = Workbench::new(session).with_code(code);
     let n = nid(function);
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == n)
-        .expect("listed");
-    wb.select(i);
-    let p = wb.decompile_shown().expect("the C");
+    let lib = wb.session.library().to_owned();
+    let shown = wb.shown(&lib, &n).expect("listed");
+    let p = wb.decompile(&shown).expect("the C");
     let mut out: Vec<String> = p.annotations.clone();
     out.extend(p.lines.iter().map(|l| l.text()));
     out.join("\n")

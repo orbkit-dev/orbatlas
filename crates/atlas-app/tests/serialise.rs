@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-139: what the workbench computes is plain data a JSON route can return as it is: the list,
-//! a row's marks, the findings, the parameters, the layouts, the grid and the fields. The control:
+//! ABI-139: what the workbench computes is plain data a JSON route can return as it is: a row's
+//! marks, the findings, the parameters, the layouts, the grid and the fields. The control:
 //! a value's JSON holds what the value holds, so the check is not vacuous.
 
 mod support;
@@ -24,7 +24,7 @@ fn every_view_serialises_to_json_with_what_it_holds() {
         .expect("opens")
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
-    let mut wb = Workbench::new(session);
+    let wb = Workbench::new(session);
     let panel = nid("sceImeGetPanelSize");
     let i = wb
         .marks()
@@ -32,15 +32,12 @@ fn every_view_serialises_to_json_with_what_it_holds() {
         .iter()
         .position(|r| r.nid == panel)
         .expect("measured");
-    wb.select(i);
     let json = |v: serde_json::Result<serde_json::Value>| v.expect("serialises");
 
-    let entries = json(serde_json::to_value(wb.entries()));
-    assert_eq!("group", entries[0]["kind"]);
     let row = json(serde_json::to_value(&wb.marks().rows[i]));
     assert_eq!(panel, row["nid"]);
     assert!(row["group"].is_string(), "{row}");
-    let findings = json(serde_json::to_value(wb.findings()));
+    let findings = json(serde_json::to_value(wb.findings(&panel)));
     assert_eq!("arity", findings[0]["label"]);
     let (head, params) = wb.parameters(&panel);
     assert_eq!(
@@ -50,24 +47,21 @@ fn every_view_serialises_to_json_with_what_it_holds() {
     assert!(json(serde_json::to_value(&params))[0]["measure"].is_string());
 
     let key = "libSceIme:WmYDzdC4EHI:arg0";
-    let j = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == key)
-        .expect("the layout");
-    wb.select_layout(j);
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == key),
+        "the layout"
+    );
     let layouts = json(serde_json::to_value(&*wb.layouts()));
     assert!(layouts["rows"].as_array().is_some_and(|r| !r.is_empty()));
-    let grid = json(serde_json::to_value(wb.layout_grid()));
+    let grid = json(serde_json::to_value(wb.layout_grid(key)));
     assert_eq!(0, grid[0]["base"]);
-    let m = wb.layout_model().expect("a model");
+    let m = wb.layout_model(key).expect("a model");
     let fields = atlas_app::layouts::field_rows(&wb.session, &wb.marks().faults, &m);
     assert_eq!(
         fields[0].name.as_str(),
         json(serde_json::to_value(&fields))[0]["name"]
     );
-    let findings = json(serde_json::to_value(wb.layout_findings()));
+    let findings = json(serde_json::to_value(wb.layout_findings(key)));
     assert!(findings.as_array().is_some_and(|f| !f.is_empty()));
 
     // ABI-136.4: the declaration part by part, each named or typed part with what it rests on, as

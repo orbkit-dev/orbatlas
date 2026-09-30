@@ -13,7 +13,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_app::steps::{Kind, State};
-use atlas_app::workbench::{Target, Workbench};
+use atlas_app::workbench::{On, Shown, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::Value;
@@ -130,9 +130,13 @@ fn a_person_reshapes_a_range_into_annotations() {
     let (session, measured) = session(&dir);
     let (start, end) = state_range(&measured);
     let mut wb = Workbench::new(session);
+    // The code shown: any export of the image, whose data the globals lie in.
+    let here = Shown::Export(wb.marks().rows[0].nid.clone());
+    let on = On::Code(&here);
 
     // AC #6, the control: the unsplit candidate is named as one structure over the whole range.
     wb.commit(
+        on,
         Target::Global {
             at: start,
             size: end - start,
@@ -147,6 +151,7 @@ fn a_person_reshapes_a_range_into_annotations() {
 
     // Remove the structure, then reshape into a scalar.
     wb.commit(
+        on,
         Target::Global {
             at: start,
             size: end - start,
@@ -157,6 +162,7 @@ fn a_person_reshapes_a_range_into_annotations() {
     // A scalar of 16 bytes would swallow the accesses at +4 and +8: refused as a structure.
     let refused = wb
         .commit(
+            on,
             Target::GlobalScalar {
                 at: start,
                 size: 16,
@@ -177,20 +183,20 @@ fn a_person_reshapes_a_range_into_annotations() {
         size: 4,
         part: Part::Type,
     };
-    wb.commit(name, "gTinyStart")
+    wb.commit(on, name, "gTinyStart")
         .expect("a scalar over one access");
     // Its type, then its source, which the commit asks for; the name stays (control: the type is
     // kept when the name changes).
     let (then, offered) = wb
-        .commit(ty, "int32_t")
+        .commit(on, ty, "int32_t")
         .expect("typed")
         .then
         .expect("a source");
-    wb.commit(then, &offered).expect("the type's source");
-    assert_eq!("int32_t", wb.current(ty));
-    wb.commit(name, "gTinyFirst").expect("renamed");
-    assert_eq!("int32_t", wb.current(ty), "a rename keeps the type");
-    wb.commit(name, "gTinyStart").expect("named back");
+    wb.commit(on, then, &offered).expect("the type's source");
+    assert_eq!("int32_t", wb.current(on, ty));
+    wb.commit(on, name, "gTinyFirst").expect("renamed");
+    assert_eq!("int32_t", wb.current(on, ty), "a rename keeps the type");
+    wb.commit(on, name, "gTinyStart").expect("named back");
     assert_eq!(
         Some(("gTinyStart".to_string(), 4)),
         wb.session.global(start)
@@ -204,7 +210,7 @@ fn a_person_reshapes_a_range_into_annotations() {
     // A split point inside an access is refused: a structure whose edge cuts the 4-byte access at
     // +0 (ending at +2) runs across the range's edge.
     let refused = wb
-        .commit(Target::Global { at: start, size: 2 }, "Half")
+        .commit(on, Target::Global { at: start, size: 2 }, "Half")
         .expect_err("a split inside an access is refused");
     assert!(refused.contains("access-across-the-range"), "{refused}");
 
@@ -230,16 +236,12 @@ fn an_api_structure_becomes_steps() {
         "sceTinyPassesField's arg0 is a measured layout"
     );
     let mut wb = Workbench::new(session);
-    // Select the layout so layout_model/layout_steps read it.
-    let i = wb
-        .layouts()
-        .rows
-        .iter()
-        .position(|r| r.key == key)
-        .expect("the layout is listed");
-    wb.select_layout(i);
+    assert!(
+        wb.layouts().rows.iter().any(|r| r.key == key),
+        "the layout is listed"
+    );
 
-    let steps = wb.layout_steps().expect("the layout has steps");
+    let steps = wb.layout_steps(&key).expect("the layout has steps");
     assert_eq!(Kind::Structure, steps.steps[0].kind);
     // Unnamed: the first step to do is the structure's name, so it is the current step.
     assert_eq!(State::Current, steps.steps[0].state, "unnamed: current");
@@ -247,9 +249,9 @@ fn an_api_structure_becomes_steps() {
     assert!(steps.steps.iter().any(|s| s.kind == Kind::Ready));
 
     // Name it, and the Structure step is no longer to do.
-    wb.commit(Target::StructureName, "TinyObject")
+    wb.commit(On::Layout(&key), Target::StructureName, "TinyObject")
         .expect("named");
-    let steps = wb.layout_steps().expect("steps again");
+    let steps = wb.layout_steps(&key).expect("steps again");
     let structure = &steps.steps[0];
     assert_eq!(Kind::Structure, structure.kind);
     assert!(

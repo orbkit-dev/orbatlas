@@ -44,8 +44,7 @@ fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
         Some(NAMES),
     )
     .expect("opens");
-    let mut wb = Workbench::new(session);
-    wb.select(0);
+    let wb = Workbench::new(session);
     (Scratch(dir), file, wb)
 }
 

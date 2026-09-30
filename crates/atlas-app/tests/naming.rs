@@ -11,7 +11,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_app::workbench::{Committed, Target, Workbench};
+use atlas_app::workbench::{Committed, On, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_choices::names;
 use serde_json::{json, Value};
@@ -81,7 +81,7 @@ impl Drop for Tree {
 
 /// Answer the source a committed name or type asks for (decision-18) with a source of the right
 /// shape for its part, and require nothing more to be asked.
-fn cite(wb: &mut Workbench, committed: Committed) {
+fn cite(wb: &mut Workbench, on: On, committed: Committed) {
     let Some((then @ Target::Source { part, .. }, _)) = committed.then else {
         panic!("no source asked for: {}", committed.message);
     };
@@ -90,34 +90,32 @@ fn cite(wb: &mut Workbench, committed: Committed) {
     } else {
         "measurement a test"
     };
-    let done = wb.commit(then, text).expect("sourced");
+    let done = wb.commit(on, then, text).expect("sourced");
     assert_eq!(None, done.then, "{}", done.message);
 }
 
 /// `text` committed for `target`, then its source.
-fn set(wb: &mut Workbench, target: Target, text: &str) {
-    let committed = wb.commit(target, text).expect("set");
-    cite(wb, committed);
+fn set(wb: &mut Workbench, on: On, target: Target, text: &str) {
+    let committed = wb.commit(on, target, text).expect("set");
+    cite(wb, on, committed);
 }
 
-fn select_function(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("the function is measured");
-    wb.select(i);
+/// Edits of function `nid`, which is measured.
+fn function<'a>(wb: &Workbench, nid: &'a str) -> On<'a> {
+    assert!(
+        wb.marks().rows.iter().any(|r| r.nid == nid),
+        "the function is measured"
+    );
+    On::Function(nid)
 }
 
-fn select_structure(wb: &mut Workbench, key: &str) {
-    let i = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == key)
-        .expect("the layout is measured");
-    wb.select_layout(i);
+/// Edits of layout `key`, which is measured.
+fn structure<'a>(wb: &Workbench, key: &'a str) -> On<'a> {
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == key),
+        "the layout is measured"
+    );
+    On::Layout(key)
 }
 
 fn param(index: usize, part: Part) -> Target {
@@ -146,23 +144,23 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
     let tree = Tree::new("name");
     let measured_before = std::fs::read(tree.measured()).expect("read");
     let mut wb = tree.wb();
-    select_function(&mut wb, KEYBOARD_OPEN);
+    let on = function(&wb, KEYBOARD_OPEN);
     // The name its hash backs needs no source.
     let named = wb
-        .commit(Target::FunctionName, "sceImeKeyboardOpen")
+        .commit(on, Target::FunctionName, "sceImeKeyboardOpen")
         .expect("named");
     assert_eq!(None, named.then, "{}", named.message);
-    set(&mut wb, Target::Returns, "int32_t");
+    set(&mut wb, on, Target::Returns, "int32_t");
     // Two parameters, the second an address as measured.
     wb.session.add_param(KEYBOARD_OPEN).expect("added");
     wb.session.add_param(KEYBOARD_OPEN).expect("added");
-    set(&mut wb, param(0, Part::Name), "userId");
-    set(&mut wb, param(0, Part::Type), "int32_t");
-    set(&mut wb, param(1, Part::Name), "param");
+    set(&mut wb, on, param(0, Part::Name), "userId");
+    set(&mut wb, on, param(0, Part::Type), "int32_t");
+    set(&mut wb, on, param(1, Part::Name), "param");
     // The new parameter's type, void * as measured, is kept, and given its source.
-    let kept = wb.current(param(1, Part::Type));
+    let kept = wb.current(on, param(1, Part::Type));
     assert_eq!("void *", kept);
-    set(&mut wb, param(1, Part::Type), &kept);
+    set(&mut wb, on, param(1, Part::Type), &kept);
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let message = wb.save(&[]).message;
     assert!(message.starts_with("saved"), "{message}");
@@ -205,19 +203,19 @@ fn a_structure_is_named_and_its_fields_divided() {
     doc["structures"] = json!([]);
     std::fs::write(tree.names(), names::write(&doc, "")).expect("write");
     let mut wb = tree.wb();
-    select_structure(&mut wb, PARAM);
-    set(&mut wb, Target::StructureName, "SceImeParam");
+    let on = structure(&wb, PARAM);
+    set(&mut wb, on, Target::StructureName, "SceImeParam");
     // It starts as one run of filler over the measured 96 bytes.
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
-    assert_eq!("uint8_t[96]", wb.current(field(0, Part::Type)));
+    assert_eq!("uint8_t[96]", wb.current(on, field(0, Part::Type)));
     // Divide it: a 4-byte field at 0 where the non-zero store was, then 92 bytes of filler.
-    set(&mut wb, field(0, Part::Type), "uint32_t");
-    assert_eq!("unmeasured0", wb.current(field(0, Part::Name)));
-    set(&mut wb, field(0, Part::Name), "size");
+    set(&mut wb, on, field(0, Part::Type), "uint32_t");
+    assert_eq!("unmeasured0", wb.current(on, field(0, Part::Name)));
+    set(&mut wb, on, field(0, Part::Name), "size");
     wb.session.toggle_field_unsure(PARAM, 0).expect("unsure");
     wb.session.add_field(PARAM).expect("added");
-    assert_eq!("uint8_t[1]", wb.current(field(1, Part::Type)));
-    set(&mut wb, field(1, Part::Type), "uint8_t[92]");
+    assert_eq!("uint8_t[1]", wb.current(on, field(1, Part::Type)));
+    set(&mut wb, on, field(1, Part::Type), "uint8_t[92]");
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let message = wb.save(&[]).message;
     assert!(message.starts_with("saved"), "{message}");
@@ -231,8 +229,8 @@ fn a_structure_is_named_and_its_fields_divided() {
 #[test]
 fn every_parameter_carries_its_width_its_use_and_the_floor() {
     let tree = Tree::new("evidence");
-    let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
+    let wb = tree.wb();
+    function(&wb, PANEL_SIZE);
     let (_, params) = wb.parameters(PANEL_SIZE);
     for (i, name) in ["param", "width", "height"].iter().enumerate() {
         assert_eq!(
@@ -245,7 +243,7 @@ fn every_parameter_carries_its_width_its_use_and_the_floor() {
         );
     }
     // The facts in short: a floor and no ceiling, never one number.
-    let arity = &wb.findings()[0];
+    let arity = &wb.findings(PANEL_SIZE)[0];
     assert_eq!("floor 3 .. no ceiling", arity.text);
     // And each in full, with how it was learned.
     let whole = wb.session.function_evidence(PANEL_SIZE).join("\n");
@@ -263,9 +261,9 @@ fn every_parameter_carries_its_width_its_use_and_the_floor() {
 #[test]
 fn every_field_carries_the_accesses_under_it_and_the_extent() {
     let tree = Tree::new("fields");
-    let mut wb = tree.wb();
-    select_structure(&mut wb, PARAM);
-    let m = wb.layout_model().expect("a layout");
+    let wb = tree.wb();
+    structure(&wb, PARAM);
+    let m = wb.layout_model(PARAM).expect("a layout");
     let rows = atlas_app::layouts::field_rows(&wb.session, &wb.marks().faults, &m);
     let size = &rows[0];
     assert_eq!(
@@ -302,10 +300,13 @@ fn a_ceiling_shows_its_agreeing_callers_and_its_assumption_apart_from_the_floor(
         "source": "two callers", "method": "calls[]", "task": "ABI-7",
         "assumes": "each caller was type-checked against Sony's prototype"});
     std::fs::write(tree.measured(), measured.to_string()).expect("write");
-    let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
+    let wb = tree.wb();
+    function(&wb, PANEL_SIZE);
     // In short: both numbers, the callers counted, and the call sites the ceiling rests on.
-    assert_eq!("floor 3 .. ceiling 3 (2 caller(s))", wb.findings()[0].text);
+    assert_eq!(
+        "floor 3 .. ceiling 3 (2 caller(s))",
+        wb.findings(PANEL_SIZE)[0].text
+    );
     assert_eq!(
         vec!["a.sprx:fn_1:0x10", "b.sprx:fn_2:0x20"],
         wb.session.ceiling_callers(PANEL_SIZE)
@@ -331,17 +332,17 @@ fn a_ceiling_shows_its_agreeing_callers_and_its_assumption_apart_from_the_floor(
 fn a_misspelled_name_is_refused_and_nothing_is_set() {
     let tree = Tree::new("misspell");
     let mut wb = tree.wb();
-    select_function(&mut wb, KEYBOARD_OPEN);
+    let on = function(&wb, KEYBOARD_OPEN);
     // What a front end shows as it is typed: the hash, and whether it is this function's.
     assert_ne!(KEYBOARD_OPEN, atlas_shared::nid("sceImeKeyboardOpn"));
     let refused = wb
-        .commit(Target::FunctionName, "sceImeKeyboardOpn")
+        .commit(on, Target::FunctionName, "sceImeKeyboardOpn")
         .expect_err("refused");
     assert!(refused.contains("not this function's name"), "{refused}");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_none());
     // Fixed.
     assert_eq!(KEYBOARD_OPEN, atlas_shared::nid("sceImeKeyboardOpen"));
-    wb.commit(Target::FunctionName, "sceImeKeyboardOpen")
+    wb.commit(on, Target::FunctionName, "sceImeKeyboardOpen")
         .expect("named");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_some());
 }
@@ -352,8 +353,8 @@ fn a_misspelled_name_is_refused_and_nothing_is_set() {
 fn another_functions_name_is_refused_too() {
     let tree = Tree::new("other");
     let mut wb = tree.wb();
-    select_function(&mut wb, KEYBOARD_OPEN);
-    assert!(wb.commit(Target::FunctionName, "sceImeClose").is_err());
+    let on = function(&wb, KEYBOARD_OPEN);
+    assert!(wb.commit(on, Target::FunctionName, "sceImeClose").is_err());
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_none());
 }
 
@@ -364,13 +365,18 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
     let tree = Tree::new("flags");
     let mut wb = tree.wb();
     // A parameter marked unsure.
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     wb.session
         .toggle_param_unsure(PANEL_SIZE, 1)
         .expect("unsure");
     // A layout with no extent, named and therefore opaque.
-    select_structure(&mut wb, NO_EXTENT);
-    set(&mut wb, Target::StructureName, "SceImeTextFilterScratch");
+    let on = structure(&wb, NO_EXTENT);
+    set(
+        &mut wb,
+        on,
+        Target::StructureName,
+        "SceImeTextFilterScratch",
+    );
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let message = wb.save(&[]).message;
     assert!(message.starts_with("saved"), "{message}");
@@ -391,8 +397,8 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
 fn opaque_is_the_only_state_a_layout_without_an_extent_can_have() {
     let tree = Tree::new("opaque");
     let mut wb = tree.wb();
-    select_structure(&mut wb, NO_EXTENT);
-    set(&mut wb, Target::StructureName, "Scratch");
+    let on = structure(&wb, NO_EXTENT);
+    set(&mut wb, on, Target::StructureName, "Scratch");
     let refused = wb.session.toggle_opaque(NO_EXTENT).expect_err("no extent");
     assert!(refused.0.contains("only honest declaration"), "{refused}");
     wb.session.toggle_opaque(PARAM).expect("opaque");
@@ -408,7 +414,7 @@ fn a_contradiction_is_not_saved() {
     let tree = Tree::new("refuse");
     let before = std::fs::read(tree.names()).expect("read");
     let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     wb.session.remove_param(PANEL_SIZE, 0).expect("removed");
     assert!(
         !wb.session.faults().is_empty(),
@@ -584,21 +590,24 @@ fn a_known_function_name_is_offered_and_still_checked() {
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     let mut wb = Workbench::new(session);
-    select_function(&mut wb, KEYBOARD_OPEN);
-    assert!(wb.status().contains(&"· known name only".to_string()));
+    let on = function(&wb, KEYBOARD_OPEN);
+    assert!(wb
+        .status(KEYBOARD_OPEN)
+        .contains(&"· known name only".to_string()));
     assert!(wb
         .session
         .function_evidence(KEYBOARD_OPEN)
         .iter()
         .any(|l| l.contains("ps4libdoc name: sceImeKeyboardOpen")));
-    let offered = wb.current(Target::FunctionName);
+    let offered = wb.current(on, Target::FunctionName);
     assert_eq!("sceImeKeyboardOpen", offered);
     assert_eq!(KEYBOARD_OPEN, atlas_shared::nid(&offered));
-    wb.commit(Target::FunctionName, &offered).expect("named");
+    wb.commit(on, Target::FunctionName, &offered)
+        .expect("named");
     assert!(wb.session.function_entry(KEYBOARD_OPEN).is_some());
     // ⚠ And a parameter gets nothing offered: it starts unnamed, since a name needs a source.
     wb.session.add_param(KEYBOARD_OPEN).expect("added");
-    assert_eq!("", wb.current(param(0, Part::Name)));
+    assert_eq!("", wb.current(on, param(0, Part::Name)));
 }
 
 // --- ABI-42: a parameter name proposed from Sony's log strings, with its source ------------------
@@ -624,7 +633,7 @@ fn a_hint_is_proposed_with_its_source_and_accepted_only_when_taken() {
     .expect("write");
     let session = tree.session().with_hints(&hints).expect("hints");
     let mut wb = Workbench::new(session);
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     let (_, params) = wb.parameters(PANEL_SIZE);
     let s = &params[1].suggestions[0];
     assert_eq!(
@@ -707,7 +716,7 @@ fn a_freebsd_page_proposes_only_where_it_agrees() {
         .with_freebsd(&agreeing, "FreeBSD 11 @ abc123abc123")
         .expect("pages");
     let mut wb = Workbench::new(session);
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     let (_, params) = wb.parameters(PANEL_SIZE);
     let s = &params[1].suggestions[0];
     assert_eq!(
@@ -745,7 +754,7 @@ fn a_freebsd_page_proposes_only_where_it_agrees() {
         .iter()
         .any(|l| l.contains("disagrees") && l.contains("below the measured floor of 3")));
     let mut wb = Workbench::new(session);
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     let before = wb.session.names()["functions"].clone();
     assert!(wb.session.accept_freebsd(PANEL_SIZE, 1).is_err());
     assert_eq!(before, wb.session.names()["functions"]);
@@ -782,7 +791,7 @@ fn two_trees_that_differ_are_both_suggested_and_the_first_is_taken() {
         .and_then(|s| s.with_freebsd(&eleven, "FreeBSD 11 @ 11"))
         .expect("pages");
     let mut wb = Workbench::new(session);
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     let (_, params) = wb.parameters(PANEL_SIZE);
     let shown = |s: &atlas_app::Suggestion| {
         format!(
@@ -834,17 +843,19 @@ fn two_trees_that_differ_are_both_suggested_and_the_first_is_taken() {
 fn a_typed_name_needs_an_address_or_a_run() {
     let tree = Tree::new("typed-source");
     let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
-    assert_eq!("param", wb.current(param(0, Part::Name)));
-    let committed = wb.commit(param(0, Part::Name), "buffer").expect("named");
+    let on = function(&wb, PANEL_SIZE);
+    assert_eq!("param", wb.current(on, param(0, Part::Name)));
+    let committed = wb
+        .commit(on, param(0, Part::Name), "buffer")
+        .expect("named");
     let Some((then @ Target::Source { part: "name", .. }, _)) = committed.then else {
         panic!("no source for the name: {}", committed.message)
     };
     let refused = wb
-        .commit(then, "measurement a pointer")
+        .commit(on, then, "measurement a pointer")
         .expect_err("a measurement was taken for a name");
     assert!(refused.contains("address, a run or a commit"), "{refused}");
-    wb.commit(then, "reading libSceIme.sprx 0x2a40")
+    wb.commit(on, then, "reading libSceIme.sprx 0x2a40")
         .expect("sourced");
     let i = wb.session.function_entry(PANEL_SIZE).expect("an entry");
     let param = &wb.session.names()["functions"][i]["params"][0];
@@ -864,8 +875,10 @@ fn a_name_left_without_its_source_is_not_saved() {
     let tree = Tree::new("unsourced");
     let before = std::fs::read(tree.names()).expect("read");
     let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
-    let committed = wb.commit(param(0, Part::Name), "param2").expect("named");
+    let on = function(&wb, PANEL_SIZE);
+    let committed = wb
+        .commit(on, param(0, Part::Name), "param2")
+        .expect("named");
     assert!(committed.then.is_some());
     assert!(wb
         .session
@@ -1034,8 +1047,9 @@ fn a_doc_is_set_with_a_console_run_in_one_edit() {
         vec!["2026-09-23-orb88a", "2026-09-24-orb93b"],
         wb.session.console_runs()
     );
-    select_function(&mut wb, PANEL_SIZE);
+    function(&wb, PANEL_SIZE);
     wb.sourced(
+        PANEL_SIZE,
         Target::Doc { param: None },
         "Writes the panel's size.",
         &run_pick("2026-09-24-orb93b"),
@@ -1044,6 +1058,7 @@ fn a_doc_is_set_with_a_console_run_in_one_edit() {
     .expect("set");
     // Parameter 1, `width`.
     wb.sourced(
+        PANEL_SIZE,
         Target::Doc { param: Some(1) },
         "where the width goes",
         &run_pick("2026-09-24-orb93b"),
@@ -1090,15 +1105,16 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
     let before = std::fs::read(tree.names()).expect("read");
     let mut wb = tree.wb();
     assert!(wb.session.console_runs().is_empty());
-    select_function(&mut wb, PANEL_SIZE);
+    let on = function(&wb, PANEL_SIZE);
     let doc = "Writes the panel's size.";
     let alone = wb
-        .commit(Target::Doc { param: None }, doc)
+        .commit(on, Target::Doc { param: None }, doc)
         .expect_err("a doc alone");
     assert!(alone.contains("with its source"), "{alone}");
     let measurement = json!({"kind": "measurement", "fact": "three pointers"});
     let refused = wb
         .sourced(
+            PANEL_SIZE,
             Target::Doc { param: None },
             doc,
             measurement.as_object().expect("a pick"),
@@ -1108,6 +1124,7 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
     assert_eq!(Some("kind"), refused.field.as_deref(), "{refused:?}");
     let refused = wb
         .sourced(
+            PANEL_SIZE,
             Target::Doc { param: None },
             doc,
             &run_pick("2026-01-01-none"),
@@ -1115,7 +1132,7 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
         )
         .expect_err("a run hardware/ does not hold");
     assert_eq!(Some("run"), refused.field.as_deref(), "{refused:?}");
-    assert_eq!("", wb.current(Target::Doc { param: None }));
+    assert_eq!("", wb.current(on, Target::Doc { param: None }));
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     assert_eq!(0, wb.session.unsaved().edits);
     assert_eq!(before, std::fs::read(tree.names()).expect("read"));
@@ -1123,14 +1140,17 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
     // An empty doc removes it, the file what it was: a doc set with a reading, then removed.
     let reading = json!({"kind": "reading", "image": "libSceIme.sprx", "at": "0x0"});
     wb.sourced(
+        PANEL_SIZE,
         Target::Doc { param: None },
         doc,
         reading.as_object().expect("a pick"),
         &[],
     )
     .expect("set");
-    assert_eq!(doc, wb.current(Target::Doc { param: None }));
-    let removed = wb.commit(Target::Doc { param: None }, "").expect("removed");
+    assert_eq!(doc, wb.current(on, Target::Doc { param: None }));
+    let removed = wb
+        .commit(on, Target::Doc { param: None }, "")
+        .expect("removed");
     assert_eq!(None, removed.then, "{}", removed.message);
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let i = wb.session.function_entry(PANEL_SIZE).expect("an entry");
@@ -1184,9 +1204,9 @@ fn a_function_has_the_console_runs_that_called_it_with_their_lines() {
             "0000: 80 07 00 00",
         ],
     );
-    let mut wb = tree.wb();
-    select_function(&mut wb, PANEL_SIZE);
-    let findings = wb.findings();
+    let wb = tree.wb();
+    function(&wb, PANEL_SIZE);
+    let findings = wb.findings(PANEL_SIZE);
     let runs: Vec<&atlas_app::findings::Finding> = findings
         .iter()
         .filter(|f| f.section() == atlas_app::findings::Section::Run)
@@ -1214,10 +1234,10 @@ fn a_function_has_the_console_runs_that_called_it_with_their_lines() {
     );
     assert!(detail.contains("method: call"), "{detail}");
 
-    let mut other = tree.wb();
-    select_function(&mut other, KEYBOARD_OPEN);
+    let other = tree.wb();
+    function(&other, KEYBOARD_OPEN);
     assert!(!other
-        .findings()
+        .findings(KEYBOARD_OPEN)
         .iter()
         .any(|f| f.label == "run" || f.text.contains("2026-09-25-panel")));
 }
@@ -1237,8 +1257,8 @@ fn a_run_that_called_the_function_is_offered_as_its_console_run_source() {
     );
     let runs = |nid: &str| {
         let mut wb = tree.wb();
-        select_function(&mut wb, nid);
-        let form = wb.source_form("doc", None).expect("a form");
+        function(&wb, nid);
+        let form = wb.source_form(nid, "doc", None).expect("a form");
         form.kinds
             .into_iter()
             .find(|k| k.kind == "console-run")
@@ -1257,9 +1277,9 @@ fn a_run_that_called_the_function_is_offered_as_its_console_run_source() {
     // person.
     let returns = |nid: &str| {
         let mut wb = tree.wb();
-        select_function(&mut wb, nid);
-        let current = wb.current(Target::Returns);
-        let committed = wb.commit(Target::Returns, &current).expect("set");
+        let on = function(&wb, nid);
+        let current = wb.current(on, Target::Returns);
+        let committed = wb.commit(on, Target::Returns, &current).expect("set");
         match committed.then {
             Some((
                 Target::Source {

@@ -46,19 +46,9 @@ fn wb(dir: &Path) -> Workbench {
     }))
 }
 
-fn select(wb: &mut Workbench, name: &str) {
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == nid(name))
-        .expect("listed");
-    wb.select(i);
-}
-
 /// The caller at row `i` of `sites`, as text.
-fn caller(wb: &mut Workbench, sites: &Sites, i: usize) -> Vec<String> {
-    let nid = wb.selected_nid().expect("selected");
+fn caller(wb: &mut Workbench, function: &str, sites: &Sites, i: usize) -> Vec<String> {
+    let nid = nid(function);
     let xrefs = wb.xrefs.as_mut().expect("cross-references");
     xrefs
         .caller(&wb.session, &nid, &sites.rows[i])
@@ -70,8 +60,9 @@ fn caller(wb: &mut Workbench, sites: &Sites, i: usize) -> Vec<String> {
 fn the_sites_are_listed_and_a_callers_code_opens_at_the_call() {
     let dir = std::env::temp_dir().join(format!("ps4-abi-session-xrefs-{}", std::process::id()));
     let mut wb = wb(&dir);
-    select(&mut wb, "sceTinyTakesPath");
-    let sites = wb.sites().expect("the index builds");
+    let sites = wb
+        .sites(&nid("sceTinyTakesPath"))
+        .expect("the index builds");
     assert!(
         sites.title().starts_with("6 site(s) of"),
         "{}",
@@ -104,7 +95,7 @@ fn the_sites_are_listed_and_a_callers_code_opens_at_the_call() {
 
     // The first caller module row: its code, the call marked, the run above it.
     assert!(rows[2].contains("libSceTinyCaller.sprx"), "{rows:?}");
-    let text = caller(&mut wb, &sites, 2);
+    let text = caller(&mut wb, "sceTinyTakesPath", &sites, 2);
     let joined = text.join("\n");
     assert!(text[0].contains("libSceTinyCaller.sprx"), "{joined}");
     assert!(
@@ -119,17 +110,20 @@ fn the_sites_are_listed_and_a_callers_code_opens_at_the_call() {
     );
     // A corpus row: no run reached it.
     assert!(rows[4].contains("NPXS99999/eboot.bin"), "{rows:?}");
-    let text = caller(&mut wb, &sites, 4);
+    let text = caller(&mut wb, "sceTinyTakesPath", &sites, 4);
     let joined = text.join("\n");
     assert!(joined.contains("NPXS99999/eboot.bin"), "{joined}");
     assert!(joined.contains("no run reached it"), "{joined}");
     assert_eq!(1, text.iter().filter(|l| l.starts_with("▶ ")).count());
     // The index is built once: a second listing reads it.
-    assert!(wb.sites().expect("lists").built.is_none());
+    assert!(wb
+        .sites(&nid("sceTinyTakesPath"))
+        .expect("lists")
+        .built
+        .is_none());
 
     // The control: an export nothing calls lists nothing.
-    select(&mut wb, "fnNoArgs");
-    let none = wb.sites().expect("lists");
+    let none = wb.sites(&nid("fnNoArgs")).expect("lists");
     assert!(none.rows.is_empty());
     assert!(none.title().starts_with("0 site(s) of"), "{}", none.title());
     std::fs::remove_dir_all(&dir).ok();

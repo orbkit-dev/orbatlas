@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use atlas_app::code::Code;
+use atlas_app::compare::{self, Compare};
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
@@ -130,30 +131,43 @@ fn open(scratch: &Scratch, older: Option<&Build>, ghidra: bool) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-fn select(wb: &mut Workbench, name: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid(name))
-        .expect("listed");
-    wb.select(i);
-}
-
-/// What the selection can be compared with, as offered.
-fn offered(wb: &Workbench) -> Vec<String> {
-    wb.compare_choices()
+/// What function `name` can be compared with, as offered.
+fn offered(wb: &Workbench, name: &str) -> Vec<String> {
+    compare::choices(&wb.session, Some(&nid(name)))
         .expect("something to compare with")
         .into_iter()
         .map(|c| c.text)
         .collect()
 }
 
-/// The compare over the first choice offered.
-fn compare_first(wb: &mut Workbench) {
-    let choices = wb.compare_choices().expect("something to compare with");
-    wb.start_compare(&choices[0]).expect("compared");
-    assert!(wb.compare.is_some());
+/// The compare of function `name` over the first choice offered, and what it says of itself.
+fn compare_first(wb: &Workbench, name: &str) -> (Compare, String) {
+    let choices =
+        compare::choices(&wb.session, Some(&nid(name))).expect("something to compare with");
+    let b = compare::second(&wb.session, &choices[0]);
+    let c = compare::start(&wb.session, b, Some(&nid(name))).expect("compared");
+    let said = c.summary();
+    (c, said)
+}
+
+fn code(wb: &Workbench) -> &Code {
+    wb.code.as_ref().expect("the code")
+}
+
+fn rows(wb: &Workbench, c: &Compare, name: &str) -> Vec<compare::Row> {
+    compare::rows(&wb.session, code(wb), c, &nid(name)).expect("both listings")
+}
+
+fn c_rows(wb: &Workbench, c: &Compare, name: &str) -> Result<Vec<compare::Row>, String> {
+    compare::c_rows(&wb.session, code(wb), c, &nid(name))
+}
+
+fn prepare_c(wb: &Workbench, c: &Compare, name: &str) {
+    compare::prepare_c(&wb.session, code(wb), c, &nid(name));
+}
+
+fn lines(wb: &Workbench, c: &Compare, name: &str) -> Vec<String> {
+    compare::lines(&wb.session, c, Some(&nid(name)))
 }
 
 // --- AC1: two builds differing in one function ------------------------------------------------------
@@ -161,18 +175,13 @@ fn compare_first(wb: &mut Workbench) {
 #[test]
 fn two_firmwares_differing_in_one_function_list_it_and_mark_exactly_its_differing_instructions() {
     let scratch = Scratch::new("one");
-    let mut wb = open(&scratch, Some(&builds().0), false);
-    select(&mut wb, GROWS);
-    assert_eq!(vec!["firmware 9.00"], offered(&wb));
-    let said = {
-        let choices = wb.compare_choices().expect("choices");
-        wb.start_compare(&choices[0]).expect("compared")
-    };
+    let wb = open(&scratch, Some(&builds().0), false);
+    assert_eq!(vec!["firmware 9.00"], offered(&wb, GROWS));
+    let (mut c, said) = compare_first(&wb, GROWS);
     assert!(
         said.starts_with("= [ps4 11.00] ⇄ [ps4 9.00]: 1 function(s)"),
         "{said}"
     );
-    let c = wb.compare.as_ref().expect("a compare").clone();
     assert_eq!(
         vec![nid(GROWS)],
         c.functions.keys().cloned().collect::<Vec<_>>(),
@@ -193,26 +202,25 @@ fn two_firmwares_differing_in_one_function_list_it_and_mark_exactly_its_differin
         c.layouts
     );
     // What the compare says of it, as a front end shows it above the listings.
-    let lines = wb.compare_lines();
+    let said = lines(&wb, &c, GROWS);
     assert!(
-        lines[0].starts_with("= [ps4 11.00] ⇄ [ps4 9.00]"),
-        "{lines:?}"
+        said[0].starts_with("= [ps4 11.00] ⇄ [ps4 9.00]"),
+        "{said:?}"
     );
     assert!(
-        lines
-            .iter()
+        said.iter()
             .any(|l| l == "≠ arity floor: 4 at [ps4 11.00], 3 at [ps4 9.00]"),
-        "{lines:?}"
+        "{said:?}"
     );
 
     // The listings side by side: exactly the lines with no partner are marked.
-    let rows = wb.compare_rows().expect("both listings");
-    let marked: Vec<&atlas_app::compare::Row> = rows.iter().filter(|r| r.differs).collect();
-    assert!(!marked.is_empty(), "{rows:?}");
-    assert!(rows
+    let all = rows(&wb, &c, GROWS);
+    let marked: Vec<&compare::Row> = all.iter().filter(|r| r.differs).collect();
+    assert!(!marked.is_empty(), "{all:?}");
+    assert!(all
         .iter()
         .any(|r| !r.differs && r.a.is_some() && r.b.is_some()));
-    for r in &rows {
+    for r in &all {
         assert_eq!(r.differs, r.a.is_none() || r.b.is_none(), "{r:?}");
     }
     // The newer build writes its fourth argument: a store the older has no partner for.
@@ -220,46 +228,44 @@ fn two_firmwares_differing_in_one_function_list_it_and_mark_exactly_its_differin
         marked
             .iter()
             .any(|r| r.a.as_deref().is_some_and(|t| t.contains("mov")) && r.b.is_none()),
-        "{rows:?}"
+        "{all:?}"
     );
 
     // A function alike in both: aligned whole, nothing marked, though its addresses may differ.
-    select(&mut wb, "sceTinyPassesSecond");
-    let rows = wb.compare_rows().expect("both listings");
-    assert!(rows.iter().all(|r| !r.differs), "{rows:?}");
-    assert!(rows.len() > 3);
-    assert!(wb
-        .compare_lines()
+    let alike = rows(&wb, &c, "sceTinyPassesSecond");
+    assert!(alike.iter().all(|r| !r.differs), "{alike:?}");
+    assert!(alike.len() > 3);
+    assert!(lines(&wb, &c, "sceTinyPassesSecond")
         .iter()
         .any(|l| l == "alike: no measured fact differs"));
 
-    // Only the functions that differ, then every one again.
-    wb.toggle_only_differing().expect("a compare");
-    let shown: Vec<String> = wb
-        .visible()
-        .into_iter()
-        .map(|i| wb.marks().rows[i].nid.clone())
-        .collect();
-    assert_eq!(vec![nid(GROWS)], shown);
-    wb.toggle_only_differing().expect("a compare");
-    assert!(wb.visible().len() > 1);
+    // Only the functions that differ are admitted, then every one again.
+    let listed = |c: &Compare| -> Vec<String> {
+        wb.marks()
+            .rows
+            .iter()
+            .filter(|r| c.admits(&r.nid))
+            .map(|r| r.nid.clone())
+            .collect()
+    };
+    c.only_differing = true;
+    assert_eq!(vec![nid(GROWS)], listed(&c));
+    c.only_differing = false;
+    assert!(listed(&c).len() > 1);
 }
 
 #[test]
 fn two_identical_builds_list_nothing_and_mark_nothing() {
     let scratch = Scratch::new("same");
     let (_, newer) = builds();
-    let mut wb = open(&scratch, Some(newer), false);
-    select(&mut wb, GROWS);
-    compare_first(&mut wb);
-    let c = wb.compare.as_ref().expect("a compare");
+    let wb = open(&scratch, Some(newer), false);
+    let (c, _) = compare_first(&wb, GROWS);
     assert!(c.functions.is_empty(), "{:?}", c.functions);
     assert!(c.layouts.is_empty(), "{:?}", c.layouts);
-    let rows = wb.compare_rows().expect("both listings");
-    assert!(!rows.is_empty());
-    assert!(rows.iter().all(|r| !r.differs), "{rows:?}");
-    assert!(wb
-        .compare_lines()
+    let all = rows(&wb, &c, GROWS);
+    assert!(!all.is_empty());
+    assert!(all.iter().all(|r| !r.differs), "{all:?}");
+    assert!(lines(&wb, &c, GROWS)
         .iter()
         .any(|l| l == "alike: no measured fact differs"));
 }
@@ -269,23 +275,21 @@ fn two_identical_builds_list_nothing_and_mark_nothing() {
 #[test]
 fn two_arms_mark_the_gates_compare_and_branch_and_show_each_arms_facts() {
     let scratch = Scratch::new("arms");
-    let mut wb = open(&scratch, None, false);
-    select(&mut wb, GATE);
-    let offered = offered(&wb);
+    let wb = open(&scratch, None, false);
+    let offered = offered(&wb, GATE);
     assert_eq!(1, offered.len(), "{offered:?}");
     assert!(
         offered[0].starts_with("sdk below 0x05000000"),
         "{offered:?}"
     );
-    compare_first(&mut wb);
-    let c = wb.compare.as_ref().expect("a compare").clone();
+    let (c, _) = compare_first(&wb, GATE);
     assert!(c.is_arms());
     let what = &c.functions[&nid(GATE)];
     assert!(what.iter().any(|w| w.starts_with("stub_calls: [659] at [ps4 11.00 · sdk from 0x05000000], [592] at [ps4 11.00 · sdk below 0x05000000]")), "{what:?}");
 
     // One listing; exactly the gate's compare and branch are marked.
-    let rows = wb.compare_rows().expect("the listing");
-    let marked: Vec<String> = rows
+    let all = rows(&wb, &c, GATE);
+    let marked: Vec<String> = all
         .iter()
         .filter(|r| r.differs)
         .filter_map(|r| r.a.clone())
@@ -296,26 +300,23 @@ fn two_arms_mark_the_gates_compare_and_branch_and_show_each_arms_facts() {
         "{marked:?}"
     );
     assert!(marked[1].contains("jb"), "{marked:?}");
-    assert!(rows.iter().all(|r| r.b.is_none()));
+    assert!(all.iter().all(|r| r.b.is_none()));
     // Each arm's facts.
-    let lines = wb.compare_lines();
+    let said = lines(&wb, &c, GATE);
     assert!(
-        lines
-            .iter()
+        said.iter()
             .any(|l| l.starts_with("[ps4 11.00 · sdk from 0x05000000] planted \"0x05000000\"")),
-        "{lines:?}"
+        "{said:?}"
     );
     assert!(
-        lines
-            .iter()
+        said.iter()
             .any(|l| l.starts_with("[ps4 11.00 · sdk below 0x05000000] planted \"0x04ffffff\"")),
-        "{lines:?}"
+        "{said:?}"
     );
 
     // The control: a function with no gate, and one firmware, offers nothing to compare.
-    wb.compare = None;
-    select(&mut wb, "sceTinyPassesSecond");
-    let none = wb.compare_choices().expect_err("nothing to compare");
+    let none = compare::choices(&wb.session, Some(&nid("sceTinyPassesSecond")))
+        .expect_err("nothing to compare");
     assert!(none.starts_with("nothing to compare"), "{none}");
 }
 
@@ -324,38 +325,35 @@ fn two_arms_mark_the_gates_compare_and_branch_and_show_each_arms_facts() {
 #[test]
 fn the_two_readings_of_c_are_side_by_side_with_the_differing_lines_marked() {
     let scratch = Scratch::new("c");
-    let mut wb = open(&scratch, Some(&builds().0), true);
-    select(&mut wb, GROWS);
-    compare_first(&mut wb);
+    let wb = open(&scratch, Some(&builds().0), true);
+    let (c, _) = compare_first(&wb, GROWS);
     // Nothing is read until asked for.
-    let unread = wb.compare_c_rows().expect_err("not read yet");
+    let unread = c_rows(&wb, &c, GROWS).expect_err("not read yet");
     assert!(unread.contains("is not read yet"), "{unread}");
-    wb.prepare_compare_c();
-    let rows = wb.compare_c_rows().expect("both readings of C");
-    assert!(rows.iter().any(|r| r.differs), "{rows:?}");
-    assert!(rows.iter().any(|r| !r.differs), "{rows:?}");
-    for r in &rows {
+    prepare_c(&wb, &c, GROWS);
+    let all = c_rows(&wb, &c, GROWS).expect("both readings of C");
+    assert!(all.iter().any(|r| r.differs), "{all:?}");
+    assert!(all.iter().any(|r| !r.differs), "{all:?}");
+    for r in &all {
         assert_eq!(r.differs, r.a.is_none() || r.b.is_none(), "{r:?}");
     }
 
     // The control: a function alike in both reads alike.
-    select(&mut wb, "sceTinyPassesSecond");
-    wb.prepare_compare_c();
-    let rows = wb.compare_c_rows().expect("both readings of C");
+    prepare_c(&wb, &c, "sceTinyPassesSecond");
+    let alike = c_rows(&wb, &c, "sceTinyPassesSecond").expect("both readings of C");
     assert!(
-        !rows.is_empty() && rows.iter().all(|r| !r.differs),
-        "{rows:?}"
+        !alike.is_empty() && alike.iter().all(|r| !r.differs),
+        "{alike:?}"
     );
 }
 
 #[test]
 fn a_side_with_no_c_says_why() {
     let scratch = Scratch::new("noc");
-    let mut wb = open(&scratch, Some(&builds().0), false);
-    select(&mut wb, GROWS);
-    compare_first(&mut wb);
-    wb.prepare_compare_c();
-    let why = wb.compare_c_rows().expect_err("no decompiler was given");
+    let wb = open(&scratch, Some(&builds().0), false);
+    let (c, _) = compare_first(&wb, GROWS);
+    prepare_c(&wb, &c, GROWS);
+    let why = c_rows(&wb, &c, GROWS).expect_err("no decompiler was given");
     assert!(why.contains("no C at [ps4 11.00]"), "{why}");
     assert!(why.contains("no decompiler was given"), "{why}");
 }
@@ -365,17 +363,16 @@ fn a_side_with_no_c_says_why() {
 #[test]
 fn two_arms_mark_the_gates_constant_in_the_one_c() {
     let scratch = Scratch::new("armc");
-    let mut wb = open(&scratch, None, true);
-    select(&mut wb, GATE);
-    compare_first(&mut wb);
-    wb.prepare_compare_c();
-    let rows = wb.compare_c_rows().expect("the C");
-    let marked: Vec<String> = rows
+    let wb = open(&scratch, None, true);
+    let (c, _) = compare_first(&wb, GATE);
+    prepare_c(&wb, &c, GATE);
+    let all = c_rows(&wb, &c, GATE).expect("the C");
+    let marked: Vec<String> = all
         .iter()
         .filter(|r| r.differs)
         .filter_map(|r| r.a.clone())
         .collect();
-    assert!(!marked.is_empty(), "{rows:?}");
+    assert!(!marked.is_empty(), "{all:?}");
     assert!(marked.iter().all(|t| t.contains("0x5000000")), "{marked:?}");
-    assert!(rows.iter().all(|r| r.b.is_none()));
+    assert!(all.iter().all(|r| r.b.is_none()));
 }

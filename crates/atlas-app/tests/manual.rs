@@ -10,7 +10,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_app::workbench::{Target, Workbench};
+use atlas_app::workbench::{On, Target, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_choices::names;
 use serde_json::{json, Value};
@@ -81,14 +81,11 @@ fn wb(s: &Scratch) -> Workbench {
     .with_external(&root().join("external/ps4libdoc"))
     .expect("external/ps4libdoc reads")
     .with_docs(Ok(docs()));
-    let mut wb = Workbench::new(session).with_mandoc(&support::settings().mandoc);
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == unlink())
-        .expect("measured");
-    wb.select(i);
+    let wb = Workbench::new(session).with_mandoc(&support::settings().mandoc);
+    assert!(
+        wb.marks().rows.iter().any(|r| r.nid == unlink()),
+        "measured"
+    );
     wb
 }
 
@@ -111,8 +108,11 @@ fn saved(s: &Scratch) -> Value {
 /// `text` set for `target` with its source in one edit (ABI-136.19): the run recorded, as the form
 /// for `part` offers it. The control: the text alone is refused.
 fn with_source(wb: &mut Workbench, target: Target, text: &str, part: &str) {
-    assert!(wb.commit(target, text).is_err(), "{part} alone is refused");
-    let form = wb.source_form(part, None).expect("a form");
+    assert!(
+        wb.commit(On::Function(&unlink()), target, text).is_err(),
+        "{part} alone is refused"
+    );
+    let form = wb.source_form(&unlink(), part, None).expect("a form");
     // The scratch run's record names no call, so none called the function: the form says how a
     // run is made, and the run in hardware/ is cited by its id.
     let runs = &form
@@ -127,7 +127,7 @@ fn with_source(wb: &mut Workbench, target: Target, text: &str, part: &str) {
         .cloned()
         .expect("a pick");
     let done = wb
-        .sourced(target, text, &pick, &[])
+        .sourced(&unlink(), target, text, &pick, &[])
         .expect("set with its source");
     assert_eq!(None, done.then, "{}", done.message);
 }
@@ -161,11 +161,17 @@ fn each_manual_field_is_committed_and_saved() {
     // The matched FreeBSD page is proposed.
     let proposed = wb.session.see_also_proposals(&unlink());
     assert_eq!(Some("unlink(2)"), proposed.first().map(String::as_str));
-    let added = wb.commit(Target::SeeAlso, &proposed[0]).expect("added");
+    let added = wb
+        .commit(On::Function(&unlink()), Target::SeeAlso, &proposed[0])
+        .expect("added");
     assert_eq!(None, added.then, "{}", added.message);
     // A declared function, typed.
-    wb.commit(Target::SeeAlso, "sceKernelUsleep(3)")
-        .expect("added");
+    wb.commit(
+        On::Function(&unlink()),
+        Target::SeeAlso,
+        "sceKernelUsleep(3)",
+    )
+    .expect("added");
 
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let message = wb.save(&[]).message;
@@ -196,9 +202,12 @@ fn each_manual_field_is_committed_and_saved() {
 
     // An error's code alone removes it, the error left keeping its source; the same see_also
     // again removes it.
-    wb.commit(Target::Error, "ENOENT").expect("removed");
+    wb.commit(On::Function(&unlink()), Target::Error, "ENOENT")
+        .expect("removed");
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
-    let removed = wb.commit(Target::SeeAlso, "unlink(2)").expect("removed");
+    let removed = wb
+        .commit(On::Function(&unlink()), Target::SeeAlso, "unlink(2)")
+        .expect("removed");
     assert_eq!("see also removed", removed.message);
     wb.save(&[]);
     let entry = saved(&s);
@@ -217,13 +226,14 @@ fn nothing_is_filled_that_was_not_committed_and_a_refusal_writes_nothing() {
     let names = wb.session.names().clone();
 
     assert!(!wb.session.see_also_proposals(&unlink()).is_empty());
-    assert_eq!("", wb.current(Target::SeeAlso));
+    assert_eq!("", wb.current(On::Function(&unlink()), Target::SeeAlso));
     assert!(
-        wb.commit(Target::SeeAlso, "").is_err(),
+        wb.commit(On::Function(&unlink()), Target::SeeAlso, "")
+            .is_err(),
         "an empty see_also was taken"
     );
     let refused = wb
-        .commit(Target::SeeAlso, "nosuchpage(2)")
+        .commit(On::Function(&unlink()), Target::SeeAlso, "nosuchpage(2)")
         .expect_err("refused");
     assert!(refused.contains("neither"), "{refused}");
 

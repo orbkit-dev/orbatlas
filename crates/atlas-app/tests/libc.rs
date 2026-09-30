@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use atlas_app::code::{c_text, Code};
 use atlas_app::steps::{self, Kind, State};
-use atlas_app::workbench::Workbench;
+use atlas_app::workbench::{Shown, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_generate::libc_report::LibcDeclared;
 use atlas_shared::nid;
@@ -116,23 +116,10 @@ fn pinned_page() -> String {
         .unwrap_or_else(|e| panic!("{}: {e}: run `cargo xtask bootstrap`", file.display()))
 }
 
-fn select(wb: &mut Workbench, name: &str) {
-    let n = nid(name);
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == n)
-        .expect("listed");
-    wb.select(i);
-    wb.code_cursor = 0;
-    wb.unexported = None;
-}
-
 fn steps_of(wb: &Workbench, name: &str) -> (steps::Steps, usize) {
     let n = nid(name);
     let marks = wb.marks();
-    let findings = wb.findings();
+    let findings = wb.findings(&n);
     (
         steps::of(&wb.session, &n, marks.function_progress(&n), &findings),
         findings.len(),
@@ -141,15 +128,18 @@ fn steps_of(wb: &Workbench, name: &str) -> (steps::Steps, usize) {
 
 /// The C of sceTinyCallsOnce with the cursor on its call of pthread_once.
 fn at_the_call(wb: &mut Workbench) -> String {
-    select(wb, "sceTinyCallsOnce");
-    wb.decompile_shown().expect("the C");
-    let pseudo = wb.c().expect("read").unwrap_or_else(|e| panic!("{e}"));
-    wb.code_cursor = pseudo
+    let shown = Shown::Export(nid("sceTinyCallsOnce"));
+    wb.decompile(&shown).expect("the C");
+    let pseudo = wb
+        .c(&shown)
+        .expect("read")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let cursor = pseudo
         .lines
         .iter()
         .position(|l| l.text().contains("pthread_once("))
         .expect("the call");
-    c_text(wb.c(), Some(wb.code_cursor)).join("\n")
+    c_text(wb.c(&shown), Some(cursor)).join("\n")
 }
 
 /// Criteria 1 to 3 and 5: libc's declaration, the one step, the caller's C; nothing declared here.
@@ -157,7 +147,6 @@ fn at_the_call(wb: &mut Workbench) -> String {
 fn a_function_linked_by_libc_is_shown_with_libcs_declaration_where_its_page_agrees() {
     let s = Scratch::new("agrees");
     let mut wb = tiny(&s.0, &pinned_page());
-    select(&mut wb, "pthread_once");
     let n = nid("pthread_once");
     let prototype = "int pthread_once(pthread_once_t *once_control, void (*init_routine)(void))";
 

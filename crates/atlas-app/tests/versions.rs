@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use atlas_app::findings::Finding;
-use atlas_app::workbench::{Tab, Workbench};
+use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
 use atlas_generate::progress::{self, Group};
 use atlas_generate::versions::Selection;
@@ -147,16 +147,6 @@ impl Platform {
     }
 }
 
-fn select(wb: &mut Workbench, name: &str) {
-    let row = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid(name))
-        .expect("listed");
-    wb.select(row);
-}
-
 /// The finding whose text holds `what`.
 fn finding(findings: &[Finding], what: &str) -> Finding {
     findings
@@ -190,17 +180,16 @@ fn at(wb: &Workbench, fw: &str) -> Selection {
 fn the_bar_and_the_choices_select_a_firmware_and_the_evidence_follows() {
     let p = Platform::new(Some(&built().older), false);
     let mut wb = p.wb();
-    select(&mut wb, GROWS);
 
     // A fresh opening is at the reference, and the bar says so.
     assert_eq!(Selection::reference(), *wb.session.selection());
-    let bar = wb.version_bar();
+    let bar = wb.version_bar(Some(&nid(GROWS)));
     assert!(
         bar.starts_with("PS4 · 11.00 · SDK every · declared: 11.00 · "),
         "{bar}"
     );
     assert!(bar.ends_with("names/libSceTiny.yaml"), "{bar}");
-    let arity = labelled(&wb.findings(), "arity");
+    let arity = labelled(&wb.findings(&nid(GROWS)), "arity");
     assert!(arity.text.contains("floor 4"), "{arity:?}");
     // Tagged with the version selected, which a front end shows dimmed.
     assert_eq!(Some(wb.session.selection().tag()), arity.scope);
@@ -215,25 +204,22 @@ fn the_bar_and_the_choices_select_a_firmware_and_the_evidence_follows() {
     assert_eq!(vec!["11.00 (declared)", "9.00"], offered);
     assert!(atlas_app::versions::arms(&wb.session, &nid(GROWS)).is_empty());
     let to = at(&wb, "9.00");
-    wb.select_version(to).expect("9.00 is measured");
+    wb.session.select(to).expect("9.00 is measured");
     assert_eq!("9.00", wb.session.selection().firmware);
     assert!(wb
-        .version_bar()
+        .version_bar(Some(&nid(GROWS)))
         .starts_with("PS4 · 9.00 · SDK every · declared: 11.00"));
 
     // The evidence is 9.00's, tagged 9.00, the version selected.
-    let arity = labelled(&wb.findings(), "arity");
+    let arity = labelled(&wb.findings(&nid(GROWS)), "arity");
     assert!(arity.text.contains("floor 3"), "{arity:?}");
     assert!(!arity.text.contains("floor 4"), "{arity:?}");
     assert_eq!(Some("[ps4 9.00]".to_string()), arity.scope);
     // An export 9.00 lacks says so, at 9.00.
-    select(&mut wb, LATER);
-    finding(&wb.findings(), "not exported at [ps4 9.00]");
+    finding(&wb.findings(&nid(LATER)), "not exported at [ps4 9.00]");
 
-    // The next library keeps the selection.
+    // Another library opened keeps the version selected.
     wb.open_library("libSceTinyCaller").expect("opens");
-    wb.open_library(LIBRARY).expect("opens");
-    wb.next_library().expect("another library");
     assert_eq!("libSceTinyCaller", wb.session.library());
     assert_eq!("9.00", wb.session.selection().firmware);
 
@@ -246,7 +232,6 @@ fn the_bar_and_the_choices_select_a_firmware_and_the_evidence_follows() {
 fn an_arm_is_chosen_for_a_gated_function_and_its_facts_are_tagged() {
     let p = Platform::new(None, false);
     let mut wb = p.wb();
-    select(&mut wb, GATE);
     // One firmware: it is offered, then the function's arms.
     assert_eq!(1, atlas_app::versions::firmwares(&wb.session).len());
     let arms = atlas_app::versions::arms(&wb.session, &nid(GATE));
@@ -261,15 +246,15 @@ fn an_arm_is_chosen_for_a_gated_function_and_its_facts_are_tagged() {
         arm: arms[1].arm,
         ..wb.session.selection().clone()
     };
-    wb.select_version(to).expect("the arm");
+    wb.session.select(to).expect("the arm");
     assert_eq!(Some((None, Some(0x0500_0000))), wb.session.selection().arm);
     assert!(
-        wb.version_bar()
+        wb.version_bar(Some(&nid(GATE)))
             .contains("SDK below 0x05000000 (below 5.00, a display only)"),
         "{}",
-        wb.version_bar()
+        wb.version_bar(Some(&nid(GATE)))
     );
-    let findings = wb.findings();
+    let findings = wb.findings(&nid(GATE));
     let selected = wb.session.selection().tag();
     // The arm's own facts, tagged with the arm, the version selected; the record's, the declared
     // arm's, with another.
@@ -287,9 +272,8 @@ fn an_arm_is_chosen_for_a_gated_function_and_its_facts_are_tagged() {
     assert_ne!(Some(&selected), arity.scope.as_ref());
 
     // The control: a function with no gate offers no arm.
-    select(&mut wb, "sceTinyPassesSecond");
     assert!(atlas_app::versions::arms(&wb.session, &nid("sceTinyPassesSecond")).is_empty());
-    wb.select_version(at(&wb, "11.00")).expect("11.00");
+    wb.session.select(at(&wb, "11.00")).expect("11.00");
     assert_eq!(None, wb.session.selection().arm);
 }
 
@@ -297,12 +281,14 @@ fn an_arm_is_chosen_for_a_gated_function_and_its_facts_are_tagged() {
 fn a_platform_switch_opens_that_platforms_names_file() {
     let p = Platform::new(None, true);
     let mut wb = p.wb();
-    assert!(wb.version_bar().ends_with(&format!("names/{LIBRARY}.yaml")));
+    assert!(wb
+        .version_bar(None)
+        .ends_with(&format!("names/{LIBRARY}.yaml")));
     assert_eq!(vec!["ps4", "ps5"], wb.session.platforms());
-    wb.select_platform("ps5").expect("ps5 is measured");
+    wb.session.select_platform("ps5").expect("ps5 is measured");
     assert_eq!("ps5", wb.session.selection().platform);
     assert_eq!("1.00", wb.session.selection().firmware);
-    let bar = wb.version_bar();
+    let bar = wb.version_bar(None);
     assert!(
         bar.starts_with("PS5 · 1.00 · SDK every · declared: 1.00 · "),
         "{bar}"
@@ -310,10 +296,12 @@ fn a_platform_switch_opens_that_platforms_names_file() {
     assert!(bar.ends_with(&format!("names/ps5/{LIBRARY}.yaml")), "{bar}");
 
     // The control: back to PS4, its own names file again.
-    wb.select_platform("ps4").expect("ps4");
+    wb.session.select_platform("ps4").expect("ps4");
     assert_eq!("ps4", wb.session.selection().platform);
-    assert!(wb.version_bar().ends_with(&format!("names/{LIBRARY}.yaml")));
-    assert!(!wb.version_bar().contains("ps5/"));
+    assert!(wb
+        .version_bar(None)
+        .ends_with(&format!("names/{LIBRARY}.yaml")));
+    assert!(!wb.version_bar(None).contains("ps5/"));
 }
 
 // --- AC2: ≠ and the percentage over the range -------------------------------------------------------
@@ -510,8 +498,7 @@ fn name_grows(wb: &mut Workbench, n: usize) {
 fn a_name_under_another_firmware_is_saved_unscoped_and_the_declared_version_holds_it() {
     let p = Platform::new(Some(&built().older), false);
     let mut wb = p.wb();
-    select(&mut wb, GROWS);
-    wb.select_version(at(&wb, "9.00")).expect("9.00");
+    wb.session.select(at(&wb, "9.00")).expect("9.00");
     assert_eq!("9.00", wb.session.selection().firmware);
 
     // Four parameters, as the declared 11.00 measures, typed while 9.00 is selected: saved
@@ -528,8 +515,7 @@ fn a_name_under_another_firmware_is_saved_unscoped_and_the_declared_version_hold
     // and says it is the declared version that does.
     let q = Platform::new(Some(&built().older), false);
     let mut wb = q.wb();
-    select(&mut wb, GROWS);
-    wb.select_version(at(&wb, "9.00")).expect("9.00");
+    wb.session.select(at(&wb, "9.00")).expect("9.00");
     name_grows(&mut wb, 3);
     let message = wb.save(&[]).message;
     assert!(
@@ -550,25 +536,36 @@ fn a_name_under_another_firmware_is_saved_unscoped_and_the_declared_version_hold
 fn scoping_to_the_selection_makes_a_variant_check_accepts() {
     let p = Platform::new(Some(&built().older), false);
     let mut wb = p.wb();
-    select(&mut wb, GROWS);
     name_grows(&mut wb, 4);
     let before = wb.session.render();
 
-    let said = wb.scope_to_selection().expect_err("nothing to scope to");
+    let said = wb
+        .session
+        .scope_function(&nid(GROWS))
+        .map_err(|e| e.to_string())
+        .expect_err("nothing to scope to");
     assert!(
         said.contains("the declared version with every SDK"),
         "{said}"
     );
     assert_eq!(before, wb.session.render());
 
-    wb.select_version(at(&wb, "9.00")).expect("9.00");
-    let said = wb.scope_to_selection().expect("scoped");
+    wb.session.select(at(&wb, "9.00")).expect("9.00");
+    let said = wb
+        .session
+        .scope_function(&nid(GROWS))
+        .map_err(|e| e.to_string())
+        .expect("scoped");
     assert!(
         said.starts_with("sceTinyGrows · when firmware 9.00: a variant of the entry"),
         "{said}"
     );
     assert_eq!("when firmware 9.00", wb.session.function_scope(&nid(GROWS)));
-    let again = wb.scope_to_selection().unwrap_or_else(|e| e);
+    let again = wb
+        .session
+        .scope_function(&nid(GROWS))
+        .map_err(|e| e.to_string())
+        .unwrap_or_else(|e| e);
     assert!(again.contains("already is the variant"), "{again}");
 
     // 9.00 measures three arguments: the variant loses its fourth, the unscoped entry keeps it.
@@ -606,7 +603,7 @@ fn scoping_to_the_selection_makes_a_variant_check_accepts() {
     );
 
     // Back at the declared version, the unscoped entry applies again.
-    wb.select_version(at(&wb, "11.00")).expect("11.00");
+    wb.session.select(at(&wb, "11.00")).expect("11.00");
     assert_eq!("11.00", wb.session.selection().firmware);
     assert_eq!("every version", wb.session.function_scope(&nid(GROWS)));
 }
@@ -635,25 +632,36 @@ fn a_structure_is_scoped_to_the_selection() {
         .position(|r| r.key == out)
         .expect("the layout of sceTinyGrows' *out");
     let key = rows[i].key.clone();
-    wb.select_layout(i);
-    assert_eq!(Tab::Structures, wb.tab);
     let before = wb.session.render();
 
-    let said = wb.scope_to_selection().expect_err("nothing to scope to");
+    let said = wb
+        .session
+        .scope_structure(&key)
+        .map_err(|e| e.to_string())
+        .expect_err("nothing to scope to");
     assert!(
         said.contains("the declared version with every SDK"),
         "{said}"
     );
     assert_eq!(before, wb.session.render());
 
-    wb.select_version(at(&wb, "9.00"))
+    wb.session
+        .select(at(&wb, "9.00"))
         .expect("9.00 is measured");
-    let said = wb.scope_to_selection().expect_err("no entry");
+    let said = wb
+        .session
+        .scope_structure(&key)
+        .map_err(|e| e.to_string())
+        .expect_err("no entry");
     assert!(said.contains("name the structure first"), "{said}");
 
     wb.session.name_structure(&key, "TinyOut").expect("named");
     assert_eq!(Some(0), wb.session.structure_entry(&key));
-    let said = wb.scope_to_selection().expect("scoped");
+    let said = wb
+        .session
+        .scope_structure(&key)
+        .map_err(|e| e.to_string())
+        .expect("scoped");
     assert!(
         said.starts_with("TinyOut · when firmware 9.00: a variant of the entry"),
         "{said}"
@@ -669,10 +677,15 @@ fn a_structure_is_scoped_to_the_selection() {
         rendered.contains("when: {\"firmware\":[\"9.00\"]}"),
         "{rendered}"
     );
-    let again = wb.scope_to_selection().unwrap_or_else(|e| e);
+    let again = wb
+        .session
+        .scope_structure(&key)
+        .map_err(|e| e.to_string())
+        .unwrap_or_else(|e| e);
     assert!(again.contains("already is the variant"), "{again}");
 
-    wb.select_version(at(&wb, "11.00"))
+    wb.session
+        .select(at(&wb, "11.00"))
         .expect("11.00 is measured");
     assert_eq!(Some(0), wb.session.structure_entry(&key));
 }

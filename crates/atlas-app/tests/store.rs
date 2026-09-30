@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use atlas_app::code::{c_text, Code};
 use atlas_app::launch::{self, Inputs};
-use atlas_app::workbench::{Entry, Followed, Tab, Workbench};
+use atlas_app::workbench::{grouped, Followed, Shown, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
 use atlas_decomp::decomp::Decomp as Ghidra;
 use atlas_decomp::listing::{Jump, SpanKind};
@@ -83,14 +83,10 @@ impl Drop for Scratch {
     }
 }
 
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("listed");
-    wb.select(i);
+/// What the code views show of export `nid` of the current library.
+fn select(wb: &mut Workbench, nid: &str) -> Shown {
+    let lib = wb.session.library().to_string();
+    wb.shown(&lib, nid).expect("listed")
 }
 
 /// libkernel over a scratch copy of names/libkernel.yaml, the code over the image in the store.
@@ -116,19 +112,23 @@ fn the_code_follows_the_current_library() {
     let session = Session::open(path, &root().join("measured/libSceIme.json")).expect("opens");
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
+    let first = wb.marks().rows[0].nid.clone();
+    let at = select(&mut wb, &first);
     let ime = format!(
         "{:?}",
-        wb.code_lines().expect("libSceIme's image is in the store")
+        wb.code_lines(&at)
+            .expect("libSceIme's image is in the store")
     );
     assert!(
         !ime.contains("149e0") && !ime.contains("errno template"),
         "{ime}"
     );
     wb.open_library("libkernel").expect("opens");
-    select(&mut wb, &nid("sceKernelMunmap"));
+    let at = select(&mut wb, &nid("sceKernelMunmap"));
     let kernel = format!(
         "{:?}",
-        wb.code_lines().expect("libkernel's image is in the store")
+        wb.code_lines(&at)
+            .expect("libkernel's image is in the store")
     );
     assert!(
         kernel.contains("149e0") && kernel.contains("errno template"),
@@ -145,15 +145,20 @@ fn a_label_on_libkernels_0x30db0_shows_in_the_code_and_the_findings() {
     let session = kernel_session(&s);
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
-    select(&mut wb, &nid("scePthreadMutexDestroy"));
+    let destroy = nid("scePthreadMutexDestroy");
+    let at = select(&mut wb, &destroy);
     let seen = |wb: &Workbench| {
         let code: Vec<String> = wb
-            .code_lines()
+            .code_lines(&at)
             .expect("libkernel's image is in the store")
             .iter()
             .map(|l| l.text())
             .collect();
-        let findings: Vec<String> = wb.findings().iter().map(|f| f.text.clone()).collect();
+        let findings: Vec<String> = wb
+            .findings(&destroy)
+            .iter()
+            .map(|f| f.text.clone())
+            .collect();
         (code.join("\n"), findings.join("\n"))
     };
     let (code, findings) = seen(&wb);
@@ -189,8 +194,9 @@ fn libkernel_names_the_unexported_callee_of_scepthreadmutexdestroy() {
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
     let mut listed = |name: &str| {
-        select(&mut wb, &nid(name));
-        wb.code_lines().expect("libkernel's image is in the store")
+        let at = select(&mut wb, &nid(name));
+        wb.code_lines(&at)
+            .expect("libkernel's image is in the store")
     };
     let destroy = listed("scePthreadMutexDestroy");
     assert!(
@@ -215,8 +221,8 @@ fn libkernel_names_the_unexported_callee_of_scepthreadmutexdestroy() {
 const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 
 /// An access leads to its function's code at its instruction. The control: the findings' access
-/// line leads to the same place, and the cursor lands on that instruction's address, not the
-/// function's first.
+/// line leads to the same place, and the function's listing holds that instruction, not as its
+/// first line.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn an_access_leads_to_the_code_at_its_instruction() {
@@ -230,54 +236,62 @@ fn an_access_leads_to_the_code_at_its_instruction() {
     let session = Session::open(path, &root().join("measured/libSceIme.json")).expect("opens");
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
-    let i = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == PARAM)
-        .unwrap_or_else(|| panic!("{PARAM} is measured"));
-    wb.select_layout(i);
-    let m = wb.layout_model().expect("a layout");
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == PARAM),
+        "{PARAM} is measured"
+    );
+    let m = wb.layout_model(PARAM).expect("a layout");
     assert_eq!("4-byte write at +0, 0x5a7", m.accesses[0].describe(&m));
     assert!(m.accesses[1]
         .describe(&m)
         .starts_with("32-byte write of zero at +0, 0x599, a clear"));
     // The findings' access lines lead where the accesses do.
     let item = wb
-        .layout_findings()
+        .layout_findings(PARAM)
         .into_iter()
         .find(|i| i.access == Some(0))
         .expect("the access's line");
     let go = m.accesses[0].go(&wb.session, &m);
     assert_eq!(Some(&go), item.go.as_ref());
-    wb.go(&go).expect("goes");
-    assert_eq!(Tab::Functions, wb.tab);
-    assert_eq!(Some("WmYDzdC4EHI".to_string()), wb.selected_nid());
-    let lines = wb.code_lines().expect("the listing");
-    assert_eq!(Some(0x5a7), lines[wb.code_cursor].address);
-    assert_ne!(Some(0x5a7), lines[0].address, "the cursor moved to it");
+    let atlas_app::layouts::Go::Code { library, nid, at } = &go else {
+        panic!("{go:?}")
+    };
+    assert_eq!(
+        ("libSceIme", "WmYDzdC4EHI", 0x5a7),
+        (library.as_str(), nid.as_str(), *at)
+    );
+    let shown = wb.shown(library, nid).expect("its code");
+    let lines = wb.code_lines(&shown).expect("the listing");
+    let line = lines
+        .iter()
+        .position(|l| l.address == Some(*at))
+        .expect("the instruction is listed");
+    assert_ne!(
+        0, line,
+        "the line is the instruction's, not the function's first"
+    );
 }
 
 // --- pseudocode.rs ------------------------------------------------------------------------------
 
 const HEAD: &str = "Ghidra's reading of your own image, computed here, never saved (decision-25)";
 
-/// The C as text, with the calls of the cursor's line.
-fn shown(wb: &Workbench) -> String {
-    c_text(wb.c(), Some(wb.code_cursor)).join("\n")
+/// The C of `at` as text, with the calls of line `cursor`.
+fn shown(wb: &Workbench, at: &Shown, cursor: usize) -> String {
+    c_text(wb.c(at), Some(cursor)).join("\n")
 }
 
 /// The index of the first C line holding `text`.
-fn c_line(wb: &Workbench, text: &str) -> usize {
+fn c_line(wb: &Workbench, at: &Shown, text: &str) -> usize {
     let pseudo = wb
-        .c()
+        .c(at)
         .expect("the C was read")
         .unwrap_or_else(|e| panic!("{e}"));
     pseudo
         .lines
         .iter()
         .position(|l| l.text().contains(text))
-        .unwrap_or_else(|| panic!("no line holds {text}: {}", shown(wb)))
+        .unwrap_or_else(|| panic!("no line holds {text}: {}", shown(wb, at, 0)))
 }
 
 /// libkernel over a scratch copy of names/libkernel.yaml, with the code over the image in the
@@ -301,14 +315,14 @@ fn libkernel(s: &Scratch, g: Ghidra) -> Workbench {
 }
 
 /// Go to the place a follow answered, as the front end goes to it (ABI-136.15).
-fn go(wb: &mut Workbench, place: &Followed) {
+fn go(wb: &mut Workbench, place: &Followed) -> Shown {
     let Followed::Place {
         library, function, ..
     } = place
     else {
         panic!("not a function: {place:?}")
     };
-    wb.show(library, function).expect("the place shows");
+    wb.shown(library, function).expect("the place shows")
 }
 
 /// Criteria 1 and 2 on the console's own libkernel: scePthreadMutexDestroy's C, whose prototype is
@@ -321,22 +335,14 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
     let s = Scratch::new("pseudocode-libkernel");
     let mut wb = libkernel(&s, ghidra());
     let destroy = nid("scePthreadMutexDestroy");
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == destroy)
-        .expect("listed");
-    wb.select(i);
-    wb.code_cursor = 0;
-    wb.unexported = None;
+    let at = select(&mut wb, &destroy);
     let start = Instant::now();
-    wb.decompile_shown().expect("the C");
+    wb.decompile(&at).expect("the C");
     eprintln!(
         "libkernel: facts, decomp started, the image loaded and scePthreadMutexDestroy read in {:?}",
         start.elapsed()
     );
-    let drawn = shown(&wb);
+    let drawn = shown(&wb, &at, 0);
     assert!(drawn.contains(HEAD), "{drawn}");
     assert!(
         drawn.contains("◐ scePthreadMutexDestroy: prototype ours, from measured/ (decision-14)"),
@@ -349,31 +355,32 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
         drawn.contains("/* Ghidra's guess: decomp recovered the parameters of fn_30db0"),
         "{drawn}"
     );
-    let call = c_line(&wb, "fn_30db0(");
-    wb.code_cursor = call;
-    let at_call = shown(&wb);
+    let call = c_line(&wb, &at, "fn_30db0(");
+    let at_call = shown(&wb, &at, call);
     assert!(
         at_call.contains("▶ calls: ○ fn_30db0 Ghidra's guess ("),
         "{at_call}"
     );
 
-    let k = wb.decompile_shown().expect("the C").lines[call]
+    let k = wb.decompile(&at).expect("the C").lines[call]
         .calls
         .iter()
         .position(|c| c.name == "fn_30db0")
         .expect("the call");
-    let place = wb.follow_c(call, k).expect("follows");
-    go(&mut wb, &place);
-    assert_eq!(Some(0x30db0), wb.unexported.map(|(start, _)| start));
-    wb.decompile_shown().expect("the C");
-    let entered = shown(&wb);
+    let place = wb.follow_c(&at, call, k).expect("follows");
+    let entered_at = go(&mut wb, &place);
+    assert!(
+        matches!(entered_at, Shown::Unexported { start: 0x30db0, .. }),
+        "{entered_at:?}"
+    );
+    wb.decompile(&entered_at).expect("the C");
+    let entered = shown(&wb, &entered_at, 0);
     assert!(
         entered.contains("○ fn_30db0: prototype Ghidra's guess ("),
         "{entered}"
     );
-    wb.show("libkernel", &destroy).expect("the place before");
-    assert_eq!(None, wb.unexported);
-    assert_eq!(Some(destroy.clone()), wb.selected_nid());
+    let back = wb.shown("libkernel", &destroy).expect("the place before");
+    assert_eq!(at, back);
 
     // The controls: a names/ entry, and a label, each change the C.
     let session = &mut wb.session;
@@ -399,12 +406,14 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
         .set_source(&destroy, Sourced::Param(0), reading(&["name", "type"]))
         .expect("sourced");
     assert_eq!(Ok(true), session.set_label(0x30db0, "mutex_destroy_common"));
-    let at = session.label_reading(0x30db0);
-    session.type_label_source(0x30db0, &at).expect("sourced");
+    let reading = session.label_reading(0x30db0);
+    session
+        .type_label_source(0x30db0, &reading)
+        .expect("sourced");
     // The edits make the C read before stale: it is not handed out until read again.
-    assert!(wb.c().is_none());
-    wb.decompile_shown().expect("the C");
-    let named = shown(&wb);
+    assert!(wb.c(&at).is_none());
+    wb.decompile(&at).expect("the C");
+    let named = shown(&wb, &at, 0);
     assert!(
         named.contains("● scePthreadMutexDestroy: prototype ours, from names/"),
         "{named}"
@@ -419,36 +428,29 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
 
 /// libkernel opened with every input (launch::open): ps4libdoc's names, every pinned FreeBSD
 /// tree's pages, syscalls and headers, FreeBSD's descriptions, the code over the image in the store
-/// and Ghidra's decompiler. Its names file is a scratch copy of the committed one; `nid` is
-/// selected.
-fn open(s: &Scratch, nid: &str) -> Workbench {
+/// and Ghidra's decompiler. Its names file is a scratch copy of the committed one.
+fn open(s: &Scratch) -> Workbench {
     let names = s.names("libkernel");
     let inputs = Inputs {
         settings: Some(support::settings()),
         ..Inputs::new(root(), modules())
     };
-    let mut wb = launch::open(&names, &root().join("measured/libkernel.json"), &inputs)
-        .expect("opens with every input");
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("measured");
-    wb.select(i);
-    wb
+    launch::open(&names, &root().join("measured/libkernel.json"), &inputs)
+        .expect("opens with every input")
 }
 
-/// What a view of the selected function reads: the list, the declaration, the findings, the
+/// What a view of function `nid` reads: the list, grouped, the declaration, the findings, the
 /// parameters and the code. Timed, with the code's text.
-fn view(wb: &Workbench) -> (Duration, String) {
+fn view(wb: &Workbench, nid: &str) -> (Duration, String) {
     let start = Instant::now();
-    let entries = wb.entries();
-    let nid = wb.selected_nid().expect("selected");
-    let declaration = wb.session.declaration(&nid).map(|d| d.marked());
-    let findings = wb.findings();
-    let params = wb.parameters(&nid);
-    let code = wb.code_lines();
+    let marks = wb.marks();
+    let entries = grouped(0..marks.rows.len(), |i| {
+        (marks.rows[i].group, marks.rows[i].permille)
+    });
+    let declaration = wb.session.declaration(nid).map(|d| d.marked());
+    let findings = wb.findings(nid);
+    let params = wb.parameters(nid);
+    let code = wb.code_lines(&Shown::Export(nid.to_string()));
     let took = start.elapsed();
     let text = format!(
         "{} rows · {declaration:?} · {} findings · {} params · {:?}",
@@ -468,13 +470,14 @@ fn view(wb: &Workbench) -> (Duration, String) {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
     let s = Scratch::new("speed");
-    let mut wb = open(&s, &nid("sceKernelMunmap"));
-    let (cold, _) = view(&wb);
+    let mut wb = open(&s);
+    let munmap = nid("sceKernelMunmap");
+    let (cold, _) = view(&wb, &munmap);
     let built = wb.marks_built.get();
     let mut reads = Vec::new();
     let mut shown = String::new();
     for _ in 0..5 {
-        let (took, text) = view(&wb);
+        let (took, text) = view(&wb, &munmap);
         reads.push(took);
         shown = text;
     }
@@ -499,13 +502,13 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
     wb.session
         .name_function(&unnamed.0, &unnamed.1)
         .expect("named");
-    let (edited, _) = view(&wb);
-    view(&wb);
+    let (edited, _) = view(&wb, &munmap);
+    view(&wb, &munmap);
     eprintln!("after an edit: {edited:?} (marks built again)");
     assert_eq!(built + 1, wb.marks_built.get());
 
-    // ABI-70: with a second library open the list is grouped, every library's marks read from
-    // their cache, and a finding pointed at with the code following it: still under the bound.
+    // ABI-70: with a second library open, libkernel's marks are read from their cache: still
+    // under the bound.
     s.names("libSceIme");
     wb.open_library("libSceIme").expect("opens");
     wb.open_library("libkernel").expect("opens again");
@@ -513,8 +516,7 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
     let mut reads = Vec::new();
     for _ in 0..5 {
         let start = Instant::now();
-        view(&wb);
-        wb.linked_findings();
+        view(&wb, &munmap);
         reads.push(start.elapsed());
     }
     let worst = reads.iter().max().copied().unwrap_or_default();
@@ -524,17 +526,11 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
         worst < BOUND,
         "a view took {worst:?}, over {BOUND:?}: {reads:?}"
     );
-    let entries = wb.entries();
-    for library in ["libSceIme", "libkernel"] {
-        assert!(
-            entries.contains(&Entry::Library {
-                library: library.into()
-            }),
-            "{library}'s heading"
-        );
-    }
-    let total = wb.marks().rows.len();
-    assert!(entries.len() > total + 2, "every library's rows are listed");
+    assert_eq!(
+        vec!["libSceIme".to_string(), "libkernel".to_string()],
+        wb.session.libraries(),
+        "both are open"
+    );
 }
 
 /// ABI-82, criterion 3: scePthreadMutexDestroy's C, once read, is read again under the bound, and
@@ -545,18 +541,20 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn libkernel_s_c_once_read_is_read_under_50_ms_and_decompiled_once() {
     let s = Scratch::new("speed-c");
-    let mut wb = open(&s, &nid("scePthreadMutexDestroy"));
+    let mut wb = open(&s);
+    let destroy = nid("scePthreadMutexDestroy");
+    let at = select(&mut wb, &destroy);
     let asked = |wb: &Workbench| wb.code.as_ref().map_or(0, |c| c.decompiled_count());
     assert_eq!(0, asked(&wb));
     let start = Instant::now();
-    wb.decompile_shown().expect("the C");
+    wb.decompile(&at).expect("the C");
     let first = start.elapsed();
     assert_eq!(1, asked(&wb));
     let mut reads = Vec::new();
     let mut shown = String::new();
     for _ in 0..5 {
         let start = Instant::now();
-        let c = c_text(wb.c(), Some(0));
+        let c = c_text(wb.c(&at), Some(0));
         reads.push(start.elapsed());
         shown = c.join("\n");
     }
@@ -574,11 +572,14 @@ fn libkernel_s_c_once_read_is_read_under_50_ms_and_decompiled_once() {
     assert!(shown.contains("fn_30db0○(param_1)"), "{shown}");
 
     // The control: another function is read once, when it is asked for.
-    wb.move_by(1).expect("moves");
-    assert!(wb.c().is_none());
-    wb.decompile_shown().expect("the C");
+    let rows = wb.marks().rows.clone();
+    let i = rows.iter().position(|r| r.nid == destroy).expect("listed");
+    let next = rows[(i + 1) % rows.len()].nid.clone();
+    let other = select(&mut wb, &next);
+    assert!(wb.c(&other).is_none());
+    wb.decompile(&other).expect("the C");
     assert_eq!(2, asked(&wb));
-    wb.c();
+    let _ = wb.c(&other);
     assert_eq!(2, asked(&wb));
 }
 
@@ -590,21 +591,21 @@ fn libkernel_s_c_once_read_is_read_under_50_ms_and_decompiled_once() {
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn the_layouts_are_read_under_50_ms_and_the_list_built_once_per_change() {
     let s = Scratch::new("speed-structures");
-    let mut wb = open(&s, &nid("sceKernelNanosleep"));
+    let mut wb = open(&s);
     let rmtp = "libkernel:QvsZxomvUHs:arg1";
-    let i = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == rmtp)
-        .expect("measured");
-    wb.select_layout(i);
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == rmtp),
+        "measured"
+    );
     let read = |wb: &Workbench| {
         let start = Instant::now();
-        let rows = wb.layout_rows();
-        let m = wb.layout_model().expect("a layout");
-        let grid = atlas_app::layouts::grid_text(&m, &wb.layout_grid());
-        let findings = wb.layout_findings();
+        let layouts = wb.layouts();
+        let rows = grouped(0..layouts.rows.len(), |i| {
+            (layouts.rows[i].group, layouts.rows[i].permille)
+        });
+        let m = wb.layout_model(rmtp).expect("a layout");
+        let grid = atlas_app::layouts::grid_text(&m, &wb.layout_grid(rmtp));
+        let findings = wb.layout_findings(rmtp);
         (start.elapsed(), rows.len(), grid, findings.len())
     };
     let (cold, ..) = read(&wb);

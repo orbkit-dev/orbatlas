@@ -1,7 +1,8 @@
 //! ATL-5.11's first criterion, on the owner's store: orbatlas opens a project made from ps4-abi's
 //! data at b2e04c4 over the store and shows sceRandomGetRandomNumber (libSceRandom, 11.00) as
-//! atlas-fake's recording of ps4-abi's serve showed it (ATL-1, `cargo xtask record-spike`): every
-//! question that recording answers of that function, asked of atlas-app, is answered alike.
+//! atlas-fake's spike recording shows it (`cargo xtask record-spike`, atlas-app over the same data
+//! and store since ATL-6): every question that recording answers of that function, asked of
+//! atlas-app, is answered alike.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
 //! `$ORBATLAS_STORE` set; without it they fail, never skip.

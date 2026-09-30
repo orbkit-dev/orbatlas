@@ -13,14 +13,14 @@ use std::collections::BTreeSet;
 
 use atlas_app::findings::Section;
 use atlas_app::steps::{self, Evidence, Kind, State, Steps};
-use atlas_app::workbench::{Target, Workbench};
+use atlas_app::workbench::{On, Target, Workbench};
 use atlas_shared::nid;
 use rename::{Tree, RENAME, SOURCE};
 
 fn steps_of(wb: &Workbench) -> (Steps, usize) {
     let n = nid(RENAME);
     let marks = wb.marks();
-    let findings = wb.findings();
+    let findings = wb.findings(&n);
     (
         steps::of(&wb.session, &n, marks.function_progress(&n), &findings),
         findings.len(),
@@ -118,11 +118,13 @@ fn the_steps_are_the_progress_elements_in_order() {
     assert_eq!(vec![0], steps::unreached_findings(&fewer, findings));
 
     // The arity chosen and sourced: done, and the current step moves on to the doc.
-    let committed = wb.commit(Target::Arity, "2").expect("within the bounds");
+    let committed = wb
+        .commit(On::Function(&n), Target::Arity, "2")
+        .expect("within the bounds");
     let (then, _) = committed.then.expect("the source is asked for");
     // Unsourced, the step is still a person's to do.
     assert_eq!(State::Current, step(&steps_of(&wb).0, Kind::Arity).state);
-    wb.commit(then, SOURCE).expect("sourced");
+    wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
     let (s, _) = steps_of(&wb);
     let arity = step(&s, Kind::Arity);
     assert_eq!(State::Done, arity.state, "{}", arity.why);

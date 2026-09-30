@@ -11,7 +11,7 @@ mod support;
 use std::path::Path;
 
 use atlas_app::findings::Section;
-use atlas_app::workbench::{Pointed, Workbench};
+use atlas_app::workbench::Workbench;
 use atlas_app::xrefs::{Config, Xrefs};
 use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
@@ -51,25 +51,17 @@ fn wb(dir: &Path, reversed: bool) -> Workbench {
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured, None).expect("opens");
-    let mut wb = Workbench::new(session).with_xrefs(Xrefs::new(Config {
+    Workbench::new(session).with_xrefs(Xrefs::new(Config {
         modules,
         corpora: None,
         cache: Some(dir.join("ps4-abi-xrefs")),
         measured_dir: None,
-    }));
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == nid(B))
-        .expect("listed");
-    wb.select(i);
-    wb
+    }))
 }
 
-/// The selected function's usage lines, label and text.
-fn usage_lines(wb: &Workbench) -> Vec<String> {
-    wb.findings()
+/// Function `function`'s usage lines, label and text.
+fn usage_lines(wb: &Workbench, function: &str) -> Vec<String> {
+    wb.findings(function)
         .iter()
         .filter(|f| f.section() == Section::Usage)
         .map(|f| format!("{} {}", f.label, f.text))
@@ -80,7 +72,7 @@ fn usage_lines(wb: &Workbench) -> Vec<String> {
 fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
     let dir = std::env::temp_dir().join(format!("ps4-abi-session-usage-{}", std::process::id()));
     let mut wb = wb(&dir.join("ordered"), false);
-    let lines = usage_lines(&wb);
+    let lines = usage_lines(&wb, &nid(B));
     assert_eq!(2, lines.len(), "{lines:#?}");
     let site = wb.session.measured()["functions"][nid(B)]["callers"][0]["id"]
         .as_str()
@@ -102,7 +94,7 @@ fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
     }
 
     // A line's detail says what it rests on: ABI-54's method and the window.
-    let findings = wb.findings();
+    let findings = wb.findings(&nid(B));
     let i = findings
         .iter()
         .position(|f| f.sample.is_some())
@@ -111,12 +103,13 @@ fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
     assert!(detail.contains("task: ABI-54"), "{detail}");
 
     // The line points at the sample call in the caller's code, with the imports around it.
-    let Pointed::Sample { sites, row } = wb.point(i).expect("points") else {
-        panic!("not a sample")
-    };
-    let row = row.expect("the sample is among the sites");
+    let (corpus, id) = findings[i].sample.clone().expect("a sample");
     let nid_b = nid(B);
+    let sites = wb.sites(&nid_b).expect("the sites");
     let xrefs = wb.xrefs.as_mut().expect("cross-references");
+    let row = xrefs
+        .find(&sites, &corpus, &id)
+        .expect("the sample is among the sites");
     let shown = xrefs
         .caller(&wb.session, &nid_b, &sites.rows[row])
         .expect("a caller")
@@ -134,7 +127,7 @@ fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
 
     // The control: called C, B, A, the lines say it.
     let wb = self::wb(&dir.join("reversed"), true);
-    let lines = usage_lines(&wb);
+    let lines = usage_lines(&wb, &nid(B));
     assert!(
         lines[0].contains("before") && lines[0].contains(&nid(C)),
         "{lines:#?}"
@@ -172,7 +165,7 @@ fn another_corpus_is_listed_under_its_own_id() {
     let open = |doc| {
         let path = NamesPath::new(dir.join("names/libSceX.yaml")).expect("a names path");
         let wb = Workbench::new(Session::from_parts(path, doc, None).expect("opens"));
-        usage_lines(&wb)
+        usage_lines(&wb, "F")
     };
     let lines = open(with);
     assert_eq!(1, lines.len(), "{lines:#?}");

@@ -12,7 +12,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_app::code::Code;
-use atlas_app::workbench::{Target, Workbench};
+use atlas_app::workbench::{On, Shown, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_decomp::decomp::TokenKind;
 use atlas_shared::nid;
@@ -55,15 +55,9 @@ fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("listed");
-    wb.select(i);
-    wb.unexported = None;
+/// The code of export `nid` of tiny, as the code views show it.
+fn select(wb: &mut Workbench, nid: &str) -> Shown {
+    wb.shown("libSceTiny", nid).expect("listed")
 }
 
 /// The first local of an export's C that decomp keeps where a name can be keyed by: the export, the
@@ -71,8 +65,8 @@ fn select(wb: &mut Workbench, nid: &str) {
 fn a_local(wb: &mut Workbench) -> (String, usize, usize, String) {
     let rows: Vec<String> = wb.marks().rows.iter().map(|r| r.nid.clone()).collect();
     for n in rows {
-        select(wb, &n);
-        let Ok(p) = wb.decompile_shown() else {
+        let shown = select(wb, &n);
+        let Ok(p) = wb.decompile(&shown) else {
             continue;
         };
         for (i, l) in p.lines.iter().enumerate() {
@@ -88,8 +82,8 @@ fn a_local(wb: &mut Workbench) -> (String, usize, usize, String) {
     panic!("no export of tiny has a local decomp keeps in a register or on the stack")
 }
 
-fn c(wb: &Workbench) -> String {
-    atlas_app::code::c_text(wb.c(), None).join("\n")
+fn c(wb: &Workbench, shown: &Shown) -> String {
+    atlas_app::code::c_text(wb.c(shown), None).join("\n")
 }
 
 #[test]
@@ -103,7 +97,9 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
 
     // A local, from the C: its storage is what keys it; its name, then its type, then a source.
     let (export, line, token, _ghidras) = a_local(&mut wb);
-    let (function, storage) = wb.local_target(line, token).expect("a local");
+    let shown = select(&mut wb, &export);
+    let on = On::Code(&shown);
+    let (function, storage) = wb.local_target(&shown, line, token).expect("a local");
     // A type as names/ spells it, told to decomp in its own words; and one no header gives decomp
     // a width for, which is not applied and said so.
     let (fits, decomps, other) = ("int64_t", "int64_t", "NoSuchThing");
@@ -112,23 +108,28 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
         storage,
         part: Part::Name,
     };
-    assert_eq!("", wb.current(name));
-    let refused = wb.commit(name, "two words").expect_err("not an identifier");
+    assert_eq!("", wb.current(on, name));
+    let refused = wb
+        .commit(on, name, "two words")
+        .expect_err("not an identifier");
     assert!(refused.contains("bad-name"), "{refused}");
-    let committed = wb.commit(name, "the_value").expect("named");
+    let committed = wb.commit(on, name, "the_value").expect("named");
     let (then, offered) = committed.then.expect("a source is asked for");
-    wb.commit(then, &offered).expect("sourced");
+    wb.commit(on, then, &offered).expect("sourced");
     let ty = Target::Local {
         function,
         storage,
         part: Part::Type,
     };
-    let (then, offered) = wb.commit(ty, other).expect("typed").then.expect("a source");
-    wb.commit(then, &offered).expect("sourced");
-    assert_eq!("the_value", wb.current(name));
-    select(&mut wb, &export);
-    wb.decompile_shown().expect("the C again");
-    let text = c(&wb);
+    let (then, offered) = wb
+        .commit(on, ty, other)
+        .expect("typed")
+        .then
+        .expect("a source");
+    wb.commit(on, then, &offered).expect("sourced");
+    assert_eq!("the_value", wb.current(on, name));
+    wb.decompile(&shown).expect("the C again");
+    let text = c(&wb, &shown);
     // The name stands; a type decomp is given no width for is reported, not applied.
     assert!(text.contains("the_value✎"), "{text}");
     assert!(
@@ -136,15 +137,14 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
         "{text}"
     );
     let (then, offered) = wb
-        .commit(ty, fits)
+        .commit(on, ty, fits)
         .expect("typed again")
         .then
         .expect("a source");
-    wb.commit(then, &offered).expect("sourced");
+    wb.commit(on, then, &offered).expect("sourced");
 
-    select(&mut wb, &export);
-    let p = wb.decompile_shown().expect("the C again");
-    let text = c(&wb);
+    let p = wb.decompile(&shown).expect("the C again");
+    let text = c(&wb, &shown);
     assert!(!text.contains("not applied"), "{text}");
     assert!(
         text.contains(&format!("{decomps}✎ the_value✎")),
@@ -163,8 +163,8 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
     );
 
     // An unexported function, from the call in sceTinyErrnoWrapper's C.
-    select(&mut wb, &nid("sceTinyErrnoWrapper"));
-    let p = wb.decompile_shown().expect("the wrapper's C");
+    let wrapper = select(&mut wb, &nid("sceTinyErrnoWrapper"));
+    let p = wb.decompile(&wrapper).expect("the wrapper's C");
     let call = p
         .lines
         .iter()
@@ -174,16 +174,17 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
                 .any(|c| matches!(c.jump, Some(atlas_decomp::listing::Jump::Function { .. })))
         })
         .expect("a call of an unexported function");
-    let at = wb.label_target_c(call).expect("labelable");
+    let at = wb.label_target_c(&wrapper, call).expect("labelable");
     let label = Target::Label { address: at };
     let (then, offered) = wb
-        .commit(label, "errno_callee")
+        .commit(On::Code(&wrapper), label, "errno_callee")
         .expect("named")
         .then
         .expect("a source");
-    wb.commit(then, &offered).expect("sourced");
-    wb.decompile_shown().expect("the wrapper's C again");
-    let text = c(&wb);
+    wb.commit(On::Code(&wrapper), then, &offered)
+        .expect("sourced");
+    wb.decompile(&wrapper).expect("the wrapper's C again");
+    let text = c(&wb, &wrapper);
     assert!(
         text.contains("errno_callee●") || text.contains("errno_callee○"),
         "{text}"
@@ -219,51 +220,62 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
 
     // A fresh workbench reads the file and applies it.
     let mut again = workbench(&dir, &measured);
-    select(&mut again, &export);
-    again.decompile_shown().expect("the C");
-    assert!(c(&again).contains("the_value✎"), "{}", c(&again));
+    let shown = select(&mut again, &export);
+    again.decompile(&shown).expect("the C");
+    assert!(
+        c(&again, &shown).contains("the_value✎"),
+        "{}",
+        c(&again, &shown)
+    );
 
     // The control: the same file with a planted wrong sha256 is refused, nothing of it applies,
     // and the view says so.
     let sha = measured["image"]["sha256"].as_str().expect("a sha256");
     std::fs::write(&file, written.replace(sha, &"f".repeat(64))).expect("planted");
     let mut planted = workbench(&dir, &measured);
-    select(&mut planted, &export);
-    planted.decompile_shown().expect("the C");
-    let text = c(&planted);
+    let shown = select(&mut planted, &export);
+    planted.decompile(&shown).expect("the C");
+    let text = c(&planted, &shown);
     assert!(!text.contains("the_value"), "{text}");
     assert!(
         text.contains("refused") && text.contains("is not this image's"),
         "{text}"
     );
-    select(&mut planted, &nid("sceTinyErrnoWrapper"));
-    planted.decompile_shown().expect("the C");
-    assert!(!c(&planted).contains("errno_callee"), "{}", c(&planted));
-    let refused = planted.commit(name, "again").expect_err("refused file");
+    let wrapper = select(&mut planted, &nid("sceTinyErrnoWrapper"));
+    planted.decompile(&wrapper).expect("the C");
+    assert!(
+        !c(&planted, &wrapper).contains("errno_callee"),
+        "{}",
+        c(&planted, &wrapper)
+    );
+    let refused = planted
+        .commit(On::Code(&shown), name, "again")
+        .expect_err("refused file");
     assert!(refused.contains("is not this image's"), "{refused}");
 }
 
 /// The first token of the C shown that names an address of the image's data: its line, its
 /// index, its text and the address.
-fn a_global(wb: &Workbench) -> (usize, usize, String, u64) {
-    let p = wb.decompile_shown().expect("the C");
+fn a_global(wb: &Workbench, shown: &Shown) -> (usize, usize, String, u64) {
+    let p = wb.decompile(shown).expect("the C");
     for (i, l) in p.lines.iter().enumerate() {
         if let Some(j) = l.tokens.iter().position(|t| t.global.is_some()) {
             let t = &l.tokens[j];
             return (i, j, t.text.clone(), t.global.unwrap_or(0));
         }
     }
-    panic!("no global in {}", c(wb))
+    panic!("no global in {}", c(wb, shown))
 }
 
 /// `text` typed for `target`, and the reading offered for the source it asks for next.
-fn named(wb: &mut Workbench, target: Target, text: &str) {
+fn named(wb: &mut Workbench, shown: &Shown, target: Target, text: &str) {
+    let on = On::Code(shown);
     let (then, offered) = wb
-        .commit(target, text)
+        .commit(on, target, text)
         .unwrap_or_else(|e| panic!("{text}: {e}"))
         .then
         .expect("a source is asked for");
-    wb.commit(then, &offered).expect("sourced");
+    wb.commit(on, then, &offered).expect("sourced");
 }
 
 /// ABI-153: a global decomp names by its address (tiny_state, which sceTinyStateSet writes at +0
@@ -280,13 +292,14 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     let measured = placed(&dir);
     let mut wb = workbench(&dir, &measured);
     let set = nid("sceTinyStateSet");
-    select(&mut wb, &set);
+    let shown = select(&mut wb, &set);
+    let on = On::Code(&shown);
 
     // decomp names tiny_state by its address; selecting it proposes the candidate range ABI-152
     // measured, which both functions share, and the field the access at +0 begins.
-    let (line, token, ghidras, address) = a_global(&wb);
+    let (line, token, ghidras, address) = a_global(&wb, &shown);
     assert!(ghidras.contains("Ram"), "{ghidras}");
-    let p = wb.global_target(line, token).expect("a proposal");
+    let p = wb.global_target(&shown, line, token).expect("a proposal");
     assert_eq!(
         (address, 16, 0, 4),
         (p.start, p.size, p.offset, p.width),
@@ -301,7 +314,7 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     );
     // A token that names no data address proposes nothing.
     let other = wb
-        .decompile_shown()
+        .decompile(&shown)
         .expect("the C")
         .lines
         .iter()
@@ -313,7 +326,7 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
                 .map(|j| (i, j))
         })
         .expect("a parameter");
-    assert!(wb.global_target(other.0, other.1).is_err());
+    assert!(wb.global_target(&shown, other.0, other.1).is_err());
 
     // The structure over the range, then its fields: one where no access began is refused by
     // check's code, as a layout's is (decision-21); a range no access touches is refused.
@@ -322,33 +335,39 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
         at: at + 0x1000,
         size: 8,
     };
-    let refused = wb.commit(far, "Nowhere").expect_err("no access there");
+    let refused = wb.commit(on, far, "Nowhere").expect_err("no access there");
     assert!(refused.contains("no-access-in-range"), "{refused}");
-    named(&mut wb, Target::Global { at, size: p.size }, "TinyState");
+    named(
+        &mut wb,
+        &shown,
+        Target::Global { at, size: p.size },
+        "TinyState",
+    );
     let field = |offset, size| Target::GlobalField {
         at,
         offset,
         size,
         part: Part::Name,
     };
-    let refused = wb.commit(field(2, 2), "half").expect_err("no access at +2");
+    let refused = wb
+        .commit(on, field(2, 2), "half")
+        .expect_err("no access at +2");
     assert!(
         refused.contains("field-not-at-an-access-start"),
         "{refused}"
     );
     let refused = wb
-        .commit(field(0, 2), "narrow")
+        .commit(on, field(0, 2), "narrow")
         .expect_err("the 4-byte write crosses it");
     assert!(refused.contains("access-across-fields"), "{refused}");
-    named(&mut wb, field(p.offset, p.width), "a");
-    named(&mut wb, field(4, 4), "b");
-    named(&mut wb, field(8, 8), "c");
-    assert_eq!("TinyState", wb.current(Target::Global { at, size: 16 }));
+    named(&mut wb, &shown, field(p.offset, p.width), "a");
+    named(&mut wb, &shown, field(4, 4), "b");
+    named(&mut wb, &shown, field(8, 8), "c");
+    assert_eq!("TinyState", wb.current(on, Target::Global { at, size: 16 }));
 
     // Laid over the data: the C reads the structure and its fields, each the person's.
-    select(&mut wb, &set);
-    let p = wb.decompile_shown().expect("the C again");
-    let text = c(&wb);
+    let p = wb.decompile(&shown).expect("the C again");
+    let text = c(&wb, &shown);
     assert!(text.contains("TinyState✎.a✎"), "{text}");
     assert!(text.contains("TinyState✎.c✎"), "{text}");
     assert!(!text.contains(&ghidras), "{text}");
@@ -361,13 +380,13 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
         "{text}"
     );
     // Selected again, the person's structure is proposed, and the field under the token.
-    let (line, token, shown, _) = a_global(&wb);
-    assert_eq!("TinyState", shown);
-    let again = wb.global_target(line, token).expect("a proposal");
+    let (line, token, named_as, _) = a_global(&wb, &shown);
+    assert_eq!("TinyState", named_as);
+    let again = wb.global_target(&shown, line, token).expect("a proposal");
     assert_eq!(Some("TinyState"), again.structure.as_deref());
 
     // The findings say which range the function touches, who else does, and whose name it has.
-    let findings = wb.findings();
+    let findings = wb.findings(&set);
     let global = findings
         .iter()
         .find(|f| f.label == atlas_app::findings::GLOBAL)
@@ -381,13 +400,13 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     );
     assert!(!global.at.is_empty(), "{global:?}");
     // The control: a function that touches no global state has no such line.
-    select(&mut wb, &nid("sceTinyTakesMode"));
+    let mode = nid("sceTinyTakesMode");
     assert!(
-        !wb.findings()
+        !wb.findings(&mode)
             .iter()
             .any(|f| f.label == atlas_app::findings::GLOBAL),
         "{:?}",
-        wb.findings()
+        wb.findings(&mode)
     );
 
     // Saved, and accepted by the check against its image's measured accesses.
@@ -404,9 +423,9 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     let sha = measured["image"]["sha256"].as_str().expect("a sha256");
     std::fs::write(&file, written.replace(sha, &"f".repeat(64))).expect("planted");
     let mut planted = workbench(&dir, &measured);
-    select(&mut planted, &set);
-    planted.decompile_shown().expect("the C");
-    let text = c(&planted);
+    let shown = select(&mut planted, &set);
+    planted.decompile(&shown).expect("the C");
+    let text = c(&planted, &shown);
     assert!(!text.contains("TinyState"), "{text}");
     assert!(text.contains(&ghidras), "{text}");
     assert!(text.contains("is not this image's"), "{text}");

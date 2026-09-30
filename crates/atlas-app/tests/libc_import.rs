@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atlas_app::code::{Code, Said};
-use atlas_app::workbench::Workbench;
+use atlas_app::workbench::{Shown, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 
@@ -52,21 +52,17 @@ fn wb(dir: &Path, from: &str, name: &str) -> Workbench {
     let code = Code::open(&cache, session.measured())
         .with_names(names)
         .with_ghidra(support::settings().decomp);
-    let mut wb = Workbench::new(session).with_code(code);
-    let copy = nid("sceLibcCallerCopy");
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == copy)
-        .expect("listed");
-    wb.select(i);
-    wb
+    Workbench::new(session).with_code(code)
+}
+
+/// sceLibcCallerCopy, as the code shows it.
+fn copy() -> Shown {
+    Shown::Export(nid("sceLibcCallerCopy"))
 }
 
 /// What the C of sceLibcCallerCopy says memcpy's prototype rests on, and the C.
 fn memcpy_said(wb: &Workbench, name: &str) -> (Said, String) {
-    let c = wb.decompile_shown().expect("the C");
+    let c = wb.decompile(&copy()).expect("the C");
     let text: String = c
         .lines
         .iter()
@@ -102,7 +98,7 @@ fn an_import_of_memcpy_from_libc_gets_freebsds_page_unchecked() {
         said.words()
     );
     // The page's types reach the call's declaration, as decomp prints it.
-    let c = wb.decompile_shown().expect("the C");
+    let c = wb.decompile(&copy()).expect("the C");
     assert!(
         c.lines.iter().any(|l| l.text().contains("memcpy(")),
         "{text}"

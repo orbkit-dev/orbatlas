@@ -77,14 +77,12 @@ fn session(dir: &std::path::Path, measured: Value) -> Session {
     Session::from_parts(path, measured, Some(&names)).expect("opens")
 }
 
-fn select(wb: &mut Workbench, key: &str) {
-    let i = wb
-        .session
-        .structures()
-        .iter()
-        .position(|r| r.key == key)
-        .unwrap_or_else(|| panic!("{key} is measured"));
-    wb.select_layout(i);
+/// Refused where `key` is no layout the session lists.
+fn listed(wb: &Workbench, key: &str) {
+    assert!(
+        wb.session.structures().iter().any(|r| r.key == key),
+        "{key} is measured"
+    );
 }
 
 /// The structure entry bound to `key`.
@@ -104,8 +102,8 @@ fn structure_faults(wb: &Workbench) -> Vec<String> {
 }
 
 /// The names proposed for `what`, as `p<rank> <name>  (<what proposed it>)`.
-fn proposed(wb: &Workbench, what: Named) -> Vec<String> {
-    let m = wb.layout_model().expect("a model");
+fn proposed(wb: &Workbench, key: &str, what: Named) -> Vec<String> {
+    let m = wb.layout_model(key).expect("a model");
     layouts::name_proposals(&wb.session, &m, what)
         .into_iter()
         .map(|p| format!("p{} {}  ({})", p.rank, p.name, p.what))
@@ -113,8 +111,8 @@ fn proposed(wb: &Workbench, what: Named) -> Vec<String> {
 }
 
 /// The types suggested for field `i`, as `<rank> <type>  (<why>)`.
-fn types(wb: &Workbench, i: usize) -> Vec<String> {
-    let m = wb.layout_model().expect("a model");
+fn types(wb: &Workbench, key: &str, i: usize) -> Vec<String> {
+    let m = wb.layout_model(key).expect("a model");
     layouts::all_type_suggestions(&wb.session, &m, i)
         .into_iter()
         .map(|t| format!("{} {}  ({})", t.rank, t.ty, t.why))
@@ -131,14 +129,14 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
     let dir = Scratch::new("screen");
     let mut wb = Workbench::new(session(&dir.0, measured(&dir.0)));
     let passes = key("sceTinyPassesField");
-    select(&mut wb, &passes);
+    listed(&wb, &passes);
 
-    let names = proposed(&wb, Named::Structure);
+    let names = proposed(&wb, &passes, Named::Structure);
     assert!(
         names.contains(&"p1 SceTinyObject  (argument-flow)".to_string()),
         "{names:?}"
     );
-    let said = wb.take_name(Named::Structure, 1).expect("named");
+    let said = wb.take_name(&passes, Named::Structure, 1).expect("named");
     assert!(said.contains("named SceTinyObject"), "{said}");
     let entry = bound(&wb, &passes);
     assert_eq!("SceTinyObject", entry["structure"]);
@@ -155,9 +153,9 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
     );
 
     // +4: split there, take the 4-byte read's type, and the names its contents propose.
-    wb.split(4).expect("split");
-    wb.take_type(1, 1).expect("typed");
-    let names = proposed(&wb, Named::Field(1));
+    wb.split(&passes, 4).expect("split");
+    wb.take_type(&passes, 1, 1).expect("typed");
+    let names = proposed(&wb, &passes, Named::Field(1));
     assert!(
         names.contains(&"p1 mode  (flow to sceTinyTakesMode #0)".to_string()),
         "{names:?}"
@@ -167,7 +165,11 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
         "{names:?}"
     );
     // The findings list where the fields' contents went and the string printing one.
-    let findings: Vec<String> = wb.layout_findings().into_iter().map(|i| i.text).collect();
+    let findings: Vec<String> = wb
+        .layout_findings(&passes)
+        .into_iter()
+        .map(|i| i.text)
+        .collect();
     assert!(
         findings.iter().any(|l| l.contains("the fields' contents")),
         "{findings:?}"
@@ -177,8 +179,8 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
         "{findings:?}"
     );
     // No void * for a 4-byte integer that reaches an integer parameter.
-    assert!(!types(&wb, 1).iter().any(|t| t.contains("void *")));
-    wb.take_name(Named::Field(1), 1).expect("named");
+    assert!(!types(&wb, &passes, 1).iter().any(|t| t.contains("void *")));
+    wb.take_name(&passes, Named::Field(1), 1).expect("named");
     let field = &bound(&wb, &passes)["fields"][1];
     assert_eq!(
         (json!(4), json!("mode")),
@@ -200,20 +202,20 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
     );
 
     // +8: the path reaches sceTinyTakesBuffer's pointer parameter.
-    let offered = types(&wb, 2);
+    let offered = types(&wb, &passes, 2);
     assert!(
         offered.iter().any(|t| t.starts_with(
             "3 void *  (passed to sceTinyTakesBuffer #0, a pointer by measured/libSceTiny.json's"
         )),
         "{offered:?}"
     );
-    wb.take_type(2, 3).expect("typed");
+    wb.take_type(&passes, 2, 3).expect("typed");
     let field = &bound(&wb, &passes)["fields"][2];
     assert_eq!(
         (json!(8), json!("void *")),
         (field["offset"].clone(), field["type"].clone())
     );
-    wb.take_name(Named::Field(2), 1).expect("named");
+    wb.take_name(&passes, Named::Field(2), 1).expect("named");
     let field = &bound(&wb, &passes)["fields"][2];
     assert_eq!("buffer", field["name"]);
     assert_eq!(Vec::<String>::new(), structure_faults(&wb));
@@ -276,10 +278,12 @@ fn nothing_is_proposed_where_nothing_arrives_and_the_stand_in_is_gone() {
     assert!(!void(stand_in), "a caller's stored import address alone");
 
     let mut wb = Workbench::new(session(&dir.0, doc));
-    select(&mut wb, &computed);
-    assert!(proposed(&wb, Named::Structure).is_empty());
+    listed(&wb, &computed);
+    assert!(proposed(&wb, &computed, Named::Structure).is_empty());
     let before = wb.session.names().clone();
-    let refused = wb.take_name(Named::Structure, 1).expect_err("nothing");
+    let refused = wb
+        .take_name(&computed, Named::Structure, 1)
+        .expect_err("nothing");
     assert!(refused.contains("no name proposal 1"), "{refused}");
     assert_eq!(before, *wb.session.names());
 }

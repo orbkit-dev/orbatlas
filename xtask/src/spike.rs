@@ -1,37 +1,30 @@
-//! `record-spike`: ATL-1's recording, read from ps4-abi's own serve and its pinned mandoc, and
-//! translated into atlas-api's types. It holds Sony's code as decompiled C, so it is written under
-//! `~/.cache/orbatlas-spike/` (atlas_fake::spike_dir) and never into this repository.
+//! `record-spike`: ATL-1's recording, asked of atlas-app over a project made from ps4-abi's
+//! committed data at [`crate::project::COMMIT`] and the owner's store (`$ORBATLAS_STORE`, read
+//! only), as `cargo xtask record` asks it over tiny.c (record.rs): the questions are found by
+//! asking, and asked again, each command of a fresh atlas-app after the edits it is made over. It
+//! holds Sony's code as decompiled C, so it is written under `~/.cache/orbatlas-spike/`
+//! (atlas_fake::spike_dir) and never into this repository.
 //!
-//! serve runs in a scratch project: a copy of the checkout's data in a temporary directory, so the
-//! commands it records (ATL-2.1, commands.rs) write the copy's names/ and annotations/ and never
-//! the owner's. The checkout's own names/ and annotations/ are held unchanged by sha256.
+//! The project is a scratch copy (`git archive` of the checkout at that commit), so the commands
+//! recorded write the copy's names/ and annotations/, never ps4-abi's; it is removed after.
 
-use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
 
 use atlas_api::{
-    Action, Call, CallAt, CallCard, Choice, CodeLine, CustomizeForm, FunctionC, FunctionId,
-    LocalId, ManualPage, MenuItem, MenuKind, MergedValue, Open, PageId, Param, Refusal, Revision,
-    Said, Signature, Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt,
-    TokenKind, TokenMenu, Versions,
+    Atlas, BindTarget, CarrySection, Command, CustomizeLocal, Edit, FieldOf, FormFor, FunctionId,
+    ListQuery, ListView, PageId, Part, SetKind, Source, Subject,
 };
-use atlas_fake::Recording;
-use serde_json::Value;
+use atlas_app::api::function::{default_pick, first_pick};
+use atlas_fake::replay;
+use atlas_fake::{typed, Recording};
 
-const LIBRARY: &str = "libSceRandom";
-const NID: &str = "PI7jIZj4pcE";
-
-pub const LIBRARY_RECORDED: &str = LIBRARY;
-pub const NID_RECORDED: &str = NID;
+pub const LIBRARY: &str = "libSceRandom";
+pub const NID: &str = "PI7jIZj4pcE";
 
 /// Every function recorded whole (its C, menus, cards, forms, steps and views), the first the
 /// spike's: sceKernelRename is the function view's (ATL-2.3), for its arity choice and the
-/// FreeBSD page it carries.
-/// ATL-2.4 adds what the spike's function calls: sceKernelGetCompiledSdkVersion, measured, which
-/// reads a global, and libSceLibcInternal's memcpy, which nothing measures (read-only).
+/// FreeBSD page it carries; sceKernelGetCompiledSdkVersion, which the spike's function calls and
+/// which reads a global, and libSceLibcInternal's memcpy, which nothing measures (ATL-2.4).
 pub const FUNCTIONS: &[(&str, &str)] = &[
     (LIBRARY, NID),
     ("libkernel", "52NcYU9+lEo"),
@@ -39,78 +32,64 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
     ("libSceLibcInternal", "Q3VBxCXhUHs"),
 ];
 
-/// A function's route, its NID percent-encoded.
-pub fn route_of(f: &FunctionId, route: &str) -> String {
-    format!(
-        "/api/libraries/{}/functions/{}/{route}",
-        f.library,
-        pct(&f.function)
-    )
+/// A library's lists as recorded: every function, the named ones, and libkernel's by a search
+/// and by the set orbsdk.
+const SEARCHES: &[(&str, &str)] = &[("libkernel", "Rename")];
+const SETS: &[(&str, &str)] = &[("libkernel", "orbsdk")];
+
+/// A command and the edits it is made over, each of a fresh atlas-app.
+struct Plan {
+    setup: Vec<Edit>,
+    edit: Edit,
 }
 
-/// The prefix of a function's raw answers beside the recording.
-fn slug(f: &FunctionId) -> String {
-    format!(
-        "{}-{}",
-        f.library,
-        f.function
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-            .collect::<String>()
-    )
+fn plan(edit: Edit) -> Plan {
+    Plan {
+        setup: vec![],
+        edit,
+    }
+}
+
+fn f(library: &str, nid: &str) -> FunctionId {
+    FunctionId {
+        library: library.into(),
+        function: nid.into(),
+    }
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let mut repo = std::env::var_os("PS4ABI_REPO").map(PathBuf::from);
-    let mut port: u16 = 7391;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--ps4-abi" => repo = it.next().map(PathBuf::from),
-            "--port" => {
-                port = it
-                    .next()
-                    .and_then(|p| p.parse().ok())
-                    .ok_or("--port takes a number")?
-            }
-            other => return Err(format!("record-spike does not take {other}")),
-        }
+    if !args.is_empty() {
+        return Err("usage: cargo xtask record-spike (ORBATLAS_STORE set, read only)".into());
     }
-    let repo = repo.ok_or("record-spike needs --ps4-abi <checkout> (or PS4ABI_REPO)")?;
-    if port == 7373 {
-        return Err("7373 is the owner's serve: record on another port".into());
-    }
-    let out = atlas_fake::spike_dir();
-    std::fs::create_dir_all(out.join("raw")).map_err(|e| format!("{}: {e}", out.display()))?;
-
-    let pins = std::fs::read_to_string(repo.join("pins.toml"))
-        .map_err(|e| format!("{}: {e}", repo.join("pins.toml").display()))?;
-    let page = unlink_page(&pins)?;
-
-    let scratch = Scratch::of(&repo)?;
-    let before = owner_files(&repo)?;
-    let serve = Serve::start(&repo, &scratch.0, port)?;
-    let recording = record(&serve, &out, &repo, page).and_then(|mut r| {
-        let read = spike_reading(&r);
-        crate::views::record_live(&serve, &out, LIBRARY, read, &mut r)?;
-        crate::views::record_pages(&serve, &out, &scratch.0, &pins, LIBRARY, &mut r)?;
-        crate::views::record_project(&serve, &out, &repo.display().to_string(), &mut r)?;
-        r.commands = crate::commands::record(&serve, &out, &r)?;
-        Ok(r)
-    });
-    drop(serve);
-    if owner_files(&repo)? != before {
-        return Err(format!(
-            "{}'s names/ or annotations/ changed while recording: serve wrote the owner's files",
-            repo.display()
-        ));
-    }
-    if !scratch.0.join("names").is_dir() {
-        return Err("the scratch project lost its names/".into());
-    }
+    let store = std::env::var_os("ORBATLAS_STORE")
+        .filter(|s| !s.is_empty())
+        .ok_or("record-spike reads the store: set ORBATLAS_STORE to it (read only)")?;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "orbatlas-spike-{}-{}",
+        crate::project::COMMIT,
+        std::process::id()
+    )));
+    let _ = std::fs::remove_dir_all(&scratch.0);
+    atlas_app::commands::project::import_ps4_abi(
+        &crate::project::ps4_abi()?,
+        crate::project::COMMIT,
+        &scratch.0,
+    )?;
+    // As the desktop opens it: the project the working directory, so nothing names where it lies.
+    let back = std::env::current_dir().map_err(|e| e.to_string())?;
+    std::env::set_current_dir(&scratch.0).map_err(|e| format!("{}: {e}", scratch.0.display()))?;
+    let locator = atlas_app::commands::Locator {
+        home: std::env::var_os("HOME").map(PathBuf::from),
+        store_var: Some(store),
+    };
+    let recording = record(&locator);
+    std::env::set_current_dir(back).map_err(|e| e.to_string())?;
     drop(scratch);
     let recording = recording?;
     let path = atlas_fake::recording_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
     let text = serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     let fake = atlas_fake::Fake::new(recording);
@@ -130,74 +109,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The reading of the function recorded at its own address, which the commands recorded cite:
-/// what an edit of a layout or of module state is offered first.
-fn spike_reading(r: &Recording) -> SourceLine {
-    let address = r.c.first().map_or(0, |c| c.address);
-    let image = r
-        .forms
-        .first()
-        .and_then(|f| match &f.source.pick {
-            Source::Reading { image, .. } => Some(image.clone()),
-            _ => None,
-        })
-        .unwrap_or_else(|| format!("{LIBRARY}.sprx"));
-    let at = format!("{address:#x}");
-    SourceLine {
-        label: format!("reading {image} {at}"),
-        pick: Source::Reading { image, at },
-    }
-}
-
-/// What serve reads of the checkout, copied into the scratch project.
-const PROJECT: &[&str] = &[
-    "pins.toml",
-    "measured",
-    "names",
-    "annotations",
-    "external",
-    "sets",
-    "include",
-    "man",
-    "hardware",
-];
-
-/// The scratch project serve runs in, removed when dropped.
+/// The scratch project, removed when dropped.
 struct Scratch(PathBuf);
-
-impl Scratch {
-    fn of(repo: &Path) -> Result<Scratch, String> {
-        let dir = std::env::temp_dir().join(format!("orbatlas-serve-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let scratch = Scratch(dir);
-        for item in PROJECT {
-            let from = repo.join(item);
-            if !from.exists() {
-                continue;
-            }
-            // A clone on APFS, a copy elsewhere: real files either way, never links.
-            let cloned = Command::new("cp")
-                .arg("-cR")
-                .arg(&from)
-                .arg(&scratch.0)
-                .status()
-                .is_ok_and(|s| s.success());
-            if !cloned {
-                let st = Command::new("cp")
-                    .arg("-R")
-                    .arg(&from)
-                    .arg(&scratch.0)
-                    .status()
-                    .map_err(|e| format!("cp {}: {e}", from.display()))?;
-                if !st.success() {
-                    return Err(format!("cp {} failed", from.display()));
-                }
-            }
-        }
-        Ok(scratch)
-    }
-}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -205,769 +118,702 @@ impl Drop for Scratch {
     }
 }
 
-/// Every file of the owner's names/ and annotations/ with its sha256.
-fn owner_files(repo: &Path) -> Result<Vec<(PathBuf, String)>, String> {
-    let mut files = Vec::new();
-    for dir in ["names", "annotations"] {
-        let root = repo.join(dir);
-        if !root.exists() {
-            continue;
-        }
-        let out = Command::new("find")
-            .arg(&root)
-            .args(["-type", "f", "-exec", "shasum", "-a", "256", "{}", "+"])
-            .output()
-            .map_err(|e| format!("shasum: {e}"))?;
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            if let Some((sha, path)) = line.split_once("  ") {
-                files.push((PathBuf::from(path), sha.to_string()));
-            }
-        }
-    }
-    files.sort();
-    Ok(files)
+/// atlas-app over the project in the working directory, `LIBRARY` open.
+fn open(locator: &atlas_app::commands::Locator) -> Result<Box<dyn Atlas>, String> {
+    let opened = atlas_app::commands::project::open(Path::new("."), Some(LIBRARY), locator, None)?;
+    Ok(Box::new(opened.app))
 }
 
-/// A `ps4-abi serve` of the checkout's own build, run in `project`, stopped when dropped.
-pub struct Serve {
-    child: Child,
-    port: u16,
-}
-
-impl Serve {
-    fn start(repo: &Path, project: &Path, port: u16) -> Result<Serve, String> {
-        let bin = repo.join("target/release/ps4-abi");
-        let child = Command::new(&bin)
-            .args(["serve", "--port", &port.to_string()])
-            .current_dir(project)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("{}: {e} (build ps4-abi first)", bin.display()))?;
-        let serve = Serve { child, port };
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(60) {
-            if let Ok((200, _)) = serve.get("/api/health") {
-                return Ok(serve);
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        Err(format!("ps4-abi serve did not answer on port {port}"))
-    }
-
-    /// GET over HTTP/1.0: the status and the body.
-    pub fn get(&self, path: &str) -> Result<(u16, String), String> {
-        self.request("GET", path, None)
-    }
-
-    /// POST of a JSON body (serve's guard wants the type): the status and the body.
-    pub fn post(&self, path: &str, body: &Value) -> Result<(u16, String), String> {
-        self.request("POST", path, Some(body.to_string()))
-    }
-
-    fn request(
-        &self,
-        method: &str,
-        path: &str,
-        body: Option<String>,
-    ) -> Result<(u16, String), String> {
-        let mut s = TcpStream::connect(("127.0.0.1", self.port)).map_err(|e| e.to_string())?;
-        let body = body.unwrap_or_default();
-        let typed = if method == "GET" {
-            String::new()
-        } else {
-            format!(
-                "Content-Type: application/json\r\nContent-Length: {}\r\n",
-                body.len()
-            )
-        };
-        write!(
-            s,
-            "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\n{typed}Connection: close\r\n\r\n{body}",
-            self.port
-        )
-        .map_err(|e| e.to_string())?;
-        let mut raw = Vec::new();
-        s.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-        let raw = String::from_utf8(raw).map_err(|e| e.to_string())?;
-        let (head, body) = raw.split_once("\r\n\r\n").ok_or("no header")?;
-        let status = head
-            .split_whitespace()
-            .nth(1)
-            .and_then(|s| s.parse().ok())
-            .ok_or("no status")?;
-        let chunked = head.lines().any(|l| {
-            l.to_ascii_lowercase()
-                .starts_with("transfer-encoding: chunked")
+fn record(locator: &atlas_app::commands::Locator) -> Result<Recording, String> {
+    let a = open(locator)?;
+    let whole: Vec<FunctionId> = FUNCTIONS.iter().map(|(l, n)| f(l, n)).collect();
+    let mut libraries: Vec<String> = FUNCTIONS.iter().map(|(l, _)| l.to_string()).collect();
+    libraries.dedup();
+    let mut lists = Vec::new();
+    for l in &libraries {
+        lists.push(ListQuery::of(l));
+        lists.push(ListQuery {
+            view: ListView::Named,
+            ..ListQuery::of(l)
         });
-        Ok((status, if chunked { dechunk(body) } else { body.into() }))
-    }
-
-    /// The JSON of a function route of `f`, kept raw beside the recording.
-    fn json(
-        &self,
-        out: &Path,
-        f: &FunctionId,
-        route: &str,
-        raw_name: &str,
-    ) -> Result<Value, String> {
-        match self.answer(out, f, route, raw_name)? {
-            Ok(v) => Ok(v),
-            Err(r) => Err(format!("{route}: {r}")),
+        for (_, search) in SEARCHES.iter().filter(|(x, _)| x == l) {
+            lists.push(ListQuery {
+                search: (*search).into(),
+                ..ListQuery::of(l)
+            });
+        }
+        for (_, set) in SETS.iter().filter(|(x, _)| x == l) {
+            lists.push(ListQuery {
+                set: Some((*set).into()),
+                ..ListQuery::of(l)
+            });
         }
     }
-
-    /// As [`Serve::json`], with serve's 404 and 422 kept as the refusal they are.
-    fn answer(
-        &self,
-        out: &Path,
-        f: &FunctionId,
-        route: &str,
-        raw_name: &str,
-    ) -> Result<Result<Value, Refusal>, String> {
-        let path = route_of(f, route);
-        let (status, body) = self.get(&path)?;
-        std::fs::write(
-            out.join("raw").join(format!("{}-{raw_name}.json", slug(f))),
-            &body,
-        )
-        .map_err(|e| e.to_string())?;
-        let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
-        let why = v["refused"].as_str().unwrap_or_default().to_string();
-        match status {
-            200 => Ok(Ok(v)),
-            404 => Ok(Err(Refusal::NotFound { why })),
-            422 => Ok(Err(Refusal::Refused { field: None, why })),
-            _ => Err(format!("{path}: {status} {body}")),
-        }
-    }
-}
-
-impl Serve {
-    /// The pick the source form offers first for a line of annotations/ (`target`, as serve's
-    /// token answer names it): the reading of the image shown at the line's address.
-    pub fn reading_pick(&self, f: &FunctionId, target: &Value) -> Result<Source, String> {
-        let path = route_of(
-            f,
-            &format!("annotation-source-form?target={}", pct(&target.to_string())),
-        );
-        let (status, body) = self.get(&path)?;
-        if status != 200 {
-            return Err(format!("{path}: {status} {body}"));
-        }
-        let form: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
-        let kind = form["kinds"]
-            .as_array()
-            .and_then(|k| k.iter().find(|k| k["kind"] == "reading"))
-            .ok_or_else(|| format!("{path}: the form offers no reading"))?;
-        let level = &kind["level"];
-        let picked = level["picked"].as_u64().unwrap_or(0) as usize;
-        let set = &level["choices"][picked]["set"];
-        match (set["image"].as_str(), set["at"].as_str()) {
-            (Some(image), Some(at)) => Ok(Source::Reading {
-                image: image.into(),
-                at: at.into(),
-            }),
-            _ => Err(format!(
-                "{path}: the reading picked names no image and address"
-            )),
-        }
-    }
-}
-
-impl Drop for Serve {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn dechunk(body: &str) -> String {
-    let mut out = String::new();
-    let mut rest = body;
-    while let Some((size, tail)) = rest.split_once("\r\n") {
-        let Ok(n) = usize::from_str_radix(size.trim(), 16) else {
-            break;
-        };
-        if n == 0 || tail.len() < n {
-            break;
-        }
-        out.push_str(&tail[..n]);
-        rest = tail[n..].trim_start_matches("\r\n");
-    }
-    out
-}
-
-fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Recording, String> {
-    let mut r = Recording {
-        revision: Some(Revision(1)),
-        pages: vec![page],
-        ..Recording::default()
+    let plan = crate::record::Plan {
+        library: LIBRARY.into(),
+        whole: whole.clone(),
+        recorded_from: format!(
+            "atlas-app over ps4-abi's data at {} and the owner's store (`cargo xtask \
+             record-spike`): {}",
+            crate::project::COMMIT,
+            FUNCTIONS
+                .iter()
+                .map(|(l, n)| format!("{l} {n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        versions: vec![LIBRARY.into(), "libkernel".into()],
+        lists,
     };
-    for (library, nid) in FUNCTIONS {
-        let function = FunctionId {
-            library: (*library).into(),
-            function: (*nid).into(),
-        };
-        record_function(serve, out, &function, &mut r)?;
+    let none: crate::record::More = &|_, _| {};
+    let mut q = crate::record::found(a.as_ref(), &plan, none, none)?;
+    // The page the spike's manual view opened first: FreeBSD's unlink(2).
+    let unlink = PageId {
+        name: "unlink".into(),
+        section: "2".into(),
+    };
+    if !q.pages.contains(&unlink) {
+        q.pages.insert(0, unlink);
     }
-    r.function_views = crate::function_views::record(serve, out, &r)?;
-    let (code, (forms, checks)) = crate::code_views::record(serve, out, &r)?;
-    r.code_views = code;
-    r.function_views.source_forms.extend(forms);
-    r.function_views.checks.extend(checks);
-    let commit = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .current_dir(repo)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    let names: Vec<String> = r
-        .functions
-        .iter()
-        .map(|(f, n)| format!("{} {} ({n})", f.library, f.function))
-        .collect();
-    r.recorded_from = format!(
-        "ps4-abi serve at {commit}: {}, the store's images; {}",
-        names.join(", "),
-        r.pages[0].from
-    );
+    let mut r = replay::ask_queries(&q, a.as_ref());
+    drop(a);
+    // The functions the spike lists: those it records whole, under the names their C gives.
+    r.functions =
+        r.c.iter()
+            .filter(|c| whole.contains(&c.function))
+            .map(|c| (c.function.clone(), c.name.clone()))
+            .collect();
+    r.commands = commands(&plans(&r)?, locator)?;
     Ok(r)
 }
 
-/// One function whole: its C, every call's card, every token's menu, every local's form, its
-/// steps and its library's versions.
-fn record_function(
-    serve: &Serve,
-    out: &Path,
-    function: &FunctionId,
-    r: &mut Recording,
-) -> Result<(), String> {
-    let c = serve.json(out, function, "c", "c")?;
-    let mut c = function_c(function, &c)?;
-    // A library nothing measures: its code is read-only, under serve's banner.
-    if let Ok(u) = serve.answer(out, function, "unmeasured", "unmeasured")? {
-        c.banner = u["banner"].as_str().map(String::from);
-    }
-    for (i, line) in c.lines.iter().enumerate() {
-        for k in 0..line.calls.len() {
-            let v = serve.answer(
-                out,
-                function,
-                &format!("card?view=c&line={i}&call={k}"),
-                &format!("card-{i}-{k}"),
-            )?;
-            let at = CallAt {
-                function: function.clone(),
-                line: i,
-                call: k,
-            };
-            let answer = match v {
-                Ok(v) => Ok(card(&v)?),
-                Err(r) => Err(r),
-            };
-            r.cards.push((at, answer));
+/// Each plan's command, asked of a fresh atlas-app after the edits it is made over: its message,
+/// or its refusal.
+fn commands(
+    plans: &[Plan],
+    locator: &atlas_app::commands::Locator,
+) -> Result<Vec<replay::Answered>, String> {
+    let mut out: Vec<replay::Answered> = Vec::new();
+    for p in plans {
+        if out.iter().any(|(e, _)| *e == p.edit) {
+            continue;
         }
-        for (j, t) in line.tokens.iter().enumerate() {
-            if t.text.trim().is_empty() {
-                continue;
-            }
-            let v = serve.answer(
-                out,
-                function,
-                &format!("token?view=c&line={i}&token={j}&expect={}", pct(&t.text)),
-                &format!("token-{i}-{j}"),
-            )?;
-            let (m, form) = match v {
-                Ok(v) => {
-                    let (m, form) =
-                        menu(function, &v, |target| serve.reading_pick(function, target))?;
-                    (Ok(m), form)
-                }
-                Err(r) => (Err(r), None),
-            };
-            r.menus.push((
-                TokenAt {
-                    function: function.clone(),
-                    line: i,
-                    token: j,
-                },
-                m,
-            ));
-            if let Some(form) = form {
-                if !r
-                    .forms
-                    .iter()
-                    .any(|f: &CustomizeForm| f.local == form.local)
-                {
-                    r.forms.push(form);
-                }
-            }
-        }
-    }
-    if let Ok(v) = serve.answer(out, function, "steps", "steps")? {
-        r.steps.push(steps(function, &v)?);
-    }
-    if c.banner.is_none() && !r.versions.iter().any(|v| v.library == function.library) {
-        let path = format!(
-            "/api/libraries/{}/versions?nid={}",
-            function.library,
-            pct(&function.function)
-        );
-        let (status, body) = serve.get(&path)?;
-        if status != 200 {
-            return Err(format!("{path}: {status} {body}"));
-        }
-        std::fs::write(
-            out.join("raw")
-                .join(format!("{}-versions.json", slug(function))),
-            &body,
-        )
-        .map_err(|e| e.to_string())?;
-        let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
-        r.versions.push(versions(&function.library, &v)?);
-    }
-    r.functions.push((function.clone(), c.name.clone()));
-    r.c.push(c);
-    Ok(())
-}
-
-pub fn pct(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-fn text(v: &Value, key: &str) -> Result<String, String> {
-    v[key]
-        .as_str()
-        .map(str::to_string)
-        .ok_or_else(|| format!("no {key} in {v}"))
-}
-
-fn said(v: &Value) -> Option<Said> {
-    Some(Said {
-        kind: v["kind"].as_str()?.into(),
-        mark: v["mark"].as_str()?.into(),
-        words: v["words"].as_str()?.into(),
-    })
-}
-
-pub fn storage(v: &Value) -> Option<Storage> {
-    if let Some(offset) = v["stack"].as_str() {
-        return Some(Storage::Stack {
-            offset: offset.into(),
-        });
-    }
-    Some(Storage::Register {
-        register: v["register"].as_str()?.into(),
-        at: v["at"].as_str()?.into(),
-    })
-}
-
-fn token_kind(k: &str) -> Result<TokenKind, String> {
-    Ok(match k {
-        "type" => TokenKind::Type,
-        "function" => TokenKind::Function,
-        "keyword" => TokenKind::Keyword,
-        "constant" => TokenKind::Constant,
-        "comment" => TokenKind::Comment,
-        "variable" => TokenKind::Variable,
-        "parameter" => TokenKind::Parameter,
-        "global" => TokenKind::Global,
-        "operator" => TokenKind::Operator,
-        "syntax" | "plain" => TokenKind::Syntax,
-        other => {
-            return Err(format!(
-                "a token kind serve has and atlas-api lacks: {other}"
-            ))
-        }
-    })
-}
-
-pub fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
-    let mut lines = Vec::new();
-    for l in v["lines"].as_array().ok_or("no lines")? {
-        let calls: Vec<Call> = l["calls"]
-            .as_array()
-            .ok_or("no calls")?
-            .iter()
-            .map(|c| {
-                let j = &c["jump"];
-                Ok(Call {
-                    name: text(c, "name")?,
-                    said: said(&c["said"]),
-                    target: match (j["library"].as_str(), j["nid"].as_str()) {
-                        (Some(library), Some(nid)) => Some(FunctionId {
-                            library: library.into(),
-                            function: nid.into(),
-                        }),
-                        _ => None,
-                    },
-                })
+        let mut a = open(locator)?;
+        for s in &p.setup {
+            let against = a.revision();
+            a.command(Command {
+                against,
+                edit: s.clone(),
             })
-            .collect::<Result<_, String>>()?;
-        let mut tokens = Vec::new();
-        for t in l["tokens"].as_array().ok_or("no tokens")? {
-            let kind = token_kind(t["kind"].as_str().ok_or("no kind")?)?;
-            let text = text(t, "text")?;
-            // A call's token is the call of the same name, as serve's page finds it.
-            let subject = if let Some(s) = storage(&t["local"]) {
-                Some(Subject::Local { storage: s })
-            } else if let Some(a) = t["global"].as_u64() {
-                Some(Subject::Global { address: a })
-            } else if kind == TokenKind::Function {
-                calls
-                    .iter()
-                    .position(|c| c.name == text)
-                    .map(|call| Subject::Call { call })
-            } else {
-                None
-            };
-            tokens.push(Token {
-                text,
-                kind,
-                said: said(&t["said"]),
-                subject,
-                value: t["value"].as_u64().map(|v| v as usize),
-            });
+            .map_err(|r| format!("the edit a command is made over was refused: {r}"))?;
         }
-        lines.push(CodeLine { tokens, calls });
-    }
-    Ok(FunctionC {
-        function: function.clone(),
-        name: text(v, "name")?,
-        address: v["address"].as_u64().ok_or("no address")?,
-        said: said(&v["said"]),
-        lines,
-        banner: None,
-        values: v["values"]
-            .as_array()
-            .map(|vs| {
-                vs.iter()
-                    .map(|x| MergedValue {
-                        variable: x["variable"].as_str().unwrap_or_default().into(),
-                        storage: storage(&x["storage"]),
-                        writes: x["writes"]
-                            .as_array()
-                            .map(|w| {
-                                w.iter()
-                                    .filter_map(|w| w.as_str().map(String::from))
-                                    .collect()
-                            })
-                            .unwrap_or_default(),
-                        line: x["line"].as_u64().unwrap_or(0) as usize,
-                    })
-                    .collect()
+        let against = a.revision();
+        let answer = a
+            .command(Command {
+                against,
+                edit: p.edit.clone(),
             })
-            .unwrap_or_default(),
-        warnings: v["warnings"]
-            .as_array()
-            .map(|w| {
-                w.iter()
-                    .filter_map(|w| w.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
-    })
-}
-
-pub fn card(v: &Value) -> Result<CallCard, String> {
-    let signature = if v["signature"].is_null() {
-        None
-    } else {
-        let s = &v["signature"];
-        Some(Signature {
-            returns: text(s, "returns")?,
-            params: s["params"]
-                .as_array()
-                .ok_or("no params")?
-                .iter()
-                .map(|p| Param {
-                    ty: p[0].as_str().unwrap_or_default().into(),
-                    name: p[1].as_str().unwrap_or_default().into(),
-                })
-                .collect(),
-            variadic: s["variadic"].as_bool().unwrap_or(false),
-        })
-    };
-    Ok(CallCard {
-        callee: FunctionId {
-            library: text(v, "library")?,
-            function: text(v, "function")?,
-        },
-        name: text(v, "name")?,
-        state: text(v, "state")?,
-        said: said(&v["said"]),
-        signature,
-        doc: v["doc"].as_str().map(String::from),
-        from: v["from"].as_str().unwrap_or_default().into(),
-        follow: v["follow"].as_str().unwrap_or_default().into(),
-        followable: v["followable"].as_bool().unwrap_or(false),
-    })
-}
-
-fn action(a: &str) -> Result<Action, String> {
-    Ok(match a {
-        "customize" => Action::Customize,
-        "value" => Action::Value,
-        "uses" => Action::Uses,
-        "copy" => Action::Copy,
-        "card" => Action::Card,
-        "follow" => Action::Follow,
-        "name" => Action::Name,
-        "global" => Action::Global,
-        other => return Err(format!("an action serve has and atlas-api lacks: {other}")),
-    })
-}
-
-/// `undefined1 [16]` as the element type and the count.
-fn array_of(ty: &str) -> (String, Option<u32>) {
-    if let Some((element, n)) = ty.trim().strip_suffix(']').and_then(|t| t.rsplit_once('[')) {
-        if let Ok(n) = n.trim().parse() {
-            return (element.trim().into(), Some(n));
-        }
+            .map(|applied| applied.message);
+        out.push((p.edit.clone(), answer));
     }
-    (ty.trim().into(), None)
+    Ok(out)
 }
 
-pub fn menu(
-    function: &FunctionId,
-    v: &Value,
-    pick: impl Fn(&Value) -> Result<Source, String>,
-) -> Result<(TokenMenu, Option<CustomizeForm>), String> {
-    let kind = match v["kind"].as_str().ok_or("no kind")? {
-        "local" => MenuKind::Local,
-        "call" => MenuKind::Call,
-        "global" => MenuKind::Global,
-        "constant" => MenuKind::Constant,
-        "none" => MenuKind::None,
-        other => {
-            return Err(format!(
-                "a menu kind serve has and atlas-api lacks: {other}"
-            ))
-        }
-    };
-    let items = v["items"]
-        .as_array()
-        .ok_or("no items")?
+/// One command of every kind: the edits a person makes of the spike's function and of the others
+/// recorded whole, with the texts atlas_fake::typed names, and a refusal of several.
+fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
+    let c = r.c.first().ok_or("the recording holds no C")?;
+    let function = c.function.clone();
+    let address = c.address;
+    let first = r
+        .forms
         .iter()
-        .map(|i| {
-            Ok(MenuItem {
-                action: action(i["action"].as_str().ok_or("no action")?)?,
-                label: text(i, "label")?,
-                detail: i["detail"].as_str().unwrap_or_default().into(),
-            })
-        })
-        .collect::<Result<_, String>>()?;
-    let l = &v["local"];
-    let form = if l.is_null() {
-        None
-    } else {
-        let (ty, array) = array_of(&text(l, "ty")?);
-        Some(CustomizeForm {
-            local: LocalId {
-                function: function.clone(),
-                storage: storage(&l["storage"]).ok_or("a local with no storage")?,
-            },
-            name: text(l, "name")?,
-            ty,
-            array,
-            types: l["types"]
-                .as_array()
-                .map(|t| {
-                    t.iter()
-                        .filter_map(|t| t.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            uses: l["uses"]
-                .as_array()
-                .map(|u| {
-                    u.iter()
-                        .filter_map(|u| u.as_u64().map(|u| u as usize))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            source: SourceLine {
-                label: l["source"]["cited"]["label"]
-                    .as_str()
-                    .unwrap_or("no source offered")
-                    .into(),
-                pick: pick(&l["source"]["target"])?,
-            },
-        })
+        .find(|f| f.local.function == function)
+        .ok_or("the recording holds no local's form")?;
+    let image = match &first.source.pick {
+        Source::Reading { image, .. } => image.clone(),
+        _ => format!("{LIBRARY}.sprx"),
     };
-    Ok((
-        TokenMenu {
-            kind,
-            head: text(v, "head")?,
-            items,
-        },
-        form,
-    ))
-}
-
-/// serve's version bar: platforms are names, firmwares and arms `{firmware|arm, text}`.
-fn versions(library: &str, v: &Value) -> Result<Versions, String> {
-    let choices = |key: &str, id: &str| -> Vec<Choice> {
-        v[key]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|c| match c {
-                        Value::String(s) => Some(Choice {
-                            id: s.clone(),
-                            text: s.to_uppercase(),
-                        }),
-                        c => Some(Choice {
-                            id: c[id].as_str().or(c["id"].as_str())?.into(),
-                            text: c["text"].as_str()?.into(),
-                        }),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+    let read = Source::Reading {
+        image,
+        at: format!("{address:#x}"),
     };
-    Ok(Versions {
-        library: library.into(),
-        bar: text(v, "bar")?,
-        platforms: choices("platforms", "platform"),
-        firmwares: choices("firmwares", "firmware"),
-        arms: choices("arms", "arm"),
-    })
-}
-
-pub fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
-    let steps = v["steps"]
-        .as_array()
-        .ok_or("no steps")?
+    let mut plans = Vec::new();
+    // annotations/: each local named, one as an array of bytes, one refused, one typed unnamed.
+    for (k, form) in r
+        .forms
         .iter()
-        .map(|s| {
-            Ok(Step {
-                label: text(s, "label")?,
-                text: text(s, "text")?,
-                state: match s["state"].as_str().ok_or("no state")? {
-                    "done" => StepState::Done,
-                    "current" => StepState::Current,
-                    "todo" => StepState::Todo,
-                    "waiting" => StepState::Waiting,
-                    "unsourced" => StepState::Unsourced,
-                    other => return Err(format!("a step state atlas-api lacks: {other}")),
-                },
-                why: s["why"].as_str().unwrap_or_default().into(),
-                kind: s["kind"].as_str().unwrap_or_default().into(),
-                position: s["position"].as_u64().map(|p| p as usize),
-                form: s["form"].as_bool().unwrap_or(false),
-                open: s["open"]
-                    .as_array()
-                    .map(|o| {
-                        o.iter()
-                            .map(|o| Open {
-                                what: o["what"].as_str().unwrap_or_default().into(),
-                                methods: o["methods"].as_str().unwrap_or_default().into(),
-                                person: o["person"].as_bool().unwrap_or(false),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                notes: s["notes"]
-                    .as_array()
-                    .map(|n| {
-                        n.iter()
-                            .filter_map(|n| n.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            })
-        })
-        .collect::<Result<_, String>>()?;
-    Ok(Steps {
-        function: function.clone(),
-        steps,
-        done: v["done"].as_u64().unwrap_or(0) as usize,
-        total: v["total"].as_u64().unwrap_or(0) as usize,
-        name: v["name"].as_str().unwrap_or_default().into(),
-        group: v["group"].as_str().unwrap_or_default().into(),
-        percent: v["percent"].as_f64().unwrap_or(0.0).round() as u32,
-        current: v["current"].as_u64().map(|c| c as usize),
-    })
-}
-
-/// The value of `key` in the `[section]` of a pins.toml.
-pub fn pin(pins: &str, section: &str, key: &str) -> Option<String> {
-    let mut inside = false;
-    for line in pins.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            inside = line == format!("[{section}]");
-        } else if inside {
-            if let Some((k, v)) = line.split_once('=') {
-                if k.trim() == key {
-                    return Some(v.trim().trim_matches('"').into());
-                }
-            }
-        }
+        .filter(|f| f.local.function == function)
+        .enumerate()
+    {
+        plans.push(plan(Edit::Local(CustomizeLocal {
+            local: form.local.clone(),
+            name: typed::local(k),
+            ty: form.ty.clone(),
+            array: form.array,
+            source: form.source.pick.clone(),
+        })));
     }
-    None
-}
+    if let Some(form) = r
+        .forms
+        .iter()
+        .find(|f| f.local.function == function && f.array.is_some())
+    {
+        plans.push(plan(Edit::Local(CustomizeLocal {
+            local: form.local.clone(),
+            name: "atlas_bytes".into(),
+            ty: "uint8_t".into(),
+            array: form.array,
+            source: form.source.pick.clone(),
+        })));
+    }
+    let base = CustomizeLocal {
+        local: first.local.clone(),
+        name: first.name.clone(),
+        ty: first.ty.clone(),
+        array: first.array,
+        source: first.source.pick.clone(),
+    };
+    plans.push(plan(Edit::Local(CustomizeLocal {
+        name: "1bad".into(),
+        ..base.clone()
+    })));
+    plans.push(plan(Edit::Local(CustomizeLocal {
+        ty: "uint64_t".into(),
+        array: None,
+        ..base.clone()
+    })));
 
-/// unlink(2) of ps4-abi's pinned FreeBSD 11 tree, by its pinned mandoc, as Markdown.
-///
-/// mandoc's Markdown output draws `.Xr` as plain text, so each `.Xr name section` is given to it
-/// as `.Lk man:name.section name(section)`, which it renders as a Markdown link.
-fn unlink_page(pins: &str) -> Result<ManualPage, String> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let commit = pin(pins, "freebsd.11", "commit").ok_or("pins.toml has no [freebsd.11] commit")?;
-    let version = pin(pins, "mandoc", "version").ok_or("pins.toml has no [mandoc] version")?;
-    let tree = home.join(format!(".cache/ps4-abi-freebsd-{}", &commit[..12]));
-    let file = "lib/libc/sys/unlink.2";
-    let mdoc = std::fs::read_to_string(tree.join(file)).map_err(|e| {
-        format!(
-            "{}: {e} (ps4-abi's scripts/fetch-freebsd.sh)",
-            tree.join(file).display()
-        )
-    })?;
-    let mandoc = home.join(format!(".cache/ps4-abi-mandoc/{version}/bin/mandoc"));
-    let markdown = crate::views::markdown_of(&mandoc, &mdoc).map_err(|e| format!("{file}: {e}"))?;
-    Ok(ManualPage {
+    // names/: the spike's function, its name, a parameter, its return, doc, error, page, arity.
+    for name in [c.name.clone(), format!("{}Wrong", c.name)] {
+        plans.push(plan(Edit::FunctionName {
+            function: function.clone(),
+            name,
+        }));
+    }
+    for (part, text) in [(Part::Name, "atlas_param"), (Part::Type, "void *")] {
+        plans.push(plan(Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part,
+            text: text.into(),
+            source: read.clone(),
+            also: vec![],
+        }));
+    }
+    plans.push(plan(Edit::Returns {
+        function: function.clone(),
+        ty: "int32_t".into(),
+        source: read.clone(),
+        also: vec![],
+    }));
+    let bad = Source::Reading {
+        image: format!("{LIBRARY}.sprx"),
+        at: "zz".into(),
+    };
+    for source in [read.clone(), bad] {
+        plans.push(plan(Edit::Doc {
+            function: function.clone(),
+            param: None,
+            text: typed::DOC.into(),
+            source,
+            also: vec![],
+        }));
+    }
+    plans.push(plan(Edit::Error {
+        function: function.clone(),
+        code: "SCE_RANDOM_ERROR_ATLAS".into(),
+        text: typed::ERROR_TEXT.into(),
+        source: read.clone(),
+        also: vec![],
+    }));
+    plans.push(plan(Edit::FreebsdPage {
+        function: function.clone(),
         page: PageId {
-            name: "unlink".into(),
+            name: "getrandom".into(),
             section: "2".into(),
         },
-        from: format!(
-            "FreeBSD 11 @ {} {file}, mandoc {version} -T markdown",
-            &commit[..12]
-        ),
-        markdown,
-    })
+        source: read.clone(),
+        also: vec![],
+    }));
+    // The arity: the first value offered, and one beyond every value offered.
+    let values: Vec<u32> = r
+        .function_views
+        .fill_ins
+        .iter()
+        .filter(|(at, _)| at.function == function)
+        .find_map(|(_, fill)| fill.as_ref().ok()?.arity.clone())
+        .map(|a| a.values)
+        .unwrap_or_default();
+    let beyond = values.iter().max().map_or(7, |m| m + 1);
+    for n in values.first().copied().into_iter().chain([beyond]) {
+        plans.push(plan(Edit::Arity {
+            function: function.clone(),
+            arity: n,
+            source: read.clone(),
+            also: vec![],
+        }));
+    }
+    plans.push(plan(Edit::Carry {
+        function: function.clone(),
+        section: CarrySection::Description,
+        carried: true,
+    }));
+
+    // A structure, by a layout key of the function's first parameter: named, a field named, a
+    // filler split and a field merged.
+    let layout = format!("{LIBRARY}:{NID}:arg0");
+    plans.push(plan(Edit::Structure {
+        layout: layout.clone(),
+        name: "atlas_struct".into(),
+        source: read.clone(),
+    }));
+    plans.push(plan(Edit::Field {
+        layout: layout.clone(),
+        index: 0,
+        part: Part::Name,
+        text: "atlas_field".into(),
+        source: read.clone(),
+    }));
+    plans.push(plan(Edit::Split {
+        layout: layout.clone(),
+        at: 4,
+    }));
+    plans.push(plan(Edit::Merge { layout, index: 0 }));
+
+    // annotations/: a label of the first unexported call, else of the function shown; a global
+    // over the first data address the C names (else the function's own, which is refused as
+    // data), a scalar over its first bytes and a field of the structure laid there.
+    let label_at = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.calls)
+        .find_map(|call| {
+            let t = call.target.as_ref()?;
+            u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
+        })
+        .unwrap_or(address);
+    plans.push(plan(Edit::Label {
+        function: function.clone(),
+        address: label_at,
+        name: typed::LABEL.into(),
+        source: read.clone(),
+    }));
+    let global = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match t.subject {
+            Some(Subject::Global { address }) => Some(address),
+            _ => None,
+        })
+        .unwrap_or(address);
+    plans.push(plan(Edit::Global {
+        function: function.clone(),
+        at: global,
+        size: 8,
+        name: typed::GLOBAL.into(),
+        source: read.clone(),
+    }));
+    plans.push(plan(Edit::GlobalScalar {
+        function: function.clone(),
+        at: global,
+        size: 4,
+        part: Part::Name,
+        text: "atlas_scalar".into(),
+        source: read.clone(),
+    }));
+    plans.push(plan(Edit::GlobalField {
+        function: function.clone(),
+        at: global,
+        offset: 0,
+        size: 4,
+        part: Part::Name,
+        text: "atlas_member".into(),
+        source: read.clone(),
+    }));
+
+    // constants: a value of a set not made, then every other edit of a set, each over a set made.
+    let set = "atlas_set".to_string();
+    plans.push(plan(Edit::ConstantValue {
+        library: LIBRARY.into(),
+        set: set.clone(),
+        value: 1,
+        name: "SCE_RANDOM_ATLAS".into(),
+        source: read.clone(),
+    }));
+    plans.extend(function_view_plans(r));
+    plans.extend(see_also_plans(r));
+    let made = Edit::ConstantNew {
+        library: LIBRARY.into(),
+        set: set.clone(),
+        kind: SetKind::Enum,
+    };
+    plans.push(plan(made.clone()));
+    let ty = BindTarget::Type {
+        ty: "atlas_t".into(),
+    };
+    for edit in [
+        Edit::ConstantKind {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            kind: SetKind::Flags,
+        },
+        Edit::ConstantFrom {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            from: Some(atlas_api::Family {
+                tree: "11".into(),
+                header: "sys/sys/time.h".into(),
+                prefix: "CLOCK_".into(),
+            }),
+        },
+        Edit::ConstantRemoveValue {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            value: 1,
+        },
+        Edit::ConstantBind {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            target: ty.clone(),
+            source: read.clone(),
+        },
+        Edit::ConstantUnbind {
+            library: LIBRARY.into(),
+            set: set.clone(),
+            target: ty,
+        },
+        Edit::ConstantRemove {
+            library: LIBRARY.into(),
+            set,
+        },
+    ] {
+        plans.push(Plan {
+            setup: vec![made.clone()],
+            edit,
+        });
+    }
+    plans.extend(code_view_plans(r, first)?);
+
+    // Save and discard, each over the first local named.
+    let named = Edit::Local(CustomizeLocal {
+        name: typed::local(0),
+        ..base
+    });
+    for edit in [Edit::Save { confirmed: vec![] }, Edit::Discard] {
+        plans.push(Plan {
+            setup: vec![named.clone()],
+            edit,
+        });
+    }
+    Ok(plans)
+}
+
+/// ATL-2.3: an edit of each part the function view fills in, of each function recorded whole
+/// after the first, with the pick its source form offers first and the texts atlas_fake::typed
+/// names; one refused on its pick; one backing another part too; each paragraph and section of
+/// FreeBSD's page toggled.
+fn function_view_plans(r: &Recording) -> Vec<Plan> {
+    let mut plans = Vec::new();
+    let v = &r.function_views;
+    let spike = r.functions.first().map(|(f, _)| f);
+    for (of, form) in &v.source_forms {
+        let (FormFor::Part { function, part }, Ok(form)) = (of, form) else {
+            continue;
+        };
+        if Some(function) == spike {
+            continue;
+        }
+        let Some(pick) = first_pick(form) else {
+            continue;
+        };
+        // A pick the form offers first that writes no source is not recorded as an edit.
+        let Ok(source) = Source::from_pick(&pick) else {
+            continue;
+        };
+        let param = part
+            .split_once('.')
+            .and_then(|(i, p)| Some((i.parse::<usize>().ok()?, p)));
+        match (part.as_str(), param) {
+            ("doc", _) => {
+                let doc = |source: Source, also: Vec<String>| {
+                    plan(Edit::Doc {
+                        function: function.clone(),
+                        param: None,
+                        text: typed::DOC.into(),
+                        source,
+                        also,
+                    })
+                };
+                plans.push(doc(source.clone(), vec![]));
+                let kind = pick.get("kind").cloned().unwrap_or_default();
+                if let Some(back) = form.backs.iter().find(|b| b.kinds.contains(&kind)) {
+                    plans.push(doc(source.clone(), vec![back.id.clone()]));
+                }
+                let mut bad = form
+                    .kinds
+                    .iter()
+                    .find(|k| k.kind == "reading")
+                    .map(default_pick)
+                    .unwrap_or_default();
+                bad.insert("at".into(), "zz".into());
+                if let Ok(bad) = Source::from_pick(&bad) {
+                    plans.push(doc(bad, vec![]));
+                }
+            }
+            ("errors", _) => plans.push(plan(Edit::Error {
+                function: function.clone(),
+                code: typed::ERROR_CODE.into(),
+                text: typed::ERROR_TEXT.into(),
+                source,
+                also: vec![],
+            })),
+            ("arity", _) => {
+                for n in typed::ARITIES {
+                    plans.push(plan(Edit::Arity {
+                        function: function.clone(),
+                        arity: *n,
+                        source: source.clone(),
+                        also: vec![],
+                    }));
+                }
+            }
+            ("returns", _) => plans.push(plan(Edit::Returns {
+                function: function.clone(),
+                ty: typed::RETURNS.into(),
+                source,
+                also: vec![],
+            })),
+            (_, Some((index, p))) => {
+                let (part, text) = match p {
+                    "name" => (Part::Name, typed::PARAM_NAME),
+                    _ => (Part::Type, typed::PARAM_TYPE),
+                };
+                plans.push(plan(Edit::Param {
+                    function: function.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source,
+                    also: vec![],
+                }));
+            }
+            _ => {}
+        }
+    }
+    for (function, carry) in &v.carries {
+        let Ok(carry) = carry else { continue };
+        if Some(function) == spike {
+            continue;
+        }
+        for s in &carry.sections {
+            plans.push(plan(Edit::Carry {
+                function: function.clone(),
+                section: s.section,
+                carried: !s.carried,
+            }));
+            for p in &s.paragraphs {
+                plans.push(plan(Edit::Paragraph {
+                    function: function.clone(),
+                    section: s.section,
+                    paragraph: p.id.clone(),
+                    ticked: !p.ticked,
+                }));
+            }
+        }
+    }
+    plans
+}
+
+/// SEE ALSO and ready (ATL-2.9), of each function whose steps have them: a page proposed added,
+/// and removed again over its adding where the function is named; a page listed removed; a page
+/// typed added; ready turned the other way.
+fn see_also_plans(r: &Recording) -> Vec<Plan> {
+    let mut plans = Vec::new();
+    let mut seen = Vec::new();
+    let named = |f: &FunctionId| {
+        r.function_views.fill_ins.iter().any(|(at, fill)| {
+            at.function == *f
+                && fill.as_ref().is_ok_and(|fill| {
+                    fill.fields.iter().any(|x| {
+                        x.of == FieldOf::Name && x.value.first().is_some_and(|v| !v.is_empty())
+                    })
+                })
+        })
+    };
+    for (at, fill) in &r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        let f = &at.function;
+        if let Some(s) = &fill.see_also {
+            if seen.contains(&(f.clone(), "see_also")) {
+                continue;
+            }
+            seen.push((f.clone(), "see_also"));
+            let see = |page: &str, listed: bool| Edit::SeeAlso {
+                function: f.clone(),
+                page: page.into(),
+                listed,
+            };
+            if let Some(page) = s.proposed.first() {
+                plans.push(plan(see(page, true)));
+                if named(f) {
+                    plans.push(Plan {
+                        setup: vec![see(page, true)],
+                        edit: see(page, false),
+                    });
+                }
+            }
+            if let Some(page) = s.listed.first() {
+                plans.push(plan(see(page, false)));
+            }
+            if !s.listed.iter().any(|p| p == typed::SEE_ALSO) {
+                plans.push(plan(see(typed::SEE_ALSO, true)));
+            }
+        }
+        if let Some(ready) = fill.ready {
+            if seen.contains(&(f.clone(), "ready")) {
+                continue;
+            }
+            seen.push((f.clone(), "ready"));
+            plans.push(plan(Edit::Ready {
+                function: f.clone(),
+                ready: !ready,
+            }));
+        }
+    }
+    plans
+}
+
+/// ATL-2.4: each value of the first function's merged variables named alone; a structure of its
+/// image, and its first local typed as it; its first local with the first source its form in
+/// annotations/ offers; the structure over the first global the functions read, and its field.
+fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Vec<Plan>, String> {
+    let mut plans = Vec::new();
+    let c = r.c.first().ok_or("the recording holds no C")?;
+    let function = c.function.clone();
+    let source = first.source.pick.clone();
+    for (k, v) in c.values.iter().enumerate() {
+        let Some(storage) = &v.storage else { continue };
+        let token = c
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .find(|t| t.value == Some(k));
+        let Some(t) = token else { continue };
+        let pick = match &t.subject {
+            Some(Subject::Local { storage: s }) => r
+                .forms
+                .iter()
+                .find(|f| f.local.function == function && f.local.storage == *s)
+                .map(|f| f.source.pick.clone())
+                .unwrap_or_else(|| source.clone()),
+            _ => source.clone(),
+        };
+        plans.push(plan(Edit::Value {
+            function: function.clone(),
+            storage: storage.clone(),
+            name: typed::value(k),
+            source: pick,
+        }));
+    }
+    let structure = Edit::ImageStructure {
+        function: function.clone(),
+        name: typed::IMAGE_STRUCTURE.into(),
+        size: typed::IMAGE_STRUCTURE_SIZE,
+        source: source.clone(),
+    };
+    plans.push(plan(structure.clone()));
+    plans.push(Plan {
+        setup: vec![structure],
+        edit: Edit::Local(CustomizeLocal {
+            local: first.local.clone(),
+            name: typed::local(0),
+            ty: format!("struct {}", typed::IMAGE_STRUCTURE),
+            array: None,
+            source: source.clone(),
+        }),
+    });
+    let local_form = r
+        .function_views
+        .source_forms
+        .iter()
+        .find_map(|(of, f)| match (of, f) {
+            (
+                FormFor::Local {
+                    local,
+                    part: Part::Name,
+                },
+                Ok(f),
+            ) if *local == first.local => Some(f),
+            _ => None,
+        });
+    if let Some(pick) = local_form.and_then(first_pick) {
+        if let Ok(other) = Source::from_pick(&pick) {
+            if other != source {
+                plans.push(plan(Edit::Local(CustomizeLocal {
+                    local: first.local.clone(),
+                    name: typed::local(0),
+                    ty: first.ty.clone(),
+                    array: first.array,
+                    source: other,
+                })));
+            }
+        }
+    }
+    let global = r
+        .code_views
+        .globals
+        .iter()
+        .find_map(|(at, g)| Some((at, g.as_ref().ok()?)));
+    if let Some((at, g)) = global {
+        if let Some(src) = &g.source {
+            let structure = Edit::Global {
+                function: at.function.clone(),
+                at: g.start,
+                size: g.size,
+                name: typed::GLOBAL.into(),
+                source: src.pick.clone(),
+            };
+            plans.push(plan(structure.clone()));
+            plans.push(Plan {
+                setup: vec![structure],
+                edit: Edit::GlobalField {
+                    function: at.function.clone(),
+                    at: g.start,
+                    offset: g.offset,
+                    size: g.width.unwrap_or(8),
+                    part: Part::Name,
+                    text: typed::GLOBAL_FIELD.into(),
+                    source: src.pick.clone(),
+                },
+            });
+        }
+    }
+    Ok(plans)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A command made over another is asked after it: the plan keeps its setup. The control: a
+    /// plan of none has none.
     #[test]
-    fn an_array_type_splits_into_its_element_and_count() {
-        assert_eq!(array_of("undefined1 [16]"), ("undefined1".into(), Some(16)));
-        // Control: a type that is no array keeps its text and no count.
-        assert_eq!(array_of("int32_t"), ("int32_t".into(), None));
-    }
-
-    #[test]
-    fn a_pin_is_read_from_its_own_section_only() {
-        let pins = "[a]\nversion = \"1\"\n[mandoc]\nversion = \"1.14.6\"\n";
-        assert_eq!(pin(pins, "mandoc", "version").as_deref(), Some("1.14.6"));
-        assert_eq!(pin(pins, "b", "version"), None);
-    }
-
-    #[test]
-    fn a_chunked_body_is_joined() {
-        assert_eq!(dechunk("3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n"), "abcde");
+    fn a_command_made_over_an_edit_keeps_it() {
+        let made = Edit::ConstantNew {
+            library: LIBRARY.into(),
+            set: "atlas_set".into(),
+            kind: SetKind::Enum,
+        };
+        let p = Plan {
+            setup: vec![made.clone()],
+            edit: Edit::ConstantRemove {
+                library: LIBRARY.into(),
+                set: "atlas_set".into(),
+            },
+        };
+        assert_eq!(p.setup, vec![made]);
+        assert!(plan(Edit::Discard).setup.is_empty());
     }
 }

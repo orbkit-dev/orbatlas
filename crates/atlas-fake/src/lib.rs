@@ -1,7 +1,8 @@
 //! The Atlas trait implemented from recorded answers: the front end runs and is tested without the application behind it.
 //!
-//! ATL-1: the recording is made by `cargo xtask record-spike` from ps4-abi's serve and kept under
-//! `~/.cache/orbatlas-spike/`, never in this repository (it holds Sony's code as decompiled C).
+//! ATL-1: the recording is made by `cargo xtask record-spike` from atlas-app over ps4-abi's data and
+//! the owner's store (ATL-6) and kept under `~/.cache/orbatlas-spike/`, never in this repository (it
+//! holds Sony's code as decompiled C).
 //! ATL-2.1: it holds serve's answer to each command recorded (`cargo xtask record-commands`), and
 //! the fake applies a command it has an answer for to an in-memory copy of the recording.
 #![forbid(unsafe_code)]
@@ -150,9 +151,8 @@ pub fn recording_path() -> PathBuf {
 
 /// How to make the recording, for every message that finds it missing.
 pub const HOW_TO_RECORD: &str =
-    "record it with `cargo xtask record-spike --ps4-abi <ps4-abi checkout>` \
-     (runs that checkout's built `ps4-abi serve` on port 7391, in a scratch copy of its data, \
-     and its pinned mandoc)";
+    "record it with `ORBATLAS_STORE=<the store> cargo xtask record-spike` (asks atlas-app over \
+     ps4-abi's data at its pinned commit, in a scratch copy, and the store, read only)";
 
 /// recordings/tiny.json, as committed.
 pub const TINY: &str = include_str!("../recordings/tiny.json");

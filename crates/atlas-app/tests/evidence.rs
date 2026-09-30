@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-70, doc-5 §3.1–§3.4: the function list grouped by every library open, the header block, one
-//! findings line in full, and the code's marks and their findings selecting each other. Each check
+//! ABI-70, doc-5 §3.2–§3.4: the header block, one findings line in full, and the code's marks and
+//! their findings linking each other. Each check
 //! has a control; every one works on a scratch copy of names/.
 
 mod support;
@@ -10,7 +10,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_app::code::Code;
-use atlas_app::workbench::{Entry, Pointed, Workbench};
+use atlas_app::workbench::{Shown, Workbench};
 use atlas_app::{NamesPath, Part, Session, Sourced};
 use atlas_shared::nid;
 use serde_json::json;
@@ -64,123 +64,6 @@ fn ime(dir: &Path, external: bool) -> Session {
     } else {
         session
     }
-}
-
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("measured");
-    wb.select(i);
-}
-
-/// The function list as `(library, what)`: a library's heading as its name, a row as its mark and
-/// the name shown, a group's heading left out.
-fn list(wb: &Workbench) -> Vec<(String, String)> {
-    wb.entries()
-        .into_iter()
-        .filter_map(|e| match e {
-            Entry::Library { library } => Some((library.clone(), format!("── {library}"))),
-            Entry::Row { library, row } => {
-                let m = wb.library_marks(&library)?;
-                let r = &m.rows[row];
-                Some((library, format!("{} {}", r.mark(), r.shown())))
-            }
-            Entry::Group { .. } => None,
-        })
-        .collect()
-}
-
-// --- AC1: the list grouped by library, and moving crosses libraries ---------------------------------
-
-/// With libSceIme and libSceKeyboard open, the list holds each under its heading with its own
-/// marks, and a move crosses from one to the other, making it current. The marks of both are built
-/// once and read after that. The control: with one library open,
-/// there is no heading, and a move down from the last row stays there.
-#[test]
-fn the_list_groups_every_library_open_and_moving_crosses_them() {
-    let dir = Scratch::new("grouped");
-    let mut wb = Workbench::new(ime(&dir.0, true));
-    wb.set_search("Open");
-
-    // The control first: one library, no heading, and the last row holds.
-    let one = list(&wb);
-    assert!(one.iter().all(|(_, l)| !l.starts_with("──")), "{one:?}");
-    let last = *wb.visible().last().expect("a row matches");
-    wb.select(last);
-    wb.move_by(1).expect("moves");
-    assert_eq!(("libSceIme", last), (wb.session.library(), wb.selected[0]));
-
-    wb.open_library("libSceKeyboard").expect("opens");
-    wb.open_library("libSceIme").expect("opens again");
-    let drawn = list(&wb);
-    let ime = drawn
-        .iter()
-        .position(|(_, l)| l == "── libSceIme")
-        .unwrap_or_else(|| panic!("libSceIme's heading: {drawn:?}"));
-    let keyboard = drawn
-        .iter()
-        .position(|(_, l)| l == "── libSceKeyboard")
-        .unwrap_or_else(|| panic!("libSceKeyboard's heading: {drawn:?}"));
-    assert!(ime < keyboard, "{drawn:?}");
-    // Each library's rows under its own heading, each with its own marks: libSceIme's sceImeOpen
-    // is named in names/, libSceKeyboard's sceKeyboardOpen only known to ps4libdoc.
-    let named = drawn
-        .iter()
-        .position(|(l, r)| l == "libSceIme" && r == "✓ sceImeOpen")
-        .unwrap_or_else(|| panic!("{drawn:?}"));
-    let known = drawn
-        .iter()
-        .position(|(l, r)| l == "libSceKeyboard" && r == "· sceKeyboardOpen")
-        .unwrap_or_else(|| panic!("{drawn:?}"));
-    assert!(
-        ime < named && named < keyboard && keyboard < known,
-        "{drawn:?}"
-    );
-
-    // Down from libSceIme's last row lands on libSceKeyboard's first, which becomes current.
-    wb.select(last);
-    wb.move_by(1).expect("moves");
-    assert_eq!("libSceKeyboard", wb.session.library());
-    let first = wb.visible()[0];
-    assert_eq!(first, wb.selected[0]);
-    let row = &wb.marks().rows[wb.selected[0]];
-    assert!(row.shown().contains("sceKeyboard"), "{}", row.shown());
-
-    // Up crosses back, to libSceIme's last row.
-    wb.move_by(-1).expect("moves");
-    assert_eq!(("libSceIme", last), (wb.session.library(), wb.selected[0]));
-    list(&wb);
-    // Each library open has its marks built once, and then kept for its revision.
-    wb.prepare_marks().expect("prepared");
-    let built = wb.marks_built.get();
-    assert_eq!(wb.session.libraries().len(), built, "once per library");
-    for _ in 0..3 {
-        wb.move_by(1).expect("moves");
-        list(&wb);
-        wb.move_by(-1).expect("moves");
-        list(&wb);
-    }
-    assert_eq!(("libSceIme", last), (wb.session.library(), wb.selected[0]));
-    assert_eq!(
-        built,
-        wb.marks_built.get(),
-        "crossing and listing built no marks again: each library's are kept for its revision"
-    );
-
-    // An edit in one library builds its marks once more, and not the other's.
-    wb.session
-        .toggle_function_flag(&nid("sceImeOpen"), "unsure")
-        .expect("edited");
-    list(&wb);
-    list(&wb);
-    assert_eq!(built + 1, wb.marks_built.get());
-    assert!(matches!(
-        wb.entries().first(),
-        Some(Entry::Library { library }) if library == "libSceIme"
-    ));
 }
 
 // --- AC2: the block the header carries --------------------------------------------------------------
@@ -403,9 +286,8 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
 #[test]
 fn a_findings_line_in_full_has_its_assumption_method_and_task() {
     let dir = Scratch::new("one");
-    let mut wb = Workbench::new(ime(&dir.0, false));
-    select(&mut wb, PANEL_SIZE);
-    let findings = wb.findings();
+    let wb = Workbench::new(ime(&dir.0, false));
+    let findings = wb.findings(PANEL_SIZE);
     assert_eq!("arity", findings[0].label);
     assert_eq!("floor 3 .. no ceiling", findings[0].text);
     let text = findings[0].detail().join("\n");
@@ -454,17 +336,19 @@ fn tiny(dir: &Path) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-/// In sceTinyPassesSecond's code, the call that passes its second argument on is marked; the cursor
-/// on it links the finding of that flow, whose detail has the flows' method. The other way, pointing
-/// at that finding puts the code cursor on the call. The control: a line with no mark links no
-/// finding, and a finding with no address leaves the code cursor where it was.
+/// In sceTinyPassesSecond's code, the call that passes its second argument on is marked; its line
+/// links the finding of that flow, whose detail has the flows' method. The other way, that
+/// finding's next address is the call's line. The control: a line with no mark links no finding,
+/// and a finding with no address leads to no line.
 #[test]
-fn a_code_mark_and_its_finding_select_each_other() {
+fn a_code_mark_and_its_finding_link_each_other() {
     let dir = Scratch::new("link");
     let mut wb = tiny(&dir.0);
-    select(&mut wb, &nid("sceTinyPassesSecond"));
-    let lines = wb.code_lines().expect("the image was found");
-    let findings = wb.findings();
+    let passes = nid("sceTinyPassesSecond");
+    let shown = wb.shown("libSceTiny", &passes).expect("shown");
+    assert_eq!(Shown::Export(passes.clone()), shown);
+    let lines = wb.code_lines(&shown).expect("the image was found");
+    let findings = wb.findings(&passes);
     let flow = findings
         .iter()
         .position(|f| {
@@ -479,19 +363,17 @@ fn a_code_mark_and_its_finding_select_each_other() {
         .position(|l| l.address == Some(at))
         .expect("the call is listed");
 
-    // The code selects the finding.
+    // The code links the finding.
     let unmarked = atlas_app::findings::addresses(&lines)
         .iter()
         .position(|a| a.is_none_or(|a| findings.iter().all(|f| !f.at.contains(&a))))
         .expect("a line no finding was seen at");
     assert!(unmarked < call, "the label comes first");
-    wb.code_cursor = unmarked;
     assert!(
-        wb.linked_findings().is_empty(),
+        atlas_app::findings::linked(&lines, unmarked, &findings).is_empty(),
         "the control: nothing linked"
     );
-    wb.code_cursor = call;
-    let linked = wb.linked_findings();
+    let linked = atlas_app::findings::linked(&lines, call, &findings);
     assert!(linked.contains(&flow), "{linked:?}");
     assert!(linked.iter().all(|i| findings[*i].at.contains(&at)));
     assert!(findings[flow].text.contains(&nid("sceTinyTakesPath")));
@@ -499,20 +381,18 @@ fn a_code_mark_and_its_finding_select_each_other() {
     assert!(text.contains(&format!("seen at {at:#x}")), "{text}");
     assert!(text.contains("task: ABI-53"), "{text}");
 
-    // The finding selects the code: the arity line first, which has no address, then the flow.
-    wb.code_cursor = 0;
+    // The finding leads to the code: the arity line, which has no address, nowhere; the flow to
+    // its call.
     assert!(findings[0].at.is_empty());
-    let refused = wb.point(0).expect_err("no address");
-    assert!(refused.contains("seen at no instruction"), "{refused}");
-    assert_eq!(0, wb.code_cursor, "a finding with no address moves nothing");
-    let Pointed::Line { line } = wb.point(flow).expect("points") else {
-        panic!("not a line")
-    };
+    assert_eq!(None, findings[0].next_address(lines[0].address));
+    let next = findings[flow]
+        .next_address(lines[0].address)
+        .expect("an address");
+    let line = lines
+        .iter()
+        .position(|l| l.address == Some(next))
+        .expect("listed");
     assert_eq!(call, line);
-    assert_eq!(
-        call, wb.code_cursor,
-        "the finding put the code cursor on its call"
-    );
     assert!(
         lines[call].text().contains("call"),
         "{}",

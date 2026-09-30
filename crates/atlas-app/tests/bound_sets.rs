@@ -109,14 +109,9 @@ fn wb(dir: &Path, bound: bool) -> Workbench {
 /// The C of `function`, as text.
 fn c(wb: &mut Workbench, function: &str) -> String {
     let n = nid(function);
-    let i = wb
-        .session
-        .functions()
-        .iter()
-        .position(|r| r.nid == n)
-        .expect("listed");
-    wb.select(i);
-    let p = wb.decompile_shown().expect("the C");
+    let lib = wb.session.library().to_owned();
+    let shown = wb.shown(&lib, &n).expect("listed");
+    let p = wb.decompile(&shown).expect("the C");
     p.lines
         .iter()
         .map(|l| l.text())

@@ -12,7 +12,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_app::code::{c_text, Code};
-use atlas_app::workbench::{Followed, Workbench};
+use atlas_app::workbench::{Followed, Shown, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_decomp::decomp::Decomp as Ghidra;
 use atlas_shared::nid;
@@ -98,34 +98,27 @@ fn tiny(dir: &Path, g: Ghidra) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-fn select(wb: &mut Workbench, nid: &str) {
-    let i = wb
-        .marks()
-        .rows
-        .iter()
-        .position(|r| r.nid == nid)
-        .expect("listed");
-    wb.select(i);
-    wb.code_cursor = 0;
-    wb.unexported = None;
+/// What the code views show of export `nid` of libSceTiny.
+fn select(wb: &mut Workbench, nid: &str) -> Shown {
+    wb.shown("libSceTiny", nid).expect("listed")
 }
 
-/// The C as text, with the calls of the cursor's line.
-fn shown(wb: &Workbench) -> String {
-    c_text(wb.c(), Some(wb.code_cursor)).join("\n")
+/// The C of `at` as text, with the calls of line `cursor`.
+fn shown(wb: &Workbench, at: &Shown, cursor: usize) -> String {
+    c_text(wb.c(at), Some(cursor)).join("\n")
 }
 
 /// The index of the first C line holding `text`.
-fn c_line(wb: &Workbench, text: &str) -> usize {
+fn c_line(wb: &Workbench, at: &Shown, text: &str) -> usize {
     let pseudo = wb
-        .c()
+        .c(at)
         .expect("the C was read")
         .unwrap_or_else(|e| panic!("{e}"));
     pseudo
         .lines
         .iter()
         .position(|l| l.text().contains(text))
-        .unwrap_or_else(|| panic!("no line holds {text}: {}", shown(wb)))
+        .unwrap_or_else(|| panic!("no line holds {text}: {}", shown(wb, at, 0)))
 }
 
 fn decompiled(wb: &Workbench) -> usize {
@@ -146,16 +139,16 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
     let mut wb = tiny(&s.0, ghidra());
     let passes = nid("sceTinyPassesSecond");
     let takes = nid("sceTinyTakesPath");
-    select(&mut wb, &passes);
+    let at = select(&mut wb, &passes);
 
     // The control: the listing, read, asks decomp for nothing, and the C is not read.
-    assert!(!wb.code_lines().expect("lists").is_empty());
-    assert!(wb.c().is_none());
+    assert!(!wb.code_lines(&at).expect("lists").is_empty());
+    assert!(wb.c(&at).is_none());
     assert_eq!(0, decompiled(&wb));
 
-    wb.decompile_shown().expect("the C");
+    wb.decompile(&at).expect("the C");
     assert_eq!(1, decompiled(&wb));
-    let drawn = shown(&wb);
+    let drawn = shown(&wb, &at, 0);
     assert!(drawn.contains(HEAD), "{drawn}");
     assert!(
         drawn.contains(&format!("○ {passes}: prototype Ghidra's guess (")),
@@ -165,27 +158,21 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
     // A type decomp read is marked, where the prototype is its guess.
     assert!(drawn.contains(&format!("int4○ {passes}○(")), "{drawn}");
 
-    let call = c_line(&wb, "sceTinyTakesPath");
-    wb.code_cursor = call;
-    let at_call = shown(&wb);
+    let call = c_line(&wb, &at, "sceTinyTakesPath");
+    let at_call = shown(&wb, &at, call);
     assert!(
         at_call.contains("▶ calls: ● sceTinyTakesPath ours, from names/ ⏎"),
         "{at_call}"
     );
 
     // Criterion 2: the call leads into sceTinyTakesPath's C, and the place before shows again. Since
-    // ABI-136.15 following answers the place and changes nothing; the front end goes there.
+    // ABI-136.15 following answers the place; the front end goes there.
     let lib = wb.session.library().to_string();
-    let place = wb.follow_c(call, 0).expect("follows");
-    assert_eq!(
-        Some(passes.clone()),
-        wb.selected_nid(),
-        "following changes nothing"
-    );
-    go(&mut wb, &place);
-    assert_eq!(Some(takes.clone()), wb.selected_nid());
-    wb.decompile_shown().expect("the C");
-    let followed = shown(&wb);
+    let place = wb.follow_c(&at, call, 0).expect("follows");
+    let there = go(&mut wb, &place);
+    assert_eq!(Shown::Export(takes.clone()), there);
+    wb.decompile(&there).expect("the C");
+    let followed = shown(&wb, &there, 0);
     assert!(
         followed.contains("● sceTinyTakesPath: prototype ours, from names/"),
         "{followed}"
@@ -195,16 +182,16 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
         "{followed}"
     );
     assert!(!followed.contains("prototype Ghidra's guess"), "{followed}");
-    wb.show(&lib, &passes).expect("the place before");
-    assert_eq!(Some(passes.clone()), wb.selected_nid());
-    assert!(shown(&wb).contains(&format!("○ {passes}: prototype Ghidra's guess (")));
+    let back = wb.shown(&lib, &passes).expect("the place before");
+    assert_eq!(Shown::Export(passes.clone()), back);
+    assert!(shown(&wb, &back, 0).contains(&format!("○ {passes}: prototype Ghidra's guess (")));
     // Both were read once: the way back is read from the cache.
     assert_eq!(2, decompiled(&wb));
 
     // A hidden function, called by sceTinyErrnoWrapper: entered from the C, and left.
     let wrapper = nid("sceTinyErrnoWrapper");
-    select(&mut wb, &wrapper);
-    let pseudo = wb.decompile_shown().expect("the C");
+    let at = select(&mut wb, &wrapper);
+    let pseudo = wb.decompile(&at).expect("the C");
     let (call, k, hidden) = pseudo
         .lines
         .iter()
@@ -219,35 +206,36 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
         })
         .expect("a call of a hidden function");
     let label = format!("fn_{hidden:x}");
-    wb.code_cursor = call;
     assert!(
-        shown(&wb).contains(&format!("▶ calls: ○ {label} Ghidra's guess (")),
+        shown(&wb, &at, call).contains(&format!("▶ calls: ○ {label} Ghidra's guess (")),
         "{}",
-        shown(&wb)
+        shown(&wb, &at, call)
     );
-    let place = wb.follow_c(call, k).expect("follows");
-    assert_eq!(None, wb.unexported, "following changes nothing");
-    go(&mut wb, &place);
-    assert_eq!(Some(hidden), wb.unexported.map(|(start, _)| start));
-    wb.decompile_shown().expect("the C");
-    let entered = shown(&wb);
+    let place = wb.follow_c(&at, call, k).expect("follows");
+    let entered_at = go(&mut wb, &place);
+    assert!(
+        matches!(entered_at, Shown::Unexported { start, .. } if start == hidden),
+        "{entered_at:?}"
+    );
+    wb.decompile(&entered_at).expect("the C");
+    let entered = shown(&wb, &entered_at, 0);
     assert!(
         entered.contains(&format!("○ {label}: prototype Ghidra's guess (")),
         "{entered}"
     );
-    wb.show(&lib, &wrapper).expect("the place before");
-    assert_eq!(None, wb.unexported);
+    let back = wb.shown(&lib, &wrapper).expect("the place before");
+    assert_eq!(Shown::Export(wrapper), back);
 }
 
 /// Go to the place a follow answered, as the front end goes to its URL (ABI-136.15).
-fn go(wb: &mut Workbench, place: &Followed) {
+fn go(wb: &mut Workbench, place: &Followed) -> Shown {
     let Followed::Place {
         library, function, ..
     } = place
     else {
         panic!("not a function: {place:?}")
     };
-    wb.show(library, function).expect("the place shows");
+    wb.shown(library, function).expect("the place shows")
 }
 
 /// A decompiler that is not built, and one that dies, are each a sentence in place of the C, and the
@@ -258,12 +246,12 @@ fn a_missing_or_failing_decompiler_is_said() {
     let passes = nid("sceTinyPassesSecond");
 
     let mut wb = tiny(&s.0, Ghidra::at(&s.0.join("nothing")));
-    select(&mut wb, &passes);
-    assert!(wb.decompile_shown().is_err());
-    let missing = shown(&wb);
+    let at = select(&mut wb, &passes);
+    assert!(wb.decompile(&at).is_err());
+    let missing = shown(&wb, &at, 0);
     assert!(missing.contains("no C:"), "{missing}");
     assert!(missing.contains("run `cargo xtask bootstrap`"), "{missing}");
-    let refused = wb.follow_c(1, 0).expect_err("no C");
+    let refused = wb.follow_c(&at, 1, 0).expect_err("no C");
     assert!(refused.contains("bootstrap"), "{refused}");
     assert_eq!(0, decompiled(&wb));
 
@@ -278,9 +266,9 @@ fn a_missing_or_failing_decompiler_is_said() {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     let mut wb = tiny(&s.0, Ghidra::at(&fake));
-    select(&mut wb, &passes);
-    assert!(wb.decompile_shown().is_err());
-    let died = shown(&wb);
+    let at = select(&mut wb, &passes);
+    assert!(wb.decompile(&at).is_err());
+    let died = shown(&wb, &at, 0);
     assert!(died.contains("no C:"), "{died}");
     assert!(
         died.contains("decomp died (exit status 3)") && died.contains("fell over"),
@@ -288,7 +276,7 @@ fn a_missing_or_failing_decompiler_is_said() {
     );
     // The listing is still there.
     assert!(wb
-        .code_lines()
+        .code_lines(&at)
         .expect("lists")
         .iter()
         .any(|l| l.text().contains("ret")));

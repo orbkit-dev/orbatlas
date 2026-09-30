@@ -22,39 +22,11 @@ use serde_json::Value;
 
 use crate::cite::Cited;
 use crate::code::{Code, Pseudo};
-use crate::compare::Compare;
 use crate::findings::Finding;
-use crate::layouts::{self, Go, LayoutView, Layouts, Model, Named, Proposal};
-use crate::marks::{Marks, Place as FaultPlace, View};
+use crate::layouts::{self, Layouts, Model, Named, Proposal};
+use crate::marks::{Marks, Place as FaultPlace};
 use crate::xrefs::{Sites, Xrefs};
 use crate::{Part, Session, Sourced};
-
-/// Which list the selection is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Tab {
-    Functions,
-    Structures,
-}
-
-impl Tab {
-    fn index(self) -> usize {
-        match self {
-            Tab::Functions => 0,
-            Tab::Structures => 1,
-        }
-    }
-}
-
-/// One row of the function list: a library's heading when several are open, a progress group's
-/// heading (ABI-105), or a function, by its index in the library's [`Marks::rows`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Entry {
-    Library { library: String },
-    Group { library: String, group: Group },
-    Row { library: String, row: usize },
-}
 
 /// `rows`, indexes of a list, grouped by progress in [`Group::ALL`]'s order: in progress by
 /// percentage, highest first, every other group in list order (ABI-105).
@@ -74,24 +46,6 @@ pub fn grouped(
         (order, rank, *i)
     });
     out
-}
-
-/// A set's functions (ABI-129), by library and NID, and whether the lists show only them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SetFilter {
-    pub name: String,
-    pub members: BTreeSet<(String, String)>,
-    pub on: bool,
-}
-
-impl SetFilter {
-    /// Whether the list shows row `nid` of `library`.
-    pub fn admits(&self, library: &str, nid: &str) -> bool {
-        !self.on
-            || self
-                .members
-                .contains(&(library.to_string(), nid.to_string()))
-    }
 }
 
 /// What a line typed by a person will set when it is committed. A front end sends back the target a
@@ -625,16 +579,6 @@ pub fn unmeasured_banner(library: &str) -> String {
     )
 }
 
-/// Where a contradiction is, as a selection: its function and the parameter it names, or its
-/// structure and the field it names, and what it says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FaultAt {
-    pub tab: Tab,
-    /// The parameter or the field it names.
-    pub member: Option<usize>,
-    pub message: String,
-}
-
 /// What a save did: each file, saved or refused, and the files it refused because they changed on
 /// disk since they were read (ABI-98), which only a save confirming them overwrites.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -666,14 +610,6 @@ pub struct SaveFault {
 pub struct Discarded {
     pub files: Vec<PathBuf>,
     pub message: String,
-}
-
-/// Where the next address of a finding took the code, or the sample call a usage line names.
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Pointed {
-    Line { line: usize },
-    Sample { sites: Sites, row: Option<usize> },
 }
 
 /// The name, the return type and the manual page's fields of a function's entry.
@@ -800,47 +736,61 @@ pub fn sources(v: &Value) -> (Vec<String>, Vec<String>) {
     (kinds, missing)
 }
 
-/// The workbench: a session and everything a front end shows of it.
+/// The function the code views show (ABI-136.15): an export of the current library by its NID, an
+/// unexported function start of it (ABI-74), or a function of a library nothing measures, read
+/// only (ABI-136.22). Which one is shown is the front end's; every view of the code is asked with
+/// it (decision-10).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shown {
+    Export(String),
+    Unexported { start: u64, end: u64 },
+    Unmeasured(Unmeasured),
+}
+
+impl Shown {
+    /// The export's NID, where the code shows one.
+    pub fn nid(&self) -> Option<&str> {
+        match self {
+            Shown::Export(nid) => Some(nid),
+            _ => None,
+        }
+    }
+}
+
+/// What an edit is made on: a function of the current library by its NID, a layout by its key,
+/// or the code shown (decision-10: which one is the front end's).
+#[derive(Debug, Clone, Copy)]
+pub enum On<'a> {
+    Function(&'a str),
+    Layout(&'a str),
+    Code(&'a Shown),
+}
+
+impl On<'_> {
+    /// The function it names: the one shown, where the code shows an export.
+    fn nid(&self) -> Option<&str> {
+        match self {
+            On::Function(nid) => Some(nid),
+            On::Code(shown) => shown.nid(),
+            On::Layout(_) => None,
+        }
+    }
+}
+
+/// The workbench: a session, its edits, and the caches every answer about it is read from. What a
+/// front end shows, selects, searches and follows is its own (decision-10).
 pub struct Workbench {
     /// Every library opened; the current one is what every action works on (doc-5 §3.6).
     pub session: Session,
-    pub tab: Tab,
-    /// The selected row of each list.
-    pub selected: [usize; 2],
-    /// The line of the code the cursor is on.
-    pub code_cursor: usize,
-    /// The function `[start, end)` of the current library the code shows in place of the selected
-    /// one: an unexported function a call was followed into (ABI-74).
-    pub unexported: Option<(u64, u64)>,
-    /// A function of a library nothing measures the code shows in place of the selected one, read
-    /// only (ABI-136.22): the current library and its selection stay as they were.
-    pub unmeasured: Option<Unmeasured>,
     /// The image structure last named, whose source the next line asks (ABI-166).
     structure_named: Option<String>,
     /// Customize variable's C after, per pending value and the revision it was tried over
     /// (ABI-136.24).
     trials: RefCell<BTreeMap<Trial, Result<Arc<Pseudo>, String>>>,
-    /// What narrows the function list: the search, the view and a set (ABI-129).
-    pub search: String,
-    pub view: View,
-    pub set: Option<SetFilter>,
-    /// A function a jump went to that the view, the search or the set hides, `(library, nid)`:
-    /// listed while it is selected, the filters left as they were (ABI-137).
-    pub followed: Option<(String, String)>,
-    /// What narrows the layout list, and a layout a jump went to that it hides.
-    pub layout_search: String,
-    pub layout_view: LayoutView,
-    pub layout_followed: Option<usize>,
-    /// The progress groups folded in each list (ABI-105).
-    pub collapsed: [BTreeSet<Group>; 2],
     /// The code (ABI-46), when an image was looked for.
     pub code: Option<Code>,
     /// The cross-references (ABI-65), when an index can be built.
     pub xrefs: Option<Xrefs>,
-    /// The version selected beside a second one (ABI-120).
-    pub compare: Option<Compare>,
-    /// Each library's selected rows when it was left, restored when it is opened again.
-    positions: BTreeMap<String, [usize; 2]>,
     /// The list's marks and the contradictions, per library, for one revision of each.
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
     /// How many times the marks were built: once per change, never per request.
@@ -858,25 +808,10 @@ impl Workbench {
     pub fn new(session: Session) -> Workbench {
         Workbench {
             session,
-            tab: Tab::Functions,
-            selected: [0, 0],
-            code_cursor: 0,
-            unexported: None,
-            unmeasured: None,
             structure_named: None,
             trials: RefCell::new(BTreeMap::new()),
-            search: String::new(),
-            view: View::All,
-            set: None,
-            followed: None,
-            layout_search: String::new(),
-            layout_view: LayoutView::All,
-            layout_followed: None,
-            collapsed: Default::default(),
             code: None,
             xrefs: None,
-            compare: None,
-            positions: Default::default(),
             marks: RefCell::new(Default::default()),
             marks_built: Cell::new(0),
             layouts: RefCell::new(None),
@@ -904,37 +839,7 @@ impl Workbench {
         self
     }
 
-    /// The lists narrowed to `name`'s members, `(library, nid)` (ABI-129); [`Self::toggle_set`]
-    /// widens them again.
-    pub fn with_set(mut self, name: &str, members: BTreeSet<(String, String)>) -> Workbench {
-        self.set = Some(SetFilter {
-            name: name.to_string(),
-            members,
-            on: true,
-        });
-        self.settle();
-        self.settle_layouts();
-        self
-    }
-
     // --- the function list (doc-5 §3.1) ----------------------------------------------------------
-
-    /// Whether row `i` of `library`'s marks is the followed function, still selected (ABI-137).
-    pub fn is_followed(&self, library: &str, i: usize, nid: &str) -> bool {
-        library == self.session.library()
-            && i == self.selected[0]
-            && self
-                .followed
-                .as_ref()
-                .is_some_and(|(l, n)| l == library && n == nid)
-    }
-
-    /// Whether the set is on and leaves function `nid` of `library` out.
-    pub fn outside_set(&self, library: &str, nid: &str) -> bool {
-        self.set
-            .as_ref()
-            .is_some_and(|s| s.on && !s.admits(library, nid))
-    }
 
     /// The function list's rows and the contradictions, built again only when the current library
     /// changed or was edited since they were built.
@@ -952,431 +857,31 @@ impl Workbench {
         built
     }
 
-    /// The marks of `library`, open in this session: the current one's built again when stale,
-    /// another's as built for its revision, or `None` until [`Self::prepare_marks`] builds them.
-    pub fn library_marks(&self, library: &str) -> Option<Arc<Marks>> {
-        if library == self.session.library() {
-            return Some(self.marks());
-        }
-        let m = self.marks.borrow().get(library).cloned()?;
-        (Some(m.revision) == self.session.revision_of(library)).then_some(m)
-    }
-
-    /// Build the marks of every open library that has none for its revision, each while it is
-    /// current (doc-5 §3.1). A library opened by a flow proposal is listed once this runs.
-    pub fn prepare_marks(&mut self) -> Result<(), String> {
-        let current = self.session.library().to_string();
-        for library in self.session.libraries() {
-            if library == current || self.library_marks(&library).is_some() {
-                continue;
-            }
-            if self.session.switch_to(&library).is_ok() {
-                self.marks();
-                // The library left is open, so going back to it cannot fail.
-                self.session.switch_to(&current)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The rows of `marks` the filters admit, as indexes of every row, grouped by progress
-    /// (ABI-105); a folded group's rows are left out.
-    fn visible_in(&self, marks: &Marks) -> Vec<usize> {
-        grouped(
-            self.admitted(marks)
-                .into_iter()
-                .filter(|i| !self.collapsed[0].contains(&marks.rows[*i].group)),
-            |i| (marks.rows[i].group, marks.rows[i].permille),
-        )
-    }
-
-    /// The rows of `marks` the view, the search, the set and the compare admit, folded or not, in
-    /// list order.
-    pub fn admitted(&self, marks: &Marks) -> Vec<usize> {
-        marks
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(i, r)| {
-                // ABI-137: a function followed to is listed whatever hides it, while selected.
-                self.is_followed(&marks.library, *i, &r.nid)
-                    || (self.view.admits(r)
-                        && (self.search.is_empty() || r.matches(&self.search))
-                        // ABI-129: with a set on, only its functions.
-                        && self
-                            .set
-                            .as_ref()
-                            .is_none_or(|s| s.admits(&marks.library, &r.nid))
-                        // ABI-120: in a compare, maybe only the functions that differ.
-                        && self.compare.as_ref().is_none_or(|c| c.admits(&r.nid)))
-            })
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    /// Each group's heading and its rows shown, for one library's marks.
-    fn grouped_entries(&self, library: &str, marks: &Marks) -> Vec<Entry> {
-        let rows = self.visible_in(marks);
-        let mut out = Vec::new();
-        for group in Group::ALL {
-            out.push(Entry::Group {
-                library: library.to_string(),
-                group,
-            });
-            out.extend(
-                rows.iter()
-                    .filter(|i| marks.rows[**i].group == group)
-                    .map(|i| Entry::Row {
-                        library: library.to_string(),
-                        row: *i,
-                    }),
-            );
-        }
-        out
-    }
-
     /// The library's progress in one line (ABI-105): ready / exhausted / total and the mean.
     pub fn progress_line(&self) -> String {
         self.marks().progress_line()
     }
 
-    /// The rows of the function list the filters admit, as indexes of every row.
-    pub fn visible(&self) -> Vec<usize> {
-        self.visible_in(&self.marks())
-    }
-
-    /// The function list: with several libraries open, each under its heading, in name order, with
-    /// the rows the filters admit (doc-5 §3.1); with one, its rows. Each library's rows under the
-    /// heading of their progress group (ABI-105).
-    pub fn entries(&self) -> Vec<Entry> {
-        let libraries = self.session.libraries();
-        if libraries.len() < 2 {
-            let library = self.session.library().to_string();
-            return self.grouped_entries(&library, &self.marks());
-        }
-        let mut out = Vec::new();
-        for library in libraries {
-            out.push(Entry::Library {
-                library: library.clone(),
-            });
-            if let Some(m) = self.library_marks(&library) {
-                out.extend(self.grouped_entries(&library, &m));
-            }
-        }
-        out
-    }
-
-    /// How many of `library`'s rows in `group` the filters admit, folded or not.
-    pub fn group_count(&self, library: &str, group: Group) -> usize {
-        self.library_marks(library)
-            .map(|m| {
-                self.admitted(&m)
-                    .into_iter()
-                    .filter(|i| m.rows[*i].group == group)
-                    .count()
-            })
-            .unwrap_or(0)
-    }
-
-    /// After the version looked at changed: the code starts again at the top.
-    fn selection_changed(&mut self) {
-        self.code_cursor = 0;
-        self.unexported = None;
-    }
-
-    /// Keep the selection on a row the list shows: the first one when the selected is hidden.
-    fn settle(&mut self) {
-        let visible = self.visible();
-        if !visible.contains(&self.selected[0]) {
-            if let Some(first) = visible.first() {
-                self.selected[0] = *first;
-                self.selection_changed();
-            }
-        }
-    }
-
-    /// What decides which rows the lists show; a change of it, or of the selection, ends a followed
-    /// row's exception (ABI-137).
-    fn filters(&self) -> impl PartialEq {
-        (
-            self.session.library().to_string(),
-            self.selected,
-            self.view,
-            self.search.clone(),
-            self.set.as_ref().map(|s| s.on),
-            self.layout_view,
-            self.layout_search.clone(),
-        )
-    }
-
-    /// `f` applied, and a followed row's exception ended where `f` changed the filters or the
-    /// selection and did not itself follow somewhere (ABI-137).
-    fn changing<R>(&mut self, f: impl FnOnce(&mut Workbench) -> R) -> R {
-        let followed = (self.followed.clone(), self.layout_followed);
-        let before = self.filters();
-        let out = f(self);
-        let now = (self.followed.clone(), self.layout_followed);
-        if now != (None, None) && now == followed && self.filters() != before {
-            self.followed = None;
-            self.layout_followed = None;
-            self.settle();
-            self.settle_layouts();
-        }
-        out
-    }
-
-    /// Narrow the function list to the rows `search` is part of; empty for every row.
-    pub fn set_search(&mut self, search: &str) {
-        self.changing(|w| {
-            w.search = search.to_string();
-            w.settle();
-        });
-    }
-
-    /// Narrow the function list to `view`.
-    pub fn set_view(&mut self, view: View) -> String {
-        self.changing(|w| {
-            w.view = view;
-            w.settle();
-        });
-        format!("view: {}", view.word())
-    }
-
-    /// Show only the set's functions and layouts, or every one again.
-    pub fn toggle_set(&mut self) -> Result<String, String> {
-        let tab = self.tab;
-        self.changing(|w| {
-            let Some(s) = w.set.as_mut() else {
-                return Err("no set: open the workbench with a set".to_string());
-            };
-            s.on = !s.on;
-            let what = match tab {
-                Tab::Functions => ["only its functions", "every function"],
-                Tab::Structures => ["only the layouts its functions reach", "every layout"],
-            };
-            let message = format!("set {}: {}", s.name, what[usize::from(!s.on)]);
-            w.settle();
-            w.settle_layouts();
-            Ok(message)
-        })
-    }
-
-    /// Fold or unfold `group` in `tab`'s list.
-    pub fn toggle_group(&mut self, tab: Tab, group: Group) -> String {
-        let t = tab.index();
-        if !self.collapsed[t].remove(&group) {
-            self.collapsed[t].insert(group);
-        }
-        let folded = self.collapsed[t].contains(&group);
-        match tab {
-            Tab::Functions => self.settle(),
-            Tab::Structures => self.settle_layouts(),
-        }
-        format!(
-            "{} {}",
-            group.word(),
-            if folded { "folded" } else { "unfolded" }
-        )
-    }
-
-    /// Select function row `i` of the current library.
-    pub fn select(&mut self, i: usize) {
-        self.changing(|w| {
-            w.tab = Tab::Functions;
-            if i != w.selected[0] {
-                w.selected[0] = i;
-                w.selection_changed();
-            }
-        });
-    }
-
-    /// Move the selection `delta` rows among those the function list shows, across every library
-    /// open: the filters skip the others, and a heading is no row.
-    pub fn move_by(&mut self, delta: isize) -> Result<(), String> {
-        self.changing(|w| {
-            let rows: Vec<(String, usize)> = w
-                .entries()
-                .into_iter()
-                .filter_map(|e| match e {
-                    Entry::Row { library, row } => Some((library, row)),
-                    Entry::Library { .. } | Entry::Group { .. } => None,
-                })
-                .collect();
-            let library = w.session.library().to_string();
-            // The rows are grouped, not in index order (ABI-105): the selected row itself.
-            let at = rows
-                .iter()
-                .position(|(l, i)| *l == library && *i == w.selected[0])
-                .or_else(|| rows.iter().position(|(l, _)| *l == library))
-                .unwrap_or(0);
-            let to = at
-                .saturating_add_signed(delta)
-                .min(rows.len().saturating_sub(1));
-            let Some((to, i)) = rows.get(to).cloned() else {
-                return Ok(());
-            };
-            if to != library {
-                w.session.switch_to(&to)?;
-                w.selected[0] = usize::MAX;
-            }
-            if i != w.selected[0] {
-                w.selected[0] = i;
-                w.selection_changed();
-            }
-            Ok(())
-        })
-    }
-
-    /// The first row of the next or the previous group that shows one, in `tab`'s list.
-    pub fn jump_group(&mut self, tab: Tab, forward: bool) -> Result<String, String> {
-        let (rows, group_of): (Vec<usize>, Box<dyn Fn(usize) -> Group>) = match tab {
-            Tab::Functions => {
-                let m = self.marks();
-                (self.visible(), Box::new(move |i| m.rows[i].group))
-            }
-            Tab::Structures => {
-                let l = self.layouts();
-                (self.layout_rows(), Box::new(move |i| l.rows[i].group))
-            }
-        };
-        let current = self.selected[tab.index()];
-        let here = rows.contains(&current).then(|| group_of(current));
-        let order = |g: Group| Group::ALL.iter().position(|x| *x == g).unwrap_or(0);
-        let firsts: Vec<(Group, usize)> = Group::ALL
-            .into_iter()
-            .filter_map(|g| rows.iter().find(|i| group_of(**i) == g).map(|i| (g, *i)))
-            .collect();
-        let pick = match here {
-            Some(g) if forward => firsts.iter().find(|(x, _)| order(*x) > order(g)),
-            Some(g) => firsts.iter().rev().find(|(x, _)| order(*x) < order(g)),
-            None => firsts.first(),
-        }
-        .or(if forward {
-            firsts.first()
-        } else {
-            firsts.last()
-        });
-        let Some((group, i)) = pick.copied() else {
-            return Err("no group shows a row".into());
-        };
-        match tab {
-            Tab::Functions => self.select(i),
-            Tab::Structures => self.select_layout(i),
-        }
-        Ok(format!("group: {}", group.word()))
-    }
-
-    /// The NID of the selected function.
-    pub fn selected_nid(&self) -> Option<String> {
-        self.marks()
-            .rows
-            .get(self.selected[0])
-            .map(|r| r.nid.clone())
-    }
-
-    /// The measured key of the selected structure; empty for an opaque one bound to none.
-    pub fn selected_key(&self) -> Option<String> {
-        self.session
-            .structures()
-            .get(self.selected[1])
-            .map(|r| r.key.clone())
-    }
-
-    /// The parameters of the selected function, or the fields of the selected structure, as they
-    /// stand, by the tab selected.
-    pub fn members(&self) -> Vec<Value> {
-        let (section, index, key) = match self.tab {
-            Tab::Functions => (
-                "functions",
-                self.selected_nid()
-                    .and_then(|n| self.session.function_entry(&n)),
-                "params",
-            ),
-            Tab::Structures => (
-                "structures",
-                self.selected_key()
-                    .and_then(|k| self.session.structure_entry(&k)),
-                "fields",
-            ),
-        };
-        index
-            .and_then(|i| self.session.names()[section][i][key].as_array().cloned())
-            .unwrap_or_default()
-    }
-
     // --- jumps (doc-5 §3.6, ABI-137); the way back is the front end's (ABI-136.15) -----------------
 
-    /// Make `library` current; its list starts where the person left it, else at the top.
+    /// Make `library` current: every edit and answer after is of it.
     pub fn open_library(&mut self, library: &str) -> Result<String, String> {
-        let (left, at) = (self.session.library().to_string(), self.selected);
         self.session.switch_to(library)?;
-        self.positions.insert(left, at);
-        self.unmeasured = None;
-        self.tab = Tab::Functions;
-        self.selected = self.positions.get(library).copied().unwrap_or([0, 0]);
-        self.selection_changed();
-        self.settle();
-        self.settle_layouts();
-        self.prepare_marks()?;
         Ok(format!("{library} opened"))
-    }
-
-    /// The next library open, by name.
-    pub fn next_library(&mut self) -> Result<String, String> {
-        let all = self.session.libraries();
-        if all.len() < 2 {
-            return Err("one library open: a jump into another opens it".into());
-        }
-        let at = all
-            .iter()
-            .position(|l| l == self.session.library())
-            .unwrap_or(0);
-        let next = all[(at + 1) % all.len()].clone();
-        self.open_library(&next)
-    }
-
-    /// Show function row `i` even where the filters hide it, without changing them: it is listed
-    /// while it is selected (ABI-137).
-    fn reveal(&mut self, i: usize) {
-        self.followed = None;
-        if !self.visible().contains(&i) {
-            let nid = self.marks().rows.get(i).map(|r| r.nid.clone());
-            self.followed = nid.map(|n| (self.session.library().to_string(), n));
-        }
-    }
-
-    /// Open `library` at the function `nid`. A NID the library does not export is refused, and the
-    /// person stays where they were.
-    pub fn jump_to(&mut self, library: &str, nid: &str) -> Result<String, String> {
-        let left = self.session.library().to_string();
-        self.session.switch_to(library)?;
-        let Some(i) = self.session.functions().iter().position(|r| r.nid == nid) else {
-            // The library left is open, so going back to it cannot fail.
-            self.session.switch_to(&left)?;
-            return Err(format!("{library} measures no function {nid}"));
-        };
-        self.unexported = None;
-        self.unmeasured = None;
-        self.tab = Tab::Functions;
-        self.selected[0] = i;
-        self.selected[1] = 0;
-        self.selection_changed();
-        self.reveal(i);
-        self.settle_layouts();
-        let name = self.session.functions()[i]
-            .name
-            .clone()
-            .or_else(|| self.session.known_name(nid).map(|k| k.name.clone()))
-            .unwrap_or_else(|| nid.to_string());
-        self.prepare_marks()?;
-        Ok(format!("{library}: {name}"))
     }
 
     /// Where a call leads, never gone to (ABI-136.15): an export of this library, an import by the
     /// library it names, which must measure it, or a function start the image does not export.
-    pub fn place_of(&self, jump: &atlas_decomp::listing::Jump) -> Result<Followed, String> {
+    pub fn place_of(
+        &self,
+        shown: &Shown,
+        jump: &atlas_decomp::listing::Jump,
+    ) -> Result<Followed, String> {
         use atlas_decomp::listing::Jump;
-        let shown_unmeasured = self.unmeasured.as_ref();
+        let shown_unmeasured = match shown {
+            Shown::Unmeasured(u) => Some(u),
+            _ => None,
+        };
         let here = shown_unmeasured
             .map_or_else(|| self.session.library().to_string(), |u| u.library.clone());
         match jump {
@@ -1406,7 +911,7 @@ impl Workbench {
             }
             Jump::Export { nids, .. } if shown_unmeasured.is_some() => {
                 let nid = nids.first().ok_or("an export with no NID")?;
-                self.unmeasured_place(&here, nid)
+                self.unmeasured_place(shown, &here, nid)
                     .map(Self::unmeasured_followed)
             }
             Jump::Export { nids, .. } => {
@@ -1436,7 +941,7 @@ impl Workbench {
                 let Some((measured, names)) = self.session.library_parts(&library) else {
                     // ABI-136.22: its code is read from the store's image, read-only.
                     return self
-                        .unmeasured_place(&library, nid)
+                        .unmeasured_place(shown, &library, nid)
                         .map(Self::unmeasured_followed);
                 };
                 if measured["functions"].get(nid.as_str()).is_none() {
@@ -1458,16 +963,17 @@ impl Workbench {
         }
     }
 
-    /// Show `function` of `library`, as a URL names it (ABI-136.15): an export by its NID, selected in
-    /// the list, or `fn_<address>`, an unexported function start listed in place of the selection.
-    /// A function of a library nothing measures (ABI-136.22) is shown read-only in place of the
-    /// selection, the current library left as it was.
-    pub fn show(&mut self, library: &str, function: &str) -> Result<(), String> {
+    /// What the code views show of `function` of `library` (ABI-136.15): an export by its NID of a
+    /// library measured, made current, or `fn_<address>`, an unexported function start of it; a
+    /// function of a library nothing measures (ABI-136.22) read-only, at the firmware of the
+    /// current library, which stays current.
+    pub fn shown(&mut self, library: &str, function: &str) -> Result<Shown, String> {
         if !self.is_measured(library) {
-            self.unmeasured = Some(self.unmeasured_place(library, function)?);
-            return Ok(());
+            let here = Shown::Export(String::new());
+            return Ok(Shown::Unmeasured(
+                self.unmeasured_place(&here, library, function)?,
+            ));
         }
-        self.unmeasured = None;
         if library != self.session.library() {
             self.open_library(library)?;
         }
@@ -1478,18 +984,12 @@ impl Workbench {
             let (end, _) = code.unexported(&self.session, start)?.ok_or_else(|| {
                 format!("{library} has no unexported function starting at {start:#x}")
             })?;
-            self.unexported = Some((start, end));
-            return Ok(());
+            return Ok(Shown::Unexported { start, end });
         }
-        let i = self
-            .marks()
-            .rows
-            .iter()
-            .position(|r| r.nid == function)
-            .ok_or_else(|| format!("{library} measures no function {function}"))?;
-        self.select(i);
-        self.unexported = None;
-        Ok(())
+        if !self.marks().rows.iter().any(|r| r.nid == function) {
+            return Err(format!("{library} measures no function {function}"));
+        }
+        Ok(Shown::Export(function.to_string()))
     }
 
     /// Whether measured/ holds `library`: open, or readable from the session's catalog.
@@ -1501,8 +1001,8 @@ impl Workbench {
 
     /// The firmware of the image the code shows: an unmeasured library's, else the current
     /// library's selected one.
-    fn firmware_shown(&self) -> String {
-        if let Some(u) = &self.unmeasured {
+    fn firmware_shown(&self, shown: &Shown) -> String {
+        if let Shown::Unmeasured(u) = shown {
             return u.firmware.clone();
         }
         self.session
@@ -1516,9 +1016,15 @@ impl Workbench {
     /// firmware shown (ABI-136.22): an export found by its NID in the image's own export table, or
     /// `fn_<address>` a function start `.eh_frame` lists that it does not export. Refused where the
     /// store holds no such image, or the image no such function.
-    pub fn unmeasured_place(&self, library: &str, function: &str) -> Result<Unmeasured, String> {
+    /// `from` is what the code shows now, whose firmware the image is read at.
+    pub fn unmeasured_place(
+        &self,
+        from: &Shown,
+        library: &str,
+        function: &str,
+    ) -> Result<Unmeasured, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let image = code.unmeasured(&self.session, library, &self.firmware_shown())?;
+        let image = code.unmeasured(&self.session, library, &self.firmware_shown(from))?;
         let (start, end) = if let Some(hex) = function.strip_prefix("fn_") {
             let start = u64::from_str_radix(hex, 16)
                 .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
@@ -1568,9 +1074,9 @@ impl Workbench {
     /// Where line `line` of the listing shown leads: a branch to its target's line, a call or a named
     /// address to its function's place, in another library if it is an import (doc-5 §3.3). Nothing
     /// changes: the place is answered, not gone to (ABI-136.15).
-    pub fn follow(&self, line: usize) -> Result<Followed, String> {
+    pub fn follow(&self, shown: &Shown, line: usize) -> Result<Followed, String> {
         use atlas_decomp::listing::Jump;
-        let lines = self.code_lines()?;
+        let lines = self.code_lines(shown)?;
         let jump = lines
             .get(line)
             .and_then(|l| l.jump.clone())
@@ -1580,19 +1086,24 @@ impl Workbench {
                 Some(i) => Ok(Followed::Line { line: i }),
                 None => Err(format!("{to:#x} is not in this listing")),
             },
-            jump => self.place_of(&jump),
+            jump => self.place_of(shown, &jump),
         }
     }
 
     /// Where call `call` of line `line` of the C shown leads (its `calls`, in order), read by the
     /// decompiler if it was not yet; nothing changes.
-    pub fn follow_c(&self, line: usize, call: usize) -> Result<Followed, String> {
-        self.place_of(&self.jump_c(line, call)?)
+    pub fn follow_c(&self, shown: &Shown, line: usize, call: usize) -> Result<Followed, String> {
+        self.place_of(shown, &self.jump_c(shown, line, call)?)
     }
 
     /// Where call `call` of line `line` of the C shown leads.
-    fn jump_c(&self, line: usize, call: usize) -> Result<atlas_decomp::listing::Jump, String> {
-        let pseudo = self.decompile_shown()?;
+    fn jump_c(
+        &self,
+        shown: &Shown,
+        line: usize,
+        call: usize,
+    ) -> Result<atlas_decomp::listing::Jump, String> {
+        let pseudo = self.decompile(shown)?;
         let Some(l) = pseudo.lines.get(line) else {
             return Err("no such line of the C".into());
         };
@@ -1608,10 +1119,14 @@ impl Workbench {
     }
 
     /// Where line `line` of the listing shown calls, or names a function.
-    fn jump_listing(&self, line: usize) -> Result<atlas_decomp::listing::Jump, String> {
+    fn jump_listing(
+        &self,
+        shown: &Shown,
+        line: usize,
+    ) -> Result<atlas_decomp::listing::Jump, String> {
         use atlas_decomp::listing::Jump;
         let jump = self
-            .code_lines()?
+            .code_lines(shown)?
             .get(line)
             .and_then(|l| l.jump.clone())
             .ok_or("nothing is called on this line")?;
@@ -1624,14 +1139,14 @@ impl Workbench {
     /// The card of what a call leads to (ABI-136.23): the callee's declaration as decomp is told
     /// it, by the one precedence ([`Code::function_at`]), in the callee's own library as follow
     /// resolves it, with where it came from, its one line and its state. Nothing changes.
-    pub fn card(&self, from: CardFrom) -> Result<Card, String> {
+    pub fn card(&self, shown: &Shown, from: CardFrom) -> Result<Card, String> {
         use atlas_decomp::ghidra_facts::{From as FactFrom, Prototype};
         use atlas_decomp::listing::Jump;
         let jump = match from {
-            CardFrom::Listing(line) => self.jump_listing(line)?,
-            CardFrom::C { line, call } => self.jump_c(line, call)?,
+            CardFrom::Listing(line) => self.jump_listing(shown, line)?,
+            CardFrom::C { line, call } => self.jump_c(shown, line, call)?,
         };
-        let place = self.place_of(&jump);
+        let place = self.place_of(shown, &jump);
         let (library, function, follow) = match &place {
             Ok(Followed::Place {
                 library,
@@ -1650,9 +1165,9 @@ impl Workbench {
             }
         };
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let image = match &self.unmeasured {
-            Some(u) => u.image.clone(),
-            None => self.session.shown_measured()?.clone(),
+        let image = match shown {
+            Shown::Unmeasured(u) => u.image.clone(),
+            _ => self.session.shown_measured()?.clone(),
         };
         let f = code.function_at(&self.session, &image, &jump)?;
         let said = f.as_ref().map_or_else(
@@ -1740,6 +1255,7 @@ impl Workbench {
     /// was not yet; nothing changes.
     pub fn token_menu(
         &self,
+        shown: &Shown,
         view: CodeView,
         line: usize,
         token: usize,
@@ -1754,7 +1270,7 @@ impl Workbench {
         };
         let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
         let call_items = |text: &str, jump: Option<&Jump>| -> (String, Vec<MenuItem>) {
-            let place = jump.map(|j| self.place_of(j));
+            let place = jump.map(|j| self.place_of(shown, j));
             let mut items = vec![item(
                 "card",
                 "Show the declaration",
@@ -1788,7 +1304,7 @@ impl Workbench {
             };
         match view {
             CodeView::Listing => {
-                let lines = self.code_lines()?;
+                let lines = self.code_lines(shown)?;
                 let l = lines.get(line).ok_or("no such line of the listing")?;
                 let s = l
                     .spans
@@ -1813,7 +1329,7 @@ impl Workbench {
                 })
             }
             CodeView::C => {
-                let c = self.decompile_shown()?;
+                let c = self.decompile(shown)?;
                 let l = c.lines.get(line).ok_or("no such line of the C")?;
                 let t = l
                     .tokens
@@ -1855,8 +1371,8 @@ impl Workbench {
                         part: Part::Name,
                     };
                     let source = self
-                        .reading_pick(&target)
-                        .and_then(|p| self.annotation_source(&target, &p).ok())
+                        .reading_pick(shown, &target)
+                        .and_then(|p| self.annotation_source(shown, &target, &p).ok())
                         .map(|(s, _)| SourceLine {
                             cited: crate::cite::cite(&s, self.session.freebsd_trees()),
                             target,
@@ -1867,7 +1383,7 @@ impl Workbench {
                         storage,
                         storage_words: storage.to_string(),
                         ty,
-                        types: self.known_types(),
+                        types: self.known_types(shown),
                         uses,
                         array: "an array of: `<type> [n]`, n elements; a stack local is mapped \
                                 there before the first decompile (ABI-166)"
@@ -1911,7 +1427,7 @@ impl Workbench {
 
     /// The types a local may be given from a list: every type names/ spells or defines, the C's
     /// fixed-width ones, and the image's structures in annotations/.
-    fn known_types(&self) -> Vec<String> {
+    fn known_types(&self, shown: &Shown) -> Vec<String> {
         let mut out: BTreeSet<String> = [
             "int8_t",
             "uint8_t",
@@ -1945,9 +1461,9 @@ impl Workbench {
             }
         }
         // ABI-166: this image's own structures, from annotations/.
-        let image = match &self.unmeasured {
-            Some(u) => Some(u.image.clone()),
-            None => self.session.shown_measured().ok().cloned(),
+        let image = match shown {
+            Shown::Unmeasured(u) => Some(u.image.clone()),
+            _ => self.session.shown_measured().ok().cloned(),
         };
         if let Some(Some(Ok(a))) = image.map(|m| self.session.annotations_for(&m)) {
             for s in a.structures {
@@ -1955,53 +1471,6 @@ impl Workbench {
             }
         }
         out.into_iter().collect()
-    }
-
-    /// Go to the entry of contradiction `i`: its function, at the parameter it names, or its
-    /// structure, at the field it names (doc-5 §6).
-    pub fn goto_fault(&mut self, i: usize) -> Result<FaultAt, String> {
-        let faults = self.marks().faults.clone();
-        let f = faults
-            .get(i)
-            .ok_or("no contradiction: nothing blocks a save")?;
-        let place = crate::marks::place(&self.session, &f.at)
-            .ok_or_else(|| format!("{} is no entry of names/: {}", f.at, f.message))?;
-        let (tab, member) = match place {
-            FaultPlace::Function { nid, param } => {
-                let row = self
-                    .marks()
-                    .rows
-                    .iter()
-                    .position(|r| r.nid == nid)
-                    .ok_or_else(|| format!("{}: no function measured under that name", f.at))?;
-                self.reveal(row);
-                self.tab = Tab::Functions;
-                self.selected[0] = row;
-                (Tab::Functions, param)
-            }
-            FaultPlace::Structure { name } => {
-                let row = self
-                    .session
-                    .structures()
-                    .iter()
-                    .position(|r| r.name.as_deref() == Some(name.as_str()))
-                    .ok_or_else(|| format!("{}: no structure bound under that name", f.at))?;
-                self.reveal_layout(row);
-                self.tab = Tab::Structures;
-                self.selected[1] = row;
-                let field =
-                    f.at.split_once(".fields[")
-                        .and_then(|(_, r)| r.split(']').next())
-                        .and_then(|i| i.parse::<usize>().ok());
-                (Tab::Structures, field)
-            }
-        };
-        self.unexported = None;
-        Ok(FaultAt {
-            tab,
-            member,
-            message: format!("{}: {} — {}", f.at, f.code, f.message),
-        })
     }
 
     // --- saving (ABI-98) ----------------------------------------------------------------------------
@@ -2160,57 +1629,27 @@ impl Workbench {
     const NO_CODE: &'static str =
         "no module cache was looked in: the code is shown where the store's modules are";
 
-    /// The listing of the function shown: the unexported one entered, else the selected one; or why
-    /// there is none.
-    pub fn code_lines(&self) -> Result<Vec<atlas_decomp::listing::Line>, String> {
+    /// The listing of the function `shown`, or why there is none.
+    pub fn code_lines(&self, shown: &Shown) -> Result<Vec<atlas_decomp::listing::Line>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        if let Some(u) = &self.unmeasured {
-            return match u.end {
+        match shown {
+            Shown::Unmeasured(u) => match u.end {
                 Some(end) => code.range_lines_of(&self.session, &u.image, u.start, end),
                 None => code.export_lines(&self.session, &u.image, &u.function),
-            };
+            },
+            Shown::Unexported { start, end } => code.range_lines(&self.session, *start, *end),
+            Shown::Export(nid) => code.lines(&self.session, nid),
         }
-        if let Some((start, end)) = self.unexported {
-            return code.range_lines(&self.session, start, end);
-        }
-        let nid = self.selected_nid().ok_or("no function selected")?;
-        code.lines(&self.session, &nid)
     }
 
-    /// The unexported function `[start, end)` of the current library listed in place of the
-    /// selected one (ABI-74). A function that does not list is refused.
-    pub fn enter_unexported(
-        &mut self,
-        start: u64,
-        end: u64,
-        callers: usize,
-    ) -> Result<String, String> {
-        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        code.range_lines(&self.session, start, end)?;
-        self.unexported = Some((start, end));
-        self.unmeasured = None;
-        self.code_cursor = 0;
-        let shown = self.session.label(start).map_or_else(
-            || format!("fn_{start:x}"),
-            |l| format!("{l} (fn_{start:x})"),
-        );
-        Ok(format!(
-            "{}: {shown}, not exported, {callers} site(s) of the image call it",
-            self.session.library()
-        ))
-    }
-
-    /// The address of the function the code shows: the unexported one entered, else the selected
-    /// export.
-    pub fn shown_address(&self) -> Result<u64, String> {
-        if let Some(u) = &self.unmeasured {
-            return Ok(u.start);
-        }
-        if let Some((start, _)) = self.unexported {
-            return Ok(start);
-        }
-        let nid = self.selected_nid().ok_or("no function selected")?;
-        self.session.record(&nid)["address"]
+    /// The address of the function `shown`.
+    pub fn shown_address(&self, shown: &Shown) -> Result<u64, String> {
+        let nid = match shown {
+            Shown::Unmeasured(u) => return Ok(u.start),
+            Shown::Unexported { start, .. } => return Ok(*start),
+            Shown::Export(nid) => nid,
+        };
+        self.session.record(nid)["address"]
             .as_str()
             .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
             .ok_or_else(|| {
@@ -2221,48 +1660,48 @@ impl Workbench {
             })
     }
 
-    /// The shown function's C as read so far, or why there is none; `None` until
-    /// [`Self::decompile_shown`] reads it. Never runs the decompiler.
-    pub fn c(&self) -> Option<Result<Arc<Pseudo>, String>> {
+    /// The C of the function `shown` as read so far, or why there is none; `None` until
+    /// [`Self::decompile`] reads it. Never runs the decompiler.
+    pub fn c(&self, shown: &Shown) -> Option<Result<Arc<Pseudo>, String>> {
         let Some(code) = self.code.as_ref() else {
             return Some(Err(Self::NO_CODE.into()));
         };
-        if let Some(u) = &self.unmeasured {
+        if let Shown::Unmeasured(u) = shown {
             return code.decompiled_of(&self.session, &u.image, u.start);
         }
-        match self.shown_address() {
+        match self.shown_address(shown) {
             Ok(at) => code.decompiled(&self.session, at),
             Err(e) => Some(Err(e)),
         }
     }
 
-    /// The shown function's C, read by the decompiler when it was not yet (decision-25).
-    pub fn decompile_shown(&self) -> Result<Arc<Pseudo>, String> {
+    /// The C of the function `shown`, read by the decompiler when it was not yet (decision-25).
+    pub fn decompile(&self, shown: &Shown) -> Result<Arc<Pseudo>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        if let Some(u) = &self.unmeasured {
+        if let Shown::Unmeasured(u) = shown {
             return code.decompile_of(&self.session, &u.image, u.start);
         }
-        code.decompile(&self.session, self.shown_address()?)
+        code.decompile(&self.session, self.shown_address(shown)?)
     }
 
     /// The unexported function a label is for: the one line `line` of the listing calls, else the
     /// one listed (ABI-76); refused where the image lists no function start there it does not
     /// export.
-    pub fn label_target(&self, line: usize) -> Result<u64, String> {
+    pub fn label_target(&self, shown: &Shown, line: usize) -> Result<u64, String> {
         use atlas_decomp::listing::Jump;
-        let called = self.code_lines().ok().and_then(|lines| {
+        let called = self.code_lines(shown).ok().and_then(|lines| {
             match lines.get(line).and_then(|l| l.jump.clone()) {
                 Some(Jump::Function { address, .. }) => Some(address),
                 _ => None,
             }
         });
-        self.labelable(called)
+        self.labelable(shown, called)
     }
 
     /// As [`Self::label_target`], for line `line` of the C: the first unexported function it calls.
-    pub fn label_target_c(&self, line: usize) -> Result<u64, String> {
+    pub fn label_target_c(&self, shown: &Shown, line: usize) -> Result<u64, String> {
         use atlas_decomp::listing::Jump;
-        let called = self.c().and_then(Result::ok).and_then(|p| {
+        let called = self.c(shown).and_then(Result::ok).and_then(|p| {
             p.lines.get(line).and_then(|l| {
                 l.calls.iter().find_map(|c| match c.jump {
                     Some(Jump::Function { address, .. }) => Some(address),
@@ -2270,40 +1709,21 @@ impl Workbench {
                 })
             })
         });
-        self.labelable(called)
+        self.labelable(shown, called)
     }
 
     /// The local token `token` of line `line` of the C shown names (decision-38): the function it
     /// is in and where decomp keeps it, which is what a person's name for it is keyed by. Refused
     /// for a parameter, which an export's entry in names/ names, and for a value decomp keeps
     /// nowhere a name can be keyed by.
-    /// The words a refusal starts with when the page's C is not the one shown: the page reads it
-    /// again on them.
-    pub const STALE: &'static str = "the C shown changed";
-
-    /// Refused where token `token` of line `line` of the C shown does not read `text`: the page
-    /// addressed a token of a C it read before an edit changed it, and the same indices name
-    /// another token now (owner, 2026-09-30: naming axStack_c0 of a stale C named sStack_c8).
-    pub fn expect_token(&self, line: usize, token: usize, text: &str) -> Result<(), String> {
-        let pseudo = self.decompile_shown()?;
-        let now = pseudo
-            .lines
-            .get(line)
-            .and_then(|l| l.tokens.get(token))
-            .map(|t| t.text.as_str());
-        if now == Some(text) {
-            return Ok(());
-        }
-        Err(format!(
-            "{}: line {line} token {token} reads {} now, not {text:?}; the C is read again",
-            Self::STALE,
-            now.map_or_else(|| "nothing".to_string(), |t| format!("{t:?}")),
-        ))
-    }
-
-    pub fn local_target(&self, line: usize, token: usize) -> Result<(u64, Storage), String> {
+    pub fn local_target(
+        &self,
+        shown: &Shown,
+        line: usize,
+        token: usize,
+    ) -> Result<(u64, Storage), String> {
         use atlas_decomp::decomp::TokenKind;
-        let pseudo = self.decompile_shown()?;
+        let pseudo = self.decompile(shown)?;
         let t = pseudo
             .lines
             .get(line)
@@ -2328,9 +1748,14 @@ impl Workbench {
     /// name for that value alone is keyed by, which decomp splits out of the variable. Refused for
     /// a variable of one value (its name is [`Self::local_target`]'s), and for a value no register
     /// holds.
-    pub fn value_target(&self, line: usize, token: usize) -> Result<(u64, Storage), String> {
-        let (function, _) = self.local_target(line, token)?;
-        let pseudo = self.decompile_shown()?;
+    pub fn value_target(
+        &self,
+        shown: &Shown,
+        line: usize,
+        token: usize,
+    ) -> Result<(u64, Storage), String> {
+        let (function, _) = self.local_target(shown, line, token)?;
+        let pseudo = self.decompile(shown)?;
         let t = pseudo
             .lines
             .get(line)
@@ -2365,10 +1790,11 @@ impl Workbench {
     /// and what selecting it proposes, the measured candidate range it lies in and its accesses.
     pub fn global_target(
         &self,
+        shown: &Shown,
         line: usize,
         token: usize,
     ) -> Result<crate::globals::Proposal, String> {
-        let pseudo = self.decompile_shown()?;
+        let pseudo = self.decompile(shown)?;
         let t = pseudo
             .lines
             .get(line)
@@ -2384,9 +1810,13 @@ impl Workbench {
         self.session.global_proposal(address).map_err(|e| e.0)
     }
 
-    fn labelable(&self, called: Option<u64>) -> Result<u64, String> {
+    fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {
+        let listed = match shown {
+            Shown::Unexported { start, .. } => Some(*start),
+            _ => None,
+        };
         let address = called
-            .or(self.unexported.map(|(start, _)| start))
+            .or(listed)
             .ok_or("a label names an unexported function: a line calling a fn_, or one listed")?;
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         if code.is_unexported(&self.session, address)? {
@@ -2401,76 +1831,18 @@ impl Workbench {
 
     // --- findings (doc-5 §3.4) ------------------------------------------------------------------------
 
-    /// The selected function's findings.
-    pub fn findings(&self) -> Vec<Finding> {
-        self.selected_nid()
-            .map(|n| crate::findings::of(&self.session, &n))
-            .unwrap_or_default()
+    /// Function `nid`'s findings.
+    pub fn findings(&self, nid: &str) -> Vec<Finding> {
+        crate::findings::of(&self.session, nid)
     }
 
-    /// The findings seen at the listing line the code cursor is on, as indexes of
-    /// [`Self::findings`].
-    pub fn linked_findings(&self) -> Vec<usize> {
-        match self.code_lines() {
-            Ok(lines) => crate::findings::linked(&lines, self.code_cursor, &self.findings()),
-            Err(_) => Vec::new(),
-        }
-    }
-
-    /// The code cursor on the line of `at`; `false` where the listing has none.
-    pub fn code_to(&mut self, at: u64) -> bool {
-        let Ok(lines) = self.code_lines() else {
-            return false;
-        };
-        match lines.iter().position(|l| l.address == Some(at)) {
-            Some(i) => {
-                self.code_cursor = i;
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Finding `i` followed: the code cursor on its next address, round to its first; for a usage
-    /// line, its sample call among the function's sites (ABI-54).
-    pub fn point(&mut self, i: usize) -> Result<Pointed, String> {
-        let findings = self.findings();
-        let f = findings.get(i).ok_or("no such findings line")?;
-        if let (Some((corpus, id)), Some(nid)) = (&f.sample, self.selected_nid()) {
-            let xrefs = self.xrefs.as_mut().ok_or_else(|| {
-                format!(
-                    "the sample call is {id} in {corpus}: no module cache was looked in, so its \
-                     code cannot be shown"
-                )
-            })?;
-            let sites = xrefs.sites(&self.session, &nid)?;
-            let row = xrefs.find(&sites, corpus, id);
-            return Ok(Pointed::Sample { sites, row });
-        }
-        let now = self
-            .code_lines()
-            .ok()
-            .and_then(|l| l.get(self.code_cursor).and_then(|l| l.address));
-        let next = f
-            .next_address(now)
-            .ok_or("this line was seen at no instruction: nothing to show in the code")?;
-        if self.code_to(next) {
-            Ok(Pointed::Line {
-                line: self.code_cursor,
-            })
-        } else {
-            Err(format!("{next:#x} is not in this listing"))
-        }
-    }
-
-    /// The selected function's cross-references.
-    pub fn sites(&mut self) -> Result<Sites, String> {
-        let nid = self.selected_nid().ok_or("no function selected")?;
+    /// Function `nid`'s cross-references.
+    pub fn sites(&mut self, nid: &str) -> Result<Sites, String> {
         let xrefs = self.xrefs.as_mut().ok_or(
             "no module cache was looked in: cross-references are listed where the store's \
              modules are",
         )?;
-        xrefs.sites(&self.session, &nid)
+        xrefs.sites(&self.session, nid)
     }
 
     /// What the parameters show of function `nid`: its entry's head, then one row per parameter
@@ -2531,14 +1903,12 @@ impl Workbench {
 
     /// The function's status after its declaration: the library, the NID, the address, whether it is
     /// named, what kind of wrapper it is, and what copying from FreeBSD would do (doc-5 §3.2).
-    pub fn status(&self) -> Vec<String> {
-        let Some(nid) = self.selected_nid() else {
-            return vec!["no function".into()];
-        };
+    pub fn status(&self, nid: &str) -> Vec<String> {
         let marks = self.marks();
-        let Some(row) = marks.rows.get(self.selected[0]) else {
-            return vec![nid];
+        let Some(row) = marks.rows.iter().find(|r| r.nid == nid) else {
+            return vec![nid.to_string()];
         };
+        let nid = nid.to_string();
         let named = match row.mark() {
             '✓' => "✓ named",
             '·' => "· known name only",
@@ -2662,17 +2032,17 @@ impl Workbench {
 
     /// What the line for `target` starts with: the value it sets as the names entry has it now; for
     /// a function's name, which its NID forces, the verified one where names/ gives none.
-    pub fn current(&self, target: Target) -> String {
+    pub fn current(&self, on: On, target: Target) -> String {
         let function = |key: &str| {
-            self.selected_nid()
-                .and_then(|n| self.session.function_entry(&n))
+            on.nid()
+                .and_then(|n| self.session.function_entry(n))
                 .and_then(|i| {
                     self.session.names()["functions"][i][key]
                         .as_str()
                         .map(str::to_string)
                 })
         };
-        let members = self.members();
+        let members = self.members(on);
         let member = |i: usize, part: &str| {
             members
                 .get(i)
@@ -2690,8 +2060,8 @@ impl Workbench {
         match target {
             Target::FunctionName => function("function")
                 .or_else(|| {
-                    self.selected_nid()
-                        .and_then(|n| self.session.known_name(&n).map(|k| k.name.clone()))
+                    on.nid()
+                        .and_then(|n| self.session.known_name(n).map(|k| k.name.clone()))
                 })
                 .unwrap_or_default(),
             Target::Returns => function("returns").unwrap_or_default(),
@@ -2702,15 +2072,17 @@ impl Workbench {
             Target::Param { index, part: p } | Target::Field { index, part: p } => {
                 member(index, part(p))
             }
-            Target::StructureName => self
-                .selected_key()
-                .and_then(|k| self.session.structure_entry(&k))
-                .and_then(|i| {
-                    self.session.names()["structures"][i]["structure"]
-                        .as_str()
-                        .map(str::to_string)
-                })
-                .unwrap_or_default(),
+            Target::StructureName => match on {
+                On::Layout(k) => Some(k),
+                _ => None,
+            }
+            .and_then(|k| self.session.structure_entry(k))
+            .and_then(|i| {
+                self.session.names()["structures"][i]["structure"]
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .unwrap_or_default(),
             Target::Label { address } => self.session.label(address).unwrap_or_default(),
             Target::LabelSource { address } => self.session.label_reading(address),
             Target::Local {
@@ -2749,9 +2121,9 @@ impl Workbench {
             Target::GlobalFieldSource { at, offset, .. } => {
                 self.session.global_reading(at + offset)
             }
-            Target::Arity => self
-                .selected_nid()
-                .and_then(|n| self.session.function_entry(&n))
+            Target::Arity => on
+                .nid()
+                .and_then(|n| self.session.function_entry(n))
                 .and_then(|i| {
                     atlas_choices::names::chosen_arity(&self.session.names()["functions"][i])
                 })
@@ -2761,19 +2133,34 @@ impl Workbench {
         }
     }
 
-    /// The console runs that called the selected function, oldest first (decision-26).
-    pub fn runs_that_called(&self) -> Vec<String> {
-        self.selected_nid()
-            .map(|n| self.session.runs_that_called(&n))
+    /// The parameters of function `on`, or the fields of structure `on`, as they stand.
+    fn members(&self, on: On) -> Vec<Value> {
+        let (section, index, key) = match on {
+            On::Layout(k) => ("structures", self.session.structure_entry(k), "fields"),
+            on => (
+                "functions",
+                on.nid().and_then(|n| self.session.function_entry(n)),
+                "params",
+            ),
+        };
+        index
+            .and_then(|i| self.session.names()[section][i][key].as_array().cloned())
+            .unwrap_or_default()
+    }
+
+    /// The console runs that called function `on`, oldest first (decision-26).
+    fn runs_that_called(&self, on: On) -> Vec<String> {
+        on.nid()
+            .map(|n| self.session.runs_that_called(n))
             .unwrap_or_default()
     }
 
     /// The source line for a person's prose, `part` of `what` (decision-24, decision-33):
     /// filled with the most recent console run that called the function, else the most recent in
     /// hardware/, the message naming the others.
-    fn prose_source(&self, what: Sourced, part: &'static str) -> Committed {
+    fn prose_source(&self, on: On, what: Sourced, part: &'static str) -> Committed {
         let runs = self.session.console_runs();
-        let called = self.runs_that_called();
+        let called = self.runs_that_called(on);
         let prefill = called
             .last()
             .or(runs.last())
@@ -2793,28 +2180,32 @@ impl Workbench {
 
     fn on_nid<R>(
         &mut self,
+        on: On,
         f: impl FnOnce(&mut Session, &str) -> Result<R, crate::Refusal>,
     ) -> Result<R, String> {
-        let nid = self.selected_nid().ok_or("no function selected")?;
-        f(&mut self.session, &nid).map_err(|e| e.to_string())
+        let nid = on
+            .nid()
+            .ok_or("no function: an edit of a function names it")?;
+        f(&mut self.session, nid).map_err(|e| e.to_string())
     }
 
     fn on_key<R>(
         &mut self,
+        on: On,
         f: impl FnOnce(&mut Session, &str) -> Result<R, crate::Refusal>,
     ) -> Result<R, String> {
-        let key = self
-            .selected_key()
-            .filter(|k| !k.is_empty())
-            .ok_or("no measured layout selected")?;
-        f(&mut self.session, &key).map_err(|e| e.to_string())
+        let key = match on {
+            On::Layout(k) if !k.is_empty() => k,
+            _ => return Err("no measured layout: an edit of a layout names it".into()),
+        };
+        f(&mut self.session, key).map_err(|e| e.to_string())
     }
 
-    /// `text` typed for `target` of the selected entry, set through the session. ⚠ A refusal leaves
+    /// `text` typed for `target` of `on`, set through the session. ⚠ A refusal leaves
     /// nothing set, and the person fixes the line; a name, a type or a doc is not done until its
     /// source is, so what is committed asks for it next (decision-18).
-    pub fn commit(&mut self, target: Target, text: &str) -> Result<Committed, String> {
-        if let Some(u) = &self.unmeasured {
+    pub fn commit(&mut self, on: On, target: Target, text: &str) -> Result<Committed, String> {
+        if let On::Code(Shown::Unmeasured(u)) = on {
             return Err(format!(
                 "{} is not measured: its code is shown read-only, and nothing of names/ or \
                  annotations/ is edited from it (ABI-136.22)",
@@ -2839,11 +2230,11 @@ impl Workbench {
                  (POST .../sourced, ABI-136.19)"
             ));
         }
-        self.commit_text(target, text)
+        self.commit_text(on, target, text)
     }
 
     /// [`Self::commit`] without its rule for prose: what [`Self::sourced`] sets the text by.
-    fn commit_text(&mut self, target: Target, text: &str) -> Result<Committed, String> {
+    fn commit_text(&mut self, on: On, target: Target, text: &str) -> Result<Committed, String> {
         match target {
             Target::Label { address } => {
                 return if self.session.set_label(address, text).map_err(|e| e.0)? {
@@ -2914,10 +2305,13 @@ impl Workbench {
                 self.session
                     .set_image_structure(&name, size)
                     .map_err(|e| e.0)?;
-                let reading = self
-                    .shown_address()
-                    .map(|at| self.session.label_reading(at))
-                    .unwrap_or_default();
+                let reading = match on {
+                    On::Code(shown) => self
+                        .shown_address(shown)
+                        .map(|at| self.session.label_reading(at))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
                 let message = format!(
                     "source for the structure {name}: the reading offered · {SOURCE_FORMS}"
                 );
@@ -3020,28 +2414,32 @@ impl Workbench {
                 return Ok(Committed::done("set"));
             }
             Target::Doc { param } => {
-                return if self.on_nid(|s, n| s.set_doc(n, param, text))? {
-                    Ok(self.prose_source(param.map_or(Sourced::Function, Sourced::Param), "doc"))
+                return if self.on_nid(on, |s, n| s.set_doc(n, param, text))? {
+                    Ok(self.prose_source(
+                        on,
+                        param.map_or(Sourced::Function, Sourced::Param),
+                        "doc",
+                    ))
                 } else {
                     Ok(Committed::done("doc removed"))
                 };
             }
             Target::ReturnsDoc => {
-                return if self.on_nid(|s, n| s.set_returns_doc(n, text))? {
-                    Ok(self.prose_source(Sourced::Function, "returns_doc"))
+                return if self.on_nid(on, |s, n| s.set_returns_doc(n, text))? {
+                    Ok(self.prose_source(on, Sourced::Function, "returns_doc"))
                 } else {
                     Ok(Committed::done("return doc removed"))
                 };
             }
             Target::Error => {
-                return if self.on_nid(|s, n| s.set_error(n, text))? {
-                    Ok(self.prose_source(Sourced::Function, "errors"))
+                return if self.on_nid(on, |s, n| s.set_error(n, text))? {
+                    Ok(self.prose_source(on, Sourced::Function, "errors"))
                 } else {
                     Ok(Committed::done("the last error removed"))
                 };
             }
             Target::Arity => {
-                return if self.on_nid(|s, n| s.set_arity(n, text))? {
+                return if self.on_nid(on, |s, n| s.set_arity(n, text))? {
                     // ⚠ A chosen number is a choice like a name: not done until its source is.
                     Ok(Committed {
                         message: format!("source for the arity: {ARITY_SOURCE_FORMS}"),
@@ -3060,15 +2458,15 @@ impl Workbench {
                 };
             }
             Target::FreebsdPage => {
-                if !self.on_nid(|s, n| s.set_freebsd_page(n, text))? {
+                if !self.on_nid(on, |s, n| s.set_freebsd_page(n, text))? {
                     return Ok(Committed::done(
                         "FreeBSD page taken back: the page matched by measurement stands",
                     ));
                 }
                 // decision-40: a match is a claim like a doc; the page itself is the source offered.
-                let prefill = self
-                    .selected_nid()
-                    .and_then(|n| self.session.freebsd_match(&n))
+                let prefill = on
+                    .nid()
+                    .and_then(|n| self.session.freebsd_match(n))
                     .filter(|m| m.by_person)
                     .map_or(String::new(), |m| {
                         format!("freebsd {} {}", m.commit, m.page)
@@ -3085,7 +2483,7 @@ impl Workbench {
                 });
             }
             Target::SeeAlso => {
-                let added = self.on_nid(|s, n| s.toggle_see_also(n, text))?;
+                let added = self.on_nid(on, |s, n| s.toggle_see_also(n, text))?;
                 return Ok(Committed::done(if added {
                     "see also added"
                 } else {
@@ -3095,21 +2493,21 @@ impl Workbench {
             _ => {}
         }
         match target {
-            Target::FunctionName => self.on_nid(|s, n| s.name_function(n, text))?,
-            Target::Returns => self.on_nid(|s, n| s.set_returns(n, text))?,
+            Target::FunctionName => self.on_nid(on, |s, n| s.name_function(n, text))?,
+            Target::Returns => self.on_nid(on, |s, n| s.set_returns(n, text))?,
             Target::Param { index, part } => {
-                self.on_nid(|s, n| s.set_param(n, index, part, text))?
+                self.on_nid(on, |s, n| s.set_param(n, index, part, text))?
             }
-            Target::StructureName => self.on_key(|s, k| s.name_structure(k, text))?,
+            Target::StructureName => self.on_key(on, |s, k| s.name_structure(k, text))?,
             Target::Field { index, part } => {
-                self.on_key(|s, k| s.set_field(k, index, part, text))?
+                self.on_key(on, |s, k| s.set_field(k, index, part, text))?
             }
             Target::Source { what, part } => match what {
                 Sourced::Function | Sourced::Param(_) | Sourced::Arity => {
-                    self.on_nid(|s, n| s.type_source(n, what, &[part], text))?
+                    self.on_nid(on, |s, n| s.type_source(n, what, &[part], text))?
                 }
                 Sourced::Structure | Sourced::Field(_) => {
-                    self.on_key(|s, k| s.type_source(k, what, &[part], text))?
+                    self.on_key(on, |s, k| s.type_source(k, what, &[part], text))?
                 }
             },
             _ => {}
@@ -3121,7 +2519,7 @@ impl Workbench {
         // A run that called the function is offered, never typed for the person: a name it backs
         // is one the person read in its lines.
         let called = match what {
-            Sourced::Function | Sourced::Param(_) | Sourced::Arity => self.runs_that_called(),
+            Sourced::Function | Sourced::Param(_) | Sourced::Arity => self.runs_that_called(on),
             Sourced::Structure | Sourced::Field(_) => Vec::new(),
         };
         if let Some(last) = called.last() {
@@ -3138,20 +2536,20 @@ impl Workbench {
 
     // --- the source form (ABI-136.19) ---------------------------------------------------------------
 
-    /// The form asking the source of `part` (`doc`, `0.name`, `arity`) of the selected function,
+    /// The form asking the source of `part` (`doc`, `0.name`, `arity`) of function `nid`,
     /// with `page` (`name(section)`, a search's) among its FreeBSD pages
     /// ([`Session::source_form`]); the callers are [`Self::sites`], asked only where the part
     /// accepts a call site.
     pub fn source_form(
         &mut self,
+        nid: &str,
         part: &str,
         page: Option<&str>,
     ) -> Result<crate::source_form::Form, String> {
         let (what, part) = crate::source_form::parse_part(part)
             .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
-        let nid = self.selected_nid().ok_or("no function selected")?;
         let callers = if crate::source_form::accepts(part, "call-site") {
-            self.sites().map(|s| {
+            self.sites(nid).map(|s| {
                 s.rows
                     .iter()
                     .map(|r| (r.text.clone(), r.image.clone(), r.at))
@@ -3160,13 +2558,17 @@ impl Workbench {
         } else {
             Err(String::new())
         };
-        Ok(self.session.source_form(&nid, what, part, page, callers))
+        Ok(self.session.source_form(nid, what, part, page, callers))
     }
 
     /// What of annotations/ the source line `target` asks for (ABI-136.24): the part check holds it
     /// by, the word its `for` writes, the form's title and the address a reading cites first.
     /// `None` for a target that is no source line of annotations/.
-    fn annotation_part(&self, target: &Target) -> Option<crate::source_form::AnnotationPart> {
+    fn annotation_part(
+        &self,
+        shown: &Shown,
+        target: &Target,
+    ) -> Option<crate::source_form::AnnotationPart> {
         use crate::source_form::AnnotationPart;
         let word = |p: Part| if p == Part::Type { "type" } else { "name" };
         let scalar = |at: u64| self.session.global_scalar(at).is_some();
@@ -3219,7 +2621,7 @@ impl Workbench {
                     "the structure {}",
                     self.structure_named.as_deref().unwrap_or("just named")
                 ),
-                at: self.shown_address().ok(),
+                at: self.shown_address(shown).ok(),
             },
             _ => return None,
         })
@@ -3229,13 +2631,18 @@ impl Workbench {
     /// (ABI-136.19), its subject the line `target`.
     pub fn annotation_source_form(
         &mut self,
+        shown: &Shown,
         target: Target,
     ) -> Result<crate::source_form::Form, String> {
         let what = self
-            .annotation_part(&target)
+            .annotation_part(shown, &target)
             .ok_or("that is no source line of annotations/")?;
-        let nid = self.selected_nid();
-        let callers = self.sites().map(|s| {
+        let nid = shown.nid().map(str::to_string);
+        let callers = match &nid {
+            Some(n) => self.sites(n),
+            None => Err("the code shown is no export: no call sites of it are listed".into()),
+        }
+        .map(|s| {
             s.rows
                 .iter()
                 .map(|r| (r.text.clone(), r.image.clone(), r.at))
@@ -3249,15 +2656,16 @@ impl Workbench {
     /// The source `pick` writes for the line `target` of annotations/, its `for` the line's own.
     fn annotation_source(
         &self,
+        shown: &Shown,
         target: &Target,
         pick: &serde_json::Map<String, Value>,
     ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
-        let what = self.annotation_part(target).ok_or_else(|| {
+        let what = self.annotation_part(shown, target).ok_or_else(|| {
             crate::source_form::FieldRefusal::whole("that is no source line of annotations/")
         })?;
         let (mut source, quote) =
             self.session
-                .source_of(what.part, &[], pick, &self.quote_address())?;
+                .source_of(what.part, &[], pick, &self.quote_address(shown))?;
         source["for"] = serde_json::json!([what.for_word]);
         Ok((source, quote))
     }
@@ -3266,10 +2674,11 @@ impl Workbench {
     /// shows it.
     pub fn check_annotation_source(
         &self,
+        shown: &Shown,
         target: &Target,
         pick: &serde_json::Map<String, Value>,
     ) -> crate::source_form::Checked {
-        match self.annotation_source(target, pick) {
+        match self.annotation_source(shown, target, pick) {
             Ok((source, quote)) => crate::source_form::Checked {
                 cited: Some(crate::cite::cite(&source, self.session.freebsd_trees())),
                 line: Some(atlas_choices::names::source_line(&source)),
@@ -3291,19 +2700,24 @@ impl Workbench {
     /// every source of annotations/ is (ABI-136.24): a field refused by name.
     pub fn annotation_sourced(
         &mut self,
+        shown: &Shown,
         target: Target,
         pick: &serde_json::Map<String, Value>,
     ) -> Result<Committed, crate::source_form::FieldRefusal> {
-        let (source, _) = self.annotation_source(&target, pick)?;
+        let (source, _) = self.annotation_source(shown, &target, pick)?;
         let text = crate::source_form::source_text(&source);
-        self.commit(target, &text)
+        self.commit(On::Code(shown), target, &text)
             .map_err(crate::source_form::FieldRefusal::whole)
     }
 
     /// The pick "code I read" for the line `target` of annotations/: the image shown at the address
     /// its form offers first (the line the name is read at). `None` where no address is known.
-    pub fn reading_pick(&self, target: &Target) -> Option<serde_json::Map<String, Value>> {
-        let at = self.annotation_part(target)?.at?;
+    pub fn reading_pick(
+        &self,
+        shown: &Shown,
+        target: &Target,
+    ) -> Option<serde_json::Map<String, Value>> {
+        let at = self.annotation_part(shown, target)?.at?;
         let m = self.session.shown_measured().ok()?;
         let image = m["image"]["name"].as_str().filter(|s| !s.is_empty())?;
         let mut pick = serde_json::Map::new();
@@ -3320,6 +2734,7 @@ impl Workbench {
     /// written, so a refused one leaves the session as it was.
     pub fn commit_annotation(
         &mut self,
+        shown: &Shown,
         target: Target,
         text: &str,
         with: &SourceWith,
@@ -3337,17 +2752,19 @@ impl Workbench {
                 _ => "name",
             };
             self.session
-                .source_of(part, &[], pick, &self.quote_address())?;
+                .source_of(part, &[], pick, &self.quote_address(shown))?;
         }
-        let done = self.commit(target, text).map_err(FieldRefusal::whole)?;
+        let done = self
+            .commit(On::Code(shown), target, text)
+            .map_err(FieldRefusal::whole)?;
         let asked = done
             .then
             .as_ref()
             .map(|(t, _)| *t)
-            .filter(|t| self.annotation_part(t).is_some());
+            .filter(|t| self.annotation_part(shown, t).is_some());
         let pick = match (with, &asked) {
             (SourceWith::Pick(p), Some(_)) => Some(p.clone()),
-            (SourceWith::Read, Some(t)) => self.reading_pick(t),
+            (SourceWith::Read, Some(t)) => self.reading_pick(shown, t),
             _ => None,
         };
         let (Some(line), Some(pick)) = (asked, pick) else {
@@ -3357,12 +2774,12 @@ impl Workbench {
             });
         };
         let title = self
-            .annotation_part(&line)
+            .annotation_part(shown, &line)
             .map(|w| w.title)
             .unwrap_or_default();
-        let (source, _) = self.annotation_source(&line, &pick)?;
+        let (source, _) = self.annotation_source(shown, &line, &pick)?;
         let cited = crate::cite::cite(&source, self.session.freebsd_trees());
-        self.annotation_sourced(line, &pick)?;
+        self.annotation_sourced(shown, line, &pick)?;
         Ok(AnnotationCommitted {
             committed: Committed {
                 message: format!("{title} set · source: {}", cited.label),
@@ -3381,13 +2798,14 @@ impl Workbench {
     /// value and what it rests on.
     pub fn trial_local(
         &mut self,
+        shown: &Shown,
         (line, token): (usize, usize),
         parts: &[(Part, String)],
     ) -> Result<Arc<Pseudo>, String> {
-        if self.unmeasured.is_some() {
+        if let Shown::Unmeasured(_) = shown {
             return Err("a library nothing measures is read-only: no trial".into());
         }
-        let (function, storage) = self.local_target(line, token)?;
+        let (function, storage) = self.local_target(shown, line, token)?;
         let parts: Vec<(Part, String)> = parts
             .iter()
             .map(|(p, t)| (*p, t.trim().to_string()))
@@ -3401,7 +2819,7 @@ impl Workbench {
         if let Some(done) = self.trials.borrow().get(&key) {
             return done.clone();
         }
-        let at = self.shown_address()?;
+        let at = self.shown_address(shown)?;
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let result = self
             .session
@@ -3427,8 +2845,8 @@ impl Workbench {
     }
 
     /// The instruction at an address of the code shown, where its listing holds it.
-    fn quote_address(&self) -> impl Fn(u64) -> Option<String> {
-        let lines = self.code_lines().unwrap_or_default();
+    fn quote_address(&self, shown: &Shown) -> impl Fn(u64) -> Option<String> {
+        let lines = self.code_lines(shown).unwrap_or_default();
         move |address| {
             lines
                 .iter()
@@ -3438,25 +2856,29 @@ impl Workbench {
     }
 
     /// What `pick` would write as the source of `part`, and of `also` ([`Session::check_pick`]).
+    /// The code quoted is function `nid`'s.
     pub fn check_source(
         &self,
+        nid: &str,
         part: &str,
         also: &[String],
         pick: &serde_json::Map<String, Value>,
     ) -> Result<crate::source_form::Checked, String> {
         let (_, part) = crate::source_form::parse_part(part)
             .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
+        let shown = Shown::Export(nid.to_string());
         Ok(self
             .session
-            .check_pick(part, also, pick, &self.quote_address()))
+            .check_pick(part, also, pick, &self.quote_address(&shown)))
     }
 
-    /// `text` for `target` of the selected function set with the source `pick` makes, in one edit
+    /// `text` for `target` of function `nid` set with the source `pick` makes, in one edit
     /// (ABI-136.19): the source written on the part `target` sets and on `also`, the other parts of
     /// the entry it backs too. A target `source` sets only the source of a part already written.
     /// ⚠ Nothing is kept where any of it is refused: the field refused is named.
     pub fn sourced(
         &mut self,
+        nid: &str,
         target: Target,
         text: &str,
         pick: &serde_json::Map<String, Value>,
@@ -3485,9 +2907,7 @@ impl Workbench {
                 format!("write the {part} first; an empty one is removed by its line alone"),
             ));
         }
-        let nid = self
-            .selected_nid()
-            .ok_or_else(|| FieldRefusal::whole("no function selected"))?;
+        let shown = Shown::Export(nid.to_string());
         // Every source made first, before anything is set: a refused field keeps nothing.
         let mine: Vec<String> = also
             .iter()
@@ -3496,7 +2916,7 @@ impl Workbench {
             .collect();
         let (source, _) = self
             .session
-            .source_of(part, &mine, pick, &self.quote_address())?;
+            .source_of(part, &mine, pick, &self.quote_address(&shown))?;
         let mut others: Vec<(Sourced, Value)> = Vec::new();
         for a in also.iter().filter(|a| !mine.contains(a)) {
             let (w, p) = parse_part(a).ok_or_else(|| {
@@ -3506,7 +2926,7 @@ impl Workbench {
             others.push((w, s));
         }
         let before = self.session.snapshot();
-        let done = self.set_all(sets.then_some((target, text)), &nid, what, &source, others);
+        let done = self.set_all(sets.then_some((target, text)), nid, what, &source, others);
         if let Err(r) = done {
             self.session.restore(before);
             return Err(r);
@@ -3529,7 +2949,7 @@ impl Workbench {
     ) -> Result<(), crate::source_form::FieldRefusal> {
         use crate::source_form::FieldRefusal;
         if let Some((target, text)) = text {
-            self.commit_text(target, text)
+            self.commit_text(On::Function(nid), target, text)
                 .map_err(|e| FieldRefusal::on("text", e))?;
         }
         self.session
@@ -3543,122 +2963,18 @@ impl Workbench {
         Ok(())
     }
 
-    /// Mark the selected entry of `self.tab`'s list ready in names/, or unmark it (ABI-104). Check
-    /// refuses the mark on an entry that contradicts the measurement, so a save does too.
-    pub fn toggle_ready(&mut self) -> Result<String, String> {
-        match self.tab {
-            Tab::Functions => self.on_nid(|s, n| s.toggle_function_flag(n, "ready"))?,
-            Tab::Structures => self.on_key(|s, k| s.toggle_structure_ready(k))?,
-        }
+    /// Mark function `nid` ready in names/, or unmark it (ABI-104). Check refuses the mark on an
+    /// entry that contradicts the measurement, so a save does too.
+    pub fn toggle_ready(&mut self, nid: &str) -> Result<String, String> {
+        self.on_nid(On::Function(nid), |s, n| s.toggle_function_flag(n, "ready"))?;
         Ok("ready toggled: a judgement in names/, saved with a save".into())
-    }
-
-    /// The selected entry copied into a `when` variant for the version selected (decision-29 §7).
-    pub fn scope_to_selection(&mut self) -> Result<String, String> {
-        match self.tab {
-            Tab::Functions => self.on_nid(|s, n| s.scope_function(n)),
-            Tab::Structures => self.on_key(|s, k| s.scope_structure(k)),
-        }
     }
 
     // --- the version looked at (decision-29 §7) ---------------------------------------------------
 
-    /// The bar every view shows.
-    pub fn version_bar(&self) -> String {
-        crate::versions::bar(&self.session, self.selected_nid().as_deref())
-    }
-
-    /// The version `to` looked at; the code starts again at its top.
-    pub fn select_version(
-        &mut self,
-        to: atlas_generate::versions::Selection,
-    ) -> Result<String, String> {
-        let result = self.session.select(to);
-        self.selection_changed();
-        result.map(|()| format!("selected {}", self.session.selection().tag()))
-    }
-
-    /// Platform `platform` looked at, at its own reference firmware, with its own names file.
-    pub fn select_platform(&mut self, platform: &str) -> Result<String, String> {
-        if platform == self.session.selection().platform {
-            return Ok(format!("still {}", self.session.selection().tag()));
-        }
-        self.session.select_platform(platform)?;
-        self.selection_changed();
-        self.selected = [0, 0];
-        Ok(format!("selected {}", self.session.selection().tag()))
-    }
-
-    /// The versions the selection can be compared with, or why there is none (ABI-120).
-    pub fn compare_choices(&self) -> Result<Vec<crate::versions::Choice>, String> {
-        crate::compare::choices(&self.session, self.selected_nid().as_deref())
-    }
-
-    /// The selection compared with the version `choice` names.
-    pub fn start_compare(&mut self, choice: &crate::versions::Choice) -> Result<String, String> {
-        let b = crate::compare::second(&self.session, choice);
-        let c = crate::compare::start(&self.session, b, self.selected_nid().as_deref())?;
-        let message = c.summary();
-        self.compare = Some(c);
-        self.settle_compare();
-        Ok(message)
-    }
-
-    /// The function list shows only the functions that differ, or every one again.
-    pub fn toggle_only_differing(&mut self) -> Result<String, String> {
-        let c = self.compare.as_mut().ok_or("no compare is open")?;
-        c.only_differing = !c.only_differing;
-        let on = c.only_differing;
-        self.settle_compare();
-        Ok(if on {
-            "only the functions that differ".into()
-        } else {
-            "every function".into()
-        })
-    }
-
-    fn settle_compare(&mut self) {
-        let visible = self.visible();
-        if !visible.contains(&self.selected[0]) {
-            if let Some(first) = visible.first() {
-                self.selected[0] = *first;
-            }
-        }
-    }
-
-    /// The selected function's two listings side by side (ABI-120).
-    pub fn compare_rows(&self) -> Result<Vec<crate::compare::Row>, String> {
-        let c = self.compare.as_ref().ok_or("no compare is open")?;
-        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let nid = self.selected_nid().ok_or("no function selected")?;
-        crate::compare::rows(&self.session, code, c, &nid)
-    }
-
-    /// Read both sides' C of the selected function where it was not read.
-    pub fn prepare_compare_c(&self) {
-        if let (Some(c), Some(code), Some(nid)) = (
-            self.compare.as_ref(),
-            self.code.as_ref(),
-            self.selected_nid(),
-        ) {
-            crate::compare::prepare_c(&self.session, code, c, &nid);
-        }
-    }
-
-    /// The selected function's two readings of C side by side.
-    pub fn compare_c_rows(&self) -> Result<Vec<crate::compare::Row>, String> {
-        let c = self.compare.as_ref().ok_or("no compare is open")?;
-        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let nid = self.selected_nid().ok_or("no function selected")?;
-        crate::compare::c_rows(&self.session, code, c, &nid)
-    }
-
-    /// What the compare says of the selected function.
-    pub fn compare_lines(&self) -> Vec<String> {
-        match self.compare.as_ref() {
-            Some(c) => crate::compare::lines(&self.session, c, self.selected_nid().as_deref()),
-            None => Vec::new(),
-        }
+    /// The bar every view shows, for function `nid` where one is shown.
+    pub fn version_bar(&self, nid: Option<&str>) -> String {
+        crate::versions::bar(&self.session, nid)
     }
 
     // --- the layouts (doc-5 §7, ABI-68) ------------------------------------------------------------
@@ -3670,77 +2986,10 @@ impl Workbench {
                 return Arc::clone(l);
             }
         }
-        let members = self.set.as_ref().map(|s| &s.members);
-        let built = Arc::new(Layouts::build(&self.session, &self.marks(), members));
+        let built = Arc::new(Layouts::build(&self.session, &self.marks(), None));
         self.layouts_built.set(self.layouts_built.get() + 1);
         *self.layouts.borrow_mut() = Some(Arc::clone(&built));
         built
-    }
-
-    /// The layout rows the filters admit, as indexes of every row, grouped by progress (ABI-105); a
-    /// folded group's rows are left out.
-    pub fn layout_rows(&self) -> Vec<usize> {
-        let layouts = self.layouts();
-        grouped(
-            self.layout_admitted()
-                .into_iter()
-                .filter(|i| !self.collapsed[1].contains(&layouts.rows[*i].group)),
-            |i| (layouts.rows[i].group, layouts.rows[i].permille),
-        )
-    }
-
-    /// The layout rows the view, the search and the set admit, folded or not, in list order.
-    pub fn layout_admitted(&self) -> Vec<usize> {
-        self.layouts()
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(i, r)| {
-                // ABI-137: a layout a jump went to is listed whatever hides it, while selected.
-                (self.layout_followed == Some(*i) && self.selected[1] == *i)
-                    || (self.layout_view.admits(r)
-                        && (self.layout_search.is_empty() || r.matches(&self.layout_search))
-                        // ABI-138: with a set on, only the layouts its functions reach.
-                        && self.set.as_ref().is_none_or(|set| !set.on || r.in_set))
-            })
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    /// The set's progress over its layouts while it is on, else the library's (ABI-138).
-    pub fn layout_progress_line(&self) -> String {
-        let marks = self.marks();
-        if !self.set.as_ref().is_some_and(|s| s.on) {
-            return marks.progress_line();
-        }
-        let entries = self
-            .layouts()
-            .rows
-            .iter()
-            .filter(|r| r.in_set)
-            .filter_map(|r| marks.layout_progress(&r.key, r.name.as_deref()).cloned())
-            .collect();
-        crate::marks::progress_line(&atlas_generate::progress::Library {
-            library: marks.progress.library.clone(),
-            entries,
-        })
-    }
-
-    /// The layout list: each progress group, then its rows shown; `None` for a heading.
-    pub fn layout_entries(&self) -> Vec<(Group, Option<usize>)> {
-        let layouts = self.layouts();
-        let rows = self.layout_rows();
-        let mut out = Vec::new();
-        // A layout is never libc's to link: only a function is (ABI-145).
-        for group in Group::ALL.into_iter().filter(|g| g.queued()) {
-            out.push((group, None));
-            out.extend(
-                rows.iter()
-                    .filter(|i| layouts.rows[**i].group == group)
-                    .map(|i| (group, Some(*i))),
-            );
-        }
-        out
     }
 
     /// FreeBSD's layout for `key`, read once per layout: it depends on the measurement and the
@@ -3755,25 +3004,24 @@ impl Workbench {
         p
     }
 
-    /// The model of the selected layout, or `None` for none or an opaque structure bound to none.
-    pub fn layout_model(&self) -> Option<Model> {
-        let key = self.selected_key().filter(|k| !k.is_empty())?;
-        Some(layouts::model(&self.session, &key))
+    /// The model of layout `key`, or `None` for an opaque structure bound to none.
+    pub fn layout_model(&self, key: &str) -> Option<Model> {
+        (!key.is_empty()).then(|| layouts::model(&self.session, key))
     }
 
-    /// The findings of the selected layout.
-    pub fn layout_findings(&self) -> Vec<layouts::Item> {
-        let Some(m) = self.layout_model() else {
+    /// The findings of layout `key`.
+    pub fn layout_findings(&self, key: &str) -> Vec<layouts::Item> {
+        let Some(m) = self.layout_model(key) else {
             return Vec::new();
         };
         let proposal = self.proposal(&m.keys[0]);
         layouts::findings(&self.session, &self.marks(), &m, &proposal)
     }
 
-    /// The steps of the selected layout (ABI-136.9): [`crate::steps::of_layout`] over its model,
-    /// its findings and its field rows; `None` for none selected or an opaque one bound to none.
-    pub fn layout_steps(&self) -> Option<crate::steps::Steps> {
-        let m = self.layout_model()?;
+    /// The steps of layout `key` (ABI-136.9): [`crate::steps::of_layout`] over its model, its
+    /// findings and its field rows; `None` for an opaque one bound to none.
+    pub fn layout_steps(&self, key: &str) -> Option<crate::steps::Steps> {
+        let m = self.layout_model(key)?;
         let proposal = self.proposal(&m.keys[0]);
         let items = layouts::findings(&self.session, &self.marks(), &m, &proposal);
         let fields = layouts::field_rows(&self.session, &self.marks().faults, &m);
@@ -3824,86 +3072,32 @@ impl Workbench {
             ));
         }
         let _ = measured;
-        self.commit(Target::Global { at: a, size: c - a }, name)
+        let here = Shown::Unexported { start: a, end: a };
+        self.commit(On::Code(&here), Target::Global { at: a, size: c - a }, name)
     }
 
-    /// The byte grid of the selected layout.
-    pub fn layout_grid(&self) -> Vec<layouts::GridRow> {
-        match self.layout_model() {
+    /// The byte grid of layout `key`.
+    pub fn layout_grid(&self, key: &str) -> Vec<layouts::GridRow> {
+        match self.layout_model(key) {
             Some(m) => layouts::grid(&m, &self.proposal(&m.keys[0])),
             None => Vec::new(),
         }
     }
 
-    /// Keep the layout selection on a row the list shows: the first one when the selected is hidden.
-    fn settle_layouts(&mut self) {
-        let rows = self.layout_rows();
-        if !rows.contains(&self.selected[1]) {
-            if let Some(first) = rows.first() {
-                self.selected[1] = *first;
-            }
-        }
-    }
-
-    /// Select layout row `i`.
-    pub fn select_layout(&mut self, i: usize) {
-        self.changing(|w| {
-            w.tab = Tab::Structures;
-            w.selected[1] = i;
-        });
-    }
-
-    /// Narrow the layout list to the rows `search` is part of; empty for every row.
-    pub fn set_layout_search(&mut self, search: &str) {
-        self.changing(|w| {
-            w.layout_search = search.to_string();
-            w.settle_layouts();
-        });
-    }
-
-    /// Narrow the layout list to `view`.
-    pub fn set_layout_view(&mut self, view: LayoutView) -> String {
-        self.changing(|w| {
-            w.layout_view = view;
-            w.settle_layouts();
-        });
-        format!("view: {}", view.word())
-    }
-
-    /// Move the layout selection `delta` rows among those the list shows.
-    pub fn move_layout(&mut self, delta: isize) {
-        let rows = self.layout_rows();
-        let at = rows
-            .iter()
-            .position(|i| *i == self.selected[1])
-            .unwrap_or(0);
-        let to = at
-            .saturating_add_signed(delta)
-            .min(rows.len().saturating_sub(1));
-        if let Some(i) = rows.get(to) {
-            self.select_layout(*i);
-        }
-    }
-
-    /// Show layout row `i` even where the filters hide it, without changing them (ABI-137).
-    fn reveal_layout(&mut self, i: usize) {
-        self.layout_followed = None;
-        if !self.layout_rows().contains(&i) {
-            self.layout_followed = Some(i);
-        }
-    }
-
     fn with_model<R>(
         &mut self,
+        key: &str,
         f: impl FnOnce(&mut Session, &Model) -> Result<R, String>,
     ) -> Result<R, String> {
-        let m = self.layout_model().ok_or("no measured layout selected")?;
+        let m = self
+            .layout_model(key)
+            .ok_or("no measured layout: an opaque structure bound to none")?;
         f(&mut self.session, &m)
     }
 
     /// The field under byte `at` split there, where `check` would accept what it makes.
-    pub fn split(&mut self, at: u64) -> Result<String, String> {
-        self.with_model(|s, m| {
+    pub fn split(&mut self, key: &str, at: u64) -> Result<String, String> {
+        self.with_model(key, |s, m| {
             let fields = layouts::split(m, at)?;
             s.replace_fields(&m.keys[0], fields).map_err(|r| r.0)?;
             Ok(format!("split at +{at:#x}: a field of filler begins here"))
@@ -3911,8 +3105,8 @@ impl Workbench {
     }
 
     /// Field `i` merged with the next, into filler.
-    pub fn merge(&mut self, i: usize) -> Result<String, String> {
-        self.with_model(|s, m| {
+    pub fn merge(&mut self, key: &str, i: usize) -> Result<String, String> {
+        self.with_model(key, |s, m| {
             let fields = layouts::merge(m, i)?;
             s.replace_fields(&m.keys[0], fields).map_err(|r| r.0)?;
             Ok("merged into filler: uint8_t[N] until a person divides it".into())
@@ -3920,8 +3114,8 @@ impl Workbench {
     }
 
     /// Type suggestion `rank` of field `i` taken, with the access it rests on as its source.
-    pub fn take_type(&mut self, i: usize, rank: usize) -> Result<String, String> {
-        self.with_model(|s, m| {
+    pub fn take_type(&mut self, key: &str, i: usize, rank: usize) -> Result<String, String> {
+        self.with_model(key, |s, m| {
             if i >= m.fields.len() {
                 return Err("a type is for a field: choose one".into());
             }
@@ -3938,8 +3132,8 @@ impl Workbench {
     }
 
     /// Name proposal `rank` for the structure or a field taken, with its source (ABI-77).
-    pub fn take_name(&mut self, what: Named, rank: usize) -> Result<String, String> {
-        self.with_model(|s, m| {
+    pub fn take_name(&mut self, key: &str, what: Named, rank: usize) -> Result<String, String> {
+        self.with_model(key, |s, m| {
             let p = layouts::name_proposals(s, m, what)
                 .into_iter()
                 .find(|p| p.rank == rank)
@@ -3954,29 +3148,11 @@ impl Workbench {
         })
     }
 
-    /// FreeBSD's layout written over the selected structure, each field with its `freebsd` source.
-    pub fn take_freebsd(&mut self) -> Result<String, String> {
-        let what = self.on_key(|s, k| s.accept_freebsd_layout(k))?;
+    /// FreeBSD's layout written over the structure bound to `key`, each field with its `freebsd`
+    /// source.
+    pub fn take_freebsd(&mut self, key: &str) -> Result<String, String> {
+        let what = self.on_key(On::Layout(key), |s, k| s.accept_freebsd_layout(k))?;
         Ok(format!("taken from FreeBSD: {what}"))
-    }
-
-    /// Where a line of a layout leads: its function's code, at the instruction where there is one,
-    /// as a jump [`Self::back`] returns from.
-    pub fn go(&mut self, go: &Go) -> Result<String, String> {
-        let (library, nid, at) = match go {
-            Go::Code { library, nid, at } => (library, nid, Some(*at)),
-            Go::Function { library, nid } => (library, nid, None),
-        };
-        let message = self.jump_to(library, nid)?;
-        if let Some(at) = at {
-            if !self.code_to(at) {
-                return Err(format!(
-                    "{at:#x} is not in this function's listing: the access was made by a function \
-                     it calls"
-                ));
-            }
-        }
-        Ok(message)
     }
 }
 
