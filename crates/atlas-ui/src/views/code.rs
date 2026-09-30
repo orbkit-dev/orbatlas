@@ -10,6 +10,8 @@ use atlas_api::{
 
 use super::customize::{Customize, Outcome};
 use crate::components::{call_card, code_line, token_menu, TokenLook};
+use crate::keys::KeyMap;
+use crate::shell::action_command;
 use crate::theme::Theme;
 use crate::Selection;
 
@@ -27,6 +29,12 @@ impl Default for MenuClosing {
             on_press_outside: true,
         }
     }
+}
+
+/// Find finds a token whose text holds the query, whatever the case.
+fn finds(query: &str, text: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    !q.is_empty() && text.to_lowercase().contains(&q)
 }
 
 /// The room a card needs under its call; with less, it opens over the call.
@@ -63,6 +71,11 @@ pub struct CodeView {
     card: Option<Card>,
     menu: Option<Menu>,
     customize: Option<Customize>,
+    /// Find's text, while Find is open.
+    pub find: Option<String>,
+    find_focus: bool,
+    /// Where the selected token was drawn last: Enter opens its menu there.
+    selected_rect: Option<Rect>,
     /// Seconds the pointer rests on a call before its card opens.
     pub hover_delay: f64,
     pub closing: MenuClosing,
@@ -76,6 +89,9 @@ impl Default for CodeView {
             card: None,
             menu: None,
             customize: None,
+            find: None,
+            find_focus: false,
+            selected_rect: None,
             hover_delay: 0.4,
             closing: MenuClosing::default(),
         }
@@ -93,6 +109,134 @@ impl CodeView {
 
     pub fn customize_open(&self) -> bool {
         self.customize.is_some()
+    }
+
+    /// A popup or a dialog of the view is open: the plain keys are theirs.
+    pub fn popup_open(&self) -> bool {
+        self.menu.is_some()
+            || self.customize.is_some()
+            || self.card.as_ref().is_some_and(|c| c.pinned)
+    }
+
+    /// Find opened, its field focused.
+    pub fn open_find(&mut self) {
+        self.find.get_or_insert_with(String::new);
+        self.find_focus = true;
+    }
+
+    /// How many tokens of the C Find finds.
+    pub fn found(&self) -> usize {
+        let (Some(q), Some((_, _, Ok(c)))) = (&self.find, &self.c) else {
+            return 0;
+        };
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .filter(|t| finds(q, &t.text))
+            .count()
+    }
+
+    /// The C as last read, where it was.
+    fn shown(&self) -> Option<&FunctionC> {
+        match &self.c {
+            Some((_, _, Ok(c))) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// The selection moved by an arrow: `dx` tokens along the C, or `dy` lines, onto a token that
+    /// is text.
+    pub fn step(&mut self, sel: &mut Selection, dx: i32, dy: i32) {
+        let Some(c) = self.shown() else { return };
+        let text = |i: usize, j: usize| !c.lines[i].tokens[j].text.trim().is_empty();
+        let all: Vec<(usize, usize)> = c
+            .lines
+            .iter()
+            .enumerate()
+            .flat_map(|(i, l)| (0..l.tokens.len()).map(move |j| (i, j)))
+            .filter(|&(i, j)| text(i, j))
+            .collect();
+        let Some(first) = all.first().copied() else {
+            return;
+        };
+        let at = sel
+            .token
+            .as_ref()
+            .filter(|t| t.function == c.function)
+            .map(|t| (t.line, t.token));
+        let next = match at {
+            None => first,
+            Some(here) if dy == 0 => {
+                let k = all.iter().position(|&p| p == here).unwrap_or(0) as i32 + dx;
+                all[k.clamp(0, all.len() as i32 - 1) as usize]
+            }
+            Some((line, token)) => {
+                let lines: Vec<usize> = {
+                    let mut l: Vec<usize> = all.iter().map(|p| p.0).collect();
+                    l.dedup();
+                    l
+                };
+                let k = lines.iter().position(|&l| l == line).unwrap_or(0) as i32 + dy;
+                let line = lines[k.clamp(0, lines.len() as i32 - 1) as usize];
+                let on: Vec<usize> = all.iter().filter(|p| p.0 == line).map(|p| p.1).collect();
+                let token = on
+                    .iter()
+                    .copied()
+                    .min_by_key(|&j| (j as i64 - token as i64).abs())
+                    .unwrap_or(on[0]);
+                (line, token)
+            }
+        };
+        sel.token = Some(TokenAt {
+            function: c.function.clone(),
+            line: next.0,
+            token: next.1,
+        });
+    }
+
+    /// The selected token's menu opened, where it is drawn (Enter).
+    pub fn open_menu_at_selection(&mut self, atlas: &dyn Atlas, sel: &Selection) {
+        let Some(token) = sel.token.clone() else {
+            return;
+        };
+        let pos = self
+            .selected_rect
+            .map_or(Pos2::new(400.0, 200.0), |r| r.left_bottom());
+        self.card = None;
+        self.hover = None;
+        self.menu = Some(Menu {
+            answer: atlas.token_menu(atlas.revision(), &token),
+            at: token,
+            pos: pos + egui::vec2(2.0, 4.0),
+            rect: None,
+        });
+    }
+
+    /// What the selected token offers, from its menu.
+    pub fn offers(&self, atlas: &dyn Atlas, sel: &Selection) -> Vec<Action> {
+        let Some(token) = &sel.token else {
+            return Vec::new();
+        };
+        match atlas.token_menu(atlas.revision(), token) {
+            Ok(m) => m.items.iter().map(|i| i.action).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// A token command run on the selected token, as its menu would run it.
+    pub fn run_action(
+        &mut self,
+        action: Action,
+        atlas: &mut dyn Atlas,
+        sel: &Selection,
+        ctx: &egui::Context,
+        status: &mut Option<String>,
+    ) {
+        let (Some(token), Some(c)) = (sel.token.clone(), self.shown().cloned()) else {
+            return;
+        };
+        let rev = atlas.revision();
+        self.act(action, token, &c, rev, atlas, ctx, status);
     }
 
     /// The C, read again when the revision or the function changed: a view never shows state
@@ -115,6 +259,7 @@ impl CodeView {
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
+        keys: &KeyMap,
     ) {
         let Some(function) = sel.function.clone() else {
             ui.label(RichText::new("choose a function").color(t.dim));
@@ -146,12 +291,51 @@ impl CodeView {
                     .color(t.dim),
             );
         });
+        let found = self.found();
+        if let Some(q) = &mut self.find {
+            let mut close = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Find").color(t.muted));
+                let r = ui.add(
+                    egui::TextEdit::singleline(q)
+                        .desired_width(220.0)
+                        .id_salt("find-query"),
+                );
+                r.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "find")
+                });
+                if self.find_focus {
+                    r.request_focus();
+                    self.find_focus = false;
+                }
+                if (r.has_focus() || r.lost_focus())
+                    && ui.input(|i| i.key_pressed(egui::Key::Escape))
+                {
+                    close = true;
+                }
+                if !q.is_empty() {
+                    ui.label(
+                        RichText::new(format!("{found} found"))
+                            .size(t.small)
+                            .color(t.muted),
+                    );
+                }
+                if ui.small_button("close").clicked() {
+                    close = true;
+                }
+            });
+            if close {
+                self.find = None;
+            }
+        }
         ui.separator();
 
         let mut clicked = None;
         let mut secondary = None;
         let mut hovered_call = None;
         let menu_at = self.menu.as_ref().map(|m| m.at.clone());
+        let query = self.find.clone().filter(|q| !q.trim().is_empty());
+        let mut selected_rect = None;
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -166,11 +350,19 @@ impl CodeView {
                             TokenLook::Menu
                         } else if here(&sel.token) {
                             TokenLook::Selected
+                        } else if query
+                            .as_deref()
+                            .is_some_and(|q| finds(q, &line.tokens[j].text))
+                        {
+                            TokenLook::Found
                         } else {
                             TokenLook::Plain
                         }
                     };
                     let ev = code_line(ui, t, i, line, highlight, look);
+                    if ev.selected.is_some() {
+                        selected_rect = ev.selected;
+                    }
                     if let Some(j) = ev.clicked {
                         clicked = Some((i, j));
                     }
@@ -185,6 +377,7 @@ impl CodeView {
                 }
             });
 
+        self.selected_rect = selected_rect;
         let at = |line, token| TokenAt {
             function: function.clone(),
             line,
@@ -222,7 +415,14 @@ impl CodeView {
             }
         }
         if let Some(menu) = &mut self.menu {
-            let r = token_menu(&ctx, t, Id::new("token-menu"), menu.pos, &menu.answer);
+            let r = token_menu(
+                &ctx,
+                t,
+                Id::new("token-menu"),
+                menu.pos,
+                &menu.answer,
+                |a| keys.words(&ctx, action_command(a)),
+            );
             menu.rect = Some(r.rect);
             if let Some(action) = r.picked {
                 let token = menu.at.clone();

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atlas_api::{
     Applied, Atlas, CallAt, CallCard, Command, CustomizeForm, CustomizeLocal, Edit, FunctionC,
     FunctionId, LocalId, ManualPage, PageId, Refusal, Revision, Steps, Subject, Token, TokenAt,
-    TokenKind, TokenMenu,
+    TokenKind, TokenMenu, Versions,
 };
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +29,9 @@ pub struct Recording {
     pub forms: Vec<CustomizeForm>,
     pub steps: Vec<Steps>,
     pub pages: Vec<ManualPage>,
+    /// The version bar of each library recorded.
+    #[serde(default)]
+    pub versions: Vec<Versions>,
     /// serve's answer to each command recorded, each asked of the recording's state: its message,
     /// or its refusal.
     #[serde(default)]
@@ -138,6 +141,9 @@ impl Fake {
             }
             if !r.steps.iter().any(|s| s.function == c.function) {
                 gaps.push(format!("no steps for {}", c.name));
+            }
+            if !r.versions.iter().any(|v| v.library == c.function.library) {
+                gaps.push(format!("no versions of {}", c.function.library));
             }
         }
         for family in Edit::FAMILIES {
@@ -352,6 +358,16 @@ impl Atlas for Fake {
             .ok_or_else(|| not_recorded(format!("{}({})", page.name, page.section)))
     }
 
+    fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal> {
+        self.at(at)?;
+        self.recording
+            .versions
+            .iter()
+            .find(|v| v.library == library)
+            .cloned()
+            .ok_or_else(|| not_recorded(format!("the versions of {library}")))
+    }
+
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
         let message = match self.answer(&command.edit) {
@@ -475,6 +491,13 @@ mod tests {
                 steps: vec![],
                 done: 0,
                 total: 0,
+            }],
+            versions: vec![Versions {
+                library: "libtiny".into(),
+                bar: "PS4 · 11.00".into(),
+                platforms: vec![],
+                firmwares: vec![],
+                arms: vec![],
             }],
             commands: vec![
                 (Edit::Local(named("count", Some(4))), Ok("set".into())),

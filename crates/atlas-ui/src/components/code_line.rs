@@ -12,6 +12,8 @@ pub enum TokenLook {
     Plain,
     Selected,
     Menu,
+    /// What Find finds.
+    Found,
 }
 
 /// One token. A token that is about something (a local, a call, a global) senses clicks.
@@ -23,6 +25,7 @@ pub fn token(ui: &mut Ui, t: &Theme, token: &Token, look: TokenLook) -> Response
     match look {
         TokenLook::Selected => text = text.background_color(t.token_sel).color(t.bright),
         TokenLook::Menu => text = text.background_color(t.token_sel),
+        TokenLook::Found => text = text.background_color(t.hl).underline(),
         TokenLook::Plain => {}
     }
     if matches!(token.subject, Some(Subject::Call { .. })) && look == TokenLook::Plain {
@@ -52,6 +55,8 @@ pub struct LineEvents {
     pub secondary: Option<(usize, Pos2)>,
     /// The token under the pointer, and its rect.
     pub hovered: Option<(usize, Rect)>,
+    /// Where the token drawn as selected is.
+    pub selected: Option<Rect>,
 }
 
 /// Line `n` (0-based) of the C, its number in the gutter. `look` says how token `j` is drawn.
@@ -83,7 +88,11 @@ pub fn code_line(
                 t.faint,
             );
             for (j, tok) in line.tokens.iter().enumerate() {
-                let r = token(ui, t, tok, look(j));
+                let l = look(j);
+                let r = token(ui, t, tok, l);
+                if l == TokenLook::Selected {
+                    events.selected = Some(r.rect);
+                }
                 if r.clicked() {
                     events.clicked = Some(j);
                 }

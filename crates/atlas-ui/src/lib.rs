@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod components;
+pub mod keys;
+pub mod shell;
 pub mod theme;
 pub mod views;
 
@@ -9,8 +11,10 @@ use egui::{RichText, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 use serde::{Deserialize, Serialize};
 
-use atlas_api::{Atlas, FunctionId, PageId, TokenAt};
+use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, TokenAt, Versions};
 
+use keys::KeyMap;
+use shell::{command_action, plain_key, Palette};
 use theme::Theme;
 use views::code::CodeView;
 use views::manual::ManualView;
@@ -31,29 +35,83 @@ pub enum Tab {
     Functions,
     Code,
     Steps,
+    Evidence,
     Manual,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Functions, Tab::Code, Tab::Steps, Tab::Manual];
+    pub const ALL: [Tab; 5] = [
+        Tab::Functions,
+        Tab::Steps,
+        Tab::Code,
+        Tab::Evidence,
+        Tab::Manual,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Tab::Functions => "Functions",
             Tab::Code => "C",
             Tab::Steps => "Steps",
+            Tab::Evidence => "Evidence",
             Tab::Manual => "Manual",
+        }
+    }
+
+    /// The View menu's command that shows it.
+    pub fn command(self) -> &'static str {
+        match self {
+            Tab::Functions => "view.functions",
+            Tab::Code => "view.code",
+            Tab::Steps => "view.steps",
+            Tab::Evidence => "view.evidence",
+            Tab::Manual => "view.manual",
         }
     }
 }
 
-/// The default layout: a suggestion, not a constraint.
+/// The default layout, a suggestion and not a constraint: the functions over the steps on the
+/// left, the code in the centre, the evidence over the manual on the right.
 pub fn default_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![Tab::Code]);
     let tree = dock.main_surface_mut();
-    let [code, _left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions, Tab::Steps]);
-    tree.split_right(code, 0.58, vec![Tab::Manual]);
+    let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
+    tree.split_below(left, 0.45, vec![Tab::Steps]);
+    let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
+    tree.split_below(right, 0.3, vec![Tab::Manual]);
     dock
+}
+
+/// The version a viewer looks at, from the status bar's picker: the viewer's, never the
+/// project's.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct VersionPick {
+    pub library: String,
+    pub platform: String,
+    pub firmware: String,
+    pub arm: Option<String>,
+    pub compare: Option<String>,
+}
+
+impl VersionPick {
+    /// The first of each, as the bar offers them.
+    pub fn first(v: &Versions) -> VersionPick {
+        VersionPick {
+            library: v.library.clone(),
+            platform: v
+                .platforms
+                .first()
+                .map(|c| c.id.clone())
+                .unwrap_or_default(),
+            firmware: v
+                .firmwares
+                .first()
+                .map(|c| c.id.clone())
+                .unwrap_or_default(),
+            arm: None,
+            compare: None,
+        }
+    }
 }
 
 pub struct AtlasUi {
@@ -64,6 +122,9 @@ pub struct AtlasUi {
     pub code: CodeView,
     pub manual: ManualView,
     pub status: Option<String>,
+    pub keys: KeyMap,
+    pub palette: Palette,
+    pub version: Option<VersionPick>,
     installed: bool,
 }
 
@@ -84,14 +145,206 @@ impl AtlasUi {
                 section: "2".into(),
             }),
             status: None,
+            keys: KeyMap::default(),
+            palette: Palette::default(),
+            version: None,
             installed: false,
         }
+    }
+
+    /// Whether the command `id` can run now.
+    pub fn enabled(&self, id: &str) -> bool {
+        let token = self.sel.token.is_some();
+        match id {
+            "edit.copy" | "go.open" => token,
+            "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
+                self.sel.function.is_some()
+            }
+            id => match command_action(id) {
+                Some(action) => self
+                    .code
+                    .offers(self.atlas.as_ref(), &self.sel)
+                    .contains(&action),
+                None => shell::command(id).is_some(),
+            },
+        }
+    }
+
+    /// The command `id` run, as its menu item, its palette row and its key run it.
+    pub fn run(&mut self, id: &str, ctx: &egui::Context) {
+        if !self.enabled(id) {
+            return;
+        }
+        let edit = |ui: &mut AtlasUi, edit: Edit| {
+            let against = ui.atlas.revision();
+            ui.status = Some(match ui.atlas.command(Command { against, edit }) {
+                Ok(applied) => applied.message,
+                Err(r) => r.to_string(),
+            });
+        };
+        match id {
+            "file.save" => edit(self, Edit::Save { confirmed: vec![] }),
+            "file.discard" => edit(self, Edit::Discard),
+            "edit.copy" => {
+                let text = self.sel.token.as_ref().and_then(|at| {
+                    let c = self
+                        .atlas
+                        .function_c(self.atlas.revision(), &at.function)
+                        .ok()?;
+                    Some(c.lines.get(at.line)?.tokens.get(at.token)?.text.clone())
+                });
+                if let Some(text) = text {
+                    ctx.copy_text(text.clone());
+                    self.status = Some(format!("copied {text:?}"));
+                }
+            }
+            "edit.find" => {
+                self.show_tab(Tab::Code);
+                self.code.open_find();
+            }
+            "view.palette" => self.palette.show(),
+            "view.reset" => self.dock = default_layout(),
+            "go.left" => self.code.step(&mut self.sel, -1, 0),
+            "go.right" => self.code.step(&mut self.sel, 1, 0),
+            "go.up" => self.code.step(&mut self.sel, 0, -1),
+            "go.down" => self.code.step(&mut self.sel, 0, 1),
+            "go.open" => self
+                .code
+                .open_menu_at_selection(self.atlas.as_ref(), &self.sel),
+            id => {
+                if let Some(tab) = Tab::ALL.into_iter().find(|t| t.command() == id) {
+                    self.show_tab(tab);
+                } else if let Some(action) = command_action(id) {
+                    self.code.run_action(
+                        action,
+                        self.atlas.as_mut(),
+                        &self.sel,
+                        ctx,
+                        &mut self.status,
+                    );
+                }
+            }
+        }
+    }
+
+    /// The commands whose keys were pressed this frame. A key typed as text reaches a command
+    /// only where no field takes text and no popup or dialog is open; while one is, it is theirs.
+    fn pressed(&mut self, ctx: &egui::Context) -> Vec<&'static str> {
+        let typing = ctx.egui_wants_keyboard_input();
+        let modal = self.palette.open || self.code.customize_open();
+        let popup = modal || self.code.popup_open();
+        let mut run = Vec::new();
+        for (id, s) in self.keys.binds().to_vec() {
+            let Some(c) = shell::command(&id) else {
+                continue;
+            };
+            let plain = plain_key(s.logical_key) && s.modifiers.is_none();
+            if (plain && (typing || popup)) || (!plain && modal) || !self.enabled(c.id) {
+                continue;
+            }
+            let copied = c.id == "edit.copy"
+                && !typing
+                && ctx.input_mut(|i| {
+                    let n = i.events.len();
+                    i.events.retain(|e| !matches!(e, egui::Event::Copy));
+                    i.events.len() != n
+                });
+            if copied || ctx.input_mut(|i| i.consume_shortcut(&s)) {
+                run.push(c.id);
+            }
+        }
+        run
+    }
+
+    /// The status bar's version picker over the library of the function selected.
+    fn version_picker(&mut self, ui: &mut Ui, t: &Theme) {
+        let Some(f) = &self.sel.function else { return };
+        let versions = match self.atlas.versions(self.atlas.revision(), &f.library) {
+            Ok(v) => v,
+            Err(r) => {
+                ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
+                return;
+            }
+        };
+        let pick = match &mut self.version {
+            Some(p) if p.library == versions.library => p,
+            slot => slot.insert(VersionPick::first(&versions)),
+        };
+        let text = |choices: &[atlas_api::Choice], id: &str| {
+            choices
+                .iter()
+                .find(|c| c.id == id)
+                .map_or_else(|| id.to_string(), |c| c.text.clone())
+        };
+        ui.spacing_mut().combo_width = 90.0;
+        let compare = pick
+            .compare
+            .as_deref()
+            .map_or_else(|| "none".to_string(), |c| text(&versions.firmwares, c));
+        egui::ComboBox::from_label("compare")
+            .selected_text(compare)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut pick.compare, None, "none");
+                for fw in versions.firmwares.iter().filter(|c| c.id != pick.firmware) {
+                    ui.selectable_value(&mut pick.compare, Some(fw.id.clone()), &fw.text);
+                }
+            });
+        let arm = pick
+            .arm
+            .as_deref()
+            .map_or_else(|| "every".to_string(), |a| text(&versions.arms, a));
+        egui::ComboBox::from_label("SDK")
+            .selected_text(arm)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut pick.arm, None, "every");
+                for a in &versions.arms {
+                    ui.selectable_value(&mut pick.arm, Some(a.id.clone()), &a.text);
+                }
+            });
+        egui::ComboBox::from_label("firmware")
+            .selected_text(text(&versions.firmwares, &pick.firmware))
+            .show_ui(ui, |ui| {
+                for fw in &versions.firmwares {
+                    ui.selectable_value(&mut pick.firmware, fw.id.clone(), &fw.text);
+                }
+            });
+        if pick.compare.as_deref() == Some(pick.firmware.as_str()) {
+            pick.compare = None;
+        }
+        egui::ComboBox::from_label("platform")
+            .selected_text(text(&versions.platforms, &pick.platform))
+            .show_ui(ui, |ui| {
+                for p in &versions.platforms {
+                    ui.selectable_value(&mut pick.platform, p.id.clone(), &p.text);
+                }
+            });
     }
 
     /// The layout as saved: RON, as eframe keeps its own state (a dock's rects hold infinities,
     /// which JSON cannot).
     pub fn layout(&self) -> String {
         ron::to_string(&self.dock).unwrap_or_default()
+    }
+
+    /// The layout's shape: its nodes, their fractions and their tabs, without where they were
+    /// last drawn.
+    pub fn shape(dock: &DockState<Tab>) -> String {
+        dock.main_surface()
+            .iter()
+            .map(|n| match n {
+                egui_dock::Node::Empty => "·".to_string(),
+                egui_dock::Node::Leaf(leaf) => format!("{:?}", leaf.tabs),
+                egui_dock::Node::Vertical(s) => format!("V{:.2}", s.fraction),
+                egui_dock::Node::Horizontal(s) => format!("H{:.2}", s.fraction),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Where the tab is drawn, from the layout.
+    pub fn tab_rect(&self, tab: Tab) -> Option<egui::Rect> {
+        let path = self.dock.find_tab(&tab)?;
+        self.dock[path.surface][path.node].rect()
     }
 
     /// A saved layout restored; one that does not read leaves the layout as it is.
@@ -115,6 +368,8 @@ impl AtlasUi {
             self.installed = true;
         }
         let t = self.theme.clone();
+        let ctx = ui.ctx().clone();
+        let mut run = self.pressed(&ctx);
         egui::Panel::top("menu-bar")
             .frame(
                 egui::Frame::new()
@@ -122,20 +377,9 @@ impl AtlasUi {
                     .inner_margin(egui::Margin::symmetric(8, 4)),
             )
             .show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| {
-                    ui.label(RichText::new("orbatlas").color(t.green));
-                    ui.menu_button("View", |ui| {
-                        for tab in Tab::ALL {
-                            if ui.button(tab.title()).clicked() {
-                                self.show_tab(tab);
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Reset the layout").clicked() {
-                            self.dock = default_layout();
-                        }
-                    });
-                });
+                let this = &*self;
+                let enabled = |id: &str| this.enabled(id);
+                run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled));
             });
         egui::Panel::bottom("status")
             .frame(
@@ -144,11 +388,16 @@ impl AtlasUi {
                     .inner_margin(egui::Margin::symmetric(8, 3)),
             )
             .show(ui, |ui| {
-                let text = self
-                    .status
-                    .as_deref()
-                    .unwrap_or("over atlas-fake: recorded answers");
-                ui.label(RichText::new(text).size(t.small).color(t.dim));
+                ui.horizontal(|ui| {
+                    let text = self
+                        .status
+                        .clone()
+                        .unwrap_or_else(|| "over atlas-fake: recorded answers".into());
+                    ui.label(RichText::new(text).size(t.small).color(t.dim));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.version_picker(ui, &t);
+                    });
+                });
             });
         let mut viewer = Viewer {
             atlas: self.atlas.as_mut(),
@@ -157,6 +406,7 @@ impl AtlasUi {
             code: &mut self.code,
             manual: &mut self.manual,
             status: &mut self.status,
+            keys: &self.keys,
         };
         let mut style = egui_dock::Style::from_egui(ui.style());
         style.tab_bar.bg_fill = t.panel;
@@ -170,6 +420,16 @@ impl AtlasUi {
             .show_leaf_collapse_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut viewer);
+        let mut palette = std::mem::take(&mut self.palette);
+        {
+            let this = &*self;
+            let enabled = |id: &str| this.enabled(id);
+            run.extend(palette.ui(&ctx, &t, &this.keys, &enabled));
+        }
+        self.palette = palette;
+        for id in run {
+            self.run(id, &ctx);
+        }
     }
 }
 
@@ -180,6 +440,7 @@ struct Viewer<'a> {
     code: &'a mut CodeView,
     manual: &'a mut ManualView,
     status: &'a mut Option<String>,
+    keys: &'a KeyMap,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -203,8 +464,11 @@ impl TabViewer for Viewer<'_> {
             .inner_margin(egui::Margin::symmetric(t.pad, 8))
             .show(ui, |ui| match tab {
                 Tab::Functions => views::lists::functions(ui, t, self.atlas, self.sel),
-                Tab::Code => self.code.ui(ui, t, self.atlas, self.sel, self.status),
+                Tab::Code => self
+                    .code
+                    .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
                 Tab::Steps => views::lists::steps(ui, t, self.atlas, self.sel),
+                Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas),
             });
     }
@@ -233,6 +497,10 @@ pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
         options,
         Box::new(|cc| {
             let mut app = AtlasUi::new(atlas);
+            match KeyMap::of_viewer() {
+                Ok(keys) => app.keys = keys,
+                Err(e) => app.status = Some(format!("the key map was not read: {e}")),
+            }
             if let Some(saved) = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)) {
                 let _ = app.restore_layout(&saved);
             }

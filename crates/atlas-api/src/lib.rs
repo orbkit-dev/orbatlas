@@ -190,12 +190,13 @@ pub enum Action {
     Global,
 }
 
+/// One thing a token offers. Its key, where it has one, is the front end's (its key map), not
+/// the API's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MenuItem {
     pub action: Action,
     pub label: String,
     pub detail: String,
-    pub key: Option<String>,
 }
 
 /// What a token offers, and only that.
@@ -330,6 +331,24 @@ pub struct ManualPage {
     /// Where the page came from: the tree and the file.
     pub from: String,
     pub markdown: String,
+}
+
+/// One choice of the version bar: what it is and how the bar says it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Choice {
+    pub id: String,
+    pub text: String,
+}
+
+/// The versions a library is read at: the platforms, the firmwares, the SDK arms of the function,
+/// and what the bar says of the one shown. Which one a viewer looks at is the viewer's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Versions {
+    pub library: String,
+    pub bar: String,
+    pub platforms: Vec<Choice>,
+    pub firmwares: Vec<Choice>,
+    pub arms: Vec<Choice>,
 }
 
 /// Why a query or a command was not answered.
@@ -569,6 +588,7 @@ pub trait Atlas {
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal>;
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal>;
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
+    fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }

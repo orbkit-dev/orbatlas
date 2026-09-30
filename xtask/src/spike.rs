@@ -13,9 +13,10 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use atlas_api::{
-    Action, Call, CallAt, CallCard, CodeLine, CustomizeForm, FunctionC, FunctionId, LocalId,
-    ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature, Source,
-    SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind, TokenMenu,
+    Action, Call, CallAt, CallCard, Choice, CodeLine, CustomizeForm, FunctionC, FunctionId,
+    LocalId, ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature,
+    Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind,
+    TokenMenu, Versions,
 };
 use atlas_fake::Recording;
 use serde_json::Value;
@@ -392,6 +393,16 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
         }
     }
     let steps = steps(&function, &serve.json(out, "steps", "steps")?)?;
+    let versions = {
+        let path = format!("/api/libraries/{LIBRARY}/versions?nid={NID}");
+        let (status, body) = serve.get(&path)?;
+        if status != 200 {
+            return Err(format!("{path}: {status} {body}"));
+        }
+        std::fs::write(out.join("raw").join("versions.json"), &body).map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
+        versions(&v)?
+    };
     let commit = Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
         .current_dir(repo)
@@ -411,6 +422,7 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
         forms,
         steps: vec![steps],
         pages: vec![page],
+        versions: vec![versions],
         commands: vec![],
     })
 }
@@ -623,7 +635,6 @@ fn menu(
                 action: action(i["action"].as_str().ok_or("no action")?)?,
                 label: text(i, "label")?,
                 detail: i["detail"].as_str().unwrap_or_default().into(),
-                key: i["key"].as_str().map(String::from),
             })
         })
         .collect::<Result<_, String>>()?;
@@ -673,6 +684,36 @@ fn menu(
         },
         form,
     ))
+}
+
+/// serve's version bar: platforms are names, firmwares and arms `{firmware|arm, text}`.
+fn versions(v: &Value) -> Result<Versions, String> {
+    let choices = |key: &str, id: &str| -> Vec<Choice> {
+        v[key]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| match c {
+                        Value::String(s) => Some(Choice {
+                            id: s.clone(),
+                            text: s.to_uppercase(),
+                        }),
+                        c => Some(Choice {
+                            id: c[id].as_str().or(c["id"].as_str())?.into(),
+                            text: c["text"].as_str()?.into(),
+                        }),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    Ok(Versions {
+        library: LIBRARY.into(),
+        bar: text(v, "bar")?,
+        platforms: choices("platforms", "platform"),
+        firmwares: choices("firmwares", "firmware"),
+        arms: choices("arms", "arm"),
+    })
 }
 
 fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {

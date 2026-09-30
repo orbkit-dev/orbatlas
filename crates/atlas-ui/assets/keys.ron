@@ -1,0 +1,15 @@
+// orbatlas's key map (ATL-2.2): each command's id and its key. By default only the platform's
+// standard keys. A file at ~/.config/orbatlas/keys.ron ($ORBATLAS_KEYS names another) replaces
+// this one; a key must have a modifier, or be a named key (Enter, Escape, an arrow): a bare
+// letter or digit is refused, so no command is ever reached by one.
+{
+    "file.save": "Cmd+S",
+    "edit.copy": "Cmd+C",
+    "edit.find": "Cmd+F",
+    "view.palette": "Cmd+K",
+    "go.left": "ArrowLeft",
+    "go.right": "ArrowRight",
+    "go.up": "ArrowUp",
+    "go.down": "ArrowDown",
+    "go.open": "Enter",
+}

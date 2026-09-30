@@ -1,4 +1,5 @@
-//! TokenMenu: what a token offers, as LineMenu draws it, each item with its key.
+//! TokenMenu: what a token offers, as LineMenu draws it, each item with its key where the key map
+//! gives it one.
 
 use egui::{Align, Id, Layout, Order, Pos2, Rect, RichText, Sense};
 
@@ -15,12 +16,14 @@ pub struct MenuResponse {
     pub rect: Rect,
 }
 
+/// The menu at `pos`; `key` gives an item's key from the key map, where it has one.
 pub fn token_menu(
     ctx: &egui::Context,
     t: &Theme,
     id: Id,
     pos: Pos2,
     menu: &Result<TokenMenu, Refusal>,
+    key: impl Fn(Action) -> Option<String>,
 ) -> MenuResponse {
     let mut picked = None;
     let r = egui::Area::new(id)
@@ -62,7 +65,13 @@ pub fn token_menu(
                             });
                     }
                     for item in &menu.items {
-                        if menu_item(ui, t, &item.label, &item.detail, item.key.as_deref()) {
+                        if menu_item(
+                            ui,
+                            t,
+                            &item.label,
+                            &item.detail,
+                            key(item.action).as_deref(),
+                        ) {
                             picked = Some(item.action);
                         }
                     }
