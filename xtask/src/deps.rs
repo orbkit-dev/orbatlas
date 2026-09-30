@@ -1,4 +1,5 @@
-//! The dependency rules of docs/architecture.md, held over `cargo metadata`.
+//! The dependency rules of docs/architecture.md, held over `cargo metadata`, and the fences
+//! deny.toml gives cargo-deny, held equal to [`FENCES`] (ATL-3).
 
 use std::process::Command;
 
@@ -24,7 +25,126 @@ const ABOVE_DOMAIN: &[&str] = &[
     "orbatlas",
 ];
 
+/// Who may depend directly on each fenced crate: deny.toml's `[bans] deny` wrappers, the same
+/// lists. They change only with a decision (CLAUDE.md).
+pub const FENCES: &[(&str, &[&str])] = &[
+    ("atlas-app", &["atlas-cli", "orbatlas"]),
+    ("atlas-project", &["atlas-app"]),
+    ("atlas-measure", &["atlas-app"]),
+    (
+        "atlas-choices",
+        &["atlas-app", "atlas-decomp", "atlas-generate"],
+    ),
+    ("atlas-decomp", &["atlas-app"]),
+    ("atlas-generate", &["atlas-app"]),
+    (
+        "atlas-external",
+        &[
+            "atlas-app",
+            "atlas-choices",
+            "atlas-decomp",
+            "atlas-generate",
+        ],
+    ),
+    ("atlas-image", &["atlas-decomp", "atlas-measure"]),
+    ("atlas-probe", &["atlas-image", "atlas-measure"]),
+    (
+        "egui",
+        &[
+            "atlas-ui",
+            "orbatlas",
+            "eframe",
+            "egui-wgpu",
+            "egui-winit",
+            "egui_commonmark",
+            "egui_commonmark_backend",
+            "egui_dock",
+            "egui_extras",
+            "egui_glow",
+            "egui_kittest",
+        ],
+    ),
+    ("eframe", &["atlas-ui", "orbatlas", "egui_kittest"]),
+    ("egui_dock", &["atlas-ui"]),
+    ("egui_commonmark", &["atlas-ui"]),
+    (
+        "egui_extras",
+        &["atlas-ui", "egui_commonmark", "egui_commonmark_backend"],
+    ),
+    ("egui_kittest", &["atlas-ui"]),
+    ("egui-winit", &["eframe"]),
+    ("egui_glow", &["eframe"]),
+    ("egui-wgpu", &["eframe", "egui_kittest"]),
+    ("egui_commonmark_backend", &["egui_commonmark"]),
+];
+
+/// deny.toml's `[bans] deny` as (crate, wrappers), in its order.
+pub fn deny_fences(deny_toml: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+    let value: toml::Table = deny_toml.parse().map_err(|e| format!("deny.toml: {e}"))?;
+    let entries = value
+        .get("bans")
+        .and_then(|b| b.get("deny"))
+        .and_then(|d| d.as_array())
+        .ok_or("deny.toml has no [bans] deny")?;
+    let mut fences = Vec::new();
+    for e in entries {
+        let name = e
+            .get("crate")
+            .and_then(|c| c.as_str())
+            .ok_or("a deny.toml ban names no crate")?;
+        let wrappers = e
+            .get("wrappers")
+            .and_then(|w| w.as_array())
+            .ok_or_else(|| format!("deny.toml's ban of {name} has no wrappers"))?
+            .iter()
+            .map(|w| w.as_str().map(str::to_string))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| format!("deny.toml's ban of {name}: a wrapper is not a name"))?;
+        fences.push((name.to_string(), wrappers));
+    }
+    Ok(fences)
+}
+
+/// Where deny.toml and [`FENCES`] differ, in words.
+pub fn fence_differences(deny_toml: &str) -> Result<Vec<String>, String> {
+    let deny = deny_fences(deny_toml)?;
+    let mut diff = Vec::new();
+    for (name, wrappers) in FENCES {
+        let mut ours: Vec<&str> = wrappers.to_vec();
+        ours.sort_unstable();
+        match deny.iter().find(|(n, _)| n == name) {
+            None => diff.push(format!("deny.toml does not ban {name}")),
+            Some((_, theirs)) => {
+                let mut theirs: Vec<&str> = theirs.iter().map(String::as_str).collect();
+                theirs.sort_unstable();
+                if theirs != ours {
+                    diff.push(format!(
+                        "{name}: deny.toml allows {theirs:?}, check-deps allows {ours:?}"
+                    ));
+                }
+            }
+        }
+    }
+    for (name, _) in &deny {
+        if !FENCES.iter().any(|(n, _)| n == name) {
+            diff.push(format!("deny.toml bans {name}, check-deps does not"));
+        }
+    }
+    Ok(diff)
+}
+
 pub fn run() -> Result<(), String> {
+    let deny_path = crate::tools::root().join("deny.toml");
+    let deny =
+        std::fs::read_to_string(&deny_path).map_err(|e| format!("{}: {e}", deny_path.display()))?;
+    let diff = fence_differences(&deny)?;
+    if !diff.is_empty() {
+        return Err(format!(
+            "check-deps: deny.toml and FENCES differ:\n  {}",
+            diff.join("\n  ")
+        ));
+    }
+    crate::tools::hooks_installed().map_err(|e| format!("check-deps: {e}"))?;
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["metadata", "--format-version", "1", "--no-deps"])
         .output()
@@ -52,6 +172,8 @@ struct Edge<'a> {
     to: &'a str,
     /// `normal`, `dev` or `build`.
     kind: &'a str,
+    /// A crate of the workspace, not a fenced one from outside.
+    ours: bool,
 }
 
 fn edges(metadata: &Value) -> Vec<Edge<'_>> {
@@ -73,11 +195,12 @@ fn edges(metadata: &Value) -> Vec<Edge<'_>> {
             let Some(to) = d["name"].as_str() else {
                 continue;
             };
-            if ours.contains(&to) {
+            if ours.contains(&to) || FENCES.iter().any(|(n, _)| *n == to) {
                 edges.push(Edge {
                     from,
                     to,
                     kind: d["kind"].as_str().unwrap_or("normal"),
+                    ours: ours.contains(&to),
                 });
             }
         }
@@ -90,6 +213,7 @@ pub fn violations(metadata: &Value) -> Vec<String> {
     let mut broken = Vec::new();
     for e in edges(metadata) {
         let why = match e.from {
+            _ if !e.ours => None,
             // Rule 1. Its tests run over atlas-fake, the recorded answers, as a dev-dependency.
             "atlas-ui" if e.to == "atlas-api" => None,
             "atlas-ui" if e.to == "atlas-fake" && e.kind == "dev" => None,
@@ -105,6 +229,18 @@ pub fn violations(metadata: &Value) -> Vec<String> {
         };
         if let Some(why) = why {
             broken.push(format!("{} -> {} ({}): {why}", e.from, e.to, e.kind));
+        }
+        if let Some((_, wrappers)) = FENCES.iter().find(|(n, _)| *n == e.to) {
+            if !wrappers.contains(&e.from) {
+                broken.push(format!(
+                    "{} -> {} ({}): only {} may depend on {}",
+                    e.from,
+                    e.to,
+                    e.kind,
+                    wrappers.join(", "),
+                    e.to
+                ));
+            }
         }
     }
     broken
@@ -154,7 +290,10 @@ mod tests {
         ));
         assert_eq!(
             broken,
-            vec!["atlas-ui -> atlas-app (normal): atlas-ui depends on atlas-api and nothing else of ours"]
+            vec![
+                "atlas-ui -> atlas-app (normal): atlas-ui depends on atlas-api and nothing else of ours",
+                "atlas-ui -> atlas-app (normal): only atlas-cli, orbatlas may depend on atlas-app",
+            ]
         );
     }
 
@@ -179,7 +318,10 @@ mod tests {
         ));
         assert_eq!(
             broken,
-            vec!["atlas-api -> atlas-probe (dev): atlas-api depends on nothing of ours"]
+            vec![
+                "atlas-api -> atlas-probe (dev): atlas-api depends on nothing of ours",
+                "atlas-api -> atlas-probe (dev): only atlas-image, atlas-measure may depend on atlas-probe",
+            ]
         );
     }
 
@@ -191,6 +333,73 @@ mod tests {
             "atlas-app",
             Value::Null,
         ));
-        assert_eq!(broken.len(), 1, "{broken:?}");
+        assert_eq!(broken.len(), 2, "{broken:?}");
+    }
+
+    #[test]
+    fn control_egui_outside_the_front_end_is_refused() {
+        let broken = violations(&with_edge(workspace(), "atlas-api", "egui", Value::Null));
+        assert_eq!(
+            broken,
+            vec![format!(
+                "atlas-api -> egui (normal): only {} may depend on egui",
+                FENCES
+                    .iter()
+                    .find(|(n, _)| *n == "egui")
+                    .unwrap()
+                    .1
+                    .join(", ")
+            )]
+        );
+    }
+
+    #[test]
+    fn control_a_domain_crate_outside_its_fence_is_refused() {
+        // atlas-cli may hold atlas-app, not a domain crate past it.
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-cli",
+            "atlas-probe",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-cli -> atlas-probe (normal): only atlas-image, atlas-measure may depend on atlas-probe"]
+        );
+    }
+
+    fn deny_toml() -> String {
+        std::fs::read_to_string(crate::tools::root().join("deny.toml")).expect("deny.toml")
+    }
+
+    #[test]
+    fn deny_toml_and_check_deps_fence_the_same_crates() {
+        assert_eq!(fence_differences(&deny_toml()), Ok(vec![]));
+    }
+
+    #[test]
+    fn control_a_wrapper_added_to_deny_toml_alone_is_found() {
+        let planted = deny_toml().replace(
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas"] }"#,
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "atlas-ui"] }"#,
+        );
+        assert_ne!(planted, deny_toml(), "the plant took");
+        assert_eq!(
+            fence_differences(&planted),
+            Ok(vec![r#"atlas-app: deny.toml allows ["atlas-cli", "atlas-ui", "orbatlas"], check-deps allows ["atlas-cli", "orbatlas"]"#.to_string()])
+        );
+    }
+
+    #[test]
+    fn control_a_ban_missing_from_deny_toml_is_found() {
+        let planted: String = deny_toml()
+            .lines()
+            .filter(|l| !l.contains(r#"crate = "atlas-probe""#))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert_eq!(
+            fence_differences(&planted),
+            Ok(vec!["deny.toml does not ban atlas-probe".to_string()])
+        );
     }
 }

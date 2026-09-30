@@ -11,3 +11,4 @@ atlas-api = { path = "../crates/atlas-api" }
 atlas-fake = { path = "../crates/atlas-fake" }
 serde.workspace = true
 serde_json.workspace = true
+toml = "1"
