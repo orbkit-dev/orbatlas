@@ -48,6 +48,21 @@ pub const FENCES: &[(&str, &[&str])] = &[
     ),
     ("atlas-image", &["atlas-decomp", "atlas-measure"]),
     ("atlas-probe", &["atlas-image", "atlas-measure"]),
+    // decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
+    (
+        "atlas-testkit",
+        &[
+            "xtask",
+            "atlas-app",
+            "atlas-project",
+            "atlas-measure",
+            "atlas-choices",
+            "atlas-decomp",
+            "atlas-generate",
+            "atlas-external",
+            "atlas-image",
+        ],
+    ),
     (
         "egui",
         &[
@@ -225,6 +240,12 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-probe" => Some("atlas-probe depends on nothing of ours"),
             // The project, the store and the pins sit below every other crate (ATL-5.2).
             "atlas-project" => Some("atlas-project depends on nothing of ours"),
+            // decision-2: the test support holds nothing of ours, and is only ever a
+            // dev-dependency, but of xtask, whose bootstrap fills the paths it names.
+            "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
+            from if e.to == "atlas-testkit" && e.kind != "dev" && from != "xtask" => {
+                Some("atlas-testkit is a dev-dependency only")
+            }
             from if DOMAIN.contains(&from) && ABOVE_DOMAIN.contains(&e.to) => {
                 Some("a domain crate never depends on atlas-app, atlas-api or a front end")
             }
@@ -390,6 +411,57 @@ mod tests {
 
     fn deny_toml() -> String {
         std::fs::read_to_string(crate::tools::root().join("deny.toml")).expect("deny.toml")
+    }
+
+    /// decision-2: a domain crate may hold atlas-testkit for its tests.
+    #[test]
+    fn atlas_testkit_as_a_dev_dependency_is_allowed() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-image",
+            "atlas-testkit",
+            json!("dev"),
+        ));
+        assert_eq!(broken, Vec::<String>::new());
+    }
+
+    #[test]
+    fn control_atlas_testkit_outside_the_tests_is_refused() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-image",
+            "atlas-testkit",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-image -> atlas-testkit (normal): atlas-testkit is a dev-dependency only"]
+        );
+    }
+
+    #[test]
+    fn control_atlas_testkit_in_atlas_probe_or_the_front_end_is_refused() {
+        for from in ["atlas-probe", "atlas-ui", "atlas-api", "atlas-cli"] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-testkit", json!("dev")));
+            assert!(
+                broken.iter().any(|b| b.contains("only xtask, atlas-app")),
+                "{from}: {broken:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn control_atlas_testkit_on_anything_of_ours_is_refused() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-testkit",
+            "atlas-api",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-testkit -> atlas-api (normal): atlas-testkit depends on nothing of ours"]
+        );
     }
 
     #[test]

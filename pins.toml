@@ -1,0 +1,99 @@
+# Every pinned input orbatlas reads that is not a Rust crate (those are Cargo.lock's, and the compiler
+# is rust-toolchain.toml's). Carried from ps4-abi's pins.toml at f6c51e4 (ATL-5.1). Each input lands
+# where ps4-abi puts it, so a machine that ran ps4-abi's bootstrap has them already:
+# `cargo xtask bootstrap` fetches and verifies them, `cargo xtask bootstrap --verify` only verifies,
+# and atlas-testkit's `pins` module names where each one is. A test that needs one fails without it.
+
+# The FreeBSD trees, sparse, in ~/.cache/ps4-abi-freebsd-<first 12 of the commit>.
+[freebsd.11]
+commit = "5ed7eb0d97ba4436218e810f61bd059acba984c2"
+source = "https://github.com/freebsd/freebsd-src"
+note = "stable/11 (__FreeBSD_version 1104511); the commit orbsdk's libc is built from"
+
+[freebsd.9]
+commit = "4e26149e5c0c0cd171a9ea428eafec0c80946c30"
+source = "https://github.com/freebsd/freebsd-src"
+note = "release/9.0.0; the PS4 is commonly said to descend from FreeBSD 9, which is compared, not assumed"
+
+# LLVM: building the synthetic modules, compiling the generated headers, llvm-objdump, and the
+# compiler Ghidra and mandoc are built with. An official release, unpacked into
+# ~/.cache/ps4-abi-llvm/<version>/<host>; never a system clang. An archive is looked for, verified
+# against the sha256 here, in ~/.cache/ps4-abi-llvm/downloads and in orbsdk's $ORBIS_CACHE/downloads
+# (~/.orbis, the same release pinned by the same sha256) before it is downloaded.
+[llvm]
+version = "22.1.8"
+tag = "llvmorg-22.1.8"
+source = "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8"
+
+[llvm.macos-arm64]
+file = "LLVM-22.1.8-macOS-ARM64.tar.xz"
+sha256 = "f260f4f7c0d430828a81ae8a3826a1d63fc0963ec2459489308cc23b1f7eab4f"
+
+[llvm.linux-x64]
+file = "LLVM-22.1.8-Linux-X64.tar.xz"
+sha256 = "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384"
+
+[llvm.linux-arm64]
+file = "LLVM-22.1.8-Linux-ARM64.tar.xz"
+sha256 = "805efad2bb91cb4967fa569e0881d10c0f69c04461cf671cccbae19f547acc34"
+
+# Ghidra's native decompiler, a display-only reading aid: nothing it prints enters a measurement, a
+# name or a header. Only the two directories below are checked out, at the commit, into
+# ~/.cache/ps4-abi-ghidra/<first 12 of the commit>; `decomp` and `sleigh` are built with the pinned
+# LLVM, and x86-64.slaspec compiled by that sleigh must hash to sla_sha256. Apache-2.0.
+[ghidra]
+tag = "Ghidra_12.1.4_build"
+commit = "8b6bbb857accdfa20dc5b2f5dea471178c2e9fbc"
+source = "https://github.com/NationalSecurityAgency/ghidra"
+decompiler = "Ghidra/Features/Decompiler/src/decompile/cpp"
+languages = "Ghidra/Processors/x86/data/languages"
+sla_sha256 = "b8476951754449bed32a4ad56adc53db2985e33f880164deff81b8468d6c9943"
+
+# mandoc, the linter every generated manual page passes and what renders one. The release tarball,
+# verified by sha256, built with the pinned LLVM into ~/.cache/ps4-abi-mandoc/<version>; never the
+# host's mandoc. ISC licence.
+[mandoc]
+version = "1.14.6"
+source = "https://mandoc.bsd.lv/snapshots"
+file = "mandoc-1.14.6.tar.gz"
+sha256 = "8bf0d570f01e70a6e124884088870cbed7537f36328d512909eb10cd53179d9c"
+
+# ps4libdoc, cloned bare into ~/.cache/ps4-abi-ps4libdoc/repo.git; every branch below must be at its
+# commit. The branches are those ps4-abi's external/ps4libdoc/source.json names at f6c51e4. A clone
+# that is there is never fetched again: a fetch could move a branch off its pin.
+[ps4libdoc]
+source = "https://github.com/idc/ps4libdoc"
+
+[ps4libdoc.branches]
+"1.05" = "9bbab0e10dae9bf8e93651635d0a334bc2fdd4f6"
+"1.06" = "ce24a3415cd2790aa3cc3aa9a9b7012d1015c171"
+"1.76" = "a0f10a2d783dd091309a29cd7c915ea34431c786"
+"2.00" = "6eb6e571635013f0deaf1faa99118f6f6d09d208"
+"2.57" = "3ed1228e59bb8bfd40005f19877f3f5b4a2ab7e1"
+"3.00" = "3534516c0f999e1b9b5b87d9e9d057836a4b0b24"
+"3.55" = "1cbc70bc6f4481fc2fad2bac95ba3200db3de14f"
+"3.70" = "2c2714adce731272163aef1ecc3767b86ba5a0cb"
+"4.00" = "d4529496d0ea8c5fec9f475994c2fb3d2f63d56d"
+"4.05" = "2a041ebd48c5fcfef16fdafa16f714d2a2441f34"
+"4.55" = "f5736d34c07fb451736fabb045d0f545a6874b63"
+"4.74" = "35a570f7267b3671b6209a8825f3f20db322c2d9"
+"5.00" = "a25aa9da412ec767ab53433bcee176e5bb0171ff"
+"5.05" = "62d172c83a819234a8bf61a89c10ae781669a67b"
+"5.56" = "570e3683959de857beeb0d8720740dc582ddac6f"
+"6.72" = "8533ec31614196413cadeae02ec0f3ba37f9e910"
+"6.80_beta2" = "25adb10b31b9ede64dca4dcb3ad1251e8081a73d"
+"7.00" = "9914d03ef1cba4f394caa0a3b4162b6d9179fb00"
+"7.55" = "ebf52a853b56cb8d47c9a226ff0fcc610b53485d"
+"8.00" = "28f994f38f82b7349411ac47a7e71f26885e4363"
+"8.52" = "05698d9848abc41c544c290dff9ea002e6639ba6"
+"9.00" = "a71315e7f36e312ae71e9e3a92982e9ffbfc725f"
+doc = "8bff4863ac2f788149bbbf13a7eddc1222aec08b"
+
+# What is held to the files that pin it: rust-toolchain.toml's channel, and the synthetic modules'
+# linker script (carried from orbsdk's sysroot/ldscripts/orbis.ld through ps4-abi).
+[rust]
+channel = "1.95"
+
+[sce-linker-script]
+path = "crates/atlas-testkit/synthetic/sce.ld"
+sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"

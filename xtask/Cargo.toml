@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 atlas-api = { path = "../crates/atlas-api" }
 atlas-fake = { path = "../crates/atlas-fake" }
+# Its pins module names where bootstrap puts each input: one path (decision-2).
+atlas-testkit = { path = "../crates/atlas-testkit" }
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"

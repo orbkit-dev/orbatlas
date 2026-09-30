@@ -21,6 +21,8 @@ deny = [
     { crate = "atlas-external", wrappers = ["atlas-app", "atlas-choices", "atlas-decomp", "atlas-generate"] },
     { crate = "atlas-image", wrappers = ["atlas-decomp", "atlas-measure"] },
     { crate = "atlas-probe", wrappers = ["atlas-image", "atlas-measure"] },
+    # decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
+    { crate = "atlas-testkit", wrappers = ["xtask", "atlas-app", "atlas-project", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image"] },
     # egui and eframe outside atlas-ui and orbatlas, and the egui crates between them.
     { crate = "egui", wrappers = ["atlas-ui", "orbatlas", "eframe", "egui-wgpu", "egui-winit", "egui_commonmark", "egui_commonmark_backend", "egui_dock", "egui_extras", "egui_glow", "egui_kittest"] },
     { crate = "eframe", wrappers = ["atlas-ui", "orbatlas", "egui_kittest"] },

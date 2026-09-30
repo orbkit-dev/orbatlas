@@ -1,0 +1,54 @@
+/* Copyright (c) 2026 Mikołaj Mikołajczyk
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * A module that imports tiny.c's exports from libSceTiny by NID, as a console module imports
+ * Sony's: the caller abi-core/tests/xrefs.rs finds cross-references in (ABI-65). Built by
+ * tests/support/sce_module.rs::build_caller, never read off a console.
+ *
+ *   sceTinyCallerOne  calls sceTinyTakesPath once.
+ *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath.
+ *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ABI-121).
+ *
+ * So sceTinyTakesPath has two sites here, sceTinyPassesSecond one, and fnNoArgs none: the control,
+ * an export nothing in either module calls.
+ */
+#include <stdint.h>
+
+struct TinyModuleParam {
+	uint64_t size;
+	uint32_t magic;
+	uint32_t version;
+	uint64_t sdk_version;
+};
+__attribute__((section(".data.sce_module_param"), aligned(16), used))
+static struct TinyModuleParam caller_module_param = {
+	sizeof caller_module_param, 0x3c13f4bf, 1, 0x01000051,
+};
+
+extern int32_t sceTinyTakesPath(const char *path);
+extern int32_t sceTinyPassesSecond(int32_t a, const char *p);
+/* Read through the GOT, so .got is not empty (tests/support/sce_module.rs says why). */
+extern int32_t gTinyExternal;
+int32_t gCallerCounter = 5;
+
+int32_t sceTinyCallerOne(const char *p)
+{
+	return sceTinyTakesPath(p) + gTinyExternal;
+}
+
+int32_t sceTinyCallerTwo(int32_t a, const char *p)
+{
+	int32_t r = sceTinyPassesSecond(a, p);
+	return r + sceTinyTakesPath(p) + gCallerCounter;
+}
+
+/* ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK. */
+extern int32_t sceTinySdkGate(int32_t a, int32_t *p);
+
+int32_t sceTinyCallerGated(int32_t *p)
+{
+	return sceTinySdkGate(1, p) + gCallerCounter; /* not a tail call */
+}
+
+void _init(void) {}
+void _fini(void) {}

@@ -11,6 +11,11 @@ depend on what, and the order of work.
 - Every check is paired with a control that shows it failing when what it tests is taken away.
 - ps4-abi's working rules (measurement vs choice, report do not infer, provenance, pinned inputs)
   hold here too. They are carried over as the domain crates move.
+- Every input that is not a Rust crate is pinned in `pins.toml` and fetched, built and verified by
+  `cargo xtask bootstrap` (`--verify` fetches nothing) where ps4-abi's scripts put it
+  (`~/.cache/ps4-abi-*`), so their cache is reused. Nothing of that cache is ever deleted. Tests
+  find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
+  when one is missing.
 
 ## Hard rules at commit time (ATL-3)
 

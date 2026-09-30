@@ -1,0 +1,958 @@
+/* Copyright (c) 2026 Mikołaj Mikołajczyk
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * The input abi-core/tests/ingest.rs measures. ⚠ It is built by a compiler on purpose: no console binary
+ * enters this repository, and a fixture whose arities and layouts THIS FILE chose proves the driver is
+ * right, where one read off a console would only prove it did not crash (CLAUDE.md).
+ *
+ * Everything the test asserts is visible here:
+ *
+ *   fnTwoArgs        2 arguments; writes 8, 4 and 8 bytes of *o at 0, 8 and 16, so 4 bytes at offset
+ *                    12 are inside the written extent and nothing touches them — a hole, which happens
+ *                    to be the compiler's own alignment padding. ⚠ The measured file must still not
+ *                    call it padding: nothing in the method can tell padding from a field this call
+ *                    had no value for, and the test checks that the word does not appear.
+ *   fnNoGapArg       1 argument; writes every byte of *o, so there is NO hole. The control that the
+ *                    hole detection is not reporting one whatever the input does.
+ *   fnThreeArgs      3 arguments, the third a pointer written through — or 4 under
+ *                    -DTINY_FOURTH_ARG, which is the control for the reproducibility test.
+ *   fnNoArgs         0 arguments — the case where the run establishes nothing. The measured file must
+ *                    carry no arity at all and declare the silence, never a floor of 0.
+ *   fnBumps          0 arguments, touches module data.
+ *   fnReadsExternal  0 arguments, reads through the GOT — and the GOT entry it forces is what makes
+ *                    the link's three segments what the SCE builder (tests/support/sce_module.rs) expects of a PRX.
+ *
+ *   fnVariadic       1 fixed argument and an ellipsis it actually reads, so clang must emit the
+ *                    register save area: testb %al,%al and all eight of xmm0..xmm7. ⚠ Its measured
+ *                    arity floor is NOT 1: the run establishes none at all, and the save area stores
+ *                    rsi..r9 whether they carry an argument or not, so a floor taken from a variadic
+ *                    function bounds nothing about its fixed parameters. The verdict and the floor are
+ *                    different facts and neither gives the fixed count.
+ *   fnFixedTwoNoVa   2 arguments, no ellipsis: the control that the detector says no.
+ *   fnFlagsGate      3 arguments, but a flags word with any bit above the low two is refused before
+ *                    the others are touched. The ordinary run plants a flags value with high bits and
+ *                    sees nothing; the run that plants 0 there sees all three (ABI-30).
+ *
+ *   sceTinyTakesPath     1 argument, read as an address: the callee whose parameter a test names.
+ *   sceTinyPassesSecond  2 arguments; its second reaches sceTinyTakesPath's first unchanged, so a
+ *                        name for that parameter is proposed for it (ABI-53).
+ *   sceTinyPassesComputed  the control: the value passed is computed from both arguments, and
+ *                        nothing arrives unchanged.
+ *
+ * The values stored are distinct and non-zero so that no reasonable optimiser can merge two stores
+ * into one that covers the gap; the hole has to survive the compiler for the test to mean anything.
+ */
+#include <stdint.h>
+
+/* The module parameters a PRX carries, so tests/support/sce_module.rs can build one. The magic is orbsdk's
+ * measured constant (runtime/crt/crtlib.c, doc-22 §6); nothing here is Sony's. */
+struct TinyModuleParam {
+	uint64_t size;
+	uint32_t magic;
+	uint32_t version;
+	uint64_t sdk_version;
+};
+__attribute__((section(".data.sce_module_param"), aligned(16), used))
+static struct TinyModuleParam tiny_module_param = {
+	sizeof tiny_module_param, 0x3c13f4bf, 1, 0x01000051,
+};
+
+struct WithGap {
+	uint64_t a;
+	uint32_t b;
+	/* 4 bytes of alignment padding here, which nothing writes */
+	uint64_t c;
+};
+
+struct WithoutGap {
+	uint64_t a;
+	uint32_t b;
+	uint32_t c;
+	uint64_t d;
+};
+
+extern int32_t sceTinyHelper(int32_t x);
+extern int32_t gTinyExternal;
+int32_t gTinyCounter = 3;
+
+int32_t fnTwoArgs(const char *p, struct WithGap *o)
+{
+	o->a = 0x1122334455667788u;
+	o->b = 0x99aabbccu;
+	o->c = 0xddeeff0011223344u;
+	return (int32_t)(uint64_t)p;
+}
+
+int32_t fnNoGapArg(struct WithoutGap *o)
+{
+	o->a = 0x1122334455667788u;
+	o->b = 0x99aabbccu;
+	o->c = 0xddeeff00u;
+	o->d = 0x0102030405060708u;
+	return 0;
+}
+
+#ifdef TINY_FOURTH_ARG
+/* ⚠ The control for the reproducibility test. Built with -DTINY_FOURTH_ARG this function takes one
+ * argument more under the same exported name, and the measured floor must move from 3 to 4. Without a
+ * second input, "two runs agree" would also be true of a driver that wrote a constant file. */
+int32_t fnThreeArgs(int32_t a, int32_t b, int32_t *out, int32_t *also)
+{
+	*also = a;
+	*out = sceTinyHelper(a) + b;
+	return 0;
+}
+#else
+int32_t fnThreeArgs(int32_t a, int32_t b, int32_t *out)
+{
+	*out = sceTinyHelper(a) + b;
+	return 0;
+}
+#endif
+
+#ifdef TINY_VERSIONS
+/* ABI-116: two builds as two firmwares of one library. sceTinyGrows takes 3 arguments, or 4 in the
+ * newer build (-DTINY_VERSIONS_NEWER), which alone exports sceTinyAddedLater. */
+#ifdef TINY_VERSIONS_NEWER
+int32_t sceTinyGrows(int32_t a, int32_t b, int32_t *out, int32_t *also)
+{
+	*also = b;
+	*out = a + b;
+	return 0;
+}
+
+int32_t sceTinyAddedLater(int32_t a, int32_t *out)
+{
+	*out = a + 1;
+	return 0;
+}
+#else
+int32_t sceTinyGrows(int32_t a, int32_t b, int32_t *out)
+{
+	*out = a + b;
+	return 0;
+}
+#endif
+#endif
+
+int32_t fnNoArgs(void)
+{
+	return 7;
+}
+
+int32_t fnBumps(void)
+{
+	return ++gTinyCounter;
+}
+
+int32_t fnReadsExternal(void)
+{
+	return gTinyExternal;
+}
+
+/* ⚠ The variadic pair. The ellipsis is read, not merely declared: a variadic function that never
+ * touches its varargs could in principle compile with no save area, which is the limit ABI-6 records
+ * about its own method. */
+int32_t fnVariadic(int32_t n, ...)
+{
+	__builtin_va_list ap;
+	int32_t total = 0;
+	__builtin_va_start(ap, n);
+	for (int32_t i = 0; i < n; i++)
+		total += __builtin_va_arg(ap, int32_t);
+	__builtin_va_end(ap);
+	return total;
+}
+
+int32_t fnFixedTwoNoVa(int32_t a, int32_t b)
+{
+	return a * b;
+}
+
+int32_t fnFlagsGate(uint32_t flags, int32_t *out, int32_t value)
+{
+	if (flags & ~3u)
+		return -22;
+	*out = value;
+	return 0;
+}
+
+/* ABI-38: a double between two integers. It arrives in xmm0 whatever its place among them, and it
+ * only feeds arithmetic, so nothing stores it. fnMixedInt is the same function without the double,
+ * the control. */
+int32_t fnMixedDouble(int32_t a, double d, int32_t *out)
+{
+	*out = a + (int32_t)(d * 2.0);
+	return 0;
+}
+
+int32_t fnMixedInt(int32_t a, int32_t d, int32_t *out)
+{
+	*out = a + d * 2;
+	return 0;
+}
+
+/* ABI-31: seven and eight integer arguments, the last one and two on the stack, and six, all in
+ * registers, as the control. */
+int64_t fnSevenArgs(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g)
+{
+	return a + b + c + d + e + f + g;
+}
+
+int64_t fnEightArgs(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g,
+		    int64_t h)
+{
+	return a + b + c + d + e + f + g + h;
+}
+
+int64_t fnSixArgs(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f)
+{
+	return a + b + c + d + e + f;
+}
+
+__attribute__((noinline)) int32_t sceTinyTakesPath(const char *path)
+{
+	return path[0] + 5;
+}
+
+int32_t sceTinyPassesSecond(int32_t a, const char *p)
+{
+	return sceTinyTakesPath(p) + a;
+}
+
+int32_t sceTinyPassesComputed(int32_t a, const char *p)
+{
+	return sceTinyTakesPath(p + a) + 1;
+}
+
+/* ABI-46: what the code listing names, each beside a control that nothing names.
+ *
+ *   sceTinyLogs         passes a string in the module to an import through the PLT: the string is
+ *                       named by its text, the call by the import's name.
+ *   sceTinySyscalls     syscalls 73 (FreeBSD's munmap), 99 (a compatibility entry in FreeBSD's
+ *                       table: a number Sony reused) and 600 (in no table), in that order.
+ *   sceTinyErrnoWrapper the errno-wrapper template (ABI-43), written out in assembly because it is
+ *                       an exact instruction sequence. Its callee and its errno function are hidden,
+ *                       not exported: the calls to them stay addresses, the control for an export,
+ *                       or are labelled fn_<addr> where .eh_frame lists them (ABI-74).
+ */
+extern int32_t sceTinyLog(const char *text);
+
+int32_t sceTinyLogs(int32_t x)
+{
+	return sceTinyLog("tiny: nothing to open") + x;
+}
+
+static inline int64_t tiny_syscall(int64_t nr, int64_t a, int64_t b)
+{
+	int64_t r;
+	__asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a), "S"(b) : "rcx", "r11", "memory");
+	return r;
+}
+
+int64_t sceTinySyscalls(void *addr, uint64_t len)
+{
+	int64_t r = tiny_syscall(73, (int64_t)addr, (int64_t)len);
+	r += tiny_syscall(99, r, 0);
+	return r + tiny_syscall(600, r, 1);
+}
+
+int32_t tiny_errno_value;
+__attribute__((visibility("hidden"), noinline, used)) int32_t *tiny_errno_location(void)
+{
+	return &tiny_errno_value;
+}
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_errno_callee(int32_t x)
+{
+	return x < 0 ? -1 : x;
+}
+
+__asm__(".text\n"
+	".globl sceTinyErrnoWrapper\n"
+	".type sceTinyErrnoWrapper, @function\n"
+	"sceTinyErrnoWrapper:\n"
+	"	push %rbp\n"
+	"	mov %rsp, %rbp\n"
+	"	call tiny_errno_callee\n"
+	"	test %eax, %eax\n"
+	"	js 1f\n"
+	"	pop %rbp\n"
+	"	ret\n"
+	"1:	call tiny_errno_location\n"
+	"	mov (%rax), %ecx\n"
+	"	lea -0x7ffe0000(%rcx), %eax\n"
+	"	test %ecx, %ecx\n"
+	"	cmove %ecx, %eax\n"
+	"	pop %rbp\n"
+	"	ret\n"
+	".size sceTinyErrnoWrapper, .-sceTinyErrnoWrapper\n");
+
+/* ABI-85: direct calls to a syscall stub, in assembly because each is an exact sequence. The stubs
+ * and the lock are hidden, as libkernel's stub at 0x1cd0 is no export.
+ *
+ *   sceTinyStubRestores   sceKernelGetModuleListInternal's shape: rdi, rsi and rdx saved in rbx, r15
+ *                         and r14, a call, all three restored, a call to the 592 stub. Unchanged:
+ *                         rdi, rsi, rdx.
+ *   sceTinyStubMoved      the control: rsi restored from r14, which holds rdx. Unchanged: rdi, rdx.
+ *   sceTinyStubClobbered  the control: r14 written between its save and the restore, and the stub
+ *                         another number, 659. Unchanged: rdi, rsi.
+ *   sceTinyStubNotAStub   the control: its callee is `mov eax, 592`, not the stub's exact shape, so
+ *                         nothing is read at all.
+ */
+#define TINY_STUB_BODY(name, restore_rsi, between, stub)                                            \
+	".globl " name "\n"                                                                          \
+	".type " name ", @function\n" name ":\n"                                                     \
+	"	push %rbp\n"                                                                          \
+	"	mov %rsp, %rbp\n"                                                                     \
+	"	push %r15\n"                                                                          \
+	"	push %r14\n"                                                                          \
+	"	push %rbx\n"                                                                          \
+	"	sub $8, %rsp\n"                                                                       \
+	"	mov %rdi, %rbx\n"                                                                     \
+	"	mov %rsi, %r15\n"                                                                     \
+	"	mov %rdx, %r14\n"                                                                     \
+	"	call tiny_lock\n" between                                                             \
+	"	mov %rbx, %rdi\n"                                                                     \
+	"	mov " restore_rsi ", %rsi\n"                                                          \
+	"	mov %r14, %rdx\n"                                                                     \
+	"	call " stub "\n"                                                                      \
+	"	add $8, %rsp\n"                                                                       \
+	"	pop %rbx\n"                                                                           \
+	"	pop %r14\n"                                                                           \
+	"	pop %r15\n"                                                                           \
+	"	pop %rbp\n"                                                                           \
+	"	ret\n"                                                                                \
+	".size " name ", .-" name "\n"
+
+__asm__(".text\n"
+	".hidden tiny_lock\n"
+	".type tiny_lock, @function\n"
+	"tiny_lock:\n"
+	"	xor %eax, %eax\n"
+	"	ret\n"
+	".hidden tiny_stub_592\n"
+	".type tiny_stub_592, @function\n"
+	"tiny_stub_592:\n"
+	"	mov $0x250, %rax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n"
+	".hidden tiny_stub_659\n"
+	".type tiny_stub_659, @function\n"
+	"tiny_stub_659:\n"
+	"	mov $0x293, %rax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n"
+	".hidden tiny_not_a_stub\n"
+	".type tiny_not_a_stub, @function\n"
+	"tiny_not_a_stub:\n"
+	"	mov $0x250, %eax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n"
+	TINY_STUB_BODY("sceTinyStubRestores", "%r15", "", "tiny_stub_592")
+	TINY_STUB_BODY("sceTinyStubMoved", "%r14", "", "tiny_stub_592")
+	TINY_STUB_BODY("sceTinyStubClobbered", "%r15", "	add $8, %r14\n", "tiny_stub_659")
+	TINY_STUB_BODY("sceTinyStubNotAStub", "%r15", "", "tiny_not_a_stub"));
+
+/* ABI-112: SDK gates, each an exact sequence. sceKernelGetCompiledSdkVersion is exported here, as
+ * libkernel exports it, and called by a local label so the call is direct; run for real it stores
+ * 0x01000051.
+ *
+ *   sceTinySdkGate          sceKernelGetModuleList's shape: the answer read through [rbp-0x14], 0
+ *                           stored there when the call fails, cmp with 0x05000000 and jb. At or
+ *                           above: reads its second argument and calls the 659 stub; below: the 592
+ *                           stub. So the arms differ in floor, syscalls and stub calls.
+ *   sceTinySdkGateLoad      the second form: mov eax,[slot]; cmp eax,0x4ffffff; jbe. Threshold
+ *                           0x05000000, the arms as above.
+ *   sceTinySdkViaCallee     calls sceTinySdkGatedCallee (by its local label tiny_sdk_gated), which
+ *                           holds the gate: a gate in a function the run calls counts.
+ *   sceTinySdkOtherCallee   the control: the call is to tiny_lock, not the SDK function.
+ *   sceTinySdkCmpRegister   the control: the constant compared from a register.
+ *   sceTinySdkNoBranch      the control: setae on the compare, so no branch follows it; the
+ *                           function still branches later, on what setae left.
+ *   sceTinySdkUnreached     the control: calls tiny_sdk_gated only when its first argument is 0,
+ *                           which the ordinary run never plants.
+ */
+#define TINY_GATE_BODY(name, callee, read)                                                          \
+	name ":\n"                                                                                   \
+	"	push %rbp\n"                                                                          \
+	"	mov %rsp, %rbp\n"                                                                     \
+	"	push %rbx\n"                                                                          \
+	"	sub $24, %rsp\n"                                                                      \
+	"	mov %rsi, %rbx\n"                                                                     \
+	"	lea -0x14(%rbp), %rdi\n"                                                              \
+	"	call " callee "\n"                                                                    \
+	"	test %eax, %eax\n"                                                                    \
+	"	je 3f\n"                                                                              \
+	"	movl $0, -0x14(%rbp)\n"                                                               \
+	"3:\n" read                                                                                  \
+	"	mov (%rbx), %eax\n"                                                                   \
+	"	call tiny_stub_659\n"                                                                 \
+	"	jmp 2f\n"                                                                             \
+	"1:	call tiny_stub_592\n"                                                                 \
+	"2:	add $24, %rsp\n"                                                                      \
+	"	pop %rbx\n"                                                                           \
+	"	pop %rbp\n"                                                                           \
+	"	ret\n"
+
+#define TINY_GATE_EXPORT(name, callee, read)                                                        \
+	".globl " name "\n"                                                                          \
+	".type " name ", @function\n" TINY_GATE_BODY(name, callee, read)                             \
+	".size " name ", .-" name "\n"
+
+#define TINY_GATE_CMP "	cmpl $0x5000000, -0x14(%rbp)\n	jb 1f\n"
+
+__asm__(".text\n"
+	".globl sceKernelGetCompiledSdkVersion\n"
+	".type sceKernelGetCompiledSdkVersion, @function\n"
+	"sceKernelGetCompiledSdkVersion:\n"
+	"tiny_sdk_version:\n"
+	"	movl $0x01000051, (%rdi)\n"
+	"	xor %eax, %eax\n"
+	"	ret\n"
+	".size sceKernelGetCompiledSdkVersion, .-sceKernelGetCompiledSdkVersion\n"
+	TINY_GATE_EXPORT("sceTinySdkGate", "tiny_sdk_version", TINY_GATE_CMP)
+	TINY_GATE_EXPORT("sceTinySdkGateLoad", "tiny_sdk_version",
+		"	mov -0x14(%rbp), %eax\n	cmp $0x4ffffff, %eax\n	jbe 1f\n")
+	TINY_GATE_EXPORT("sceTinySdkOtherCallee", "tiny_lock", TINY_GATE_CMP)
+	TINY_GATE_EXPORT("sceTinySdkCmpRegister", "tiny_sdk_version",
+		"	mov $0x5000000, %ecx\n	cmp %ecx, -0x14(%rbp)\n	jb 1f\n")
+	TINY_GATE_EXPORT("sceTinySdkNoBranch", "tiny_sdk_version",
+		"	cmpl $0x5000000, -0x14(%rbp)\n	setae %cl\n	test %cl, %cl\n	je 1f\n")
+	".globl sceTinySdkGatedCallee\n"
+	".type sceTinySdkGatedCallee, @function\n"
+	"sceTinySdkGatedCallee:\n"
+	TINY_GATE_BODY("tiny_sdk_gated", "tiny_sdk_version", TINY_GATE_CMP)
+	".size sceTinySdkGatedCallee, .-sceTinySdkGatedCallee\n"
+	".globl sceTinySdkViaCallee\n"
+	".type sceTinySdkViaCallee, @function\n"
+	"sceTinySdkViaCallee:\n"
+	"	push %rbp\n"
+	"	mov %rsp, %rbp\n"
+	"	call tiny_sdk_gated\n"
+	"	pop %rbp\n"
+	"	ret\n"
+	".size sceTinySdkViaCallee, .-sceTinySdkViaCallee\n"
+	".globl sceTinySdkUnreached\n"
+	".type sceTinySdkUnreached, @function\n"
+	"sceTinySdkUnreached:\n"
+	"	push %rbp\n"
+	"	mov %rsp, %rbp\n"
+	"	test %rdi, %rdi\n"
+	"	jne 1f\n"
+	"	call tiny_sdk_gated\n"
+	"1:	pop %rbp\n"
+	"	ret\n"
+	".size sceTinySdkUnreached, .-sceTinySdkUnreached\n");
+
+/* ABI-77: where a field's contents go, each beside a control.
+ *
+ *   sceTinyTakesMode           1 argument, an integer: the callee a field reaches.
+ *   sceTinyTakesBuffer         1 argument, read as an address where it is not NULL: a pointer
+ *                              parameter a field reaches, which the probe's 0 does not fault in.
+ *   sceTinyPassesField         reads o->mode (+4, 4 bytes) and passes it to sceTinyTakesMode's first
+ *                              parameter and, under "mode=%d", to the log import sceTinyLogf; passes
+ *                              o->path (+8, 8 bytes) to sceTinyTakesBuffer; writes o->done (+16), so
+ *                              the layout has a 24-byte extent to name fields in.
+ *   sceTinyPassesFieldComputed the control: passes and logs o->mode + o->kind, and o->path + 1,
+ *                              values computed from the fields, which are none of them.
+ */
+struct TinyObject {
+	int32_t kind;
+	int32_t mode;
+	const char *path;
+	int64_t done;
+};
+extern int32_t sceTinyLogf(const char *format, ...);
+
+__attribute__((noinline)) int32_t sceTinyTakesMode(int32_t mode)
+{
+	return mode * 3 + 1;
+}
+
+__attribute__((noinline)) int32_t sceTinyTakesBuffer(const char *buffer)
+{
+	if (!buffer)
+		return -1;
+	return buffer[0];
+}
+
+int32_t sceTinyPassesField(struct TinyObject *o)
+{
+	int32_t mode = o->mode;
+	sceTinyLogf("tiny: open failed, mode=%d", mode);
+	int32_t r = sceTinyTakesMode(mode) + sceTinyTakesBuffer(o->path);
+	o->done = 0x1122334455667788;
+	return r;
+}
+
+int32_t sceTinyPassesFieldComputed(struct TinyObject *o)
+{
+	int32_t sum = o->mode + o->kind;
+	sceTinyLogf("tiny: open failed, mode=%d", sum);
+	int32_t r = sceTinyTakesMode(sum) + sceTinyTakesBuffer(o->path + 1);
+	o->done = 0x1122334455667788;
+	return r;
+}
+
+#ifdef TINY_SHARED_CALLER
+/* ABI-48: a caller passing one object to two imports, and the control passing two. The imports are
+ * named `<nid>#A#A` by the test (-DTINY_INIT_SYM, -DTINY_OPEN_SYM), so they are this module's own
+ * library's, as a console image names what it imports. */
+struct TinyParam {
+	int32_t size;
+	int32_t mode;
+	int64_t more[4];
+};
+extern int32_t tiny_param_init(struct TinyParam *p) __asm__(TINY_INIT_SYM);
+extern int32_t tiny_open(int32_t user, struct TinyParam *p) __asm__(TINY_OPEN_SYM);
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_opens_one(int32_t user)
+{
+	struct TinyParam p;
+	tiny_param_init(&p);
+	return tiny_open(user, &p);
+}
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_opens_two(int32_t user)
+{
+	struct TinyParam a, b;
+	tiny_param_init(&a);
+	return tiny_open(user, &b) + a.mode;
+}
+#endif
+
+#ifdef TINY_RELOC_CALLER
+/* ABI-95: two callers, each reading its own relocated pointer and passing it to one import, so a
+ * test that leaves one pointer's relocation unapplied taints one caller's run and not the other's.
+ * The test names both imports `<nid>#A#A` (-DTINY_RELOC_A_SYM, -DTINY_RELOC_B_SYM). */
+extern int32_t tiny_reloc_a(const int32_t *p) __asm__(TINY_RELOC_A_SYM);
+extern int32_t tiny_reloc_b(const int32_t *p) __asm__(TINY_RELOC_B_SYM);
+static int32_t tiny_reloc_ga, tiny_reloc_gb;
+static const int32_t *volatile tiny_reloc_pa = &tiny_reloc_ga;
+static const int32_t *volatile tiny_reloc_pb = &tiny_reloc_gb;
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_calls_a(void)
+{
+	return tiny_reloc_a(tiny_reloc_pa) * 3;
+}
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_calls_b(void)
+{
+	return tiny_reloc_b(tiny_reloc_pb) * 5;
+}
+#endif
+
+#ifdef TINY_ORDER_CALLER
+/* ABI-54: a caller calling three imports A, B, C in that order, or C, B, A with
+ * -DTINY_ORDER_REVERSED, the control. The test names them `<nid>#A#A` (-DTINY_A_SYM, -DTINY_B_SYM,
+ * -DTINY_C_SYM): this module's own exports, imported by NID as a console module imports them. */
+extern int32_t tiny_order_a(void) __asm__(TINY_A_SYM);
+extern int32_t tiny_order_b(void) __asm__(TINY_B_SYM);
+extern int32_t tiny_order_c(void) __asm__(TINY_C_SYM);
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_uses_in_order(void)
+{
+	int32_t r = 0;
+#ifdef TINY_ORDER_REVERSED
+	r += tiny_order_c();
+	r += tiny_order_b();
+	r += tiny_order_a();
+#else
+	r += tiny_order_a();
+	r += tiny_order_b();
+	r += tiny_order_c();
+#endif
+	return r;
+}
+#endif
+
+#ifdef TINY_REWRITE_CALLER
+/* ABI-100: a call made after another import's, whose caller writes all six argument registers
+ * again, so none holds the clobber marker; and the control, the same call made first. The test
+ * names both imports `<nid>#A#A` (-DTINY_BEFORE_SYM, -DTINY_SIX_SYM). */
+extern int32_t tiny_rewrite_before(const char *p, void *o) __asm__(TINY_BEFORE_SYM);
+extern int64_t tiny_rewrite_six(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f)
+	__asm__(TINY_SIX_SYM);
+
+__attribute__((visibility("hidden"), noinline, used)) int64_t tiny_six_after_a_call(void)
+{
+	int64_t r = tiny_rewrite_before(0, 0);
+	return r + tiny_rewrite_six(1, 2, 3, 4, 5, 6);
+}
+
+__attribute__((visibility("hidden"), noinline, used)) int64_t tiny_six_first(void)
+{
+	return tiny_rewrite_six(1, 2, 3, 4, 5, 6) * 3; /* not a tail call */
+}
+#endif
+
+#ifdef TINY_FORWARDER
+/* ABI-111: a forwarder whose own run cannot see its second argument, and a caller of it.
+ *
+ *   sceTinyLateSecond   2 arguments: reads through rdi, then, ten instructions later, stores esi
+ *                       through it.
+ *   sceTinyForwards     the forwarder shape `push rbp; mov rbp,rsp; call F; pop rbp; ret` over
+ *                       sceTinyLateSecond. The test's budget stops its run before the callee's
+ *                       store of esi, so its own floor is 1, and 2 only through the forwarder. With
+ *                       -DTINY_FORWARDS_CHANGED it changes the result after the call and is no
+ *                       forwarder: the control.
+ *   tiny_calls_forwards passes an address and 5, written at 32 bits, to sceTinyForwards imported by
+ *                       NID (-DTINY_FORWARDS_SYM, `<nid>#A#A`).
+ */
+#ifdef TINY_FORWARDS_CHANGED
+#define TINY_FORWARDS_AFTER "	add $1, %eax\n"
+#else
+#define TINY_FORWARDS_AFTER ""
+#endif
+__asm__(".text\n"
+	".globl sceTinyLateSecond\n"
+	".type sceTinyLateSecond, @function\n"
+	"sceTinyLateSecond:\n"
+	"	mov (%rdi), %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	add $1, %eax\n"
+	"	mov %esi, 4(%rdi)\n"
+	"	ret\n"
+	".size sceTinyLateSecond, .-sceTinyLateSecond\n"
+	".globl sceTinyForwards\n"
+	".type sceTinyForwards, @function\n"
+	"sceTinyForwards:\n"
+	"	push %rbp\n"
+	"	mov %rsp, %rbp\n"
+	"	call sceTinyLateSecond\n" TINY_FORWARDS_AFTER
+	"	pop %rbp\n"
+	"	ret\n"
+	".size sceTinyForwards, .-sceTinyForwards\n");
+
+extern int32_t tiny_forwards_import(int32_t *o, int32_t b) __asm__(TINY_FORWARDS_SYM);
+static int32_t tiny_forwards_object[2];
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_calls_forwards(void)
+{
+	return tiny_forwards_import(tiny_forwards_object, 5) * 3; /* not a tail call */
+}
+#endif
+
+/* ABI-130: an argument used only in arithmetic, beside the control that computes the same from a
+ * constant; and SCE's errno conversion outside the two shapes that already say so, beside its
+ * controls.
+ *
+ *   sceTinyScales            divides its first argument into a pair stored to module data, as
+ *                            sceKernelUsleep does into a timespec: floor 1, a 32-bit read.
+ *   sceTinyScalesConstant    the control: the same arithmetic on a constant it loads, no argument.
+ *   __error                  the errno function, exported under its own name so its NID is __error's.
+ *   sceTinyConvertsErrno     retries a hidden call while errno is EINTR, then returns
+ *                            0x80020000 | errno: a conversion.
+ *   sceTinyErrnoUnconverted  the control: returns errno as it is.
+ *   sceTinyErrnoConstant     the control: calls __error and returns 0x80020000, made of no errno.
+ */
+uint32_t tiny_scaled[2];
+
+void sceTinyScales(uint32_t us)
+{
+	tiny_scaled[0] = us / 1000000;
+	tiny_scaled[1] = (us % 1000000) * 1000;
+}
+
+void sceTinyScalesConstant(void)
+{
+	volatile uint32_t constant = 1234567;
+	uint32_t us = constant;
+	tiny_scaled[0] = us / 1000000;
+	tiny_scaled[1] = (us % 1000000) * 1000;
+}
+
+int32_t tiny_errno_slot;
+
+/* In assembly, so the compiler cannot see what it returns and read errno without calling it. */
+__asm__(".text\n"
+	".globl __error\n"
+	".type __error, @function\n"
+	"__error:\n"
+	"	lea tiny_errno_slot(%rip), %rax\n"
+	"	ret\n"
+	".size __error, .-__error\n");
+extern int32_t *__error(void);
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_fails(uint32_t us)
+{
+	tiny_errno_slot = us > 7 ? 4 : 22;
+	return us ? -1 : 0;
+}
+
+int32_t sceTinyConvertsErrno(uint32_t us)
+{
+	int32_t r;
+	while ((r = tiny_fails(us)) != 0 && *__error() == 4)
+		us >>= 1;
+	if (r == 0)
+		return 0;
+	int32_t e = *__error();
+	return e ? (int32_t)(0x80020000u | (uint32_t)e) : 0;
+}
+
+int32_t sceTinyErrnoUnconverted(uint32_t us)
+{
+	if (tiny_fails(us) == 0)
+		return 0;
+	return *__error();
+}
+
+int32_t sceTinyErrnoConstant(uint32_t us)
+{
+	if (tiny_fails(us) == 0)
+		return 0;
+	return *__error() ? (int32_t)0x80020000u : 0;
+}
+
+#ifdef TINY_MERGED_VALUES
+/* ABI-156: one register holds two values one after the other, rename's result and then an SCE
+ * error code, and decomp merges them into one variable, as sceKernelRename's: a person's name for
+ * one of them splits it out. Built only with -DTINY_MERGED_VALUES, which exports it. */
+int32_t sceTinyMergedValues(int32_t x)
+{
+	int32_t r = tiny_errno_callee(x) * 3;
+	if (r >= 0)
+		return r;
+	int32_t e = *__error();
+	return e ? e + (int32_t)0x80020000u : 0;
+}
+#endif
+
+/* ABI-151: writes 8 bytes at +0 and then reads 8 at +8, as libSceCommonDialog's +UyKxWAnqIU does:
+ * the write extent is 8 and the access extent 16, recorded apart. */
+struct ReadsPast {
+	uint64_t out;
+	uint64_t in;
+};
+
+uint64_t sceTinyReadsPastWrite(struct ReadsPast *p)
+{
+	p->out = 0x5a;
+	__asm__ volatile("" ::: "memory");
+	return p->in;
+}
+
+/* ABI-152: module state. tiny_state is one structure two functions access (a 4-byte write at +0 and
+ * an 8-byte write at +8 by sceTinyStateSet, 4-byte reads at +0 and +4 by sceTinyStateGet), so its
+ * accesses are one candidate range. tiny_lone holds two words side by side (one array, so the
+ * compiler cannot move them apart), each used by a function of its own: the control, never one range. */
+struct TinyState {
+	int32_t a;
+	int32_t b;
+	int64_t c;
+};
+
+__attribute__((visibility("hidden"))) struct TinyState tiny_state;
+__attribute__((visibility("hidden"))) int32_t tiny_lone[2];
+
+int32_t sceTinyStateSet(int32_t v)
+{
+	tiny_state.a = v;
+	tiny_state.c = v;
+	return 0;
+}
+
+int32_t sceTinyStateGet(void)
+{
+	return tiny_state.a + tiny_state.b;
+}
+
+int32_t sceTinyLoneA(void)
+{
+	return tiny_lone[0];
+}
+
+int32_t sceTinyLoneB(int32_t v)
+{
+	tiny_lone[1] = v;
+	return 0;
+}
+
+#ifdef TINY_LIBC
+/* ABI-159: an export under a name libc declares, and a caller of it. The type is tiny's own: what
+ * the decompiler is told of it comes from a manual page and the pinned headers, never from here. */
+struct tiny_once {
+	int32_t state;
+};
+
+__attribute__((noinline)) int32_t pthread_once(struct tiny_once *once, void (*init)(void))
+{
+	if (once->state == 0) {
+		once->state = 1;
+		init();
+	}
+	return 0;
+}
+
+__attribute__((visibility("hidden"))) struct tiny_once tiny_once_control;
+
+__attribute__((noinline, visibility("hidden"))) void tiny_once_init(void)
+{
+	tiny_state.b = 7;
+}
+
+int32_t sceTinyCallsOnce(void)
+{
+	return pthread_once(&tiny_once_control, tiny_once_init) + 1; /* not a tail call */
+}
+
+/* A libc name whose page's type is a typedef the pinned headers resolve to a scalar. */
+int32_t getpid(void)
+{
+	return tiny_state.b;
+}
+#endif
+
+#ifdef TINY_CONSTANT_CALLER
+/* ABI-160: constants passed at call sites, the owner's case in miniature. sceTinyProcessTime calls
+ * sceTinyClockGet(15, ts) directly, as libkernel's sceKernelGetProcessTime calls clock_gettime; the
+ * control, sceTinyClockAfter, passes a value it computed. Through an import (-DTINY_CLOCK_SYM, the
+ * test names it `<nid>#A#A`), tiny_passes_fifteen passes 15 and tiny_passes_computed a computed
+ * value, so the sweep of the module as its own caller sees both too. The test exports the three. */
+struct TinyTime {
+	int64_t sec;
+	int64_t nsec;
+};
+
+__attribute__((noinline)) int32_t sceTinyClockGet(int32_t clock, struct TinyTime *ts)
+{
+	ts->sec = clock;
+	return 0;
+}
+
+int32_t sceTinyProcessTime(struct TinyTime *ts)
+{
+	return sceTinyClockGet(15, ts) + 1; /* not a tail call */
+}
+
+int32_t sceTinyClockAfter(int32_t clock, struct TinyTime *ts)
+{
+	return sceTinyClockGet(clock * 3, ts) + 1;
+}
+
+extern int32_t tiny_clock_import(int32_t clock, struct TinyTime *ts) __asm__(TINY_CLOCK_SYM);
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_passes_fifteen(struct TinyTime *ts)
+{
+	return tiny_clock_import(15, ts) + 1;
+}
+
+__attribute__((visibility("hidden"), noinline, used)) int32_t tiny_passes_computed(int32_t c, struct TinyTime *ts)
+{
+	return tiny_clock_import(c * 3, ts) + 1;
+}
+#endif
+
+/* ABI-144: arguments kept across a call in callee-saved registers, then used.
+ *
+ *   sceTinyKeepsAcross       keeps both arguments across a call to tiny_counts, then computes with
+ *                            them: floor 2, each a read as an operand of the register it was moved to.
+ *   sceTinyKeepsAcrossTrap   keeps both across a call to tiny_checks, which traps while tiny_ready is
+ *                            0 (as the probe finds it), then stores them into a pair whose address it
+ *                            passes to sceTinyTakesPair: the ordinary run ends inside tiny_checks, and
+ *                            the floor, 2, comes from the run that answers that call.
+ *   sceTinyKeepsUnused       the control: keeps its argument across tiny_counts and never uses it.
+ *   sceTinyKeepsUnusedTrap   the control: the same across tiny_checks. Neither gets a floor.
+ */
+struct TinyPair {
+	uint64_t first;
+	uint64_t second;
+};
+int32_t tiny_ready;
+int32_t tiny_count;
+
+__attribute__((visibility("hidden"), noinline, used)) void tiny_counts(void)
+{
+	tiny_count++;
+}
+
+__attribute__((visibility("hidden"), noinline, used)) void tiny_checks(void)
+{
+	if (!tiny_ready)
+		__builtin_trap();
+	tiny_count++;
+}
+
+__attribute__((noinline)) int32_t sceTinyTakesPair(struct TinyPair *p)
+{
+	return p->first == p->second;
+}
+
+int32_t sceTinyKeepsAcross(uint64_t a, uint64_t b)
+{
+	tiny_counts();
+	return (int32_t)(a * 3 + b);
+}
+
+int32_t sceTinyKeepsAcrossTrap(uint64_t a, uint64_t b)
+{
+	struct TinyPair p;
+	tiny_checks();
+	p.first = a;
+	p.second = b;
+	return sceTinyTakesPair(&p) + 1; /* not a tail call */
+}
+
+void sceTinyKeepsUnused(uint64_t a)
+{
+	uint64_t kept = a;
+	tiny_counts();
+	__asm__ volatile("" : : "r"(kept));
+}
+
+void sceTinyKeepsUnusedTrap(uint64_t a)
+{
+	uint64_t kept = a;
+	tiny_checks();
+	__asm__ volatile("" : : "r"(kept));
+}
+
+/* ABI-144: arguments stored into the structure an ioctl passes.
+ *
+ *   sceTinyIoctlPair   stores both arguments into a pair whose address it passes to a stub of
+ *                      FreeBSD's ioctl (54), with the command _IOW(0x80, 2, 16): two fields of a
+ *                      16-byte structure the kernel reads, at 0 and 8.
+ *   sceTinyStoresPair  the control: the same pair, passed to sceTinyTakesPair, which is no ioctl.
+ */
+__asm__(".text\n"
+	".hidden tiny_stub_ioctl\n"
+	".type tiny_stub_ioctl, @function\n"
+	"tiny_stub_ioctl:\n"
+	"	mov $0x36, %rax\n"
+	"	mov %rcx, %r10\n"
+	"	syscall\n"
+	"	ret\n");
+extern int32_t tiny_stub_ioctl(int32_t fd, uint64_t command, void *arg);
+
+int32_t sceTinyIoctlPair(uint64_t a, uint64_t b)
+{
+	struct TinyPair p;
+	p.first = a;
+	p.second = b;
+	return tiny_stub_ioctl(3, 0x80108002u, &p) + 1; /* not a tail call */
+}
+
+int32_t sceTinyStoresPair(uint64_t a, uint64_t b)
+{
+	struct TinyPair p;
+	p.first = a;
+	p.second = b;
+	return sceTinyTakesPair(&p) + 1; /* not a tail call */
+}
+
+/* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
+void _init(void) {}
+void _fini(void) {}

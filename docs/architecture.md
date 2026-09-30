@@ -78,7 +78,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 ## Tests
 
 - **Domain:** unit and integration tests on modules the tests compile (ps4-abi's rule: no console
-  binary in a repository).
+  binary in a repository). `atlas-testkit` builds them from synthetic C with the pinned
+  LLVM (decision-2).
 - **API:** the recordings are the contract. atlas-app must still produce every recorded answer,
   and atlas-fake must answer every query and command.
 - **Front end:** egui_kittest drives atlas-ui over atlas-fake by accessibility labels (right click
