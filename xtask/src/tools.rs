@@ -18,9 +18,88 @@ pub fn root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Where the pinned tools are installed.
+/// Where the pinned tools are installed: once for the clone, in the checkout every worktree shares,
+/// so the hooks (shared by every worktree) never run a worktree's own prek (ATL-4).
 pub fn tools_dir() -> PathBuf {
-    root().join(".tools")
+    shared_root_of(&root(), false)
+        .unwrap_or_else(|_| root())
+        .join(".tools")
+}
+
+/// `git` run in `dir`; with `scrub`, without any GIT_* variable of the environment, so a hook's
+/// GIT_DIR cannot aim it at another repository.
+fn git_in(dir: &Path, scrub: bool) -> Command {
+    let mut c = Command::new("git");
+    c.current_dir(dir);
+    if scrub {
+        without_git_env(&mut c, std::env::vars_os());
+    }
+    c
+}
+
+/// `cmd` given `env` without every GIT_* variable in it.
+pub fn without_git_env(
+    cmd: &mut Command,
+    env: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+) {
+    cmd.env_clear();
+    for (k, v) in env {
+        if !k.to_string_lossy().starts_with("GIT_") {
+            cmd.env(k, v);
+        }
+    }
+}
+
+/// The checkout of the clone `dir` belongs to: the parent of git's common directory, the same
+/// for every worktree.
+fn shared_root_of(dir: &Path, scrub: bool) -> Result<PathBuf, String> {
+    let out = git_in(dir, scrub)
+        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .output()
+        .map_err(|e| format!("git rev-parse: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git rev-parse: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    match common.parent() {
+        Some(parent) if common.file_name().is_some_and(|n| n == ".git") => Ok(parent.to_path_buf()),
+        _ => Ok(common),
+    }
+}
+
+/// The repository at `dir` is not bare and names no core.worktree, or why, with the repair.
+/// A test that ran `git init` with a hook's GIT_DIR once set core.bare = true here (ATL-4).
+pub fn layout_of(dir: &Path, scrub: bool) -> Result<(), String> {
+    let get = |key: &str| -> Result<Option<String>, String> {
+        let out = git_in(dir, scrub)
+            .args(["config", "--get", key])
+            .output()
+            .map_err(|e| format!("git config: {e}"))?;
+        let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !v.is_empty()).then_some(v))
+    };
+    let mut wrong = Vec::new();
+    if get("core.bare")?.is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+        wrong.push(
+            "core.bare is true: repair with `git config core.bare false` in the main checkout",
+        );
+    }
+    if get("core.worktree")?.is_some() {
+        wrong.push("core.worktree is set: repair with `git config --unset core.worktree`");
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{}: {}", dir.display(), wrong.join("; ")))
+    }
+}
+
+/// [`layout_of`] this repository.
+pub fn layout() -> Result<(), String> {
+    layout_of(&root(), false)
 }
 
 pub fn bin(tool: &str) -> PathBuf {
@@ -143,42 +222,37 @@ fn hook_path(name: &str) -> Result<PathBuf, String> {
     })
 }
 
-/// Why the hook at `path` is not prek's, if it is not.
+/// Why the hook at `path` is not prek's shim of the pinned prek, if it is not: it must run the
+/// clone's shared prek ([`tools_dir`]), and that prek must exist (ATL-4: hooks once pointed at a
+/// removed worktree's .tools).
 pub fn not_prek(path: &Path) -> Option<String> {
-    let pinned = format!("PREK=\"{}\"", bin("prek").display());
-    match std::fs::read_to_string(path) {
-        Ok(text) if text.contains(PREK_MARK) && text.contains(&pinned) => None,
-        // Worktrees of one clone share its hooks: one installed by another worktree's pinned prek
-        // is the pinned prek too.
-        Ok(text) if text.contains(PREK_MARK) && hook_prek_is_pinned(&text) => None,
-        Ok(text) if text.contains(PREK_MARK) => Some(format!(
-            "{} is prek's hook, but not of the pinned prek at {}",
-            path.display(),
-            bin("prek").display()
-        )),
-        Ok(_) => Some(format!("{} is not prek's hook", path.display())),
-        Err(_) => Some(format!("{} is not installed", path.display())),
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(_) => return Some(format!("{} is not installed", path.display())),
+    };
+    if !text.contains(PREK_MARK) {
+        return Some(format!("{} is not prek's hook", path.display()));
     }
-}
-
-/// The prek a hook runs (`PREK="…"`) reports the version Cargo.toml pins.
-fn hook_prek_is_pinned(hook: &str) -> bool {
-    let Some(path) = hook
+    let Some(prek) = text
         .lines()
         .find_map(|l| l.trim().strip_prefix("PREK=\"")?.strip_suffix('"'))
     else {
-        return false;
+        return Some(format!("{} names no PREK", path.display()));
     };
-    let Some(version) = pins()
-        .ok()
-        .and_then(|p| p.into_iter().find(|(t, _)| t == "prek").map(|(_, v)| v))
-    else {
-        return false;
-    };
-    Command::new(path)
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == format!("prek {version}"))
+    if !Path::new(prek).exists() {
+        return Some(format!(
+            "{} runs prek at {prek}, which does not exist",
+            path.display()
+        ));
+    }
+    if Path::new(prek) != bin("prek") {
+        return Some(format!(
+            "{} is prek's hook, but not of the pinned prek at {}",
+            path.display(),
+            bin("prek").display()
+        ));
+    }
+    None
 }
 
 /// Every hook of [`HOOKS`] is prek's, or why not, with how to install them.
@@ -302,20 +376,11 @@ mod tests {
         std::fs::write(&other, "#!/bin/sh\nexit 0\n").expect("write");
         assert!(not_prek(&other).is_some_and(|w| w.contains("is not prek's hook")));
         let elsewhere = s.0.join("pre-merge-commit");
-        std::fs::write(
-            &elsewhere,
-            "#!/bin/sh\n# File generated by prek: x\nPREK=\"/usr/local/bin/prek\"\n",
-        )
-        .expect("write");
-        assert!(not_prek(&elsewhere).is_some_and(|w| w.contains("not of the pinned prek")));
-        // A hook of another worktree's pinned prek is the pinned prek; one of another version is
-        // not.
-        let version = pins()
-            .expect("the pins read")
-            .into_iter()
-            .find(|(t, _)| t == "prek")
-            .map(|(_, v)| v)
-            .expect("prek is pinned");
+        std::fs::write(&elsewhere, "#!/bin/sh\n# File generated by prek: x\n").expect("write");
+        assert!(not_prek(&elsewhere).is_some_and(|w| w.contains("names no PREK")));
+        // A hook of another existing prek, even of the pinned version, is not the clone's shared
+        // one; and one whose prek does not exist (a removed worktree's) is refused.
+        let version = pin("prek").expect("prek is pinned");
         let prek_of = |name: &str, says: &str| {
             let p = s.0.join(name);
             std::fs::write(&p, format!("#!/bin/sh\necho prek {says}\n")).expect("write");
@@ -328,9 +393,17 @@ mod tests {
             )
         };
         std::fs::write(&elsewhere, prek_of("prek-pinned", &version)).expect("write");
-        assert_eq!(not_prek(&elsewhere), None, "another worktree's pinned prek");
-        std::fs::write(&elsewhere, prek_of("prek-other", "0.0.1")).expect("write");
         assert!(not_prek(&elsewhere).is_some_and(|w| w.contains("not of the pinned prek")));
+        let removed = s.0.join("removed-worktree/.tools/bin/prek");
+        std::fs::write(
+            &elsewhere,
+            format!(
+                "#!/bin/sh\n# File generated by prek: x\nPREK=\"{}\"\n",
+                removed.display()
+            ),
+        )
+        .expect("write");
+        assert!(not_prek(&elsewhere).is_some_and(|w| w.contains("which does not exist")));
         assert!(not_prek(&s.0.join("pre-push")).is_some_and(|w| w.contains("is not installed")));
     }
 
@@ -355,16 +428,120 @@ mod tests {
     }
 
     /// A command run in a scratch repository, without the GIT_* of a hook the tests run under
-    /// (pre-push sets GIT_DIR and GIT_INDEX_FILE, which would aim it at this repository's index).
+    /// (pre-push sets GIT_DIR and GIT_INDEX_FILE, which would aim it at this repository).
     fn scratch_command(program: impl AsRef<std::ffi::OsStr>, dir: &Path) -> Command {
         let mut c = Command::new(program);
         c.current_dir(dir);
-        for (k, _) in std::env::vars_os() {
-            if k.to_string_lossy().starts_with("GIT_") {
-                c.env_remove(k);
-            }
-        }
+        without_git_env(&mut c, std::env::vars_os());
         c
+    }
+
+    fn git_output(dir: &Path, args: &[&str]) -> String {
+        let out = scratch_command("git", dir)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// `git init` in `dir` under an environment whose GIT_DIR names `planted`'s repository.
+    fn init_under_planted_git_dir(dir: &Path, planted: &Path, scrub: bool) {
+        let mut env: Vec<_> = std::env::vars_os().collect();
+        env.push(("GIT_DIR".into(), planted.join(".git").into()));
+        let mut c = Command::new("git");
+        c.current_dir(dir).args(["init", "-q"]);
+        if scrub {
+            without_git_env(&mut c, env);
+        } else {
+            c.env_clear().envs(env);
+        }
+        assert!(c.status().expect("git").success());
+    }
+
+    #[test]
+    fn a_planted_git_dir_is_left_untouched() {
+        let s = Scratch::new("planted");
+        let (planted, work) = (s.0.join("planted"), s.0.join("work"));
+        std::fs::create_dir_all(&planted).expect("mkdir");
+        std::fs::create_dir_all(&work).expect("mkdir");
+        git(&planted, &["init", "-q"]);
+        let config = planted.join(".git/config");
+        std::fs::write(
+            &config,
+            "[core]\n\trepositoryformatversion = 0\n\tplanted = yes\n",
+        )
+        .expect("write");
+        let before = std::fs::read_to_string(&config).expect("read");
+        init_under_planted_git_dir(&work, &planted, true);
+        assert_eq!(std::fs::read_to_string(&config).expect("read"), before);
+        assert!(work.join(".git").is_dir(), "the scratch repository is made");
+        // Control: without the clearing, the planted repository is the one initialised.
+        let other = s.0.join("other");
+        std::fs::create_dir_all(&other).expect("mkdir");
+        init_under_planted_git_dir(&other, &planted, false);
+        assert!(!other.join(".git").exists());
+        assert_ne!(std::fs::read_to_string(&config).expect("read"), before);
+    }
+
+    #[test]
+    fn a_bare_or_worktree_configured_repository_is_refused() {
+        layout().unwrap_or_else(|e| panic!("{e}"));
+        let s = Scratch::new("layout");
+        git(&s.0, &["init", "-q"]);
+        layout_of(&s.0, true).unwrap_or_else(|e| panic!("{e}"));
+        // Controls: core.bare = true, then core.worktree set.
+        git(&s.0, &["config", "core.bare", "true"]);
+        assert!(layout_of(&s.0, true).is_err_and(|e| e.contains("core.bare is true")));
+        git(&s.0, &["config", "core.bare", "false"]);
+        git(&s.0, &["config", "core.worktree", "/elsewhere"]);
+        assert!(layout_of(&s.0, true).is_err_and(|e| e.contains("core.worktree is set")));
+    }
+
+    #[test]
+    fn the_tools_live_in_the_checkout_every_worktree_shares() {
+        let s = Scratch::new("shared");
+        let main = s.0.join("main");
+        std::fs::create_dir_all(&main).expect("mkdir");
+        git(&main, &["init", "-q"]);
+        git(
+            &main,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "x",
+            ],
+        );
+        let wt = s.0.join("wt");
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                wt.to_str().expect("utf-8"),
+            ],
+        );
+        let canon = |p: &Path| p.canonicalize().expect("canonical");
+        let from_wt = shared_root_of(&wt, true).expect("shared root");
+        assert_eq!(canon(&from_wt), canon(&main));
+        // Control: the worktree's own top level is not where the tools go.
+        let top = PathBuf::from(git_output(&wt, &["rev-parse", "--show-toplevel"]));
+        assert_ne!(canon(&from_wt), canon(&top));
+        // And this worktree's tools are its clone's.
+        assert_eq!(
+            tools_dir(),
+            shared_root_of(&root(), false).expect("root").join(".tools")
+        );
     }
 
     fn git(dir: &Path, args: &[&str]) {

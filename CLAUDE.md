@@ -15,13 +15,16 @@ depend on what, and the order of work.
 ## Hard rules at commit time (ATL-3)
 
 - `cargo xtask setup` once per clone: it installs the pinned prek and cargo-deny
-  (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under `.tools/`) and prek's
-  hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans), `cargo fmt
+  (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under the main checkout's
+  `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans), `cargo fmt
   --check` and clippy `-D warnings`; pre-push runs `cargo test`. `.pre-commit-config.yaml` holds them.
 - ⚠ **Never commit or push with `--no-verify`**, and never edit `.git/hooks` by hand. A hook that
   refuses is right until shown otherwise; fix the code, not the hook.
-- `cargo xtask check-deps` and the tests fail when the hooks are not prek's shims of the pinned prek,
-  so a clone without hooks is caught by its first test run.
+- `cargo xtask check-deps` and the tests fail when the hooks are not prek's shims of the shared pinned
+  prek, or that prek does not exist, so a clone without hooks is caught by its first test run.
+  check-deps also refuses a repository with core.bare = true or core.worktree set (ATL-4).
+- ⚠ A test that runs git or prek runs it in a temporary directory with every GIT_* variable cleared
+  (`tools::without_git_env`); a hook's GIT_DIR once reinitialised this repository as bare.
 - ⚠ **The allowed dependencies change only with a decision.** They are written twice, on purpose:
   `FENCES` in `xtask/src/deps.rs` and the `wrappers` of `deny.toml`'s `[bans] deny` (each fenced crate
   names the only crates that may depend on it directly). check-deps and a test hold the two lists

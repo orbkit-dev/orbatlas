@@ -144,6 +144,7 @@ pub fn run() -> Result<(), String> {
             diff.join("\n  ")
         ));
     }
+    crate::tools::layout().map_err(|e| format!("check-deps: {e}"))?;
     crate::tools::hooks_installed().map_err(|e| format!("check-deps: {e}"))?;
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["metadata", "--format-version", "1", "--no-deps"])
