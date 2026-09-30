@@ -354,9 +354,21 @@ mod tests {
         assert!(err.contains("atlas-app"), "{err}");
     }
 
+    /// A command run in a scratch repository, without the GIT_* of a hook the tests run under
+    /// (pre-push sets GIT_DIR and GIT_INDEX_FILE, which would aim it at this repository's index).
+    fn scratch_command(program: impl AsRef<std::ffi::OsStr>, dir: &Path) -> Command {
+        let mut c = Command::new(program);
+        c.current_dir(dir);
+        for (k, _) in std::env::vars_os() {
+            if k.to_string_lossy().starts_with("GIT_") {
+                c.env_remove(k);
+            }
+        }
+        c
+    }
+
     fn git(dir: &Path, args: &[&str]) {
-        let st = Command::new("git")
-            .current_dir(dir)
+        let st = scratch_command("git", dir)
             .args(args)
             .status()
             .expect("git");
@@ -385,8 +397,7 @@ mod tests {
         std::fs::write(s.0.join("src/lib.rs"), source).expect("write");
         git(&s.0, &["init", "-q"]);
         git(&s.0, &["add", "."]);
-        Command::new(require("prek").unwrap_or_else(|e| panic!("{e}")))
-            .current_dir(&s.0)
+        scratch_command(require("prek").unwrap_or_else(|e| panic!("{e}")), &s.0)
             .args(["run", "fmt", "--all-files"])
             .env("PREK_HOME", s.0.join(".prek-home"))
             .output()
