@@ -4,7 +4,7 @@
 
 use atlas_api::{
     Evidence, GridCell, GridRow, Layout, LayoutField, LayoutRow, Layouts, NameProposal, Proposals,
-    Range, Source, SourceLine, StepItem, StepKind, StepList, TypeProposal,
+    Range, Source, SourceLine, StepItem, StepKind, StepList, StructureCandidate, TypeProposal,
 };
 
 use super::function::{cited, group_id, open, state};
@@ -112,10 +112,11 @@ pub fn layouts(l: &crate::layouts::Layouts, order: &[usize], progress: String) -
 pub fn layout(
     key: &str,
     name: Option<String>,
-    block: Vec<String>,
+    (block, opaque): (Vec<String>, bool),
     grid: &[crate::layouts::GridRow],
     fields: &[crate::layouts::FieldRow],
     findings: &[crate::layouts::Item],
+    candidates: &[crate::Candidate],
 ) -> (Layout, Vec<String>) {
     let grid = grid
         .iter()
@@ -152,6 +153,16 @@ pub fn layout(
             block,
             grid,
             fields,
+            opaque,
+            candidates: candidates
+                .iter()
+                .map(|c| StructureCandidate {
+                    rank: c.rank as u32,
+                    structure: c.structure.clone(),
+                    evidence: c.evidence.iter().map(|e| e.what.clone()).collect(),
+                    contradictions: c.contradictions.clone(),
+                })
+                .collect(),
         },
         findings.iter().map(|f| f.text.clone()).collect(),
     )

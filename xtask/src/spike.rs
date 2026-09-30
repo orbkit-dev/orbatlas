@@ -379,7 +379,20 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         layout: layout.clone(),
         at: 4,
     }));
-    plans.push(plan(Edit::Merge { layout, index: 0 }));
+    plans.push(plan(Edit::Merge {
+        layout: layout.clone(),
+        index: 0,
+    }));
+    // ATL-6: suggestions and flows taken, a structure bound, a field added, opaque; of the spike's
+    // layout too where the recording holds none bound.
+    plans.extend(crate::record::shape_edits(r, &layout).into_iter().map(plan));
+    plans.push(plan(Edit::AddField {
+        layout: layout.clone(),
+    }));
+    plans.push(plan(Edit::Opaque {
+        layout,
+        opaque: true,
+    }));
 
     // annotations/: a label of the first unexported call, else of the function shown; a global
     // over the first data address the C names (else the function's own, which is refused as

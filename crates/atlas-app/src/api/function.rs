@@ -6,7 +6,8 @@ use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
     Declaration, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor, FunctionId,
     Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused, Refusal, Reuse,
-    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, Steps, TextAsk, Typed,
+    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, Steps, Suggested, TextAsk,
+    Typed,
 };
 use atlas_generate::libc_report::LibcDeclared;
 use serde_json::{Map, Value};
@@ -153,6 +154,8 @@ pub struct Reads {
     pub freebsd: Result<Vec<crate::workbench::FreeBsdPage>, Refusal>,
     pub arity: Result<crate::ArityChoice, Refusal>,
     pub carry: Result<crate::workbench::CarryView, Refusal>,
+    /// The first name each parameter's argument flow proposes, by position, where one does.
+    pub flows: Vec<Option<String>>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -529,6 +532,8 @@ pub fn fill_in(
         carry: vec![],
         see_also: None,
         ready: None,
+        suggestions: vec![],
+        flow: None,
     };
     if !fill.form {
         return Ok(fill);
@@ -601,6 +606,18 @@ pub fn fill_in(
                 Some(x) => {
                     let d = x.declared.clone().unwrap_or(Value::Null);
                     fill.notes.push(format!("← {}", x.measure));
+                    fill.suggestions = x
+                        .suggestions
+                        .iter()
+                        .map(|s| Suggested {
+                            rank: s.rank as u32,
+                            name: s.name.clone(),
+                            ty: s.ty.clone(),
+                            from: s.backing.iter().map(|b| b.cited.label.clone()).collect(),
+                            conflict: s.conflict,
+                        })
+                        .collect();
+                    fill.flow = r.flows.get(x.position).cloned().flatten();
                     for (part, word) in [(Part::Name, "name"), (Part::Type, "type")] {
                         fill.fields.push(field(
                             FieldOf::Param { index, part },

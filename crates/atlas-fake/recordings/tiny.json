@@ -14826,6 +14826,230 @@
     ],
     [
       {
+        "edit": "accept_flow",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "index": 0
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no flow proposes a name for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_suggestion",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "index": 1,
+        "rank": 1
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_suggestion",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "index": 1,
+        "rank": 99
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no suggestion 99 for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "accept_flow",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "index": 1
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the function first: every other choice hangs on its name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_suggestion",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "rank": 1
+      },
+      {
+        "Ok": "arg 0 named path, with its origins' sources"
+      }
+    ],
+    [
+      {
+        "edit": "take_suggestion",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "rank": 99
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no suggestion 99 for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "accept_flow",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no flow proposes a name for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "accept_flow",
+        "function": {
+          "library": "libSceTiny",
+          "function": "pl1SObUN+Jg"
+        },
+        "index": 0
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no flow proposes a name for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "accept_flow",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "index": 0
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no flow proposes a name for this parameter"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "bind_structure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "rank": 1
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no named structure 1 with evidence for this argument: a caller passing one object to both, or FreeBSD's same type name (ABI-48)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "add_field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0"
+      },
+      {
+        "Ok": "a field added after the last, named by its offset"
+      }
+    ],
+    [
+      {
+        "edit": "opaque",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "opaque": true
+      },
+      {
+        "Ok": "opaque toggled: a judgement in names/, saved with a save"
+      }
+    ],
+    [
+      {
+        "edit": "opaque",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "opaque": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "libSceTiny:pl1SObUN+Jg:arg0 is laid out already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "add_field",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the structure first"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "local",
         "local": {
           "function": {
@@ -15689,7 +15913,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:pl1SObUN+Jg:arg0",
@@ -15916,7 +16142,9 @@
           ],
           "faults": []
         }
-      ]
+      ],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:6RLHf-iTGKM:arg2",
@@ -15995,7 +16223,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:6omtaPcmRII:arg2",
@@ -16074,7 +16304,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:A8cHHZjjV1k:arg0",
@@ -16222,7 +16454,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:Rq1xxsMuDjE:arg1",
@@ -16370,7 +16604,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:TfhEONtxobc:arg1",
@@ -16449,7 +16685,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:WB66evu8bsU:arg0",
@@ -16528,7 +16766,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:1VW3SlNoMFo:arg0",
@@ -16607,7 +16847,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:1ZoQ5gVVHjk:arg1",
@@ -16686,7 +16928,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:E3Rp6g2v5Mw:arg1",
@@ -16765,7 +17009,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:N9l1zhDrtjs:arg1",
@@ -16844,7 +17090,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:NQu40oVObbY:arg0",
@@ -16923,7 +17171,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:VGUlPSE6xJA:arg0",
@@ -17002,7 +17252,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:gQkZ4joSvXk:arg1",
@@ -17081,7 +17333,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:lk0q4r+hjVM:arg1",
@@ -17160,7 +17414,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     },
     {
       "key": "libSceTiny:y8KQ-PJxzxI:arg0",
@@ -17239,7 +17495,9 @@
           ]
         }
       ],
-      "fields": []
+      "fields": [],
+      "opaque": false,
+      "candidates": []
     }
   ],
   "layout_steps": [
@@ -23885,7 +24143,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -23923,7 +24183,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -23982,7 +24244,9 @@
             },
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24035,7 +24299,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24088,7 +24354,19 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [
+              {
+                "rank": 1,
+                "name": "path",
+                "ty": "const char *",
+                "from": [
+                  "flow → sceTinyTakesPath → names"
+                ],
+                "conflict": false
+              }
+            ],
+            "flow": "path"
           }
         }
       ],
@@ -24129,7 +24407,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24172,7 +24452,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24207,7 +24489,9 @@
                 "sceTinyTakesPath(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24235,7 +24519,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24275,7 +24561,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24319,7 +24607,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24347,7 +24637,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24412,7 +24704,19 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [
+              {
+                "rank": 1,
+                "name": "path",
+                "ty": "const char *",
+                "from": [
+                  "FreeBSD 000000000000 sceTinyTakesPath(2)"
+                ],
+                "conflict": false
+              }
+            ],
+            "flow": null
           }
         }
       ],
@@ -24453,7 +24757,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24496,7 +24802,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24531,7 +24839,9 @@
                 "sceTinyTakesMode(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24559,7 +24869,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24597,7 +24909,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24635,7 +24949,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24696,7 +25012,9 @@
             },
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24749,7 +25067,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24790,7 +25110,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24833,7 +25155,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24868,7 +25192,9 @@
                 "sceTinyTakesPath(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24896,7 +25222,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24934,7 +25262,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -24972,7 +25302,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25035,7 +25367,9 @@
             },
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25076,7 +25410,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25120,7 +25456,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25155,7 +25493,9 @@
                 "sceTinyTakesPath(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25183,7 +25523,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25223,7 +25565,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25267,7 +25611,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25328,7 +25674,9 @@
             },
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25393,7 +25741,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25434,7 +25784,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25477,7 +25829,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25511,7 +25865,9 @@
                 "sceTinyTakesPath(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25539,7 +25895,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25577,7 +25935,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25615,7 +25975,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25678,7 +26040,9 @@
             },
             "carry": [],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25719,7 +26083,9 @@
               "description"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25762,7 +26128,9 @@
               "errors"
             ],
             "see_also": null,
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25797,7 +26165,9 @@
                 "sceTinyTakesPath(3)"
               ]
             },
-            "ready": null
+            "ready": null,
+            "suggestions": [],
+            "flow": null
           }
         }
       ],
@@ -25825,7 +26195,9 @@
             "arity": null,
             "carry": [],
             "see_also": null,
-            "ready": false
+            "ready": false,
+            "suggestions": [],
+            "flow": null
           }
         }
       ]

@@ -199,6 +199,8 @@ pub(crate) fn columns(
 pub struct LayoutsView {
     steps: StepPanel,
     draft: Draft,
+    /// The last edit of the structure's shape refused, and why.
+    shape_refused: Option<String>,
 }
 
 impl LayoutsView {
@@ -227,6 +229,8 @@ impl LayoutsView {
         let layout = key.as_ref().map(|k| atlas.layout(rev, k));
         let steps = key.as_ref().map(|k| atlas.layout_steps(rev, k));
         let mut chosen = None;
+        let mut shaped = None;
+        let shape_refused = self.shape_refused.clone();
         columns(
             ui,
             "layouts",
@@ -310,13 +314,26 @@ impl LayoutsView {
                 Some(Err(r)) => {
                     ui.label(RichText::new(r.to_string()).color(t.red));
                 }
-                Some(Ok(l)) => middle(ui, t, l),
+                Some(Ok(l)) => {
+                    middle(ui, t, l);
+                    shaped = shape(ui, t, l, shape_refused.as_deref());
+                }
             },
         );
+        if let Some(e) = shaped {
+            match send(atlas, e) {
+                Ok(a) => {
+                    self.shape_refused = None;
+                    *status = Some(a.message);
+                }
+                Err(r) => self.shape_refused = Some(r.to_string()),
+            }
+        }
         if let Some(k) = chosen {
             sel.layout = Some(k);
             self.steps = StepPanel::default();
             self.draft = Draft::default();
+            self.shape_refused = None;
         }
     }
 
@@ -547,6 +564,60 @@ fn proposals_of(
 }
 
 /// The definition, the bytes and the fields of an API structure.
+/// What shapes the structure bound to a layout (ATL-6): a field added, opaque or laid out again,
+/// and the named structures that may be its type, each bound by its rank; the edit asked, and the
+/// last refusal under it.
+fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Edit> {
+    let mut edit = None;
+    ui.add_space(8.0);
+    list_head(
+        ui,
+        t,
+        "shape",
+        "a field added · opaque · bound to a named structure",
+    );
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Add a field").clicked() {
+            edit = Some(Edit::AddField {
+                layout: l.key.clone(),
+            });
+        }
+        let (label, opaque) = if l.opaque {
+            ("Lay out its fields", false)
+        } else {
+            ("Mark opaque", true)
+        };
+        if ui.button(label).clicked() {
+            edit = Some(Edit::Opaque {
+                layout: l.key.clone(),
+                opaque,
+            });
+        }
+    });
+    for c in &l.candidates {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(format!("Bind to {}", c.structure)).clicked() {
+                edit = Some(Edit::BindStructure {
+                    layout: l.key.clone(),
+                    rank: c.rank,
+                });
+            }
+            ui.label(
+                RichText::new(c.evidence.join(" · "))
+                    .size(t.small)
+                    .color(t.dim),
+            );
+            for x in &c.contradictions {
+                chip(ui, t, x, Tone::Red, None);
+            }
+        });
+    }
+    if let Some(why) = refused {
+        ui.add(egui::Label::new(RichText::new(format!("× {why}")).color(t.red)).wrap());
+    }
+    edit
+}
+
 fn middle(ui: &mut Ui, t: &Theme, l: &Layout) {
     list_head(ui, t, "definition", "◐ measured · ● sourced · × unsourced");
     let block = l.block.join("\n");

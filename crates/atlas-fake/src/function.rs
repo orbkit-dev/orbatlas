@@ -366,7 +366,60 @@ impl FunctionViews {
                     }
                 }
             }
+            // A suggestion or a flow taken names the parameter, and types it where it says how.
+            Edit::TakeSuggestion {
+                function,
+                index,
+                rank,
+            } => {
+                let taken = self.suggested(function, *index, |s| {
+                    s.suggestions
+                        .iter()
+                        .find(|x| x.rank == *rank)
+                        .map(|x| (x.name.clone(), x.ty.clone()))
+                });
+                self.named_param(function, *index, taken);
+            }
+            Edit::AcceptFlow { function, index } => {
+                let taken = self.suggested(function, *index, |s| {
+                    s.flow.clone().map(|name| (name, None))
+                });
+                self.named_param(function, *index, taken);
+            }
             _ => {}
+        }
+    }
+
+    /// What `pick` reads of the Fill in of parameter `index` of `function`.
+    fn suggested(
+        &self,
+        function: &FunctionId,
+        index: usize,
+        pick: impl Fn(&atlas_api::FillIn) -> Option<(String, Option<String>)>,
+    ) -> Option<(String, Option<String>)> {
+        self.fill_ins.iter().find_map(|(at, fill)| {
+            let fill = fill.as_ref().ok()?;
+            let param = fill
+                .fields
+                .iter()
+                .any(|x| matches!(x.of, FieldOf::Param { index: i, .. } if i == index));
+            (at.function == *function && param)
+                .then(|| pick(fill))
+                .flatten()
+        })
+    }
+
+    fn named_param(
+        &mut self,
+        function: &FunctionId,
+        index: usize,
+        taken: Option<(String, Option<String>)>,
+    ) {
+        let Some((name, ty)) = taken else { return };
+        let of = |part| FieldOf::Param { index, part };
+        self.set_field(function, &of(atlas_api::Part::Name), vec![name]);
+        if let Some(ty) = ty {
+            self.set_field(function, &of(atlas_api::Part::Type), vec![ty]);
         }
     }
 

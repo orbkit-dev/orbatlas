@@ -669,6 +669,25 @@ pub enum Edit {
     },
     /// The function judged ready, or no longer: a person's judgement, it takes no source.
     Ready { function: FunctionId, ready: bool },
+    /// Suggestion `rank` for a parameter taken (ATL-6): its name, the type where an origin gives
+    /// one, and every origin's source, as the suggestion lists them ([`FillIn::suggestions`]).
+    TakeSuggestion {
+        function: FunctionId,
+        index: usize,
+        rank: u32,
+    },
+    /// A parameter named after the first name its argument's flow proposes ([`FillIn::flow`]),
+    /// with the chain as its source (ATL-6).
+    AcceptFlow { function: FunctionId, index: usize },
+    /// The argument a layout is of bound to candidate `rank` of the named structures that may be
+    /// its type ([`Layout::candidates`]), its strongest evidence the binding's source (ATL-6).
+    BindStructure { layout: String, rank: u32 },
+    /// A field added after the last of the structure bound to the layout, named by its offset,
+    /// which the measurement backs (ATL-6).
+    AddField { layout: String },
+    /// The structure bound to the layout declared opaque, its fields dropped, or laid out again
+    /// from filler (ATL-6).
+    Opaque { layout: String, opaque: bool },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -681,7 +700,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 34] = [
+    pub const FAMILIES: [&'static str; 39] = [
         "function_name",
         "param",
         "returns",
@@ -712,6 +731,11 @@ impl Edit {
         "constant_remove",
         "see_also",
         "ready",
+        "take_suggestion",
+        "accept_flow",
+        "bind_structure",
+        "add_field",
+        "opaque",
         "save",
         "undo",
         "redo",
@@ -751,6 +775,11 @@ impl Edit {
             Edit::ConstantRemove { .. } => "constant_remove",
             Edit::SeeAlso { .. } => "see_also",
             Edit::Ready { .. } => "ready",
+            Edit::TakeSuggestion { .. } => "take_suggestion",
+            Edit::AcceptFlow { .. } => "accept_flow",
+            Edit::BindStructure { .. } => "bind_structure",
+            Edit::AddField { .. } => "add_field",
+            Edit::Opaque { .. } => "opaque",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

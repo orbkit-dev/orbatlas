@@ -320,6 +320,25 @@ pub struct FillIn {
     /// The ready step's judgement, as names/ holds it now.
     #[serde(default)]
     pub ready: Option<bool>,
+    /// A parameter step's suggestions, best first, each taken by its rank (ATL-6).
+    #[serde(default)]
+    pub suggestions: Vec<Suggested>,
+    /// The first name the parameter's argument flow proposes, where one does (ATL-6).
+    #[serde(default)]
+    pub flow: Option<String>,
+}
+
+/// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggested {
+    /// 1-based, as listed and taken.
+    pub rank: u32,
+    pub name: String,
+    /// The type an origin gives, where one does.
+    pub ty: Option<String>,
+    pub from: Vec<String>,
+    /// Another suggestion names the same argument differently.
+    pub conflict: bool,
 }
 
 /// The manual pages a function's page refers to: those listed, and those proposed (the

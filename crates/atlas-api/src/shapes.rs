@@ -154,6 +154,24 @@ pub struct Layout {
     pub block: Vec<String>,
     pub grid: Vec<GridRow>,
     pub fields: Vec<LayoutField>,
+    /// The structure bound to it is declared opaque: no fields (ATL-6).
+    #[serde(default)]
+    pub opaque: bool,
+    /// The named structures that may be the argument's type, with their evidence, where none is
+    /// bound yet (ATL-6).
+    #[serde(default)]
+    pub candidates: Vec<StructureCandidate>,
+}
+
+/// A structure already named that may be the type of the argument a layout is of: its evidence,
+/// and what binding it would contradict (empty where nothing).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureCandidate {
+    /// 1-based, as listed and bound.
+    pub rank: u32,
+    pub structure: String,
+    pub evidence: Vec<String>,
+    pub contradictions: Vec<String>,
 }
 
 /// A name proposed for a structure or a field, with the source taking it would write.

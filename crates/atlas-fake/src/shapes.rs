@@ -60,6 +60,30 @@ impl Fake {
                     }
                 }
             }
+            Edit::Opaque { layout, opaque } => {
+                for l in r.layout.iter_mut().filter(|l| l.key == *layout) {
+                    l.opaque = *opaque;
+                }
+            }
+            Edit::BindStructure { layout, rank } => {
+                let bound = r
+                    .layout
+                    .iter()
+                    .filter(|l| l.key == *layout)
+                    .flat_map(|l| &l.candidates)
+                    .find(|c| c.rank == *rank)
+                    .map(|c| c.structure.clone());
+                let Some(name) = bound else { return };
+                for row in r.layouts.iter_mut().flat_map(|l| &mut l.rows) {
+                    if row.key == *layout {
+                        row.name = Some(name.clone());
+                    }
+                }
+                for l in r.layout.iter_mut().filter(|l| l.key == *layout) {
+                    l.name = Some(name.clone());
+                    l.candidates.clear();
+                }
+            }
             Edit::Field {
                 layout,
                 index,

@@ -310,6 +310,9 @@ impl FunctionView {
         for n in &fill.notes {
             ui.add(egui::Label::new(RichText::new(n).size(t.small).color(t.muted)).wrap());
         }
+        if !fill.suggestions.is_empty() || fill.flow.is_some() {
+            self.suggestions(ui, t, atlas, fill, status);
+        }
         if let Some(a) = &fill.arity {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("measured").size(t.small).color(t.dim));
@@ -469,6 +472,59 @@ impl FunctionView {
             Err(r) => {
                 self.carry_refused.insert(key.into(), r.to_string());
             }
+        }
+    }
+
+    /// A parameter's suggestions (ATL-6), best first, each taken whole by its rank with every
+    /// origin's source, and the name its argument's flow proposes, taken with the chain.
+    fn suggestions(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        fill: &FillIn,
+        status: &mut Option<String>,
+    ) {
+        let Some(index) = fill.fields.iter().find_map(|x| match x.of {
+            FieldOf::Param { index, .. } => Some(index),
+            _ => None,
+        }) else {
+            return;
+        };
+        let function = &fill.at.function;
+        let mut edit = None;
+        ui.label(RichText::new("suggested, best first").color(t.muted));
+        for s in &fill.suggestions {
+            ui.horizontal_wrapped(|ui| {
+                let words = match &s.ty {
+                    Some(ty) => format!("Take {} · {ty}", s.name),
+                    None => format!("Take {}", s.name),
+                };
+                if ui.button(words).on_hover_text(s.from.join("\n")).clicked() {
+                    edit = Some(Edit::TakeSuggestion {
+                        function: function.clone(),
+                        index,
+                        rank: s.rank,
+                    });
+                }
+                if s.conflict {
+                    ui.label(RichText::new("another names it otherwise").color(t.amber));
+                }
+            });
+        }
+        if let Some(name) = &fill.flow {
+            if ui.button(format!("Take the flow's {name}")).clicked() {
+                edit = Some(Edit::AcceptFlow {
+                    function: function.clone(),
+                    index,
+                });
+            }
+        }
+        if let Some(why) = self.carry_refused.get("suggestion") {
+            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+        }
+        if let Some(e) = edit {
+            self.send(atlas, "suggestion", e, status);
         }
     }
 

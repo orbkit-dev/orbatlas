@@ -744,6 +744,9 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
         layout: layout.clone(),
         index: 0,
     });
+    for e in shape_edits(r, &layout) {
+        add(e);
+    }
 
     // annotations/: each local named, one refused, one typed as a structure of the image; each
     // value of a merged variable named alone; a label; a global structure, a scalar, a field.
@@ -987,4 +990,70 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     add(Edit::Discard);
     let _ = at;
     Ok(out)
+}
+
+/// ATL-6's edits of a recording: a suggestion taken and one no parameter has; a flow's name taken,
+/// and one where no flow proposes; a structure bound by a candidate where one is, and on `layout`
+/// where none may be; a field added and the structure made opaque where one is bound, each
+/// refused where none is.
+pub fn shape_edits(r: &Recording, layout: &str) -> Vec<Edit> {
+    let mut out: Vec<Edit> = Vec::new();
+    let mut push = |e: Edit| {
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    };
+    for (step, fill) in &r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        let index = fill.fields.iter().find_map(|x| match x.of {
+            atlas_api::FieldOf::Param { index, .. } => Some(index),
+            _ => None,
+        });
+        let Some(index) = index else { continue };
+        if let Some(s) = fill.suggestions.first() {
+            push(Edit::TakeSuggestion {
+                function: step.function.clone(),
+                index,
+                rank: s.rank,
+            });
+            push(Edit::TakeSuggestion {
+                function: step.function.clone(),
+                index,
+                rank: 99,
+            });
+        }
+        push(Edit::AcceptFlow {
+            function: step.function.clone(),
+            index,
+        });
+    }
+    for l in &r.layout {
+        if let Some(c) = l.candidates.first() {
+            push(Edit::BindStructure {
+                layout: l.key.clone(),
+                rank: c.rank,
+            });
+        }
+    }
+    push(Edit::BindStructure {
+        layout: layout.into(),
+        rank: 1,
+    });
+    if let Some(bound) = r.layout.iter().find(|l| l.name.is_some()) {
+        push(Edit::AddField {
+            layout: bound.key.clone(),
+        });
+        for opaque in [!bound.opaque, bound.opaque] {
+            push(Edit::Opaque {
+                layout: bound.key.clone(),
+                opaque,
+            });
+        }
+    }
+    if let Some(unbound) = r.layout.iter().find(|l| l.name.is_none()) {
+        push(Edit::AddField {
+            layout: unbound.key.clone(),
+        });
+    }
+    out
 }

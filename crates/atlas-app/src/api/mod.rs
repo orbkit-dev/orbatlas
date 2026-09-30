@@ -145,6 +145,13 @@ fn layout_library(key: &str) -> Result<FunctionId, Refusal> {
         .ok_or_else(|| missing(format!("{key} is no layout key <library>:<nid>:arg<n>")))
 }
 
+/// The function and the argument's position a layout key names (`<library>:<nid>:arg<n>`).
+fn argument_of(key: &str) -> Option<(String, usize)> {
+    let mut it = key.split(':');
+    let (_, nid, arg) = (it.next()?, it.next()?, it.next()?);
+    Some((nid.to_string(), arg.strip_prefix("arg")?.parse().ok()?))
+}
+
 /// A line the source form offers first, as a step list offers it: the first source it reuses,
 /// else Code I read as the form first shows it, else its first kind's pick where that is whole.
 fn offered(form: &SourceForm) -> Vec<SourceLine> {
@@ -384,6 +391,31 @@ enum Req {
         ask: ConstantAsk,
         field: Option<&'static str>,
     },
+    TakeSuggestion {
+        lib: String,
+        nid: String,
+        index: usize,
+        rank: usize,
+    },
+    AcceptFlow {
+        lib: String,
+        nid: String,
+        index: usize,
+    },
+    BindStructure {
+        lib: String,
+        nid: String,
+        position: usize,
+        rank: usize,
+    },
+    AddField {
+        lib: String,
+        key: String,
+    },
+    Opaque {
+        lib: String,
+        key: String,
+    },
 }
 
 /// Where a name for an unexported function is typed from: a line of the C, or none, the function
@@ -442,7 +474,12 @@ impl Req {
             | Req::Carry { lib, .. }
             | Req::Paragraph { lib, .. }
             | Req::Ready { lib, .. }
-            | Req::Constant { lib, .. } => lib,
+            | Req::Constant { lib, .. }
+            | Req::TakeSuggestion { lib, .. }
+            | Req::AcceptFlow { lib, .. }
+            | Req::BindStructure { lib, .. }
+            | Req::AddField { lib, .. }
+            | Req::Opaque { lib, .. } => lib,
         }
     }
 }
@@ -712,6 +749,20 @@ impl App {
                     .ok_or_else(|| refused("nothing measured this function: no arity to choose"))
             }),
             carry: self.on_function(lib, nid, |wb| Ok(wb.carry(nid, MAN_WIDTH))),
+            flows: self
+                .on_function(lib, nid, |wb| {
+                    let n = wb.parameters(nid).1.len();
+                    Ok((0..n)
+                        .map(|i| {
+                            wb.session
+                                .flow_proposals(nid, i)
+                                .into_iter()
+                                .next()
+                                .map(|(name, _)| name)
+                        })
+                        .collect())
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -808,8 +859,36 @@ impl App {
             let fields = crate::layouts::field_rows(&wb.session, &wb.marks().faults, &m);
             let findings = wb.layout_findings(key);
             let block = wb.structure_block(key);
-            Ok(layouts::layout(key, name, block, &grid, &fields, &findings))
+            let candidates = match argument_of(key) {
+                Some((nid, position)) => wb.session.structure_candidates(&nid, position),
+                None => Vec::new(),
+            };
+            Ok(layouts::layout(
+                key,
+                name,
+                (block, m.opaque),
+                &grid,
+                &fields,
+                &findings,
+                &candidates,
+            ))
         })
+    }
+
+    /// The name function `f` is shown by: names/'s, else ps4libdoc's, else its NID; of its own
+    /// library, open or not.
+    fn shown_name(&self, f: &FunctionId) -> String {
+        self.on(&f.library, |wb| {
+            Ok(wb
+                .marks()
+                .rows
+                .iter()
+                .find(|r| r.nid == f.function)
+                .map(|r| r.shown().to_string()))
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| f.function.clone())
     }
 
     fn name_of(&self, f: &FunctionId) -> String {
@@ -1440,6 +1519,58 @@ impl App {
                 }
                 vec![Req::Ready { lib, nid }]
             }
+            Edit::TakeSuggestion {
+                function,
+                index,
+                rank,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::TakeSuggestion {
+                    lib,
+                    nid,
+                    index: *index,
+                    rank: *rank as usize,
+                }]
+            }
+            Edit::AcceptFlow { function, index } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::AcceptFlow {
+                    lib,
+                    nid,
+                    index: *index,
+                }]
+            }
+            Edit::BindStructure { layout, rank } => {
+                let lib = layout_library(layout)?.library;
+                let (nid, position) = argument_of(layout).ok_or_else(|| {
+                    missing(format!(
+                        "{layout} is no argument's layout: <library>:<nid>:arg<n>"
+                    ))
+                })?;
+                vec![Req::BindStructure {
+                    lib,
+                    nid,
+                    position,
+                    rank: *rank as usize,
+                }]
+            }
+            Edit::AddField { layout } => vec![Req::AddField {
+                lib: layout_library(layout)?.library,
+                key: layout.clone(),
+            }],
+            Edit::Opaque { layout, opaque } => {
+                let now = self.layout(self.revision(), layout)?.opaque;
+                if now == *opaque {
+                    return Err(refused(format!(
+                        "{layout} is {} already",
+                        if *opaque { "opaque" } else { "laid out" }
+                    )));
+                }
+                vec![Req::Opaque {
+                    lib: layout_library(layout)?.library,
+                    key: layout.clone(),
+                }]
+            }
             Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Vec::new(),
         })
     }
@@ -1654,6 +1785,48 @@ impl App {
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
+            Req::TakeSuggestion {
+                lib,
+                nid,
+                index,
+                rank,
+            } => self.on_function(lib, nid, |wb| {
+                let name = wb
+                    .session
+                    .take_suggestion(nid, *index, *rank)
+                    .map_err(|r| refused(r.0))?;
+                Ok(format!(
+                    "arg {index} named {name}, with its origins' sources"
+                ))
+            }),
+            Req::AcceptFlow { lib, nid, index } => self.on_function(lib, nid, |wb| {
+                wb.session
+                    .accept_flow(nid, *index)
+                    .map_err(|r| refused(r.0))?;
+                Ok(format!(
+                    "arg {index} named from its flow, the chain its source"
+                ))
+            }),
+            Req::BindStructure {
+                lib,
+                nid,
+                position,
+                rank,
+            } => self.on_function(lib, nid, |wb| {
+                let structure = wb
+                    .session
+                    .bind_structure(nid, *position, *rank)
+                    .map_err(|r| refused(r.0))?;
+                Ok(format!("arg {position} bound to {structure}"))
+            }),
+            Req::AddField { lib, key } => self.on_layout(lib, key, |wb| {
+                wb.session.add_field(key).map_err(|r| refused(r.0))?;
+                Ok("a field added after the last, named by its offset".into())
+            }),
+            Req::Opaque { lib, key } => self.on_layout(lib, key, |wb| {
+                wb.session.toggle_opaque(key).map_err(|r| refused(r.0))?;
+                Ok("opaque toggled: a judgement in names/, saved with a save".into())
+            }),
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
                 let edit = constant_edit(&wb.session, set, ask)?;
                 wb.session.edit_constants(&edit).map_err(|r| refused(r.0))?;
@@ -2190,7 +2363,9 @@ impl Atlas for App {
 
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
         self.at(at)?;
-        let name = self.name_of(function);
+        // Its page is written under the name it is shown by, in whichever library it is: names/'s,
+        // else ps4libdoc's (ATL-6).
+        let name = self.shown_name(function);
         let manual = self
             .root_path()
             .join(format!("man/man3/{name}.3"))
