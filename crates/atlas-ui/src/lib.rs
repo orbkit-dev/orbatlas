@@ -730,8 +730,8 @@ impl TabViewer for Viewer<'_> {
                     .code
                     .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
                 Tab::Steps => {
-                    self.values.ui(ui, t, self.atlas, self.sel, self.status);
-                    self.function.ui(ui, t, self.atlas, self.sel, self.status);
+                    self.function
+                        .ui(ui, t, self.atlas, self.sel, self.status, self.values)
                 }
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),

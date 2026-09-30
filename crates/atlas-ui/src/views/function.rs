@@ -72,6 +72,7 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
+        values: &mut crate::views::constants::ValuesRows,
     ) {
         let Some(f) = sel.function.clone() else {
             ui.label(RichText::new("choose a function").color(t.dim));
@@ -178,6 +179,10 @@ impl FunctionView {
                                     .size(t.small)
                                     .color(t.faint),
                             );
+                        }
+                        // An argument's values: the set bound to it, or those to bind.
+                        if let (true, Some(p)) = (step.kind == "param", step.position) {
+                            values.arg(ui, t, atlas, &f, p, status);
                         }
                         match atlas.fill_in(rev, &at) {
                             Ok(fill) => self.fill_in(ui, t, atlas, &fill, status),

@@ -399,7 +399,153 @@
   "cards": [],
   "menus": [],
   "forms": [],
-  "steps": [],
+  "steps": [
+    {
+      "function": {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      "steps": [
+        {
+          "label": "name",
+          "text": "sceTinyTakesMode — hashes to Zvyo9tPRsR8",
+          "state": "done",
+          "why": "established",
+          "kind": "name",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "returns",
+          "text": "int32_t",
+          "state": "done",
+          "why": "established",
+          "kind": "returns",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "arity",
+          "text": "measured floor 1 .. no ceiling: choose it",
+          "state": "current",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "kind": "arity",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "integer ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus",
+              "person": false
+            },
+            {
+              "what": "exact integer arity",
+              "methods": "follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)",
+              "person": true
+            },
+            {
+              "what": "float ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus",
+              "person": false
+            },
+            {
+              "what": "stack ceiling",
+              "methods": "no callers in any corpus: only from a console run or a new corpus",
+              "person": false
+            }
+          ],
+          "notes": []
+        },
+        {
+          "label": "arg 0",
+          "text": "mode: int32_t",
+          "state": "todo",
+          "why": "arg 0 class — no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured; arg 0 width — sourced (reading), not measured; arg 0 values — a person: a name in the set clockid for the value(s) callers pass that it does not name: 99",
+          "kind": "param",
+          "position": 0,
+          "form": true,
+          "open": [
+            {
+              "what": "arg 0 class",
+              "methods": "no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured",
+              "person": false
+            },
+            {
+              "what": "arg 0 width",
+              "methods": "sourced (reading), not measured",
+              "person": false
+            },
+            {
+              "what": "arg 0 values",
+              "methods": "a person: a name in the set clockid for the value(s) callers pass that it does not name: 99",
+              "person": true
+            }
+          ],
+          "notes": []
+        },
+        {
+          "label": "doc",
+          "text": "what it does",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "kind": "doc",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "errors",
+          "text": "none listed",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "kind": "errors",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "see also",
+          "text": "none listed",
+          "state": "todo",
+          "why": "none written in names/ yet",
+          "kind": "see_also",
+          "position": null,
+          "form": true,
+          "open": [],
+          "notes": []
+        },
+        {
+          "label": "ready",
+          "text": "when the rest is done",
+          "state": "todo",
+          "why": "still open: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width, arg 0 values, exact declaration",
+          "kind": "ready",
+          "position": null,
+          "form": true,
+          "open": [
+            {
+              "what": "exact declaration",
+              "methods": "follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width",
+              "person": false
+            }
+          ],
+          "notes": []
+        }
+      ],
+      "done": 2,
+      "total": 8,
+      "name": "sceTinyTakesMode",
+      "group": "in_progress",
+      "percent": 43,
+      "current": 2
+    }
+  ],
   "pages": [
     {
       "page": {

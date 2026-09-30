@@ -279,6 +279,13 @@ fn an_argument_s_values_row_shows_its_set_and_opens_it() {
     app.sel.function = Some(takes_mode(&tiny()));
     app.dock = egui_dock::DockState::new(vec![Tab::Steps, Tab::Constants]);
     let mut h = harness_of(app);
+    // In the argument's own step, and not in another.
+    click(&mut h, "step name");
+    assert!(
+        !has(&h, "arg 0 values"),
+        "the values row is outside its argument's step"
+    );
+    click(&mut h, "step arg 0");
     assert!(has(&h, "arg 0 values"));
     assert!(has(
         &h,
@@ -304,6 +311,7 @@ fn an_argument_with_no_set_binds_one_of_those_proposed() {
     r.arg_values[0].set = None;
     r.arg_values[0].via = None;
     let mut h = open(r.clone(), Tab::Steps);
+    click(&mut h, "step arg 0");
     assert!(has(&h, "none · callers pass 15, 99"));
     let before = revision(&h);
     button(&mut h, "Bind clockid — covers 1 of 2");
@@ -315,7 +323,8 @@ fn an_argument_with_no_set_binds_one_of_those_proposed() {
     );
     // Control: with none proposed, it says so and offers none.
     r.arg_values[0].proposals.clear();
-    let h = open(r, Tab::Steps);
+    let mut h = open(r, Tab::Steps);
+    click(&mut h, "step arg 0");
     assert!(has(&h, "no set yet: make one in the Constants view"));
     assert!(!has_button(&h, "Bind clockid — covers 1 of 2"));
 }

@@ -380,6 +380,8 @@ fn recording(dir: &Path) -> Result<Recording, String> {
             .into(),
     };
     let arg_values = views::constants::arg_values(&valued, &body(dir, "steps-values")?)?;
+    // Its steps too: an argument's values row is drawn in that argument's step.
+    let valued_steps = crate::spike::steps(&valued, &body(dir, "steps-values")?)?;
     let yielded = views::constants::yields(&body(dir, "constant-family")?)?;
     let argument = (valued.clone(), 0);
     let proposed = views::constants::headers(&body(dir, "constant-headers")?)?;
@@ -519,6 +521,7 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         )],
         headers: vec![((LIBRARY.into(), "11".into(), argument), proposed)],
         arg_values,
+        steps: vec![valued_steps],
         project: Some(project),
         stores: vec![store],
         function_pages,

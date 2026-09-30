@@ -854,26 +854,24 @@ pub struct ValuesRows {
 }
 
 impl ValuesRows {
-    pub fn ui(
+    /// The values row of argument `position` of `function`, where it has one: drawn in that
+    /// argument's step of the function view (ATL-2.6 AC2).
+    pub fn arg(
         &mut self,
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
-        sel: &Selection,
+        function: &FunctionId,
+        position: usize,
         status: &mut Option<String>,
     ) {
-        let Some(f) = sel.function.clone() else {
-            return;
-        };
         let rev = atlas.revision();
-        let Ok(values) = atlas.arg_values(rev, &f) else {
+        let Ok(values) = atlas.arg_values(rev, function) else {
             return;
         };
-        egui::Panel::bottom("arg-values").show(ui, |ui| {
-            for v in &values {
-                self.row(ui, t, atlas, v, status);
-            }
-        });
+        for v in values.iter().filter(|v| v.position == position) {
+            self.row(ui, t, atlas, v, status);
+        }
     }
 
     fn row(

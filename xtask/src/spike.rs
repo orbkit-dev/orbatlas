@@ -843,7 +843,7 @@ fn versions(library: &str, v: &Value) -> Result<Versions, String> {
     })
 }
 
-fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
+pub fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
     let steps = v["steps"]
         .as_array()
         .ok_or("no steps")?
