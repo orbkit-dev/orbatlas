@@ -50,6 +50,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("file.new-project", "New project…", Menu::File),
     def("file.save", "Save", Menu::File),
     def("file.discard", "Discard unsaved edits", Menu::File),
+    def("edit.undo", "Undo", Menu::Edit),
+    def("edit.redo", "Redo", Menu::Edit),
     def("edit.copy", "Copy", Menu::Edit),
     def("edit.find", "Find…", Menu::Edit),
     def("edit.select-all", "Select all", Menu::Edit),

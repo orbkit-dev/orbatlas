@@ -229,6 +229,13 @@ impl AtlasUi {
         let token = self.sel.token.is_some();
         match id {
             "go.open" => token,
+            "edit.undo" | "edit.redo" => self.atlas.history(self.atlas.revision()).is_ok_and(|h| {
+                if id == "edit.undo" {
+                    !h.undo.is_empty()
+                } else {
+                    !h.redo.is_empty()
+                }
+            }),
             "edit.copy" => self.code.range.is_some(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
@@ -272,6 +279,8 @@ impl AtlasUi {
         match id {
             "file.save" => edit(self, Edit::Save { confirmed: vec![] }),
             "file.discard" => edit(self, Edit::Discard),
+            "edit.undo" => edit(self, Edit::Undo),
+            "edit.redo" => edit(self, Edit::Redo),
             "edit.copy" => {
                 if let Some(text) = self.code.selected_text() {
                     self.code.put(ctx, text.clone());
@@ -388,8 +397,8 @@ impl AtlasUi {
             if (plain && (typing || popup)) || (!plain && modal) || !self.enabled(c.id) {
                 continue;
             }
-            // ⌘A in a field selects the field's text.
-            if c.id == "edit.select-all" && typing {
+            // ⌘A in a field selects the field's text, and ⌘Z undoes what was typed there.
+            if ["edit.select-all", "edit.undo", "edit.redo"].contains(&c.id) && typing {
                 continue;
             }
             // A selection of a page's text is copied by its labels, not as the token.

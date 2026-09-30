@@ -4,6 +4,8 @@
 // letter or digit is refused, so no command is ever reached by one.
 {
     "file.save": "Cmd+S",
+    "edit.undo": "Cmd+Z",
+    "edit.redo": "Shift+Cmd+Z",
     "edit.copy": "Cmd+C",
     "edit.select-all": "Cmd+A",
     "go.back": "Cmd+OpenBracket",

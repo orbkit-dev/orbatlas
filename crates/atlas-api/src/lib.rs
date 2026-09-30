@@ -661,13 +661,17 @@ pub enum Edit {
     ConstantRemove { library: String, set: String },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
+    /// The last edit of the session since the last save taken back (ATL-2.8).
+    Undo,
+    /// The last edit taken back done again.
+    Redo,
     /// Every unsaved edit dropped.
     Discard,
 }
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 30] = [
+    pub const FAMILIES: [&'static str; 32] = [
         "function_name",
         "param",
         "returns",
@@ -697,6 +701,8 @@ impl Edit {
         "constant_unbind",
         "constant_remove",
         "save",
+        "undo",
+        "redo",
         "discard",
     ];
 
@@ -732,8 +738,40 @@ impl Edit {
             Edit::ConstantUnbind { .. } => "constant_unbind",
             Edit::ConstantRemove { .. } => "constant_remove",
             Edit::Save { .. } => "save",
+            Edit::Undo => "undo",
+            Edit::Redo => "redo",
             Edit::Discard => "discard",
         }
+    }
+}
+
+/// The session's edits since the last save, as Undo and Redo see them: what each would take
+/// back or do again, the last first; `saved` where a save emptied it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    pub undo: Vec<String>,
+    pub redo: Vec<String>,
+    pub saved: bool,
+}
+
+impl History {
+    /// Why an undo is refused now, where it is.
+    pub fn undo_refused(&self) -> Option<Refusal> {
+        self.undo.is_empty().then(|| Refusal::Refused {
+            field: None,
+            why: if self.saved {
+                "the file is written: a save is not undone".into()
+            } else {
+                "nothing to undo".into()
+            },
+        })
+    }
+
+    pub fn redo_refused(&self) -> Option<Refusal> {
+        self.redo.is_empty().then(|| Refusal::Refused {
+            field: None,
+            why: "nothing to redo".into(),
+        })
     }
 }
 
@@ -825,6 +863,8 @@ pub trait Atlas {
     fn configure(&mut self, configure: Configure) -> Configured;
     /// A function's manual page and the FreeBSD page matched for it.
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
+    /// What Undo and Redo would take back or do again now (ATL-2.8).
+    fn history(&self, at: Revision) -> Result<History, Refusal>;
     // ATL-2.4, the code view.
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal>;
     /// The card of the call line `call.line` of the listing makes (`call.call` is 0).

@@ -15,6 +15,7 @@ pub const DEFAULT: &str = include_str!("../assets/keys.ron");
 pub const STANDARD: &[&str] = &[
     "Cmd+S",
     "Cmd+Z",
+    "Shift+Cmd+Z",
     "Cmd+F",
     "Cmd+K",
     "Cmd+C",

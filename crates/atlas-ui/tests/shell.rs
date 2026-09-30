@@ -98,10 +98,10 @@ fn the_menu_bar_lists_every_command_under_its_menu() {
         }
         press(&mut h, Key::Escape);
     }
-    // Control: a command atlas-ui does not have is in no menu (there is no undo in atlas-api).
+    // Control: a command atlas-ui does not have is in no menu.
     for menu in Menu::ALL {
         click_button(&mut h, menu.title());
-        assert!(!button(&h, "Undo"));
+        assert!(!button(&h, "Print…"));
         press(&mut h, Key::Escape);
     }
 }

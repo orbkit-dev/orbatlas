@@ -158,6 +158,11 @@ pub struct Fake {
     /// The in-memory copy the commands change.
     recording: Recording,
     revision: Revision,
+    /// ATL-2.8: each edit since the last save, with the copy before it, the last last; and each
+    /// edit undone, to be done again.
+    done: Vec<(Recording, Edit, String)>,
+    undone: Vec<(Edit, String)>,
+    saved: bool,
 }
 
 impl Fake {
@@ -167,6 +172,9 @@ impl Fake {
             base: recording.clone(),
             recording,
             revision,
+            done: Vec::new(),
+            undone: Vec::new(),
+            saved: false,
         }
     }
 
@@ -254,8 +262,12 @@ impl Fake {
         r.function_views.gaps(r, &mut gaps);
         gaps.extend(self.constant_gaps());
         r.code_views.gaps(r, &mut gaps);
-        for family in Edit::FAMILIES {
-            if !r.commands.iter().any(|(e, _)| e.family() == family) {
+        // Undo and Redo are the fake's own, over its history: serve has none to record.
+        for family in Edit::FAMILIES
+            .iter()
+            .filter(|f| !["undo", "redo"].contains(f))
+        {
+            if !r.commands.iter().any(|(e, _)| e.family() == *family) {
                 gaps.push(format!("no answer to a {family} command"));
             }
         }
@@ -766,8 +778,55 @@ impl Atlas for Fake {
         self.recording.code_views.global(token)
     }
 
+    fn history(&self, at: Revision) -> Result<atlas_api::History, Refusal> {
+        self.at(at)?;
+        Ok(atlas_api::History {
+            undo: self.done.iter().rev().map(|(_, _, m)| m.clone()).collect(),
+            redo: self.undone.iter().rev().map(|(_, m)| m.clone()).collect(),
+            saved: self.saved,
+        })
+    }
+
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
+        match &command.edit {
+            Edit::Undo => {
+                let history = self.history(self.revision)?;
+                if let Some(r) = history.undo_refused() {
+                    return Err(r);
+                }
+                let Some((before, edit, message)) = self.done.pop() else {
+                    return Err(Refusal::Refused {
+                        field: None,
+                        why: "nothing to undo".into(),
+                    });
+                };
+                self.recording = before;
+                self.undone.push((edit, message.clone()));
+                self.revision = Revision(self.revision.0 + 1);
+                return Ok(Applied {
+                    revision: self.revision,
+                    message: format!("undone: {message}"),
+                });
+            }
+            Edit::Redo => {
+                let Some((edit, message)) = self.undone.pop() else {
+                    return Err(Refusal::Refused {
+                        field: None,
+                        why: "nothing to redo".into(),
+                    });
+                };
+                let before = self.recording.clone();
+                self.apply(&edit);
+                self.done.push((before, edit, message.clone()));
+                self.revision = Revision(self.revision.0 + 1);
+                return Ok(Applied {
+                    revision: self.revision,
+                    message: format!("redone: {message}"),
+                });
+            }
+            _ => {}
+        }
         let message = match self.answer(&command.edit) {
             Some(Ok(message)) => message.clone(),
             Some(Err(refusal)) => return Err(refusal.clone()),
@@ -778,7 +837,25 @@ impl Atlas for Fake {
                 )))
             }
         };
+        let before = self.recording.clone();
         self.apply(&command.edit);
+        match &command.edit {
+            // What is written is not undone; what is discarded has no history left.
+            Edit::Save { .. } => {
+                self.done.clear();
+                self.undone.clear();
+                self.saved = true;
+            }
+            Edit::Discard => {
+                self.done.clear();
+                self.undone.clear();
+            }
+            edit => {
+                self.done.push((before, edit.clone(), message.clone()));
+                self.undone.clear();
+                self.saved = false;
+            }
+        }
         self.revision = Revision(self.revision.0 + 1);
         Ok(Applied {
             revision: self.revision,
@@ -981,7 +1058,9 @@ mod tests {
         // Control: the kinds it records are none.
         assert!(!gaps.contains(&"no answer to a local command".to_string()));
         assert!(!gaps.contains(&"no answer to a discard command".to_string()));
-        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 2, "{gaps:?}");
+        // Undo and Redo are the fake's own and need no answer recorded.
+        assert!(!gaps.contains(&"no answer to a undo command".to_string()));
+        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 4, "{gaps:?}");
     }
 
     #[test]
