@@ -370,7 +370,7 @@ impl CodeView {
                     storage: storage.clone(),
                 };
                 match atlas.customize_form(rev, &local) {
-                    Ok(form) => self.customize = Some(Customize::new(form)),
+                    Ok(form) => self.customize = Some(Customize::new(form, rev)),
                     Err(r) => *status = Some(r.to_string()),
                 }
             }

@@ -2,13 +2,15 @@
 
 use egui::{Id, RichText, Ui};
 
-use atlas_api::{Atlas, CustomizeForm, CustomizeLocal, Refusal};
+use atlas_api::{Atlas, Command, CustomizeForm, CustomizeLocal, Edit, Refusal, Revision};
 
 use crate::components::dialog;
 use crate::theme::Theme;
 
 pub struct Customize {
     pub form: CustomizeForm,
+    /// The revision the form was read at: the command is made against it.
+    pub against: Revision,
     pub name: String,
     pub ty: String,
     pub array: bool,
@@ -25,8 +27,9 @@ pub enum Outcome {
 }
 
 impl Customize {
-    pub fn new(form: CustomizeForm) -> Customize {
+    pub fn new(form: CustomizeForm, against: Revision) -> Customize {
         Customize {
+            against,
             name: form.name.clone(),
             ty: form.ty.clone(),
             array: form.array.is_some(),
@@ -193,16 +196,27 @@ impl Customize {
         } else {
             None
         };
-        let command = CustomizeLocal {
-            against: atlas.revision(),
-            local: self.form.local.clone(),
-            name: self.name.clone(),
-            ty: self.ty.clone(),
-            array,
-            source: self.form.source.clone(),
+        let command = Command {
+            against: self.against,
+            edit: Edit::Local(CustomizeLocal {
+                local: self.form.local.clone(),
+                name: self.name.trim().to_string(),
+                ty: self.ty.clone(),
+                array,
+                source: self.form.source.pick.clone(),
+            }),
         };
-        match atlas.customize_local(command) {
+        match atlas.command(command) {
             Ok(applied) => Outcome::Applied(applied.message),
+            Err(Refusal::Stale { now }) => {
+                // The project changed since the form was read: read it again, keep what was typed.
+                if let Ok(form) = atlas.customize_form(now, &self.form.local) {
+                    self.form = form;
+                }
+                self.against = now;
+                self.refusal = Some(Refusal::Stale { now });
+                Outcome::Open
+            }
             Err(r) => {
                 self.refusal = Some(r);
                 Outcome::Open

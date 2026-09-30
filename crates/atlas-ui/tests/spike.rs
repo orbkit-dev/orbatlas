@@ -4,38 +4,21 @@
 //! The recording holds Sony's code as decompiled C and lives under ~/.cache/orbatlas-spike; a test
 //! that finds it missing fails and says how to make it. So do the screenshots, in its shots/.
 
+mod support;
+
 use std::collections::HashMap;
 
 use atlas_api::{CallAt, CallCard, LocalId, PageId, Subject, TokenAt};
-use atlas_fake::Fake;
 use atlas_ui::views::code::MenuClosing;
 use atlas_ui::AtlasUi;
 use egui::accesskit::Role;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2};
+use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use support::{app, harness, has, press_at, right_click, shot, OUTSIDE};
 
-const SIZE: (f32, f32) = (1440.0, 900.0);
 /// The last line of the C drawn whole at SIZE in the default layout, from 0.
 const LAST_LINE_SHOWN: usize = 26;
-
-fn app() -> AtlasUi {
-    let fake = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
-    AtlasUi::new(Box::new(fake))
-}
-
-fn harness_of(app: AtlasUi) -> Harness<'static, AtlasUi> {
-    let mut h = Harness::builder()
-        .with_size(SIZE)
-        .wgpu()
-        .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
-    h.run_steps(2);
-    h
-}
-
-fn harness() -> Harness<'static, AtlasUi> {
-    harness_of(app())
-}
 
 /// What the tests act on, picked from the recording rather than written here: the recording's
 /// C is Sony's, and no fact of it enters this repository.
@@ -112,44 +95,6 @@ fn picks(h: &Harness<'_, AtlasUi>) -> Picks {
         call,
         doc,
     }
-}
-
-fn has(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
-    h.query_by_label(label).is_some()
-}
-
-fn right_click(h: &mut Harness<'_, AtlasUi>, label: &str) {
-    h.query_all_by_label(label)
-        .next()
-        .unwrap_or_else(|| panic!("no {label:?} drawn"))
-        .click_secondary();
-    h.run_steps(2);
-}
-
-/// A press and release of the primary button at `pos`.
-fn press_at(h: &mut Harness<'_, AtlasUi>, pos: Pos2) {
-    h.hover_at(pos);
-    for pressed in [true, false] {
-        h.event(Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::default(),
-        });
-    }
-    h.run_steps(2);
-}
-
-/// Somewhere on the page that is neither a popup nor a token: the functions list, below its row.
-const OUTSIDE: Pos2 = Pos2::new(150.0, 600.0);
-
-fn shot(h: &mut Harness<'_, AtlasUi>, name: &str) {
-    let dir = atlas_fake::spike_dir().join("shots");
-    std::fs::create_dir_all(&dir).expect("the shots directory");
-    let image = h.render().expect("wgpu renders the page");
-    let path = dir.join(format!("{name}.png"));
-    image.save(&path).expect("the shot is written");
-    println!("shot: {}", path.display());
 }
 
 /// The menu is open after a right click, and after Esc it is `still open`.

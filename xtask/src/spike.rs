@@ -1,6 +1,10 @@
 //! `record-spike`: ATL-1's recording, read from ps4-abi's own serve and its pinned mandoc, and
 //! translated into atlas-api's types. It holds Sony's code as decompiled C, so it is written under
 //! `~/.cache/orbatlas-spike/` (atlas_fake::spike_dir) and never into this repository.
+//!
+//! serve runs in a scratch project: a copy of the checkout's data in a temporary directory, so the
+//! commands it records (ATL-2.1, commands.rs) write the copy's names/ and annotations/ and never
+//! the owner's. The checkout's own names/ and annotations/ are held unchanged by sha256.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -10,14 +14,17 @@ use std::time::{Duration, Instant};
 
 use atlas_api::{
     Action, Call, CallAt, CallCard, CodeLine, CustomizeForm, FunctionC, FunctionId, LocalId,
-    ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature, SourceLine,
-    Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind, TokenMenu,
+    ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature, Source,
+    SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind, TokenMenu,
 };
 use atlas_fake::Recording;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceRandom";
 const NID: &str = "PI7jIZj4pcE";
+
+pub const LIBRARY_RECORDED: &str = LIBRARY;
+pub const NID_RECORDED: &str = NID;
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let mut repo = std::env::var_os("PS4ABI_REPO").map(PathBuf::from);
@@ -46,9 +53,24 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", repo.join("pins.toml").display()))?;
     let page = unlink_page(&pins)?;
 
-    let serve = Serve::start(&repo, port)?;
-    let recording = record(&serve, &out, &repo, page);
+    let scratch = Scratch::of(&repo)?;
+    let before = owner_files(&repo)?;
+    let serve = Serve::start(&repo, &scratch.0, port)?;
+    let recording = record(&serve, &out, &repo, page).and_then(|mut r| {
+        r.commands = crate::commands::record(&serve, &out, &r)?;
+        Ok(r)
+    });
     drop(serve);
+    if owner_files(&repo)? != before {
+        return Err(format!(
+            "{}'s names/ or annotations/ changed while recording: serve wrote the owner's files",
+            repo.display()
+        ));
+    }
+    if !scratch.0.join("names").is_dir() {
+        return Err("the scratch project lost its names/".into());
+    }
+    drop(scratch);
     let recording = recording?;
     let path = atlas_fake::recording_path();
     let text = serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?;
@@ -56,11 +78,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let fake = atlas_fake::Fake::new(recording);
     let gaps = fake.gaps();
     println!(
-        "record-spike: {} ({} menus, {} cards, {} forms); {} gaps",
+        "record-spike: {} ({} menus, {} cards, {} forms, {} commands); {} gaps",
         path.display(),
         fake.recording().menus.len(),
         fake.recording().cards.len(),
         fake.recording().forms.len(),
+        fake.recording().commands.len(),
         gaps.len()
     );
     for g in gaps {
@@ -69,18 +92,97 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// A `ps4-abi serve` of the checkout's own build, stopped when dropped.
-struct Serve {
+/// What serve reads of the checkout, copied into the scratch project.
+const PROJECT: &[&str] = &[
+    "pins.toml",
+    "measured",
+    "names",
+    "annotations",
+    "external",
+    "sets",
+    "include",
+    "man",
+    "hardware",
+];
+
+/// The scratch project serve runs in, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn of(repo: &Path) -> Result<Scratch, String> {
+        let dir = std::env::temp_dir().join(format!("orbatlas-serve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let scratch = Scratch(dir);
+        for item in PROJECT {
+            let from = repo.join(item);
+            if !from.exists() {
+                continue;
+            }
+            // A clone on APFS, a copy elsewhere: real files either way, never links.
+            let cloned = Command::new("cp")
+                .arg("-cR")
+                .arg(&from)
+                .arg(&scratch.0)
+                .status()
+                .is_ok_and(|s| s.success());
+            if !cloned {
+                let st = Command::new("cp")
+                    .arg("-R")
+                    .arg(&from)
+                    .arg(&scratch.0)
+                    .status()
+                    .map_err(|e| format!("cp {}: {e}", from.display()))?;
+                if !st.success() {
+                    return Err(format!("cp {} failed", from.display()));
+                }
+            }
+        }
+        Ok(scratch)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Every file of the owner's names/ and annotations/ with its sha256.
+fn owner_files(repo: &Path) -> Result<Vec<(PathBuf, String)>, String> {
+    let mut files = Vec::new();
+    for dir in ["names", "annotations"] {
+        let root = repo.join(dir);
+        if !root.exists() {
+            continue;
+        }
+        let out = Command::new("find")
+            .arg(&root)
+            .args(["-type", "f", "-exec", "shasum", "-a", "256", "{}", "+"])
+            .output()
+            .map_err(|e| format!("shasum: {e}"))?;
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            if let Some((sha, path)) = line.split_once("  ") {
+                files.push((PathBuf::from(path), sha.to_string()));
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// A `ps4-abi serve` of the checkout's own build, run in `project`, stopped when dropped.
+pub struct Serve {
     child: Child,
     port: u16,
 }
 
 impl Serve {
-    fn start(repo: &Path, port: u16) -> Result<Serve, String> {
+    fn start(repo: &Path, project: &Path, port: u16) -> Result<Serve, String> {
         let bin = repo.join("target/release/ps4-abi");
         let child = Command::new(&bin)
             .args(["serve", "--port", &port.to_string()])
-            .current_dir(repo)
+            .current_dir(project)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -97,11 +199,34 @@ impl Serve {
     }
 
     /// GET over HTTP/1.0: the status and the body.
-    fn get(&self, path: &str) -> Result<(u16, String), String> {
+    pub fn get(&self, path: &str) -> Result<(u16, String), String> {
+        self.request("GET", path, None)
+    }
+
+    /// POST of a JSON body (serve's guard wants the type): the status and the body.
+    pub fn post(&self, path: &str, body: &Value) -> Result<(u16, String), String> {
+        self.request("POST", path, Some(body.to_string()))
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<(u16, String), String> {
         let mut s = TcpStream::connect(("127.0.0.1", self.port)).map_err(|e| e.to_string())?;
+        let body = body.unwrap_or_default();
+        let typed = if method == "GET" {
+            String::new()
+        } else {
+            format!(
+                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                body.len()
+            )
+        };
         write!(
             s,
-            "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+            "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\n{typed}Connection: close\r\n\r\n{body}",
             self.port
         )
         .map_err(|e| e.to_string())?;
@@ -147,6 +272,38 @@ impl Serve {
             404 => Ok(Err(Refusal::NotFound { why })),
             422 => Ok(Err(Refusal::Refused { field: None, why })),
             _ => Err(format!("{path}: {status} {body}")),
+        }
+    }
+}
+
+impl Serve {
+    /// The pick the source form offers first for a line of annotations/ (`target`, as serve's
+    /// token answer names it): the reading of the image shown at the line's address.
+    pub fn reading_pick(&self, target: &Value) -> Result<Source, String> {
+        let path = format!(
+            "/api/libraries/{LIBRARY}/functions/{NID}/annotation-source-form?target={}",
+            pct(&target.to_string())
+        );
+        let (status, body) = self.get(&path)?;
+        if status != 200 {
+            return Err(format!("{path}: {status} {body}"));
+        }
+        let form: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
+        let kind = form["kinds"]
+            .as_array()
+            .and_then(|k| k.iter().find(|k| k["kind"] == "reading"))
+            .ok_or_else(|| format!("{path}: the form offers no reading"))?;
+        let level = &kind["level"];
+        let picked = level["picked"].as_u64().unwrap_or(0) as usize;
+        let set = &level["choices"][picked]["set"];
+        match (set["image"].as_str(), set["at"].as_str()) {
+            (Some(image), Some(at)) => Ok(Source::Reading {
+                image: image.into(),
+                at: at.into(),
+            }),
+            _ => Err(format!(
+                "{path}: the reading picked names no image and address"
+            )),
         }
     }
 }
@@ -214,7 +371,7 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
             )?;
             let (m, form) = match v {
                 Ok(v) => {
-                    let (m, form) = menu(&function, &v)?;
+                    let (m, form) = menu(&function, &v, |target| serve.reading_pick(target))?;
                     (Ok(m), form)
                 }
                 Err(r) => (Err(r), None),
@@ -254,10 +411,11 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
         forms,
         steps: vec![steps],
         pages: vec![page],
+        commands: vec![],
     })
 }
 
-fn pct(s: &str) -> String {
+pub fn pct(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -439,7 +597,11 @@ fn array_of(ty: &str) -> (String, Option<u32>) {
     (ty.trim().into(), None)
 }
 
-fn menu(function: &FunctionId, v: &Value) -> Result<(TokenMenu, Option<CustomizeForm>), String> {
+fn menu(
+    function: &FunctionId,
+    v: &Value,
+    pick: impl Fn(&Value) -> Result<Source, String>,
+) -> Result<(TokenMenu, Option<CustomizeForm>), String> {
     let kind = match v["kind"].as_str().ok_or("no kind")? {
         "local" => MenuKind::Local,
         "call" => MenuKind::Call,
@@ -499,6 +661,7 @@ fn menu(function: &FunctionId, v: &Value) -> Result<(TokenMenu, Option<Customize
                     .as_str()
                     .unwrap_or("no source offered")
                     .into(),
+                pick: pick(&l["source"]["target"])?,
             },
         })
     };

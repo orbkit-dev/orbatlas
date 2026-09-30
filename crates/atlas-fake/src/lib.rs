@@ -2,13 +2,16 @@
 //!
 //! ATL-1: the recording is made by `cargo xtask record-spike` from ps4-abi's serve and kept under
 //! `~/.cache/orbatlas-spike/`, never in this repository (it holds Sony's code as decompiled C).
+//! ATL-2.1: it holds serve's answer to each command recorded (`cargo xtask record-commands`), and
+//! the fake applies a command it has an answer for to an in-memory copy of the recording.
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Applied, Atlas, CallAt, CallCard, CustomizeForm, CustomizeLocal, FunctionC, FunctionId,
-    LocalId, ManualPage, PageId, Refusal, Revision, Steps, Subject, TokenAt, TokenMenu,
+    Applied, Atlas, CallAt, CallCard, Command, CustomizeForm, CustomizeLocal, Edit, FunctionC,
+    FunctionId, LocalId, ManualPage, PageId, Refusal, Revision, Steps, Subject, Token, TokenAt,
+    TokenKind, TokenMenu,
 };
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +29,10 @@ pub struct Recording {
     pub forms: Vec<CustomizeForm>,
     pub steps: Vec<Steps>,
     pub pages: Vec<ManualPage>,
+    /// serve's answer to each command recorded, each asked of the recording's state: its message,
+    /// or its refusal.
+    #[serde(default)]
+    pub commands: Vec<(Edit, Result<String, Refusal>)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -46,9 +53,13 @@ pub fn recording_path() -> PathBuf {
 /// How to make the recording, for every message that finds it missing.
 pub const HOW_TO_RECORD: &str =
     "record it with `cargo xtask record-spike --ps4-abi <ps4-abi checkout>` \
-     (runs that checkout's built `ps4-abi serve` on port 7391 and its pinned mandoc)";
+     (runs that checkout's built `ps4-abi serve` on port 7391, in a scratch copy of its data, \
+     and its pinned mandoc)";
 
 pub struct Fake {
+    /// The recording as it was read: what Discard goes back to.
+    base: Recording,
+    /// The in-memory copy the commands change.
     recording: Recording,
     revision: Revision,
 }
@@ -57,6 +68,7 @@ impl Fake {
     pub fn new(recording: Recording) -> Fake {
         let revision = recording.revision.unwrap_or(Revision(1));
         Fake {
+            base: recording.clone(),
             recording,
             revision,
         }
@@ -128,9 +140,80 @@ impl Fake {
                 gaps.push(format!("no steps for {}", c.name));
             }
         }
+        for family in Edit::FAMILIES {
+            if !r.commands.iter().any(|(e, _)| e.family() == family) {
+                gaps.push(format!("no answer to a {family} command"));
+            }
+        }
         gaps.sort();
         gaps.dedup();
         gaps
+    }
+
+    /// serve's recorded answer to `edit`, where one is recorded.
+    pub fn answer(&self, edit: &Edit) -> Option<&Result<String, Refusal>> {
+        self.recording
+            .commands
+            .iter()
+            .find(|(e, _)| e == edit)
+            .map(|(_, a)| a)
+    }
+
+    /// An applied edit's effect on the in-memory copy. The C is changed as far as a name and a
+    /// declared type go; it is not decompiled again, which atlas-app does.
+    fn apply(&mut self, edit: &Edit) {
+        match edit {
+            Edit::Local(c) => self.customize(c),
+            Edit::FunctionName { function, name } => {
+                for (f, n) in &mut self.recording.functions {
+                    if f == function {
+                        n.clone_from(name);
+                    }
+                }
+                for c in &mut self.recording.c {
+                    if c.function == *function {
+                        c.name.clone_from(name);
+                    }
+                }
+            }
+            Edit::Discard => self.recording = self.base.clone(),
+            _ => {}
+        }
+    }
+
+    fn customize(&mut self, e: &CustomizeLocal) {
+        let storage = &e.local.storage;
+        for c in &mut self.recording.c {
+            if c.function != e.local.function {
+                continue;
+            }
+            let mut declared = false;
+            for line in &mut c.lines {
+                let at: Vec<usize> = line
+                    .tokens
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| {
+                        matches!(&t.subject, Some(Subject::Local { storage: s }) if s == storage)
+                    })
+                    .map(|(j, _)| j)
+                    .collect();
+                for &j in &at {
+                    line.tokens[j].text.clone_from(&e.name);
+                }
+                if !declared && at.len() == 1 && declaration(&line.tokens, at[0]) {
+                    redeclare(&mut line.tokens, at[0], e);
+                    declared = true;
+                }
+            }
+        }
+        for f in &mut self.recording.forms {
+            if f.local == e.local {
+                f.name.clone_from(&e.name);
+                f.ty.clone_from(&e.ty);
+                f.array = e.array;
+            }
+        }
     }
 
     fn at(&self, at: Revision) -> Result<(), Refusal> {
@@ -140,6 +223,48 @@ impl Fake {
             Err(Refusal::Stale { now: self.revision })
         }
     }
+}
+
+/// `  <type> [*]<local> [\[n\]];`: the line declares the local at `j`.
+fn declaration(tokens: &[Token], j: usize) -> bool {
+    let first = tokens.iter().position(|t| !t.text.trim().is_empty());
+    let last = tokens.iter().rposition(|t| !t.text.trim().is_empty());
+    matches!((first, last), (Some(f), Some(l))
+        if f < j && tokens[f].kind == TokenKind::Type && tokens[l].text == ";"
+            && tokens[f + 1..j].iter().all(|t| t.kind != TokenKind::Variable))
+}
+
+fn plain(text: &str, kind: TokenKind) -> Token {
+    Token {
+        text: text.into(),
+        kind,
+        said: None,
+        subject: None,
+    }
+}
+
+/// The declaration of the local at `j` given `e`'s type and array count.
+fn redeclare(tokens: &mut Vec<Token>, j: usize, e: &CustomizeLocal) {
+    let first = tokens
+        .iter()
+        .position(|t| !t.text.trim().is_empty())
+        .unwrap_or(0);
+    let end = tokens.len() - 1;
+    let mut after = vec![tokens[j].clone()];
+    if let Some(n) = e.array {
+        after.push(plain(" ", TokenKind::Syntax));
+        after.push(plain("[", TokenKind::Syntax));
+        after.push(plain(&n.to_string(), TokenKind::Constant));
+        after.push(plain("]", TokenKind::Syntax));
+    }
+    after.push(tokens[end].clone());
+    let mut before = vec![plain(e.ty.trim(), TokenKind::Type)];
+    if !e.ty.trim_end().ends_with('*') {
+        before.push(plain(" ", TokenKind::Syntax));
+    }
+    tokens.truncate(first);
+    tokens.extend(before);
+    tokens.extend(after);
 }
 
 fn not_recorded(what: String) -> Refusal {
@@ -227,13 +352,23 @@ impl Atlas for Fake {
             .ok_or_else(|| not_recorded(format!("{}({})", page.name, page.section)))
     }
 
-    fn customize_local(&mut self, command: CustomizeLocal) -> Result<Applied, Refusal> {
+    fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
-        // No command's answer is recorded yet: serve's c/local is a mutation, and the spike
-        // records only reads.
-        Err(Refusal::Refused {
-            field: None,
-            why: "atlas-fake holds no recorded answer to Customize variable yet".into(),
+        let message = match self.answer(&command.edit) {
+            Some(Ok(message)) => message.clone(),
+            Some(Err(refusal)) => return Err(refusal.clone()),
+            None => {
+                return Err(not_recorded(format!(
+                    "the answer to {}",
+                    serde_json::to_string(&command.edit).unwrap_or_default()
+                )))
+            }
+        };
+        self.apply(&command.edit);
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(Applied {
+            revision: self.revision,
+            message,
         })
     }
 }
@@ -241,82 +376,171 @@ impl Atlas for Fake {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use atlas_api::{CodeLine, Token, TokenKind};
+    use atlas_api::{CodeLine, Source, SourceLine, Storage};
 
-    fn one_local() -> Recording {
-        let function = FunctionId {
+    fn function() -> FunctionId {
+        FunctionId {
             library: "libtiny".into(),
             function: "fn_10".into(),
-        };
-        let storage = atlas_api::Storage::Stack {
+        }
+    }
+
+    fn storage() -> Storage {
+        Storage::Stack {
             offset: "-0x10".into(),
+        }
+    }
+
+    fn local() -> LocalId {
+        LocalId {
+            function: function(),
+            storage: storage(),
+        }
+    }
+
+    fn tok(text: &str, kind: TokenKind, local: bool) -> Token {
+        Token {
+            text: text.into(),
+            kind,
+            said: None,
+            subject: local.then(|| Subject::Local { storage: storage() }),
+        }
+    }
+
+    fn reading() -> Source {
+        Source::Reading {
+            image: "libtiny.sprx".into(),
+            at: "0x10".into(),
+        }
+    }
+
+    /// `  int x;` then `x`: a local declared and used.
+    fn one_local() -> Recording {
+        let decl = CodeLine {
+            tokens: vec![
+                tok("  ", TokenKind::Syntax, false),
+                tok("int", TokenKind::Type, false),
+                tok(" ", TokenKind::Syntax, false),
+                tok("x", TokenKind::Variable, true),
+                tok(";", TokenKind::Syntax, false),
+            ],
+            calls: vec![],
         };
+        let used = CodeLine {
+            tokens: vec![tok("x", TokenKind::Variable, true)],
+            calls: vec![],
+        };
+        let menus = [(0, 1), (0, 3), (0, 4), (1, 0)]
+            .into_iter()
+            .map(|(line, token)| {
+                (
+                    TokenAt {
+                        function: function(),
+                        line,
+                        token,
+                    },
+                    Ok(TokenMenu {
+                        kind: atlas_api::MenuKind::Local,
+                        head: "x".into(),
+                        items: vec![],
+                    }),
+                )
+            })
+            .collect();
         Recording {
             revision: Some(Revision(3)),
             c: vec![FunctionC {
-                function: function.clone(),
+                function: function(),
                 name: "tiny".into(),
                 address: 0x10,
                 said: None,
-                lines: vec![CodeLine {
-                    tokens: vec![Token {
-                        text: "x".into(),
-                        kind: TokenKind::Variable,
-                        said: None,
-                        subject: Some(Subject::Local {
-                            storage: storage.clone(),
-                        }),
-                    }],
-                    calls: vec![],
-                }],
+                lines: vec![decl, used],
                 warnings: vec![],
             }],
-            menus: vec![(
-                TokenAt {
-                    function: function.clone(),
-                    line: 0,
-                    token: 0,
-                },
-                Ok(TokenMenu {
-                    kind: atlas_api::MenuKind::Local,
-                    head: "x".into(),
-                    items: vec![],
-                }),
-            )],
+            menus,
             forms: vec![CustomizeForm {
-                local: LocalId {
-                    function: function.clone(),
-                    storage,
-                },
+                local: local(),
                 name: "x".into(),
                 ty: "int".into(),
                 array: None,
                 types: vec![],
-                uses: vec![0],
-                source: atlas_api::SourceLine {
-                    label: "reading".into(),
+                uses: vec![0, 1],
+                source: SourceLine {
+                    label: "reading libtiny.sprx 0x10".into(),
+                    pick: reading(),
                 },
             }],
             steps: vec![Steps {
-                function,
+                function: function(),
                 steps: vec![],
                 done: 0,
                 total: 0,
             }],
+            commands: vec![
+                (Edit::Local(named("count", Some(4))), Ok("set".into())),
+                (
+                    Edit::Local(named("1bad", None)),
+                    Err(Refusal::Refused {
+                        field: Some("name".into()),
+                        why: "bad-name: \"1bad\" is not a C identifier".into(),
+                    }),
+                ),
+                (Edit::Discard, Ok("discarded".into())),
+            ],
             ..Recording::default()
         }
     }
 
+    fn named(name: &str, array: Option<u32>) -> CustomizeLocal {
+        CustomizeLocal {
+            local: local(),
+            name: name.into(),
+            ty: "uint32_t".into(),
+            array,
+            source: reading(),
+        }
+    }
+
+    fn line_text(fake: &Fake, line: usize) -> String {
+        let c = fake
+            .function_c(fake.revision(), &function())
+            .expect("the C");
+        c.lines[line]
+            .tokens
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect()
+    }
+
+    /// The gaps but those of the commands `one_local` does not record.
+    fn query_gaps(r: Recording) -> Vec<String> {
+        Fake::new(r)
+            .gaps()
+            .into_iter()
+            .filter(|g| !g.ends_with(" command"))
+            .collect()
+    }
+
     #[test]
     fn a_complete_recording_has_no_gaps_and_one_without_a_form_has_one() {
-        assert_eq!(Fake::new(one_local()).gaps(), Vec::<String>::new());
+        assert_eq!(query_gaps(one_local()), Vec::<String>::new());
         // Control: the local's form taken away is found.
         let mut r = one_local();
         r.forms.clear();
         assert_eq!(
-            Fake::new(r).gaps(),
+            query_gaps(r),
             vec!["no form for the local stack -0x10".to_string()]
         );
+    }
+
+    #[test]
+    fn every_kind_of_command_without_an_answer_is_a_gap() {
+        let gaps = Fake::new(one_local()).gaps();
+        assert!(gaps.contains(&"no answer to a save command".to_string()));
+        // Control: the kinds it records are none.
+        assert!(!gaps.contains(&"no answer to a local command".to_string()));
+        assert!(!gaps.contains(&"no answer to a discard command".to_string()));
+        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 2, "{gaps:?}");
     }
 
     #[test]
@@ -328,5 +552,76 @@ mod tests {
             fake.function_c(Revision(2), &f),
             Err(Refusal::Stale { now: Revision(3) })
         );
+    }
+
+    #[test]
+    fn a_recorded_command_is_applied_to_the_copy_and_bumps_the_revision() {
+        let mut fake = Fake::new(one_local());
+        let applied = fake
+            .command(Command {
+                against: Revision(3),
+                edit: Edit::Local(named("count", Some(4))),
+            })
+            .expect("recorded, applied");
+        assert_eq!(applied.revision, Revision(4));
+        assert_eq!(fake.revision(), Revision(4));
+        assert_eq!(line_text(&fake, 0), "  uint32_t count [4];");
+        assert_eq!(line_text(&fake, 1), "count");
+        let form = fake
+            .customize_form(Revision(4), &local())
+            .expect("the form");
+        assert_eq!((form.name.as_str(), form.array), ("count", Some(4)));
+        // The C before the edit is gone with its revision.
+        assert_eq!(
+            fake.function_c(Revision(3), &function()),
+            Err(Refusal::Stale { now: Revision(4) })
+        );
+        // Discard goes back to the recording as read.
+        fake.command(Command {
+            against: Revision(4),
+            edit: Edit::Discard,
+        })
+        .expect("discarded");
+        assert_eq!(line_text(&fake, 0), "  int x;");
+    }
+
+    #[test]
+    fn control_a_command_of_another_revision_is_stale_and_changes_nothing() {
+        let mut fake = Fake::new(one_local());
+        assert_eq!(
+            fake.command(Command {
+                against: Revision(2),
+                edit: Edit::Local(named("count", Some(4))),
+            }),
+            Err(Refusal::Stale { now: Revision(3) })
+        );
+        assert_eq!(fake.revision(), Revision(3));
+        assert_eq!(line_text(&fake, 0), "  int x;");
+    }
+
+    #[test]
+    fn control_a_recorded_refusal_names_its_field_and_changes_nothing() {
+        let mut fake = Fake::new(one_local());
+        let r = fake.command(Command {
+            against: Revision(3),
+            edit: Edit::Local(named("1bad", None)),
+        });
+        assert!(
+            matches!(&r, Err(Refusal::Refused { field: Some(f), .. }) if f == "name"),
+            "{r:?}"
+        );
+        assert_eq!(fake.revision(), Revision(3));
+        assert_eq!(line_text(&fake, 0), "  int x;");
+    }
+
+    #[test]
+    fn control_a_command_with_no_recorded_answer_is_not_found() {
+        let mut fake = Fake::new(one_local());
+        let r = fake.command(Command {
+            against: Revision(3),
+            edit: Edit::Local(named("other", None)),
+        });
+        assert!(matches!(r, Err(Refusal::NotFound { .. })), "{r:?}");
+        assert_eq!(fake.revision(), Revision(3));
     }
 }

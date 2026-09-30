@@ -5,6 +5,7 @@
 //! `cargo xtask setup` installs the pinned prek and cargo-deny and the hooks, and
 //! `cargo xtask deny` runs cargo-deny's bans (tools.rs, ATL-3).
 
+mod commands;
 mod deps;
 mod spike;
 mod tools;

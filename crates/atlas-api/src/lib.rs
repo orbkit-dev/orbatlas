@@ -1,7 +1,8 @@
 //! The application's one API: commands and queries as types, and the Atlas trait a front end talks to. Depends on nothing of the domain.
 //!
-//! ATL-1 holds only what the egui spike draws: a function's C as lines of typed tokens, a call's
-//! card, a token's menu, a local's Customize form, a step list and a manual page as Markdown.
+//! ATL-1 holds what the egui spike draws: a function's C as lines of typed tokens, a call's card, a
+//! token's menu, a local's Customize form, a step list and a manual page as Markdown. ATL-2.1 adds
+//! the commands: every edit ps4-abi's serve has, by identity and revision, each with its source.
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
@@ -205,10 +206,55 @@ pub struct TokenMenu {
     pub items: Vec<MenuItem>,
 }
 
-/// The source a form's edit is written with, as one line.
+/// The source a form's edit is written with, as one line: what it says and the pick it writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceLine {
     pub label: String,
+    pub pick: Source,
+}
+
+/// What a choice rests on: a pick of the one source form, as names/ and annotations/ record it
+/// (ps4-abi's `SOURCE_KINDS`). Serialised as serve's pick is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Source {
+    /// Code I read: an address of Sony's image.
+    Reading { image: String, at: String },
+    /// A line of a pinned FreeBSD tree: the tree's commit, the file and its line.
+    Freebsd {
+        commit: String,
+        file: String,
+        line: u64,
+    },
+    /// What a console run printed.
+    ConsoleRun { run: String },
+    /// A log or error text Sony's image references.
+    SonyString {
+        image: String,
+        at: String,
+        text: String,
+    },
+    /// A caller's call site.
+    CallSite { image: String, at: String },
+    /// The chain an argument follows, written out.
+    ArgumentFlow { chain: String },
+    /// A measurement's fact (types only).
+    Measurement { fact: String },
+}
+
+impl Source {
+    /// In words, as serve cites it.
+    pub fn words(&self) -> String {
+        match self {
+            Source::Reading { image, at } => format!("reading {image} {at}"),
+            Source::Freebsd { commit, file, line } => format!("freebsd {commit} {file}:{line}"),
+            Source::ConsoleRun { run } => format!("console-run {run}"),
+            Source::SonyString { image, at, text } => format!("sony-string {image} {at} {text}"),
+            Source::CallSite { image, at } => format!("call-site {image} {at}"),
+            Source::ArgumentFlow { chain } => format!("argument-flow {chain}"),
+            Source::Measurement { fact } => format!("measured: {fact}"),
+        }
+    }
 }
 
 /// Customize variable: what the form shows for one local.
@@ -312,15 +358,197 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// Customize variable, applied: a local's name and type, with the source they rest on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Customize variable, applied: a local's name and type, with the source they rest on
+/// (annotations/, the image shown).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CustomizeLocal {
-    pub against: Revision,
     pub local: LocalId,
     pub name: String,
+    /// The element type; `array` its count where it is an array.
     pub ty: String,
     pub array: Option<u32>,
-    pub source: SourceLine,
+    pub source: Source,
+}
+
+impl CustomizeLocal {
+    /// The type as the C declares it: `uint8_t [32]` for an array.
+    pub fn declared(&self) -> String {
+        match self.array {
+            Some(n) => format!("{} [{n}]", self.ty),
+            None => self.ty.clone(),
+        }
+    }
+}
+
+/// A parameter's name or its type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    Name,
+    Type,
+}
+
+/// A section of a FreeBSD page that may be carried onto the function's manual page (decision-40).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CarrySection {
+    Description,
+    ReturnValues,
+    Errors,
+}
+
+/// One edit, by the identity of what it changes. Every choice carries its source in the same
+/// edit; there is no edit that would leave a name or a type unsourced.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "edit", rename_all = "snake_case")]
+pub enum Edit {
+    // names/
+    /// The function's name. Its evidence is its NID: a name that does not hash to it is refused,
+    /// so it takes no other source.
+    FunctionName { function: FunctionId, name: String },
+    /// A parameter's name or type.
+    Param {
+        function: FunctionId,
+        index: usize,
+        part: Part,
+        text: String,
+        source: Source,
+    },
+    /// The return type.
+    Returns {
+        function: FunctionId,
+        ty: String,
+        source: Source,
+    },
+    /// The function's doc (`param: None`) or a parameter's.
+    Doc {
+        function: FunctionId,
+        param: Option<usize>,
+        text: String,
+        source: Source,
+    },
+    /// One error of the manual page: its code and what it means.
+    Error {
+        function: FunctionId,
+        code: String,
+        text: String,
+        source: Source,
+    },
+    /// A person's match of the function to a FreeBSD page.
+    FreebsdPage {
+        function: FunctionId,
+        page: PageId,
+        source: Source,
+    },
+    /// The integer arity within the measured bounds (decision-39).
+    Arity {
+        function: FunctionId,
+        arity: u32,
+        source: Source,
+    },
+    /// A section of the matched FreeBSD page carried, or no longer. It rests on the match, whose
+    /// source is the page's own (`FreebsdPage`, or the measurement that matched it).
+    Carry {
+        function: FunctionId,
+        section: CarrySection,
+        carried: bool,
+    },
+    /// A structure's name, by its layout key (`<library>:<nid>:arg<n>`).
+    Structure {
+        layout: String,
+        name: String,
+        source: Source,
+    },
+    /// A field of a structure: its name or type.
+    Field {
+        layout: String,
+        index: usize,
+        part: Part,
+        text: String,
+        source: Source,
+    },
+    // annotations/
+    /// Customize variable.
+    Local(CustomizeLocal),
+    /// A name for an unexported function start.
+    Label {
+        function: FunctionId,
+        address: u64,
+        name: String,
+        source: Source,
+    },
+    /// A structure laid over `[at, at + size)` of the image's data.
+    Global {
+        function: FunctionId,
+        at: u64,
+        size: u64,
+        name: String,
+        source: Source,
+    },
+    // constants
+    /// A value of a set of constants, with its name.
+    ConstantValue {
+        library: String,
+        set: String,
+        value: i64,
+        name: String,
+        source: Source,
+    },
+    /// Every file with edits written, and those changed on disk that the person chose to overwrite.
+    Save { confirmed: Vec<String> },
+    /// Every unsaved edit dropped.
+    Discard,
+}
+
+impl Edit {
+    /// Every kind of edit, as [`Edit::family`] names it.
+    pub const FAMILIES: [&'static str; 16] = [
+        "function_name",
+        "param",
+        "returns",
+        "doc",
+        "error",
+        "freebsd_page",
+        "arity",
+        "carry",
+        "structure",
+        "field",
+        "local",
+        "label",
+        "global",
+        "constant_value",
+        "save",
+        "discard",
+    ];
+
+    /// The kind of edit this is.
+    pub fn family(&self) -> &'static str {
+        match self {
+            Edit::FunctionName { .. } => "function_name",
+            Edit::Param { .. } => "param",
+            Edit::Returns { .. } => "returns",
+            Edit::Doc { .. } => "doc",
+            Edit::Error { .. } => "error",
+            Edit::FreebsdPage { .. } => "freebsd_page",
+            Edit::Arity { .. } => "arity",
+            Edit::Carry { .. } => "carry",
+            Edit::Structure { .. } => "structure",
+            Edit::Field { .. } => "field",
+            Edit::Local(_) => "local",
+            Edit::Label { .. } => "label",
+            Edit::Global { .. } => "global",
+            Edit::ConstantValue { .. } => "constant_value",
+            Edit::Save { .. } => "save",
+            Edit::Discard => "discard",
+        }
+    }
+}
+
+/// An edit made against the revision it was read at; another revision is refused as `Stale`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Command {
+    pub against: Revision,
+    pub edit: Edit,
 }
 
 /// A command's answer: the revision it made.
@@ -341,7 +569,8 @@ pub trait Atlas {
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal>;
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal>;
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
-    fn customize_local(&mut self, command: CustomizeLocal) -> Result<Applied, Refusal>;
+    /// One edit, applied or refused. Applied, it bumps the revision.
+    fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }
 
 #[cfg(test)]
@@ -358,5 +587,27 @@ mod tests {
         assert_eq!(PageId::from_link("man:chflags.2"), Some(page));
         // Control: a link of another scheme names no page.
         assert_eq!(PageId::from_link("https://example.org/chflags.2"), None);
+    }
+
+    #[test]
+    fn a_source_serialises_as_serve_s_pick() {
+        let reading = Source::Reading {
+            image: "libSceTiny.sprx".into(),
+            at: "0x4".into(),
+        };
+        let v = serde_json::to_value(&reading).expect("serialises");
+        assert_eq!(
+            v,
+            serde_json::json!({"kind": "reading", "image": "libSceTiny.sprx", "at": "0x4"})
+        );
+        let run: Source =
+            serde_json::from_value(serde_json::json!({"kind": "console-run", "run": "r1"}))
+                .expect("reads");
+        assert_eq!(run, Source::ConsoleRun { run: "r1".into() });
+        // Control: a pick of a kind names/ does not know is refused.
+        assert!(serde_json::from_value::<Source>(
+            serde_json::json!({"kind": "hearsay", "who": "a forum"})
+        )
+        .is_err());
     }
 }

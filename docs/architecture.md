@@ -37,7 +37,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    nothing: it holds no platform knowledge (ps4-abi's rule). atlas-image is where the platform
    lives.
 5. **atlas-fake implements `Atlas` from recorded answers**, so the front end runs and is tested
-   with no backend. `xtask record` records them from atlas-app over synthetic modules, as
+   with no backend. A command it has an answer for is applied to an in-memory copy of the
+   recording and bumps the revision; one it has none for is refused, never guessed (ATL-2.1). `xtask record` records them from atlas-app over synthetic modules, as
    ps4-abi's fixtures are recorded. A test holds the recordings to the trait: every query and
    command has one.
 
