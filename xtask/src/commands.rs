@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
-use atlas_api::{CarrySection, CustomizeLocal, Edit, Part, Refusal, Source, Storage, Subject};
+use atlas_api::{
+    CarrySection, CustomizeLocal, Edit, FormFor, Part, Refusal, Source, Storage, Subject,
+};
 use atlas_fake::Recording;
 use serde_json::{json, Value};
 
@@ -88,7 +90,8 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
     let address = c.address;
     let first = r
         .forms
-        .first()
+        .iter()
+        .find(|f| f.local.function == function)
         .ok_or("the recording holds no local's form")?;
     let image = match &first.source.pick {
         Source::Reading { image, .. } => image.clone(),
@@ -104,7 +107,12 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
         edit: Edit::Local(c2),
         setup: vec![],
     };
-    for (k, form) in r.forms.iter().enumerate() {
+    for (k, form) in r
+        .forms
+        .iter()
+        .filter(|f| f.local.function == function)
+        .enumerate()
+    {
         plans.push(local(
             CustomizeLocal {
                 local: form.local.clone(),
@@ -116,7 +124,11 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             form,
         ));
     }
-    if let Some(form) = r.forms.iter().find(|f| f.array.is_some()) {
+    if let Some(form) = r
+        .forms
+        .iter()
+        .find(|f| f.local.function == function && f.array.is_some())
+    {
         plans.push(local(
             CustomizeLocal {
                 local: form.local.clone(),
@@ -179,6 +191,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
                 part,
                 text: text.into(),
                 source: read.clone(),
+                also: vec![],
             },
             setup: vec![],
             reqs: vec![sourced(
@@ -194,6 +207,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             function: function.clone(),
             ty: "int32_t".into(),
             source: read.clone(),
+            also: vec![],
         },
         setup: vec![],
         reqs: vec![
@@ -221,6 +235,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
                 param: None,
                 text: "atlas: a doc.".into(),
                 source: source.clone(),
+                also: vec![],
             },
             setup: vec![],
             reqs: vec![sourced(
@@ -237,6 +252,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             code: "SCE_RANDOM_ERROR_ATLAS".into(),
             text: "atlas: an error.".into(),
             source: read.clone(),
+            also: vec![],
         },
         setup: vec![],
         reqs: vec![sourced(
@@ -255,6 +271,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             function: function.clone(),
             page: page.clone(),
             source: read.clone(),
+            also: vec![],
         },
         setup: vec![],
         reqs: vec![
@@ -294,6 +311,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
                 function: function.clone(),
                 arity: n,
                 source: read.clone(),
+                also: vec![],
             },
             setup: vec![],
             reqs: vec![sourced(
@@ -488,6 +506,8 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
         }],
     });
 
+    plans.extend(function_view_plans(r)?);
+
     // save and discard, each over the first local named
     let first_edit = CustomizeLocal {
         name: "atlas_local_0".into(),
@@ -509,6 +529,247 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
         });
     }
     Ok(plans)
+}
+
+/// ATL-2.3: an edit of each part the function view fills in, of each function recorded whole
+/// after the first, with the pick its source form offers first and the texts atlas_fake::typed
+/// names; one refused on its pick; one backing another part too; each paragraph and section of
+/// FreeBSD's page toggled.
+fn function_view_plans(r: &Recording) -> Result<Vec<Plan>, String> {
+    use atlas_fake::typed;
+    let mut plans = Vec::new();
+    let v = &r.function_views;
+    for (of, form) in &v.source_forms {
+        let (FormFor::Part { function, part }, Ok(form)) = (of, form) else {
+            continue;
+        };
+        if Some(function) == r.functions.first().map(|(f, _)| f) {
+            continue;
+        }
+        let path = |route: &str| crate::spike::route_of(function, route);
+        let Some(pick) = crate::function_views::first_pick(form) else {
+            continue;
+        };
+        let source = Source::from_pick(&pick).map_err(|e| format!("{part}: {}", e.message))?;
+        let sourced_at = |target: Value,
+                          text: &str,
+                          source: &Source,
+                          also: &[String],
+                          field: &'static str| Req {
+            path: path("sourced"),
+            body: json!({"target": target, "text": text, "source": pick_json(source), "also": also}),
+            field: Some(field),
+        };
+        let mut add = |edit: Edit, reqs: Vec<Req>| {
+            plans.push(Plan {
+                edit,
+                setup: vec![],
+                reqs,
+            })
+        };
+        let param = part
+            .split_once('.')
+            .and_then(|(i, p)| Some((i.parse::<usize>().ok()?, p)));
+        match (part.as_str(), param) {
+            ("doc", _) => {
+                let bad = {
+                    let mut p = form
+                        .kinds
+                        .iter()
+                        .find(|k| k.kind == "reading")
+                        .map(crate::function_views::default_pick)
+                        .unwrap_or_default();
+                    p.insert("at".into(), "zz".into());
+                    p
+                };
+                add(
+                    Edit::Doc {
+                        function: function.clone(),
+                        param: None,
+                        text: typed::DOC.into(),
+                        source: source.clone(),
+                        also: vec![],
+                    },
+                    vec![sourced_at(
+                        json!({"kind": "doc"}),
+                        typed::DOC,
+                        &source,
+                        &[],
+                        "text",
+                    )],
+                );
+                let kind = pick.get("kind").cloned().unwrap_or_default();
+                if let Some(back) = form.backs.iter().find(|b| b.kinds.contains(&kind)) {
+                    let also = vec![back.id.clone()];
+                    add(
+                        Edit::Doc {
+                            function: function.clone(),
+                            param: None,
+                            text: typed::DOC.into(),
+                            source: source.clone(),
+                            also: also.clone(),
+                        },
+                        vec![sourced_at(
+                            json!({"kind": "doc"}),
+                            typed::DOC,
+                            &source,
+                            &also,
+                            "text",
+                        )],
+                    );
+                }
+                if let Ok(bad) = Source::from_pick(&bad) {
+                    add(
+                        Edit::Doc {
+                            function: function.clone(),
+                            param: None,
+                            text: typed::DOC.into(),
+                            source: bad.clone(),
+                            also: vec![],
+                        },
+                        vec![sourced_at(
+                            json!({"kind": "doc"}),
+                            typed::DOC,
+                            &bad,
+                            &[],
+                            "text",
+                        )],
+                    );
+                }
+            }
+            ("errors", _) => add(
+                Edit::Error {
+                    function: function.clone(),
+                    code: typed::ERROR_CODE.into(),
+                    text: typed::ERROR_TEXT.into(),
+                    source: source.clone(),
+                    also: vec![],
+                },
+                vec![sourced_at(
+                    json!({"kind": "error"}),
+                    &format!("{} {}", typed::ERROR_CODE, typed::ERROR_TEXT),
+                    &source,
+                    &[],
+                    "text",
+                )],
+            ),
+            ("arity", _) => {
+                for n in typed::ARITIES {
+                    add(
+                        Edit::Arity {
+                            function: function.clone(),
+                            arity: *n,
+                            source: source.clone(),
+                            also: vec![],
+                        },
+                        vec![sourced_at(
+                            json!({"kind": "arity"}),
+                            &n.to_string(),
+                            &source,
+                            &[],
+                            "arity",
+                        )],
+                    );
+                }
+            }
+            ("returns", _) => add(
+                Edit::Returns {
+                    function: function.clone(),
+                    ty: typed::RETURNS.into(),
+                    source: source.clone(),
+                    also: vec![],
+                },
+                vec![
+                    Req {
+                        path: path("commit"),
+                        body: json!({"target": {"kind": "returns"}, "text": typed::RETURNS}),
+                        field: Some("ty"),
+                    },
+                    sourced_at(
+                        json!({"kind": "source", "what": "function", "part": "returns"}),
+                        "",
+                        &source,
+                        &[],
+                        "source",
+                    ),
+                ],
+            ),
+            (_, Some((index, p))) => {
+                let (part, word, text) = match p {
+                    "name" => (Part::Name, "name", typed::PARAM_NAME),
+                    _ => (Part::Type, "type", typed::PARAM_TYPE),
+                };
+                add(
+                    Edit::Param {
+                        function: function.clone(),
+                        index,
+                        part,
+                        text: text.into(),
+                        source: source.clone(),
+                        also: vec![],
+                    },
+                    vec![sourced_at(
+                        json!({"kind": "param", "index": index, "part": word}),
+                        text,
+                        &source,
+                        &[],
+                        "text",
+                    )],
+                );
+            }
+            _ => {}
+        }
+    }
+    for (function, carry) in &v.carries {
+        let Ok(carry) = carry else { continue };
+        if Some(function) == r.functions.first().map(|(f, _)| f) {
+            continue;
+        }
+        for s in &carry.sections {
+            let slug = match s.section {
+                CarrySection::Description => "description",
+                CarrySection::ReturnValues => "return-values",
+                CarrySection::Errors => "errors",
+            };
+            plans.push(Plan {
+                edit: Edit::Carry {
+                    function: function.clone(),
+                    section: s.section,
+                    carried: !s.carried,
+                },
+                setup: vec![],
+                reqs: vec![Req {
+                    path: crate::spike::route_of(function, &format!("carry/{slug}")),
+                    body: Value::Null,
+                    field: None,
+                }],
+            });
+            for p in &s.paragraphs {
+                plans.push(Plan {
+                    edit: Edit::Paragraph {
+                        function: function.clone(),
+                        section: s.section,
+                        paragraph: p.id.clone(),
+                        ticked: !p.ticked,
+                    },
+                    setup: vec![],
+                    reqs: vec![Req {
+                        path: crate::spike::route_of(
+                            function,
+                            &format!("carry/{slug}/paragraphs/{}", p.id),
+                        ),
+                        body: Value::Null,
+                        field: None,
+                    }],
+                });
+            }
+        }
+    }
+    Ok(plans)
+}
+
+fn pick_json(source: &Source) -> Value {
+    pick(source)
 }
 
 /// serve's refusal field in atlas-api's words: a pick's field is the command's `source`, and a

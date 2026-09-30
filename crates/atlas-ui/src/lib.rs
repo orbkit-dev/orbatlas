@@ -17,6 +17,8 @@ use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
 use theme::Theme;
 use views::code::CodeView;
+use views::function::FunctionView;
+use views::functions::FunctionsView;
 use views::layouts::{LayoutsView, RangesView};
 use views::manual::ManualView;
 
@@ -32,6 +34,8 @@ pub struct Selection {
     pub layout: Option<String>,
     /// A range of module state, `[start, end)`.
     pub range: Option<(u64, u64)>,
+    /// The step of the function selected, where one is; else its current step is shown.
+    pub step: Option<usize>,
 }
 
 /// A view, as a dockable tab.
@@ -134,6 +138,8 @@ pub struct AtlasUi {
     pub dock: DockState<Tab>,
     pub sel: Selection,
     pub code: CodeView,
+    pub functions: FunctionsView,
+    pub function: FunctionView,
     pub manual: ManualView,
     pub layouts: LayoutsView,
     pub ranges: RangesView,
@@ -156,6 +162,8 @@ impl AtlasUi {
                 ..Selection::default()
             },
             code: CodeView::default(),
+            functions: FunctionsView::default(),
+            function: FunctionView::default(),
             manual: ManualView::new(PageId {
                 name: "unlink".into(),
                 section: "2".into(),
@@ -177,6 +185,18 @@ impl AtlasUi {
             "edit.copy" | "go.open" => token,
             "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
                 self.sel.function.is_some()
+            }
+            "edit.copy-declaration" | "view.header" => self
+                .sel
+                .function
+                .as_ref()
+                .is_some_and(|f| self.atlas.declaration(self.atlas.revision(), f).is_ok()),
+            "view.fill" | "view.step-evidence" | "go.next-step" | "go.previous-step" => {
+                self.sel.function.as_ref().is_some_and(|f| {
+                    self.atlas
+                        .steps(self.atlas.revision(), f)
+                        .is_ok_and(|s| !s.steps.is_empty())
+                })
             }
             id => match command_action(id) {
                 Some(action) => self
@@ -221,6 +241,47 @@ impl AtlasUi {
                 self.code.open_find();
             }
             "view.palette" => self.palette.show(),
+            "edit.copy-declaration" => {
+                let d = self
+                    .sel
+                    .function
+                    .as_ref()
+                    .and_then(|f| self.atlas.declaration(self.atlas.revision(), f).ok());
+                if let Some(d) = d {
+                    let text = FunctionView::declaration_text(&d);
+                    ctx.copy_text(text.clone());
+                    self.status = Some(format!("copied the declaration {text:?}"));
+                }
+            }
+            "view.header" => {
+                self.function.header = !self.function.header;
+                self.show_tab(Tab::Steps);
+            }
+            "view.fill" | "view.step-evidence" => {
+                self.function.tab = if id == "view.fill" {
+                    views::function::StepTab::Fill
+                } else {
+                    views::function::StepTab::Evidence
+                };
+                self.show_tab(Tab::Steps);
+            }
+            "go.next-step" | "go.previous-step" => {
+                let steps = self
+                    .sel
+                    .function
+                    .as_ref()
+                    .and_then(|f| self.atlas.steps(self.atlas.revision(), f).ok());
+                if let Some(steps) = steps {
+                    let at = FunctionView::step_shown(&steps, &self.sel).unwrap_or(0);
+                    let next = if id == "go.next-step" {
+                        (at + 1).min(steps.steps.len().saturating_sub(1))
+                    } else {
+                        at.saturating_sub(1)
+                    };
+                    self.sel.step = Some(next);
+                    self.function.editing = None;
+                }
+            }
             "view.reset" => self.dock = default_layout(),
             "go.left" => self.code.step(&mut self.sel, -1, 0),
             "go.right" => self.code.step(&mut self.sel, 1, 0),
@@ -422,6 +483,8 @@ impl AtlasUi {
             theme: &t,
             sel: &mut self.sel,
             code: &mut self.code,
+            functions: &mut self.functions,
+            function: &mut self.function,
             manual: &mut self.manual,
             layouts: &mut self.layouts,
             ranges: &mut self.ranges,
@@ -458,6 +521,8 @@ struct Viewer<'a> {
     theme: &'a Theme,
     sel: &'a mut Selection,
     code: &'a mut CodeView,
+    functions: &'a mut FunctionsView,
+    function: &'a mut FunctionView,
     manual: &'a mut ManualView,
     layouts: &'a mut LayoutsView,
     ranges: &'a mut RangesView,
@@ -482,14 +547,18 @@ impl TabViewer for Viewer<'_> {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
         let t = self.theme;
+        // The dock draws a tab in a ui of unbounded width (its scroll bars are off): a view is
+        // held to the tab, so a wrapping line wraps at its edge.
+        let width = ui.clip_rect().right() - ui.max_rect().left();
+        ui.set_max_width(width.max(0.0));
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(t.pad, 8))
             .show(ui, |ui| match tab {
-                Tab::Functions => views::lists::functions(ui, t, self.atlas, self.sel),
+                Tab::Functions => self.functions.ui(ui, t, self.atlas, self.sel),
                 Tab::Code => self
                     .code
                     .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
-                Tab::Steps => views::lists::steps(ui, t, self.atlas, self.sel),
+                Tab::Steps => self.function.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas),
                 Tab::Layouts => self.layouts.ui(ui, t, self.atlas, self.sel, self.status),

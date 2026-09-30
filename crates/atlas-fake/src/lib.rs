@@ -6,12 +6,30 @@
 //! the fake applies a command it has an answer for to an in-memory copy of the recording.
 #![forbid(unsafe_code)]
 
+mod function;
+
+pub use function::FunctionViews;
+
+/// The texts the recorder records the function view's edits with (ATL-2.3), so a test that
+/// types them makes an edit that has an answer.
+pub mod typed {
+    pub const DOC: &str = "atlas: a doc.";
+    pub const ERROR_CODE: &str = "SCE_KERNEL_ERROR_EATLAS";
+    pub const ERROR_TEXT: &str = "atlas: an error.";
+    pub const RETURNS: &str = "int";
+    pub const PARAM_NAME: &str = "atlas_from";
+    pub const PARAM_TYPE: &str = "const char *";
+    pub const ARITIES: &[u32] = &[2, 3];
+}
+
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Applied, Atlas, CallAt, CallCard, Command, CustomizeForm, CustomizeLocal, Edit, FunctionC,
-    FunctionId, Layout, Layouts, LocalId, ManualPage, PageId, Proposals, Range, Refusal, Revision,
-    StepList, Steps, Subject, Token, TokenAt, TokenKind, TokenMenu, Versions,
+    Applied, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, Command, CustomizeForm,
+    CustomizeLocal, Declaration, Edit, EvidenceBlock, FillIn, FormFor, FunctionC, FunctionId,
+    FunctionList, Layout, Layouts, ListQuery, LocalId, ManualPage, PageId, Proposals, Range,
+    Refusal, Revision, SourceForm, StepAt, StepList, Steps, Subject, Token, TokenAt, TokenKind,
+    TokenMenu, Versions,
 };
 
 mod shapes;
@@ -53,6 +71,9 @@ pub struct Recording {
     pub module_state: Vec<(String, Vec<Range>)>,
     #[serde(default)]
     pub range_steps: Vec<((String, u64, u64), StepList)>,
+    /// The function view's answers (ATL-2.3).
+    #[serde(default)]
+    pub function_views: FunctionViews,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -176,6 +197,7 @@ impl Fake {
             }
         }
         gaps.extend(self.shape_gaps());
+        r.function_views.gaps(r, &mut gaps);
         for family in Edit::FAMILIES {
             if !r.commands.iter().any(|(e, _)| e.family() == family) {
                 gaps.push(format!("no answer to a {family} command"));
@@ -215,6 +237,7 @@ impl Fake {
             Edit::Discard => self.recording = self.base.clone(),
             e => self.apply_shape(e),
         }
+        self.recording.function_views.apply(edit);
     }
 
     fn customize(&mut self, e: &CustomizeLocal) {
@@ -477,6 +500,41 @@ impl Atlas for Fake {
         )
     }
 
+    fn function_list(&self, at: Revision, query: &ListQuery) -> Result<FunctionList, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.list(query)
+    }
+
+    fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.declaration(function)
+    }
+
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.evidence(step)
+    }
+
+    fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.fill_in(step)
+    }
+
+    fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.carry(function)
+    }
+
+    fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.source_form(of)
+    }
+
+    fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
+        self.at(at)?;
+        self.recording.function_views.check(ask)
+    }
+
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
         let message = match self.answer(&command.edit) {
@@ -600,7 +658,20 @@ mod tests {
                 steps: vec![],
                 done: 0,
                 total: 0,
+                name: "tiny".into(),
+                group: "untouched".into(),
+                percent: 0,
+                current: None,
             }],
+            function_views: FunctionViews {
+                lists: vec![(
+                    atlas_api::ListQuery::of("libtiny"),
+                    Err(Refusal::NotFound { why: "none".into() }),
+                )],
+                declarations: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
+                carries: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
+                ..FunctionViews::default()
+            },
             versions: vec![Versions {
                 library: "libtiny".into(),
                 bar: "PS4 · 11.00".into(),

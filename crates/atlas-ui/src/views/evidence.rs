@@ -1,10 +1,11 @@
-//! The evidence view: what the subject selected rests on, as the C marks it. It grows with the
-//! function view (ATL-2.3): a field's measurement and its sources beside it.
+//! The evidence view: what the function and the token selected rest on, as the C marks them, and
+//! what bears on the step selected (ATL-2.3).
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, Said};
+use atlas_api::{Atlas, Said, StepAt};
 
+use super::function::{evidence_blocks, FunctionView};
 use crate::theme::Theme;
 use crate::Selection;
 
@@ -13,6 +14,37 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
         ui.label(RichText::new("choose a function").color(t.dim));
         return;
     };
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            marks(ui, t, atlas, sel);
+            let Ok(steps) = atlas.steps(atlas.revision(), f) else {
+                return;
+            };
+            let Some(i) = FunctionView::step_shown(&steps, sel) else {
+                return;
+            };
+            ui.separator();
+            ui.label(
+                RichText::new(format!("Evidence for the step {}", steps.steps[i].label))
+                    .color(t.muted),
+            );
+            let at = StepAt {
+                function: f.clone(),
+                step: i,
+            };
+            match atlas.step_evidence(atlas.revision(), &at) {
+                Ok(blocks) => evidence_blocks(ui, t, &blocks),
+                Err(r) => {
+                    ui.label(RichText::new(r.to_string()).color(t.red));
+                }
+            }
+        });
+}
+
+/// What the function and the token selected rest on, as the C marks them.
+fn marks(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
+    let Some(f) = &sel.function else { return };
     let c = match atlas.function_c(atlas.revision(), f) {
         Ok(c) => c,
         Err(r) => {

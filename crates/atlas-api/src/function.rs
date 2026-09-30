@@ -1,0 +1,627 @@
+//! ATL-2.3, the function view: the functions list, the declaration with its sources, what each
+//! step shows under Fill in and Evidence, the one source form, the arity choice and FreeBSD's
+//! sections carried.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CarrySection, Cited, Edit, FunctionId, LocalId, Part, Source};
+
+/// Which functions of a library the list shows (serve's `marks::View`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListView {
+    #[default]
+    All,
+    /// Those with Sony's prefix.
+    Sce,
+    Named,
+    Unnamed,
+    /// Those whose names contradict the measurement.
+    Contradiction,
+}
+
+impl ListView {
+    pub const ALL: [ListView; 5] = [
+        ListView::All,
+        ListView::Sce,
+        ListView::Named,
+        ListView::Unnamed,
+        ListView::Contradiction,
+    ];
+
+    pub fn words(self) -> &'static str {
+        match self {
+            ListView::All => "all",
+            ListView::Sce => "sce",
+            ListView::Named => "named",
+            ListView::Unnamed => "unnamed",
+            ListView::Contradiction => "contradiction",
+        }
+    }
+}
+
+/// What the functions list is asked for: a library, a view, a set's members only, a search.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ListQuery {
+    pub library: String,
+    pub view: ListView,
+    /// Only the members of this set (`sets/`), where one is given.
+    pub set: Option<String>,
+    /// What a function's name or NID holds, ignoring case; empty for every function.
+    pub search: String,
+}
+
+impl ListQuery {
+    /// The list as the functions view first asks it: every function of the library.
+    pub fn of(library: &str) -> ListQuery {
+        ListQuery {
+            library: library.into(),
+            ..ListQuery::default()
+        }
+    }
+}
+
+/// One function of the list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListRow {
+    pub function: FunctionId,
+    /// Its name in names/, else ps4libdoc's, else its NID; kept whole however long.
+    pub name: String,
+    /// Named in names/.
+    pub named: bool,
+    /// What the list tags it with (`[FreeBSD]`, `[F syscall 128]`).
+    pub tag: Option<String>,
+    /// Its progress in thousandths.
+    pub permille: u32,
+    pub contradiction: bool,
+}
+
+/// A group of the list (ready, exhausted, in progress, …) and its rows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListGroup {
+    pub group: String,
+    pub label: String,
+    pub rows: Vec<ListRow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FunctionList {
+    pub library: String,
+    /// The progress line of the library.
+    pub progress: String,
+    /// The sets the list can be narrowed to.
+    pub sets: Vec<String>,
+    pub groups: Vec<ListGroup>,
+}
+
+/// What a part of the declaration rests on, as the header marks it: `●` sourced, `◐` measured,
+/// `×` unsourced, `○` unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mark {
+    pub word: String,
+    pub mark: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclPart {
+    pub text: String,
+    /// `None` for punctuation.
+    pub mark: Option<Mark>,
+}
+
+/// The declaration the generator would write now, part by part, and the sources it rests on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Declaration {
+    pub function: FunctionId,
+    pub parts: Vec<DeclPart>,
+    /// Why nothing is declared, where nothing is.
+    pub none: Option<String>,
+    /// The header's comment block, as the generator writes it.
+    pub header: Vec<String>,
+    /// The status lines: the NID, the address, what it is a wrapper of.
+    pub status: Vec<String>,
+    /// Every source of the entry, as chips.
+    pub sources: Vec<Cited>,
+}
+
+/// A block of what bears on a step: a title, what it is, and its lines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceBlock {
+    pub title: String,
+    pub about: String,
+    pub lines: Vec<EvidenceLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceLine {
+    pub label: String,
+    pub text: String,
+    /// What it rests on in full (method, assumptions), shown on demand.
+    pub detail: String,
+}
+
+/// Step `step` of a function's steps.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct StepAt {
+    pub function: FunctionId,
+    pub step: usize,
+}
+
+/// A part of the names entry a person fills in, by what it is: it says which source form asks
+/// its source and which edit sets it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "field", rename_all = "snake_case")]
+pub enum FieldOf {
+    /// The function's name: its evidence is its NID, it takes no source.
+    Name,
+    Returns,
+    Param {
+        index: usize,
+        part: Part,
+    },
+    /// The function's doc, or a parameter's.
+    Doc {
+        param: Option<usize>,
+    },
+    /// An error: its code and what it means.
+    Error,
+    Arity,
+    FreebsdPage,
+}
+
+impl FieldOf {
+    /// The part the source form is asked for (serve's `?part=`).
+    pub fn part(&self) -> String {
+        match self {
+            FieldOf::Name => "name".into(),
+            FieldOf::Returns => "returns".into(),
+            FieldOf::Param { index, part } => format!(
+                "{index}.{}",
+                match part {
+                    Part::Name => "name",
+                    Part::Type => "type",
+                }
+            ),
+            FieldOf::Doc { param: None } => "doc".into(),
+            FieldOf::Doc { param: Some(i) } => format!("{i}.doc"),
+            FieldOf::Error => "errors".into(),
+            FieldOf::Arity => "arity".into(),
+            FieldOf::FreebsdPage => "freebsd_page".into(),
+        }
+    }
+
+    /// Whether it is set with a source.
+    pub fn sourced(&self) -> bool {
+        !matches!(self, FieldOf::Name)
+    }
+
+    /// Whether its text is a pair: an error's code and what it means.
+    pub fn pair(&self) -> bool {
+        matches!(self, FieldOf::Error)
+    }
+
+    /// The edit that sets it to `text` (an error's `code` and `text` as its pair) with `source`,
+    /// which backs `also` too. The one path from a filled-in field to a command. A field set with
+    /// a source and given none is refused, and the name takes none.
+    pub fn edit(
+        &self,
+        function: &FunctionId,
+        text: &[String],
+        source: Option<Source>,
+        also: Vec<String>,
+    ) -> Result<Edit, String> {
+        let first = text
+            .first()
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default();
+        let function = function.clone();
+        let needed = || {
+            source
+                .clone()
+                .ok_or_else(|| format!("{} needs a source", self.part()))
+        };
+        Ok(match self {
+            FieldOf::Name => Edit::FunctionName {
+                function,
+                name: first,
+            },
+            FieldOf::Returns => Edit::Returns {
+                function,
+                ty: first,
+                source: needed()?,
+                also,
+            },
+            FieldOf::Param { index, part } => Edit::Param {
+                function,
+                index: *index,
+                part: *part,
+                text: first,
+                source: needed()?,
+                also,
+            },
+            FieldOf::Doc { param } => Edit::Doc {
+                function,
+                param: *param,
+                text: first,
+                source: needed()?,
+                also,
+            },
+            FieldOf::Error => Edit::Error {
+                function,
+                code: first,
+                text: text
+                    .get(1)
+                    .map(|t| t.trim().to_string())
+                    .unwrap_or_default(),
+                source: needed()?,
+                also,
+            },
+            FieldOf::Arity => Edit::Arity {
+                function,
+                arity: first
+                    .parse()
+                    .map_err(|_| format!("{first:?} is not a count"))?,
+                source: needed()?,
+                also,
+            },
+            FieldOf::FreebsdPage => {
+                let (name, section) = first
+                    .strip_suffix(')')
+                    .and_then(|t| t.split_once('('))
+                    .ok_or_else(|| format!("{first:?} is not name(section)"))?;
+                Edit::FreebsdPage {
+                    function,
+                    page: crate::PageId {
+                        name: name.into(),
+                        section: section.into(),
+                    },
+                    source: needed()?,
+                    also,
+                }
+            }
+        })
+    }
+}
+
+/// One field of a step's form: what it is, what it holds now and what backs it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FillField {
+    pub of: FieldOf,
+    pub label: String,
+    /// What it holds now; for an error, its code and its text.
+    pub value: Vec<String>,
+    /// The source that backs it, as a chip.
+    pub source: Option<Cited>,
+    /// Written, and no source backs it: a save refuses it.
+    pub unsourced: bool,
+}
+
+/// What a step's Fill in shows: its fields, the lines a measurement locks, and what would settle
+/// it where a person cannot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FillIn {
+    pub at: StepAt,
+    /// Whether a person fills it in; if not, a measurement settles it.
+    pub form: bool,
+    pub fields: Vec<FillField>,
+    /// Measured, locked: nobody edits them.
+    pub locked: Vec<String>,
+    /// Read-only lines about it (a parameter's measurement, a note).
+    pub notes: Vec<String>,
+    /// The arity choice, for the arity step.
+    pub arity: Option<ArityChoice>,
+    /// FreeBSD's sections this step may carry.
+    pub carry: Vec<CarrySection>,
+}
+
+/// The arity a person may choose within the measured bounds (decision-39).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArityChoice {
+    /// Every integer arity within the bounds.
+    pub values: Vec<u32>,
+    /// What each value is (`= floor`), where it is something.
+    pub says: Vec<String>,
+    pub bounds: String,
+    /// Where the measurement fixes the number alone.
+    pub exact: Option<u32>,
+    /// Why it does not.
+    pub open: Option<String>,
+    pub chosen: Option<u32>,
+    pub source: Option<Cited>,
+    pub settled: bool,
+}
+
+/// A paragraph of a FreeBSD section that may be carried.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Paragraph {
+    /// What names/ records it by.
+    pub id: String,
+    /// As the pinned mandoc renders it alone.
+    pub rendered: Vec<String>,
+    pub ticked: bool,
+    /// It names no parameter the entry lacks, so it is chosen by default.
+    pub default: bool,
+    /// The parameters it names that the entry lacks.
+    pub lacking: Vec<String>,
+    /// Check's refusal of it, beside it.
+    pub refused: Option<String>,
+}
+
+/// A section of the matched FreeBSD page: carried or not, its paragraphs, and the Sony page's
+/// section as it would read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedSection {
+    pub section: CarrySection,
+    pub title: String,
+    pub carried: bool,
+    pub paragraphs: Vec<Paragraph>,
+    pub preview: Vec<String>,
+    /// What check refuses of carrying it.
+    pub refused: Vec<String>,
+}
+
+/// The FreeBSD page matched to a function and what of it may be carried (decision-40).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarryView {
+    pub function: FunctionId,
+    /// The page matched and how, in words; `None` where none is.
+    pub matched: Option<String>,
+    /// Why no pinned tree is read.
+    pub missing: Option<String>,
+    pub sections: Vec<CarriedSection>,
+}
+
+impl CarrySection {
+    pub const ALL: [CarrySection; 3] = [
+        CarrySection::Description,
+        CarrySection::ReturnValues,
+        CarrySection::Errors,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            CarrySection::Description => "DESCRIPTION",
+            CarrySection::ReturnValues => "RETURN VALUES",
+            CarrySection::Errors => "ERRORS",
+        }
+    }
+}
+
+/// What a source form asks the source of.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "for", rename_all = "snake_case")]
+pub enum FormFor {
+    /// A part of a function's names entry (`FieldOf::part`).
+    Part { function: FunctionId, part: String },
+    /// A local's line of annotations/: its name, or its type.
+    Local { local: LocalId, part: Part },
+}
+
+/// A pick of the source form: the fields of a source (`kind`, `commit`, `file`, `line`, `image`,
+/// `at`, `run`, `text`, `chain`, `fact`), as the form's choices set them.
+pub type Pick = BTreeMap<String, String>;
+
+/// A value the person types at a level instead of choosing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Typed {
+    /// The pick's field it sets.
+    pub key: String,
+    pub label: String,
+    /// Where the code's cursor gives it.
+    pub cursor: bool,
+}
+
+/// One choice of a level: its label, what it says, the fields it sets, the next question.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LevelChoice {
+    pub label: String,
+    pub detail: Option<String>,
+    pub set: Pick,
+    pub next: Option<Box<Level>>,
+}
+
+/// A question of the form: a tree, a page, a line of it, an image, an address…
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Level {
+    pub label: String,
+    pub choices: Vec<LevelChoice>,
+    /// The one chosen unless another is.
+    pub picked: usize,
+    pub typed: Option<Typed>,
+    /// Why there is nothing to choose.
+    pub none: Option<String>,
+}
+
+/// A kind of source the part accepts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceKind {
+    pub kind: String,
+    pub label: String,
+    pub says: String,
+    pub level: Option<Level>,
+}
+
+/// A source already on the entry that the part accepts: reused as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reuse {
+    pub cited: Cited,
+    /// The parts it backs already.
+    pub backs: Vec<String>,
+    pub pick: Pick,
+}
+
+/// Another part the same source may back too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Back {
+    pub id: String,
+    pub label: String,
+    /// The kinds of source it accepts.
+    pub kinds: Vec<String>,
+}
+
+/// What the text line asks where prose is set with its source in one edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextAsk {
+    pub label: String,
+    /// An error's two labels: its code and when it is returned.
+    pub pair: Option<(String, String)>,
+}
+
+/// The one source form (canvas SourceForm): how do you know?
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceForm {
+    pub of: FormFor,
+    pub title: String,
+    pub text: Option<TextAsk>,
+    pub reuse: Vec<Reuse>,
+    pub kinds: Vec<SourceKind>,
+    pub backs: Vec<Back>,
+}
+
+/// A field of a pick refused, in words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PickRefused {
+    pub field: String,
+    pub message: String,
+}
+
+/// What a pick would write, checked: the source and its citation, the names/ line, the line it
+/// cites quoted; or the field refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checked {
+    pub cited: Option<Cited>,
+    pub line: Option<String>,
+    pub quote: Option<String>,
+    pub refused: Option<PickRefused>,
+}
+
+/// A source check asked: the form, the pick and the other parts it backs.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CheckAsk {
+    pub of: FormFor,
+    pub pick: Pick,
+    pub also: Vec<String>,
+}
+
+impl Source {
+    /// The source a pick writes, or the field it lacks.
+    pub fn from_pick(pick: &Pick) -> Result<Source, PickRefused> {
+        let get = |key: &str| {
+            pick.get(key).cloned().ok_or_else(|| PickRefused {
+                field: key.into(),
+                message: format!("the pick has no {key}"),
+            })
+        };
+        let kind = get("kind")?;
+        Ok(match kind.as_str() {
+            "reading" => Source::Reading {
+                image: get("image")?,
+                at: get("at")?,
+            },
+            "freebsd" => Source::Freebsd {
+                commit: get("commit")?,
+                file: get("file")?,
+                line: get("line")?.parse().map_err(|_| PickRefused {
+                    field: "line".into(),
+                    message: "a line is a number".into(),
+                })?,
+            },
+            "console-run" => Source::ConsoleRun { run: get("run")? },
+            "sony-string" => Source::SonyString {
+                image: get("image")?,
+                at: get("at")?,
+                text: get("text")?,
+            },
+            "call-site" => Source::CallSite {
+                image: get("image")?,
+                at: get("at")?,
+            },
+            "argument-flow" => Source::ArgumentFlow {
+                chain: get("chain")?,
+            },
+            "measurement" => Source::Measurement { fact: get("fact")? },
+            other => {
+                return Err(PickRefused {
+                    field: "kind".into(),
+                    message: format!("{other:?} is no kind of source"),
+                })
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pick(pairs: &[(&str, &str)]) -> Pick {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_pick_writes_its_source_and_one_lacking_a_field_names_it() {
+        let p = pick(&[
+            ("kind", "freebsd"),
+            ("commit", "5ed7eb0d97ba"),
+            ("file", "sys/kern/syscalls.master"),
+            ("line", "270"),
+        ]);
+        assert_eq!(
+            Source::from_pick(&p),
+            Ok(Source::Freebsd {
+                commit: "5ed7eb0d97ba".into(),
+                file: "sys/kern/syscalls.master".into(),
+                line: 270
+            })
+        );
+        // Control: the same pick without its line is refused on the line.
+        let mut q = p.clone();
+        q.remove("line");
+        assert_eq!(
+            Source::from_pick(&q).map_err(|r| r.field),
+            Err("line".into())
+        );
+    }
+
+    #[test]
+    fn a_field_s_edit_is_the_one_it_is() {
+        let f = FunctionId {
+            library: "libkernel".into(),
+            function: "52NcYU9+lEo".into(),
+        };
+        let source = Source::ConsoleRun { run: "r".into() };
+        let e = FieldOf::Error
+            .edit(
+                &f,
+                &["EINVAL".into(), "bad".into()],
+                Some(source.clone()),
+                vec![],
+            )
+            .expect("an error");
+        assert!(
+            matches!(e, Edit::Error { ref code, ref text, .. } if code == "EINVAL" && text == "bad")
+        );
+        assert_eq!(
+            FieldOf::Param {
+                index: 1,
+                part: Part::Type
+            }
+            .part(),
+            "1.type"
+        );
+        // Control: an arity that is no number is refused before any command.
+        assert!(FieldOf::Arity
+            .edit(&f, &["two".into()], Some(source), vec![])
+            .is_err());
+        // Control: a sourced field given no source is refused, the name is not.
+        assert!(FieldOf::Doc { param: None }
+            .edit(&f, &["x".into()], None, vec![])
+            .is_err());
+        assert!(FieldOf::Name.edit(&f, &["x".into()], None, vec![]).is_ok());
+    }
+}

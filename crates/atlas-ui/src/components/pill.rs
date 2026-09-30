@@ -52,19 +52,24 @@ impl Tone {
 
 fn pill(ui: &mut Ui, t: &Theme, text: &str, tone: Tone, size: f32) -> Response {
     let (fill, colour) = tone.colours(t);
-    egui::Frame::new()
-        .fill(fill)
-        .corner_radius(CornerRadius::same(t.radius_pill))
-        .inner_margin(egui::Margin::symmetric(7, 1))
-        .show(ui, |ui| {
-            ui.add(
-                egui::Label::new(RichText::new(text).size(size).color(colour))
-                    .selectable(false)
-                    .extend(),
-            )
-        })
-        .response
-        .interact(Sense::hover())
+    // Laid out first and allocated at its size, so a wrapping row wraps before a pill rather
+    // than letting it run past the edge.
+    let galley = egui::WidgetText::from(RichText::new(text).size(size).color(colour)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    let pad = egui::vec2(7.0, 1.0);
+    let (rect, r) = ui.allocate_exact_size(galley.size() + 2.0 * pad, Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(t.radius_pill), fill);
+        ui.painter().galley(rect.min + pad, galley, colour);
+    }
+    let label = text.to_string();
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &label));
+    r
 }
 
 /// Chip: where a fact comes from, its whole text on hover.

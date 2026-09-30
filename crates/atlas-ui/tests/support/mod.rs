@@ -23,8 +23,13 @@ pub fn app() -> AtlasUi {
 }
 
 pub fn harness_of(app: AtlasUi) -> Harness<'static, AtlasUi> {
+    harness_sized(app, SIZE)
+}
+
+/// A harness of another size: a tall one draws a long view whole, so every row is labelled.
+pub fn harness_sized(app: AtlasUi, size: (f32, f32)) -> Harness<'static, AtlasUi> {
     let mut h = Harness::builder()
-        .with_size(SIZE)
+        .with_size(size)
         .wgpu()
         .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
     h.run_steps(2);

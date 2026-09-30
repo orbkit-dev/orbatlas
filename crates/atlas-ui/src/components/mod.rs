@@ -4,6 +4,7 @@ pub mod call_card;
 pub mod code_line;
 pub mod dialog;
 pub mod pill;
+pub mod source_form;
 pub mod step_row;
 pub mod token_menu;
 
@@ -11,5 +12,6 @@ pub use call_card::call_card;
 pub use code_line::{code_line, token, LineEvents, TokenLook};
 pub use dialog::{dialog, DialogResponse};
 pub use pill::{badge, chip, Tone};
+pub use source_form::{source_chip, SourceFormState};
 pub use step_row::step_row;
 pub use token_menu::{token_menu, MenuResponse};

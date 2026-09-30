@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 mod shapes;
 pub use shapes::*;
+mod function;
+pub use function::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -294,6 +296,21 @@ pub struct Step {
     pub text: String,
     pub state: StepState,
     pub why: String,
+    /// What it settles: `name`, `returns`, `arity`, `param`, `doc`, `errors`, `see_also`, `ready`.
+    #[serde(default)]
+    pub kind: String,
+    /// An argument's position, for an argument's step.
+    #[serde(default)]
+    pub position: Option<usize>,
+    /// Whether a person fills it in; if not, a measurement settles it.
+    #[serde(default)]
+    pub form: bool,
+    /// What is still open, and what would settle each.
+    #[serde(default)]
+    pub open: Vec<Open>,
+    /// What progress leaves out as not applicable.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -302,6 +319,16 @@ pub struct Steps {
     pub steps: Vec<Step>,
     pub done: usize,
     pub total: usize,
+    /// The function's name, its progress group and percent, as the steps' head shows them.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub percent: u32,
+    /// The first step to do.
+    #[serde(default)]
+    pub current: Option<usize>,
 }
 
 /// A manual page by name and section: `unlink(2)`.
@@ -435,12 +462,18 @@ pub enum Edit {
         part: Part,
         text: String,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// The return type.
     Returns {
         function: FunctionId,
         ty: String,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// The function's doc (`param: None`) or a parameter's.
     Doc {
@@ -448,6 +481,9 @@ pub enum Edit {
         param: Option<usize>,
         text: String,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// One error of the manual page: its code and what it means.
     Error {
@@ -455,18 +491,27 @@ pub enum Edit {
         code: String,
         text: String,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// A person's match of the function to a FreeBSD page.
     FreebsdPage {
         function: FunctionId,
         page: PageId,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// The integer arity within the measured bounds (decision-39).
     Arity {
         function: FunctionId,
         arity: u32,
         source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// A section of the matched FreeBSD page carried, or no longer. It rests on the match, whose
     /// source is the page's own (`FreebsdPage`, or the measurement that matched it).
@@ -474,6 +519,14 @@ pub enum Edit {
         function: FunctionId,
         section: CarrySection,
         carried: bool,
+    },
+    /// A paragraph of a carried section ticked, or no longer (ATL-2.3); a section not carried yet
+    /// is carried with it.
+    Paragraph {
+        function: FunctionId,
+        section: CarrySection,
+        paragraph: String,
+        ticked: bool,
     },
     /// A structure's name, by its layout key (`<library>:<nid>:arg<n>`).
     Structure {
@@ -547,7 +600,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 20] = [
+    pub const FAMILIES: [&'static str; 21] = [
         "function_name",
         "param",
         "returns",
@@ -556,6 +609,7 @@ impl Edit {
         "freebsd_page",
         "arity",
         "carry",
+        "paragraph",
         "structure",
         "field",
         "split",
@@ -581,6 +635,7 @@ impl Edit {
             Edit::FreebsdPage { .. } => "freebsd_page",
             Edit::Arity { .. } => "arity",
             Edit::Carry { .. } => "carry",
+            Edit::Paragraph { .. } => "paragraph",
             Edit::Structure { .. } => "structure",
             Edit::Field { .. } => "field",
             Edit::Split { .. } => "split",
@@ -644,6 +699,18 @@ pub trait Atlas {
         start: u64,
         end: u64,
     ) -> Result<StepList, Refusal>;
+    // ATL-2.3, the function view.
+    /// A library's functions, grouped, narrowed as asked.
+    fn function_list(&self, at: Revision, query: &ListQuery) -> Result<FunctionList, Refusal>;
+    fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal>;
+    /// What bears on a step, and only that.
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal>;
+    /// A step's form.
+    fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal>;
+    fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal>;
+    fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal>;
+    /// What a pick would write, or the field refused; a check, not an edit.
+    fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }

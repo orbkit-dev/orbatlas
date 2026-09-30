@@ -8,6 +8,7 @@
 
 mod commands;
 mod deps;
+mod function_views;
 mod spike;
 mod tiny;
 mod tools;

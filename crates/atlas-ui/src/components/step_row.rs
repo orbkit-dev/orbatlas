@@ -6,6 +6,7 @@ use atlas_api::{Step, StepState};
 
 use crate::theme::Theme;
 
+/// One step; the whole row is its button, labelled `step <label>` for accessibility and tests.
 pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> Response {
     let (mark, colour) = match step.state {
         StepState::Done => ("✓", t.green),
@@ -19,7 +20,7 @@ pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> Response 
     } else {
         egui::Color32::TRANSPARENT
     };
-    egui::Frame::new()
+    let inner = egui::Frame::new()
         .fill(fill)
         .corner_radius(t.radius_small)
         .inner_margin(egui::Margin::symmetric(8, 4))
@@ -50,7 +51,13 @@ pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> Response 
                     }
                 });
             });
-        })
-        .response
-        .interact(Sense::click())
+        });
+    let r = ui.interact(
+        inner.response.rect,
+        inner.response.id.with("step"),
+        Sense::click(),
+    );
+    let label = format!("step {}", step.label);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    r
 }

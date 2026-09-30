@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 
 use atlas_api::{
     Action, Call, CallAt, CallCard, Choice, CodeLine, CustomizeForm, FunctionC, FunctionId,
-    LocalId, ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature,
-    Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind,
-    TokenMenu, Versions,
+    LocalId, ManualPage, MenuItem, MenuKind, Open, PageId, Param, Refusal, Revision, Said,
+    Signature, Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt,
+    TokenKind, TokenMenu, Versions,
 };
 use atlas_fake::Recording;
 use serde_json::Value;
@@ -26,6 +26,32 @@ const NID: &str = "PI7jIZj4pcE";
 
 pub const LIBRARY_RECORDED: &str = LIBRARY;
 pub const NID_RECORDED: &str = NID;
+
+/// Every function recorded whole (its C, menus, cards, forms, steps and views), the first the
+/// spike's: sceKernelRename is the function view's (ATL-2.3), for its arity choice and the
+/// FreeBSD page it carries.
+pub const FUNCTIONS: &[(&str, &str)] = &[(LIBRARY, NID), ("libkernel", "52NcYU9+lEo")];
+
+/// A function's route, its NID percent-encoded.
+pub fn route_of(f: &FunctionId, route: &str) -> String {
+    format!(
+        "/api/libraries/{}/functions/{}/{route}",
+        f.library,
+        pct(&f.function)
+    )
+}
+
+/// The prefix of a function's raw answers beside the recording.
+fn slug(f: &FunctionId) -> String {
+    format!(
+        "{}-{}",
+        f.library,
+        f.function
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect::<String>()
+    )
+}
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let mut repo = std::env::var_os("PS4ABI_REPO").map(PathBuf::from);
@@ -268,9 +294,15 @@ impl Serve {
         Ok((status, if chunked { dechunk(body) } else { body.into() }))
     }
 
-    /// The JSON of a function route of the function recorded, kept raw beside the recording.
-    fn json(&self, out: &Path, route: &str, raw_name: &str) -> Result<Value, String> {
-        match self.answer(out, route, raw_name)? {
+    /// The JSON of a function route of `f`, kept raw beside the recording.
+    fn json(
+        &self,
+        out: &Path,
+        f: &FunctionId,
+        route: &str,
+        raw_name: &str,
+    ) -> Result<Value, String> {
+        match self.answer(out, f, route, raw_name)? {
             Ok(v) => Ok(v),
             Err(r) => Err(format!("{route}: {r}")),
         }
@@ -280,13 +312,17 @@ impl Serve {
     fn answer(
         &self,
         out: &Path,
+        f: &FunctionId,
         route: &str,
         raw_name: &str,
     ) -> Result<Result<Value, Refusal>, String> {
-        let path = format!("/api/libraries/{LIBRARY}/functions/{NID}/{route}");
+        let path = route_of(f, route);
         let (status, body) = self.get(&path)?;
-        std::fs::write(out.join("raw").join(format!("{raw_name}.json")), &body)
-            .map_err(|e| e.to_string())?;
+        std::fs::write(
+            out.join("raw").join(format!("{}-{raw_name}.json", slug(f))),
+            &body,
+        )
+        .map_err(|e| e.to_string())?;
         let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
         let why = v["refused"].as_str().unwrap_or_default().to_string();
         match status {
@@ -301,10 +337,10 @@ impl Serve {
 impl Serve {
     /// The pick the source form offers first for a line of annotations/ (`target`, as serve's
     /// token answer names it): the reading of the image shown at the line's address.
-    pub fn reading_pick(&self, target: &Value) -> Result<Source, String> {
-        let path = format!(
-            "/api/libraries/{LIBRARY}/functions/{NID}/annotation-source-form?target={}",
-            pct(&target.to_string())
+    pub fn reading_pick(&self, f: &FunctionId, target: &Value) -> Result<Source, String> {
+        let path = route_of(
+            f,
+            &format!("annotation-source-form?target={}", pct(&target.to_string())),
         );
         let (status, body) = self.get(&path)?;
         if status != 200 {
@@ -354,20 +390,53 @@ fn dechunk(body: &str) -> String {
 }
 
 fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Recording, String> {
-    let function = FunctionId {
-        library: LIBRARY.into(),
-        function: NID.into(),
+    let mut r = Recording {
+        revision: Some(Revision(1)),
+        pages: vec![page],
+        ..Recording::default()
     };
-    let c = serve.json(out, "c", "c")?;
-    let c = function_c(&function, &c)?;
+    for (library, nid) in FUNCTIONS {
+        let function = FunctionId {
+            library: (*library).into(),
+            function: (*nid).into(),
+        };
+        record_function(serve, out, &function, &mut r)?;
+    }
+    r.function_views = crate::function_views::record(serve, out, &r)?;
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .current_dir(repo)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    let names: Vec<String> = r
+        .functions
+        .iter()
+        .map(|(f, n)| format!("{} {} ({n})", f.library, f.function))
+        .collect();
+    r.recorded_from = format!(
+        "ps4-abi serve at {commit}: {}, the store's images; {}",
+        names.join(", "),
+        r.pages[0].from
+    );
+    Ok(r)
+}
 
-    let mut cards = Vec::new();
-    let mut menus = Vec::new();
-    let mut forms = Vec::new();
+/// One function whole: its C, every call's card, every token's menu, every local's form, its
+/// steps and its library's versions.
+fn record_function(
+    serve: &Serve,
+    out: &Path,
+    function: &FunctionId,
+    r: &mut Recording,
+) -> Result<(), String> {
+    let c = serve.json(out, function, "c", "c")?;
+    let c = function_c(function, &c)?;
     for (i, line) in c.lines.iter().enumerate() {
         for k in 0..line.calls.len() {
             let v = serve.answer(
                 out,
+                function,
                 &format!("card?view=c&line={i}&call={k}"),
                 &format!("card-{i}-{k}"),
             )?;
@@ -380,7 +449,7 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
                 Ok(v) => Ok(card(&v)?),
                 Err(r) => Err(r),
             };
-            cards.push((at, answer));
+            r.cards.push((at, answer));
         }
         for (j, t) in line.tokens.iter().enumerate() {
             if t.text.trim().is_empty() {
@@ -388,17 +457,19 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
             }
             let v = serve.answer(
                 out,
+                function,
                 &format!("token?view=c&line={i}&token={j}&expect={}", pct(&t.text)),
                 &format!("token-{i}-{j}"),
             )?;
             let (m, form) = match v {
                 Ok(v) => {
-                    let (m, form) = menu(&function, &v, |target| serve.reading_pick(target))?;
+                    let (m, form) =
+                        menu(function, &v, |target| serve.reading_pick(function, target))?;
                     (Ok(m), form)
                 }
                 Err(r) => (Err(r), None),
             };
-            menus.push((
+            r.menus.push((
                 TokenAt {
                     function: function.clone(),
                     line: i,
@@ -407,46 +478,42 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
                 m,
             ));
             if let Some(form) = form {
-                if !forms.iter().any(|f: &CustomizeForm| f.local == form.local) {
-                    forms.push(form);
+                if !r
+                    .forms
+                    .iter()
+                    .any(|f: &CustomizeForm| f.local == form.local)
+                {
+                    r.forms.push(form);
                 }
             }
         }
     }
-    let steps = steps(&function, &serve.json(out, "steps", "steps")?)?;
-    let versions = {
-        let path = format!("/api/libraries/{LIBRARY}/versions?nid={NID}");
+    r.steps.push(steps(
+        function,
+        &serve.json(out, function, "steps", "steps")?,
+    )?);
+    if !r.versions.iter().any(|v| v.library == function.library) {
+        let path = format!(
+            "/api/libraries/{}/versions?nid={}",
+            function.library,
+            pct(&function.function)
+        );
         let (status, body) = serve.get(&path)?;
         if status != 200 {
             return Err(format!("{path}: {status} {body}"));
         }
-        std::fs::write(out.join("raw").join("versions.json"), &body).map_err(|e| e.to_string())?;
+        std::fs::write(
+            out.join("raw")
+                .join(format!("{}-versions.json", slug(function))),
+            &body,
+        )
+        .map_err(|e| e.to_string())?;
         let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
-        versions(&v)?
-    };
-    let commit = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .current_dir(repo)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    Ok(Recording {
-        recorded_from: format!(
-            "ps4-abi serve at {commit}: {LIBRARY} {NID} ({}), the store's image; {}",
-            c.name, page.from
-        ),
-        revision: Some(Revision(1)),
-        functions: vec![(function, c.name.clone())],
-        c: vec![c],
-        cards,
-        menus,
-        forms,
-        steps: vec![steps],
-        pages: vec![page],
-        versions: vec![versions],
-        commands: vec![],
-        ..Recording::default()
-    })
+        r.versions.push(versions(&function.library, &v)?);
+    }
+    r.functions.push((function.clone(), c.name.clone()));
+    r.c.push(c);
+    Ok(())
 }
 
 pub fn pct(s: &str) -> String {
@@ -709,7 +776,7 @@ fn menu(
 }
 
 /// serve's version bar: platforms are names, firmwares and arms `{firmware|arm, text}`.
-fn versions(v: &Value) -> Result<Versions, String> {
+fn versions(library: &str, v: &Value) -> Result<Versions, String> {
     let choices = |key: &str, id: &str| -> Vec<Choice> {
         v[key]
             .as_array()
@@ -730,7 +797,7 @@ fn versions(v: &Value) -> Result<Versions, String> {
             .unwrap_or_default()
     };
     Ok(Versions {
-        library: LIBRARY.into(),
+        library: library.into(),
         bar: text(v, "bar")?,
         platforms: choices("platforms", "platform"),
         firmwares: choices("firmwares", "firmware"),
@@ -756,6 +823,29 @@ fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
                     other => return Err(format!("a step state atlas-api lacks: {other}")),
                 },
                 why: s["why"].as_str().unwrap_or_default().into(),
+                kind: s["kind"].as_str().unwrap_or_default().into(),
+                position: s["position"].as_u64().map(|p| p as usize),
+                form: s["form"].as_bool().unwrap_or(false),
+                open: s["open"]
+                    .as_array()
+                    .map(|o| {
+                        o.iter()
+                            .map(|o| Open {
+                                what: o["what"].as_str().unwrap_or_default().into(),
+                                methods: o["methods"].as_str().unwrap_or_default().into(),
+                                person: o["person"].as_bool().unwrap_or(false),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                notes: s["notes"]
+                    .as_array()
+                    .map(|n| {
+                        n.iter()
+                            .filter_map(|n| n.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             })
         })
         .collect::<Result<_, String>>()?;
@@ -764,6 +854,10 @@ fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
         steps,
         done: v["done"].as_u64().unwrap_or(0) as usize,
         total: v["total"].as_u64().unwrap_or(0) as usize,
+        name: v["name"].as_str().unwrap_or_default().into(),
+        group: v["group"].as_str().unwrap_or_default().into(),
+        percent: v["percent"].as_f64().unwrap_or(0.0).round() as u32,
+        current: v["current"].as_u64().map(|c| c as usize),
     })
 }
 

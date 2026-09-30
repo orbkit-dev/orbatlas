@@ -66,6 +66,11 @@ impl StepPanel {
                 text: s.text.clone(),
                 state: s.state,
                 why: String::new(),
+                kind: String::new(),
+                position: None,
+                form: false,
+                open: Vec::new(),
+                notes: Vec::new(),
             };
             let r = step_row(ui, t, &step, shown == Some(i));
             if r.clicked() {
