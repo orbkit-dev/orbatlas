@@ -1,0 +1,30 @@
+{
+  "body": {
+    "message": "source for the scalar's name at 0x10024: the reading offered · reading <image> <0xaddr> · call-site <image> <0xaddr> · sony-string <image> <0xaddr> <text> · console-run <run> · freebsd <commit> <page:line> · argument-flow <chain> · measurement <fact> (types only)",
+    "sourced": null,
+    "then": [
+      {
+        "at": 65572,
+        "kind": "global_scalar_source",
+        "part": "name"
+      },
+      "reading libSceTiny.sprx 0x704"
+    ]
+  },
+  "request": {
+    "body": {
+      "target": {
+        "at": 65572,
+        "kind": "global_scalar",
+        "part": "name",
+        "size": 4
+      },
+      "text": "gTinyStateStart"
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/functions/daSK3+x2RDQ/annotate"
+  },
+  "route": "POST /api/libraries/{library}/functions/{nid}/annotate",
+  "source": "data",
+  "status": 200
+}

@@ -27,17 +27,25 @@ pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> Response 
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(RichText::new(mark).color(colour));
+                // Not selectable: a press on the text is the row's.
+                ui.add(egui::Label::new(RichText::new(mark).color(colour)).selectable(false));
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(&step.label).color(t.bright));
-                        ui.label(RichText::new(&step.text).color(t.soft));
+                        ui.add(
+                            egui::Label::new(RichText::new(&step.label).color(t.bright))
+                                .selectable(false),
+                        );
+                        ui.add(
+                            egui::Label::new(RichText::new(&step.text).color(t.soft))
+                                .selectable(false),
+                        );
                     });
                     if !step.why.is_empty() && step.state != StepState::Done {
                         ui.add(
                             egui::Label::new(RichText::new(&step.why).size(t.small).color(t.dim))
-                                .wrap(),
+                                .wrap()
+                                .selectable(false),
                         );
                     }
                 });

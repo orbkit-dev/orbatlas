@@ -7,6 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod shapes;
+pub use shapes::*;
+
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -486,6 +489,10 @@ pub enum Edit {
         text: String,
         source: Source,
     },
+    /// A filler of a structure split at byte `at`: a field begins there.
+    Split { layout: String, at: u64 },
+    /// Field `index` merged with the one after it, into filler.
+    Merge { layout: String, index: usize },
     // annotations/
     /// Customize variable.
     Local(CustomizeLocal),
@@ -502,6 +509,25 @@ pub enum Edit {
         at: u64,
         size: u64,
         name: String,
+        source: Source,
+    },
+    /// One value laid over `[at, at + size)` of the image's data, no fields: its name or its type.
+    GlobalScalar {
+        function: FunctionId,
+        at: u64,
+        size: u64,
+        part: Part,
+        text: String,
+        source: Source,
+    },
+    /// A field of the structure laid at `at`: its name or its type, `offset` bytes in.
+    GlobalField {
+        function: FunctionId,
+        at: u64,
+        offset: u64,
+        size: u64,
+        part: Part,
+        text: String,
         source: Source,
     },
     // constants
@@ -521,7 +547,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 16] = [
+    pub const FAMILIES: [&'static str; 20] = [
         "function_name",
         "param",
         "returns",
@@ -532,9 +558,13 @@ impl Edit {
         "carry",
         "structure",
         "field",
+        "split",
+        "merge",
         "local",
         "label",
         "global",
+        "global_scalar",
+        "global_field",
         "constant_value",
         "save",
         "discard",
@@ -553,9 +583,13 @@ impl Edit {
             Edit::Carry { .. } => "carry",
             Edit::Structure { .. } => "structure",
             Edit::Field { .. } => "field",
+            Edit::Split { .. } => "split",
+            Edit::Merge { .. } => "merge",
             Edit::Local(_) => "local",
             Edit::Label { .. } => "label",
             Edit::Global { .. } => "global",
+            Edit::GlobalScalar { .. } => "global_scalar",
+            Edit::GlobalField { .. } => "global_field",
             Edit::ConstantValue { .. } => "constant_value",
             Edit::Save { .. } => "save",
             Edit::Discard => "discard",
@@ -589,6 +623,27 @@ pub trait Atlas {
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal>;
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
     fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;
+    /// A library's API structures (ATL-2.5).
+    fn layouts(&self, at: Revision, library: &str) -> Result<Layouts, Refusal>;
+    /// An API structure by its key.
+    fn layout(&self, at: Revision, key: &str) -> Result<Layout, Refusal>;
+    fn layout_steps(&self, at: Revision, key: &str) -> Result<StepList, Refusal>;
+    /// What is proposed for the structure's name (`field: None`) or a field's name and type.
+    fn layout_proposals(
+        &self,
+        at: Revision,
+        key: &str,
+        field: Option<usize>,
+    ) -> Result<Proposals, Refusal>;
+    /// The measured candidate ranges of a library's module state.
+    fn module_state(&self, at: Revision, library: &str) -> Result<Vec<Range>, Refusal>;
+    fn range_steps(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<StepList, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }

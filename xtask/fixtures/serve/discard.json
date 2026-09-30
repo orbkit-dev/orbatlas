@@ -1,0 +1,17 @@
+{
+  "body": {
+    "files": [
+      "names/libSceTiny.yaml",
+      "annotations/ps4/11.00/libSceTiny.yaml"
+    ],
+    "message": "discarded the edits of names/libSceTiny.yaml · discarded the edits of annotations/ps4/11.00/libSceTiny.yaml"
+  },
+  "request": {
+    "body": null,
+    "method": "POST",
+    "path": "/api/discard"
+  },
+  "route": "POST /api/discard",
+  "source": "data",
+  "status": 200
+}

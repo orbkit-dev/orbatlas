@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 
 use atlas_api::{
     Applied, Atlas, CallAt, CallCard, Command, CustomizeForm, CustomizeLocal, Edit, FunctionC,
-    FunctionId, LocalId, ManualPage, PageId, Refusal, Revision, Steps, Subject, Token, TokenAt,
-    TokenKind, TokenMenu, Versions,
+    FunctionId, Layout, Layouts, LocalId, ManualPage, PageId, Proposals, Range, Refusal, Revision,
+    StepList, Steps, Subject, Token, TokenAt, TokenKind, TokenMenu, Versions,
 };
+
+mod shapes;
 use serde::{Deserialize, Serialize};
 
 /// Every answer the fake gives, as recorded.
@@ -36,6 +38,21 @@ pub struct Recording {
     /// or its refusal.
     #[serde(default)]
     pub commands: Vec<(Edit, Result<String, Refusal>)>,
+    /// ATL-2.5: each library's API structures, each structure and its steps, what is proposed
+    /// for its name (`None`) and each field, and each library's module state with each range's
+    /// steps.
+    #[serde(default)]
+    pub layouts: Vec<Layouts>,
+    #[serde(default)]
+    pub layout: Vec<Layout>,
+    #[serde(default)]
+    pub layout_steps: Vec<(String, StepList)>,
+    #[serde(default)]
+    pub proposals: Vec<((String, Option<usize>), Proposals)>,
+    #[serde(default)]
+    pub module_state: Vec<(String, Vec<Range>)>,
+    #[serde(default)]
+    pub range_steps: Vec<((String, u64, u64), StepList)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -58,6 +75,9 @@ pub const HOW_TO_RECORD: &str =
     "record it with `cargo xtask record-spike --ps4-abi <ps4-abi checkout>` \
      (runs that checkout's built `ps4-abi serve` on port 7391, in a scratch copy of its data, \
      and its pinned mandoc)";
+
+/// recordings/tiny.json, as committed.
+pub const TINY: &str = include_str!("../recordings/tiny.json");
 
 pub struct Fake {
     /// The recording as it was read: what Discard goes back to.
@@ -88,6 +108,15 @@ impl Fake {
             )
         })?;
         Ok(Fake::new(recording))
+    }
+
+    /// The recording of ps4-abi's synthetic serve fixtures (built from tiny.c, no code of Sony's),
+    /// committed as recordings/tiny.json and made by `cargo xtask record-tiny`.
+    pub fn tiny() -> Fake {
+        match serde_json::from_str::<Recording>(TINY) {
+            Ok(r) => Fake::new(r),
+            Err(e) => panic!("recordings/tiny.json does not read as atlas-api's types: {e}"),
+        }
     }
 
     /// The spike's recording, from [`recording_path`].
@@ -146,6 +175,7 @@ impl Fake {
                 gaps.push(format!("no versions of {}", c.function.library));
             }
         }
+        gaps.extend(self.shape_gaps());
         for family in Edit::FAMILIES {
             if !r.commands.iter().any(|(e, _)| e.family() == family) {
                 gaps.push(format!("no answer to a {family} command"));
@@ -183,7 +213,7 @@ impl Fake {
                 }
             }
             Edit::Discard => self.recording = self.base.clone(),
-            _ => {}
+            e => self.apply_shape(e),
         }
     }
 
@@ -271,6 +301,11 @@ fn redeclare(tokens: &mut Vec<Token>, j: usize, e: &CustomizeLocal) {
     tokens.truncate(first);
     tokens.extend(before);
     tokens.extend(after);
+}
+
+/// A recorded answer, or that it was not recorded.
+fn found<T: Clone>(answer: Option<&T>, what: impl FnOnce() -> String) -> Result<T, Refusal> {
+    answer.cloned().ok_or_else(|| not_recorded(what()))
 }
 
 fn not_recorded(what: String) -> Refusal {
@@ -366,6 +401,80 @@ impl Atlas for Fake {
             .find(|v| v.library == library)
             .cloned()
             .ok_or_else(|| not_recorded(format!("the versions of {library}")))
+    }
+
+    fn layouts(&self, at: Revision, library: &str) -> Result<Layouts, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording.layouts.iter().find(|l| l.library == library),
+            || format!("the layouts of {library}"),
+        )
+    }
+
+    fn layout(&self, at: Revision, key: &str) -> Result<Layout, Refusal> {
+        self.at(at)?;
+        found(self.recording.layout.iter().find(|l| l.key == key), || {
+            format!("the layout {key}")
+        })
+    }
+
+    fn layout_steps(&self, at: Revision, key: &str) -> Result<StepList, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .layout_steps
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, s)| s),
+            || format!("the steps of {key}"),
+        )
+    }
+
+    fn layout_proposals(
+        &self,
+        at: Revision,
+        key: &str,
+        field: Option<usize>,
+    ) -> Result<Proposals, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .proposals
+                .iter()
+                .find(|((k, f), _)| k == key && *f == field)
+                .map(|(_, p)| p),
+            || format!("the proposals for {key} {field:?}"),
+        )
+    }
+
+    fn module_state(&self, at: Revision, library: &str) -> Result<Vec<Range>, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .module_state
+                .iter()
+                .find(|(l, _)| l == library)
+                .map(|(_, r)| r),
+            || format!("the module state of {library}"),
+        )
+    }
+
+    fn range_steps(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<StepList, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .range_steps
+                .iter()
+                .find(|((l, s, e), _)| l == library && *s == start && *e == end)
+                .map(|(_, s)| s),
+            || format!("the steps of {start:#x}..{end:#x}"),
+        )
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

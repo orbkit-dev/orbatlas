@@ -1,0 +1,646 @@
+{
+  "body": {
+    "block": [
+      "/* TinyObject: 24 bytes, from libSceTiny:pl1SObUN+Jg:arg0.",
+      " * method: write extent of the accesses above: the highest offset written plus the width of that write. An",
+      " * extent, not a sizeof",
+      " * assumes: the object begins at the pointer the function was given, and the call wrote every field it had a",
+      " * value for. A field this call had no value for is not written and does not extend the extent, so this",
+      " * bounds the structure from below",
+      " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1.",
+      " * WARNING: Every field name and every type below is a choice from names/libSceTiny.yaml, not a measurement.",
+      " * A field spelled uint8_t[N] is a run of bytes nobody has measured a type for.",
+      " * source of the structure: reading libSceTiny.sprx 0x0",
+      " */",
+      "struct TinyObject {",
+      "\tuint8_t unmeasured0[4];  /* +0x00: no measured type; filler; source of the name and type: measurement bytes 0 to 4 reached by no access this layout names */",
+      "\tint32_t mode;  /* +0x04: source of the name and type: reading libSceTiny.sprx 0x0 */",
+      "\tuint8_t unmeasured8[16];  /* +0x08: no measured type; filler; source of the name and type: measurement bytes 8 to 24 reached by no access this layout names */",
+      "};",
+      "typedef struct TinyObject TinyObject;",
+      "",
+      "_Static_assert(sizeof(TinyObject) == 24,",
+      "               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"",
+      "               \"that write. An extent, not a sizeof. ABI-1.\");",
+      "_Static_assert(offsetof(TinyObject, unmeasured0) == 0,",
+      "               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"",
+      "               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"",
+      "               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"",
+      "               \"sizeof. ABI-1.\");",
+      "_Static_assert(offsetof(TinyObject, mode) == 4,",
+      "               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"",
+      "               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");",
+      "_Static_assert(offsetof(TinyObject, unmeasured8) == 8,",
+      "               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"",
+      "               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"",
+      "               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"",
+      "               \"sizeof. ABI-1.\");"
+    ],
+    "fields": [
+      {
+        "cited": [
+          {
+            "for": [
+              "name",
+              "type"
+            ],
+            "kind": "measurement",
+            "label": "measured: bytes 0 to 4 reached by no access this…",
+            "text": "name and type: measurement bytes 0 to 4 reached by no access this layout names"
+          }
+        ],
+        "evidence": "no access reached it · extent 24",
+        "faults": [],
+        "filler": true,
+        "index": 0,
+        "name": "unmeasured0",
+        "name_status": "◐",
+        "offset": 0,
+        "ty": "uint8_t[4]",
+        "type_status": "◐",
+        "unsure": false
+      },
+      {
+        "cited": [
+          {
+            "for": [
+              "name",
+              "type"
+            ],
+            "kind": "reading",
+            "label": "reading libSceTiny.sprx 0x0",
+            "text": "name and type: reading libSceTiny.sprx 0x0"
+          }
+        ],
+        "evidence": "read +4/4 · extent 24",
+        "faults": [],
+        "filler": false,
+        "index": 1,
+        "name": "mode",
+        "name_status": "●",
+        "offset": 4,
+        "ty": "int32_t",
+        "type_status": "●",
+        "unsure": false
+      },
+      {
+        "cited": [
+          {
+            "for": [
+              "name",
+              "type"
+            ],
+            "kind": "measurement",
+            "label": "measured: bytes 8 to 24 reached by no access this…",
+            "text": "name and type: measurement bytes 8 to 24 reached by no access this layout names"
+          }
+        ],
+        "evidence": "read +8/8, write +16/8 · extent 24",
+        "faults": [],
+        "filler": true,
+        "index": 2,
+        "name": "unmeasured8",
+        "name_status": "◐",
+        "offset": 8,
+        "ty": "uint8_t[16]",
+        "type_status": "◐",
+        "unsure": false
+      }
+    ],
+    "findings": [
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "progress",
+        "text": "── progress — 40% · in progress · 2/5 established · next: console size — console two-fills run (an out-buffer console-candidates lists) ",
+        "tone": "heading"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "progress",
+        "text": "  ○ console size — console two-fills run (an out-buffer console-candidates lists)",
+        "tone": "dim"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "progress",
+        "text": "  ○ field name at +0x8 — a person: a field name, with its source",
+        "tone": "dim"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "progress",
+        "text": "  ○ field name at +0x10 — a person: a field name, with its source",
+        "tone": "dim"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "extent",
+        "text": "extent   24 B · write extent of the accesses above (ABI-1)",
+        "tone": "measured"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "extent",
+        "text": "accessed 24 B · access extent of the accesses above (ABI-151): a lower bound, never the size",
+        "tone": "measured"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "extent",
+        "text": "console  — no console run measured this layout",
+        "tone": "dim"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "accesses",
+        "text": "── accesses — each goes to the code at its instruction ",
+        "tone": "heading"
+      },
+      {
+        "access": 0,
+        "go": {
+          "at": 1594,
+          "kind": "code",
+          "library": "libSceTiny",
+          "nid": "pl1SObUN+Jg"
+        },
+        "offset": 4,
+        "part": "accesses",
+        "text": " +4      4 B R read  0x63a  ⏎",
+        "tone": "measured"
+      },
+      {
+        "access": 1,
+        "go": {
+          "at": 1626,
+          "kind": "code",
+          "library": "libSceTiny",
+          "nid": "pl1SObUN+Jg"
+        },
+        "offset": 8,
+        "part": "accesses",
+        "text": " +8      8 B R read  0x65a  ⏎",
+        "tone": "measured"
+      },
+      {
+        "access": 2,
+        "go": {
+          "at": 1648,
+          "kind": "code",
+          "library": "libSceTiny",
+          "nid": "pl1SObUN+Jg"
+        },
+        "offset": 16,
+        "part": "accesses",
+        "text": " +16     8 B W value 0x670  ⏎",
+        "tone": "measured"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "same",
+        "text": "── same layout — each goes to its function ",
+        "tone": "heading"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "same",
+        "text": "  (none found)",
+        "tone": "dim"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": null,
+        "part": "contents",
+        "text": "── the fields' contents — passed to, printed by ",
+        "tone": "heading"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": 4,
+        "part": "contents",
+        "text": "  +4 4 B → sceTinyLogf #1 at 0x64a (import)",
+        "tone": "plain"
+      },
+      {
+        "access": null,
+        "go": {
+          "kind": "function",
+          "library": "libSceTiny",
+          "nid": "Zvyo9tPRsR8"
+        },
+        "offset": 4,
+        "part": "contents",
+        "text": "  +4 4 B → sceTinyTakesMode #0 at 0x652 (internal)  ⏎",
+        "tone": "plain"
+      },
+      {
+        "access": null,
+        "go": {
+          "kind": "function",
+          "library": "libSceTiny",
+          "nid": "y8KQ-PJxzxI"
+        },
+        "offset": 8,
+        "part": "contents",
+        "text": "  +8 8 B → sceTinyTakesBuffer #0 at 0x65e (internal)  ⏎",
+        "tone": "plain"
+      },
+      {
+        "access": null,
+        "go": null,
+        "offset": 4,
+        "part": "contents",
+        "text": "  +4 4 B printed as mode at 0x64a: \"tiny: open failed, mode=%d\"",
+        "tone": "measured"
+      }
+    ],
+    "grid": [
+      {
+        "base": 0,
+        "freebsd": null,
+        "lanes": [
+          [
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 0,
+              "key": null,
+              "symbol": "·"
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 1,
+              "key": null,
+              "symbol": "·"
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 2,
+              "key": null,
+              "symbol": "·"
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 3,
+              "key": null,
+              "symbol": "·"
+            },
+            {
+              "access": 0,
+              "band": false,
+              "boundary": true,
+              "byte": 4,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 0,
+              "band": false,
+              "boundary": false,
+              "byte": 5,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 0,
+              "band": false,
+              "boundary": false,
+              "byte": 6,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 0,
+              "band": false,
+              "boundary": false,
+              "byte": 7,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": true,
+              "byte": 8,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 9,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 10,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 11,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 12,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 13,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 14,
+              "key": 0,
+              "symbol": "R"
+            },
+            {
+              "access": 1,
+              "band": false,
+              "boundary": false,
+              "byte": 15,
+              "key": 0,
+              "symbol": "R"
+            }
+          ]
+        ]
+      },
+      {
+        "base": 16,
+        "freebsd": null,
+        "lanes": [
+          [
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 16,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 17,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 18,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 19,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 20,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 21,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 22,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": 2,
+              "band": false,
+              "boundary": false,
+              "byte": 23,
+              "key": 0,
+              "symbol": "W"
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 24,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 25,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 26,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 27,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 28,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 29,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 30,
+              "key": null,
+              "symbol": " "
+            },
+            {
+              "access": null,
+              "band": false,
+              "boundary": false,
+              "byte": 31,
+              "key": null,
+              "symbol": " "
+            }
+          ]
+        ]
+      }
+    ],
+    "model": {
+      "accesses": [
+        {
+          "at": "0x63a",
+          "clear": false,
+          "key": 0,
+          "kind": "read",
+          "offset": 4,
+          "width": 4
+        },
+        {
+          "at": "0x65a",
+          "clear": false,
+          "key": 0,
+          "kind": "read",
+          "offset": 8,
+          "width": 8
+        },
+        {
+          "at": "0x670",
+          "clear": false,
+          "key": 0,
+          "kind": "write",
+          "offset": 16,
+          "width": 8
+        }
+      ],
+      "bound": "TinyObject",
+      "bytes": 24,
+      "extent": 24,
+      "fields": [
+        {
+          "name": "unmeasured0",
+          "offset": 0,
+          "sources": [
+            {
+              "fact": "bytes 0 to 4 reached by no access this layout names",
+              "for": [
+                "name",
+                "type"
+              ],
+              "kind": "measurement"
+            }
+          ],
+          "type": "uint8_t[4]"
+        },
+        {
+          "name": "mode",
+          "offset": 4,
+          "sources": [
+            {
+              "at": "0x0",
+              "for": [
+                "name",
+                "type"
+              ],
+              "image": "libSceTiny.sprx",
+              "kind": "reading"
+            }
+          ],
+          "type": "int32_t"
+        },
+        {
+          "name": "unmeasured8",
+          "offset": 8,
+          "sources": [
+            {
+              "fact": "bytes 8 to 24 reached by no access this layout names",
+              "for": [
+                "name",
+                "type"
+              ],
+              "kind": "measurement"
+            }
+          ],
+          "type": "uint8_t[16]"
+        }
+      ],
+      "keys": [
+        "libSceTiny:pl1SObUN+Jg:arg0"
+      ],
+      "opaque": false,
+      "written": []
+    }
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/layouts/libSceTiny:pl1SObUN+Jg:arg0"
+  },
+  "route": "GET /api/libraries/{library}/layouts/{key}",
+  "source": "data",
+  "status": 200
+}

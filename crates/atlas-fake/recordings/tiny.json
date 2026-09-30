@@ -1,0 +1,1436 @@
+{
+  "recorded_from": "ps4-abi's serve fixtures (abi-serve/fixtures at ps4-abi f6c51e4): its synthetic repository, built from tiny.c",
+  "revision": 1,
+  "functions": [
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Fy0Ob1yWhY8"
+      },
+      "Fy0Ob1yWhY8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gV8jh3eD1Zc"
+      },
+      "gV8jh3eD1Zc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ioQkKnMURgo"
+      },
+      "ioQkKnMURgo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NHwl+Alc8ng"
+      },
+      "NHwl+Alc8ng"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WYdwP6ksrn0"
+      },
+      "WYdwP6ksrn0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WB66evu8bsU"
+      },
+      "WB66evu8bsU"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "E3Rp6g2v5Mw"
+      },
+      "E3Rp6g2v5Mw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gQkZ4joSvXk"
+      },
+      "gQkZ4joSvXk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "--W0hmlwKvk"
+      },
+      "--W0hmlwKvk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PRTApTB7ZDA"
+      },
+      "PRTApTB7ZDA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "HT-9CWIJCDE"
+      },
+      "HT-9CWIJCDE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lk0q4r+hjVM"
+      },
+      "lk0q4r+hjVM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "N9l1zhDrtjs"
+      },
+      "N9l1zhDrtjs"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kdQEGUT7pfk"
+      },
+      "kdQEGUT7pfk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9BcDykPmo1I"
+      },
+      "9BcDykPmo1I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Rq1xxsMuDjE"
+      },
+      "Rq1xxsMuDjE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A8cHHZjjV1k"
+      },
+      "A8cHHZjjV1k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6RLHf-iTGKM"
+      },
+      "6RLHf-iTGKM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A0cpItARoDw"
+      },
+      "A0cpItARoDw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "-rgrC7sMLYM"
+      },
+      "-rgrC7sMLYM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PrU+N+Xx37k"
+      },
+      "PrU+N+Xx37k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lostWKnVOd0"
+      },
+      "lostWKnVOd0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "sEpKCG269lY"
+      },
+      "sEpKCG269lY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kAasipRXjIc"
+      },
+      "kAasipRXjIc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "TfhEONtxobc"
+      },
+      "TfhEONtxobc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6omtaPcmRII"
+      },
+      "6omtaPcmRII"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "zuAzpFFZhr8"
+      },
+      "zuAzpFFZhr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VmpZCMZVuEA"
+      },
+      "VmpZCMZVuEA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QvUA3xYh1PI"
+      },
+      "QvUA3xYh1PI"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "MJ0kZzetO8g"
+      },
+      "sceTinyTakesPath"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1ZoQ5gVVHjk"
+      },
+      "1ZoQ5gVVHjk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "JC2T1OVVGgc"
+      },
+      "JC2T1OVVGgc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QHb0dComj3M"
+      },
+      "QHb0dComj3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Affj1gsWKws"
+      },
+      "Affj1gsWKws"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      "sceTinyTakesMode"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "y8KQ-PJxzxI"
+      },
+      "sceTinyTakesBuffer"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "pl1SObUN+Jg"
+      },
+      "pl1SObUN+Jg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1VW3SlNoMFo"
+      },
+      "1VW3SlNoMFo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "fRXxGGDh09A"
+      },
+      "fRXxGGDh09A"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ch1BiGvCRMk"
+      },
+      "ch1BiGvCRMk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9uNm2j+b8xg"
+      },
+      "9uNm2j+b8xg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "nHh3N+W1C0Q"
+      },
+      "nHh3N+W1C0Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Sz2uzBwbJ3M"
+      },
+      "Sz2uzBwbJ3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VBbg0Nvry6I"
+      },
+      "VBbg0Nvry6I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NQu40oVObbY"
+      },
+      "NQu40oVObbY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "daSK3+x2RDQ"
+      },
+      "daSK3+x2RDQ"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "8IQEsfSk1oo"
+      },
+      "8IQEsfSk1oo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "InSuHaB0TEk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "4Bw8Q5-glr8"
+      },
+      "4Bw8Q5-glr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VGUlPSE6xJA"
+      },
+      "VGUlPSE6xJA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "LbMJYKtd3G4"
+      },
+      "LbMJYKtd3G4"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p4JK3wsKnQE"
+      },
+      "p4JK3wsKnQE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "t+UTkaNne-k"
+      },
+      "t+UTkaNne-k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p+6sGA-BYaY"
+      },
+      "p+6sGA-BYaY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "KusDFYx375Q"
+      },
+      "KusDFYx375Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "0s75ZeJXMU0"
+      },
+      "0s75ZeJXMU0"
+    ]
+  ],
+  "c": [],
+  "cards": [],
+  "menus": [],
+  "forms": [],
+  "steps": [],
+  "pages": [],
+  "versions": [
+    {
+      "library": "libSceTiny",
+      "bar": "PS4 · 11.00 · SDK every · declared: 11.00 · names/libSceTiny.yaml",
+      "platforms": [
+        {
+          "id": "ps4",
+          "text": "PS4"
+        }
+      ],
+      "firmwares": [
+        {
+          "id": "11.00",
+          "text": "11.00 (declared)"
+        }
+      ],
+      "arms": []
+    }
+  ],
+  "commands": [
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "name",
+        "text": "handle",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "name",
+        "text": "mode",
+        "source": {
+          "kind": "argument-flow",
+          "chain": "the 4 bytes at +4 of argument 0 of pl1SObUN+Jg, read at 0x63a, reach parameter 0 of sceTinyTakesMode, whole, at 0x652 (measured/libSceTiny.json structures.libSceTiny:pl1SObUN+Jg:arg0.field_flows, ABI-77); that parameter is mode from its names entry, whose name and type: reading libSceTiny.sprx 0x0"
+        }
+      },
+      {
+        "Ok": "named mode from flow to sceTinyTakesMode #0"
+      }
+    ],
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "type",
+        "text": "uint32_t",
+        "source": {
+          "kind": "measurement",
+          "fact": "4-byte read at +4, 0x63a"
+        }
+      },
+      {
+        "Ok": "uint32_t from 4-byte read at +4, 0x63a"
+      }
+    ],
+    [
+      {
+        "edit": "split",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "at": 16
+      },
+      {
+        "Ok": "split at +0x10: a field of filler begins here"
+      }
+    ],
+    [
+      {
+        "edit": "split",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "at": 4
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "at",
+            "why": "a field begins at +0x4 already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "merge",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 0
+      },
+      {
+        "Ok": "merged into filler: uint8_t[N] until a person divides it"
+      }
+    ],
+    [
+      {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65584,
+        "size": 16,
+        "name": "TinyState",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x8a4"
+        }
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65572,
+        "size": 4,
+        "part": "name",
+        "text": "gTinyStateStart",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x704"
+        }
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "global_field",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65584,
+        "offset": 0,
+        "size": 4,
+        "part": "name",
+        "text": "a",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x8a4"
+        }
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "global_field",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65584,
+        "offset": 6,
+        "size": 2,
+        "part": "name",
+        "text": "half",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x8a4"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "field-not-at-an-access-start: no access began at byte 6. A named field begins where an access began, and a store of zero wider than 8 bytes is a clear, not a boundary (decision-21): 0x10036 stays unnamed until an access begins there"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "save",
+        "confirmed": []
+      },
+      {
+        "Ok": "saved names/libSceTiny.yaml · not saved annotations/ps4/11.00/libSceTiny.yaml: 1 contradiction(s), first locals[1].sources: missing-source: no source backs the name: every name and type carries a clean source (decision-18)"
+      }
+    ],
+    [
+      {
+        "edit": "discard"
+      },
+      {
+        "Ok": "discarded the edits of names/libSceTiny.yaml · discarded the edits of annotations/ps4/11.00/libSceTiny.yaml"
+      }
+    ]
+  ],
+  "layouts": [
+    {
+      "library": "libSceTiny",
+      "progress": "ready 0 / exhausted 3 / 72 · mean 21.2% · linked by libc 1",
+      "rows": [
+        {
+          "key": "libSceTiny:MJ0kZzetO8g:arg0",
+          "name": null,
+          "group": "exhausted",
+          "percent": 100.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:pl1SObUN+Jg:arg0",
+          "name": "TinyObject",
+          "group": "in_progress",
+          "percent": 40.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:6RLHf-iTGKM:arg2",
+          "name": null,
+          "group": "untouched",
+          "percent": 33.3,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:6omtaPcmRII:arg2",
+          "name": null,
+          "group": "untouched",
+          "percent": 33.3,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:A8cHHZjjV1k:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 20.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:Rq1xxsMuDjE:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 20.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:TfhEONtxobc:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 33.3,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:WB66evu8bsU:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 33.3,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:1VW3SlNoMFo:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:1ZoQ5gVVHjk:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:E3Rp6g2v5Mw:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:N9l1zhDrtjs:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:NQu40oVObbY:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:VGUlPSE6xJA:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:gQkZ4joSvXk:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:lk0q4r+hjVM:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:y8KQ-PJxzxI:arg0",
+          "name": null,
+          "group": "untouched",
+          "percent": 0.0,
+          "contradiction": false
+        }
+      ]
+    }
+  ],
+  "layout": [
+    {
+      "key": "libSceTiny:pl1SObUN+Jg:arg0",
+      "name": "TinyObject",
+      "block": [
+        "/* TinyObject: 24 bytes, from libSceTiny:pl1SObUN+Jg:arg0.",
+        " * method: write extent of the accesses above: the highest offset written plus the width of that write. An",
+        " * extent, not a sizeof",
+        " * assumes: the object begins at the pointer the function was given, and the call wrote every field it had a",
+        " * value for. A field this call had no value for is not written and does not extend the extent, so this",
+        " * bounds the structure from below",
+        " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1.",
+        " * WARNING: Every field name and every type below is a choice from names/libSceTiny.yaml, not a measurement.",
+        " * A field spelled uint8_t[N] is a run of bytes nobody has measured a type for.",
+        " * source of the structure: reading libSceTiny.sprx 0x0",
+        " */",
+        "struct TinyObject {",
+        "\tuint8_t unmeasured0[4];  /* +0x00: no measured type; filler; source of the name and type: measurement bytes 0 to 4 reached by no access this layout names */",
+        "\tint32_t mode;  /* +0x04: source of the name and type: reading libSceTiny.sprx 0x0 */",
+        "\tuint8_t unmeasured8[16];  /* +0x08: no measured type; filler; source of the name and type: measurement bytes 8 to 24 reached by no access this layout names */",
+        "};",
+        "typedef struct TinyObject TinyObject;",
+        "",
+        "_Static_assert(sizeof(TinyObject) == 24,",
+        "               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"",
+        "               \"that write. An extent, not a sizeof. ABI-1.\");",
+        "_Static_assert(offsetof(TinyObject, unmeasured0) == 0,",
+        "               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"",
+        "               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"",
+        "               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"",
+        "               \"sizeof. ABI-1.\");",
+        "_Static_assert(offsetof(TinyObject, mode) == 4,",
+        "               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"",
+        "               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");",
+        "_Static_assert(offsetof(TinyObject, unmeasured8) == 8,",
+        "               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"",
+        "               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"",
+        "               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"",
+        "               \"sizeof. ABI-1.\");"
+      ],
+      "grid": [
+        {
+          "base": 0,
+          "cells": [
+            {
+              "symbol": "·",
+              "boundary": false
+            },
+            {
+              "symbol": "·",
+              "boundary": false
+            },
+            {
+              "symbol": "·",
+              "boundary": false
+            },
+            {
+              "symbol": "·",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": true
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": true
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            },
+            {
+              "symbol": "R",
+              "boundary": false
+            }
+          ]
+        },
+        {
+          "base": 16,
+          "cells": [
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            },
+            {
+              "symbol": " ",
+              "boundary": false
+            }
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "index": 0,
+          "offset": 0,
+          "name": "unmeasured0",
+          "ty": "uint8_t[4]",
+          "filler": true,
+          "cited": [
+            {
+              "kind": "measurement",
+              "label": "measured: bytes 0 to 4 reached by no access this…",
+              "text": "name and type: measurement bytes 0 to 4 reached by no access this layout names"
+            }
+          ],
+          "faults": []
+        },
+        {
+          "index": 1,
+          "offset": 4,
+          "name": "mode",
+          "ty": "int32_t",
+          "filler": false,
+          "cited": [
+            {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "name and type: reading libSceTiny.sprx 0x0"
+            }
+          ],
+          "faults": []
+        },
+        {
+          "index": 2,
+          "offset": 8,
+          "name": "unmeasured8",
+          "ty": "uint8_t[16]",
+          "filler": true,
+          "cited": [
+            {
+              "kind": "measurement",
+              "label": "measured: bytes 8 to 24 reached by no access this…",
+              "text": "name and type: measurement bytes 8 to 24 reached by no access this layout names"
+            }
+          ],
+          "faults": []
+        }
+      ]
+    }
+  ],
+  "layout_steps": [
+    [
+      "libSceTiny:pl1SObUN+Jg:arg0",
+      {
+        "name": "TinyObject",
+        "group": "in_progress",
+        "done": 3,
+        "total": 6,
+        "current": 4,
+        "steps": [
+          {
+            "kind": "structure",
+            "label": "structure",
+            "text": "TinyObject",
+            "state": "done",
+            "why": "TinyObject, sourced, in names/",
+            "cited": [
+              {
+                "kind": "reading",
+                "label": "reading libSceTiny.sprx 0x0",
+                "text": "structure: reading libSceTiny.sprx 0x0"
+              }
+            ],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "── same layout — each goes to its function "
+              },
+              {
+                "kind": "finding",
+                "text": "  (none found)"
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "size",
+            "label": "size",
+            "text": "24 B (measured)",
+            "state": "waiting",
+            "why": "waiting on a measurement: console size — console two-fills run (an out-buffer console-candidates lists)",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "extent   24 B · write extent of the accesses above (ABI-1)"
+              },
+              {
+                "kind": "finding",
+                "text": "accessed 24 B · access extent of the accesses above (ABI-151): a lower bound, never the size"
+              },
+              {
+                "kind": "finding",
+                "text": "console  — no console run measured this layout"
+              }
+            ],
+            "open": [
+              {
+                "what": "console size",
+                "methods": "console two-fills run (an out-buffer console-candidates lists)",
+                "person": false
+              }
+            ],
+            "form": false,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "filler",
+            "label": "bytes +0..+4",
+            "text": "filler uint8_t[4]",
+            "state": "done",
+            "why": "no access begins or ends inside: nothing to split until evidence appears",
+            "cited": [
+              {
+                "kind": "measurement",
+                "label": "measured: bytes 0 to 4 reached by no access this…",
+                "text": "name and type: measurement bytes 0 to 4 reached by no access this layout names"
+              }
+            ],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": 0,
+            "size": 4
+          },
+          {
+            "kind": "field",
+            "label": "field +4",
+            "text": "mode: int32_t",
+            "state": "done",
+            "why": "named, typed and sourced",
+            "cited": [
+              {
+                "kind": "reading",
+                "label": "reading libSceTiny.sprx 0x0",
+                "text": "name and type: reading libSceTiny.sprx 0x0"
+              }
+            ],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": " +4      4 B R read  0x63a  ⏎"
+              },
+              {
+                "kind": "finding",
+                "text": "  +4 4 B → sceTinyLogf #1 at 0x64a (import)"
+              },
+              {
+                "kind": "finding",
+                "text": "  +4 4 B → sceTinyTakesMode #0 at 0x652 (internal)  ⏎"
+              },
+              {
+                "kind": "finding",
+                "text": "  +4 4 B printed as mode at 0x64a: \"tiny: open failed, mode=%d\""
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": 4,
+            "size": 4
+          },
+          {
+            "kind": "filler",
+            "label": "bytes +8..+24",
+            "text": "filler uint8_t[16]",
+            "state": "current",
+            "why": "an access begins or ends at +16: split there, and name the field",
+            "cited": [
+              {
+                "kind": "measurement",
+                "label": "measured: bytes 8 to 24 reached by no access this…",
+                "text": "name and type: measurement bytes 8 to 24 reached by no access this layout names"
+              }
+            ],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": " +8      8 B R read  0x65a  ⏎"
+              },
+              {
+                "kind": "finding",
+                "text": " +16     8 B W value 0x670  ⏎"
+              },
+              {
+                "kind": "finding",
+                "text": "  +8 8 B → sceTinyTakesBuffer #0 at 0x65e (internal)  ⏎"
+              }
+            ],
+            "open": [
+              {
+                "what": "field name at +0x8",
+                "methods": "a person: a field name, with its source",
+                "person": true
+              },
+              {
+                "what": "field name at +0x10",
+                "methods": "a person: a field name, with its source",
+                "person": true
+              }
+            ],
+            "form": true,
+            "offset": 8,
+            "size": 16
+          },
+          {
+            "kind": "ready",
+            "label": "ready",
+            "text": "when the rest is done",
+            "state": "todo",
+            "why": "still open: console size, field name at +0x8, field name at +0x10",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "── progress — 40% · in progress · 2/5 established · next: console size — console two-fills run (an out-buffer console-candidates lists) "
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ console size — console two-fills run (an out-buffer console-candidates lists)"
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ field name at +0x8 — a person: a field name, with its source"
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ field name at +0x10 — a person: a field name, with its source"
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          }
+        ],
+        "sources": [
+          {
+            "label": "reading libSceTiny.sprx 0x0",
+            "pick": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x0"
+            }
+          }
+        ]
+      }
+    ]
+  ],
+  "proposals": [
+    [
+      [
+        "libSceTiny:pl1SObUN+Jg:arg0",
+        1
+      ],
+      {
+        "names": [
+          {
+            "rank": 1,
+            "name": "mode",
+            "what": "flow to sceTinyTakesMode #0",
+            "source": {
+              "kind": "argument-flow",
+              "chain": "the 4 bytes at +4 of argument 0 of pl1SObUN+Jg, read at 0x63a, reach parameter 0 of sceTinyTakesMode, whole, at 0x652 (measured/libSceTiny.json structures.libSceTiny:pl1SObUN+Jg:arg0.field_flows, ABI-77); that parameter is mode from its names entry, whose name and type: reading libSceTiny.sprx 0x0"
+            }
+          },
+          {
+            "rank": 2,
+            "name": "mode",
+            "what": "Sony's log string",
+            "source": {
+              "kind": "sony-string",
+              "image": "libSceTiny.sprx",
+              "at": "0x64a",
+              "text": "tiny: open failed, mode=%d"
+            }
+          }
+        ],
+        "types": [
+          {
+            "rank": 1,
+            "ty": "uint32_t",
+            "why": "4-byte read at +4, 0x63a"
+          },
+          {
+            "rank": 2,
+            "ty": "int32_t",
+            "why": "4-byte read at +4, 0x63a"
+          }
+        ]
+      }
+    ]
+  ],
+  "module_state": [
+    [
+      "libSceTiny",
+      [
+        {
+          "start": 65572,
+          "end": 65580,
+          "addresses": 2,
+          "functions": 2,
+          "structure": null,
+          "api": true
+        },
+        {
+          "start": 65584,
+          "end": 65600,
+          "addresses": 3,
+          "functions": 2,
+          "structure": null,
+          "api": false
+        }
+      ]
+    ]
+  ],
+  "range_steps": [
+    [
+      [
+        "libSceTiny",
+        65572,
+        65580
+      ],
+      {
+        "name": "0x10024..0x1002c",
+        "group": "untouched",
+        "done": 1,
+        "total": 6,
+        "current": 1,
+        "steps": [
+          {
+            "kind": "range",
+            "label": "range",
+            "text": "0x10024 .. 0x1002c, 2 address(es), 2 function(s) (measured)",
+            "state": "done",
+            "why": "measured (ABI-152): a candidate range, never a structure; a person names it",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "candidates"
+              },
+              {
+                "kind": "access",
+                "index": 0
+              },
+              {
+                "kind": "access",
+                "index": 1
+              },
+              {
+                "kind": "access",
+                "index": 2
+              },
+              {
+                "kind": "access",
+                "index": 3
+              },
+              {
+                "kind": "access",
+                "index": 4
+              },
+              {
+                "kind": "access",
+                "index": 5
+              }
+            ],
+            "open": [],
+            "form": false,
+            "offset": 65572,
+            "size": 8
+          },
+          {
+            "kind": "bind",
+            "label": "handed out",
+            "text": "fRXxGGDh09A returns a pointer into it: bind it to the names/ structure",
+            "state": "current",
+            "why": "a function returns a pointer into this range (ABI-136.9): it is API too, so one memory has one name — bind it to the structure a caller's argument binds",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": true,
+            "offset": 65572,
+            "size": null
+          },
+          {
+            "kind": "structure",
+            "label": "structure",
+            "text": "a name for the range",
+            "state": "todo",
+            "why": "⚠ decomp rounds a structure to its alignment: 8 B is laid only where it is a multiple of the fields' alignment (docs/annotations-schema.md). Named in annotations/, this image only — never a header",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "access",
+                "index": 0
+              },
+              {
+                "kind": "access",
+                "index": 1
+              },
+              {
+                "kind": "access",
+                "index": 2
+              },
+              {
+                "kind": "access",
+                "index": 3
+              },
+              {
+                "kind": "access",
+                "index": 4
+              },
+              {
+                "kind": "access",
+                "index": 5
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": 65572,
+            "size": 8
+          },
+          {
+            "kind": "field",
+            "label": "field 0x10024",
+            "text": "its address is taken: a name for it",
+            "state": "todo",
+            "why": "+0 of the range, 0 B, address by fRXxGGDh09A",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "access",
+                "index": 0
+              },
+              {
+                "kind": "access",
+                "index": 1
+              },
+              {
+                "kind": "access",
+                "index": 2
+              },
+              {
+                "kind": "access",
+                "index": 3
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": 0,
+            "size": null
+          },
+          {
+            "kind": "field",
+            "label": "field 0x10028",
+            "text": "a name for it, from the accesses",
+            "state": "todo",
+            "why": "+4 of the range, 4 B, write by fRXxGGDh09A",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "access",
+                "index": 4
+              },
+              {
+                "kind": "access",
+                "index": 5
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": 4,
+            "size": 4
+          },
+          {
+            "kind": "done",
+            "label": "done",
+            "text": "when the fields are named",
+            "state": "todo",
+            "why": "name the range first",
+            "cited": [],
+            "evidence": [],
+            "open": [],
+            "form": false,
+            "offset": null,
+            "size": null
+          }
+        ],
+        "sources": [
+          {
+            "label": "reading libSceTiny.sprx 0x704",
+            "pick": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x704"
+            }
+          }
+        ]
+      }
+    ]
+  ]
+}

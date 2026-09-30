@@ -58,6 +58,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let before = owner_files(&repo)?;
     let serve = Serve::start(&repo, &scratch.0, port)?;
     let recording = record(&serve, &out, &repo, page).and_then(|mut r| {
+        let read = spike_reading(&r);
+        crate::views::record_live(&serve, &out, LIBRARY, read, &mut r)?;
         r.commands = crate::commands::record(&serve, &out, &r)?;
         Ok(r)
     });
@@ -91,6 +93,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {g}");
     }
     Ok(())
+}
+
+/// The reading of the function recorded at its own address, which the commands recorded cite:
+/// what an edit of a layout or of module state is offered first.
+fn spike_reading(r: &Recording) -> SourceLine {
+    let address = r.c.first().map_or(0, |c| c.address);
+    let image = r
+        .forms
+        .first()
+        .and_then(|f| match &f.source.pick {
+            Source::Reading { image, .. } => Some(image.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| format!("{LIBRARY}.sprx"));
+    let at = format!("{address:#x}");
+    SourceLine {
+        label: format!("reading {image} {at}"),
+        pick: Source::Reading { image, at },
+    }
 }
 
 /// What serve reads of the checkout, copied into the scratch project.
@@ -424,6 +445,7 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
         pages: vec![page],
         versions: vec![versions],
         commands: vec![],
+        ..Recording::default()
     })
 }
 

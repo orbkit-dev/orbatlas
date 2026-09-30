@@ -1,0 +1,13 @@
+{
+  "body": "named mode from flow to sceTinyTakesMode #0",
+  "request": {
+    "body": {
+      "field": 1
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/layouts/libSceTiny:pl1SObUN+Jg:arg0/names/1"
+  },
+  "route": "POST /api/libraries/{library}/layouts/{key}/names/{rank}",
+  "source": "data",
+  "status": 200
+}

@@ -1,0 +1,24 @@
+{
+  "body": [
+    {
+      "rank": 1,
+      "ty": "uint32_t",
+      "why": "4-byte read at +4, 0x63a",
+      "width": 4
+    },
+    {
+      "rank": 2,
+      "ty": "int32_t",
+      "why": "4-byte read at +4, 0x63a",
+      "width": 4
+    }
+  ],
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/layouts/libSceTiny:pl1SObUN+Jg:arg0/fields/1/types"
+  },
+  "route": "GET /api/libraries/{library}/layouts/{key}/fields/{index}/types",
+  "source": "data",
+  "status": 200
+}

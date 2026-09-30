@@ -17,6 +17,7 @@ use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
 use theme::Theme;
 use views::code::CodeView;
+use views::layouts::{LayoutsView, RangesView};
 use views::manual::ManualView;
 
 /// The key the layout is saved under, per viewer, by eframe's storage.
@@ -27,6 +28,10 @@ pub const LAYOUT_KEY: &str = "atlas-layout";
 pub struct Selection {
     pub function: Option<FunctionId>,
     pub token: Option<TokenAt>,
+    /// An API structure, by its layout key (ATL-2.5).
+    pub layout: Option<String>,
+    /// A range of module state, `[start, end)`.
+    pub range: Option<(u64, u64)>,
 }
 
 /// A view, as a dockable tab.
@@ -37,15 +42,19 @@ pub enum Tab {
     Steps,
     Evidence,
     Manual,
+    Layouts,
+    ModuleState,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
         Tab::Evidence,
         Tab::Manual,
+        Tab::Layouts,
+        Tab::ModuleState,
     ];
 
     pub fn title(self) -> &'static str {
@@ -55,6 +64,8 @@ impl Tab {
             Tab::Steps => "Steps",
             Tab::Evidence => "Evidence",
             Tab::Manual => "Manual",
+            Tab::Layouts => "Layouts",
+            Tab::ModuleState => "Module state",
         }
     }
 
@@ -66,14 +77,17 @@ impl Tab {
             Tab::Steps => "view.steps",
             Tab::Evidence => "view.evidence",
             Tab::Manual => "view.manual",
+            Tab::Layouts => "view.layouts",
+            Tab::ModuleState => "view.module_state",
         }
     }
 }
 
 /// The default layout, a suggestion and not a constraint: the functions over the steps on the
-/// left, the code in the centre, the evidence over the manual on the right.
+/// left, the code in the centre with the layouts and the module state behind it, the evidence over
+/// the manual on the right.
 pub fn default_layout() -> DockState<Tab> {
-    let mut dock = DockState::new(vec![Tab::Code]);
+    let mut dock = DockState::new(vec![Tab::Code, Tab::Layouts, Tab::ModuleState]);
     let tree = dock.main_surface_mut();
     let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
     tree.split_below(left, 0.45, vec![Tab::Steps]);
@@ -121,6 +135,8 @@ pub struct AtlasUi {
     pub sel: Selection,
     pub code: CodeView,
     pub manual: ManualView,
+    pub layouts: LayoutsView,
+    pub ranges: RangesView,
     pub status: Option<String>,
     pub keys: KeyMap,
     pub palette: Palette,
@@ -137,13 +153,15 @@ impl AtlasUi {
             dock: default_layout(),
             sel: Selection {
                 function,
-                token: None,
+                ..Selection::default()
             },
             code: CodeView::default(),
             manual: ManualView::new(PageId {
                 name: "unlink".into(),
                 section: "2".into(),
             }),
+            layouts: LayoutsView::default(),
+            ranges: RangesView::default(),
             status: None,
             keys: KeyMap::default(),
             palette: Palette::default(),
@@ -405,6 +423,8 @@ impl AtlasUi {
             sel: &mut self.sel,
             code: &mut self.code,
             manual: &mut self.manual,
+            layouts: &mut self.layouts,
+            ranges: &mut self.ranges,
             status: &mut self.status,
             keys: &self.keys,
         };
@@ -439,6 +459,8 @@ struct Viewer<'a> {
     sel: &'a mut Selection,
     code: &'a mut CodeView,
     manual: &'a mut ManualView,
+    layouts: &'a mut LayoutsView,
+    ranges: &'a mut RangesView,
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
 }
@@ -470,6 +492,8 @@ impl TabViewer for Viewer<'_> {
                 Tab::Steps => views::lists::steps(ui, t, self.atlas, self.sel),
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas),
+                Tab::Layouts => self.layouts.ui(ui, t, self.atlas, self.sel, self.status),
+                Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
             });
     }
 }

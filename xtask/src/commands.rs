@@ -350,6 +350,32 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
         }],
     });
 
+    // ATL-2.5: a filler split and a field merged, of the same layout
+    plans.push(Plan {
+        edit: Edit::Split {
+            layout: layout.clone(),
+            at: 4,
+        },
+        setup: vec![],
+        reqs: vec![Req {
+            path: layout_path("split"),
+            body: json!({"at": 4}),
+            field: Some("at"),
+        }],
+    });
+    plans.push(Plan {
+        edit: Edit::Merge {
+            layout: layout.clone(),
+            index: 0,
+        },
+        setup: vec![],
+        reqs: vec![Req {
+            path: layout_path("merge"),
+            body: json!({"index": 0}),
+            field: Some("index"),
+        }],
+    });
+
     // annotations/: a label of the first unexported call, else of the function shown
     let unexported = c.lines.iter().enumerate().find_map(|(i, l)| {
         l.calls.iter().find_map(|call| {
@@ -405,6 +431,44 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             )],
         });
     }
+
+    // ATL-2.5: a scalar over the global's first bytes, and a field of the structure laid there
+    plans.push(Plan {
+        edit: Edit::GlobalScalar {
+            function: function.clone(),
+            at: global,
+            size: 4,
+            part: Part::Name,
+            text: "atlas_scalar".into(),
+            source: read.clone(),
+        },
+        setup: vec![],
+        reqs: vec![req(
+            "annotate",
+            json!({"target": {"kind": "global_scalar", "at": global, "size": 4, "part": "name"},
+                   "text": "atlas_scalar", "source": pick(&read)}),
+            Some("name"),
+        )],
+    });
+    plans.push(Plan {
+        edit: Edit::GlobalField {
+            function: function.clone(),
+            at: global,
+            offset: 0,
+            size: 4,
+            part: Part::Name,
+            text: "atlas_member".into(),
+            source: read.clone(),
+        },
+        setup: vec![],
+        reqs: vec![req(
+            "annotate",
+            json!({"target": {"kind": "global_field", "at": global, "offset": 0, "size": 4,
+                              "part": "name"},
+                   "text": "atlas_member", "source": pick(&read)}),
+            Some("name"),
+        )],
+    });
 
     // constants
     plans.push(Plan {

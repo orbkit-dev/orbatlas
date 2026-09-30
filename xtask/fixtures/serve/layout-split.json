@@ -1,0 +1,13 @@
+{
+  "body": "split at +0x10: a field of filler begins here",
+  "request": {
+    "body": {
+      "at": 16
+    },
+    "method": "POST",
+    "path": "/api/libraries/libSceTiny/layouts/libSceTiny:pl1SObUN+Jg:arg0/split"
+  },
+  "route": "POST /api/libraries/{library}/layouts/{key}/split",
+  "source": "data",
+  "status": 200
+}

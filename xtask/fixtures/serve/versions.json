@@ -1,0 +1,23 @@
+{
+  "body": {
+    "arms": [],
+    "bar": "PS4 · 11.00 · SDK every · declared: 11.00 · names/libSceTiny.yaml",
+    "firmwares": [
+      {
+        "firmware": "11.00",
+        "text": "11.00 (declared)"
+      }
+    ],
+    "platforms": [
+      "ps4"
+    ]
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/versions?nid=1ZoQ5gVVHjk"
+  },
+  "route": "GET /api/libraries/{library}/versions",
+  "source": "data",
+  "status": 200
+}

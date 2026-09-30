@@ -56,6 +56,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.code", "C", Menu::View),
     def("view.evidence", "Evidence", Menu::View),
     def("view.manual", "Manual", Menu::View),
+    def("view.layouts", "Layouts", Menu::View),
+    def("view.module_state", "Module state", Menu::View),
     def("view.reset", "Reset the layout", Menu::View),
     def("go.left", "Previous token", Menu::Go),
     def("go.right", "Next token", Menu::Go),

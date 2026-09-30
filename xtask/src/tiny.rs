@@ -1,0 +1,372 @@
+//! `record-tiny`: atlas-fake's committed recording (crates/atlas-fake/recordings/tiny.json), made
+//! from ps4-abi's serve fixtures copied under xtask/fixtures/serve. Those are serve's answers over
+//! its synthetic repository, built from tiny.c: no code of Sony's, no text of FreeBSD's, no host
+//! path, so they and what is made from them may be committed. `--check` fails on any difference.
+//!
+//! A command of atlas-api is one or more of serve's requests (a name, then its source); it is
+//! recorded only where serve's fixtures hold every one of them, and its answer is the last one's,
+//! or the first refusal.
+
+use std::path::{Path, PathBuf};
+
+use atlas_api::{Choice, Edit, FunctionId, Part, Refusal, Revision, Source, SourceLine, Versions};
+use atlas_fake::Recording;
+use serde_json::Value;
+
+use crate::views;
+
+const LIBRARY: &str = "libSceTiny";
+/// The layout the fixtures record whole.
+const LAYOUT: &str = "libSceTiny:pl1SObUN+Jg:arg0";
+
+pub fn fixtures_dir() -> PathBuf {
+    crate::tools::root().join("xtask/fixtures/serve")
+}
+
+pub fn recording_file() -> PathBuf {
+    crate::tools::root().join("crates/atlas-fake/recordings/tiny.json")
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let check = match args {
+        [] => false,
+        [a] if a == "--check" => true,
+        other => {
+            return Err(format!(
+                "record-tiny takes --check or nothing, not {other:?}"
+            ))
+        }
+    };
+    let text = render(&fixtures_dir())?;
+    let path = recording_file();
+    if check {
+        let was = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if was != text {
+            return Err(format!(
+                "{} differs from what the fixtures make: run `cargo xtask record-tiny`",
+                path.display()
+            ));
+        }
+        println!("record-tiny: {} is what the fixtures make", path.display());
+        return Ok(());
+    }
+    std::fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("record-tiny: {}", path.display());
+    Ok(())
+}
+
+/// The recording's text, as committed.
+pub fn render(dir: &Path) -> Result<String, String> {
+    let r = recording(dir)?;
+    let mut text = serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// A fixture: its status and its body.
+fn fixture(dir: &Path, name: &str) -> Result<(u16, Value), String> {
+    let path = dir.join(format!("{name}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let status = v["status"]
+        .as_u64()
+        .ok_or_else(|| format!("{name}: no status"))? as u16;
+    Ok((status, v["body"].clone()))
+}
+
+fn body(dir: &Path, name: &str) -> Result<Value, String> {
+    match fixture(dir, name)? {
+        (200, b) => Ok(b),
+        (s, b) => Err(format!("{name}: {s} {b}")),
+    }
+}
+
+/// A fixture's answer as a command's: its message, or its refusal.
+fn answer(dir: &Path, name: &str, field: Option<&str>) -> Result<Result<String, Refusal>, String> {
+    let (status, b) = fixture(dir, name)?;
+    let why = b["refused"].as_str().unwrap_or_default().to_string();
+    Ok(match status {
+        200 => Ok(match &b {
+            Value::String(s) => s.clone(),
+            v => v["message"].as_str().unwrap_or("done").to_string(),
+        }),
+        404 => Err(Refusal::NotFound { why }),
+        _ => Err(Refusal::Refused {
+            field: field.map(String::from),
+            why,
+        }),
+    })
+}
+
+/// Several requests of one command: the first refusal, else the last answer.
+fn answers(dir: &Path, names: &[&str]) -> Result<Result<String, Refusal>, String> {
+    let mut last = Ok(String::new());
+    for n in names {
+        last = answer(dir, n, None)?;
+        if last.is_err() {
+            break;
+        }
+    }
+    Ok(last)
+}
+
+/// The text a fixture's request typed.
+fn typed(dir: &Path, name: &str) -> Result<String, String> {
+    let path = dir.join(format!("{name}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    v["request"]["body"]["text"]
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| format!("{name}: no text typed"))
+}
+
+fn line(dir: &Path, name: &str) -> Result<SourceLine, String> {
+    let label = typed(dir, name)?;
+    Ok(SourceLine {
+        pick: views::source_of_words(&label)?,
+        label,
+    })
+}
+
+fn recording(dir: &Path) -> Result<Recording, String> {
+    let functions: Vec<(FunctionId, String)> = body(dir, "functions")?["rows"]
+        .as_array()
+        .ok_or("functions: no rows")?
+        .iter()
+        .filter_map(|r| {
+            let nid = r["nid"].as_str()?;
+            Some((
+                FunctionId {
+                    library: LIBRARY.into(),
+                    function: nid.into(),
+                },
+                r["name"].as_str().unwrap_or(nid).to_string(),
+            ))
+        })
+        .collect();
+    let v = body(dir, "versions")?;
+    let versions = Versions {
+        library: LIBRARY.into(),
+        bar: v["bar"].as_str().unwrap_or_default().into(),
+        platforms: v["platforms"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| p.as_str())
+                    .map(|p| Choice {
+                        id: p.into(),
+                        text: p.to_uppercase(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        firmwares: v["firmwares"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|f| {
+                        Some(Choice {
+                            id: f["firmware"].as_str()?.into(),
+                            text: f["text"].as_str()?.into(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        arms: vec![],
+    };
+
+    // ATL-2.5: the layouts, the one recorded whole, and the module state.
+    let layouts = views::layouts(&body(dir, "layouts")?)?;
+    let name = layouts
+        .rows
+        .iter()
+        .find(|r| r.key == LAYOUT)
+        .and_then(|r| r.name.clone());
+    let (layout, findings) = views::layout(LAYOUT, name, &body(dir, "layout")?)?;
+    let layout_steps = views::step_list(
+        &body(dir, "layout-steps")?,
+        &findings,
+        vec![line(dir, "layout-source")?],
+    )?;
+    let proposals = views::proposals(
+        &body(dir, "layout-names")?,
+        Some(&body(dir, "layout-types")?),
+    )?;
+    let ranges = views::ranges(&body(dir, "module-state")?)?;
+    let range = ranges.first().ok_or("module-state: no range")?;
+    let range_steps = views::step_list(
+        &body(dir, "range-steps")?,
+        &[],
+        vec![line(dir, "annotate-global-scalar-source")?],
+    )?;
+
+    // An edit of module state selects the image by any export of the library (the fixtures'
+    // by daSK3+x2RDQ): recorded by the first, as a front end sends it.
+    let image = functions.first().ok_or("functions: none")?.0.clone();
+    let reading = |at: &str| Source::Reading {
+        image: format!("{LIBRARY}.sprx"),
+        at: at.into(),
+    };
+    let proposed = &proposals.names[0];
+    let taken_type = &proposals.types[0];
+    let commands = vec![
+        (
+            Edit::Field {
+                layout: LAYOUT.into(),
+                index: 1,
+                part: Part::Name,
+                text: typed(dir, "layout-field")?,
+                source: views::source_of_words(&typed(dir, "layout-source")?)?,
+            },
+            answers(dir, &["layout-field", "layout-source"])?,
+        ),
+        (
+            Edit::Field {
+                layout: LAYOUT.into(),
+                index: 1,
+                part: Part::Name,
+                text: proposed.name.clone(),
+                source: proposed.source.clone(),
+            },
+            answer(dir, "take-name", None)?,
+        ),
+        (
+            Edit::Field {
+                layout: LAYOUT.into(),
+                index: 1,
+                part: Part::Type,
+                text: taken_type.ty.clone(),
+                source: Source::Measurement {
+                    fact: taken_type.why.clone(),
+                },
+            },
+            answer(dir, "take-type", None)?,
+        ),
+        (
+            Edit::Split {
+                layout: LAYOUT.into(),
+                at: 16,
+            },
+            answer(dir, "layout-split", None)?,
+        ),
+        (
+            Edit::Split {
+                layout: LAYOUT.into(),
+                at: 4,
+            },
+            answer(dir, "split-refused", Some("at"))?,
+        ),
+        (
+            Edit::Merge {
+                layout: LAYOUT.into(),
+                index: 0,
+            },
+            answer(dir, "merge", None)?,
+        ),
+        (
+            Edit::Global {
+                function: image.clone(),
+                at: 0x10030,
+                size: 16,
+                name: typed(dir, "annotate-global")?,
+                source: reading("0x8a4"),
+            },
+            answers(dir, &["annotate-global", "annotate-global-source"])?,
+        ),
+        (
+            Edit::GlobalScalar {
+                function: image.clone(),
+                at: range.start,
+                size: 4,
+                part: Part::Name,
+                text: typed(dir, "annotate-global-scalar")?,
+                source: reading("0x704"),
+            },
+            answers(
+                dir,
+                &["annotate-global-scalar", "annotate-global-scalar-source"],
+            )?,
+        ),
+        (
+            Edit::GlobalField {
+                function: image.clone(),
+                at: 0x10030,
+                offset: 0,
+                size: 4,
+                part: Part::Name,
+                text: typed(dir, "annotate-global-field")?,
+                source: reading("0x8a4"),
+            },
+            answers(
+                dir,
+                &["annotate-global-field", "annotate-global-field-source"],
+            )?,
+        ),
+        (
+            Edit::GlobalField {
+                function: image,
+                at: 0x10030,
+                offset: 6,
+                size: 2,
+                part: Part::Name,
+                text: typed(dir, "annotate-global-field-refused")?,
+                source: reading("0x8a4"),
+            },
+            answer(dir, "annotate-global-field-refused", None)?,
+        ),
+        (Edit::Save { confirmed: vec![] }, answer(dir, "save", None)?),
+        (Edit::Discard, answer(dir, "discard", None)?),
+    ];
+
+    Ok(Recording {
+        recorded_from: "ps4-abi's serve fixtures (abi-serve/fixtures at ps4-abi f6c51e4): its \
+                        synthetic repository, built from tiny.c"
+            .into(),
+        revision: Some(Revision(1)),
+        functions,
+        versions: vec![versions],
+        commands,
+        layouts: vec![layouts],
+        layout: vec![layout],
+        layout_steps: vec![(LAYOUT.into(), layout_steps)],
+        proposals: vec![((LAYOUT.into(), Some(1)), proposals)],
+        module_state: vec![(LIBRARY.into(), ranges.clone())],
+        range_steps: vec![((LIBRARY.into(), range.start, range.end), range_steps)],
+        ..Recording::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_committed_recording_is_what_the_fixtures_make() {
+        let made = render(&fixtures_dir()).expect("the fixtures translate");
+        let committed = std::fs::read_to_string(recording_file()).expect("tiny.json");
+        assert!(made == committed, "run `cargo xtask record-tiny`");
+        // Control: a fixture changed makes another recording.
+        let dir = std::env::temp_dir().join(format!("orbatlas-tiny-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        for e in std::fs::read_dir(fixtures_dir()).expect("fixtures") {
+            let e = e.expect("entry");
+            std::fs::copy(e.path(), dir.join(e.file_name())).expect("copy");
+        }
+        let merge = dir.join("merge.json");
+        let text = std::fs::read_to_string(&merge).expect("merge.json");
+        std::fs::write(
+            &merge,
+            text.replace("merged into filler", "merged into nothing"),
+        )
+        .expect("write");
+        let perturbed = render(&dir).expect("still translates");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            perturbed != committed,
+            "a changed fixture made the same recording"
+        );
+    }
+}

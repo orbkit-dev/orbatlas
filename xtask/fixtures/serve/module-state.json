@@ -1,0 +1,28 @@
+{
+  "body": [
+    {
+      "addresses": 2,
+      "api": true,
+      "end": 65580,
+      "functions": 2,
+      "start": 65572,
+      "structure": null
+    },
+    {
+      "addresses": 3,
+      "api": false,
+      "end": 65600,
+      "functions": 2,
+      "start": 65584,
+      "structure": null
+    }
+  ],
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/module-state"
+  },
+  "route": "GET /api/libraries/{library}/module-state",
+  "source": "data",
+  "status": 200
+}

@@ -1,0 +1,186 @@
+{
+  "body": {
+    "current": 1,
+    "done": 1,
+    "group": "untouched",
+    "name": "0x10024..0x1002c",
+    "percent": 0.0,
+    "ready": false,
+    "steps": [
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "kind": "candidates"
+          },
+          {
+            "index": 0,
+            "kind": "access"
+          },
+          {
+            "index": 1,
+            "kind": "access"
+          },
+          {
+            "index": 2,
+            "kind": "access"
+          },
+          {
+            "index": 3,
+            "kind": "access"
+          },
+          {
+            "index": 4,
+            "kind": "access"
+          },
+          {
+            "index": 5,
+            "kind": "access"
+          }
+        ],
+        "form": false,
+        "kind": "range",
+        "label": "range",
+        "notes": [],
+        "offset": 65572,
+        "open": [],
+        "position": null,
+        "size": 8,
+        "state": "done",
+        "text": "0x10024 .. 0x1002c, 2 address(es), 2 function(s) (measured)",
+        "why": "measured (ABI-152): a candidate range, never a structure; a person names it"
+      },
+      {
+        "elements": [],
+        "evidence": [],
+        "form": true,
+        "kind": "bind",
+        "label": "handed out",
+        "notes": [],
+        "offset": 65572,
+        "open": [],
+        "position": null,
+        "state": "current",
+        "text": "fRXxGGDh09A returns a pointer into it: bind it to the names/ structure",
+        "why": "a function returns a pointer into this range (ABI-136.9): it is API too, so one memory has one name — bind it to the structure a caller's argument binds"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "index": 0,
+            "kind": "access"
+          },
+          {
+            "index": 1,
+            "kind": "access"
+          },
+          {
+            "index": 2,
+            "kind": "access"
+          },
+          {
+            "index": 3,
+            "kind": "access"
+          },
+          {
+            "index": 4,
+            "kind": "access"
+          },
+          {
+            "index": 5,
+            "kind": "access"
+          }
+        ],
+        "form": true,
+        "kind": "structure",
+        "label": "structure",
+        "notes": [],
+        "offset": 65572,
+        "open": [],
+        "position": null,
+        "size": 8,
+        "state": "todo",
+        "text": "a name for the range",
+        "why": "⚠ decomp rounds a structure to its alignment: 8 B is laid only where it is a multiple of the fields' alignment (docs/annotations-schema.md). Named in annotations/, this image only — never a header"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "index": 0,
+            "kind": "access"
+          },
+          {
+            "index": 1,
+            "kind": "access"
+          },
+          {
+            "index": 2,
+            "kind": "access"
+          },
+          {
+            "index": 3,
+            "kind": "access"
+          }
+        ],
+        "form": true,
+        "kind": "field",
+        "label": "field 0x10024",
+        "notes": [],
+        "offset": 0,
+        "open": [],
+        "position": null,
+        "state": "todo",
+        "text": "its address is taken: a name for it",
+        "why": "+0 of the range, 0 B, address by fRXxGGDh09A"
+      },
+      {
+        "elements": [],
+        "evidence": [
+          {
+            "index": 4,
+            "kind": "access"
+          },
+          {
+            "index": 5,
+            "kind": "access"
+          }
+        ],
+        "form": true,
+        "kind": "field",
+        "label": "field 0x10028",
+        "notes": [],
+        "offset": 4,
+        "open": [],
+        "position": null,
+        "size": 4,
+        "state": "todo",
+        "text": "a name for it, from the accesses",
+        "why": "+4 of the range, 4 B, write by fRXxGGDh09A"
+      },
+      {
+        "elements": [],
+        "evidence": [],
+        "form": false,
+        "kind": "done",
+        "label": "done",
+        "notes": [],
+        "open": [],
+        "position": null,
+        "state": "todo",
+        "text": "when the fields are named",
+        "why": "name the range first"
+      }
+    ],
+    "total": 6
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/module-state/0x10024/0x1002c/steps"
+  },
+  "route": "GET /api/libraries/{library}/module-state/{start}/{end}/steps",
+  "source": "code",
+  "status": 200
+}

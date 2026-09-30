@@ -1,0 +1,992 @@
+//! ATL-2.5: the layouts view (API structures: measured argument and return layouts, named in
+//! names/, reaching the headers) and the module state view (a module's global data ranges, named
+//! in annotations/, this image only, never a header). Each is a list, the subject in the middle,
+//! and its steps with the step's Fill in and Evidence. Everything shown is atlas-api's; every
+//! change is one of its commands, its refusal shown under the form.
+
+use egui::{RichText, Ui};
+
+use atlas_api::{
+    Applied, Atlas, Command, Edit, FunctionId, Layout, Part, Range, Refusal, StepItem, StepKind,
+    StepList,
+};
+
+use super::step_panel::{self, StepPanel};
+use crate::components::{badge, chip, Tone};
+use crate::theme::Theme;
+use crate::Selection;
+
+/// One edit made against the revision now.
+pub fn send(atlas: &mut dyn Atlas, edit: Edit) -> Result<Applied, Refusal> {
+    let against = atlas.revision();
+    atlas.command(Command { against, edit })
+}
+
+/// The library the views show: the selected function's, else the first function's.
+pub fn library(atlas: &dyn Atlas, sel: &Selection) -> Option<String> {
+    sel.function
+        .as_ref()
+        .map(|f| f.library.clone())
+        .or_else(|| atlas.functions().first().map(|(f, _)| f.library.clone()))
+}
+
+/// The function an edit of the library's module state selects its image by: any export of it.
+fn image_of(atlas: &dyn Atlas, library: &str) -> Option<FunctionId> {
+    atlas
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .find(|f| f.library == library)
+}
+
+fn hex(n: u64) -> String {
+    format!("{n:#x}")
+}
+
+/// What is typed in the step shown, kept while it is shown.
+#[derive(Default)]
+struct Draft {
+    /// The step it was typed for.
+    at: Option<(String, usize)>,
+    name: String,
+    ty: String,
+    offset: String,
+    rest: String,
+    scalar: String,
+    source: usize,
+    refusal: Option<String>,
+}
+
+impl Draft {
+    /// Empty again when the step shown is another.
+    fn of(&mut self, subject: &str, step: usize, name: &str, ty: &str) {
+        if self.at.as_ref() != Some(&(subject.to_string(), step)) {
+            *self = Draft {
+                at: Some((subject.to_string(), step)),
+                name: name.into(),
+                ty: ty.into(),
+                ..Draft::default()
+            };
+        }
+    }
+}
+
+fn refusal_line(ui: &mut Ui, t: &Theme, d: &Draft) {
+    if let Some(r) = &d.refusal {
+        ui.add(egui::Label::new(RichText::new(r).color(t.red)).wrap());
+    }
+}
+
+/// The edits sent in order until one is refused: the status's message, or the refusal kept in
+/// the draft.
+fn run(
+    atlas: &mut dyn Atlas,
+    edits: Vec<Edit>,
+    d: &mut Draft,
+    status: &mut Option<String>,
+) -> bool {
+    let mut said = Vec::new();
+    for e in edits {
+        match send(atlas, e) {
+            Ok(a) => said.push(a.message),
+            Err(r) => {
+                d.refusal = Some(r.to_string());
+                return false;
+            }
+        }
+    }
+    d.refusal = None;
+    *status = Some(said.join(" · "));
+    true
+}
+
+fn list_head(ui: &mut Ui, t: &Theme, title: &str, words: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(title).color(t.bright).strong());
+        ui.label(RichText::new(words).size(t.small).color(t.dim));
+    });
+}
+
+fn no_form(ui: &mut Ui, t: &Theme) {
+    ui.label(
+        RichText::new("A measurement settles this step; nothing typed here does.").color(t.dim),
+    );
+}
+
+/// The list on the left, the subject in the middle and its steps: on the right where the tab is
+/// wide, else under the subject.
+fn columns(
+    ui: &mut Ui,
+    id: &str,
+    left: impl FnOnce(&mut Ui),
+    right: impl FnOnce(&mut Ui),
+    middle: impl FnOnce(&mut Ui),
+) {
+    egui::Panel::left(format!("{id}-list"))
+        .resizable(true)
+        .default_size(230.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(format!("{id}-list-scroll"))
+                .auto_shrink([false, false])
+                .show(ui, left);
+        });
+    let steps = |ui: &mut Ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(format!("{id}-steps-scroll"))
+            .auto_shrink([false, false])
+            .show(ui, right);
+    };
+    if ui.available_width() >= 900.0 {
+        egui::Panel::right(format!("{id}-steps"))
+            .resizable(true)
+            .default_size(380.0)
+            .show(ui, steps);
+    } else {
+        let h = ui.available_height() * 0.6;
+        egui::Panel::bottom(format!("{id}-steps-below"))
+            .resizable(true)
+            .default_size(h)
+            .show(ui, steps);
+    }
+    egui::ScrollArea::both()
+        .id_salt(format!("{id}-middle"))
+        .auto_shrink([false, false])
+        .show(ui, middle);
+}
+
+// ---------------------------------------------------------------- API structures
+
+#[derive(Default)]
+pub struct LayoutsView {
+    steps: StepPanel,
+    draft: Draft,
+}
+
+impl LayoutsView {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        status: &mut Option<String>,
+    ) {
+        let Some(library) = library(atlas, sel) else {
+            ui.label(RichText::new("no library").color(t.dim));
+            return;
+        };
+        let rev = atlas.revision();
+        let layouts = atlas.layouts(rev, &library);
+        if sel.layout.is_none() {
+            sel.layout = layouts
+                .as_ref()
+                .ok()
+                .and_then(|l| l.rows.first())
+                .map(|r| r.key.clone());
+        }
+        let key = sel.layout.clone();
+        let layout = key.as_ref().map(|k| atlas.layout(rev, k));
+        let steps = key.as_ref().map(|k| atlas.layout_steps(rev, k));
+        let mut chosen = None;
+        columns(
+            ui,
+            "layouts",
+            |ui| {
+                list_head(
+                    ui,
+                    t,
+                    "API STRUCTURES",
+                    "arguments and returns · names/ → headers",
+                );
+                match &layouts {
+                    Err(r) => {
+                        ui.label(RichText::new(r.to_string()).color(t.red));
+                    }
+                    Ok(l) => {
+                        ui.label(RichText::new(&l.progress).size(t.small).color(t.dim));
+                        if l.rows.is_empty() {
+                            ui.label(RichText::new("no measured structures").color(t.dim));
+                        }
+                        for row in &l.rows {
+                            let on = key.as_deref() == Some(row.key.as_str());
+                            let text = row.name.clone().unwrap_or_else(|| row.key.clone());
+                            let pct = row.percent.map_or("—".into(), |p| format!("{p:.0}%"));
+                            ui.horizontal(|ui| {
+                                let colour = if row.name.is_some() { t.fg } else { t.muted };
+                                let r = ui
+                                    .selectable_label(on, RichText::new(&text).color(colour))
+                                    .on_hover_text(&row.key);
+                                if r.clicked() {
+                                    chosen = Some(row.key.clone());
+                                }
+                                ui.label(RichText::new(pct).size(t.small).color(t.dim));
+                                if row.contradiction {
+                                    badge(ui, t, "contradicts");
+                                }
+                            });
+                        }
+                    }
+                }
+            },
+            |ui| match &steps {
+                None => {
+                    ui.label(RichText::new("select a structure").color(t.dim));
+                }
+                Some(Err(r)) => {
+                    ui.label(RichText::new(r.to_string()).color(t.red));
+                }
+                Some(Ok(list)) => {
+                    if self.steps.list(ui, t, list) {
+                        self.draft = Draft::default();
+                    }
+                    ui.separator();
+                    if let Some(i) = self.steps.shown(list) {
+                        let step = &list.steps[i];
+                        if self.steps.tabs(ui, t, step) {
+                            let layout = layout.as_ref().and_then(|l| l.as_ref().ok());
+                            if let Some(k) = &key {
+                                self.fill(ui, t, atlas, k, i, step, list, layout, status);
+                            }
+                        } else {
+                            step_panel::evidence(ui, t, step);
+                        }
+                    }
+                }
+            },
+            |ui| match &layout {
+                None => {
+                    ui.label(RichText::new("select a structure").color(t.dim));
+                }
+                Some(Err(r)) => {
+                    ui.label(RichText::new(r.to_string()).color(t.red));
+                }
+                Some(Ok(l)) => middle(ui, t, l),
+            },
+        );
+        if let Some(k) = chosen {
+            sel.layout = Some(k);
+            self.steps = StepPanel::default();
+            self.draft = Draft::default();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fill(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        key: &str,
+        i: usize,
+        step: &StepItem,
+        list: &StepList,
+        layout: Option<&Layout>,
+        status: &mut Option<String>,
+    ) {
+        step_panel::why(ui, t, step);
+        if !step.form {
+            no_form(ui, t);
+            return;
+        }
+        let field = layout.and_then(|l| {
+            l.fields
+                .iter()
+                .find(|f| Some(f.offset) == step.offset)
+                .cloned()
+        });
+        let (name, ty) = match (step.kind, &field) {
+            (StepKind::Structure, _) => (
+                layout.and_then(|l| l.name.clone()).unwrap_or_default(),
+                String::new(),
+            ),
+            (StepKind::Field, Some(f)) => (f.name.clone(), f.ty.clone()),
+            _ => (String::new(), String::new()),
+        };
+        self.draft.of(key, i, &name, &ty);
+        let d = &mut self.draft;
+        let rev = atlas.revision();
+        match step.kind {
+            StepKind::Structure => {
+                step_panel::field(
+                    ui,
+                    "structure's name",
+                    &mut d.name,
+                    "a name for the structure",
+                );
+                let source = step_panel::source_pick(
+                    ui,
+                    t,
+                    "layout-structure-source",
+                    &list.sources,
+                    &mut d.source,
+                );
+                if ui.button("Name the structure").clicked() {
+                    if let Some(s) = source {
+                        let e = Edit::Structure {
+                            layout: key.into(),
+                            name: d.name.trim().into(),
+                            source: s.pick,
+                        };
+                        run(atlas, vec![e], d, status);
+                    }
+                }
+                refusal_line(ui, t, d);
+                proposals_of(ui, t, atlas, rev, key, None, d, status);
+            }
+            StepKind::Field => {
+                let Some(f) = field else {
+                    ui.label(RichText::new("no field of the layout at this offset").color(t.dim));
+                    return;
+                };
+                step_panel::field(ui, "field's name", &mut d.name, "the field's name");
+                step_panel::field(ui, "field's type", &mut d.ty, "its type");
+                let source = step_panel::source_pick(
+                    ui,
+                    t,
+                    "layout-field-source",
+                    &list.sources,
+                    &mut d.source,
+                );
+                if ui.button("Name the field").clicked() {
+                    if let Some(s) = source {
+                        let mut edits = vec![Edit::Field {
+                            layout: key.into(),
+                            index: f.index,
+                            part: Part::Name,
+                            text: d.name.trim().into(),
+                            source: s.pick.clone(),
+                        }];
+                        if d.ty.trim() != f.ty {
+                            edits.push(Edit::Field {
+                                layout: key.into(),
+                                index: f.index,
+                                part: Part::Type,
+                                text: d.ty.trim().into(),
+                                source: s.pick,
+                            });
+                        }
+                        run(atlas, edits, d, status);
+                    }
+                }
+                refusal_line(ui, t, d);
+                proposals_of(ui, t, atlas, rev, key, Some(f.index), d, status);
+            }
+            StepKind::Filler => {
+                let points = split_points(&step.why);
+                if points.is_empty() {
+                    ui.label(
+                        RichText::new("no access begins or ends inside: nothing to split yet")
+                            .color(t.dim),
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for p in points {
+                        if ui.button(format!("Split at +{p}")).clicked() {
+                            let e = Edit::Split {
+                                layout: key.into(),
+                                at: p,
+                            };
+                            run(atlas, vec![e], d, status);
+                        }
+                    }
+                    if let Some(f) = &field {
+                        if ui
+                            .button("Merge into filler")
+                            .on_hover_text("with the field after it")
+                            .clicked()
+                        {
+                            let e = Edit::Merge {
+                                layout: key.into(),
+                                index: f.index,
+                            };
+                            run(atlas, vec![e], d, status);
+                        }
+                    }
+                });
+            }
+            StepKind::Same => {
+                ui.label(
+                    RichText::new(
+                        "The layouts one object reaches with it (decision-22): its Evidence lists them.",
+                    )
+                    .color(t.dim),
+                );
+            }
+            _ => {
+                ui.label(
+                    RichText::new("A judgement in names/, when the rest is done.").color(t.dim),
+                );
+            }
+        }
+        if !matches!(step.kind, StepKind::Structure | StepKind::Field) {
+            refusal_line(ui, t, &self.draft);
+        }
+        ui.horizontal_wrapped(|ui| {
+            if !step.cited.is_empty() {
+                ui.label(RichText::new("sources").size(t.small).color(t.dim));
+            }
+            step_panel::chips(ui, t, &step.cited);
+        });
+    }
+}
+
+/// Where an access begins or ends inside a filler, as its step says (`+16`).
+fn split_points(why: &str) -> Vec<u64> {
+    why.split(|c: char| c.is_whitespace() || c == ',' || c == ':')
+        .filter_map(|w| w.strip_prefix('+')?.parse().ok())
+        .collect()
+}
+
+/// What is proposed for the structure's name or a field's, each taken with its own source.
+#[allow(clippy::too_many_arguments)]
+fn proposals_of(
+    ui: &mut Ui,
+    t: &Theme,
+    atlas: &mut dyn Atlas,
+    rev: atlas_api::Revision,
+    key: &str,
+    field: Option<usize>,
+    d: &mut Draft,
+    status: &mut Option<String>,
+) {
+    let index = field;
+    let Ok(p) = atlas.layout_proposals(rev, key, field) else {
+        return;
+    };
+    if p.names.is_empty() && p.types.is_empty() {
+        return;
+    }
+    ui.label(RichText::new("proposed").size(t.small).color(t.dim));
+    let mut take = None;
+    for n in &p.names {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(format!("Take the name {}", n.name)).clicked() {
+                take = Some(match index {
+                    Some(index) => Edit::Field {
+                        layout: key.into(),
+                        index,
+                        part: Part::Name,
+                        text: n.name.clone(),
+                        source: n.source.clone(),
+                    },
+                    None => Edit::Structure {
+                        layout: key.into(),
+                        name: n.name.clone(),
+                        source: n.source.clone(),
+                    },
+                });
+            }
+            ui.label(RichText::new(&n.what).size(t.small).color(t.dim));
+        });
+    }
+    if let Some(index) = index {
+        for ty in &p.types {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(format!("Take the type {}", ty.ty)).clicked() {
+                    take = Some(Edit::Field {
+                        layout: key.into(),
+                        index,
+                        part: Part::Type,
+                        text: ty.ty.clone(),
+                        source: atlas_api::Source::Measurement {
+                            fact: ty.why.clone(),
+                        },
+                    });
+                }
+                ui.label(RichText::new(&ty.why).size(t.small).color(t.dim));
+            });
+        }
+    }
+    if let Some(e) = take {
+        run(atlas, vec![e], d, status);
+    }
+}
+
+/// The definition, the bytes and the fields of an API structure.
+fn middle(ui: &mut Ui, t: &Theme, l: &Layout) {
+    list_head(ui, t, "definition", "◐ measured · ● sourced · × unsourced");
+    let block = l.block.join("\n");
+    ui.add(egui::Label::new(RichText::new(block).monospace().size(t.small).color(t.soft)).extend());
+    ui.add_space(8.0);
+    list_head(
+        ui,
+        t,
+        "bytes",
+        "W written · 0 zero · R read · │ a field begins",
+    );
+    for row in &l.grid {
+        let mut line = format!("+{:04x} ", row.base);
+        for c in &row.cells {
+            line.push(if c.boundary { '│' } else { ' ' });
+            line.push_str(&c.symbol);
+        }
+        ui.add(egui::Label::new(RichText::new(line).monospace().color(t.fg)).extend());
+    }
+    ui.add_space(8.0);
+    list_head(ui, t, "fields", "FIELD · NAME : TYPE · FROM");
+    egui::Grid::new("layout-fields")
+        .num_columns(3)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for f in &l.fields {
+                ui.label(RichText::new(format!("+{}", f.offset)).color(t.dim));
+                ui.horizontal(|ui| {
+                    let colour = if f.filler { t.muted } else { t.fg };
+                    ui.label(RichText::new(&f.name).color(colour));
+                    ui.label(RichText::new(":").color(t.dim));
+                    ui.label(RichText::new(&f.ty).color(t.type_blue));
+                });
+                ui.horizontal(|ui| {
+                    step_panel::chips(ui, t, &f.cited);
+                    for fault in &f.faults {
+                        chip(ui, t, fault, Tone::Red, None);
+                    }
+                });
+                ui.end_row();
+            }
+        });
+}
+
+// ---------------------------------------------------------------- module state
+
+#[derive(Default)]
+pub struct RangesView {
+    steps: StepPanel,
+    draft: Draft,
+}
+
+impl RangesView {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        status: &mut Option<String>,
+    ) {
+        let Some(library) = library(atlas, sel) else {
+            ui.label(RichText::new("no library").color(t.dim));
+            return;
+        };
+        let rev = atlas.revision();
+        let ranges = atlas.module_state(rev, &library);
+        if sel.range.is_none() {
+            sel.range = ranges
+                .as_ref()
+                .ok()
+                .and_then(|r| r.first())
+                .map(|r| (r.start, r.end));
+        }
+        let at = sel.range;
+        let steps = at.map(|(s, e)| atlas.range_steps(rev, &library, s, e));
+        let all = ranges.clone().unwrap_or_default();
+        let mut chosen = None;
+        columns(
+            ui,
+            "ranges",
+            |ui| {
+                list_head(ui, t, "MODULE STATE", "internal · not in headers");
+                chip(ui, t, "annotations/ · this image only", Tone::Neutral, None);
+                match &ranges {
+                    Err(r) => {
+                        ui.label(RichText::new(r.to_string()).color(t.red));
+                    }
+                    Ok(list) if list.is_empty() => {
+                        ui.label(RichText::new("no candidate ranges (ABI-152)").color(t.dim));
+                    }
+                    Ok(list) => {
+                        for r in list {
+                            let on = at == Some((r.start, r.end));
+                            let text = r
+                                .structure
+                                .clone()
+                                .unwrap_or_else(|| format!("{} .. {}", hex(r.start), hex(r.end)));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .selectable_label(on, text)
+                                    .on_hover_text(format!(
+                                        "{} address(es), {} function(s)",
+                                        r.addresses, r.functions
+                                    ))
+                                    .clicked()
+                                {
+                                    chosen = Some((r.start, r.end));
+                                }
+                                if r.api {
+                                    chip(
+                                        ui,
+                                        t,
+                                        "API",
+                                        Tone::Amber,
+                                        Some("handed out: a function returns a pointer into it — API too"),
+                                    );
+                                } else {
+                                    chip(ui, t, "internal", Tone::Neutral, None);
+                                }
+                                ui.label(
+                                    RichText::new(format!("{} addr · {} fn", r.addresses, r.functions))
+                                        .size(t.small)
+                                        .color(t.dim),
+                                );
+                            });
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(
+                                    "⚠ a range a function hands out through its arguments is API too: \
+                                     its step binds it to the names/ structure, so one memory has one name",
+                                )
+                                .size(t.small)
+                                .color(t.faint),
+                            )
+                            .wrap(),
+                        );
+                    }
+                }
+            },
+            |ui| match &steps {
+                None => {
+                    ui.label(RichText::new("select a range").color(t.dim));
+                }
+                Some(Err(r)) => {
+                    ui.label(RichText::new(r.to_string()).color(t.red));
+                }
+                Some(Ok(list)) => {
+                    if self.steps.list(ui, t, list) {
+                        self.draft = Draft::default();
+                    }
+                    ui.separator();
+                    if let (Some(i), Some((start, end))) = (self.steps.shown(list), at) {
+                        let step = &list.steps[i];
+                        if self.steps.tabs(ui, t, step) {
+                            let range = all.iter().find(|r| r.start == start && r.end == end);
+                            self.fill(
+                                ui,
+                                t,
+                                atlas,
+                                &library,
+                                (start, end),
+                                range,
+                                &all,
+                                i,
+                                list,
+                                status,
+                            );
+                        } else {
+                            step_panel::evidence(ui, t, step);
+                        }
+                    }
+                }
+            },
+            |ui| match &steps {
+                Some(Ok(list)) => accesses(ui, t, list),
+                Some(Err(r)) => {
+                    ui.label(RichText::new(r.to_string()).color(t.red));
+                }
+                None => {
+                    ui.label(RichText::new("select a range").color(t.dim));
+                }
+            },
+        );
+        if let Some(r) = chosen {
+            sel.range = Some(r);
+            self.steps = StepPanel::default();
+            self.draft = Draft::default();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fill(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        library: &str,
+        (start, end): (u64, u64),
+        range: Option<&Range>,
+        all: &[Range],
+        i: usize,
+        list: &StepList,
+        status: &mut Option<String>,
+    ) {
+        let step = &list.steps[i];
+        step_panel::why(ui, t, step);
+        if !step.form {
+            no_form(ui, t);
+            return;
+        }
+        let laid = range.and_then(|r| r.structure.clone());
+        self.draft.of(
+            &format!("{start:#x}"),
+            i,
+            laid.as_deref().unwrap_or_default(),
+            "",
+        );
+        let Some(image) = image_of(atlas, library) else {
+            ui.label(RichText::new("no export of this library to select its image").color(t.red));
+            return;
+        };
+        let d = &mut self.draft;
+        let source = step_panel::source_pick(ui, t, "range-source", &list.sources, &mut d.source);
+        let scalar = scalar_width(list, end - start);
+        match step.kind {
+            StepKind::Bind | StepKind::Structure => {
+                step_panel::field(ui, "range's name", &mut d.name, "a name for the range");
+                if ui.button("Name the range").clicked() {
+                    if let Some(s) = &source {
+                        let e = Edit::Global {
+                            function: image.clone(),
+                            at: start,
+                            size: end - start,
+                            name: d.name.trim().into(),
+                            source: s.pick.clone(),
+                        };
+                        run(atlas, vec![e], d, status);
+                    }
+                }
+                ui.label(
+                    RichText::new("or reshape the candidate range (it stays measured, untouched):")
+                        .size(t.small)
+                        .color(t.faint),
+                );
+                ui.horizontal(|ui| {
+                    step_panel::field(ui, "split at", &mut d.offset, "+N");
+                });
+                step_panel::field(ui, "the rest", &mut d.rest, "a name for the bytes after it");
+                if ui.button("Split the range").clicked() {
+                    match split(start, end, laid.as_deref(), &d.offset, &d.rest) {
+                        Err(why) => d.refusal = Some(why),
+                        Ok((at, name, kept)) => {
+                            if let Some(s) = &source {
+                                let edits = vec![
+                                    Edit::Global {
+                                        function: image.clone(),
+                                        at: start,
+                                        size: at,
+                                        name: kept,
+                                        source: s.pick.clone(),
+                                    },
+                                    Edit::Global {
+                                        function: image.clone(),
+                                        at: start + at,
+                                        size: end - start - at,
+                                        name,
+                                        source: s.pick.clone(),
+                                    },
+                                ];
+                                run(atlas, edits, d, status);
+                            }
+                        }
+                    }
+                }
+                let before = all.iter().find(|r| r.end == start);
+                let after = all.iter().find(|r| r.start == end);
+                for other in [before, after].into_iter().flatten() {
+                    let label = format!("Merge with {} .. {}", hex(other.start), hex(other.end));
+                    if ui
+                        .button(label)
+                        .on_hover_text("one structure over both, under the name above")
+                        .clicked()
+                    {
+                        if let Some(s) = &source {
+                            let lo = start.min(other.start);
+                            let e = Edit::Global {
+                                function: image.clone(),
+                                at: lo,
+                                size: end.max(other.end) - lo,
+                                name: d.name.trim().into(),
+                                source: s.pick.clone(),
+                            };
+                            run(atlas, vec![e], d, status);
+                        }
+                    }
+                }
+                step_panel::field(ui, "scalar's name", &mut d.scalar, "one value, no fields");
+                ui.label(
+                    RichText::new(format!("the first {scalar} byte(s): one value, no fields"))
+                        .size(t.small)
+                        .color(t.dim),
+                );
+                if ui.button("Name the scalar").clicked() {
+                    if let Some(s) = &source {
+                        let e = Edit::GlobalScalar {
+                            function: image.clone(),
+                            at: start,
+                            size: scalar,
+                            part: Part::Name,
+                            text: d.scalar.trim().into(),
+                            source: s.pick.clone(),
+                        };
+                        run(atlas, vec![e], d, status);
+                    }
+                }
+            }
+            StepKind::Field => {
+                let offset = step.offset.unwrap_or(0);
+                let size = step.size.unwrap_or(1).max(1);
+                step_panel::field(ui, "field's name", &mut d.name, &step.text);
+                step_panel::field(ui, "field's type", &mut d.ty, "once named");
+                if ui.button("Name the field").clicked() {
+                    if let Some(s) = &source {
+                        let mut edits = vec![Edit::GlobalField {
+                            function: image.clone(),
+                            at: start,
+                            offset,
+                            size,
+                            part: Part::Name,
+                            text: d.name.trim().into(),
+                            source: s.pick.clone(),
+                        }];
+                        if !d.ty.trim().is_empty() {
+                            edits.push(Edit::GlobalField {
+                                function: image.clone(),
+                                at: start,
+                                offset,
+                                size,
+                                part: Part::Type,
+                                text: d.ty.trim().into(),
+                                source: s.pick.clone(),
+                            });
+                        }
+                        run(atlas, edits, d, status);
+                    }
+                }
+                if ui
+                    .button("Name it as a scalar")
+                    .on_hover_text(format!(
+                        "{} alone, {size} byte(s): one value",
+                        hex(start + offset)
+                    ))
+                    .clicked()
+                {
+                    if let Some(s) = &source {
+                        let e = Edit::GlobalScalar {
+                            function: image.clone(),
+                            at: start + offset,
+                            size,
+                            part: Part::Name,
+                            text: d.name.trim().into(),
+                            source: s.pick.clone(),
+                        };
+                        run(atlas, vec![e], d, status);
+                    }
+                }
+            }
+            _ => {
+                ui.label(RichText::new("When every field is named.").color(t.dim));
+            }
+        }
+        refusal_line(ui, t, &self.draft);
+    }
+}
+
+/// The width of the one value a scalar over the range's first bytes is: the first access's, else
+/// up to the next access, else the range.
+fn scalar_width(list: &StepList, size: u64) -> u64 {
+    let fields: Vec<&StepItem> = list
+        .steps
+        .iter()
+        .filter(|s| s.kind == StepKind::Field)
+        .collect();
+    match fields.iter().find(|s| s.offset == Some(0)) {
+        Some(f) if f.size.unwrap_or(0) > 0 => f.size.unwrap_or(1),
+        _ => fields
+            .iter()
+            .filter_map(|s| s.offset)
+            .filter(|o| *o > 0)
+            .min()
+            .unwrap_or(size),
+    }
+}
+
+/// A split typed as an offset and a name for the rest: the structure over the range keeps the
+/// bytes before it under its name. What cannot be sent is refused here, before anything is.
+fn split(
+    start: u64,
+    end: u64,
+    kept: Option<&str>,
+    offset: &str,
+    rest: &str,
+) -> Result<(u64, String, String), String> {
+    let kept = kept.ok_or("name the structure over the range first: a split divides it")?;
+    let o = offset.trim().trim_start_matches('+');
+    let at = match o.strip_prefix("0x") {
+        Some(h) => u64::from_str_radix(h, 16).ok(),
+        None => o.parse().ok(),
+    };
+    let at = at
+        .filter(|a| *a > 0 && start + a < end)
+        .ok_or_else(|| format!("an offset inside the range: +1 to +{}", end - start - 1))?;
+    if rest.trim().is_empty() {
+        return Err("a name for the bytes after the split".into());
+    }
+    Ok((at, rest.trim().into(), kept.into()))
+}
+
+/// The accesses of the range by address, as its field steps hold them.
+fn accesses(ui: &mut Ui, t: &Theme, list: &StepList) {
+    list_head(
+        ui,
+        t,
+        "accesses",
+        "measured, from the instruction stream (ABI-152)",
+    );
+    let fields: Vec<&StepItem> = list
+        .steps
+        .iter()
+        .filter(|s| s.kind == StepKind::Field)
+        .collect();
+    if fields.is_empty() {
+        ui.label(RichText::new("no measured access").color(t.dim));
+    }
+    egui::Grid::new("range-accesses")
+        .num_columns(3)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for s in fields {
+                ui.label(RichText::new(&s.label).monospace().color(t.fg));
+                ui.label(
+                    RichText::new(s.size.map_or("—".into(), |n| format!("{n} B"))).color(t.dim),
+                );
+                ui.label(RichText::new(&s.why).size(t.small).color(t.soft));
+                ui.end_row();
+            }
+        });
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new("named in annotations/ · this image only, never a header")
+            .size(t.small)
+            .color(t.faint),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filler_s_split_points_are_read_from_its_step() {
+        assert_eq!(
+            split_points("an access begins or ends at +16: split there"),
+            vec![16]
+        );
+        // Control: a why with no offset offers none.
+        assert_eq!(
+            split_points("no access begins or ends inside"),
+            Vec::<u64>::new()
+        );
+    }
+
+    #[test]
+    fn a_split_is_refused_before_it_is_sent_where_it_cannot_be() {
+        assert_eq!(
+            split(0x10, 0x18, Some("S"), "+4", "Rest"),
+            Ok((4, "Rest".into(), "S".into()))
+        );
+        assert!(split(0x10, 0x18, None, "+4", "Rest").is_err());
+        assert!(split(0x10, 0x18, Some("S"), "+8", "Rest").is_err());
+        // Control: no name for the rest.
+        assert!(split(0x10, 0x18, Some("S"), "+4", " ").is_err());
+    }
+}
