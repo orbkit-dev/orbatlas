@@ -596,6 +596,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
             reqs: vec![set_req(body)],
         });
     }
+    plans.extend(code_view_plans(r, first)?);
 
     // save and discard, each over the first local named
     let first_edit = CustomizeLocal {
@@ -639,7 +640,10 @@ fn function_view_plans(r: &Recording) -> Result<Vec<Plan>, String> {
         let Some(pick) = crate::function_views::first_pick(form) else {
             continue;
         };
-        let source = Source::from_pick(&pick).map_err(|e| format!("{part}: {}", e.message))?;
+        // A pick the form offers first that writes no source is not recorded as an edit.
+        let Ok(source) = Source::from_pick(&pick) else {
+            continue;
+        };
         let sourced_at = |target: Value,
                           text: &str,
                           source: &Source,
@@ -852,6 +856,170 @@ fn function_view_plans(r: &Recording) -> Result<Vec<Plan>, String> {
                     }],
                 });
             }
+        }
+    }
+    Ok(plans)
+}
+
+/// ATL-2.4: each value of the first function's merged variables named alone; a structure of
+/// its image, and its first local typed as it; its first local with the first source its form
+/// in annotations/ offers; the structure over the first global the functions read, and its
+/// field.
+fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Vec<Plan>, String> {
+    use atlas_fake::typed;
+    let mut plans = Vec::new();
+    let c = r.c.first().ok_or("the recording holds no C")?;
+    let function = c.function.clone();
+    let source = first.source.pick.clone();
+    for (k, v) in c.values.iter().enumerate() {
+        let Some(storage) = &v.storage else { continue };
+        let at = c.lines.iter().enumerate().find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.value == Some(k))
+                .map(|j| (i, j, l.tokens[j].clone()))
+        });
+        let Some((i, j, t)) = at else { continue };
+        let pick = match &t.subject {
+            Some(Subject::Local { storage: s }) => r
+                .forms
+                .iter()
+                .find(|f| f.local.function == function && f.local.storage == *s)
+                .map(|f| f.source.pick.clone())
+                .unwrap_or_else(|| source.clone()),
+            _ => source.clone(),
+        };
+        plans.push(Plan {
+            edit: Edit::Value {
+                function: function.clone(),
+                storage: storage.clone(),
+                name: typed::value(k),
+                source: pick.clone(),
+            },
+            setup: vec![],
+            reqs: vec![req(
+                "c/local",
+                json!({"line": i, "token": j, "part": "name", "text": typed::value(k),
+                       "value": true, "expect": t.text, "source": pick_json(&pick)}),
+                Some("name"),
+            )],
+        });
+    }
+    let structure = req(
+        "annotate",
+        json!({"target": {"kind": "structure", "size": typed::IMAGE_STRUCTURE_SIZE},
+               "text": typed::IMAGE_STRUCTURE, "source": pick_json(&source)}),
+        Some("name"),
+    );
+    plans.push(Plan {
+        edit: Edit::ImageStructure {
+            function: function.clone(),
+            name: typed::IMAGE_STRUCTURE.into(),
+            size: typed::IMAGE_STRUCTURE_SIZE,
+            source: source.clone(),
+        },
+        setup: vec![],
+        reqs: vec![structure],
+    });
+    let typed_as = CustomizeLocal {
+        local: first.local.clone(),
+        name: typed::local(0),
+        ty: format!("struct {}", typed::IMAGE_STRUCTURE),
+        array: None,
+        source: source.clone(),
+    };
+    plans.push(Plan {
+        reqs: local_reqs(c.address, &first.ty, first.array, &typed_as),
+        edit: Edit::Local(typed_as),
+        setup: vec![req(
+            "annotate",
+            json!({"target": {"kind": "structure", "size": typed::IMAGE_STRUCTURE_SIZE},
+                   "text": typed::IMAGE_STRUCTURE, "source": pick_json(&source)}),
+            None,
+        )],
+    });
+    let local_form = r
+        .function_views
+        .source_forms
+        .iter()
+        .find_map(|(of, f)| match (of, f) {
+            (
+                FormFor::Local {
+                    local,
+                    part: Part::Name,
+                },
+                Ok(f),
+            ) if *local == first.local => Some(f),
+            _ => None,
+        });
+    if let Some(pick) = local_form.and_then(crate::function_views::first_pick) {
+        if let Ok(other) = Source::from_pick(&pick) {
+            if other != source {
+                let named = CustomizeLocal {
+                    local: first.local.clone(),
+                    name: typed::local(0),
+                    ty: first.ty.clone(),
+                    array: first.array,
+                    source: other,
+                };
+                plans.push(Plan {
+                    reqs: local_reqs(c.address, &first.ty, first.array, &named),
+                    edit: Edit::Local(named),
+                    setup: vec![],
+                });
+            }
+        }
+    }
+    let global = r
+        .code_views
+        .globals
+        .iter()
+        .find_map(|(at, g)| Some((at, g.as_ref().ok()?)));
+    if let Some((at, g)) = global {
+        if let Some(src) = &g.source {
+            let path = |route: &str| crate::spike::route_of(&at.function, route);
+            let structure = Req {
+                path: path("annotate"),
+                body: json!({"target": {"kind": "global", "at": g.start, "size": g.size},
+                             "text": typed::GLOBAL, "source": pick_json(&src.pick)}),
+                field: Some("name"),
+            };
+            plans.push(Plan {
+                edit: Edit::Global {
+                    function: at.function.clone(),
+                    at: g.start,
+                    size: g.size,
+                    name: typed::GLOBAL.into(),
+                    source: src.pick.clone(),
+                },
+                setup: vec![],
+                reqs: vec![structure],
+            });
+            let width = g.width.unwrap_or(8);
+            plans.push(Plan {
+                edit: Edit::GlobalField {
+                    function: at.function.clone(),
+                    at: g.start,
+                    offset: g.offset,
+                    size: width,
+                    part: Part::Name,
+                    text: typed::GLOBAL_FIELD.into(),
+                    source: src.pick.clone(),
+                },
+                setup: vec![Req {
+                    path: path("annotate"),
+                    body: json!({"target": {"kind": "global", "at": g.start, "size": g.size},
+                                 "text": typed::GLOBAL, "source": pick_json(&src.pick)}),
+                    field: None,
+                }],
+                reqs: vec![Req {
+                    path: path("annotate"),
+                    body: json!({"target": {"kind": "global_field", "at": g.start,
+                                            "offset": g.offset, "size": width, "part": "name"},
+                                 "text": typed::GLOBAL_FIELD, "source": pick_json(&src.pick)}),
+                    field: Some("name"),
+                }],
+            });
         }
     }
     Ok(plans)

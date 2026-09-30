@@ -234,7 +234,7 @@ fn customize_variable_is_a_modal_with_the_form() {
         Some(p.local.as_str())
     );
     assert!(has(&h, "array of"));
-    assert!(has(&h, "change"));
+    assert!(has(&h, "change: the source"));
     shot(&mut h, "dialog");
     h.key_press(Key::Escape);
     h.run_steps(2);

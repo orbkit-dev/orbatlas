@@ -1,13 +1,17 @@
-//! The code view: Ghidra's C of the function selected, its tokens, the call card on hover, the
-//! token menu on a right click, and Customize variable from the menu.
+//! The code view: Ghidra's C of the function selected and its listing, as two tabs; its tokens,
+//! the call card on hover, the token menu on a right click; a call followed and the way back;
+//! a library nothing measures read-only under its banner; text selected by a drag across tokens
+//! and lines and copied as shown; Customize variable, one value of a merged variable, and a
+//! global's structure and field, from the menu.
 
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, FunctionC, FunctionId, LocalId, Refusal, Revision, Subject,
-    TokenAt, TokenMenu,
+    Action, Atlas, CallAt, CallCard, CodeLine, Followed, FunctionC, FunctionId, Listing, LocalId,
+    MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, View,
 };
 
+use super::annotate::{GlobalDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
 use crate::components::{call_card, code_line, token_menu, TokenLook};
 use crate::keys::KeyMap;
@@ -15,11 +19,12 @@ use crate::shell::action_command;
 use crate::theme::Theme;
 use crate::Selection;
 
-/// What closes the token menu. Both are on; a test turns one off as its control.
+/// What closes the token menu. All are on; a test turns one off as its control.
 #[derive(Clone, Copy, Debug)]
 pub struct MenuClosing {
     pub on_escape: bool,
     pub on_press_outside: bool,
+    pub on_scroll: bool,
 }
 
 impl Default for MenuClosing {
@@ -27,6 +32,7 @@ impl Default for MenuClosing {
         MenuClosing {
             on_escape: true,
             on_press_outside: true,
+            on_scroll: true,
         }
     }
 }
@@ -39,6 +45,10 @@ fn finds(query: &str, text: &str) -> bool {
 
 /// The room a card needs under its call; with less, it opens over the call.
 const CARD_ROOM: f32 = 260.0;
+
+/// The front end's own items of the token menu, after the token's.
+pub const COPY_LINE: &str = "Copy line";
+pub const COPY_FUNCTION: &str = "Copy function";
 
 struct Hover {
     at: CallAt,
@@ -65,12 +75,90 @@ struct Menu {
     rect: Option<Rect>,
 }
 
+/// The view's own menu, on a right click away from a token.
+struct ViewMenu {
+    pos: Pos2,
+    line: Option<usize>,
+    rect: Option<Rect>,
+}
+
+/// Where the code view was: what Back returns to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub function: FunctionId,
+    pub view: View,
+    pub line: Option<usize>,
+}
+
+/// A token of the view: its line and its index.
+pub type TokenPos = (usize, usize);
+
+/// Text selected by a drag, from one token to another, both in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextRange {
+    pub from: TokenPos,
+    pub to: TokenPos,
+}
+
+impl TextRange {
+    fn of(a: TokenPos, b: TokenPos) -> TextRange {
+        if a <= b {
+            TextRange { from: a, to: b }
+        } else {
+            TextRange { from: b, to: a }
+        }
+    }
+
+    fn holds(&self, p: TokenPos) -> bool {
+        self.from <= p && p <= self.to
+    }
+}
+
+/// The text of `range` of `lines`, as shown: the lines joined by a newline.
+pub fn range_text(lines: &[CodeLine], range: TextRange) -> String {
+    let mut out = Vec::new();
+    let last_line = range.to.0.min(lines.len().saturating_sub(1));
+    for (i, line) in lines
+        .iter()
+        .enumerate()
+        .take(last_line + 1)
+        .skip(range.from.0)
+    {
+        let tokens = &line.tokens;
+        let first = if i == range.from.0 { range.from.1 } else { 0 };
+        let last = if i == range.to.0 {
+            range.to.1.min(tokens.len().saturating_sub(1))
+        } else {
+            tokens.len().saturating_sub(1)
+        };
+        let text: String = tokens
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j >= first && *j <= last)
+            .map(|(_, t)| t.text.as_str())
+            .collect();
+        out.push(text);
+    }
+    out.join("\n")
+}
+
+fn line_text(line: &CodeLine) -> String {
+    line.tokens.iter().map(|t| t.text.as_str()).collect()
+}
+
 pub struct CodeView {
     c: Option<(Revision, FunctionId, Result<FunctionC, Refusal>)>,
+    listing: Option<(Revision, FunctionId, Result<Listing, Refusal>)>,
+    /// The tab shown: the C or the listing.
+    pub view: View,
+    shown_view: View,
     hover: Option<Hover>,
     card: Option<Card>,
     menu: Option<Menu>,
+    view_menu: Option<ViewMenu>,
     customize: Option<Customize>,
+    value: Option<ValueDialog>,
+    global: Option<GlobalDialog>,
     /// Find's text, while Find is open.
     pub find: Option<String>,
     find_focus: bool,
@@ -79,21 +167,47 @@ pub struct CodeView {
     /// Seconds the pointer rests on a call before its card opens.
     pub hover_delay: f64,
     pub closing: MenuClosing,
+    /// The places left by following a call, the last one last.
+    pub back: Vec<Place>,
+    /// A line to scroll to on the next frame.
+    scroll_to: Option<usize>,
+    /// The lines Show every use marks.
+    uses: Vec<usize>,
+    /// The text selected by a drag, or by Select all.
+    pub range: Option<TextRange>,
+    anchor: Option<TokenPos>,
+    /// Where each token was drawn last frame.
+    rects: Vec<(TokenPos, Rect)>,
+    /// The text the view last put on the clipboard.
+    pub copied: Option<String>,
 }
 
 impl Default for CodeView {
     fn default() -> CodeView {
         CodeView {
             c: None,
+            listing: None,
+            view: View::C,
+            shown_view: View::C,
             hover: None,
             card: None,
             menu: None,
+            view_menu: None,
             customize: None,
+            value: None,
+            global: None,
             find: None,
             find_focus: false,
             selected_rect: None,
             hover_delay: 0.4,
             closing: MenuClosing::default(),
+            back: Vec::new(),
+            scroll_to: None,
+            uses: Vec::new(),
+            range: None,
+            anchor: None,
+            rects: Vec::new(),
+            copied: None,
         }
     }
 }
@@ -103,18 +217,23 @@ impl CodeView {
         self.menu.is_some()
     }
 
+    pub fn view_menu_open(&self) -> bool {
+        self.view_menu.is_some()
+    }
+
     pub fn card_open(&self) -> bool {
         self.card.is_some()
     }
 
     pub fn customize_open(&self) -> bool {
-        self.customize.is_some()
+        self.customize.is_some() || self.value.is_some() || self.global.is_some()
     }
 
     /// A popup or a dialog of the view is open: the plain keys are theirs.
     pub fn popup_open(&self) -> bool {
         self.menu.is_some()
-            || self.customize.is_some()
+            || self.view_menu.is_some()
+            || self.customize_open()
             || self.card.as_ref().is_some_and(|c| c.pinned)
     }
 
@@ -124,12 +243,10 @@ impl CodeView {
         self.find_focus = true;
     }
 
-    /// How many tokens of the C Find finds.
+    /// How many tokens of the view Find finds.
     pub fn found(&self) -> usize {
-        let (Some(q), Some((_, _, Ok(c)))) = (&self.find, &self.c) else {
-            return 0;
-        };
-        c.lines
+        let Some(q) = &self.find else { return 0 };
+        self.lines()
             .iter()
             .flat_map(|l| &l.tokens)
             .filter(|t| finds(q, &t.text))
@@ -144,13 +261,50 @@ impl CodeView {
         }
     }
 
+    /// The lines of the tab shown, as last read.
+    pub fn lines(&self) -> Vec<CodeLine> {
+        match self.view {
+            View::C => self.shown().map(|c| c.lines.clone()).unwrap_or_default(),
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.lines.iter().map(|l| l.line.clone()).collect(),
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// `text` put on the clipboard, and kept as the text copied last.
+    pub fn put(&mut self, ctx: &egui::Context, text: String) {
+        ctx.copy_text(text.clone());
+        self.copied = Some(text);
+    }
+
+    /// The whole view selected (⌘A).
+    pub fn select_all(&mut self) {
+        let lines = self.lines();
+        let Some(last) = lines.len().checked_sub(1) else {
+            return;
+        };
+        let end = lines[last].tokens.len().saturating_sub(1);
+        self.range = Some(TextRange {
+            from: (0, 0),
+            to: (last, end),
+        });
+    }
+
+    /// The text selected, as shown, where there is one.
+    pub fn selected_text(&self) -> Option<String> {
+        self.range.map(|r| range_text(&self.lines(), r))
+    }
+
     /// The selection moved by an arrow: `dx` tokens along the C, or `dy` lines, onto a token that
     /// is text.
     pub fn step(&mut self, sel: &mut Selection, dx: i32, dy: i32) {
-        let Some(c) = self.shown() else { return };
-        let text = |i: usize, j: usize| !c.lines[i].tokens[j].text.trim().is_empty();
-        let all: Vec<(usize, usize)> = c
-            .lines
+        let lines = self.lines();
+        let Some(function) = sel.function.clone() else {
+            return;
+        };
+        let text = |i: usize, j: usize| !lines[i].tokens[j].text.trim().is_empty();
+        let all: Vec<(usize, usize)> = lines
             .iter()
             .enumerate()
             .flat_map(|(i, l)| (0..l.tokens.len()).map(move |j| (i, j)))
@@ -162,7 +316,7 @@ impl CodeView {
         let at = sel
             .token
             .as_ref()
-            .filter(|t| t.function == c.function)
+            .filter(|t| t.function == function)
             .map(|t| (t.line, t.token));
         let next = match at {
             None => first,
@@ -188,10 +342,28 @@ impl CodeView {
             }
         };
         sel.token = Some(TokenAt {
-            function: c.function.clone(),
+            function,
             line: next.0,
             token: next.1,
         });
+    }
+
+    /// What the token offers; in code read-only (a library nothing measures), nothing that
+    /// edits.
+    fn menu_of(&self, atlas: &dyn Atlas, token: &TokenAt) -> Result<TokenMenu, Refusal> {
+        let mut menu = match self.view {
+            View::C => atlas.token_menu(atlas.revision(), token),
+            View::Listing => atlas.listing_menu(atlas.revision(), token),
+        }?;
+        if self.shown().is_some_and(|c| c.banner.is_some()) {
+            menu.items.retain(|i| {
+                matches!(
+                    i.action,
+                    Action::Card | Action::Follow | Action::Copy | Action::Uses
+                )
+            });
+        }
+        Ok(menu)
     }
 
     /// The selected token's menu opened, where it is drawn (Enter).
@@ -205,7 +377,7 @@ impl CodeView {
         self.card = None;
         self.hover = None;
         self.menu = Some(Menu {
-            answer: atlas.token_menu(atlas.revision(), &token),
+            answer: self.menu_of(atlas, &token),
             at: token,
             pos: pos + egui::vec2(2.0, 4.0),
             rect: None,
@@ -217,7 +389,7 @@ impl CodeView {
         let Some(token) = &sel.token else {
             return Vec::new();
         };
-        match atlas.token_menu(atlas.revision(), token) {
+        match self.menu_of(atlas, token) {
             Ok(m) => m.items.iter().map(|i| i.action).collect(),
             Err(_) => Vec::new(),
         }
@@ -228,28 +400,117 @@ impl CodeView {
         &mut self,
         action: Action,
         atlas: &mut dyn Atlas,
-        sel: &Selection,
+        sel: &mut Selection,
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) {
-        let (Some(token), Some(c)) = (sel.token.clone(), self.shown().cloned()) else {
+        let Some(token) = sel.token.clone() else {
             return;
         };
         let rev = atlas.revision();
-        self.act(action, token, &c, rev, atlas, ctx, status);
+        self.act(action, token, rev, atlas, sel, ctx, status);
     }
 
-    /// The C, read again when the revision or the function changed: a view never shows state
-    /// from before an edit.
+    /// Back to the place left by the last call followed.
+    pub fn go_back(&mut self, sel: &mut Selection) {
+        let Some(place) = self.back.pop() else { return };
+        sel.function = Some(place.function.clone());
+        sel.token = None;
+        sel.step = None;
+        self.view = place.view;
+        self.scroll_to = place.line;
+        self.range = None;
+        if let Some(line) = place.line {
+            sel.token = Some(TokenAt {
+                function: place.function,
+                line,
+                token: 0,
+            });
+        }
+    }
+
+    /// Where a call leads, gone to: another function, the way back kept; or a line of this one.
+    fn follow(
+        &mut self,
+        at: CallAt,
+        atlas: &dyn Atlas,
+        sel: &mut Selection,
+        status: &mut Option<String>,
+    ) {
+        match atlas.follow(atlas.revision(), self.view, &at) {
+            Ok(Followed::Place { function, message }) => {
+                self.back.push(Place {
+                    function: at.function.clone(),
+                    view: self.view,
+                    line: Some(at.line),
+                });
+                sel.function = Some(function);
+                sel.token = None;
+                sel.step = None;
+                self.range = None;
+                self.scroll_to = None;
+                *status = Some(message);
+            }
+            Ok(Followed::Line { line }) => {
+                self.scroll_to = Some(line);
+                sel.token = Some(TokenAt {
+                    function: at.function,
+                    line,
+                    token: 0,
+                });
+                *status = Some(format!("line {}", line + 1));
+            }
+            Err(r) => *status = Some(r.to_string()),
+        }
+    }
+
+    /// The C and the listing, read again when the revision or the function changed: a view
+    /// never shows state from before an edit.
     fn read(&mut self, atlas: &dyn Atlas, function: &FunctionId) {
         let rev = atlas.revision();
         let fresh = matches!(&self.c, Some((r, f, _)) if *r == rev && f == function);
+        let moved = !matches!(&self.c, Some((_, f, _)) if f == function);
         if !fresh {
             self.c = Some((rev, function.clone(), atlas.function_c(rev, function)));
             self.hover = None;
             self.card = None;
             self.menu = None;
+            self.view_menu = None;
+            if moved {
+                self.range = None;
+                self.uses.clear();
+            }
         }
+        if self.view == View::Listing {
+            let fresh = matches!(&self.listing, Some((r, f, _)) if *r == rev && f == function);
+            if !fresh {
+                self.listing = Some((rev, function.clone(), atlas.listing(rev, function)));
+            }
+        }
+        if self.shown_view != self.view {
+            self.shown_view = self.view;
+            self.hover = None;
+            self.card = None;
+            self.menu = None;
+            self.view_menu = None;
+            self.range = None;
+        }
+    }
+
+    /// The token nearest `pos`: on the line under it, else on the nearest line.
+    fn token_near(&self, pos: Pos2) -> Option<TokenPos> {
+        let on_line = self
+            .rects
+            .iter()
+            .filter(|(_, r)| r.y_range().contains(pos.y));
+        let near = |it: &mut dyn Iterator<Item = &(TokenPos, Rect)>| {
+            it.min_by(|a, b| {
+                let d = |r: &Rect| r.distance_sq_to_pos(pos);
+                d(&a.1).total_cmp(&d(&b.1))
+            })
+            .map(|(p, _)| *p)
+        };
+        near(&mut on_line.into_iter()).or_else(|| near(&mut self.rects.iter()))
     }
 
     pub fn ui(
@@ -266,88 +527,74 @@ impl CodeView {
             return;
         };
         self.read(atlas, &function);
-        let Some((rev, _, answer)) = &self.c else {
-            return;
+        let rev = atlas.revision();
+        let c = match &self.c {
+            Some((_, _, Ok(c))) => c.clone(),
+            Some((_, _, Err(r))) => {
+                let why = r.to_string();
+                self.head(ui, t, sel, None);
+                ui.label(RichText::new(why).color(t.red));
+                return;
+            }
+            None => return,
         };
-        let rev = *rev;
-        let c = match answer {
-            Ok(c) => c.clone(),
-            Err(r) => {
+        let banner = match self.view {
+            View::C => c.banner.clone(),
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.banner.clone(),
+                _ => None,
+            },
+        };
+        self.head(ui, t, sel, Some(&c));
+        if let Some(b) = &banner {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("read-only · {b}"))
+                        .size(t.small)
+                        .color(t.amber),
+                )
+                .wrap(),
+            );
+        }
+        if self.view == View::Listing {
+            if let Some((_, _, Err(r))) = &self.listing {
                 ui.label(RichText::new(r.to_string()).color(t.red));
                 return;
             }
-        };
-
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Ghidra's C").color(t.bright));
-            ui.label(RichText::new(format!("{} · {}", function.library, c.name)).color(t.muted));
-            if let Some(said) = &c.said {
-                ui.label(RichText::new(&said.mark).color(t.said(&said.kind)))
-                    .on_hover_text(&said.words);
-            }
-            ui.label(
-                RichText::new("hover a call · right click a token")
-                    .size(t.small)
-                    .color(t.dim),
-            );
-        });
-        let found = self.found();
-        if let Some(q) = &mut self.find {
-            let mut close = false;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Find").color(t.muted));
-                let r = ui.add(
-                    egui::TextEdit::singleline(q)
-                        .desired_width(220.0)
-                        .id_salt("find-query"),
-                );
-                r.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "find")
-                });
-                if self.find_focus {
-                    r.request_focus();
-                    self.find_focus = false;
-                }
-                if (r.has_focus() || r.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Escape))
-                {
-                    close = true;
-                }
-                if !q.is_empty() {
-                    ui.label(
-                        RichText::new(format!("{found} found"))
-                            .size(t.small)
-                            .color(t.muted),
-                    );
-                }
-                if ui.small_button("close").clicked() {
-                    close = true;
-                }
-            });
-            if close {
-                self.find = None;
-            }
         }
+        self.find_bar(ui, t);
         ui.separator();
 
+        let lines = self.lines();
         let mut clicked = None;
         let mut secondary = None;
         let mut hovered_call = None;
         let menu_at = self.menu.as_ref().map(|m| m.at.clone());
         let query = self.find.clone().filter(|q| !q.trim().is_empty());
         let mut selected_rect = None;
-        egui::ScrollArea::both()
+        let range = self.range;
+        let uses = self.uses.clone();
+        let scroll_to = self.scroll_to.take();
+        let mut rects = Vec::new();
+        let scrolled = egui::ScrollArea::both()
             .auto_shrink([false, false])
+            .scroll_source(egui::containers::scroll_area::ScrollSource {
+                drag: egui::containers::scroll_area::DragScroll::Never,
+                ..Default::default()
+            })
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for (i, line) in c.lines.iter().enumerate() {
-                    let highlight = sel.token.as_ref().is_some_and(|s| s.line == i);
+                for (i, line) in lines.iter().enumerate() {
+                    let highlight =
+                        sel.token.as_ref().is_some_and(|s| s.line == i) || uses.contains(&i);
                     let look = |j: usize| {
                         let here = |a: &Option<TokenAt>| {
                             a.as_ref().is_some_and(|a| a.line == i && a.token == j)
                         };
                         if here(&menu_at) {
                             TokenLook::Menu
+                        } else if range.is_some_and(|r| r.holds((i, j))) {
+                            TokenLook::Range
                         } else if here(&sel.token) {
                             TokenLook::Selected
                         } else if query
@@ -360,6 +607,14 @@ impl CodeView {
                         }
                     };
                     let ev = code_line(ui, t, i, line, highlight, look);
+                    for (j, r) in ev.rects.iter().enumerate() {
+                        rects.push(((i, j), *r));
+                    }
+                    if scroll_to == Some(i) {
+                        if let Some(r) = ev.rects.first() {
+                            ui.scroll_to_rect(*r, Some(egui::Align::Center));
+                        }
+                    }
                     if ev.selected.is_some() {
                         selected_rect = ev.selected;
                     }
@@ -376,44 +631,113 @@ impl CodeView {
                     }
                 }
             });
-
+        let area = scrolled.inner_rect;
+        self.rects = rects;
         self.selected_rect = selected_rect;
         let at = |line, token| TokenAt {
             function: function.clone(),
             line,
             token,
         };
-        if let Some((i, j)) = clicked {
-            sel.token = Some(at(i, j));
-        }
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);
+        let popup = self.menu.is_some() || self.view_menu.is_some() || self.customize_open();
 
-        // The token menu: opened by a right click, closed by Esc and by a press outside it.
+        // A drag across tokens and lines selects text; a click on a token selects the token.
+        let (pressed, down, dragging, pos, origin) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_down(),
+                i.pointer.is_decidedly_dragging(),
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+            )
+        });
+        if !popup {
+            if pressed && origin.is_some_and(|o| area.contains(o)) {
+                self.anchor = origin.and_then(|o| self.token_near(o));
+            }
+            if down && dragging {
+                if let (Some(a), Some(p)) = (self.anchor, pos) {
+                    if let Some(b) = self.token_near(p) {
+                        self.range = Some(TextRange::of(a, b));
+                    }
+                }
+            }
+            if !down {
+                self.anchor = None;
+            }
+        }
+        if let Some((i, j)) = clicked {
+            sel.token = Some(at(i, j));
+            self.range = None;
+        }
+
+        // The token menu: opened by a right click, closed by Esc, a press outside it and a scroll.
+        let scrolling = ui.input(|i| {
+            i.smooth_scroll_delta != egui::Vec2::ZERO
+                || i.raw
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
+        });
+        let away_right = ui.input(|i| i.pointer.secondary_clicked())
+            && secondary.is_none()
+            && pos.is_some_and(|p| area.contains(p));
         if let Some((i, j, pos)) = secondary {
             let token = at(i, j);
             sel.token = Some(token.clone());
             self.card = None;
             self.hover = None;
+            self.view_menu = None;
             self.menu = Some(Menu {
-                answer: atlas.token_menu(rev, &token),
+                answer: self.menu_of(atlas, &token),
                 at: token,
                 pos: pos + egui::vec2(2.0, 4.0),
                 rect: None,
             });
-        } else if let Some(menu) = &self.menu {
-            let escape = self.closing.on_escape && ui.input(|i| i.key_pressed(egui::Key::Escape));
-            let outside = self.closing.on_press_outside
-                && ui.input(|i| {
-                    i.pointer.any_pressed()
-                        && i.pointer
-                            .press_origin()
-                            .is_some_and(|p| menu.rect.is_some_and(|r| !r.contains(p)))
-                });
-            if escape || outside {
+        } else if away_right && self.menu.is_none() {
+            let line = pos.and_then(|p| {
+                self.rects
+                    .iter()
+                    .find(|(_, r)| r.y_range().contains(p.y))
+                    .map(|((i, _), _)| *i)
+            });
+            self.card = None;
+            self.view_menu = pos.map(|pos| ViewMenu {
+                pos: pos + egui::vec2(2.0, 4.0),
+                line,
+                rect: None,
+            });
+        } else {
+            let closes = |rect: Option<Rect>| {
+                let escape =
+                    self.closing.on_escape && ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let outside = self.closing.on_press_outside
+                    && ui.input(|i| {
+                        i.pointer.any_pressed()
+                            && i.pointer
+                                .press_origin()
+                                .is_some_and(|p| rect.is_some_and(|r| !r.contains(p)))
+                    });
+                let scroll = self.closing.on_scroll && scrolling;
+                escape || outside || scroll
+            };
+            if self.menu.as_ref().is_some_and(|m| closes(m.rect)) {
                 self.menu = None;
             }
+            if self.view_menu.as_ref().is_some_and(|m| closes(m.rect)) {
+                self.view_menu = None;
+            }
         }
+        let extras = |line: Option<usize>| -> Vec<(String, String, Option<String>)> {
+            let mut out = Vec::new();
+            if let Some(l) = line {
+                out.push((COPY_LINE.to_string(), format!("line {}", l + 1), None));
+            }
+            out.push((COPY_FUNCTION.to_string(), c.name.clone(), None));
+            out
+        };
         if let Some(menu) = &mut self.menu {
             let r = token_menu(
                 &ctx,
@@ -422,17 +746,70 @@ impl CodeView {
                 menu.pos,
                 &menu.answer,
                 |a| keys.words(&ctx, action_command(a)),
+                &extras(Some(menu.at.line)),
             );
             menu.rect = Some(r.rect);
+            let token = menu.at.clone();
             if let Some(action) = r.picked {
-                let token = menu.at.clone();
                 self.menu = None;
-                self.act(action, token, &c, rev, atlas, &ctx, status);
+                self.act(action, token, rev, atlas, sel, &ctx, status);
+            } else if let Some(k) = r.extra {
+                self.menu = None;
+                self.copy_extra(k == 0, Some(token.line), &c.name, &ctx, status);
+            }
+        }
+        if let Some(vm) = &mut self.view_menu {
+            let mut items = Vec::new();
+            if self.range.is_some() {
+                items.push((
+                    "Copy".to_string(),
+                    "the text selected".to_string(),
+                    keys.words(&ctx, "edit.copy"),
+                ));
+            }
+            items.extend(extras(vm.line));
+            items.push((
+                "Select all".to_string(),
+                "the whole view".to_string(),
+                keys.words(&ctx, "edit.select-all"),
+            ));
+            let head = match self.view {
+                View::C => "the C",
+                View::Listing => "the listing",
+            };
+            let empty = Ok(TokenMenu {
+                kind: MenuKind::None,
+                head: head.into(),
+                items: vec![],
+            });
+            let r = token_menu(
+                &ctx,
+                t,
+                Id::new("view-menu"),
+                vm.pos,
+                &empty,
+                |_| None,
+                &items,
+            );
+            vm.rect = Some(r.rect);
+            let line = vm.line;
+            if let Some(k) = r.extra {
+                self.view_menu = None;
+                match items[k].0.as_str() {
+                    "Copy" => {
+                        if let Some(text) = self.selected_text() {
+                            self.put(&ctx, text.clone());
+                            *status = Some(format!("copied {} characters", text.chars().count()));
+                        }
+                    }
+                    "Select all" => self.select_all(),
+                    label => self.copy_extra(label == COPY_LINE, line, &c.name, &ctx, status),
+                }
             }
         }
 
         // The call card: after the pointer rests on a call, until it leaves the call and the card.
-        if self.menu.is_none() && self.customize.is_none() {
+        if self.menu.is_none() && self.view_menu.is_none() && !self.customize_open() {
             match hovered_call {
                 Some((line, call, rect)) => {
                     let call_at = CallAt {
@@ -497,6 +874,7 @@ impl CodeView {
                 }
             }
         }
+        let mut follow_card = None;
         if let Some(card) = &mut self.card {
             if card.pivot == Align2::LEFT_BOTTOM {
                 // Over the call: its bottom 6 points above the call's top, by its last height.
@@ -505,11 +883,14 @@ impl CodeView {
             }
             let r = call_card(&ctx, t, Id::new("call-card"), card.shown, &card.answer);
             card.rect = Some(r.rect);
-            if r.clicked() {
-                if let Ok(c) = &card.answer {
-                    *status = Some(format!("follow: {}", c.follow));
-                }
+            if r.clicked() && card.answer.as_ref().is_ok_and(|c| c.followable) {
+                follow_card = Some(card.at.clone());
             }
+        }
+        if let Some(at) = follow_card {
+            self.card = None;
+            self.hover = None;
+            self.follow(at, atlas, sel, status);
         }
 
         if let Some(customize) = &mut self.customize {
@@ -522,6 +903,136 @@ impl CodeView {
                 }
             }
         }
+        if let Some(value) = &mut self.value {
+            match value.ui(&ctx, t, atlas) {
+                Outcome::Open => {}
+                Outcome::Close => self.value = None,
+                Outcome::Applied(message) => {
+                    *status = Some(message);
+                    self.value = None;
+                }
+            }
+        }
+        if let Some(global) = &mut self.global {
+            match global.ui(&ctx, t, atlas) {
+                Outcome::Open => {}
+                Outcome::Close => self.global = None,
+                Outcome::Applied(message) => {
+                    *status = Some(message);
+                    self.global = None;
+                }
+            }
+        }
+    }
+
+    /// The head: the two tabs, the way back, what the function rests on.
+    fn head(&mut self, ui: &mut Ui, t: &Theme, sel: &mut Selection, c: Option<&FunctionC>) {
+        ui.horizontal_wrapped(|ui| {
+            for (v, label) in [(View::C, "the C"), (View::Listing, "the listing")] {
+                if ui.selectable_label(self.view == v, label).clicked() {
+                    self.view = v;
+                }
+            }
+            ui.separator();
+            let back = !self.back.is_empty();
+            let label = match self.back.last() {
+                Some(p) => format!("← back to {}", p.function.function),
+                None => "← back".to_string(),
+            };
+            if ui.add_enabled(back, egui::Button::new(label)).clicked() {
+                self.go_back(sel);
+            }
+            let title = match self.view {
+                View::C => "Ghidra's C",
+                View::Listing => "Listing",
+            };
+            ui.label(RichText::new(title).color(t.bright));
+            if let (Some(c), Some(f)) = (c, &sel.function) {
+                ui.label(RichText::new(format!("{} · {}", f.library, c.name)).color(t.muted));
+                if let Some(said) = &c.said {
+                    ui.label(RichText::new(&said.mark).color(t.said(&said.kind)))
+                        .on_hover_text(&said.words);
+                }
+            }
+            if !self.back.is_empty() {
+                let crumbs: Vec<&str> = self
+                    .back
+                    .iter()
+                    .map(|p| p.function.function.as_str())
+                    .collect();
+                ui.label(
+                    RichText::new(format!("{} ›", crumbs.join(" › ")))
+                        .size(t.small)
+                        .color(t.dim),
+                );
+            }
+            ui.label(
+                RichText::new("hover a call · right click a token · drag to select")
+                    .size(t.small)
+                    .color(t.dim),
+            );
+        });
+    }
+
+    fn find_bar(&mut self, ui: &mut Ui, t: &Theme) {
+        let found = self.found();
+        let Some(q) = &mut self.find else { return };
+        let mut close = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Find").color(t.muted));
+            let r = ui.add(
+                egui::TextEdit::singleline(q)
+                    .desired_width(220.0)
+                    .id_salt("find-query"),
+            );
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "find"));
+            if self.find_focus {
+                r.request_focus();
+                self.find_focus = false;
+            }
+            if (r.has_focus() || r.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                close = true;
+            }
+            if !q.is_empty() {
+                ui.label(
+                    RichText::new(format!("{found} found"))
+                        .size(t.small)
+                        .color(t.muted),
+                );
+            }
+            if ui.small_button("close").clicked() {
+                close = true;
+            }
+        });
+        if close {
+            self.find = None;
+        }
+    }
+
+    /// Copy line (`line`, or the selected one) or Copy function: the text as shown.
+    fn copy_extra(
+        &mut self,
+        is_line: bool,
+        line: Option<usize>,
+        name: &str,
+        ctx: &egui::Context,
+        status: &mut Option<String>,
+    ) {
+        let lines = self.lines();
+        let text = if is_line {
+            match line.and_then(|l| lines.get(l)) {
+                Some(l) => line_text(l),
+                None => return,
+            }
+        } else {
+            lines.iter().map(line_text).collect::<Vec<_>>().join("\n")
+        };
+        self.put(ctx, text.clone());
+        *status = Some(if is_line {
+            format!("copied line {}", line.unwrap_or(0) + 1)
+        } else {
+            format!("copied {name}, {} lines", lines.len())
+        });
     }
 
     /// The card under the call, or over it where the page has no room below.
@@ -540,8 +1051,12 @@ impl CodeView {
         } else {
             (rect.left_bottom() + egui::vec2(0.0, 6.0), Align2::LEFT_TOP)
         };
+        let answer = match self.view {
+            View::C => atlas.call_card(rev, &at),
+            View::Listing => atlas.listing_card(rev, &at),
+        };
         self.card = Some(Card {
-            answer: atlas.call_card(rev, &at),
+            answer,
             at,
             pos,
             shown: pos,
@@ -556,21 +1071,59 @@ impl CodeView {
         &mut self,
         action: Action,
         token: TokenAt,
-        c: &FunctionC,
         rev: Revision,
         atlas: &mut dyn Atlas,
+        sel: &mut Selection,
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) {
-        let tok = &c.lines[token.line].tokens[token.token];
+        let lines = self.lines();
+        let Some(tok) = lines
+            .get(token.line)
+            .and_then(|l| l.tokens.get(token.token))
+            .cloned()
+        else {
+            return;
+        };
+        let local_of = |storage: &atlas_api::Storage| LocalId {
+            function: token.function.clone(),
+            storage: storage.clone(),
+        };
         match (action, &tok.subject) {
             (Action::Customize, Some(Subject::Local { storage })) => {
-                let local = LocalId {
-                    function: token.function.clone(),
-                    storage: storage.clone(),
-                };
-                match atlas.customize_form(rev, &local) {
+                match atlas.customize_form(rev, &local_of(storage)) {
                     Ok(form) => self.customize = Some(Customize::new(form, rev)),
+                    Err(r) => *status = Some(r.to_string()),
+                }
+            }
+            (Action::Uses, Some(Subject::Local { storage })) => {
+                match atlas.customize_form(rev, &local_of(storage)) {
+                    Ok(form) => {
+                        *status = Some(format!("{}: {} line(s)", form.name, form.uses.len()));
+                        self.uses = form.uses;
+                    }
+                    Err(r) => *status = Some(r.to_string()),
+                }
+            }
+            (Action::Value, Some(Subject::Local { storage })) => {
+                let value = tok.value.and_then(|k| {
+                    let c = self.shown()?;
+                    Some((k, c.values.get(k)?.clone(), c.values.clone()))
+                });
+                let Some((k, v, all)) = value else {
+                    *status = Some(format!("{}: one value of no merged variable", tok.text));
+                    return;
+                };
+                match atlas.customize_form(rev, &local_of(storage)) {
+                    Ok(form) => {
+                        self.value = ValueDialog::new(token.function.clone(), k, v, &all, form, rev)
+                    }
+                    Err(r) => *status = Some(r.to_string()),
+                }
+            }
+            (Action::Global, Some(Subject::Global { .. })) => {
+                match atlas.global_proposal(rev, &token) {
+                    Ok(p) => self.global = Some(GlobalDialog::new(token.function.clone(), p, rev)),
                     Err(r) => *status = Some(r.to_string()),
                 }
             }
@@ -591,8 +1144,23 @@ impl CodeView {
                     screen,
                 );
             }
-            (Action::Copy, _) => ctx.copy_text(tok.text.clone()),
-            (other, _) => *status = Some(format!("{other:?}: not in the spike")),
+            (Action::Follow, subject) => {
+                let call = match subject {
+                    Some(Subject::Call { call }) => *call,
+                    _ => 0,
+                };
+                let at = CallAt {
+                    function: token.function.clone(),
+                    line: token.line,
+                    call,
+                };
+                self.follow(at, atlas, sel, status);
+            }
+            (Action::Copy, _) => {
+                self.put(ctx, tok.text.clone());
+                *status = Some(format!("copied {:?}", tok.text));
+            }
+            (other, _) => *status = Some(format!("{other:?}: not in atlas-ui yet")),
         }
     }
 }

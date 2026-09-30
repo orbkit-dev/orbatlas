@@ -35,7 +35,7 @@ pub fn get(
     }
 }
 
-fn raw_name(f: &FunctionId, what: &str) -> String {
+pub fn raw_name(f: &FunctionId, what: &str) -> String {
     let nid: String = f
         .function
         .chars()
@@ -58,7 +58,7 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn cited(v: &Value) -> Option<Cited> {
+pub fn cited(v: &Value) -> Option<Cited> {
     Some(Cited {
         kind: v["kind"].as_str().unwrap_or_default().into(),
         label: v["label"].as_str()?.into(),
@@ -279,10 +279,10 @@ fn function(
                 if v.source_forms.iter().any(|(k, _)| *k == of) {
                     continue;
                 }
-                let form = source_form(serve, out, f, &of)?;
+                let form = source_form(serve, out, f, &of, None)?;
                 if let Ok(form) = &form {
                     for ask in asks(form) {
-                        let checked = check(serve, out, f, &ask)?;
+                        let checked = check(serve, out, f, &ask, None)?;
                         v.checks.push((ask, checked));
                     }
                 }
@@ -1003,22 +1003,30 @@ fn level(v: &Value) -> Option<Level> {
     })
 }
 
-fn source_form(
+/// The source form of a function's part, or (with the line of annotations/ serve names as its
+/// `target`) of a local's.
+pub fn source_form(
     serve: &Serve,
     out: &Path,
     f: &FunctionId,
     of: &FormFor,
+    target: Option<&Value>,
 ) -> Result<Result<SourceForm, Refusal>, String> {
-    let FormFor::Part { part, .. } = of else {
-        return Err("only a function's part is recorded here".into());
+    let (path, raw) = match (of, target) {
+        (FormFor::Part { part, .. }, _) => (
+            route_of(f, &format!("source-form?part={}", pct(part))),
+            format!("source-form-{part}"),
+        ),
+        (FormFor::Local { local, .. }, Some(t)) => (
+            route_of(
+                f,
+                &format!("annotation-source-form?target={}", pct(&t.to_string())),
+            ),
+            format!("annotation-source-form-{}", local.storage.words()),
+        ),
+        (FormFor::Local { .. }, None) => return Err("a local's form needs its target".into()),
     };
-    let path = route_of(f, &format!("source-form?part={}", pct(part)));
-    let v = match get(
-        serve,
-        out,
-        &path,
-        &raw_name(f, &format!("source-form-{part}")),
-    )? {
+    let v = match get(serve, out, &path, &raw_name(f, &raw))? {
         Ok(v) => v,
         Err(r) => return Ok(Err(r)),
     };
@@ -1098,7 +1106,7 @@ pub fn first_pick(form: &SourceForm) -> Option<Pick> {
 
 /// The checks recorded of a form: each source reused, each kind as first shown, the first with
 /// the first part it may back too, and a reading at no address.
-fn asks(form: &SourceForm) -> Vec<CheckAsk> {
+pub fn asks(form: &SourceForm) -> Vec<CheckAsk> {
     let ask = |pick: Pick, also: Vec<String>| CheckAsk {
         of: form.of.clone(),
         pick,
@@ -1125,16 +1133,21 @@ fn asks(form: &SourceForm) -> Vec<CheckAsk> {
     out
 }
 
-fn check(
+pub fn check(
     serve: &Serve,
     _out: &Path,
     f: &FunctionId,
     ask: &CheckAsk,
+    target: Option<&Value>,
 ) -> Result<Result<Checked, Refusal>, String> {
-    let FormFor::Part { part, .. } = &ask.of else {
-        return Err("only a function's part is recorded here".into());
+    let mut query = match (&ask.of, target) {
+        (FormFor::Part { part, .. }, _) => format!("source-form/check?part={}", pct(part)),
+        (FormFor::Local { .. }, Some(t)) => format!(
+            "annotation-source-form/check?target={}",
+            pct(&t.to_string())
+        ),
+        (FormFor::Local { .. }, None) => return Err("a local's check needs its target".into()),
     };
-    let mut query = format!("source-form/check?part={}", pct(part));
     if !ask.also.is_empty() {
         query.push_str(&format!("&also={}", pct(&ask.also.join(","))));
     }

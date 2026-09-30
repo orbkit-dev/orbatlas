@@ -2198,5 +2198,13 @@
         "section": "2"
       }
     }
-  ]
+  ],
+  "code_views": {
+    "listings": [],
+    "listing_cards": [],
+    "listing_menus": [],
+    "follows": [],
+    "trials": [],
+    "globals": []
+  }
 }

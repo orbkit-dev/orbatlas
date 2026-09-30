@@ -29,6 +29,8 @@ pub struct SourceFormState {
     /// The other parts it backs too.
     pub also: BTreeSet<String>,
     check: Option<(Revision, CheckAsk, Result<Checked, Refusal>)>,
+    /// The kind chosen first, where the form offers it, instead of a source reused.
+    prefer: Option<String>,
 }
 
 /// One level of the kind chosen, with the choice taken there.
@@ -49,7 +51,13 @@ impl SourceFormState {
             typed: BTreeMap::new(),
             also: BTreeSet::new(),
             check: None,
+            prefer: None,
         }
+    }
+
+    /// The kind chosen when the form is first read (the kind of the source a line offered).
+    pub fn prefer(&mut self, kind: &str) {
+        self.prefer = Some(kind.to_string());
     }
 
     /// The form, read again when the revision changed; first read, the first source reused is
@@ -64,6 +72,14 @@ impl SourceFormState {
         if first {
             if let Ok(f) = &answer {
                 self.reuse = (!f.reuse.is_empty()).then_some(0);
+                let preferred = self
+                    .prefer
+                    .as_ref()
+                    .and_then(|p| f.kinds.iter().position(|k| k.kind == *p));
+                if let Some(k) = preferred {
+                    self.reuse = None;
+                    self.kind = k;
+                }
             }
         }
         self.form = Some((rev, answer));

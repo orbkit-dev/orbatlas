@@ -12,11 +12,14 @@ pub const MENU_WIDTH: f32 = 330.0;
 pub struct MenuResponse {
     /// The item picked this frame.
     pub picked: Option<Action>,
+    /// One of the front end's own items picked (Copy line, Copy function), by its index.
+    pub extra: Option<usize>,
     /// Where the menu is drawn: a press outside it closes it.
     pub rect: Rect,
 }
 
-/// The menu at `pos`; `key` gives an item's key from the key map, where it has one.
+/// The menu at `pos`; `key` gives an item's key from the key map, where it has one. `extra` are
+/// the front end's own items, after the token's: a label, a detail and a key.
 pub fn token_menu(
     ctx: &egui::Context,
     t: &Theme,
@@ -24,8 +27,10 @@ pub fn token_menu(
     pos: Pos2,
     menu: &Result<TokenMenu, Refusal>,
     key: impl Fn(Action) -> Option<String>,
+    extra: &[(String, String, Option<String>)],
 ) -> MenuResponse {
     let mut picked = None;
+    let mut extra_picked = None;
     let r = egui::Area::new(id)
         .order(Order::Foreground)
         .fixed_pos(pos)
@@ -53,7 +58,7 @@ pub fn token_menu(
                             ui.label(RichText::new(&menu.head).size(t.small).color(t.muted));
                         });
                     ui.separator();
-                    if menu.items.is_empty() {
+                    if menu.items.is_empty() && extra.is_empty() {
                         egui::Frame::new()
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(ui, |ui| {
@@ -75,10 +80,21 @@ pub fn token_menu(
                             picked = Some(item.action);
                         }
                     }
+                    if !extra.is_empty() {
+                        if !menu.items.is_empty() {
+                            ui.separator();
+                        }
+                        for (k, (label, detail, key)) in extra.iter().enumerate() {
+                            if menu_item(ui, t, label, detail, key.as_deref()) {
+                                extra_picked = Some(k);
+                            }
+                        }
+                    }
                 });
         });
     MenuResponse {
         picked,
+        extra: extra_picked,
         rect: r.response.rect,
     }
 }

@@ -5,6 +5,8 @@
 {
     "file.save": "Cmd+S",
     "edit.copy": "Cmd+C",
+    "edit.select-all": "Cmd+A",
+    "go.back": "Cmd+OpenBracket",
     "edit.find": "Cmd+F",
     "view.palette": "Cmd+K",
     "go.left": "ArrowLeft",

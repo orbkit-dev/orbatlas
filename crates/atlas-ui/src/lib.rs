@@ -228,7 +228,10 @@ impl AtlasUi {
     pub fn enabled(&self, id: &str) -> bool {
         let token = self.sel.token.is_some();
         match id {
-            "edit.copy" | "go.open" => token,
+            "go.open" => token,
+            "edit.copy" => self.code.range.is_some(),
+            "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
+            "go.back" => !self.code.back.is_empty(),
             "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
                 self.sel.function.is_some()
             }
@@ -270,17 +273,26 @@ impl AtlasUi {
             "file.save" => edit(self, Edit::Save { confirmed: vec![] }),
             "file.discard" => edit(self, Edit::Discard),
             "edit.copy" => {
-                let text = self.sel.token.as_ref().and_then(|at| {
-                    let c = self
-                        .atlas
-                        .function_c(self.atlas.revision(), &at.function)
-                        .ok()?;
-                    Some(c.lines.get(at.line)?.tokens.get(at.token)?.text.clone())
-                });
-                if let Some(text) = text {
-                    ctx.copy_text(text.clone());
-                    self.status = Some(format!("copied {text:?}"));
+                if let Some(text) = self.code.selected_text() {
+                    self.code.put(ctx, text.clone());
+                    self.status = Some(format!("copied {} characters", text.chars().count()));
                 }
+            }
+            "edit.select-all" => {
+                self.show_tab(Tab::Code);
+                self.code.select_all();
+            }
+            "code.c" | "code.listing" => {
+                self.code.view = if id == "code.c" {
+                    atlas_api::View::C
+                } else {
+                    atlas_api::View::Listing
+                };
+                self.show_tab(Tab::Code);
+            }
+            "go.back" => {
+                self.code.go_back(&mut self.sel);
+                self.show_tab(Tab::Code);
             }
             "edit.find" => {
                 self.show_tab(Tab::Code);
@@ -351,7 +363,7 @@ impl AtlasUi {
                     self.code.run_action(
                         action,
                         self.atlas.as_mut(),
-                        &self.sel,
+                        &mut self.sel,
                         ctx,
                         &mut self.status,
                     );
@@ -372,7 +384,12 @@ impl AtlasUi {
                 continue;
             };
             let plain = plain_key(s.logical_key) && s.modifiers.is_none();
+
             if (plain && (typing || popup)) || (!plain && modal) || !self.enabled(c.id) {
+                continue;
+            }
+            // ⌘A in a field selects the field's text.
+            if c.id == "edit.select-all" && typing {
                 continue;
             }
             // A selection of a page's text is copied by its labels, not as the token.

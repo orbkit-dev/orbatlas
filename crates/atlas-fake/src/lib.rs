@@ -6,7 +6,10 @@
 //! the fake applies a command it has an answer for to an in-memory copy of the recording.
 #![forbid(unsafe_code)]
 
+mod code;
 mod function;
+
+pub use code::CodeViews;
 
 pub use function::FunctionViews;
 
@@ -20,6 +23,21 @@ pub mod typed {
     pub const PARAM_NAME: &str = "atlas_from";
     pub const PARAM_TYPE: &str = "const char *";
     pub const ARITIES: &[u32] = &[2, 3];
+    /// ATL-2.4: the code view's.
+    pub const IMAGE_STRUCTURE: &str = "atlas_image_struct";
+    pub const IMAGE_STRUCTURE_SIZE: u64 = 16;
+    pub const GLOBAL: &str = "atlas_global";
+    pub const GLOBAL_FIELD: &str = "atlas_field";
+
+    /// The name the recorder gives the `k`th local of the first function.
+    pub fn local(k: usize) -> String {
+        format!("atlas_local_{k}")
+    }
+
+    /// The name the recorder gives the `k`th value of a merged variable.
+    pub fn value(k: usize) -> String {
+        format!("atlas_value_{k}")
+    }
 }
 
 use std::path::{Path, PathBuf};
@@ -31,6 +49,7 @@ use atlas_api::{
     Layout, Layouts, ListQuery, LocalId, ManualPage, PageId, Proposals, Range, Refusal, Revision,
     SourceForm, StepAt, StepList, Steps, Subject, Token, TokenAt, TokenKind, TokenMenu, Versions,
 };
+use atlas_api::{CodeLine, Followed, GlobalProposal, Listing, TrialAsk, View};
 
 mod constants;
 mod project;
@@ -104,6 +123,9 @@ pub struct Recording {
     pub stores: Vec<atlas_api::Store>,
     #[serde(default)]
     pub function_pages: Vec<atlas_api::FunctionPages>,
+    /// The code view's answers (ATL-2.4).
+    #[serde(default)]
+    pub code_views: CodeViews,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -219,16 +241,19 @@ impl Fake {
                     }
                 }
             }
-            if !r.steps.iter().any(|s| s.function == c.function) {
+            // A library nothing measures has no steps and no versions: its code alone.
+            let measured = c.banner.is_none();
+            if measured && !r.steps.iter().any(|s| s.function == c.function) {
                 gaps.push(format!("no steps for {}", c.name));
             }
-            if !r.versions.iter().any(|v| v.library == c.function.library) {
+            if measured && !r.versions.iter().any(|v| v.library == c.function.library) {
                 gaps.push(format!("no versions of {}", c.function.library));
             }
         }
         gaps.extend(self.shape_gaps());
         r.function_views.gaps(r, &mut gaps);
         gaps.extend(self.constant_gaps());
+        r.code_views.gaps(r, &mut gaps);
         for family in Edit::FAMILIES {
             if !r.commands.iter().any(|(e, _)| e.family() == family) {
                 gaps.push(format!("no answer to a {family} command"));
@@ -266,12 +291,47 @@ impl Fake {
                 }
             }
             Edit::Discard => self.recording = self.base.clone(),
+            Edit::Value {
+                function,
+                storage,
+                name,
+                ..
+            } => self.name_value(function, storage, name),
+            Edit::ImageStructure { function, name, .. } => {
+                for f in &mut self.recording.forms {
+                    let ty = format!("struct {name}");
+                    if f.local.function == *function && !f.types.contains(&ty) {
+                        f.types.push(ty);
+                    }
+                }
+            }
             e => {
                 self.apply_shape(e);
                 self.apply_constant(e);
             }
         }
         self.recording.function_views.apply(edit);
+    }
+
+    /// The tokens printing one value of a merged variable renamed: that value alone.
+    fn name_value(&mut self, function: &FunctionId, storage: &atlas_api::Storage, name: &str) {
+        for c in &mut self.recording.c {
+            if c.function != *function {
+                continue;
+            }
+            let Some(k) = c
+                .values
+                .iter()
+                .position(|v| v.storage.as_ref() == Some(storage))
+            else {
+                continue;
+            };
+            for t in c.lines.iter_mut().flat_map(|l| l.tokens.iter_mut()) {
+                if t.value == Some(k) {
+                    t.text = name.to_string();
+                }
+            }
+        }
     }
 
     fn customize(&mut self, e: &CustomizeLocal) {
@@ -333,6 +393,7 @@ fn plain(text: &str, kind: TokenKind) -> Token {
         kind,
         said: None,
         subject: None,
+        value: None,
     }
 }
 
@@ -675,6 +736,36 @@ impl Atlas for Fake {
         )
     }
 
+    fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.listing(function)
+    }
+
+    fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.card(call)
+    }
+
+    fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.menu(token)
+    }
+
+    fn follow(&self, at: Revision, view: View, call: &CallAt) -> Result<Followed, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.follow(view, call)
+    }
+
+    fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.trial(ask)
+    }
+
+    fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.global(token)
+    }
+
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
         let message = match self.answer(&command.edit) {
@@ -727,6 +818,7 @@ mod tests {
             kind,
             said: None,
             subject: local.then(|| Subject::Local { storage: storage() }),
+            value: None,
         }
     }
 
@@ -779,7 +871,13 @@ mod tests {
                 said: None,
                 lines: vec![decl, used],
                 warnings: vec![],
+                banner: None,
+                values: vec![],
             }],
+            code_views: CodeViews {
+                listings: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
+                ..CodeViews::default()
+            },
             menus,
             forms: vec![CustomizeForm {
                 local: local(),

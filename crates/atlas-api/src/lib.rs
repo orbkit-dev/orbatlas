@@ -15,6 +15,8 @@ pub use project::*;
 pub use shapes::*;
 mod function;
 pub use function::*;
+mod code;
+pub use code::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -101,6 +103,9 @@ pub struct Token {
     pub kind: TokenKind,
     pub said: Option<Said>,
     pub subject: Option<Subject>,
+    /// The value of a merged variable it prints: an index of the C's `values` (ATL-2.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<usize>,
 }
 
 /// Where a call of the C leads.
@@ -127,6 +132,12 @@ pub struct FunctionC {
     pub said: Option<Said>,
     pub lines: Vec<CodeLine>,
     pub warnings: Vec<String>,
+    /// Why its code is read-only, for a library nothing measures (ATL-2.4).
+    #[serde(default)]
+    pub banner: Option<String>,
+    /// The values of each variable the decompiler merged from several.
+    #[serde(default)]
+    pub values: Vec<MergedValue>,
 }
 
 /// Token `token` of line `line` of the C of `function`, at the revision the C was read at.
@@ -553,6 +564,20 @@ pub enum Edit {
     // annotations/
     /// Customize variable.
     Local(CustomizeLocal),
+    /// One value of a merged variable named alone, keyed by its register and usepoint (ATL-2.4).
+    Value {
+        function: FunctionId,
+        storage: Storage,
+        name: String,
+        source: Source,
+    },
+    /// A structure of the image shown, a type a local may take (annotations/, ATL-2.4).
+    ImageStructure {
+        function: FunctionId,
+        name: String,
+        size: u64,
+        source: Source,
+    },
     /// A name for an unexported function start.
     Label {
         function: FunctionId,
@@ -642,7 +667,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 28] = [
+    pub const FAMILIES: [&'static str; 30] = [
         "function_name",
         "param",
         "returns",
@@ -657,6 +682,8 @@ impl Edit {
         "split",
         "merge",
         "local",
+        "value",
+        "image_structure",
         "label",
         "global",
         "global_scalar",
@@ -690,6 +717,8 @@ impl Edit {
             Edit::Split { .. } => "split",
             Edit::Merge { .. } => "merge",
             Edit::Local(_) => "local",
+            Edit::Value { .. } => "value",
+            Edit::ImageStructure { .. } => "image_structure",
             Edit::Label { .. } => "label",
             Edit::Global { .. } => "global",
             Edit::GlobalScalar { .. } => "global_scalar",
@@ -796,6 +825,17 @@ pub trait Atlas {
     fn configure(&mut self, configure: Configure) -> Configured;
     /// A function's manual page and the FreeBSD page matched for it.
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
+    // ATL-2.4, the code view.
+    fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal>;
+    /// The card of the call line `call.line` of the listing makes (`call.call` is 0).
+    fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal>;
+    fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal>;
+    /// Where a call of the C or a line of the listing leads; nothing changes.
+    fn follow(&self, at: Revision, view: View, call: &CallAt) -> Result<Followed, Refusal>;
+    /// The C with a local's pending name and type tried, nothing kept.
+    fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
+    /// What a global token proposes: its range and its field.
+    fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }

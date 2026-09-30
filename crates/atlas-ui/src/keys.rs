@@ -18,6 +18,8 @@ pub const STANDARD: &[&str] = &[
     "Cmd+F",
     "Cmd+K",
     "Cmd+C",
+    "Cmd+A",
+    "Cmd+OpenBracket",
     "Escape",
     "ArrowLeft",
     "ArrowRight",

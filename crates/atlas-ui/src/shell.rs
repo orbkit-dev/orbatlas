@@ -52,6 +52,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("file.discard", "Discard unsaved edits", Menu::File),
     def("edit.copy", "Copy", Menu::Edit),
     def("edit.find", "Find…", Menu::Edit),
+    def("edit.select-all", "Select all", Menu::Edit),
     def("edit.copy-declaration", "Copy the declaration", Menu::Edit),
     def("view.palette", "Command palette…", Menu::View),
     def("view.functions", "Functions", Menu::View),
@@ -61,6 +62,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.manual", "Manual", Menu::View),
     def("view.layouts", "Layouts", Menu::View),
     def("view.module_state", "Module state", Menu::View),
+    def("code.c", "The C", Menu::View),
+    def("code.listing", "The listing", Menu::View),
     def("view.fill", "Fill in the step", Menu::View),
     def("view.step-evidence", "Evidence for the step", Menu::View),
     def("view.header", "The header block", Menu::View),
@@ -73,6 +76,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("go.up", "Line above", Menu::Go),
     def("go.down", "Line below", Menu::Go),
     def("go.open", "Open the token's menu", Menu::Go),
+    def("go.back", "Back", Menu::Go),
     def("go.next-step", "Next step", Menu::Go),
     def("go.previous-step", "Previous step", Menu::Go),
     def("token.customize", "Customize variable…", Menu::Token),
@@ -80,6 +84,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("token.follow", "Follow it", Menu::Token),
     def("token.uses", "Show every use", Menu::Token),
     def("token.value", "Name this value only", Menu::Token),
+    def("token.global", "Its structure or range…", Menu::Token),
 ];
 
 pub fn command(id: &str) -> Option<&'static CommandDef> {
@@ -108,6 +113,7 @@ pub fn command_action(id: &str) -> Option<Action> {
         "token.follow" => Action::Follow,
         "token.uses" => Action::Uses,
         "token.value" => Action::Value,
+        "token.global" => Action::Global,
         _ => return None,
     })
 }

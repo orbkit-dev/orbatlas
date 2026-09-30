@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use atlas_api::{
     Action, Call, CallAt, CallCard, Choice, CodeLine, CustomizeForm, FunctionC, FunctionId,
-    LocalId, ManualPage, MenuItem, MenuKind, Open, PageId, Param, Refusal, Revision, Said,
-    Signature, Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt,
+    LocalId, ManualPage, MenuItem, MenuKind, MergedValue, Open, PageId, Param, Refusal, Revision,
+    Said, Signature, Source, SourceLine, Step, StepState, Steps, Storage, Subject, Token, TokenAt,
     TokenKind, TokenMenu, Versions,
 };
 use atlas_fake::Recording;
@@ -30,7 +30,14 @@ pub const NID_RECORDED: &str = NID;
 /// Every function recorded whole (its C, menus, cards, forms, steps and views), the first the
 /// spike's: sceKernelRename is the function view's (ATL-2.3), for its arity choice and the
 /// FreeBSD page it carries.
-pub const FUNCTIONS: &[(&str, &str)] = &[(LIBRARY, NID), ("libkernel", "52NcYU9+lEo")];
+/// ATL-2.4 adds what the spike's function calls: sceKernelGetCompiledSdkVersion, measured, which
+/// reads a global, and libSceLibcInternal's memcpy, which nothing measures (read-only).
+pub const FUNCTIONS: &[(&str, &str)] = &[
+    (LIBRARY, NID),
+    ("libkernel", "52NcYU9+lEo"),
+    ("libkernel", "WB66evu8bsU"),
+    ("libSceLibcInternal", "Q3VBxCXhUHs"),
+];
 
 /// A function's route, its NID percent-encoded.
 pub fn route_of(f: &FunctionId, route: &str) -> String {
@@ -405,6 +412,10 @@ fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Re
         record_function(serve, out, &function, &mut r)?;
     }
     r.function_views = crate::function_views::record(serve, out, &r)?;
+    let (code, (forms, checks)) = crate::code_views::record(serve, out, &r)?;
+    r.code_views = code;
+    r.function_views.source_forms.extend(forms);
+    r.function_views.checks.extend(checks);
     let commit = Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
         .current_dir(repo)
@@ -433,7 +444,11 @@ fn record_function(
     r: &mut Recording,
 ) -> Result<(), String> {
     let c = serve.json(out, function, "c", "c")?;
-    let c = function_c(function, &c)?;
+    let mut c = function_c(function, &c)?;
+    // A library nothing measures: its code is read-only, under serve's banner.
+    if let Ok(u) = serve.answer(out, function, "unmeasured", "unmeasured")? {
+        c.banner = u["banner"].as_str().map(String::from);
+    }
     for (i, line) in c.lines.iter().enumerate() {
         for k in 0..line.calls.len() {
             let v = serve.answer(
@@ -490,11 +505,10 @@ fn record_function(
             }
         }
     }
-    r.steps.push(steps(
-        function,
-        &serve.json(out, function, "steps", "steps")?,
-    )?);
-    if !r.versions.iter().any(|v| v.library == function.library) {
+    if let Ok(v) = serve.answer(out, function, "steps", "steps")? {
+        r.steps.push(steps(function, &v)?);
+    }
+    if c.banner.is_none() && !r.versions.iter().any(|v| v.library == function.library) {
         let path = format!(
             "/api/libraries/{}/versions?nid={}",
             function.library,
@@ -544,7 +558,7 @@ fn said(v: &Value) -> Option<Said> {
     })
 }
 
-fn storage(v: &Value) -> Option<Storage> {
+pub fn storage(v: &Value) -> Option<Storage> {
     if let Some(offset) = v["stack"].as_str() {
         return Some(Storage::Stack {
             offset: offset.into(),
@@ -567,7 +581,7 @@ fn token_kind(k: &str) -> Result<TokenKind, String> {
         "parameter" => TokenKind::Parameter,
         "global" => TokenKind::Global,
         "operator" => TokenKind::Operator,
-        "syntax" => TokenKind::Syntax,
+        "syntax" | "plain" => TokenKind::Syntax,
         other => {
             return Err(format!(
                 "a token kind serve has and atlas-api lacks: {other}"
@@ -576,7 +590,7 @@ fn token_kind(k: &str) -> Result<TokenKind, String> {
     })
 }
 
-fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
+pub fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
     let mut lines = Vec::new();
     for l in v["lines"].as_array().ok_or("no lines")? {
         let calls: Vec<Call> = l["calls"]
@@ -620,6 +634,7 @@ fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
                 kind,
                 said: said(&t["said"]),
                 subject,
+                value: t["value"].as_u64().map(|v| v as usize),
             });
         }
         lines.push(CodeLine { tokens, calls });
@@ -630,6 +645,27 @@ fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
         address: v["address"].as_u64().ok_or("no address")?,
         said: said(&v["said"]),
         lines,
+        banner: None,
+        values: v["values"]
+            .as_array()
+            .map(|vs| {
+                vs.iter()
+                    .map(|x| MergedValue {
+                        variable: x["variable"].as_str().unwrap_or_default().into(),
+                        storage: storage(&x["storage"]),
+                        writes: x["writes"]
+                            .as_array()
+                            .map(|w| {
+                                w.iter()
+                                    .filter_map(|w| w.as_str().map(String::from))
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        line: x["line"].as_u64().unwrap_or(0) as usize,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         warnings: v["warnings"]
             .as_array()
             .map(|w| {
@@ -641,7 +677,7 @@ fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
     })
 }
 
-fn card(v: &Value) -> Result<CallCard, String> {
+pub fn card(v: &Value) -> Result<CallCard, String> {
     let signature = if v["signature"].is_null() {
         None
     } else {
@@ -700,7 +736,7 @@ fn array_of(ty: &str) -> (String, Option<u32>) {
     (ty.trim().into(), None)
 }
 
-fn menu(
+pub fn menu(
     function: &FunctionId,
     v: &Value,
     pick: impl Fn(&Value) -> Result<Source, String>,

@@ -14,6 +14,8 @@ pub enum TokenLook {
     Menu,
     /// What Find finds.
     Found,
+    /// Inside the text selected by a drag (ATL-2.4).
+    Range,
 }
 
 /// One token. A token that is about something (a local, a call, a global) senses clicks.
@@ -26,6 +28,7 @@ pub fn token(ui: &mut Ui, t: &Theme, token: &Token, look: TokenLook) -> Response
         TokenLook::Selected => text = text.background_color(t.token_sel).color(t.bright),
         TokenLook::Menu => text = text.background_color(t.token_sel),
         TokenLook::Found => text = text.background_color(t.hl).underline(),
+        TokenLook::Range => text = text.background_color(t.token_sel),
         TokenLook::Plain => {}
     }
     if matches!(token.subject, Some(Subject::Call { .. })) && look == TokenLook::Plain {
@@ -57,6 +60,8 @@ pub struct LineEvents {
     pub hovered: Option<(usize, Rect)>,
     /// Where the token drawn as selected is.
     pub selected: Option<Rect>,
+    /// Where each token was drawn, for a drag across tokens and lines.
+    pub rects: Vec<Rect>,
 }
 
 /// Line `n` (0-based) of the C, its number in the gutter. `look` says how token `j` is drawn.
@@ -90,6 +95,7 @@ pub fn code_line(
             for (j, tok) in line.tokens.iter().enumerate() {
                 let l = look(j);
                 let r = token(ui, t, tok, l);
+                events.rects.push(r.rect);
                 if l == TokenLook::Selected {
                     events.selected = Some(r.rect);
                 }
