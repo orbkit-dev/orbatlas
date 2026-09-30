@@ -37,3 +37,12 @@ depend on what, and the order of work.
 Backlog.md in `.backlog`, prefix `ATL`, tracked. Work through the CLI. `--notes` replaces the notes
 and `--append-notes` appends; `--dep` replaces the whole list. A status change rides with the commit
 that does the work.
+
+## Git workflow (owner, 2026-09-30)
+
+- Agents work in their own worktree (`git worktree add ~/src/orbsdk/.worktrees/<name> -b <branch>`)
+  and never move `main`: no push to `main`, and no change to git settings such as
+  `receive.denyCurrentBranch`.
+- `main` moves only in the main checkout, by `git merge --ff-only <branch>`, when that checkout is
+  clean and the branch's `cargo test --workspace` passed. The coordinator does the merge.
+- Never `--no-verify`.
