@@ -8,6 +8,8 @@ publish = false
 
 [dependencies]
 atlas-api = { path = "../crates/atlas-api" }
+# decision-6: `record` asks atlas-app over tiny.c.
+atlas-app = { path = "../crates/atlas-app" }
 atlas-fake = { path = "../crates/atlas-fake" }
 # Its pins module names where bootstrap puts each input: one path (decision-2).
 atlas-testkit = { path = "../crates/atlas-testkit" }

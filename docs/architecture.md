@@ -97,5 +97,6 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    abi-serve fixtures, translated to atlas-api's types.
 2. atlas-api settles as the front end needs it.
 3. The domain crates move over from ps4-abi, cleaned up and split, each with its tests, behind
-   atlas-app. The recordings are then regenerated from atlas-app.
+   atlas-app. The recordings are then regenerated from atlas-app: `cargo xtask record` asks
+   atlas-app over the synthetic project of `atlas_app::tiny` (ATL-5.10b, decision-6).
 4. orbdata and orbabi are split out of ps4-abi (git filter-repo). ps4-abi is archived.

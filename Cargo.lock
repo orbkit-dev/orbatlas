@@ -146,6 +146,7 @@ dependencies = [
  "atlas-choices",
  "atlas-decomp",
  "atlas-external",
+ "atlas-fake",
  "atlas-generate",
  "atlas-image",
  "atlas-measure",
@@ -4014,6 +4015,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "atlas-api",
+ "atlas-app",
  "atlas-fake",
  "atlas-testkit",
  "serde",

@@ -28,7 +28,8 @@ const ABOVE_DOMAIN: &[&str] = &[
 /// Who may depend directly on each fenced crate: deny.toml's `[bans] deny` wrappers, the same
 /// lists. They change only with a decision (CLAUDE.md).
 pub const FENCES: &[(&str, &[&str])] = &[
-    ("atlas-app", &["atlas-cli", "orbatlas"]),
+    // decision-6: and xtask, whose `record` asks it over tiny.c.
+    ("atlas-app", &["atlas-cli", "orbatlas", "xtask"]),
     // decision-2 amended: pins.toml and the cache, which the tests locate their inputs by.
     ("atlas-project", &["atlas-app", "atlas-testkit"]),
     ("atlas-measure", &["atlas-app"]),
@@ -342,7 +343,7 @@ mod tests {
             broken,
             vec![
                 "atlas-ui -> atlas-app (normal): atlas-ui depends on atlas-api and nothing else of ours",
-                "atlas-ui -> atlas-app (normal): only atlas-cli, orbatlas may depend on atlas-app",
+                "atlas-ui -> atlas-app (normal): only atlas-cli, orbatlas, xtask may depend on atlas-app",
             ]
         );
     }
@@ -730,6 +731,36 @@ mod tests {
         }
     }
 
+    /// decision-6: xtask holds atlas-app, whose `record` asks it over tiny.c. The control: a
+    /// domain crate or atlas-fake on atlas-app is refused.
+    #[test]
+    fn xtask_holds_atlas_app_and_the_recorder_alone_of_the_tools_does() {
+        let metadata = workspace();
+        let xtask: Vec<&str> = metadata["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|p| p["name"] == "xtask")
+            .expect("xtask")["dependencies"]
+            .as_array()
+            .expect("dependencies")
+            .iter()
+            .filter(|d| d["kind"].is_null())
+            .filter_map(|d| d["name"].as_str())
+            .collect();
+        assert!(xtask.contains(&"atlas-app"), "{xtask:?}");
+        assert_eq!(violations(&metadata), Vec::<String>::new());
+        for from in ["atlas-fake", "atlas-measure"] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-app", Value::Null));
+            assert!(
+                broken.iter().any(|b| b.ends_with(
+                    "only atlas-cli, orbatlas, xtask may depend on atlas-app"
+                )),
+                "{from}: {broken:?}"
+            );
+        }
+    }
+
     /// decision-2 amended: atlas-testkit holds atlas-project, where pins.toml and the cache are
     /// read. The controls: atlas-testkit on another domain crate is refused, and so is a front end
     /// on atlas-project.
@@ -826,13 +857,13 @@ mod tests {
     #[test]
     fn control_a_wrapper_added_to_deny_toml_alone_is_found() {
         let planted = deny_toml().replace(
-            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas"] }"#,
-            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "atlas-ui"] }"#,
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask"] }"#,
+            r#"{ crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask", "atlas-ui"] }"#,
         );
         assert_ne!(planted, deny_toml(), "the plant took");
         assert_eq!(
             fence_differences(&planted),
-            Ok(vec![r#"atlas-app: deny.toml allows ["atlas-cli", "atlas-ui", "orbatlas"], check-deps allows ["atlas-cli", "orbatlas"]"#.to_string()])
+            Ok(vec![r#"atlas-app: deny.toml allows ["atlas-cli", "atlas-ui", "orbatlas", "xtask"], check-deps allows ["atlas-cli", "orbatlas", "xtask"]"#.to_string()])
         );
     }
 

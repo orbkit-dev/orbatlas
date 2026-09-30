@@ -1,4 +1,4 @@
-//! ATL-2.6: the constants over atlas-fake's recording of ps4-abi's serve fixtures, by
+//! ATL-2.6: the constants over atlas-fake's recording of atlas-app over tiny.c (ATL-5.10b), by
 //! accessibility label. Sets listed by what they are bound to; each value with its source, from a
 //! FreeBSD header by prefix or a person's; the gaps from what callers pass; binding and unbinding;
 //! the kind; a set made and removed; and an argument's values row in the function view, its set
@@ -139,7 +139,15 @@ fn each_value_has_its_source_and_a_gap_is_what_callers_pass_unnamed() {
 
 #[test]
 fn values_come_from_a_freebsd_header_by_prefix() {
-    let mut h = open(tiny(), Tab::Constants);
+    // tiny.c's parameter is named mode, which proposes no header: the headers a parameter named
+    // clock_id proposes, planted.
+    let mut r = tiny();
+    r.headers[0].1 = vec![atlas_api::HeaderProposal {
+        header: "sys/sys/time.h".into(),
+        prefix: "CLOCK_".into(),
+        defines: 14,
+    }];
+    let mut h = open(r, Tab::Constants);
     click(&mut h, "values");
     button(&mut h, "What it yields");
     assert!(
@@ -271,11 +279,11 @@ fn the_kind_is_chosen_and_a_set_removed_only_when_confirmed() {
 fn a_new_set_is_made_by_its_name() {
     let mut h = open(tiny(), Tab::Constants);
     button(&mut h, "A new set…");
-    type_into(&mut h, "the set's name", "clockid");
+    type_into(&mut h, "the set's name", "atlas_set");
     let before = revision(&h);
     button(&mut h, "Make the set");
     assert_eq!(revision(&h), before + 1);
-    assert_eq!(status(&h).as_deref(), Some("a new set clockid (enum)"));
+    assert_eq!(status(&h).as_deref(), Some("a new set atlas_set (enum)"));
     // Control: a name with no recorded answer makes nothing.
     let mut h = open(tiny(), Tab::Constants);
     button(&mut h, "A new set…");
@@ -290,7 +298,7 @@ fn an_argument_s_values_row_shows_its_set_and_opens_it() {
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
     app.sel.function = Some(takes_mode(&tiny()));
     app.dock = egui_dock::DockState::new(vec![Tab::Steps, Tab::Constants]);
-    let mut h = harness_of(app);
+    let mut h = harness_sized(app, (1440.0, 1900.0));
     // In the argument's own step, and not in another.
     click(&mut h, "step name");
     assert!(
@@ -322,7 +330,7 @@ fn an_argument_with_no_set_binds_one_of_those_proposed() {
     // by the test from the recorded row).
     r.arg_values[0].set = None;
     r.arg_values[0].via = None;
-    let mut h = open(r.clone(), Tab::Steps);
+    let mut h = open_sized(r.clone(), Tab::Steps, (1440.0, 1900.0));
     click(&mut h, "step arg 0");
     assert!(has(&h, "none · callers pass 15, 99"));
     let before = revision(&h);

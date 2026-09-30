@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod annotations;
+pub mod api;
 pub mod carry;
 pub mod cite;
 pub mod code;
@@ -33,6 +34,7 @@ pub mod marks;
 pub mod settings;
 pub mod source_form;
 pub mod steps;
+pub mod tiny;
 pub mod unsaved;
 pub mod versions;
 pub mod workbench;
@@ -237,6 +239,22 @@ struct Library {
     reference: String,
     /// Each image's annotations file (decision-38), where the session was given the directory.
     annotations: Vec<annotations::File>,
+}
+
+/// One library's edits whole ([`Session::edits`]): its names document, its annotations, whether
+/// they are unsaved.
+#[derive(Clone)]
+pub struct Edits {
+    library: String,
+    names: Map<String, Value>,
+    annotations: Vec<annotations::File>,
+    dirty: bool,
+}
+
+impl Edits {
+    pub fn library(&self) -> &str {
+        &self.library
+    }
 }
 
 /// The document a names file that does not exist yet starts as.
@@ -1317,6 +1335,14 @@ impl Session {
             .push((label.to_string(), root.to_path_buf()));
         self.lib.revision = next_revision();
         Ok(self)
+    }
+
+    /// The root of the FreeBSD tree `label` names, where its pages are read.
+    pub fn freebsd_root(&self, label: &str) -> Option<&Path> {
+        self.freebsd_roots
+            .iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, r)| r.as_path())
     }
 
     /// FreeBSD's whole page for the function from each tree whose prototype agrees with the
@@ -3357,6 +3383,34 @@ impl Session {
     /// taken back whole where a later step is refused (ABI-136.19).
     pub(crate) fn snapshot(&self) -> (Map<String, Value>, u64, bool) {
         (self.lib.names.clone(), self.lib.revision, self.lib.dirty)
+    }
+
+    /// The current library's edits whole, names and annotations, for [`Self::restore_edits`]: what
+    /// an undo goes back to and a redo forward to (ATL-5.10b).
+    pub fn edits(&self) -> Edits {
+        Edits {
+            library: self.library().to_string(),
+            names: self.lib.names.clone(),
+            annotations: self.lib.annotations.clone(),
+            dirty: self.lib.dirty,
+        }
+    }
+
+    /// `edits` put back, at a new revision; refused where they are another library's than the
+    /// current one.
+    pub fn restore_edits(&mut self, edits: Edits) -> Result<(), String> {
+        if edits.library != self.library() {
+            return Err(format!(
+                "the edits are {}'s, and {} is open",
+                edits.library,
+                self.library()
+            ));
+        }
+        self.lib.names = edits.names;
+        self.lib.annotations = edits.annotations;
+        self.lib.dirty = edits.dirty;
+        self.lib.revision = next_revision();
+        Ok(())
     }
 
     pub(crate) fn restore(&mut self, (names, revision, dirty): (Map<String, Value>, u64, bool)) {

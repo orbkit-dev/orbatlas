@@ -1,0 +1,462 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The synthetic project atlas-fake's committed recording is asked of (ATL-5.10b, carried from
+//! abi-serve's tests/support/repo.rs and fixtures.rs at ps4-abi f6c51e4): tiny.c's module in a store
+//! of its own, measured with itself as its callers, a names file naming three of its functions and
+//! holding one set of constants, a set of functions, a console run and a FreeBSD page written for one
+//! of its functions. Everything a query answers is then chosen here, and no code of Sony's, no text
+//! of FreeBSD's and no host path can reach the recording.
+//!
+//! The modules are built by the caller (atlas-testkit's `sce`, from tiny.c and tiny_caller.c with
+//! the pinned LLVM): this crate compiles nothing. Laid out in a scratch directory: `repo/`, the
+//! working directory while the project is open (so every path it shows is relative to it), and
+//! beside it the store, the FreeBSD page and the caches, each named relative to `repo/`.
+//!
+//! ⚠ [`build`] and [`open`] change the process's working directory: call them from a process, or a
+//! test binary, of their own.
+
+use std::path::{Path, PathBuf};
+
+use atlas_api::{Atlas, BindTarget, Command, Edit, Family, FunctionId, SetKind, Source};
+use atlas_shared::nid;
+
+use crate::api::App;
+use crate::launch::Inputs;
+use crate::settings::Settings;
+
+/// The library, and its functions the recording is about.
+pub const TINY: &str = "libSceTiny";
+pub const TINY_FUNCTION: &str = "sceTinyPassesSecond";
+pub const TINY_PAGE: &str = "sceTinyTakesPath";
+pub const TINY_LAYOUT_FUNCTION: &str = "sceTinyPassesField";
+/// The function whose C holds a variable decomp merged from two values (ABI-156).
+pub const TINY_MERGED: &str = "sceTinyMergedValues";
+/// The second library, importing tiny's exports.
+pub const TINY_CALLER: &str = "libSceTinyCaller";
+/// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
+pub const TINY_UNMEASURED: &str = "libSceTinyUnmeasured";
+pub const TINY_OUTER: &str = "libSceTinyOuter";
+/// An export of tiny.c without the sce prefix: a function linked by libc (decision-17).
+pub const TINY_LIBC: &str = "__error";
+/// The set of functions written for it, and the console run.
+pub const SET: &str = "tiny";
+pub const RUN: &str = "2026-09-28-tiny";
+/// The set of constants its names file holds.
+pub const CONSTANTS: &str = "clockid";
+
+/// The repository, inside the scratch directory; the store, the FreeBSD tree and the
+/// cross-reference cache, relative to it.
+pub const REPO: &str = "repo";
+pub const STORE: &str = "../store";
+pub const FREEBSD: &str = "../freebsd";
+pub const XREFS: &str = "../cache/xrefs";
+
+/// The label of the FreeBSD tree the pages are placed in.
+pub const TINY_TREE: &str = "synthetic @ 000000000000";
+
+/// The modules the project is made of, built by the caller.
+#[derive(Debug, Clone)]
+pub struct Modules {
+    /// tiny.c built with [`flags`], exporting what they name.
+    pub tiny: PathBuf,
+    /// tiny_caller.c, importing tiny's exports from libSceTiny.
+    pub caller: PathBuf,
+    /// tiny.c as [`TINY_UNMEASURED`], and tiny_caller.c as [`TINY_OUTER`] importing from it.
+    pub unmeasured: PathBuf,
+    pub outer: PathBuf,
+}
+
+/// The flags tiny.c is built with, and the exports it adds ([`Modules::tiny`]).
+pub fn flags() -> (Vec<String>, Vec<&'static str>) {
+    let sym = |which: &str, name: &str| format!("-DTINY_{which}_SYM=\"{}#A#A\"", nid(name));
+    (
+        vec![
+            "-DTINY_ORDER_CALLER".to_string(),
+            // ABI-156: a variable decomp merges from two values, which "name this value" splits.
+            "-DTINY_MERGED_VALUES".into(),
+            "-fasynchronous-unwind-tables".into(),
+            "-Wl,--eh-frame-hdr".into(),
+            sym("A", "fnTwoArgs"),
+            sym("B", TINY_FUNCTION),
+            sym("C", "fnSixArgs"),
+        ],
+        vec![TINY_MERGED],
+    )
+}
+
+/// The layout the layout views are about: the structure `sceTinyPassesField` is passed.
+pub fn tiny_layout() -> String {
+    format!("{TINY}:{}:arg0", nid(TINY_LAYOUT_FUNCTION))
+}
+
+fn io(what: impl std::fmt::Display) -> impl Fn(std::io::Error) -> String {
+    move |e| format!("{what}: {e}")
+}
+
+fn write(path: &str, text: &str) -> Result<(), String> {
+    let path = Path::new(path);
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(io(dir.display()))?;
+    }
+    std::fs::write(path, text).map_err(io(path.display()))
+}
+
+/// The names file: three of its functions named, each parameter from a reading of the image, and
+/// the structure [`tiny_layout`] is, its bytes before and after the field read at +4 left as
+/// filler.
+pub fn tiny_names() -> String {
+    let reading = "{\"for\": [\"name\", \"type\"], \"kind\": \"reading\", \"image\": \
+                   \"libSceTiny.sprx\", \"at\": \"0x0\"}";
+    let filler = |from: u64, to: u64| {
+        format!(
+            "  - {{\"offset\": {from}, \"name\": \"unmeasured{from}\", \"type\": \"uint8_t[{}]\", \
+             \"sources\": [{{\"for\": [\"name\", \"type\"], \"kind\": \"measurement\", \"fact\": \
+             \"bytes {from} to {to} reached by no access this layout names\"}}]}}\n",
+            to - from
+        )
+    };
+    format!(
+        "{}\nstructures:\n- structure: \"TinyObject\"\n  measured: \"{}\"\n  fields:\n{}  - \
+         {{\"offset\": 4, \"name\": \"mode\", \"type\": \"int32_t\", \"sources\": [{reading}]}}\n\
+         {}  sources:\n  - {{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \
+         \"libSceTiny.sprx\", \"at\": \"0x0\"}}\n",
+        tiny_functions(),
+        tiny_layout(),
+        filler(0, 4),
+        filler(8, 24),
+    )
+}
+
+fn tiny_functions() -> String {
+    let entry = |function: &str, name: &str, ty: &str| {
+        format!(
+            "- function: \"{function}\"\n  returns: \"int32_t\"\n  params:\n  - {{\"name\": \
+             \"{name}\", \"type\": \"{ty}\", \"sources\": [{{\"for\": [\"name\", \"type\"], \
+             \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}}]}}\n  \
+             sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the \
+             synthetic module's own source\"}}\n"
+        )
+    };
+    format!(
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}",
+        atlas_choices::names::SCHEMA,
+        entry(TINY_PAGE, "path", "const char *"),
+        entry("sceTinyTakesMode", "mode", "int32_t"),
+        entry("sceTinyTakesBuffer", "buffer", "const char *"),
+    )
+}
+
+/// The FreeBSD page written for [`TINY_PAGE`]: ours, in mdoc, so no answer carries text of
+/// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be.
+pub const TINY_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-136.14); no text of FreeBSD's.
+.Dd September 28, 2026
+.Dt SCETINYTAKESPATH 2
+.Os
+.Sh NAME
+.Nm sceTinyTakesPath
+.Nd a synthetic function of the fixtures' test module
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.Ft int
+.Fn sceTinyTakesPath "const char *path"
+.Sh DESCRIPTION
+The
+.Fn sceTinyTakesPath
+function of the synthetic test module reads the first byte of
+.Fa path .
+.Sh RETURN VALUES
+It returns that byte plus five.
+"#;
+
+/// The page written for [`TINY_LIBC`], ours as [`TINY_PAGE_TEXT`] is.
+pub const TINY_LIBC_PAGE_TEXT: &str = r#".\" Written for ps4-abi's serve fixtures (ABI-159); no text of FreeBSD's.
+.Dd September 29, 2026
+.Dt __ERROR 2
+.Os
+.Sh NAME
+.Nm __error
+.Nd a synthetic libc function of the fixtures' test module
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.Ft "int *"
+.Fn __error void
+.Sh DESCRIPTION
+The
+.Fn __error
+function of the synthetic test module returns where its error number is kept.
+"#;
+
+/// A console run that called `sceTinyPassesSecond`, as the harness records one: its summary line
+/// only.
+fn run() -> (String, String) {
+    let record = serde_json::json!({
+        "schema": atlas_shared::runs::RUN_SCHEMA,
+        "run": RUN,
+        "log": format!("{RUN}.klog"),
+        "firmware": "11.00",
+        "title": "TEST00000",
+        "custody": "written for serve's fixtures: no console ran it",
+        "targets": {
+            "second": {
+                "function": TINY_FUNCTION,
+                "library": TINY,
+                "module": "/system/common/lib/libSceTiny.sprx",
+                "arg": 1,
+                "method": "two-fills",
+                "call": "sceTinyPassesSecond(1, path)",
+                "task": "ABI-136.14"
+            }
+        }
+    });
+    let log = "10:00:00.000 <118>sce.second  rc 0/0, wrote [0, 4) = 4 bytes; 0 hole(s) totalling \
+               0 bytes   <- a test's line\n";
+    (
+        serde_json::to_string_pretty(&record).unwrap_or_default(),
+        log.to_string(),
+    )
+}
+
+/// FreeBSD's descriptions as external/ holds them: one row of ours for each pinned tree, so the
+/// summary of the project reads every pinned tree (a set's family is held to them), and no text
+/// of FreeBSD's.
+fn descriptions(settings: &Settings) -> String {
+    let mut out = format!("{}\n", atlas_external::freebsd_doc::COLUMNS);
+    for t in &settings.trees {
+        out.push_str(&format!(
+            "{TINY_PAGE}\t2\ta synthetic function of the fixtures' test module\t\
+             lib/libc/sys/{TINY_PAGE}.2\t{}\n",
+            t.commit
+        ));
+    }
+    out
+}
+
+/// What the project reads: the pinned tools but no pinned FreeBSD tree, so no page but the ones
+/// written here is read (the constant families are read from the pinned trees, as they are
+/// everywhere).
+pub fn inputs(settings: &Settings) -> Inputs {
+    Inputs {
+        xrefs_cache: Some(PathBuf::from(XREFS)),
+        freebsd_pages: vec![(PathBuf::from(FREEBSD), TINY_TREE.to_string())],
+        settings: Some(Settings {
+            trees: Vec::new(),
+            ..settings.clone()
+        }),
+        ..Inputs::new(".", format!("{STORE}/ps4/firmware"))
+    }
+}
+
+/// The project at `scratch`, which must have been built by [`build`], open: the working directory
+/// becomes `scratch/repo`.
+pub fn open(scratch: &Path, settings: &Settings) -> Result<App, String> {
+    let repo = scratch.join(REPO);
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    App::open(inputs(settings), Some(PathBuf::from(STORE)), TINY, "tiny")
+}
+
+/// The synthetic project in `scratch`, which must not exist or be empty, from `modules`; the working
+/// directory is `scratch/repo` when it returns.
+pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(), String> {
+    std::fs::create_dir_all(scratch).map_err(io(scratch.display()))?;
+    std::env::set_current_dir(scratch).map_err(io(scratch.display()))?;
+    let dump = Path::new("dump/system/common/lib");
+    std::fs::create_dir_all(dump).map_err(io(dump.display()))?;
+    std::fs::copy(&modules.tiny, dump.join("libSceTiny.sprx")).map_err(io("the dump"))?;
+    std::fs::copy(&modules.caller, dump.join(format!("{TINY_CALLER}.sprx")))
+        .map_err(io("the dump"))?;
+    let private = Path::new("dump/system/priv/lib");
+    std::fs::create_dir_all(private).map_err(io(private.display()))?;
+    std::fs::copy(
+        &modules.unmeasured,
+        private.join(format!("{TINY_UNMEASURED}.sprx")),
+    )
+    .map_err(io("the dump"))?;
+    std::fs::copy(&modules.outer, private.join(format!("{TINY_OUTER}.sprx")))
+        .map_err(io("the dump"))?;
+    let store = atlas_project::Store::init(Path::new("store")).map_err(|e| e.to_string())?;
+    store
+        .add_firmware(Path::new("dump"), "ps4", "11.00")
+        .map_err(|e| e.to_string())?;
+    let pages = Path::new("freebsd/lib/libc/sys");
+    std::fs::create_dir_all(pages).map_err(io(pages.display()))?;
+    std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
+    std::fs::write(pages.join("__error.2"), TINY_LIBC_PAGE_TEXT).map_err(io("a page"))?;
+
+    std::fs::create_dir_all(REPO).map_err(io(REPO))?;
+    std::env::set_current_dir(REPO).map_err(io(REPO))?;
+    let lib = format!("{STORE}/ps4/firmware/11.00/system/common/lib");
+    let corpus = || atlas_measure::ceilings::Corpus::scan(Path::new(&lib), "test system");
+    let options = atlas_measure::ingest::Options {
+        library: TINY.into(),
+        callers: Some(corpus()?),
+        ..Default::default()
+    };
+    let image = format!("{lib}/libSceTiny.sprx");
+    let mut measured =
+        atlas_measure::ingest::ingest(Path::new(&image), &options).map_err(|e| format!("{e:?}"))?;
+    // No caller of tiny's bounds sceTinyTakesPath's arguments from above; tiny.c gives them by
+    // construction, so its one-parameter list is exact.
+    let bound = |v: u64| {
+        serde_json::json!({"value": v, "callers": ["tiny.c"], "source": "tiny.c, by construction",
+                           "assumes": "tiny.c declares it", "method": "written by the test",
+                           "task": "ABI-97"})
+    };
+    let r = &mut measured["functions"][nid(TINY_PAGE)];
+    r["arity"]["ceiling"] = bound(1);
+    r["float_arity"] = serde_json::json!({"ceiling": bound(0)});
+    r["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
+    // What callers pass sceTinyTakesMode's mode, as tiny.c's own calls would record it: 15, which
+    // FreeBSD's CLOCK_* names, and 99, which it does not.
+    let site = |at: &str| {
+        serde_json::json!({"id": format!("libSceTiny.sprx:fn_0:{at}"), "internal": true,
+                           "image_sha256": "0".repeat(64), "bits": 32, "load": at})
+    };
+    measured["functions"][nid("sceTinyTakesMode")]["call_constants"] = serde_json::json!({
+        "arguments": [{"position": 0, "values": [
+            {"value": "0xf", "sites": [site("0x10"), site("0x20")]},
+            {"value": "0x63", "sites": [site("0x30")]},
+        ]}],
+        "method": "written by the test", "assumes": "tiny.c's calls, by construction",
+        "task": "ABI-136.21",
+    });
+    write(
+        &format!("measured/{TINY}.json"),
+        &atlas_measure::ingest::render(&measured),
+    )?;
+    let options = atlas_measure::ingest::Options {
+        library: TINY_CALLER.into(),
+        callers: Some(corpus()?),
+        ..Default::default()
+    };
+    let image = format!("{lib}/{TINY_CALLER}.sprx");
+    let callers =
+        atlas_measure::ingest::ingest(Path::new(&image), &options).map_err(|e| format!("{e:?}"))?;
+    write(
+        &format!("measured/{TINY_CALLER}.json"),
+        &atlas_measure::ingest::render(&callers),
+    )?;
+    let options = atlas_measure::ingest::Options {
+        library: TINY_OUTER.into(),
+        ..Default::default()
+    };
+    let image = format!("{STORE}/ps4/firmware/11.00/system/priv/lib/{TINY_OUTER}.sprx");
+    let outer =
+        atlas_measure::ingest::ingest(Path::new(&image), &options).map_err(|e| format!("{e:?}"))?;
+    write(
+        &format!("measured/{TINY_OUTER}.json"),
+        &atlas_measure::ingest::render(&outer),
+    )?;
+    write(&format!("names/{TINY}.yaml"), &tiny_names())?;
+    write(
+        &format!("sets/{SET}.list"),
+        &format!(
+            "schema {}\n{TINY}:{TINY_FUNCTION}  written for the recording\n\
+             {TINY}:{TINY_PAGE}  written for the recording\n",
+            crate::domain::sets::SCHEMA,
+        ),
+    )?;
+    let (record, log) = run();
+    write(&format!("hardware/{RUN}.json"), &record)?;
+    write(&format!("hardware/{RUN}.klog"), &log)?;
+    write(
+        &format!(
+            "{}/{}",
+            atlas_external::freebsd_doc::DIR,
+            atlas_external::freebsd_doc::FILE
+        ),
+        &descriptions(settings),
+    )?;
+    // ps4libdoc as external/ holds it: no export table, and two known names: the function the
+    // views are asked about, so its declaration is decision-14's from the measurement, and the one
+    // libc declares.
+    for dir in [
+        "external/ps4libdoc/system",
+        "external/ps4libdoc/system_ex",
+        "include/orbis",
+    ] {
+        std::fs::create_dir_all(dir).map_err(io(dir))?;
+    }
+    let known = serde_json::json!({
+        "schema": "ps4-abi-external/1",
+        "source": "none: written for the recording",
+        "path": "none",
+        "names": {
+            nid(TINY_FUNCTION): TINY_FUNCTION,
+            nid(TINY_LIBC): TINY_LIBC,
+        },
+    });
+    write(
+        "external/ps4libdoc/known-names.json",
+        &serde_json::to_string_pretty(&known).map_err(|e| e.to_string())?,
+    )?;
+    constants(scratch, settings)
+}
+
+/// The set of constants [`CONSTANTS`], made through the application and saved as a person makes
+/// it: FreeBSD 11's `CLOCK_*` taken, a value of the person's on top, bound to `clockid_t` and to
+/// `sceTinyTakesMode`'s mode, each by a reading of the image.
+fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
+    let mut app = open(scratch, settings)?;
+    let reading = Source::Reading {
+        image: "libSceTiny.sprx".into(),
+        at: "0x0".into(),
+    };
+    let (library, name) = (TINY.to_string(), CONSTANTS.to_string());
+    let edits = vec![
+        Edit::ConstantNew {
+            library: library.clone(),
+            set: name.clone(),
+            kind: SetKind::Enum,
+        },
+        Edit::ConstantFrom {
+            library: library.clone(),
+            set: name.clone(),
+            from: Some(Family {
+                tree: "11".into(),
+                header: "sys/sys/time.h".into(),
+                prefix: "CLOCK_".into(),
+            }),
+        },
+        Edit::ConstantValue {
+            library: library.clone(),
+            set: name.clone(),
+            value: 16,
+            name: "SCE_CLOCK_EXAMPLE".into(),
+            source: reading.clone(),
+        },
+        Edit::ConstantBind {
+            library: library.clone(),
+            set: name.clone(),
+            target: BindTarget::Type {
+                ty: "clockid_t".into(),
+            },
+            // A reading, not FreeBSD's header: the project reads no pinned tree's pages.
+            source: reading.clone(),
+        },
+        Edit::ConstantBind {
+            library,
+            set: name,
+            target: BindTarget::Param {
+                function: FunctionId {
+                    library: TINY.into(),
+                    function: nid("sceTinyTakesMode"),
+                },
+                param: 0,
+            },
+            source: reading,
+        },
+        Edit::Save { confirmed: vec![] },
+    ];
+    for edit in edits {
+        let what = edit.family();
+        app.command(Command {
+            against: app.revision(),
+            edit,
+        })
+        .map_err(|r| format!("the set of constants: {what} refused: {r}"))?;
+    }
+    Ok(())
+}

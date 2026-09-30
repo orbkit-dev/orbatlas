@@ -1,0 +1,945 @@
+//! `record`: atlas-fake's committed recording (crates/atlas-fake/recordings/tiny.json), asked of
+//! atlas-app over the synthetic project built from tiny.c (atlas_app::tiny, its modules built by
+//! atlas-testkit with the pinned LLVM). No code of Sony's, no text of FreeBSD's and no host path
+//! enters it, so it may be committed. `--check` fails on any difference.
+//!
+//! The questions are found by asking: every token, call and local of each function recorded whole,
+//! every step, every subject with a source and each pick its form offers, the layouts, the module
+//! state, the constants, the project, and one command of every kind. They are then asked again of
+//! a fresh atlas-app (atlas_fake::replay::ask), each command of one of its own, which is how
+//! atlas-app's test asks the committed questions (crates/atlas-app/tests/atlas.rs).
+
+use std::path::{Path, PathBuf};
+
+use atlas_api::{
+    Atlas, BindTarget, CallAt, Edit, Family, FormFor, FunctionId, ListQuery, ListView, LocalId,
+    Part, Source, StepAt, Subject, TokenAt, TrialAsk, View,
+};
+use atlas_app::api::function::{asks, default_pick, first_pick};
+use atlas_app::tiny;
+use atlas_fake::replay::{self, Questions};
+use atlas_fake::{typed, Recording};
+
+pub fn recording_file() -> PathBuf {
+    crate::tools::root().join("crates/atlas-fake/recordings/tiny.json")
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let check = match args {
+        [] => false,
+        [a] if a == "--check" => true,
+        other => return Err(format!("record takes --check or nothing, not {other:?}")),
+    };
+    let scratch = std::env::temp_dir().join(format!("orbatlas-record-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let made = render(&scratch);
+    let _ = std::fs::remove_dir_all(&scratch);
+    let (text, gaps) = made?;
+    let path = recording_file();
+    if check {
+        let was = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if was != text {
+            return Err(format!(
+                "{} differs from what atlas-app answers: run `cargo xtask record`",
+                path.display()
+            ));
+        }
+        println!("record: {} is what atlas-app answers", path.display());
+        return Ok(());
+    }
+    std::fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("record: {}; {} gaps", path.display(), gaps.len());
+    for g in gaps {
+        println!("  {g}");
+    }
+    Ok(())
+}
+
+/// The pinned tools, located as the application locates them, from the workspace's pins.toml.
+pub fn settings() -> Result<atlas_app::settings::Settings, String> {
+    let pins = atlas_testkit::pins::Pins::workspace()?;
+    let cache = atlas_testkit::pins::Cache::from_env()?;
+    atlas_app::settings::Settings::from_pins(&pins, &cache)
+}
+
+/// tiny.c's modules, built into `out` by the pinned LLVM.
+pub fn modules(out: &Path) -> Result<tiny::Modules, String> {
+    use atlas_testkit::sce;
+    let (flags, also) = tiny::flags();
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let apart = out.join("unmeasured");
+    Ok(tiny::Modules {
+        tiny: sce::build_exporting(out, &flags, &also)?,
+        caller: sce::build_caller(out)?,
+        unmeasured: sce::build_exporting_as(&apart, &[], &[], tiny::TINY_UNMEASURED)?,
+        outer: sce::build_caller_as(&apart, tiny::TINY_OUTER, tiny::TINY_UNMEASURED)?,
+    })
+}
+
+/// The synthetic project in `scratch`, built, and a way to open it again.
+pub fn project(scratch: &Path) -> Result<impl FnMut() -> Result<Box<dyn Atlas>, String>, String> {
+    let settings = settings()?;
+    let built = modules(&scratch.join("build"))?;
+    tiny::build(scratch, &built, &settings)?;
+    let scratch = scratch.to_path_buf();
+    Ok(
+        move || -> Result<Box<dyn Atlas>, String> {
+            Ok(Box::new(tiny::open(&scratch, &settings)?))
+        },
+    )
+}
+
+/// The recording's text, as committed, and the fake's gaps in it.
+pub fn render(scratch: &Path) -> Result<(String, Vec<String>), String> {
+    let mut open = project(scratch)?;
+    let q = {
+        let a = open()?;
+        questions(a.as_ref())?
+    };
+    let r = replay::ask(&q, &mut open)?;
+    let gaps = atlas_fake::Fake::new(r.clone()).gaps();
+    let mut text = serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?;
+    text.push('\n');
+    Ok((text, gaps))
+}
+
+fn once<T: PartialEq>(v: &mut Vec<T>, x: T) {
+    if !v.contains(&x) {
+        v.push(x);
+    }
+}
+
+fn f(name: &str) -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_testkit::nid(name),
+    }
+}
+
+/// The functions recorded whole: the one the views are asked about, the one a FreeBSD page is
+/// written for, the one whose argument is a structure, the one with a merged variable, the one
+/// whose argument a set of constants is bound to, and one that reads a global.
+fn whole() -> Vec<FunctionId> {
+    [
+        tiny::TINY_FUNCTION,
+        tiny::TINY_PAGE,
+        tiny::TINY_LAYOUT_FUNCTION,
+        tiny::TINY_MERGED,
+        "sceTinyTakesMode",
+    ]
+    .iter()
+    .map(|n| f(n))
+    .chain([FunctionId {
+        library: tiny::TINY.into(),
+        function: GLOBAL_READER.into(),
+    }])
+    .collect()
+}
+
+/// The export of tiny.c whose C reads a global of the image's data (by its NID: tiny.c exports it
+/// under no name ps4libdoc knows).
+const GLOBAL_READER: &str = "daSK3+x2RDQ";
+
+/// A form's checks, once each.
+fn form(a: &dyn Atlas, q: &mut Questions, of: FormFor) {
+    if q.source_forms.contains(&of) {
+        return;
+    }
+    if let Ok(sf) = a.source_form(a.revision(), &of) {
+        for ask in asks(&sf) {
+            once(&mut q.checks, ask);
+        }
+    }
+    q.source_forms.push(of);
+}
+
+/// Every question the recording answers, found by asking `a`.
+fn questions(a: &dyn Atlas) -> Result<Questions, String> {
+    let at = a.revision();
+    let lib = tiny::TINY.to_string();
+    let mut q = Questions {
+        recorded_from:
+            "atlas-app over the synthetic project of atlas_app::tiny, built from tiny.c \
+                        by atlas-testkit (`cargo xtask record`)"
+                .into(),
+        project: true,
+        ..Questions::default()
+    };
+    q.versions.push(lib.clone());
+    q.lists = vec![
+        ListQuery::of(&lib),
+        ListQuery {
+            view: ListView::Named,
+            search: "Takes".into(),
+            ..ListQuery::of(&lib)
+        },
+        ListQuery {
+            set: Some(tiny::SET.into()),
+            ..ListQuery::of(&lib)
+        },
+    ];
+    let mut functions = whole();
+    // The first unexported start the C calls: its own code, named by a label.
+    for g in whole() {
+        let Ok(c) = a.function_c(at, &g) else {
+            continue;
+        };
+        let callee = c
+            .lines
+            .iter()
+            .flat_map(|l| &l.calls)
+            .filter_map(|k| k.target.clone())
+            .find(|t| t.function.starts_with("fn_"));
+        if let Some(t) = callee {
+            once(&mut functions, t);
+            break;
+        }
+    }
+    for g in &functions {
+        let Ok(c) = a.function_c(at, g) else {
+            return Err(format!("no C of {}", g.function));
+        };
+        q.c.push(g.clone());
+        for (i, line) in c.lines.iter().enumerate() {
+            for k in 0..line.calls.len() {
+                let call = CallAt {
+                    function: g.clone(),
+                    line: i,
+                    call: k,
+                };
+                q.cards.push(call.clone());
+                q.follows.push((View::C, call));
+            }
+            for (j, t) in line.tokens.iter().enumerate() {
+                if t.text.trim().is_empty() {
+                    continue;
+                }
+                let token = TokenAt {
+                    function: g.clone(),
+                    line: i,
+                    token: j,
+                };
+                q.menus.push(token.clone());
+                match &t.subject {
+                    Some(Subject::Local { storage }) => once(
+                        &mut q.forms,
+                        LocalId {
+                            function: g.clone(),
+                            storage: storage.clone(),
+                        },
+                    ),
+                    Some(Subject::Global { .. }) => {
+                        q.globals.push(token.clone());
+                        if let Ok(p) = a.global_proposal(at, &token) {
+                            form(
+                                a,
+                                &mut q,
+                                FormFor::Global {
+                                    function: g.clone(),
+                                    at: p.start,
+                                    part: Part::Name,
+                                },
+                            );
+                            form(
+                                a,
+                                &mut q,
+                                FormFor::GlobalField {
+                                    function: g.clone(),
+                                    at: p.start,
+                                    offset: p.offset,
+                                    part: Part::Name,
+                                },
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // Each value of a merged variable: a local of its own register and usepoint.
+        if c.banner.is_none() {
+            for v in &c.values {
+                if let Some(storage) = &v.storage {
+                    form(
+                        a,
+                        &mut q,
+                        FormFor::Local {
+                            local: LocalId {
+                                function: g.clone(),
+                                storage: storage.clone(),
+                            },
+                            part: Part::Name,
+                        },
+                    );
+                }
+            }
+        }
+        // Each local: its forms in annotations/, and the C with a name and a type tried.
+        for local in q
+            .forms
+            .clone()
+            .into_iter()
+            .filter(|l| l.function == *g)
+            .enumerate()
+        {
+            let (k, local) = local;
+            for part in [Part::Name, Part::Type] {
+                form(
+                    a,
+                    &mut q,
+                    FormFor::Local {
+                        local: local.clone(),
+                        part,
+                    },
+                );
+            }
+            if let Ok(cf) = a.customize_form(at, &local) {
+                q.trials.push(TrialAsk {
+                    local: local.clone(),
+                    name: typed::local(k),
+                    ty: cf.ty.clone(),
+                });
+            }
+        }
+        // A label of the first unexported start the C calls, else of the function shown.
+        let unexported = c.lines.iter().flat_map(|l| &l.calls).find_map(|k| {
+            let t = k.target.as_ref()?;
+            u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
+        });
+        if c.banner.is_none() {
+            form(
+                a,
+                &mut q,
+                FormFor::Label {
+                    function: g.clone(),
+                    address: unexported.unwrap_or(c.address),
+                },
+            );
+        }
+        if let Ok(l) = a.listing(at, g) {
+            for (i, line) in l.lines.iter().enumerate() {
+                if !line.line.calls.is_empty() {
+                    let call = CallAt {
+                        function: g.clone(),
+                        line: i,
+                        call: 0,
+                    };
+                    q.listing_cards.push(call.clone());
+                    q.follows.push((View::Listing, call));
+                }
+                for (j, t) in line.line.tokens.iter().enumerate() {
+                    if !t.text.trim().is_empty() {
+                        q.listing_menus.push(TokenAt {
+                            function: g.clone(),
+                            line: i,
+                            token: j,
+                        });
+                    }
+                }
+            }
+        }
+        q.listings.push(g.clone());
+        if g.function.starts_with("fn_") {
+            continue;
+        }
+        q.steps.push(g.clone());
+        q.declarations.push(g.clone());
+        q.carries.push(g.clone());
+        q.function_pages.push(g.clone());
+        if a.arg_values(at, g).is_ok_and(|v| !v.is_empty()) {
+            q.arg_values.push(g.clone());
+        }
+        if let Ok(steps) = a.steps(at, g) {
+            for i in 0..steps.steps.len() {
+                let step = StepAt {
+                    function: g.clone(),
+                    step: i,
+                };
+                q.evidence.push(step.clone());
+                q.fill_ins.push(step.clone());
+                if let Ok(fill) = a.fill_in(at, &step) {
+                    for field in fill.fields.iter().filter(|x| x.of.sourced()) {
+                        form(
+                            a,
+                            &mut q,
+                            FormFor::Part {
+                                function: g.clone(),
+                                part: field.of.part(),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        if let Ok(p) = a.pages_of(at, g) {
+            for page in p.manual.into_iter().chain(p.freebsd) {
+                once(&mut q.pages, page);
+            }
+        }
+    }
+
+    // ATL-2.5: the layouts, each one's steps and proposals, and the module state.
+    q.layouts.push(lib.clone());
+    if let Ok(layouts) = a.layouts(at, &lib) {
+        for row in &layouts.rows {
+            q.layout.push(row.key.clone());
+            q.layout_steps.push(row.key.clone());
+            q.proposals.push((row.key.clone(), None));
+            if let Ok(l) = a.layout(at, &row.key) {
+                for field in l.fields.iter().filter(|x| !x.filler) {
+                    q.proposals.push((row.key.clone(), Some(field.index)));
+                }
+            }
+        }
+    }
+    q.module_state.push(lib.clone());
+    if let Ok(ranges) = a.module_state(at, &lib) {
+        for r in &ranges {
+            q.range_steps.push((lib.clone(), r.start, r.end));
+        }
+    }
+    // ATL-2.6: the constants, each set whole, what a family yields and the headers proposed for
+    // the argument a set is bound to.
+    q.constants.push(lib.clone());
+    if let Ok(list) = a.constants(at, &lib) {
+        for g in list.groups.iter().filter(|g| g.id != "proposed") {
+            for row in &g.rows {
+                q.constant_sets.push((lib.clone(), row.name.clone()));
+            }
+        }
+    }
+    let mode = (f("sceTinyTakesMode"), 0);
+    q.families.push((
+        lib.clone(),
+        Family {
+            tree: "11".into(),
+            header: "sys/sys/time.h".into(),
+            prefix: "CLOCK_".into(),
+        },
+        Some(mode.clone()),
+    ));
+    q.headers.push((lib.clone(), "11".into(), mode));
+    // ATL-2.9: the form of every subject the views name with a source.
+    let answered = replay::ask_queries(&q, a);
+    for of in atlas_fake::source_subjects(&answered) {
+        if !matches!(of, FormFor::Local { .. }) {
+            form(a, &mut q, of);
+        }
+    }
+    for line in ["401", "100000"] {
+        let mut pick = atlas_api::Pick::new();
+        for (k, v) in [
+            ("kind", "freebsd"),
+            ("commit", "5ed7eb0d97ba4436218e810f61bd059acba984c2"),
+            ("file", "sys/sys/time.h"),
+            ("line", line),
+        ] {
+            pick.insert(k.into(), v.into());
+        }
+        once(
+            &mut q.checks,
+            atlas_api::CheckAsk {
+                of: FormFor::Binding {
+                    library: lib.clone(),
+                    set: tiny::CONSTANTS.into(),
+                },
+                pick,
+                also: vec![],
+            },
+        );
+    }
+    let answered = replay::ask_queries(&q, a);
+    q.commands = commands(a, &answered)?;
+    Ok(q)
+}
+
+/// The `#define` of FreeBSD 11's sys/sys/time.h a binding of `clockid` cites.
+fn freebsd_401() -> Source {
+    Source::Freebsd {
+        commit: "5ed7eb0d97ba4436218e810f61bd059acba984c2".into(),
+        file: "sys/sys/time.h".into(),
+        line: 401,
+    }
+}
+
+/// The reading of `c`'s own address, which the edits of it cite.
+fn reading_of(c: &atlas_api::FunctionC) -> Source {
+    Source::Reading {
+        image: format!("{}.sprx", c.function.library),
+        at: format!("{:#x}", c.address),
+    }
+}
+
+/// One command of every kind, each asked of the project as built: the edits a person makes of the
+/// recorded functions, with the texts atlas_fake::typed names, and a refusal of several.
+fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
+    let at = a.revision();
+    let lib = tiny::TINY.to_string();
+    let mut out: Vec<Edit> = Vec::new();
+    let mut add = |e: Edit| {
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    };
+    let c_of = |g: &FunctionId| r.c.iter().find(|c| c.function == *g);
+    let first = r.c.first().ok_or("the recording holds no C")?;
+    let read = reading_of(first);
+
+    // names/: the function view's parts, each with the pick its form offers first.
+    for (of, sf) in &r.function_views.source_forms {
+        let (FormFor::Part { function, part }, Ok(sf)) = (of, sf) else {
+            continue;
+        };
+        let Some(pick) = first_pick(sf) else { continue };
+        let Ok(source) = Source::from_pick(&pick) else {
+            continue;
+        };
+        let param = part
+            .split_once('.')
+            .and_then(|(i, p)| Some((i.parse::<usize>().ok()?, p)));
+        match (part.as_str(), param) {
+            ("doc", _) => {
+                add(Edit::Doc {
+                    function: function.clone(),
+                    param: None,
+                    text: typed::DOC.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+                let kind = pick.get("kind").cloned().unwrap_or_default();
+                if let Some(back) = sf.backs.iter().find(|b| b.kinds.contains(&kind)) {
+                    add(Edit::Doc {
+                        function: function.clone(),
+                        param: None,
+                        text: typed::DOC.into(),
+                        source: source.clone(),
+                        also: vec![back.id.clone()],
+                    });
+                }
+                if let Source::Reading { image, .. } = &source {
+                    add(Edit::Doc {
+                        function: function.clone(),
+                        param: None,
+                        text: typed::DOC.into(),
+                        source: Source::Reading {
+                            image: image.clone(),
+                            at: "zz".into(),
+                        },
+                        also: vec![],
+                    });
+                }
+            }
+            ("errors", _) => add(Edit::Error {
+                function: function.clone(),
+                code: typed::ERROR_CODE.into(),
+                text: typed::ERROR_TEXT.into(),
+                source: source.clone(),
+                also: vec![],
+            }),
+            ("arity", _) => {
+                for n in typed::ARITIES {
+                    add(Edit::Arity {
+                        function: function.clone(),
+                        arity: *n,
+                        source: source.clone(),
+                        also: vec![],
+                    });
+                }
+            }
+            ("returns", _) => add(Edit::Returns {
+                function: function.clone(),
+                ty: typed::RETURNS.into(),
+                source: source.clone(),
+                also: vec![],
+            }),
+            (_, Some((index, p))) => {
+                let (part, text) = match p {
+                    "name" => (Part::Name, typed::PARAM_NAME),
+                    _ => (Part::Type, typed::PARAM_TYPE),
+                };
+                add(Edit::Param {
+                    function: function.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+            }
+            _ => {}
+        }
+    }
+    // A name hashing to the NID, and one that does not.
+    let paged = f(tiny::TINY_PAGE);
+    for name in [
+        tiny::TINY_PAGE.to_string(),
+        format!("{}Wrong", tiny::TINY_PAGE),
+    ] {
+        add(Edit::FunctionName {
+            function: paged.clone(),
+            name,
+        });
+    }
+    add(Edit::FreebsdPage {
+        function: paged.clone(),
+        page: atlas_api::PageId {
+            name: tiny::TINY_PAGE.into(),
+            section: "2".into(),
+        },
+        source: read.clone(),
+        also: vec![],
+    });
+    // FreeBSD's page carried: each section and each paragraph the other way.
+    for (function, carry) in &r.function_views.carries {
+        let Ok(carry) = carry else { continue };
+        for s in &carry.sections {
+            add(Edit::Carry {
+                function: function.clone(),
+                section: s.section,
+                carried: !s.carried,
+            });
+            for p in &s.paragraphs {
+                add(Edit::Paragraph {
+                    function: function.clone(),
+                    section: s.section,
+                    paragraph: p.id.clone(),
+                    ticked: !p.ticked,
+                });
+            }
+        }
+    }
+    // SEE ALSO and ready, of each function whose steps have them.
+    for (step, fill) in &r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        let g = &step.function;
+        if let Some(s) = &fill.see_also {
+            if let Some(page) = s.proposed.first() {
+                add(Edit::SeeAlso {
+                    function: g.clone(),
+                    page: page.clone(),
+                    listed: true,
+                });
+            }
+            if let Some(page) = s.listed.first() {
+                add(Edit::SeeAlso {
+                    function: g.clone(),
+                    page: page.clone(),
+                    listed: false,
+                });
+            }
+            add(Edit::SeeAlso {
+                function: g.clone(),
+                page: typed::SEE_ALSO.into(),
+                listed: true,
+            });
+        }
+        if let Some(ready) = fill.ready {
+            add(Edit::Ready {
+                function: g.clone(),
+                ready: !ready,
+            });
+        }
+    }
+
+    // ATL-2.5: the structure, a field named by hand, by its proposal and typed by its proposal, a
+    // filler split and a split refused, a field merged.
+    // Each with the source its steps offer first, as the layouts view sends it.
+    let layout = tiny::tiny_layout();
+    let offered = r
+        .layout_steps
+        .iter()
+        .find(|(k, _)| *k == layout)
+        .and_then(|(_, s)| s.sources.first())
+        .map_or_else(|| read.clone(), |l| l.pick.clone());
+    add(Edit::Structure {
+        layout: layout.clone(),
+        name: "atlas_struct".into(),
+        source: offered.clone(),
+    });
+    add(Edit::Field {
+        layout: layout.clone(),
+        index: 1,
+        part: Part::Name,
+        text: "handle".into(),
+        source: offered,
+    });
+    if let Some((_, p)) = r
+        .proposals
+        .iter()
+        .find(|((k, i), _)| *k == layout && *i == Some(1))
+    {
+        if let Some(n) = p.names.first() {
+            add(Edit::Field {
+                layout: layout.clone(),
+                index: 1,
+                part: Part::Name,
+                text: n.name.clone(),
+                source: n.source.clone(),
+            });
+        }
+        if let Some(t) = p.types.first() {
+            add(Edit::Field {
+                layout: layout.clone(),
+                index: 1,
+                part: Part::Type,
+                text: t.ty.clone(),
+                source: Source::Measurement {
+                    fact: t.why.clone(),
+                },
+            });
+        }
+    }
+    for at in [16, 4] {
+        add(Edit::Split {
+            layout: layout.clone(),
+            at,
+        });
+    }
+    add(Edit::Merge {
+        layout: layout.clone(),
+        index: 0,
+    });
+
+    // annotations/: each local named, one refused, one typed as a structure of the image; each
+    // value of a merged variable named alone; a label; a global structure, a scalar, a field.
+    for (k, form) in r.forms.iter().enumerate() {
+        add(Edit::Local(atlas_api::CustomizeLocal {
+            local: form.local.clone(),
+            name: typed::local(k),
+            ty: form.ty.clone(),
+            array: form.array,
+            source: form.source.pick.clone(),
+        }));
+    }
+    if let Some(form) = r.forms.first() {
+        add(Edit::Local(atlas_api::CustomizeLocal {
+            local: form.local.clone(),
+            name: "1bad".into(),
+            ty: form.ty.clone(),
+            array: form.array,
+            source: form.source.pick.clone(),
+        }));
+        let g = &form.local.function;
+        add(Edit::ImageStructure {
+            function: g.clone(),
+            name: typed::IMAGE_STRUCTURE.into(),
+            size: typed::IMAGE_STRUCTURE_SIZE,
+            source: form.source.pick.clone(),
+        });
+    }
+    for c in &r.c {
+        for (k, v) in c.values.iter().enumerate() {
+            let Some(storage) = &v.storage else { continue };
+            add(Edit::Value {
+                function: c.function.clone(),
+                storage: storage.clone(),
+                name: typed::value(k),
+                source: reading_of(c),
+            });
+        }
+        let callee = c.lines.iter().flat_map(|l| &l.calls).find_map(|k| {
+            let t = k.target.as_ref()?;
+            u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
+        });
+        if let (Some(address), None) = (callee, &c.banner) {
+            // Code I read, as the label's form offers it when that kind is chosen.
+            let of = FormFor::Label {
+                function: c.function.clone(),
+                address,
+            };
+            let offered = r
+                .function_views
+                .source_forms
+                .iter()
+                .find(|(k, _)| *k == of)
+                .and_then(|(_, sf)| sf.as_ref().ok())
+                .and_then(|sf| sf.kinds.iter().find(|k| k.kind == "reading"))
+                .map(default_pick)
+                .and_then(|p| Source::from_pick(&p).ok());
+            add(Edit::Label {
+                function: c.function.clone(),
+                address,
+                name: typed::LABEL.into(),
+                source: offered.unwrap_or_else(|| reading_of(c)),
+            });
+        }
+    }
+    if let Some((token, g)) = r
+        .code_views
+        .globals
+        .iter()
+        .find_map(|(t, g)| Some((t, g.as_ref().ok()?)))
+    {
+        let source = g
+            .source
+            .as_ref()
+            .map(|s| s.pick.clone())
+            .unwrap_or_else(|| c_of(&token.function).map_or(read.clone(), reading_of));
+        add(Edit::Global {
+            function: token.function.clone(),
+            at: g.start,
+            size: g.size,
+            name: typed::GLOBAL.into(),
+            source: source.clone(),
+        });
+        add(Edit::GlobalField {
+            function: token.function.clone(),
+            at: g.start,
+            offset: g.offset,
+            size: g.width.unwrap_or(8),
+            part: Part::Name,
+            text: typed::GLOBAL_FIELD.into(),
+            source,
+        });
+    }
+    // The fixtures' edits of the image's data (ATL-2.5), which the layouts view types.
+    let image = r
+        .functions
+        .first()
+        .map(|(g, _)| g.clone())
+        .ok_or("no function")?;
+    let data = |at: &str| Source::Reading {
+        image: "libSceTiny.sprx".into(),
+        at: at.into(),
+    };
+    add(Edit::Global {
+        function: image.clone(),
+        at: 0x10030,
+        size: 16,
+        name: "TinyState".into(),
+        source: data("0x8a4"),
+    });
+    // A scalar over the first range, with the source its steps offer first.
+    if let Some(((_, start, _), steps)) = r.range_steps.first() {
+        add(Edit::GlobalScalar {
+            function: image.clone(),
+            at: *start,
+            size: 4,
+            part: Part::Name,
+            text: "gTinyStateStart".into(),
+            source: steps
+                .sources
+                .first()
+                .map_or_else(|| data("0x704"), |l| l.pick.clone()),
+        });
+    }
+    for (offset, size, name) in [(0, 4, "a"), (6, 2, "half")] {
+        add(Edit::GlobalField {
+            function: image.clone(),
+            at: 0x10030,
+            offset,
+            size,
+            part: Part::Name,
+            text: name.into(),
+            source: data("0x8a4"),
+        });
+    }
+
+    // ATL-2.6: every edit of a set: of the set the project holds, and a new one.
+    let set = tiny::CONSTANTS.to_string();
+    let mode = f("sceTinyTakesMode");
+    let clock = Family {
+        tree: "11".into(),
+        header: "sys/sys/time.h".into(),
+        prefix: "CLOCK_".into(),
+    };
+    for edit in [
+        Edit::ConstantNew {
+            library: lib.clone(),
+            set: "atlas_set".into(),
+            kind: atlas_api::SetKind::Enum,
+        },
+        Edit::ConstantNew {
+            library: lib.clone(),
+            set: set.clone(),
+            kind: atlas_api::SetKind::Enum,
+        },
+        Edit::ConstantKind {
+            library: lib.clone(),
+            set: set.clone(),
+            kind: atlas_api::SetKind::Flags,
+        },
+        Edit::ConstantFrom {
+            library: lib.clone(),
+            set: set.clone(),
+            from: Some(clock.clone()),
+        },
+        Edit::ConstantFrom {
+            library: lib.clone(),
+            set: set.clone(),
+            from: Some(Family {
+                prefix: "CLOCK_NOSUCH_".into(),
+                ..clock
+            }),
+        },
+        // As the constants view makes them of the set as built (its tests' edits).
+        Edit::ConstantValue {
+            library: lib.clone(),
+            set: set.clone(),
+            value: 16,
+            name: "SCE_CLOCK_EXAMPLE".into(),
+            source: Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+        },
+        Edit::ConstantBind {
+            library: lib.clone(),
+            set: set.clone(),
+            target: BindTarget::Type {
+                ty: "clockid_t".into(),
+            },
+            source: freebsd_401(),
+        },
+        Edit::ConstantBind {
+            library: lib.clone(),
+            set: set.clone(),
+            target: BindTarget::Param {
+                function: mode.clone(),
+                param: 0,
+            },
+            source: Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+        },
+        Edit::ConstantValue {
+            library: lib.clone(),
+            set: set.clone(),
+            value: 17,
+            name: "SCE_CLOCK_ATLAS".into(),
+            source: read.clone(),
+        },
+        Edit::ConstantRemoveValue {
+            library: lib.clone(),
+            set: set.clone(),
+            value: 16,
+        },
+        Edit::ConstantBind {
+            library: lib.clone(),
+            set: set.clone(),
+            target: BindTarget::Type {
+                ty: "atlas_t".into(),
+            },
+            source: read.clone(),
+        },
+        Edit::ConstantUnbind {
+            library: lib.clone(),
+            set: set.clone(),
+            target: BindTarget::Param {
+                function: mode,
+                param: 0,
+            },
+        },
+        Edit::ConstantRemove {
+            library: lib.clone(),
+            set,
+        },
+    ] {
+        add(edit);
+    }
+    add(Edit::Save { confirmed: vec![] });
+    add(Edit::Discard);
+    let _ = at;
+    Ok(out)
+}

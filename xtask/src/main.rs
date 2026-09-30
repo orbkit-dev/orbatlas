@@ -1,8 +1,9 @@
 //! Repository tasks: the dependency rules checked, fake answers recorded from atlas-app.
 //!
 //! `cargo xtask check-deps` holds the workspace to docs/architecture.md's rules;
-//! `cargo xtask record-spike` records ATL-1's answers from ps4-abi's serve (spike.rs);
-//! `cargo xtask record-tiny` makes atlas-fake's committed recording from serve's fixtures (tiny.rs);
+//! `cargo xtask record-spike` records ATL-1's answers from ps4-abi's serve (spike.rs; the owner's
+//! own recording, until ATL-5.11 records it from atlas-app on real data);
+//! `cargo xtask record` makes atlas-fake's committed recording from atlas-app over tiny.c (record.rs);
 //! `cargo xtask setup` installs the pinned prek and cargo-deny and the hooks, and
 //! `cargo xtask deny` runs cargo-deny's bans (tools.rs, ATL-3);
 //! `cargo xtask bootstrap [--verify]` fetches and verifies every input pins.toml pins (bootstrap.rs,
@@ -13,8 +14,8 @@ mod code_views;
 mod commands;
 mod deps;
 mod function_views;
+mod record;
 mod spike;
-mod tiny;
 mod tools;
 mod views;
 
@@ -25,13 +26,13 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check-deps") => deps::run(),
         Some("record-spike") => spike::run(&args[1..]),
-        Some("record-tiny") => tiny::run(&args[1..]),
+        Some("record") => record::run(&args[1..]),
         Some("bootstrap") => bootstrap::run(&args[1..]),
         Some("setup") => tools::setup(),
         Some("deny") => tools::deny(&tools::root().join("Cargo.toml")),
         _ => Err(
             "usage: cargo xtask check-deps | setup | deny | bootstrap [--verify] \
-             | record-spike --ps4-abi <checkout> [--port <n>] | record-tiny [--check]"
+             | record-spike --ps4-abi <checkout> [--port <n>] | record [--check]"
                 .into(),
         ),
     };

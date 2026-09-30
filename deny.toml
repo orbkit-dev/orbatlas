@@ -10,8 +10,9 @@ all-features = true
 multiple-versions = "allow"
 wildcards = "allow"
 deny = [
-    # atlas-app joins the domain; only the front ends' binaries hold it.
-    { crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas"] },
+    # atlas-app joins the domain; only the front ends' binaries hold it, and (decision-6) xtask's
+    # record, which asks it over tiny.c.
+    { crate = "atlas-app", wrappers = ["atlas-cli", "orbatlas", "xtask"] },
     # The domain, reached only through atlas-app and each other.
     # decision-2 amended: atlas-testkit reads pins.toml and the cache through atlas-project.
     { crate = "atlas-project", wrappers = ["atlas-app", "atlas-testkit"] },

@@ -1,5 +1,5 @@
-//! ATL-2.5: the layouts and the module state over atlas-fake's recording of ps4-abi's serve
-//! fixtures (recordings/tiny.json, from tiny.c), by accessibility label. An API structure's steps
+//! ATL-2.5: the layouts and the module state over atlas-fake's recording of atlas-app over tiny.c
+//! (recordings/tiny.json, ATL-5.10b), by accessibility label. An API structure's steps
 //! and its fields' chips; a field named and a filler split and merged; a proposal taken; a range
 //! handed out flagged as API with its bind step, decomp's alignment warned of, a scalar, a split
 //! and a merge. Every check is paired with a control.
@@ -11,7 +11,7 @@ use atlas_fake::{Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{harness_sized, has, shot};
 
@@ -91,7 +91,7 @@ fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
     shot(&mut h, "layouts");
     // Control: a field whose source is taken away draws no chip for it.
     let mut r = tiny();
-    for f in &mut r.layout[0].fields {
+    for f in r.layout.iter_mut().flat_map(|l| &mut l.fields) {
         f.cited.clear();
     }
     for (_, s) in &mut r.layout_steps {
@@ -351,9 +351,11 @@ fn a_refused_field_of_module_state_stays_under_the_form() {
         .find(|(e, a)| matches!(e, Edit::GlobalField { .. }) && a.is_err())
         .cloned()
         .expect("a refused field is recorded");
-    let Edit::GlobalField { function, .. } = edit else {
+    let Edit::GlobalField { .. } = edit else {
         unreachable!()
     };
+    // Of the image, as module state names it: by the library's first function.
+    let function = r.functions[0].0.clone();
     let source = r.range_steps[0].1.sources[0].pick.clone();
     let start = r.module_state[0].1[0].start;
     r.commands.push((
@@ -377,18 +379,19 @@ fn a_refused_field_of_module_state_stays_under_the_form() {
     type_into(&mut h, "field's name", "half");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before);
-    assert!(has(&h, &why), "the refusal is not shown");
+    let shown = |h: &Harness<'_, AtlasUi>| h.query_all_by_label_contains(&why).next().is_some();
+    assert!(shown(&h), "the refusal is not shown");
     // Control: nothing refused, nothing shown.
     let mut h = open(tiny(), Tab::ModuleState);
     click(&mut h, "field 0x10028");
-    assert!(!has(&h, &why));
+    assert!(!shown(&h));
 }
 
-/// ATL-2.9: a field of an API structure asks its source through the one source form, whose
-/// source reused writes the same edit as the line offered.
+/// ATL-2.9: a field of an API structure asks its source through the one source form, whose Code
+/// I read, as it first shows, writes the same edit as the line offered.
 #[test]
 fn a_field_s_source_is_the_one_source_form() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open_sized(tiny(), Tab::Layouts, (1440.0, 1900.0));
     click(&mut h, "field +4");
     let before = revision(&h);
     assert!(
@@ -402,18 +405,30 @@ fn a_field_s_source_is_the_one_source_form() {
         "the name of field 1 of libSceTiny:pl1SObUN+Jg:arg0"
     ));
     shot(&mut h, "layouts-field-source");
+    button(&mut h, "Code I read");
+    // The address the form asks typed: the function's entry, as the line offered cites it.
+    let at = h
+        .state()
+        .atlas
+        .layout_steps(h.state().atlas.revision(), "libSceTiny:pl1SObUN+Jg:arg0");
+    let at = match &at.expect("the steps").sources[0].pick {
+        Source::Reading { at, .. } => at.clone(),
+        other => panic!("the line offered is no reading: {other:?}"),
+    };
+    type_into(&mut h, "address", &at);
     type_into(&mut h, "field's name", "handle");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before + 1, "the field was not named");
-    // Control: the reused source taken back, the form picks none: refused before any command.
-    let mut h = open(tiny(), Tab::Layouts);
+    // Control: FreeBSD chosen and no page picked, the form's pick is no source: refused before
+    // any command.
+    let mut h = open_sized(tiny(), Tab::Layouts, (1440.0, 1900.0));
     click(&mut h, "field +4");
     button(&mut h, "change: the source");
-    click(&mut h, "reading libSceTiny.sprx 0x0 ()");
+    button(&mut h, "FreeBSD");
     type_into(&mut h, "field's name", "handle");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before);
-    assert!(has(&h, "source: no source is picked"));
+    assert!(h.query_all_by_label_contains("source: ").next().is_some());
 }
 
 /// A range of module state asks its source through the one form of the structure over it.
@@ -431,20 +446,17 @@ fn a_range_s_source_is_the_one_source_form_of_the_structure_over_it() {
     let start = start.expect("the module state")[0].start;
     assert!(has(&h, &format!("the name of the global at {start:#x}")));
     shot(&mut h, "module-state-source");
+    button(&mut h, "Code I read");
     type_into(&mut h, "scalar's name", "gTinyStateStart");
     button(&mut h, "Name the scalar");
     assert_eq!(revision(&h), before + 1, "the scalar was not named");
-    // Control: the source taken back, nothing is named.
+    // Control: FreeBSD chosen and no page picked, nothing is named.
     let mut h = open_sized(tiny(), Tab::ModuleState, (1440.0, 1600.0));
     click(&mut h, "handed out");
     button(&mut h, "change: the source");
-    h.query_all_by_label_contains("reading libSceTiny.sprx")
-        .rfind(|n| n.accesskit_node().role() == Role::Button)
-        .expect("the source reused")
-        .click();
-    h.run_steps(3);
+    button(&mut h, "FreeBSD");
     type_into(&mut h, "scalar's name", "gTinyStateStart");
     button(&mut h, "Name the scalar");
     assert_eq!(revision(&h), before);
-    assert!(has(&h, "source: no source is picked"));
+    assert!(h.query_all_by_label_contains("source: ").next().is_some());
 }

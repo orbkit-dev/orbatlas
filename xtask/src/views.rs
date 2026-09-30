@@ -1,11 +1,11 @@
 //! serve's answers for the views of ATL-2.5 on (layouts, module state), translated into
-//! atlas-api's types. Pure functions of serve's JSON: `record-tiny` gives them the committed
-//! fixtures (tiny.rs), `record-spike` the answers of a live serve.
+//! atlas-api's types, for `record-spike` over a live ps4-abi serve. atlas-app's api module holds the
+//! same translations for its own answers (ATL-5.10b); these go with the spike recorder (ATL-5.11).
 
 use atlas_api::{
     Cited, Evidence, FunctionId, GridCell, GridRow, Layout, LayoutField, LayoutRow, Layouts,
-    NameProposal, Open, Proposals, Range, Source, SourceLine, StepItem, StepKind, StepList,
-    StepState, TypeProposal,
+    NameProposal, Open, Proposals, Range, SourceLine, StepItem, StepKind, StepList, StepState,
+    TypeProposal,
 };
 use serde_json::Value;
 
@@ -24,55 +24,6 @@ fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
     v[key]
         .as_array()
         .ok_or_else(|| format!("no array {key} in {v}"))
-}
-
-/// A source as serve writes it in words (`reading libSceTiny.sprx 0x0`, what names/ records),
-/// as the pick it is. A line of no kind atlas-api has is refused.
-pub fn source_of_words(words: &str) -> Result<Source, String> {
-    let words = words.trim();
-    let (kind, rest) = words.split_once(' ').unwrap_or((words, ""));
-    let mut w = rest.split_whitespace();
-    let mut next = |what: &str| {
-        w.next()
-            .map(str::to_string)
-            .ok_or_else(|| format!("{words:?}: no {what}"))
-    };
-    Ok(match kind {
-        "reading" => Source::Reading {
-            image: next("image")?,
-            at: next("address")?,
-        },
-        "call-site" => Source::CallSite {
-            image: next("image")?,
-            at: next("address")?,
-        },
-        "console-run" => Source::ConsoleRun { run: next("run")? },
-        "freebsd" => {
-            let commit = next("commit")?;
-            let at = next("file:line")?;
-            let (file, line) = at
-                .rsplit_once(':')
-                .ok_or_else(|| format!("{words:?}: no file:line"))?;
-            Source::Freebsd {
-                commit,
-                file: file.into(),
-                line: line.parse().map_err(|_| format!("{words:?}: no line"))?,
-            }
-        }
-        "sony-string" => {
-            let image = next("image")?;
-            let at = next("address")?;
-            let text = w.collect::<Vec<_>>().join(" ");
-            Source::SonyString { image, at, text }
-        }
-        "argument-flow" => Source::ArgumentFlow {
-            chain: rest.trim().into(),
-        },
-        "measurement" => Source::Measurement {
-            fact: rest.trim().into(),
-        },
-        other => return Err(format!("a source of a kind atlas-api lacks: {other}")),
-    })
 }
 
 fn cited(v: &Value) -> Result<Vec<Cited>, String> {
@@ -507,40 +458,12 @@ fn subject_forms(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_source_in_words_is_its_pick() {
-        assert_eq!(
-            source_of_words("reading libSceTiny.sprx 0x0"),
-            Ok(Source::Reading {
-                image: "libSceTiny.sprx".into(),
-                at: "0x0".into()
-            })
-        );
-        assert_eq!(
-            source_of_words("freebsd 5ed7eb0d sys/sys/time.h:401"),
-            Ok(Source::Freebsd {
-                commit: "5ed7eb0d".into(),
-                file: "sys/sys/time.h".into(),
-                line: 401
-            })
-        );
-        // Control: a kind names/ does not have is refused, and a reading with no address.
-        assert!(source_of_words("hearsay a forum").is_err());
-        assert!(source_of_words("reading libSceTiny.sprx").is_err());
-    }
-}
-
 /// ATL-2.6: serve's constants in atlas-api's types. A function serve names by its name is given
 /// by identity here, through `nid_of`.
 pub mod constants {
     use atlas_api::{
         ArgValues, BindTarget, Binding, ConstantGroup, ConstantList, ConstantRow, ConstantSet,
-        ConstantValue, Family, FamilyYield, FunctionId, Gap, HeaderProposal, SetKind, Source,
-        SourceLine, UsedBy,
+        ConstantValue, Family, FunctionId, Gap, SetKind, Source, SourceLine, UsedBy,
     };
     use serde_json::Value;
 
@@ -745,33 +668,6 @@ pub mod constants {
             preview: strings(&v["preview"]),
             steps: step_list(&v["steps"], &[], sources)?,
         })
-    }
-
-    pub fn yields(v: &Value) -> Result<FamilyYield, String> {
-        Ok(FamilyYield {
-            family: family(v).ok_or("a yield of no family")?,
-            members: array(v, "members")?
-                .iter()
-                .filter_map(|m| Some((m[0].as_i64()?, m[1].as_str()?.to_string(), m[2].as_u64()?)))
-                .collect(),
-            covers: strings(&v["covers"]),
-            misses: strings(&v["misses"]),
-            none: opt_text(v, "none"),
-        })
-    }
-
-    pub fn headers(v: &Value) -> Result<Vec<HeaderProposal>, String> {
-        v.as_array()
-            .ok_or("the headers are no array")?
-            .iter()
-            .map(|h| {
-                Ok(HeaderProposal {
-                    header: text(h, "header")?,
-                    prefix: text(h, "prefix")?,
-                    defines: h["defines"].as_u64().unwrap_or(0) as u32,
-                })
-            })
-            .collect()
     }
 
     /// Every argument step's values of a function's steps.

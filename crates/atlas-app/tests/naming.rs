@@ -437,16 +437,20 @@ fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
     }
 }
 
-/// The session's sources, src/ but domain/ (abi-core's pieces, whose one write is the xrefs cache
-/// outside every repository): the editing model, and its one write (decision-35, ABI-136.2).
+/// The session's sources, src/ and api/ (the Atlas trait over it, ATL-5.10b) but domain/ (abi-core's
+/// pieces, whose one write is the xrefs cache outside every repository) and tiny.rs (the synthetic
+/// project the recording is asked of, laid out in a scratch directory its caller gives, never by a
+/// front end): the editing model, and its one write (decision-35, ABI-136.2).
 fn sources() -> Vec<(PathBuf, String)> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(&dir).expect("src").flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "rs") {
-            let text = std::fs::read_to_string(&path).expect("read");
-            out.push((path, text));
+    for dir in [src.clone(), src.join("api")] {
+        for entry in std::fs::read_dir(&dir).expect("src").flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("src/tiny.rs") {
+                let text = std::fs::read_to_string(&path).expect("read");
+                out.push((path, text));
+            }
         }
     }
     assert!(out.len() >= 3, "found the crate's sources");
@@ -556,12 +560,13 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     // The measurement is read by atlas_generate::generate::measured_for, as the generator reads it
     // (ABI-64), and the image's as read by generate::image_for (ABI-111), so neither is among these.
     // ABI-136.19: and the file of a pinned tree a source form offers and quotes, a page or
-    // syscalls.master.
+    // syscalls.master. ATL-5.10b: and the manual view's page (api/), a FreeBSD page the session
+    // lists by name and the project's man/ page, each by the path the page names.
     assert_eq!(
-        5,
+        7,
         count("read_to_string("),
         "the names file, the hints file, syscalls.master, a FreeBSD page and a pinned tree's file \
-         a source cites, nothing else"
+         a source cites, and the manual view's two pages, nothing else"
     );
     assert_eq!(1, count("generate::measured_for("), "the measurement");
 }

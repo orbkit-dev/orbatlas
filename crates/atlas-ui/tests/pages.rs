@@ -1,5 +1,5 @@
-//! ATL-2.7: the manual view and FreeBSD's page view over atlas-fake's recording of ps4-abi's
-//! serve fixtures, by accessibility label: each follows the function selected to its page, its
+//! ATL-2.7: the manual view and FreeBSD's page view over atlas-fake's recording of atlas-app over
+//! tiny.c (ATL-5.10b), by accessibility label: each follows the function selected to its page, its
 //! links are followed in the view and back, a link inside a blockquote is drawn in the link
 //! colour, and the text is selected across paragraphs and copied as it is shown. Every check is
 //! paired with a control.
@@ -19,9 +19,20 @@ fn tiny() -> Recording {
     Fake::tiny().recording().clone()
 }
 
+/// The pages of the function the synthetic FreeBSD page is written for: sceTinyTakesPath's.
+fn paged(r: &Recording) -> usize {
+    r.function_pages
+        .iter()
+        .position(|p| p.function.function == TAKES_PATH)
+        .expect("sceTinyTakesPath's pages are recorded")
+}
+
+/// sceTinyTakesPath's NID.
+const TAKES_PATH: &str = "MJ0kZzetO8g";
+
 /// The function the synthetic FreeBSD page is written for: sceTinyTakesPath.
 fn takes_path(r: &Recording) -> FunctionId {
-    r.function_pages[0].function.clone()
+    r.function_pages[paged(r)].function.clone()
 }
 
 fn page(name: &str, section: &str) -> PageId {
@@ -44,7 +55,8 @@ fn with_manual() -> Recording {
                    > is FreeBSD's page for the function.\n"
             .into(),
     });
-    r.function_pages[0].manual = Some(page("sceTinyTakesPath", "3"));
+    let i = paged(&r);
+    r.function_pages[i].manual = Some(page("sceTinyTakesPath", "3"));
     r
 }
 
@@ -107,7 +119,8 @@ fn freebsd_s_page_view_shows_the_page_matched_for_the_function() {
     shot(&mut h, "freebsd-page");
     // Control: a function no page is matched for stays where it was.
     let mut r = tiny();
-    r.function_pages[0].freebsd = None;
+    let i = paged(&r);
+    r.function_pages[i].freebsd = None;
     let h = open(r, Tab::Freebsd);
     assert!(has(&h, "no FreeBSD page is matched for this function"));
     assert_eq!(h.state().freebsd.page, page("unlink", "2"));

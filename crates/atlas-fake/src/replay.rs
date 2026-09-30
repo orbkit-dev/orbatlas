@@ -1,0 +1,363 @@
+//! A recording's questions, and the recording an [`Atlas`] answers them with (ATL-5.10b): what
+//! `cargo xtask record` asks atlas-app over tiny.c, and what atlas-app's test holds the committed
+//! recording to. Every query is asked of one Atlas at its revision; every command of a fresh one,
+//! so no answer rests on another's edit.
+
+use atlas_api::{
+    Atlas, CallAt, CheckAsk, Command, Edit, FormFor, FunctionId, ListQuery, LocalId, PageId,
+    StepAt, TokenAt, TrialAsk, View,
+};
+use serde_json::Value;
+
+use crate::{FamilyAsked, HeadersAsked, Recording};
+
+/// Every question a recording answers, without the answers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Questions {
+    pub recorded_from: String,
+    pub c: Vec<FunctionId>,
+    pub cards: Vec<CallAt>,
+    pub menus: Vec<TokenAt>,
+    pub forms: Vec<LocalId>,
+    pub steps: Vec<FunctionId>,
+    pub pages: Vec<PageId>,
+    pub versions: Vec<String>,
+    pub commands: Vec<Edit>,
+    pub layouts: Vec<String>,
+    pub layout: Vec<String>,
+    pub layout_steps: Vec<String>,
+    pub proposals: Vec<(String, Option<usize>)>,
+    pub module_state: Vec<String>,
+    pub range_steps: Vec<(String, u64, u64)>,
+    pub lists: Vec<ListQuery>,
+    pub declarations: Vec<FunctionId>,
+    pub evidence: Vec<StepAt>,
+    pub fill_ins: Vec<StepAt>,
+    pub carries: Vec<FunctionId>,
+    pub source_forms: Vec<FormFor>,
+    pub checks: Vec<CheckAsk>,
+    pub constants: Vec<String>,
+    pub constant_sets: Vec<(String, String)>,
+    pub families: Vec<FamilyAsked>,
+    pub headers: Vec<HeadersAsked>,
+    pub arg_values: Vec<FunctionId>,
+    pub project: bool,
+    pub function_pages: Vec<FunctionId>,
+    pub listings: Vec<FunctionId>,
+    pub listing_cards: Vec<CallAt>,
+    pub listing_menus: Vec<TokenAt>,
+    pub follows: Vec<(View, CallAt)>,
+    pub trials: Vec<TrialAsk>,
+    pub globals: Vec<TokenAt>,
+}
+
+fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
+    list.iter().map(|(k, _)| k.clone()).collect()
+}
+
+fn once<T: PartialEq>(v: &mut Vec<T>, x: T) {
+    if !v.contains(&x) {
+        v.push(x);
+    }
+}
+
+impl Questions {
+    /// The questions `r` answers.
+    pub fn of(r: &Recording) -> Questions {
+        let (f, c) = (&r.function_views, &r.code_views);
+        let mut arg_values = Vec::new();
+        for a in &r.arg_values {
+            once(&mut arg_values, a.function.clone());
+        }
+        Questions {
+            recorded_from: r.recorded_from.clone(),
+            c: r.c.iter().map(|c| c.function.clone()).collect(),
+            cards: keys(&r.cards),
+            menus: keys(&r.menus),
+            forms: r.forms.iter().map(|f| f.local.clone()).collect(),
+            steps: r.steps.iter().map(|s| s.function.clone()).collect(),
+            pages: r.pages.iter().map(|p| p.page.clone()).collect(),
+            versions: r.versions.iter().map(|v| v.library.clone()).collect(),
+            commands: keys(&r.commands),
+            layouts: r.layouts.iter().map(|l| l.library.clone()).collect(),
+            layout: r.layout.iter().map(|l| l.key.clone()).collect(),
+            layout_steps: keys(&r.layout_steps),
+            proposals: keys(&r.proposals),
+            module_state: keys(&r.module_state),
+            range_steps: keys(&r.range_steps),
+            lists: keys(&f.lists),
+            declarations: keys(&f.declarations),
+            evidence: keys(&f.evidence),
+            fill_ins: keys(&f.fill_ins),
+            carries: keys(&f.carries),
+            source_forms: keys(&f.source_forms),
+            checks: keys(&f.checks),
+            constants: r.constants.iter().map(|c| c.library.clone()).collect(),
+            constant_sets: r
+                .constant_sets
+                .iter()
+                .map(|s| (s.library.clone(), s.name.clone()))
+                .collect(),
+            families: keys(&r.families),
+            headers: keys(&r.headers),
+            arg_values,
+            project: r.project.is_some(),
+            function_pages: r
+                .function_pages
+                .iter()
+                .map(|p| p.function.clone())
+                .collect(),
+            listings: keys(&c.listings),
+            listing_cards: keys(&c.listing_cards),
+            listing_menus: keys(&c.listing_menus),
+            follows: keys(&c.follows),
+            trials: keys(&c.trials),
+            globals: keys(&c.globals),
+        }
+    }
+}
+
+/// A command, and its message or its refusal.
+pub type Answered = (Edit, Result<String, atlas_api::Refusal>);
+
+/// What opens the Atlas asked: once for the queries, and again for each command.
+pub type Open<'a> = &'a mut dyn FnMut() -> Result<Box<dyn Atlas>, String>;
+
+/// The recording `open`'s Atlas answers `q` with: its queries of one ([`ask_queries`]), each
+/// command of a fresh one ([`ask_commands`]).
+pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
+    let a = open()?;
+    let mut r = ask_queries(q, a.as_ref());
+    drop(a);
+    r.commands = ask_commands(q, open)?;
+    Ok(r)
+}
+
+/// Each command of `q`, asked of a fresh Atlas of `open`'s: its message, or its refusal.
+pub fn ask_commands(q: &Questions, open: Open) -> Result<Vec<Answered>, String> {
+    let mut out = Vec::new();
+    for edit in &q.commands {
+        let mut b = open()?;
+        let against = b.revision();
+        let answer = b
+            .command(Command {
+                against,
+                edit: edit.clone(),
+            })
+            .map(|applied| applied.message);
+        out.push((edit.clone(), answer));
+    }
+    Ok(out)
+}
+
+/// The recording of `q`'s queries as `a` answers them at its revision, no command asked. A query
+/// answered with a refusal where the recording's field holds only answers is left out, as a
+/// recorder leaves it out.
+pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
+    let at = a.revision();
+    let mut r = Recording {
+        recorded_from: q.recorded_from.clone(),
+        revision: Some(at),
+        functions: a.functions(),
+        ..Recording::default()
+    };
+    for f in &q.c {
+        if let Ok(c) = a.function_c(at, f) {
+            r.c.push(c);
+        }
+    }
+    for k in &q.cards {
+        r.cards.push((k.clone(), a.call_card(at, k)));
+    }
+    for k in &q.menus {
+        r.menus.push((k.clone(), a.token_menu(at, k)));
+    }
+    for k in &q.forms {
+        if let Ok(f) = a.customize_form(at, k) {
+            r.forms.push(f);
+        }
+    }
+    for k in &q.steps {
+        if let Ok(s) = a.steps(at, k) {
+            r.steps.push(s);
+        }
+    }
+    for k in &q.pages {
+        if let Ok(p) = a.manual(at, k) {
+            r.pages.push(p);
+        }
+    }
+    for k in &q.versions {
+        if let Ok(v) = a.versions(at, k) {
+            r.versions.push(v);
+        }
+    }
+    for k in &q.layouts {
+        if let Ok(l) = a.layouts(at, k) {
+            r.layouts.push(l);
+        }
+    }
+    for k in &q.layout {
+        if let Ok(l) = a.layout(at, k) {
+            r.layout.push(l);
+        }
+    }
+    for k in &q.layout_steps {
+        if let Ok(s) = a.layout_steps(at, k) {
+            r.layout_steps.push((k.clone(), s));
+        }
+    }
+    for (k, field) in &q.proposals {
+        if let Ok(p) = a.layout_proposals(at, k, *field) {
+            r.proposals.push(((k.clone(), *field), p));
+        }
+    }
+    for k in &q.module_state {
+        if let Ok(m) = a.module_state(at, k) {
+            r.module_state.push((k.clone(), m));
+        }
+    }
+    for (l, s, e) in &q.range_steps {
+        if let Ok(steps) = a.range_steps(at, l, *s, *e) {
+            r.range_steps.push(((l.clone(), *s, *e), steps));
+        }
+    }
+    let v = &mut r.function_views;
+    for k in &q.lists {
+        v.lists.push((k.clone(), a.function_list(at, k)));
+    }
+    for k in &q.declarations {
+        v.declarations.push((k.clone(), a.declaration(at, k)));
+    }
+    for k in &q.evidence {
+        v.evidence.push((k.clone(), a.step_evidence(at, k)));
+    }
+    for k in &q.fill_ins {
+        v.fill_ins.push((k.clone(), a.fill_in(at, k)));
+    }
+    for k in &q.carries {
+        v.carries.push((k.clone(), a.carry(at, k)));
+    }
+    for k in &q.source_forms {
+        v.source_forms.push((k.clone(), a.source_form(at, k)));
+    }
+    for k in &q.checks {
+        v.checks.push((k.clone(), a.check_source(at, k)));
+    }
+    for k in &q.constants {
+        if let Ok(c) = a.constants(at, k) {
+            r.constants.push(c);
+        }
+    }
+    for (l, s) in &q.constant_sets {
+        if let Ok(c) = a.constant_set(at, l, s) {
+            r.constant_sets.push(c);
+        }
+    }
+    for k @ (l, family, argument) in &q.families {
+        if let Ok(y) = a.constant_family(at, l, family, argument.as_ref()) {
+            r.families.push((k.clone(), y));
+        }
+    }
+    for k @ (l, tree, argument) in &q.headers {
+        if let Ok(h) = a.constant_headers(at, l, tree, argument) {
+            r.headers.push((k.clone(), h));
+        }
+    }
+    for k in &q.arg_values {
+        if let Ok(values) = a.arg_values(at, k) {
+            r.arg_values.extend(values);
+        }
+    }
+    if q.project {
+        r.project = a.project(at).ok();
+        r.stores = r.project.iter().filter_map(|p| p.store.clone()).collect();
+    }
+    for k in &q.function_pages {
+        if let Ok(p) = a.pages_of(at, k) {
+            r.function_pages.push(p);
+        }
+    }
+    let c = &mut r.code_views;
+    for k in &q.listings {
+        c.listings.push((k.clone(), a.listing(at, k)));
+    }
+    for k in &q.listing_cards {
+        c.listing_cards.push((k.clone(), a.listing_card(at, k)));
+    }
+    for k in &q.listing_menus {
+        c.listing_menus.push((k.clone(), a.listing_menu(at, k)));
+    }
+    for k @ (view, call) in &q.follows {
+        c.follows.push((k.clone(), a.follow(at, *view, call)));
+    }
+    for k in &q.trials {
+        c.trials.push((k.clone(), a.trial(at, k)));
+    }
+    for k in &q.globals {
+        c.globals.push((k.clone(), a.global_proposal(at, k)));
+    }
+    r
+}
+
+/// Where two recordings answer differently, field by field, as their JSON; empty where they
+/// answer alike.
+pub fn differences(a: &Recording, b: &Recording) -> Vec<String> {
+    let (Ok(Value::Object(a)), Ok(Value::Object(b))) =
+        (serde_json::to_value(a), serde_json::to_value(b))
+    else {
+        return vec!["a recording does not serialise".into()];
+    };
+    let mut out = Vec::new();
+    for (key, x) in &a {
+        let y = b.get(key).unwrap_or(&Value::Null);
+        if x == y {
+            continue;
+        }
+        match (x, y) {
+            (Value::Array(xs), Value::Array(ys)) => {
+                for (i, (p, q)) in xs.iter().zip(ys).enumerate() {
+                    if p != q {
+                        out.push(format!("{key}[{i}]: {p} ≠ {q}"));
+                    }
+                }
+                if xs.len() != ys.len() {
+                    out.push(format!("{key}: {} answers ≠ {}", xs.len(), ys.len()));
+                }
+            }
+            (Value::Object(xs), Value::Object(ys)) => {
+                for (k, p) in xs {
+                    let q = ys.get(k).unwrap_or(&Value::Null);
+                    if p != q {
+                        out.push(format!("{key}.{k}: {p} ≠ {q}"));
+                    }
+                }
+            }
+            _ => out.push(format!("{key}: {x} ≠ {y}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Fake;
+
+    #[test]
+    fn a_fake_asked_its_own_questions_answers_its_own_recording() {
+        let r = crate::Fake::tiny().recording().clone();
+        let q = Questions::of(&r);
+        let base = r.clone();
+        let mut open =
+            || -> Result<Box<dyn Atlas>, String> { Ok(Box::new(Fake::new(base.clone()))) };
+        let asked = ask(&q, &mut open).expect("asked");
+        assert_eq!(differences(&r, &asked), Vec::<String>::new());
+        // Control: one answer perturbed is found, and only it.
+        let mut other = r.clone();
+        other.versions[0].bar.push_str(" (perturbed)");
+        let d = differences(&other, &asked);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert!(d[0].starts_with("versions[0]"), "{d:?}");
+    }
+}

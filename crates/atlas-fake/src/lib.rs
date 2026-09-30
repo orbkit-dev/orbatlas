@@ -8,6 +8,7 @@
 
 mod code;
 mod function;
+pub mod replay;
 
 pub use code::CodeViews;
 
@@ -28,6 +29,8 @@ pub mod typed {
     pub const IMAGE_STRUCTURE_SIZE: u64 = 16;
     pub const GLOBAL: &str = "atlas_global";
     pub const GLOBAL_FIELD: &str = "atlas_field";
+    /// ATL-5.10b: a name typed for an unexported function start.
+    pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.
     pub const SEE_ALSO: &str = "atlas_see_also(3)";
 
@@ -193,8 +196,8 @@ impl Fake {
         Ok(Fake::new(recording))
     }
 
-    /// The recording of ps4-abi's synthetic serve fixtures (built from tiny.c, no code of Sony's),
-    /// committed as recordings/tiny.json and made by `cargo xtask record-tiny`.
+    /// The recording of atlas-app over the synthetic project built from tiny.c (no code of Sony's),
+    /// committed as recordings/tiny.json and made by `cargo xtask record` (ATL-5.10b).
     pub fn tiny() -> Fake {
         match serde_json::from_str::<Recording>(TINY) {
             Ok(r) => Fake::new(r),
@@ -251,8 +254,9 @@ impl Fake {
                     }
                 }
             }
-            // A library nothing measures has no steps and no versions: its code alone.
-            let measured = c.banner.is_none();
+            // A library nothing measures has no steps and no versions: its code alone; nor has
+            // an unexported start, which no names entry is of.
+            let measured = c.banner.is_none() && !c.function.function.starts_with("fn_");
             if measured && !r.steps.iter().any(|s| s.function == c.function) {
                 gaps.push(format!("no steps for {}", c.name));
             }

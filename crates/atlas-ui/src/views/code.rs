@@ -11,7 +11,7 @@ use atlas_api::{
     MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, View,
 };
 
-use super::annotate::{GlobalDialog, ValueDialog};
+use super::annotate::{unexported, GlobalDialog, LabelDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
 use crate::components::{call_card, code_line, token_menu, TokenLook};
 use crate::keys::KeyMap;
@@ -159,6 +159,7 @@ pub struct CodeView {
     customize: Option<Customize>,
     value: Option<ValueDialog>,
     global: Option<GlobalDialog>,
+    label: Option<LabelDialog>,
     /// Find's text, while Find is open.
     pub find: Option<String>,
     find_focus: bool,
@@ -196,6 +197,7 @@ impl Default for CodeView {
             customize: None,
             value: None,
             global: None,
+            label: None,
             find: None,
             find_focus: false,
             selected_rect: None,
@@ -226,7 +228,10 @@ impl CodeView {
     }
 
     pub fn customize_open(&self) -> bool {
-        self.customize.is_some() || self.value.is_some() || self.global.is_some()
+        self.customize.is_some()
+            || self.value.is_some()
+            || self.global.is_some()
+            || self.label.is_some()
     }
 
     /// A popup or a dialog of the view is open: the plain keys are theirs.
@@ -961,6 +966,16 @@ impl CodeView {
                 }
             }
         }
+        if let Some(label) = &mut self.label {
+            match label.ui(&ctx, t, atlas, line) {
+                Outcome::Open => {}
+                Outcome::Close => self.label = None,
+                Outcome::Applied(message) => {
+                    *status = Some(message);
+                    self.label = None;
+                }
+            }
+        }
     }
 
     /// The head: the two tabs, the way back, what the function rests on.
@@ -1193,6 +1208,23 @@ impl CodeView {
                     call,
                 };
                 self.follow(at, atlas, sel, status);
+            }
+            (Action::Name, Some(Subject::Call { call })) => {
+                let target = lines
+                    .get(token.line)
+                    .and_then(|l| l.calls.get(*call))
+                    .and_then(|c| c.target.clone());
+                match target.as_ref().and_then(unexported) {
+                    Some(address) => {
+                        self.label = Some(LabelDialog::new(token.function.clone(), address, rev))
+                    }
+                    None => {
+                        *status = Some(format!(
+                            "{}: an export is named in the function view, not here",
+                            tok.text
+                        ))
+                    }
+                }
             }
             (Action::Copy, _) => {
                 self.put(ctx, tok.text.clone());

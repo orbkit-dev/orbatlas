@@ -117,11 +117,18 @@ fn see_also_and_ready_are_edits_by_identity_and_the_other_way_is_not_recorded() 
         .recording()
         .commands
         .iter()
-        .find_map(|(e, _)| match e {
-            Edit::SeeAlso { function, page, .. } => Some((function.clone(), page.clone())),
+        .find_map(|(e, a)| match (e, a) {
+            (
+                Edit::SeeAlso {
+                    function,
+                    page,
+                    listed: true,
+                },
+                Ok(_),
+            ) => Some((function.clone(), page.clone())),
             _ => None,
         })
-        .expect("tiny records a see also");
+        .expect("tiny records a see also added");
     let added = Edit::SeeAlso {
         function: function.clone(),
         page: page.clone(),

@@ -1,5 +1,6 @@
-//! Two dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
-//! (ABI-156), and a global's structure and field (ABI-153). Each writes annotations/ with the
+//! Three dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
+//! (ABI-156), a global's structure and field (ABI-153), and a name for an unexported function
+//! start a call leads to (`fn_<address>`, ATL-5.10.2). Each writes annotations/ with the
 //! source it is offered as one line, "change" opening the one source form for its subject
 //! (ATL-2.9), and keeps a refusal beside the field it is about.
 
@@ -364,6 +365,122 @@ impl GlobalDialog {
             Outcome::Close
         } else {
             Outcome::Applied(messages.join(" · "))
+        }
+    }
+}
+
+/// The address of an unexported function start, from its identity `fn_<hex address>`; `None`
+/// for an export.
+pub fn unexported(f: &FunctionId) -> Option<u64> {
+    u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
+}
+
+/// Name this function: a name for the unexported start `address` a call of the function shown
+/// leads to, keyed in annotations/ by its address in that function's image.
+pub struct LabelDialog {
+    /// The function shown, whose image the start is in.
+    pub function: FunctionId,
+    pub address: u64,
+    pub against: Revision,
+    pub name: String,
+    pub source: SourceChoice,
+    pub refusal: Option<Refusal>,
+}
+
+impl LabelDialog {
+    pub fn new(function: FunctionId, address: u64, against: Revision) -> LabelDialog {
+        let source = SourceChoice::new(
+            FormFor::Label {
+                function: function.clone(),
+                address,
+            },
+            None,
+        );
+        LabelDialog {
+            function,
+            address,
+            against,
+            name: String::new(),
+            source,
+            refusal: None,
+        }
+    }
+
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        line: Option<&LineAt>,
+    ) -> Outcome {
+        let about = format!("fn_{:x} · annotations/, this image only", self.address);
+        let r = dialog(
+            ctx,
+            t,
+            Id::new("name-this-function"),
+            "Name this function",
+            &about,
+            480.0,
+            |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "a start at {:#x} the image does not export",
+                        self.address
+                    ))
+                    .size(t.small)
+                    .color(t.soft),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("name").color(t.muted));
+                    field(ui, "name", &mut self.name, "label-name");
+                });
+                refused(ui, t, &self.refusal, Some("name"));
+                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+                refused(ui, t, &self.refusal, None);
+                let mut out = Outcome::Open;
+                ui.horizontal(|ui| {
+                    let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
+                        .fill(t.green);
+                    if ui.add(apply).clicked() {
+                        out = self.apply(atlas);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        out = Outcome::Close;
+                    }
+                });
+                out
+            },
+        );
+        if r.should_close {
+            Outcome::Close
+        } else {
+            r.inner
+        }
+    }
+
+    fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
+        let source = match self.source.source() {
+            Ok((s, _)) => s,
+            Err(r) => {
+                self.refusal = Some(r);
+                return Outcome::Open;
+            }
+        };
+        let edit = Edit::Label {
+            function: self.function.clone(),
+            address: self.address,
+            name: self.name.trim().to_string(),
+            source,
+        };
+        match run(atlas, self.against, edit) {
+            Ok(m) => Outcome::Applied(m),
+            Err(r) => {
+                if let Refusal::Stale { now } = r {
+                    self.against = now;
+                }
+                self.refusal = Some(r);
+                Outcome::Open
+            }
         }
     }
 }

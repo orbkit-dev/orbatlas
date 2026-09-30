@@ -206,7 +206,10 @@ impl FunctionViews {
     /// Every query of the function view the recorded functions call for that has no answer.
     pub fn gaps(&self, r: &Recording, gaps: &mut Vec<String>) {
         self.subject_gaps(r, gaps);
-        for c in &r.c {
+        for c in
+            r.c.iter()
+                .filter(|c| !c.function.function.starts_with("fn_"))
+        {
             let f = &c.function;
             if !self.declarations.iter().any(|(k, _)| k == f) {
                 gaps.push(format!("no declaration of {}", c.name));
