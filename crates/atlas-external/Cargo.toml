@@ -5,5 +5,14 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
+description = "Facts established by somebody else, from pinned sources, into external/: FreeBSD's pages, headers and constant families, and ps4libdoc's names"
 
+# Nothing of ours: the fences keep every other domain crate out (xtask check-deps, deny.toml).
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# decision-3: a name kept only when it hashes to its NID; a carried paragraph's id is a sha256.
+atlas-shared = { path = "../atlas-shared" }
+
+[dev-dependencies]
+atlas-testkit = { path = "../atlas-testkit" }

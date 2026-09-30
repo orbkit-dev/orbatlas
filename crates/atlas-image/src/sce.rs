@@ -31,7 +31,7 @@ const DT_SCE_PLTRELSZ: u64 = 0x6100_002d;
 const STT_FUNC: u8 = 2;
 
 /// Sony's base64 alphabet; the library and module ids in a symbol's `#lib#mod` suffix use it.
-const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-";
+use atlas_shared::SCE_ALPHABET as ALPHABET;
 
 /// The SCE loader's `LoadSpec`: also map `PT_SCE_RELRO`, and apply the relocation tables that
 /// `DT_SCE_RELA` and `DT_SCE_JMPREL` name inside `PT_SCE_DYNLIBDATA`.
@@ -191,29 +191,8 @@ pub fn decode_id(s: &str) -> Option<u64> {
     })
 }
 
-/// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).
-const NID_SUFFIX: [u8; 16] = [
-    0x51, 0x8d, 0x64, 0xa6, 0x35, 0xde, 0xd8, 0xc1, 0xe6, 0xb0, 0x39, 0xb1, 0xc3, 0xe5, 0x52, 0x30,
-];
-
-/// A symbol's NID: the first 8 bytes of SHA-1(name + suffix), read little-endian, written as 11
-/// characters of Sony's base64 alphabet — ten 6-bit digits from the top, then the low 4 bits
-/// shifted into an eleventh.
-pub fn nid(name: &str) -> String {
-    use sha1::{Digest, Sha1};
-    let digest = Sha1::new()
-        .chain_update(name.as_bytes())
-        .chain_update(NID_SUFFIX)
-        .finalize();
-    let mut first = [0u8; 8];
-    first.copy_from_slice(&digest[..8]);
-    let v = u64::from_le_bytes(first);
-    let mut out: String = (0..10)
-        .map(|i| char::from(ALPHABET[((v >> (58 - 6 * i)) & 63) as usize]))
-        .collect();
-    out.push(char::from(ALPHABET[((v & 15) << 2) as usize]));
-    out
-}
+/// A symbol's NID (decision-3: atlas-shared's, the one copy).
+pub use atlas_shared::nid;
 
 impl SceImage {
     pub fn parse(d: &[u8]) -> Result<SceImage, SceError> {

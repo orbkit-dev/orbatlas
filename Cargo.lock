@@ -178,6 +178,12 @@ dependencies = [
 [[package]]
 name = "atlas-external"
 version = "0.1.0"
+dependencies = [
+ "atlas-shared",
+ "atlas-testkit",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "atlas-fake"
@@ -201,9 +207,9 @@ name = "atlas-image"
 version = "0.1.0"
 dependencies = [
  "atlas-probe",
+ "atlas-shared",
  "atlas-testkit",
  "iced-x86",
- "sha1",
 ]
 
 [[package]]
@@ -234,12 +240,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas-shared"
+version = "0.1.0"
+dependencies = [
+ "sha1",
+ "sha2",
+]
+
+[[package]]
 name = "atlas-testkit"
 version = "0.1.0"
 dependencies = [
+ "atlas-shared",
  "iced-x86",
- "sha1",
- "sha2",
  "toml",
 ]
 

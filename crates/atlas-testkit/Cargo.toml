@@ -8,7 +8,7 @@ publish = false
 description = "Test support: the pinned inputs' paths, and SCE modules built from synthetic C with the pinned LLVM"
 
 [dependencies]
+# decision-3: the NID and sha256.
+atlas-shared = { path = "../atlas-shared" }
 iced-x86 = { version = "1", features = ["code_asm"] }
-sha1 = "0.10"
-sha2 = "0.10"
 toml = "1"

@@ -98,13 +98,11 @@ fn an_image_that_is_not_sce_is_refused() {
     ));
 }
 
-/// The NID is atlas-testkit's (which ps4libdoc's published NIDs hold), and an id decodes in Sony's
+/// The NID is the one ps4libdoc publishes (atlas-shared's, decision-3), and an id decodes in Sony's
 /// alphabet. The controls: another name, and a character outside the alphabet.
 #[test]
 fn nids_and_ids_are_the_platforms() {
-    for name in atlas_testkit::sce::EXPORTS {
-        assert_eq!(nid(name), atlas_testkit::nid(name), "{name}");
-    }
+    assert_eq!(nid("sceKernelLoadStartModule"), "wzvqT4UqKX8");
     assert_ne!(nid("fnThreeArgs"), nid("fnThreeArgs "));
     assert_eq!(decode_id("A"), Some(0));
     assert_eq!(decode_id("B"), Some(1));

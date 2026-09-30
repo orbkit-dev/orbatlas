@@ -374,6 +374,16 @@ pub fn freebsd(name: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// The bare clone of ps4libdoc on this machine, where `cargo xtask bootstrap` put it.
+pub fn ps4libdoc() -> Result<PathBuf, String> {
+    let dir = Cache::from_env()?.ps4libdoc();
+    if dir.join("HEAD").is_file() {
+        Ok(dir)
+    } else {
+        Err(format!("no {}: run `cargo xtask bootstrap`", dir.display()))
+    }
+}
+
 /// The root of the pinned Ghidra build on this machine: `bin/decomp`, `bin/sleigh`, and
 /// `sleighhome/`, what `SLEIGHHOME` names for decomp.
 pub fn ghidra() -> Result<PathBuf, String> {

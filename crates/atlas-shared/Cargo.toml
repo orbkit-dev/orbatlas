@@ -1,0 +1,13 @@
+[package]
+name = "atlas-shared"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Logic more than one layer needs, written once: a name's NID and sha256 in hex"
+
+# Nothing of ours (decision-3): every crate below the API but atlas-probe may hold it.
+[dependencies]
+sha1 = "0.10"
+sha2 = "0.10"

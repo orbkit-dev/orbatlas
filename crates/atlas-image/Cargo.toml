@@ -10,8 +10,8 @@ description = "The platform's images: SCE ELF and SELF, imports, exports, PLT, r
 [dependencies]
 atlas-probe = { path = "../atlas-probe" }
 iced-x86 = "1"
-# The NID of a name is SHA-1 of it with a fixed suffix (sce::nid).
-sha1 = "0.10"
+# decision-3: the NID of a name (sce::nid) and Sony's alphabet.
+atlas-shared = { path = "../atlas-shared" }
 
 [dev-dependencies]
 atlas-testkit = { path = "../atlas-testkit" }

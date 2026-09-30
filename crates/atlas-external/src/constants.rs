@@ -1,0 +1,292 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! FreeBSD's constant families (decision-41): the `#define`s of a pinned header whose names begin
+//! with a prefix, each with the value the pinned clang evaluates it to for amd64. A constant set in
+//! names/ takes a family; the families are transposed into external/freebsd-man/constants/ by
+//! `ps4-abi external-freebsd-man`, never hand-edited. The sets and their bindings are names/'
+//! (atlas-choices); what callers pass is measured (`call_constants`, ABI-160).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use crate::Tree;
+
+/// Where the families are transposed, below external/freebsd-man.
+pub const SUBDIR: &str = "constants";
+
+// --- FreeBSD's families ---------------------------------------------------------------------------
+
+/// A `#define` of the family, read from the header's text: its name and line.
+fn defines(text: &str, prefix: &str) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let Some(rest) = line.trim_start().strip_prefix('#') else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix("define") else {
+            continue;
+        };
+        if !rest.starts_with([' ', '\t']) {
+            continue;
+        }
+        let rest = rest.trim_start();
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        // A function-like macro is no constant.
+        if !name.starts_with(prefix) || name.len() == prefix.len() || rest[end..].starts_with('(') {
+            continue;
+        }
+        if !out.iter().any(|(n, _)| n == name) {
+            out.push((name.to_string(), n + 1));
+        }
+    }
+    out
+}
+
+/// How a header of the tree is included: `sys/sys/time.h` is `<sys/time.h>`.
+pub fn include_name(header: &str) -> Option<String> {
+    for (from, to) in [
+        ("sys/sys/", "sys/"),
+        ("sys/amd64/include/", "machine/"),
+        ("sys/x86/include/", "x86/"),
+        ("include/", ""),
+    ] {
+        if let Some(rest) = header.strip_prefix(from) {
+            return Some(format!("{to}{rest}"));
+        }
+    }
+    None
+}
+
+/// The `#define`s of `header` in `tree` whose names begin with `prefix`, each with the value the
+/// pinned clang evaluates it to for the tree's FreeBSD on amd64 and its line. A macro that is no
+/// integer constant there, or is not defined for a program (a kernel-only one), is left out. ⚠
+/// Nothing here parses C: which names is read from the header's text, what each is worth from clang.
+pub fn read_family(
+    tree: &Tree,
+    bin: &Path,
+    header: &str,
+    prefix: &str,
+) -> Result<Vec<(String, i64, usize)>, String> {
+    let include = include_name(header).ok_or_else(|| {
+        format!("{header}: not a header the tree installs (sys/sys/, sys/amd64/include/, include/)")
+    })?;
+    let path = tree.checkout()?.join(header);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let names = defines(&text, prefix);
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let c = crate::freebsd_layout::Compiler::new(tree, bin)?;
+    let eval = |which: &[usize]| -> Result<BTreeMap<usize, i64>, String> {
+        let mut probe = format!("#include <{include}>\n");
+        for i in which {
+            probe.push_str(&format!(
+                "enum {{ __ps4abi_constant_{i} = ({}) }};\n",
+                names[*i].0
+            ));
+        }
+        let decls = c.ast(&probe, "__ps4abi_constant_")?;
+        let mut out = BTreeMap::new();
+        for d in &decls {
+            let Some(i) = d["name"]
+                .as_str()
+                .and_then(|n| n.strip_prefix("__ps4abi_constant_"))
+                .and_then(|n| n.parse::<usize>().ok())
+            else {
+                continue;
+            };
+            let value = d["inner"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find_map(|e| e["value"].as_str()?.parse::<i64>().ok());
+            if let Some(v) = value {
+                out.insert(i, v);
+            }
+        }
+        Ok(out)
+    };
+    let all: Vec<usize> = (0..names.len()).collect();
+    let values = match eval(&all) {
+        Ok(v) => v,
+        // One that is no constant fails the compile: each is asked alone.
+        Err(_) => all
+            .iter()
+            .filter_map(|i| eval(&[*i]).ok()?.remove(i).map(|v| (*i, v)))
+            .collect(),
+    };
+    Ok(values
+        .into_iter()
+        .map(|(i, v)| (names[i].0.clone(), v, names[i].1))
+        .collect())
+}
+
+/// Headers of `tree`'s `sys/sys/` and `include/` that `#define` names beginning with a word of
+/// `name` (`clock_id` proposes `CLOCK_`), read as text: `(header, prefix, how many)`, most first.
+/// A proposal only: what a family is worth is [`read_family`]'s.
+pub fn propose_headers(tree: &Tree, name: &str) -> Vec<(String, String, usize)> {
+    let dir = &tree.dir;
+    let prefixes: BTreeSet<String> = name
+        .split('_')
+        .filter(|w| w.len() >= 3)
+        .map(|w| format!("{}_", w.to_uppercase()))
+        .collect();
+    let mut out = Vec::new();
+    for sub in ["sys/sys", "include"] {
+        let Ok(entries) = std::fs::read_dir(dir.join(sub)) else {
+            continue;
+        };
+        let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        files.sort();
+        for path in files
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "h"))
+        {
+            let Ok(text) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            for prefix in &prefixes {
+                let n = defines(&text, prefix).len();
+                if n > 0 {
+                    let file = path
+                        .file_name()
+                        .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+                    out.push((format!("{sub}/{file}"), prefix.clone(), n));
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+    out
+}
+
+/// The file a family is transposed into, below external/freebsd-man.
+pub fn family_file(commit: &str, header: &str, prefix: &str) -> String {
+    let short = commit.get(..12).unwrap_or(commit);
+    format!("{SUBDIR}/{short}/{header}/{prefix}.tsv")
+}
+
+/// A family's transposition: a line naming where it is from, then `value\tname\tline` per member.
+pub fn family_text(
+    tree: &Tree,
+    header: &str,
+    prefix: &str,
+    members: &[(String, i64, usize)],
+) -> String {
+    let mut out = format!(
+        "# {} {header}, the #define(s) named {prefix}*: value, name, line. GENERATED by ps4-abi \
+         external-freebsd-man from the pinned tree; do not edit (decision-41).\n",
+        tree.label()
+    );
+    for (name, value, line) in members {
+        out.push_str(&format!("{value}\t{name}\t{line}\n"));
+    }
+    out
+}
+
+/// A transposed family read back: `(name, value, line)` per member.
+pub fn of_family_text(text: &str) -> Vec<(String, i64, usize)> {
+    text.lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let mut parts = l.split('\t');
+            let value = parts.next()?.parse().ok()?;
+            let name = parts.next()?.to_string();
+            let line = parts.next()?.parse().ok()?;
+            Some((name, value, line))
+        })
+        .collect()
+}
+
+/// The families of `wanted`, `(tree, header, prefix)` (those the constant sets of names/ take), each
+/// read from its tree of `trees` by the pinned clang in `bin`, as the files `ps4-abi
+/// external-freebsd-man` writes below external/freebsd-man. A family naming a tree `trees` lacks, or
+/// matching nothing, is an error: check refuses the set that names it.
+pub fn transpose(
+    trees: &[Tree],
+    bin: &Path,
+    wanted: &BTreeSet<(String, String, String)>,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut files = BTreeMap::new();
+    for (tree, header, prefix) in wanted {
+        let t = trees
+            .iter()
+            .find(|t| &t.name == tree)
+            .ok_or_else(|| format!("no FreeBSD tree {tree:?} is pinned"))?;
+        let members = read_family(t, bin, header, prefix)?;
+        if members.is_empty() {
+            return Err(format!(
+                "{} {header}: no #define named {prefix}* that is an integer constant",
+                t.label()
+            ));
+        }
+        files.insert(
+            family_file(&t.commit, header, prefix),
+            family_text(t, header, prefix, &members),
+        );
+    }
+    Ok(files)
+}
+
+/// A family as read: the tree's label, its full commit, and `(name, value, line)` per member.
+pub type Family = (String, String, Vec<(String, i64, usize)>);
+
+/// A family as check and the decompiler read it: the pinned tree's, through `families`.
+pub trait Families {
+    /// The family, `(name, value, line)` per member, with the tree's label and full commit.
+    fn family(&self, tree: &str, header: &str, prefix: &str) -> Result<Family, String>;
+}
+
+/// The families as transposed into `dir` (external/freebsd-man), which the gate holds to `trees`:
+/// what the decompiler and serve read.
+pub struct Transposed<'p> {
+    pub trees: &'p [Tree],
+    pub dir: &'p Path,
+}
+
+impl Families for Transposed<'_> {
+    fn family(&self, tree: &str, header: &str, prefix: &str) -> Result<Family, String> {
+        let t = self
+            .trees
+            .iter()
+            .find(|t| t.name == tree)
+            .ok_or_else(|| format!("no FreeBSD tree {tree:?} is pinned"))?;
+        let file = self.dir.join(family_file(&t.commit, header, prefix));
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| format!("{}: {e}; run ps4-abi external-freebsd-man", file.display()))?;
+        Ok((t.label(), t.commit.clone(), of_family_text(&text)))
+    }
+}
+
+/// The families read from the pinned trees themselves, by the pinned clang in `bin`: what `ps4-abi
+/// check` holds a set's family to. Each is read once per process.
+pub struct Pinned<'p> {
+    pub trees: &'p [Tree],
+    pub bin: &'p Path,
+}
+
+impl Families for Pinned<'_> {
+    fn family(&self, tree: &str, header: &str, prefix: &str) -> Result<Family, String> {
+        type Read = BTreeMap<(String, String, String), Result<Vec<(String, i64, usize)>, String>>;
+        static READ: std::sync::OnceLock<std::sync::Mutex<Read>> = std::sync::OnceLock::new();
+        let t = self
+            .trees
+            .iter()
+            .find(|t| t.name == tree)
+            .ok_or_else(|| format!("no FreeBSD tree {tree:?} is pinned"))?;
+        let key = (t.commit.clone(), header.to_string(), prefix.to_string());
+        let cache = READ.get_or_init(Default::default);
+        if let Some(done) = cache.lock().ok().and_then(|m| m.get(&key).cloned()) {
+            return done.map(|m| (t.label(), t.commit.clone(), m));
+        }
+        let done = read_family(t, self.bin, header, prefix);
+        if let Ok(mut m) = cache.lock() {
+            m.insert(key, done.clone());
+        }
+        done.map(|m| (t.label(), t.commit.clone(), m))
+    }
+}

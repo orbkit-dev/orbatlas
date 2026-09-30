@@ -63,6 +63,20 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-image",
         ],
     ),
+    // decision-3: the logic shared across layers, below the API; never atlas-probe's.
+    (
+        "atlas-shared",
+        &[
+            "atlas-testkit",
+            "atlas-app",
+            "atlas-measure",
+            "atlas-choices",
+            "atlas-decomp",
+            "atlas-generate",
+            "atlas-external",
+            "atlas-image",
+        ],
+    ),
     (
         "egui",
         &[
@@ -242,7 +256,10 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-project" => Some("atlas-project depends on nothing of ours"),
             // decision-2: the test support holds nothing of ours, and is only ever a
             // dev-dependency, but of xtask, whose bootstrap fills the paths it names.
+            // decision-3: but atlas-shared, the one copy of the NID and sha256.
+            "atlas-testkit" if e.to == "atlas-shared" && e.kind == "normal" => None,
             "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
+            "atlas-shared" => Some("atlas-shared depends on nothing of ours"),
             from if e.to == "atlas-testkit" && e.kind != "dev" && from != "xtask" => {
                 Some("atlas-testkit is a dev-dependency only")
             }
@@ -409,8 +426,8 @@ mod tests {
         );
     }
 
-    /// ATL-5.5: atlas-image holds atlas-probe, and atlas-testkit for its tests, and nothing else of
-    /// ours: it is where the platform lives, below everything that reads an image.
+    /// ATL-5.5: atlas-image holds atlas-probe, atlas-shared (decision-3), and atlas-testkit for its
+    /// tests, and nothing else of ours: it is where the platform lives, below everything that reads an image.
     #[test]
     fn atlas_image_holds_atlas_probe_and_its_tests_atlas_testkit() {
         let metadata = workspace();
@@ -422,7 +439,11 @@ mod tests {
         ours.sort();
         assert_eq!(
             ours,
-            vec![("atlas-probe", "normal"), ("atlas-testkit", "dev")]
+            vec![
+                ("atlas-probe", "normal"),
+                ("atlas-shared", "normal"),
+                ("atlas-testkit", "dev")
+            ]
         );
     }
 
@@ -441,6 +462,51 @@ mod tests {
                 "{to}: {broken:?}"
             );
         }
+    }
+
+    /// decision-3: atlas-shared below every crate that holds it, and atlas-testkit on it.
+    #[test]
+    fn atlas_shared_is_allowed_where_its_fence_says() {
+        for from in ["atlas-testkit", "atlas-external", "atlas-app"] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-shared", Value::Null));
+            assert_eq!(broken, Vec::<String>::new(), "{from}");
+        }
+    }
+
+    /// The controls: atlas-probe, which holds no platform knowledge, the front end and atlas-api on
+    /// it, and it on anything of ours.
+    #[test]
+    fn control_atlas_shared_in_atlas_probe_or_above_the_api_is_refused() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-probe",
+            "atlas-shared",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec![
+                "atlas-probe -> atlas-shared (normal): atlas-probe depends on nothing of ours",
+                "atlas-probe -> atlas-shared (normal): only atlas-testkit, atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate, atlas-external, atlas-image may depend on atlas-shared",
+            ]
+        );
+        for from in ["atlas-ui", "atlas-api", "atlas-cli", "atlas-fake"] {
+            let broken = violations(&with_edge(workspace(), from, "atlas-shared", Value::Null));
+            assert!(
+                broken
+                    .iter()
+                    .any(|b| b.contains("may depend on atlas-shared")),
+                "{from}: {broken:?}"
+            );
+        }
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-shared",
+            "atlas-probe",
+            Value::Null,
+        ));
+        assert_eq!(broken.len(), 2, "{broken:?}");
+        assert!(broken[0].ends_with("atlas-shared depends on nothing of ours"));
     }
 
     fn deny_toml() -> String {
