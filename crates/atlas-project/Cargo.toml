@@ -6,4 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+# Nothing of ours: atlas-project is below atlas-app and beside the other domain crates (check-deps).
 [dependencies]
+serde.workspace = true
+sha2 = "0.10"
+toml = "1"

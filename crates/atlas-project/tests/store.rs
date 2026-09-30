@@ -1,0 +1,298 @@
+//! The store (ps4-abi decision-32, ABI-132's tests carried over) over scratch stores filled from
+//! inputs built by support, each check with its control.
+
+mod support;
+
+use atlas_project::store::{hash_file, Store};
+use support::{elf, listed, param_sfo, self_file, write, Scratch};
+
+#[test]
+fn init_makes_an_empty_store_and_the_controls_refuse_a_second_and_a_full_directory() {
+    let s = Scratch::new("init");
+    let store = Store::init(&s.store()).expect("made");
+    assert_eq!(
+        "path\tsha256\tbytes\tfrom\n",
+        std::fs::read_to_string(s.store().join("MANIFEST.tsv")).expect("a manifest")
+    );
+    assert_eq!(Ok(store.clone()), Store::open(&s.store()));
+    // Controls: a store already there, and a directory that holds something, are refused.
+    assert!(Store::init(&s.store())
+        .expect_err("a second")
+        .0
+        .contains("a store already"));
+    write(&s.0.join("full/file"), b"x");
+    assert!(Store::init(&s.0.join("full")).is_err());
+    assert!(!s.0.join("full/MANIFEST.tsv").exists());
+    // And a directory with no manifest is not a store.
+    assert!(Store::open(&s.0.join("full"))
+        .expect_err("no manifest")
+        .0
+        .contains("is not a store"));
+}
+
+#[test]
+fn a_store_is_located_by_the_variable_then_the_configuration_and_none_says_so() {
+    let s = Scratch::new("locate");
+    let config = s.home().join(".config/orbatlas/config.toml");
+    let none = s.locator().locate().expect_err("nothing configured");
+    assert!(none.0.contains("no store configured"), "{none}");
+    assert!(none.0.contains(&config.display().to_string()), "{none}");
+    // A directory the variable names that is not a store says so.
+    let not = s
+        .locator_with(&s.0.join("nothing"))
+        .locate()
+        .expect_err("no store");
+    assert!(not.0.contains("is not a store"), "{not}");
+    // Configured: the configuration file names it, keeping what else the file holds.
+    write(&config, b"# mine\nlog = \"10.0.0.2:3232\"");
+    let store = Store::init(&s.store()).expect("made");
+    assert_eq!(Ok(config.clone()), s.locator().configure(&store));
+    let text = std::fs::read_to_string(&config).expect("the configuration");
+    assert!(
+        text.starts_with("# mine\nlog = \"10.0.0.2:3232\"\n"),
+        "{text}"
+    );
+    assert_eq!(Ok(store.clone()), s.locator().locate());
+    // Configuring the same store again is no change.
+    assert_eq!(Ok(config.clone()), s.locator().configure(&store));
+    assert_eq!(text, std::fs::read_to_string(&config).expect("unchanged"));
+    // Control: another store is refused, the file untouched; the variable still reads it.
+    let other = Store::init(&s.0.join("other")).expect("made");
+    assert!(s
+        .locator()
+        .configure(&other)
+        .expect_err("another store")
+        .0
+        .contains("names another store"));
+    assert_eq!(text, std::fs::read_to_string(&config).expect("unchanged"));
+    assert_eq!(Ok(other.clone()), s.locator_with(&other.root).locate());
+    // A HOME that is not set is said, never guessed.
+    let homeless = atlas_project::Locator::default();
+    assert!(homeless.locate().is_err());
+}
+
+#[test]
+fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused() {
+    let s = Scratch::new("firmware");
+    let store = Store::init(&s.store()).expect("made");
+    let dump = s.0.join("dump");
+    let lib = dump.join("system/common/lib");
+    let module = elf(b"libSceTiny");
+    write(&lib.join("libSceTiny.sprx"), &module);
+    write(
+        &dump.join("system/priv/lib/libSceSelf.sprx"),
+        &self_file(64),
+    );
+    write(&lib.join("notes.txt"), b"not an executable");
+    write(
+        &dump.join("system/priv/lib/libFake.sprx"),
+        b"a .sprx without the magic",
+    );
+    let added = store.add_firmware(&dump, "ps4", "1.00").expect("added");
+    assert_eq!(
+        vec![
+            "ps4/firmware/1.00/system/common/lib/libSceTiny.sprx",
+            "ps4/firmware/1.00/system/priv/lib/libSceSelf.sprx",
+        ],
+        listed(&s.store())
+    );
+    assert_eq!(s.store().join("ps4/firmware/1.00"), added.dest);
+    assert_eq!(
+        module,
+        std::fs::read(
+            s.store()
+                .join("ps4/firmware/1.00/system/common/lib/libSceTiny.sprx")
+        )
+        .expect("the copy")
+    );
+    assert_eq!(
+        hash_file(&lib.join("libSceTiny.sprx")).expect("hashed").0,
+        added.copied[0].sha256
+    );
+    // The skipped files, largest first.
+    assert_eq!(
+        vec![
+            ("system/priv/lib/libFake.sprx".to_string(), 25),
+            ("system/common/lib/notes.txt".to_string(), 17),
+        ],
+        added.skipped
+    );
+    assert_eq!(Ok((2, vec![])), store.verify());
+    // Controls: the same firmware again, an unknown platform, a firmware that is not a version,
+    // and a dump not laid out as on the console. None records anything.
+    assert!(store
+        .add_firmware(&dump, "ps4", "1.00")
+        .expect_err("again")
+        .0
+        .contains("in the store already"));
+    assert!(store.add_firmware(&dump, "ps3", "2.00").is_err());
+    assert!(store.add_firmware(&dump, "ps4", "1").is_err());
+    assert!(store
+        .add_firmware(&lib, "ps4", "3.00")
+        .expect_err("flat")
+        .0
+        .contains("no system/"));
+    // A dump with no executable in it.
+    write(&s.0.join("empty/system/readme"), b"x");
+    assert!(store
+        .add_firmware(&s.0.join("empty"), "ps4", "4.00")
+        .is_err());
+    assert_eq!(
+        2,
+        listed(&s.store()).len(),
+        "a refused add recorded something"
+    );
+}
+
+#[test]
+fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_what_it_skipped() {
+    let s = Scratch::new("callers");
+    let store = Store::init(&s.store()).expect("made");
+    let title = s.0.join("CUSA12345-app0");
+    write(&title.join("eboot.bin"), &elf(b"eboot"));
+    write(&title.join("sce_module/libc.prx"), &self_file(96));
+    write(&title.join("sce_sys/param.sfo"), &param_sfo("CUSA12345"));
+    write(&title.join("sce_sys/icon0.png"), &[0x89; 4000]);
+    write(&title.join("data/level.prx"), &[0u8; 300]);
+    let added = store.add_callers(&title, None, None).expect("added");
+    assert_eq!(
+        vec![
+            "ps4/callers/cusa-12345/eboot.bin",
+            "ps4/callers/cusa-12345/sce_module/libc.prx",
+            "ps4/callers/cusa-12345/sce_sys/param.sfo",
+        ],
+        listed(&s.store())
+    );
+    assert_eq!(
+        vec![
+            ("sce_sys/icon0.png".to_string(), 4000),
+            ("data/level.prx".to_string(), 300),
+        ],
+        added.skipped
+    );
+    // An id that disagrees with the param.sfo is refused.
+    let other = store
+        .add_callers(&title, Some("CUSA99999"), None)
+        .expect_err("disagrees");
+    assert!(other.0.contains("cusa-99999"), "{other}");
+
+    // Controls: no param.sfo is refused unless an id names the corpus.
+    let apps = s.0.join("npxs");
+    write(&apps.join("NPXS20001/eboot.bin"), &elf(b"npxs"));
+    assert!(store
+        .add_callers(&apps, None, None)
+        .expect_err("no id")
+        .0
+        .contains("give the corpus an id"));
+    store
+        .add_callers(&apps, Some("npxs"), None)
+        .expect("with an id");
+    assert!(listed(&s.store()).contains(&"ps4/callers/npxs/NPXS20001/eboot.bin".to_string()));
+    // A PPSA title is a PS5 caller unless the platform is given.
+    let ps5 = s.0.join("PPSA01234");
+    write(&ps5.join("eboot.bin"), &elf(b"ps5"));
+    write(&ps5.join("sce_sys/param.sfo"), &param_sfo("PPSA01234"));
+    store.add_callers(&ps5, None, None).expect("added");
+    assert!(listed(&s.store()).contains(&"ps5/callers/ppsa-01234/eboot.bin".to_string()));
+    // A param.sfo alone is not a corpus.
+    let bare = s.0.join("CUSA00001");
+    write(&bare.join("sce_sys/param.sfo"), &param_sfo("CUSA00001"));
+    assert!(store
+        .add_callers(&bare, None, None)
+        .expect_err("no executable")
+        .0
+        .contains("no ELF or SELF"));
+    assert_eq!(Ok((6, vec![])), store.verify());
+}
+
+#[test]
+fn add_hardware_keeps_a_log_once_and_refuses_other_bytes_under_its_name() {
+    let s = Scratch::new("hardware");
+    let store = Store::init(&s.store()).expect("made");
+    let log = s.0.join("2026-01-01-run.log");
+    write(&log, b"<118>sce.run.begin x\n");
+    let added = store.add_hardware(&log).expect("added");
+    assert_eq!(1, added.copied.len());
+    assert_eq!(vec!["hardware/2026-01-01-run.log"], listed(&s.store()));
+    // The same bytes again are no change.
+    assert_eq!(0, store.add_hardware(&log).expect("again").copied.len());
+    assert_eq!(1, listed(&s.store()).len());
+    // Control: other bytes under the same name are refused, and the kept capture is untouched.
+    write(&log, b"<118>sce.run.begin y\n");
+    assert!(store.add_hardware(&log).is_err());
+    assert_eq!(
+        b"<118>sce.run.begin x\n".to_vec(),
+        std::fs::read(s.store().join("hardware/2026-01-01-run.log")).expect("kept")
+    );
+}
+
+#[test]
+fn verify_accepts_a_hand_made_manifest_and_fails_on_each_planted_fault() {
+    let s = Scratch::new("verify");
+    // A store written by hand in the owner's shape, as ps4-abi left it.
+    let root = s.store();
+    let bytes = self_file(128);
+    let file = root.join("ps4/callers/npxs/NPXS1/eboot.bin");
+    write(&file, &bytes);
+    let (sha, _) = hash_file(&file).expect("hashed");
+    let row = format!("ps4/callers/npxs/NPXS1/eboot.bin\t{sha}\t128\t/some/where/eboot.bin\n");
+    write(
+        &root.join("MANIFEST.tsv"),
+        format!("path\tsha256\tbytes\tfrom\n{row}").as_bytes(),
+    );
+    let store = Store::open(&root).expect("a store");
+    assert_eq!(Ok((1, vec![])), store.verify());
+    assert_eq!(
+        Ok(vec!["ps4/callers/npxs\t1 file(s)\t128 bytes".to_string()]),
+        store.list()
+    );
+    // Control: one byte changed, same size.
+    let mut changed = bytes.clone();
+    changed[100] ^= 1;
+    write(&file, &changed);
+    let (_, faults) = store.verify().expect("verified");
+    assert_eq!(1, faults.len());
+    assert!(faults[0].starts_with("ps4/callers/npxs/NPXS1/eboot.bin: sha256"));
+    // Another size.
+    write(&file, &bytes[..100]);
+    assert_eq!(
+        Ok((
+            1,
+            vec!["ps4/callers/npxs/NPXS1/eboot.bin: 100 bytes, the manifest says 128".to_string()]
+        )),
+        store.verify()
+    );
+    // A file the manifest does not list.
+    write(&file, &bytes);
+    write(&root.join("stray.bin"), b"x");
+    assert_eq!(
+        Ok((
+            1,
+            vec!["stray.bin: in the store and not in the manifest".to_string()]
+        )),
+        store.verify()
+    );
+    std::fs::remove_file(root.join("stray.bin")).expect("removed");
+    // A row given twice.
+    write(
+        &root.join("MANIFEST.tsv"),
+        format!("path\tsha256\tbytes\tfrom\n{row}{row}").as_bytes(),
+    );
+    assert_eq!(
+        Ok((
+            2,
+            vec!["ps4/callers/npxs/NPXS1/eboot.bin: listed twice".to_string()]
+        )),
+        store.verify()
+    );
+    // A listed file that is gone.
+    std::fs::remove_file(&file).expect("removed");
+    let (_, faults) = store.verify().expect("verified");
+    assert!(
+        faults.iter().any(|f| f.ends_with("listed and missing")),
+        "{faults:?}"
+    );
+    // A manifest of another shape is refused.
+    write(&root.join("MANIFEST.tsv"), b"path\tsha\n");
+    assert!(store.verify().is_err());
+}

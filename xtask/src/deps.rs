@@ -223,6 +223,8 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-api" => Some("atlas-api depends on nothing of ours"),
             // Rule 4.
             "atlas-probe" => Some("atlas-probe depends on nothing of ours"),
+            // The project, the store and the pins sit below every other crate (ATL-5.2).
+            "atlas-project" => Some("atlas-project depends on nothing of ours"),
             from if DOMAIN.contains(&from) && ABOVE_DOMAIN.contains(&e.to) => {
                 Some("a domain crate never depends on atlas-app, atlas-api or a front end")
             }
@@ -335,6 +337,23 @@ mod tests {
             Value::Null,
         ));
         assert_eq!(broken.len(), 2, "{broken:?}");
+    }
+
+    #[test]
+    fn control_atlas_project_on_another_domain_crate_is_refused() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-project",
+            "atlas-external",
+            json!("dev"),
+        ));
+        assert_eq!(
+            broken,
+            vec![
+                "atlas-project -> atlas-external (dev): atlas-project depends on nothing of ours",
+                "atlas-project -> atlas-external (dev): only atlas-app, atlas-choices, atlas-decomp, atlas-generate may depend on atlas-external",
+            ]
+        );
     }
 
     #[test]
