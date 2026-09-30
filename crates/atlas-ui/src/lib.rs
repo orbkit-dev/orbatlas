@@ -11,7 +11,7 @@ use egui::{RichText, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 use serde::{Deserialize, Serialize};
 
-use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, TokenAt, Versions};
+use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, Projects, TokenAt, Versions};
 
 use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
@@ -22,9 +22,14 @@ use views::function::FunctionView;
 use views::functions::FunctionsView;
 use views::layouts::{LayoutsView, RangesView};
 use views::manual::ManualView;
+use views::project::{ProjectAction, ProjectView};
 
 /// The key the layout is saved under, per viewer, by eframe's storage.
 pub const LAYOUT_KEY: &str = "atlas-layout";
+/// The key the recent projects are saved under, as the layout is.
+pub const RECENT_KEY: &str = "atlas-recent";
+/// How many recent projects are remembered.
+pub const RECENT: usize = 8;
 
 /// The current subject: every view shows its side of it, and no view reaches into another.
 #[derive(Clone, Debug, Default)]
@@ -52,10 +57,12 @@ pub enum Tab {
     Layouts,
     ModuleState,
     Constants,
+    Freebsd,
+    Project,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 10] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
@@ -64,6 +71,8 @@ impl Tab {
         Tab::Layouts,
         Tab::ModuleState,
         Tab::Constants,
+        Tab::Freebsd,
+        Tab::Project,
     ];
 
     pub fn title(self) -> &'static str {
@@ -76,6 +85,8 @@ impl Tab {
             Tab::Layouts => "Layouts",
             Tab::ModuleState => "Module state",
             Tab::Constants => "Constants",
+            Tab::Freebsd => "FreeBSD's page",
+            Tab::Project => "Project",
         }
     }
 
@@ -90,26 +101,28 @@ impl Tab {
             Tab::Layouts => "view.layouts",
             Tab::ModuleState => "view.module_state",
             Tab::Constants => "view.constants",
+            Tab::Freebsd => "view.freebsd",
+            Tab::Project => "view.project",
         }
     }
 }
 
 /// The default layout, a suggestion and not a constraint: the functions over the steps on the
-/// left, the code in the centre with the layouts, the module state and the constants behind it,
-/// the evidence over
-/// the manual on the right.
+/// left, the code in the centre with the layouts, the module state, the constants and the project
+/// behind it, the evidence over the manual and FreeBSD's page on the right.
 pub fn default_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![
         Tab::Code,
         Tab::Layouts,
         Tab::ModuleState,
         Tab::Constants,
+        Tab::Project,
     ]);
     let tree = dock.main_surface_mut();
     let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
     tree.split_below(left, 0.45, vec![Tab::Steps]);
     let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
-    tree.split_below(right, 0.3, vec![Tab::Manual]);
+    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Freebsd]);
     dock
 }
 
@@ -158,6 +171,12 @@ pub struct AtlasUi {
     pub ranges: RangesView,
     pub constants: ConstantsView,
     pub values: ValuesRows,
+    pub freebsd: ManualView,
+    pub project: ProjectView,
+    /// What opens and makes projects, where the launcher may (ATL-2.7).
+    pub projects: Option<Box<dyn Projects>>,
+    /// The projects opened last, the latest first: the viewer's, saved with the layout.
+    pub recent: Vec<String>,
     pub status: Option<String>,
     pub keys: KeyMap,
     pub palette: Palette,
@@ -187,6 +206,16 @@ impl AtlasUi {
             ranges: RangesView::default(),
             constants: ConstantsView::default(),
             values: ValuesRows::default(),
+            freebsd: ManualView::of(
+                views::manual::PageKind::Freebsd,
+                PageId {
+                    name: "unlink".into(),
+                    section: "2".into(),
+                },
+            ),
+            project: ProjectView::default(),
+            projects: None,
+            recent: Vec::new(),
             status: None,
             keys: KeyMap::default(),
             palette: Palette::default(),
@@ -258,6 +287,14 @@ impl AtlasUi {
                 self.code.open_find();
             }
             "view.palette" => self.palette.show(),
+            "file.open-project" | "file.new-project" => {
+                self.project.focus = Some(if id == "file.open-project" {
+                    "project directory"
+                } else {
+                    "new project directory"
+                });
+                self.show_tab(Tab::Project);
+            }
             "edit.copy-declaration" => {
                 let d = self
                     .sel
@@ -338,8 +375,10 @@ impl AtlasUi {
             if (plain && (typing || popup)) || (!plain && modal) || !self.enabled(c.id) {
                 continue;
             }
+            // A selection of a page's text is copied by its labels, not as the token.
             let copied = c.id == "edit.copy"
                 && !typing
+                && !text_selected(ctx)
                 && ctx.input_mut(|i| {
                     let n = i.events.len();
                     i.events.retain(|e| !matches!(e, egui::Event::Copy));
@@ -495,6 +534,7 @@ impl AtlasUi {
                     });
                 });
             });
+        let mut action = None;
         let mut viewer = Viewer {
             atlas: self.atlas.as_mut(),
             theme: &t,
@@ -507,6 +547,10 @@ impl AtlasUi {
             ranges: &mut self.ranges,
             constants: &mut self.constants,
             values: &mut self.values,
+            freebsd: &mut self.freebsd,
+            project: &mut self.project,
+            recent: &self.recent,
+            action: &mut action,
             status: &mut self.status,
             keys: &self.keys,
         };
@@ -522,6 +566,18 @@ impl AtlasUi {
             .show_leaf_collapse_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut viewer);
+        match action {
+            Some(ProjectAction::Open(root)) => self.open_project(&root, false),
+            Some(ProjectAction::Create(root)) => self.open_project(&root, true),
+            Some(ProjectAction::Show(f)) => {
+                self.sel = Selection {
+                    function: Some(f),
+                    ..Selection::default()
+                };
+                self.show_tab(Tab::Steps);
+            }
+            None => {}
+        }
         if let Some(set) = self.values.open.take() {
             self.constants.open(&mut self.sel, &set);
             self.show_tab(Tab::Constants);
@@ -539,6 +595,66 @@ impl AtlasUi {
     }
 }
 
+/// Whether text of labels (a page's) is selected.
+fn text_selected(ctx: &egui::Context) -> bool {
+    ctx.plugin::<egui::text_selection::LabelSelectionState>()
+        .lock()
+        .has_selection()
+}
+
+impl AtlasUi {
+    /// The project at `root` opened, or a new one made there: the views start again over it,
+    /// the layout, the keys and the recent projects are kept. A refusal is shown in the launcher.
+    pub fn open_project(&mut self, root: &str, create: bool) {
+        let Some(projects) = self.projects.as_mut() else {
+            self.status = Some("no launcher: this window has one project".into());
+            return;
+        };
+        let answer = if create {
+            projects.create(root)
+        } else {
+            projects.open(root)
+        };
+        let atlas = match answer {
+            Ok(a) => a,
+            Err(r) => {
+                self.project.refused(r);
+                self.show_tab(Tab::Project);
+                return;
+            }
+        };
+        let mut next = AtlasUi::new(atlas);
+        next.dock = std::mem::replace(&mut self.dock, DockState::new(vec![]));
+        next.keys = self.keys.clone();
+        next.theme = self.theme.clone();
+        next.installed = self.installed;
+        next.projects = self.projects.take();
+        next.recent = std::mem::take(&mut self.recent);
+        next.recent.retain(|r| r != root);
+        next.recent.insert(0, root.to_string());
+        next.recent.truncate(RECENT);
+        next.status = Some(format!(
+            "{} {root}",
+            if create { "made the project" } else { "opened" }
+        ));
+        *self = next;
+        self.show_tab(Tab::Project);
+    }
+
+    /// The recent projects as saved: RON, as the layout is.
+    pub fn recent_text(&self) -> String {
+        ron::to_string(&self.recent).unwrap_or_default()
+    }
+
+    /// Saved recent projects restored; a text that does not read leaves them as they are.
+    pub fn restore_recent(&mut self, saved: &str) -> Result<(), String> {
+        let mut recent: Vec<String> = ron::from_str(saved).map_err(|e| e.to_string())?;
+        recent.truncate(RECENT);
+        self.recent = recent;
+        Ok(())
+    }
+}
+
 struct Viewer<'a> {
     atlas: &'a mut dyn Atlas,
     theme: &'a Theme,
@@ -551,6 +667,10 @@ struct Viewer<'a> {
     ranges: &'a mut RangesView,
     constants: &'a mut ConstantsView,
     values: &'a mut ValuesRows,
+    freebsd: &'a mut ManualView,
+    project: &'a mut ProjectView,
+    recent: &'a [String],
+    action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
 }
@@ -588,7 +708,11 @@ impl TabViewer for Viewer<'_> {
                     self.function.ui(ui, t, self.atlas, self.sel, self.status);
                 }
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
-                Tab::Manual => self.manual.ui(ui, t, self.atlas),
+                Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
+                Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
+                Tab::Project => {
+                    *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
+                }
                 Tab::Layouts => self.layouts.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::Constants => self.constants.ui(ui, t, self.atlas, self.sel, self.status),
@@ -603,6 +727,7 @@ impl eframe::App for AtlasUi {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string(LAYOUT_KEY, self.layout());
+        storage.set_string(RECENT_KEY, self.recent_text());
     }
 }
 
@@ -625,6 +750,9 @@ pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
             }
             if let Some(saved) = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)) {
                 let _ = app.restore_layout(&saved);
+            }
+            if let Some(saved) = cc.storage.and_then(|s| s.get_string(RECENT_KEY)) {
+                let _ = app.restore_recent(&saved);
             }
             Ok(Box::new(app))
         }),

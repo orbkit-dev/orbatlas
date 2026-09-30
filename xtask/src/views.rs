@@ -772,3 +772,226 @@ pub mod constants {
             .collect()
     }
 }
+
+/// An mdoc page as the pinned mandoc renders it to Markdown. mandoc's Markdown draws `.Xr` as
+/// plain text, so each `.Xr name section` is given to it as `.Lk man:name.section name(section)`,
+/// which it renders as a link the manual view follows.
+pub fn markdown_of(mandoc: &std::path::Path, mdoc: &str) -> Result<String, String> {
+    use std::io::Write;
+    let linked: String = mdoc
+        .lines()
+        .map(|l| match l.strip_prefix(".Xr ") {
+            Some(rest) => {
+                let mut w = rest.split_whitespace();
+                match (w.next(), w.next()) {
+                    (Some(name), Some(section)) => {
+                        let tail: Vec<&str> = w.collect();
+                        format!(
+                            ".Lk man:{name}.{section} {name}({section}) {}\n",
+                            tail.join(" ")
+                        )
+                    }
+                    _ => format!("{l}\n"),
+                }
+            }
+            None => format!("{l}\n"),
+        })
+        .collect();
+    let mut child = std::process::Command::new(mandoc)
+        .args(["-T", "markdown"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "{}: {e} (ps4-abi's scripts/fetch-mandoc.sh)",
+                mandoc.display()
+            )
+        })?;
+    child
+        .stdin
+        .take()
+        .ok_or("mandoc's stdin")?
+        .write_all(linked.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("mandoc failed".into());
+    }
+    String::from_utf8(out.stdout).map_err(|e| e.to_string())
+}
+
+/// ATL-2.7: serve's launcher answers as a project.
+pub mod project {
+    use atlas_api::{Choice, Project, ProjectLibrary, Store, StoreGroup};
+    use serde_json::Value;
+
+    use super::{array, text};
+
+    pub fn store(v: &Value) -> Result<Store, String> {
+        Ok(Store {
+            root: text(v, "root")?,
+            groups: array(v, "groups")?
+                .iter()
+                .map(|g| {
+                    Ok(StoreGroup {
+                        group: text(g, "group")?,
+                        files: g["files"].as_u64().unwrap_or(0),
+                        bytes: g["bytes"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        })
+    }
+
+    /// `GET /api/choices`, `GET /api/index` and `GET /api/store` of the project at `root`.
+    pub fn project(
+        root: &str,
+        choices: &Value,
+        index: &Value,
+        store: Store,
+    ) -> Result<Project, String> {
+        let platform = text(index, "platform")?;
+        let measured = index["libraries"].as_array().cloned().unwrap_or_default();
+        let libraries = array(choices, "libraries")?
+            .iter()
+            .map(|l| {
+                let library = text(l, "library")?;
+                let m = measured.iter().find(|m| m["library"] == library.as_str());
+                Ok(ProjectLibrary {
+                    named: l["named"].as_bool().unwrap_or(false),
+                    entries: m.and_then(|m| m["entries"].as_u64()).unwrap_or(0) as u32,
+                    mean_percent: m.and_then(|m| m["mean_percent"].as_f64()).map(|p| p as f32),
+                    library,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let firmwares = store
+            .firmwares()
+            .into_iter()
+            .filter(|(p, _)| *p == platform)
+            .map(|(_, f)| Choice {
+                id: f.clone(),
+                text: f,
+            })
+            .collect();
+        Ok(Project {
+            root: root.into(),
+            platform,
+            firmware: index["declared"].as_str().map(String::from),
+            firmwares,
+            libraries,
+            sets: choices["sets"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|s| s.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            store: Some(store),
+        })
+    }
+}
+
+/// ATL-2.7 from a live serve: each function recorded, its manual page (the project's
+/// man/man3/<name>.3, as `ps4-abi manuals` wrote it) and the FreeBSD page matched for it (its mdoc
+/// as serve reads it from the pinned tree), each by the pinned mandoc as Markdown.
+pub fn record_pages(
+    serve: &crate::spike::Serve,
+    out: &std::path::Path,
+    project: &std::path::Path,
+    pins: &str,
+    library: &str,
+    r: &mut atlas_fake::Recording,
+) -> Result<(), String> {
+    use crate::spike::pct;
+    use atlas_api::{FunctionPages, ManualPage, PageId};
+    let version =
+        crate::spike::pin(pins, "mandoc", "version").ok_or("pins.toml has no [mandoc] version")?;
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let mandoc = home.join(format!(".cache/ps4-abi-mandoc/{version}/bin/mandoc"));
+    let functions: Vec<(FunctionId, String)> =
+        r.c.iter()
+            .map(|c| (c.function.clone(), c.name.clone()))
+            .collect();
+    for (f, name) in functions {
+        let mut pages = FunctionPages {
+            function: f.clone(),
+            manual: None,
+            freebsd: None,
+        };
+        let file = project.join(format!("man/man3/{name}.3"));
+        if let Ok(mdoc) = std::fs::read_to_string(&file) {
+            let page = PageId {
+                name: name.clone(),
+                section: "3".into(),
+            };
+            r.pages.push(ManualPage {
+                page: page.clone(),
+                from: format!("man/man3/{name}.3, mandoc {version} -T markdown"),
+                markdown: markdown_of(&mandoc, &mdoc)?,
+            });
+            pages.manual = Some(page);
+        }
+        let base = format!("/api/libraries/{library}/functions/{}", pct(&f.function));
+        let matched = match live(serve, out, &format!("{base}/freebsd-page"), "freebsd-page")? {
+            Ok(v) => v["matched"].clone(),
+            Err(_) => Value::Null,
+        };
+        if let (Some(n), Some(sec)) = (matched["name"].as_str(), matched["section"].as_str()) {
+            let tail = format!("/{n}.{sec}");
+            if let Ok(list) = live(serve, out, &format!("{base}/freebsd"), "freebsd")? {
+                let found = list
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|p| p["page"].as_str().is_some_and(|x| x.ends_with(&tail)));
+                if let Some(p) = found {
+                    if let Some(mdoc) = p["source"]["Ok"].as_str() {
+                        let page = PageId {
+                            name: n.into(),
+                            section: sec.into(),
+                        };
+                        if !r.pages.iter().any(|x| x.page == page) {
+                            r.pages.push(ManualPage {
+                                page: page.clone(),
+                                from: format!(
+                                    "{} {}, mandoc {version} -T markdown",
+                                    p["trees"][0].as_str().unwrap_or_default(),
+                                    p["page"].as_str().unwrap_or_default()
+                                ),
+                                markdown: markdown_of(&mandoc, mdoc)?,
+                            });
+                        }
+                        pages.freebsd = Some(page);
+                    }
+                }
+            }
+        }
+        r.function_pages.push(pages);
+    }
+    Ok(())
+}
+
+/// ATL-2.7 from a live serve: the project at `root` as the launcher shows it, and its store.
+pub fn record_project(
+    serve: &crate::spike::Serve,
+    out: &std::path::Path,
+    root: &str,
+    r: &mut atlas_fake::Recording,
+) -> Result<(), String> {
+    let get = |path: &str, raw: &str| -> Result<Value, String> {
+        live(serve, out, path, raw)?.map_err(|e| format!("{path}: {e}"))
+    };
+    let store = project::store(&get("/api/store", "store")?)?;
+    let p = project::project(
+        root,
+        &get("/api/choices", "choices")?,
+        &get("/api/index", "index")?,
+        store.clone(),
+    )?;
+    r.project = Some(p);
+    r.stores.push(store);
+    Ok(())
+}

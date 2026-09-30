@@ -9,7 +9,10 @@
 
 use std::path::{Path, PathBuf};
 
-use atlas_api::{Choice, Edit, FunctionId, Part, Refusal, Revision, Source, SourceLine, Versions};
+use atlas_api::{
+    Choice, Edit, FunctionId, FunctionPages, ManualPage, PageId, Part, Refusal, Revision, Source,
+    SourceLine, Versions,
+};
 use atlas_fake::Recording;
 use serde_json::Value;
 
@@ -31,9 +34,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let check = match args {
         [] => false,
         [a] if a == "--check" => true,
+        [a, mandoc] if a == "--mandoc" => {
+            // The synthetic FreeBSD page's Markdown, made again by the pinned mandoc.
+            let (_, v) = fixture(&fixtures_dir(), "freebsd")?;
+            let mdoc = v[0]["source"]["Ok"].as_str().ok_or("freebsd: no source")?;
+            let md = views::markdown_of(Path::new(mandoc), mdoc)?;
+            let path = fixtures_dir().join("freebsd.md");
+            std::fs::write(&path, md).map_err(|e| format!("{}: {e}", path.display()))?;
+            println!("record-tiny: {}", path.display());
+            false
+        }
         other => {
             return Err(format!(
-                "record-tiny takes --check or nothing, not {other:?}"
+                "record-tiny takes --check, --mandoc <the pinned mandoc> or nothing, not {other:?}"
             ))
         }
     };
@@ -436,6 +449,50 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         commands.push((edit, answer(dir, name, field)?));
     }
 
+    // ATL-2.7: the project, its store, and the FreeBSD page matched for the function it is
+    // written for, as the pinned mandoc renders it to Markdown (freebsd.md, `--mandoc`).
+    let store = views::project::store(&body(dir, "store")?)?;
+    let project = views::project::project(
+        "tiny",
+        &body(dir, "choices")?,
+        &body(dir, "index")?,
+        store.clone(),
+    )?;
+    let (freebsd_path, _) = request(dir, "freebsd")?;
+    let paged = FunctionId {
+        library: LIBRARY.into(),
+        function: freebsd_path
+            .split('/')
+            .nth(5)
+            .ok_or("freebsd: no function in the path")?
+            .into(),
+    };
+    let fb = &body(dir, "freebsd")?[0];
+    let file = fb["page"].as_str().ok_or("freebsd: no page")?.to_string();
+    let (name, section) = file
+        .rsplit('/')
+        .next()
+        .and_then(|f| f.rsplit_once('.'))
+        .ok_or("freebsd: a page of no section")?;
+    let page = PageId {
+        name: name.into(),
+        section: section.into(),
+    };
+    let md_path = dir.join("freebsd.md");
+    let markdown =
+        std::fs::read_to_string(&md_path).map_err(|e| format!("{}: {e}", md_path.display()))?;
+    let tree = fb["trees"][0].as_str().unwrap_or_default();
+    let pages = vec![ManualPage {
+        page: page.clone(),
+        from: format!("{tree} {file}, mandoc 1.14.6 -T markdown"),
+        markdown,
+    }];
+    let function_pages = vec![FunctionPages {
+        function: paged,
+        manual: None,
+        freebsd: Some(page),
+    }];
+
     Ok(Recording {
         recorded_from: "ps4-abi's serve fixtures (abi-serve/fixtures at ps4-abi f6c51e4): its \
                         synthetic repository, built from tiny.c"
@@ -462,6 +519,10 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         )],
         headers: vec![((LIBRARY.into(), "11".into(), argument), proposed)],
         arg_values,
+        project: Some(project),
+        stores: vec![store],
+        function_pages,
+        pages,
         ..Recording::default()
     })
 }

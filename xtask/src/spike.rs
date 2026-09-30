@@ -86,6 +86,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let recording = record(&serve, &out, &repo, page).and_then(|mut r| {
         let read = spike_reading(&r);
         crate::views::record_live(&serve, &out, LIBRARY, read, &mut r)?;
+        crate::views::record_pages(&serve, &out, &scratch.0, &pins, LIBRARY, &mut r)?;
+        crate::views::record_project(&serve, &out, &repo.display().to_string(), &mut r)?;
         r.commands = crate::commands::record(&serve, &out, &r)?;
         Ok(r)
     });
@@ -862,7 +864,7 @@ fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
 }
 
 /// The value of `key` in the `[section]` of a pins.toml.
-fn pin(pins: &str, section: &str, key: &str) -> Option<String> {
+pub fn pin(pins: &str, section: &str, key: &str) -> Option<String> {
     let mut inside = false;
     for line in pins.lines() {
         let line = line.trim();
@@ -895,48 +897,8 @@ fn unlink_page(pins: &str) -> Result<ManualPage, String> {
             tree.join(file).display()
         )
     })?;
-    let linked: String = mdoc
-        .lines()
-        .map(|l| match l.strip_prefix(".Xr ") {
-            Some(rest) => {
-                let mut w = rest.split_whitespace();
-                match (w.next(), w.next()) {
-                    (Some(name), Some(section)) => {
-                        let tail: Vec<&str> = w.collect();
-                        format!(
-                            ".Lk man:{name}.{section} {name}({section}) {}\n",
-                            tail.join(" ")
-                        )
-                    }
-                    _ => format!("{l}\n"),
-                }
-            }
-            None => format!("{l}\n"),
-        })
-        .collect();
     let mandoc = home.join(format!(".cache/ps4-abi-mandoc/{version}/bin/mandoc"));
-    let mut child = Command::new(&mandoc)
-        .args(["-T", "markdown"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            format!(
-                "{}: {e} (ps4-abi's scripts/fetch-mandoc.sh)",
-                mandoc.display()
-            )
-        })?;
-    child
-        .stdin
-        .take()
-        .ok_or("mandoc's stdin")?
-        .write_all(linked.as_bytes())
-        .map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(format!("mandoc failed on {file}"));
-    }
-    let markdown = String::from_utf8(out.stdout).map_err(|e| e.to_string())?;
+    let markdown = crate::views::markdown_of(&mandoc, &mdoc).map_err(|e| format!("{file}: {e}"))?;
     Ok(ManualPage {
         page: PageId {
             name: "unlink".into(),

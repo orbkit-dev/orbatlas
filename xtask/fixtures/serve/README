@@ -3,3 +3,5 @@ decision-42 there). Each is serve's answer to one request over its synthetic rep
 abi-core/tests/synthetic/tiny.c with the pinned LLVM: no code of Sony's, no text of FreeBSD's and no
 host path (ps4-abi's abi-serve/tests/contract.rs held them to that). `cargo xtask record-tiny` makes
 crates/atlas-fake/recordings/tiny.json from them; never edit either by hand.
+freebsd.md is freebsd.json's synthetic mdoc as ps4-abi's pinned mandoc (1.14.6) renders it to
+Markdown: `cargo xtask record-tiny --mandoc ~/.cache/ps4-abi-mandoc/1.14.6/bin/mandoc` makes it again.

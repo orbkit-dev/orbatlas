@@ -46,6 +46,8 @@ const fn def(id: &'static str, title: &'static str, menu: Menu) -> CommandDef {
 
 /// Every command atlas-ui has. The menu bar and the palette list exactly these.
 pub const COMMANDS: &[CommandDef] = &[
+    def("file.open-project", "Open a project…", Menu::File),
+    def("file.new-project", "New project…", Menu::File),
     def("file.save", "Save", Menu::File),
     def("file.discard", "Discard unsaved edits", Menu::File),
     def("edit.copy", "Copy", Menu::Edit),
@@ -63,6 +65,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.step-evidence", "Evidence for the step", Menu::View),
     def("view.header", "The header block", Menu::View),
     def("view.constants", "Constants", Menu::View),
+    def("view.freebsd", "FreeBSD's page", Menu::View),
+    def("view.project", "Project", Menu::View),
     def("view.reset", "Reset the layout", Menu::View),
     def("go.left", "Previous token", Menu::Go),
     def("go.right", "Next token", Menu::Go),

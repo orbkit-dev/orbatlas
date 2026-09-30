@@ -1,0 +1,29 @@
+{
+  "body": {
+    "libraries": [
+      {
+        "library": "libSceTiny",
+        "named": true
+      },
+      {
+        "library": "libSceTinyCaller",
+        "named": false
+      },
+      {
+        "library": "libSceTinyOuter",
+        "named": false
+      }
+    ],
+    "sets": [
+      "tiny"
+    ]
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/choices"
+  },
+  "route": "GET /api/choices",
+  "source": "data",
+  "status": 200
+}

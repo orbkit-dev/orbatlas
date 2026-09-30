@@ -1,0 +1,20 @@
+{
+  "body": {
+    "groups": [
+      {
+        "bytes": 351888,
+        "files": 4,
+        "group": "ps4/firmware/11.00"
+      }
+    ],
+    "root": "../store"
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/store"
+  },
+  "route": "GET /api/store",
+  "source": "data",
+  "status": 200
+}

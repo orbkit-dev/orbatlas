@@ -400,7 +400,16 @@
   "menus": [],
   "forms": [],
   "steps": [],
-  "pages": [],
+  "pages": [
+    {
+      "page": {
+        "name": "sceTinyTakesPath",
+        "section": "2"
+      },
+      "from": "synthetic @ 000000000000 lib/libc/sys/sceTinyTakesPath.2, mandoc 1.14.6 -T markdown",
+      "markdown": "SCETINYTAKESPATH(2) - System Calls Manual\n\n# NAME\n\n**sceTinyTakesPath** - a synthetic function of the fixtures' test module\n\n# LIBRARY\n\nStandard C&#160;Library (libc, &#45;lc)\n\n# SYNOPSIS\n\n*int*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nThe\n**sceTinyTakesPath**()\nfunction of the synthetic test module reads the first byte of\n*path*.\n\n# RETURN VALUES\n\nIt returns that byte plus five.\n\nDarwin 27.0.0 - September 28, 2026\n"
+    }
+  ],
   "versions": [
     {
       "library": "libSceTiny",
@@ -2119,6 +2128,75 @@
           1
         ]
       ]
+    }
+  ],
+  "project": {
+    "root": "tiny",
+    "store": {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 351888
+        }
+      ]
+    },
+    "platform": "ps4",
+    "firmware": "11.00",
+    "firmwares": [
+      {
+        "id": "11.00",
+        "text": "11.00"
+      }
+    ],
+    "libraries": [
+      {
+        "library": "libSceTiny",
+        "named": true,
+        "entries": 73,
+        "mean_percent": 19.775442
+      },
+      {
+        "library": "libSceTinyCaller",
+        "named": false,
+        "entries": 3,
+        "mean_percent": 13.893079
+      },
+      {
+        "library": "libSceTinyOuter",
+        "named": false,
+        "entries": 3,
+        "mean_percent": 13.893079
+      }
+    ],
+    "sets": [
+      "tiny"
+    ]
+  },
+  "stores": [
+    {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 351888
+        }
+      ]
+    }
+  ],
+  "function_pages": [
+    {
+      "function": {
+        "library": "libSceTiny",
+        "function": "MJ0kZzetO8g"
+      },
+      "manual": null,
+      "freebsd": {
+        "name": "sceTinyTakesPath",
+        "section": "2"
+      }
     }
   ]
 }

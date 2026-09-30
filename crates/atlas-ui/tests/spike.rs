@@ -252,9 +252,21 @@ fn control_a_menu_with_no_customize_opens_no_dialog() {
     assert!(!h.state().code.customize_open());
 }
 
+/// The manual view on unlink(2), a FreeBSD page with links in its paragraphs and quotes: the
+/// view follows the function selected to its own page first (ATL-2.7).
+fn unlink() -> Harness<'static, AtlasUi> {
+    let mut h = harness();
+    h.state_mut().manual.go(PageId {
+        name: "unlink".into(),
+        section: "2".into(),
+    });
+    h.run_steps(3);
+    h
+}
+
 #[test]
 fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
-    let mut h = harness();
+    let mut h = unlink();
     // chflags(2) is a link in the ERRORS paragraph and in SEE ALSO.
     let links: Vec<_> = h.query_all_by_label("chflags(2)").collect();
     assert_eq!(links.len(), 2, "chflags(2) is not drawn as two links");
@@ -300,7 +312,7 @@ fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
 
 #[test]
 fn control_a_click_on_prose_that_is_no_link_goes_nowhere() {
-    let mut h = harness();
+    let mut h = unlink();
     h.get_by_label_contains("remove directory entry").click();
     h.run_steps(2);
     assert_eq!(h.state().manual.page.name, "unlink");

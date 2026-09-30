@@ -33,6 +33,8 @@ use atlas_api::{
 };
 
 mod constants;
+mod project;
+pub use project::FakeProjects;
 mod shapes;
 use serde::{Deserialize, Serialize};
 
@@ -94,6 +96,14 @@ pub struct Recording {
     pub headers: Vec<(HeadersAsked, Vec<HeaderProposal>)>,
     #[serde(default)]
     pub arg_values: Vec<ArgValues>,
+    /// ATL-2.7: the project as the launcher shows it, the stores it may be pointed at, and each
+    /// function's pages.
+    #[serde(default)]
+    pub project: Option<atlas_api::Project>,
+    #[serde(default)]
+    pub stores: Vec<atlas_api::Store>,
+    #[serde(default)]
+    pub function_pages: Vec<atlas_api::FunctionPages>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -633,6 +643,36 @@ impl Atlas for Fake {
             )));
         }
         Ok(values)
+    }
+
+    fn project(&self, at: Revision) -> Result<atlas_api::Project, Refusal> {
+        self.at(at)?;
+        found(self.recording.project.as_ref(), || "the project".into())
+    }
+
+    fn configure(&mut self, c: atlas_api::Configure) -> atlas_api::Configured {
+        self.at(c.against)?;
+        let message = self.apply_configure(&c.change)?;
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(Applied {
+            revision: self.revision,
+            message,
+        })
+    }
+
+    fn pages_of(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::FunctionPages, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .function_pages
+                .iter()
+                .find(|p| p.function == *function),
+            || format!("the pages of {}", function.function),
+        )
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

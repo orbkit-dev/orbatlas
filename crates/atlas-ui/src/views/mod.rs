@@ -8,4 +8,5 @@ pub mod function;
 pub mod functions;
 pub mod layouts;
 pub mod manual;
+pub mod project;
 pub mod step_panel;

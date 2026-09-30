@@ -1,0 +1,146 @@
+{
+  "body": {
+    "declared": "11.00",
+    "downloads": [],
+    "firmwares": [
+      "11.00"
+    ],
+    "libraries": [
+      {
+        "entries": 73,
+        "firmware": "11.00",
+        "groups": [
+          {
+            "count": 0,
+            "group": "ready"
+          },
+          {
+            "count": 1,
+            "group": "exhausted"
+          },
+          {
+            "count": 5,
+            "group": "in progress"
+          },
+          {
+            "count": 67,
+            "group": "untouched"
+          },
+          {
+            "count": 0,
+            "group": "contradicts"
+          },
+          {
+            "count": 0,
+            "group": "linked by libc"
+          },
+          {
+            "count": 0,
+            "group": "system processes only"
+          }
+        ],
+        "headers": [],
+        "library": "libSceTiny",
+        "mean_percent": 19.77544185955271,
+        "module": "/system/common/lib/libSceTiny.sprx",
+        "named": true,
+        "pages": 3,
+        "sha256": "28ed91475db3e44626323f9cb2fcbf8d0f84fd47a47df8d5a3d28bbab51b080c",
+        "url": "libSceTiny/index.html"
+      },
+      {
+        "entries": 3,
+        "firmware": "11.00",
+        "groups": [
+          {
+            "count": 0,
+            "group": "ready"
+          },
+          {
+            "count": 0,
+            "group": "exhausted"
+          },
+          {
+            "count": 0,
+            "group": "in progress"
+          },
+          {
+            "count": 3,
+            "group": "untouched"
+          },
+          {
+            "count": 0,
+            "group": "contradicts"
+          },
+          {
+            "count": 0,
+            "group": "linked by libc"
+          },
+          {
+            "count": 0,
+            "group": "system processes only"
+          }
+        ],
+        "headers": [],
+        "library": "libSceTinyCaller",
+        "mean_percent": 13.893078598960953,
+        "module": "/system/common/lib/libSceTinyCaller.sprx",
+        "named": false,
+        "pages": 0,
+        "sha256": "7ac53c7c640ecba0957ffdc5f8ee984ed3addcff6493a79224be141eb358b4d8",
+        "url": "libSceTinyCaller/index.html"
+      },
+      {
+        "entries": 3,
+        "firmware": "11.00",
+        "groups": [
+          {
+            "count": 0,
+            "group": "ready"
+          },
+          {
+            "count": 0,
+            "group": "exhausted"
+          },
+          {
+            "count": 0,
+            "group": "in progress"
+          },
+          {
+            "count": 3,
+            "group": "untouched"
+          },
+          {
+            "count": 0,
+            "group": "contradicts"
+          },
+          {
+            "count": 0,
+            "group": "linked by libc"
+          },
+          {
+            "count": 0,
+            "group": "system processes only"
+          }
+        ],
+        "headers": [],
+        "library": "libSceTinyOuter",
+        "mean_percent": 13.893078598960953,
+        "module": "/system/priv/lib/libSceTinyOuter.sprx",
+        "named": false,
+        "pages": 0,
+        "sha256": "9a784a36be422f2a12149d4d2c927271d1adba6bb77c945a77518f99ab1ca8a2",
+        "url": "libSceTinyOuter/index.html"
+      }
+    ],
+    "platform": "ps4"
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/index"
+  },
+  "route": "GET /api/index",
+  "source": "data",
+  "status": 200
+}

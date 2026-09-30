@@ -8,8 +8,10 @@
 use serde::{Deserialize, Serialize};
 
 mod constants;
+mod project;
 mod shapes;
 pub use constants::*;
+pub use project::*;
 pub use shapes::*;
 mod function;
 pub use function::*;
@@ -787,6 +789,13 @@ pub trait Atlas {
     /// The values of each argument of `function` callers pass constants to or a set is bound to,
     /// for its row in the function view.
     fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
+    /// The project open, as the launcher shows it (ATL-2.7).
+    fn project(&self, at: Revision) -> Result<Project, Refusal>;
+    /// A change of the project's settings, made against the revision it was read at. Applied,
+    /// it bumps the revision.
+    fn configure(&mut self, configure: Configure) -> Configured;
+    /// A function's manual page and the FreeBSD page matched for it.
+    fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
 }
