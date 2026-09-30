@@ -44,6 +44,19 @@ pub struct Selection {
     pub step: Option<usize>,
     /// A constant set, by its name (ATL-2.6).
     pub set: Option<String>,
+    /// The line of the code view the selected token is on (ATL-2.9): what a source form's "the
+    /// line selected in the code view" takes its address from.
+    pub line: Option<LineAt>,
+}
+
+/// A line of the code view: the function, the reading it is a line of, the line, and its
+/// address where it has one. The listing's lines carry theirs; the C's carry none in atlas-api.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineAt {
+    pub function: FunctionId,
+    pub view: atlas_api::View,
+    pub line: usize,
+    pub address: Option<u64>,
 }
 
 /// A view, as a dockable tab.

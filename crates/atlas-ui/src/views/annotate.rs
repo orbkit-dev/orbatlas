@@ -1,17 +1,19 @@
 //! Two dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
 //! (ABI-156), and a global's structure and field (ABI-153). Each writes annotations/ with the
-//! source it is offered as one line, and keeps a refusal beside the field it is about.
+//! source it is offered as one line, "change" opening the one source form for its subject
+//! (ATL-2.9), and keeps a refusal beside the field it is about.
 
 use egui::{Id, RichText, Ui};
 
 use atlas_api::{
-    Atlas, Command, CustomizeForm, Edit, FunctionId, GlobalProposal, MergedValue, Part, Refusal,
-    Revision,
+    Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, GlobalProposal, LocalId, MergedValue,
+    Part, Refusal, Revision,
 };
 
 use super::customize::Outcome;
-use crate::components::dialog;
+use crate::components::{dialog, SourceChoice};
 use crate::theme::Theme;
+use crate::LineAt;
 
 fn field(ui: &mut Ui, label: &str, text: &mut String, salt: &str) -> egui::Response {
     let r = ui.add(
@@ -51,6 +53,7 @@ pub struct ValueDialog {
     pub form: CustomizeForm,
     pub against: Revision,
     pub name: String,
+    pub source: SourceChoice,
     pub refusal: Option<Refusal>,
 }
 
@@ -63,9 +66,21 @@ impl ValueDialog {
         form: CustomizeForm,
         against: Revision,
     ) -> Option<ValueDialog> {
-        value.storage.as_ref()?;
+        let storage = value.storage.clone()?;
         let of = all.iter().filter(|v| v.variable == value.variable).count();
+        // One value is a local of its own register and usepoint.
+        let source = SourceChoice::new(
+            FormFor::Local {
+                local: LocalId {
+                    function: function.clone(),
+                    storage,
+                },
+                part: Part::Name,
+            },
+            Some(form.source.clone()),
+        );
         Some(ValueDialog {
+            source,
             function,
             index,
             name: String::new(),
@@ -77,7 +92,13 @@ impl ValueDialog {
         })
     }
 
-    pub fn ui(&mut self, ctx: &egui::Context, t: &Theme, atlas: &mut dyn Atlas) -> Outcome {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        line: Option<&LineAt>,
+    ) -> Outcome {
         let about = format!("{} · annotations/, this image only", self.value.variable);
         let r = dialog(
             ctx,
@@ -103,10 +124,7 @@ impl ValueDialog {
                     field(ui, "name", &mut self.name, "value-name");
                 });
                 refused(ui, t, &self.refusal, Some("name"));
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("source").color(t.muted));
-                    ui.label(RichText::new(&self.form.source.label).color(t.soft));
-                });
+                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 refused(ui, t, &self.refusal, None);
                 let mut out = Outcome::Open;
                 ui.horizontal(|ui| {
@@ -133,11 +151,18 @@ impl ValueDialog {
         let Some(storage) = self.value.storage.clone() else {
             return Outcome::Close;
         };
+        let source = match self.source.source() {
+            Ok((s, _)) => s,
+            Err(r) => {
+                self.refusal = Some(r);
+                return Outcome::Open;
+            }
+        };
         let edit = Edit::Value {
             function: self.function.clone(),
             storage,
             name: self.name.trim().to_string(),
-            source: self.form.source.pick.clone(),
+            source,
         };
         match run(atlas, self.against, edit) {
             Ok(m) => Outcome::Applied(m),
@@ -160,12 +185,23 @@ pub struct GlobalDialog {
     pub against: Revision,
     pub structure: String,
     pub field: String,
+    /// The source of both, asked for the structure over the range.
+    pub source: SourceChoice,
     pub refusal: Option<Refusal>,
 }
 
 impl GlobalDialog {
     pub fn new(function: FunctionId, proposal: GlobalProposal, against: Revision) -> GlobalDialog {
+        let source = SourceChoice::new(
+            FormFor::Global {
+                function: function.clone(),
+                at: proposal.start,
+                part: Part::Name,
+            },
+            proposal.source.clone(),
+        );
         GlobalDialog {
+            source,
             function,
             structure: proposal.structure.clone().unwrap_or_default(),
             field: proposal.field.clone().unwrap_or_default(),
@@ -175,7 +211,13 @@ impl GlobalDialog {
         }
     }
 
-    pub fn ui(&mut self, ctx: &egui::Context, t: &Theme, atlas: &mut dyn Atlas) -> Outcome {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        line: Option<&LineAt>,
+    ) -> Outcome {
         let p = self.proposal.clone();
         let about = format!("{:#x} · annotations/, this image only", p.address);
         let r = dialog(
@@ -239,14 +281,7 @@ impl GlobalDialog {
                         .color(t.muted),
                     );
                 }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("source").color(t.muted));
-                    let label = p
-                        .source
-                        .as_ref()
-                        .map_or("no source offered", |s| s.label.as_str());
-                    ui.label(RichText::new(label).color(t.soft));
-                });
+                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 refused(ui, t, &self.refusal, None);
                 let mut out = Outcome::Open;
                 ui.horizontal(|ui| {
@@ -272,12 +307,12 @@ impl GlobalDialog {
     /// The structure named first, then its field: a field is laid in a structure.
     fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
         let p = &self.proposal;
-        let Some(source) = p.source.as_ref().map(|s| s.pick.clone()) else {
-            self.refusal = Some(Refusal::Refused {
-                field: None,
-                why: "no source is offered for this range".into(),
-            });
-            return Outcome::Open;
+        let source = match self.source.source() {
+            Ok((s, _)) => s,
+            Err(r) => {
+                self.refusal = Some(r);
+                return Outcome::Open;
+            }
         };
         let mut messages = Vec::new();
         let structure = self.structure.trim().to_string();

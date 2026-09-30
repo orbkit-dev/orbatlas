@@ -14,6 +14,10 @@ use atlas_api::{
 
 use super::pill::{chip, Tone};
 use crate::theme::Theme;
+use crate::LineAt;
+
+/// The button that takes a reading's address from the code view's selection.
+pub const TAKE_LINE: &str = "the line selected in the code view";
 
 pub struct SourceFormState {
     pub of: FormFor,
@@ -182,8 +186,45 @@ impl SourceFormState {
         Ok((Source::from_pick(&pick)?, self.also()))
     }
 
-    /// The form drawn; `refusal` is a command's, put beside the field it is about.
-    pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, refusal: Option<&Refusal>) {
+    /// The address a reading takes from the line selected in the code view (ATL-2.9): the
+    /// reading chosen, its image the one the form offers first, the line's address typed. Why
+    /// not, where the line has no address or none is selected.
+    pub fn take_line(&mut self, line: Option<&LineAt>) -> Result<(), String> {
+        let address = match line {
+            None => return Err("no line is selected in the code view".into()),
+            Some(LineAt { address: None, .. }) => {
+                return Err(
+                    "a line of the C carries no address: select the line in the listing".into(),
+                )
+            }
+            Some(LineAt {
+                address: Some(a), ..
+            }) => *a,
+        };
+        let Some(k) = self
+            .form()
+            .and_then(|f| f.kinds.iter().position(|k| k.kind == "reading"))
+        else {
+            return Err("the form offers no reading".into());
+        };
+        self.reuse = None;
+        self.kind = k;
+        self.picks.clear();
+        self.typed.clear();
+        self.typed.insert("at".into(), format!("{address:#x}"));
+        Ok(())
+    }
+
+    /// The form drawn; `refusal` is a command's, put beside the field it is about; `line` the
+    /// line selected in the code view, which a reading's address may be taken from.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &dyn Atlas,
+        refusal: Option<&Refusal>,
+        line: Option<&LineAt>,
+    ) {
         self.read(atlas);
         let form = match &self.form {
             Some((_, Ok(f))) => f.clone(),
@@ -223,12 +264,13 @@ impl SourceFormState {
                     ui.label(RichText::new("How do you know?").color(t.bright).strong());
                     ui.label(RichText::new("required").size(t.small).color(t.amber));
                 });
+                ui.label(RichText::new(&form.title).size(t.small).color(t.soft));
                 if !form.reuse.is_empty() {
-                    ui.label(
-                        RichText::new("reuse a source already on this function")
-                            .size(t.small)
-                            .color(t.dim),
-                    );
+                    let already = match &self.of {
+                        FormFor::Part { .. } => "reuse a source already on this function",
+                        _ => "reuse a source already given",
+                    };
+                    ui.label(RichText::new(already).size(t.small).color(t.dim));
                     ui.horizontal_wrapped(|ui| {
                         for (i, r) in form.reuse.iter().enumerate() {
                             let on = self.reuse == Some(i);
@@ -243,10 +285,10 @@ impl SourceFormState {
                     });
                 }
                 ui.label(
-                    RichText::new(if form.reuse.is_empty() {
-                        "what did you read it from?"
-                    } else {
-                        "or a new one: what did you read it from?"
+                    RichText::new(match (form.reuse.is_empty(), form.kinds.is_empty()) {
+                        (_, true) => "no other kind of source is offered for this",
+                        (true, false) => "what did you read it from?",
+                        (false, false) => "or a new one: what did you read it from?",
                     })
                     .size(t.small)
                     .color(t.dim),
@@ -270,7 +312,7 @@ impl SourceFormState {
                 }
                 beside(ui, &["kind"]);
                 if self.reuse.is_none() {
-                    self.draw_levels(ui, t, &form, &beside);
+                    self.draw_levels(ui, t, &form, &beside, line);
                 }
                 if let Some(Ok(Checked { quote: Some(q), .. })) = &checked {
                     quote(ui, t, q);
@@ -305,6 +347,14 @@ impl SourceFormState {
                         }
                         (None, None) => {}
                     },
+                    // Nothing recorded checks this pick: said, not refused.
+                    Some(Err(Refusal::NotFound { why })) => {
+                        ui.label(
+                            RichText::new(format!("not checked: {why}"))
+                                .size(t.small)
+                                .color(t.dim),
+                        );
+                    }
                     Some(Err(r)) => {
                         ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
                     }
@@ -325,7 +375,13 @@ impl SourceFormState {
         t: &Theme,
         form: &SourceForm,
         beside: &dyn Fn(&mut Ui, &[&str]),
+        line: Option<&LineAt>,
     ) {
+        let reading = form
+            .kinds
+            .get(self.kind)
+            .is_some_and(|k| k.kind == "reading");
+        let mut take = false;
         let shown: Vec<(Level, usize, Option<usize>)> = self
             .levels(form)
             .into_iter()
@@ -396,6 +452,24 @@ impl SourceFormState {
                                 };
                             }
                         });
+                        if reading && ty.key == "at" {
+                            let why = match line {
+                                None => Some("no line is selected in the code view"),
+                                Some(LineAt { address: None, .. }) => Some(
+                                    "a line of the C carries no address: select it in the listing",
+                                ),
+                                Some(_) => None,
+                            };
+                            ui.horizontal_wrapped(|ui| {
+                                let b = ui.add_enabled(why.is_none(), egui::Button::new(TAKE_LINE));
+                                if b.clicked() {
+                                    take = true;
+                                }
+                                if let Some(why) = why {
+                                    ui.label(RichText::new(why).size(t.small).color(t.dim));
+                                }
+                            });
+                        }
                     }
                     if let Some(d) = choice
                         .and_then(|c| level.choices[c].detail.as_ref())
@@ -417,6 +491,9 @@ impl SourceFormState {
                 });
             });
         }
+        if take {
+            let _ = self.take_line(line);
+        }
     }
 
     fn draw_backs(&mut self, ui: &mut Ui, t: &Theme, form: &SourceForm) {
@@ -429,10 +506,7 @@ impl SourceFormState {
             .collect();
         ui.label(RichText::new("it also backs").size(t.small).color(t.dim));
         ui.horizontal_wrapped(|ui| {
-            let part = match &self.of {
-                FormFor::Part { part, .. } => part.clone(),
-                FormFor::Local { part, .. } => format!("{part:?}").to_lowercase(),
-            };
+            let part = self.of.part_words();
             let mut itself = true;
             ui.add_enabled(false, egui::Checkbox::new(&mut itself, part));
             for b in backs {
@@ -466,4 +540,89 @@ fn quote(ui: &mut Ui, t: &Theme, text: &str) {
 /// A source that backs a field, as its chip: its label, its whole text on hover.
 pub fn source_chip(ui: &mut Ui, t: &Theme, cited: &atlas_api::Cited) -> egui::Response {
     chip(ui, t, &cited.label, Tone::Green, Some(&cited.text))
+}
+
+/// The source an edit is written with (canvas LineMenu): the line the subject offers first, as
+/// one line, and "change" opening the one source form for the subject in its place. Where no
+/// line is offered the form is open from the start.
+pub struct SourceChoice {
+    pub of: FormFor,
+    pub offered: Option<atlas_api::SourceLine>,
+    pub form: Option<SourceFormState>,
+}
+
+impl SourceChoice {
+    pub fn new(of: FormFor, offered: Option<atlas_api::SourceLine>) -> SourceChoice {
+        let form = offered.is_none().then(|| SourceFormState::new(of.clone()));
+        SourceChoice { of, offered, form }
+    }
+
+    /// The same choice for another subject: kept where it is the same, else started again.
+    pub fn about(&mut self, of: FormFor, offered: Option<atlas_api::SourceLine>) {
+        if self.of != of || self.offered != offered {
+            *self = SourceChoice::new(of, offered);
+        }
+    }
+
+    /// The source the edit writes and the parts it backs too: the form's pick where it is open,
+    /// else the line; a pick lacking a field refused on the command's `source`.
+    pub fn source(&self) -> Result<(Source, Vec<String>), Refusal> {
+        match (&self.form, &self.offered) {
+            (Some(f), _) => f.source().map_err(|r| Refusal::Refused {
+                field: Some("source".into()),
+                why: r.message,
+            }),
+            (None, Some(l)) => Ok((l.pick.clone(), Vec::new())),
+            (None, None) => Err(Refusal::Refused {
+                field: Some("source".into()),
+                why: "no source is picked".into(),
+            }),
+        }
+    }
+
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &dyn Atlas,
+        refusal: Option<&Refusal>,
+        line: Option<&LineAt>,
+    ) {
+        if let Some(offered) = self.offered.clone() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("source").color(t.muted));
+                ui.label(RichText::new(&offered.label).color(t.soft));
+                let open = self.form.is_some();
+                let link = if open { "keep this line" } else { "change" };
+                let r = ui.link(link);
+                let label = format!("{link}: the source");
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+                if r.clicked() {
+                    self.form = if open {
+                        None
+                    } else {
+                        let mut f = SourceFormState::new(self.of.clone());
+                        f.prefer(source_kind(&offered.pick));
+                        Some(f)
+                    };
+                }
+            });
+        }
+        if let Some(f) = &mut self.form {
+            f.ui(ui, t, atlas, refusal, line);
+        }
+    }
+}
+
+/// A source's kind as a form names it.
+pub fn source_kind(s: &Source) -> &'static str {
+    match s {
+        Source::Reading { .. } => "reading",
+        Source::Freebsd { .. } => "freebsd",
+        Source::ConsoleRun { .. } => "console-run",
+        Source::SonyString { .. } => "sony-string",
+        Source::CallSite { .. } => "call-site",
+        Source::ArgumentFlow { .. } => "argument-flow",
+        Source::Measurement { .. } => "measurement",
+    }
 }

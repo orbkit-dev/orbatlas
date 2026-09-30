@@ -11,7 +11,7 @@ mod function;
 
 pub use code::CodeViews;
 
-pub use function::FunctionViews;
+pub use function::{source_subjects, FunctionViews};
 
 /// The texts the recorder records the function view's edits with (ATL-2.3), so a test that
 /// types them makes an edit that has an answer.
@@ -28,6 +28,8 @@ pub mod typed {
     pub const IMAGE_STRUCTURE_SIZE: u64 = 16;
     pub const GLOBAL: &str = "atlas_global";
     pub const GLOBAL_FIELD: &str = "atlas_field";
+    /// ATL-2.9: a page typed under SEE ALSO.
+    pub const SEE_ALSO: &str = "atlas_see_also(3)";
 
     /// The name the recorder gives the `k`th local of the first function.
     pub fn local(k: usize) -> String {

@@ -7,14 +7,14 @@
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    Applied, Atlas, Command, Edit, FunctionId, Layout, Part, Range, Refusal, StepItem, StepKind,
-    StepList,
+    Applied, Atlas, Command, Edit, FormFor, FunctionId, Layout, Part, Range, Refusal, Source,
+    SourceLine, StepItem, StepKind, StepList,
 };
 
 use super::step_panel::{self, StepPanel};
-use crate::components::{badge, chip, Tone};
+use crate::components::{badge, chip, SourceChoice, Tone};
 use crate::theme::Theme;
-use crate::Selection;
+use crate::{LineAt, Selection};
 
 /// One edit made against the revision now.
 pub fn send(atlas: &mut dyn Atlas, edit: Edit) -> Result<Applied, Refusal> {
@@ -53,7 +53,8 @@ struct Draft {
     offset: String,
     rest: String,
     scalar: String,
-    source: usize,
+    /// The source the step's edits are written with: the line offered, or the one source form.
+    source: Option<SourceChoice>,
     refusal: Option<String>,
 }
 
@@ -67,6 +68,43 @@ impl Draft {
                 ty: ty.into(),
                 ..Draft::default()
             };
+        }
+    }
+}
+
+impl Draft {
+    /// The source asked for `of`, the step's first offered line shown first; drawn.
+    fn ask_source(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &dyn Atlas,
+        of: FormFor,
+        offered: Option<SourceLine>,
+        line: Option<&LineAt>,
+    ) {
+        let c = self
+            .source
+            .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
+        c.about(of, offered);
+        c.ui(ui, t, atlas, None, line);
+    }
+
+    /// The source picked, or why not, kept as the draft's refusal.
+    fn picked(&mut self) -> Option<Source> {
+        let answer = match &self.source {
+            Some(c) => c.source().map(|(s, _)| s),
+            None => Err(Refusal::Refused {
+                field: Some("source".into()),
+                why: "no source is picked".into(),
+            }),
+        };
+        match answer {
+            Ok(s) => Some(s),
+            Err(r) => {
+                self.refusal = Some(r.to_string());
+                None
+            }
         }
     }
 }
@@ -246,7 +284,18 @@ impl LayoutsView {
                         if self.steps.tabs(ui, t, step) {
                             let layout = layout.as_ref().and_then(|l| l.as_ref().ok());
                             if let Some(k) = &key {
-                                self.fill(ui, t, atlas, k, i, step, list, layout, status);
+                                let line = sel.line.clone();
+                                self.fill(
+                                    ui,
+                                    t,
+                                    atlas,
+                                    (k, i),
+                                    step,
+                                    list,
+                                    layout,
+                                    status,
+                                    line.as_ref(),
+                                );
                             }
                         } else {
                             step_panel::evidence(ui, t, step);
@@ -277,12 +326,12 @@ impl LayoutsView {
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
-        key: &str,
-        i: usize,
+        (key, i): (&str, usize),
         step: &StepItem,
         list: &StepList,
         layout: Option<&Layout>,
         status: &mut Option<String>,
+        line: Option<&LineAt>,
     ) {
         step_panel::why(ui, t, step);
         if !step.form {
@@ -314,19 +363,14 @@ impl LayoutsView {
                     &mut d.name,
                     "a name for the structure",
                 );
-                let source = step_panel::source_pick(
-                    ui,
-                    t,
-                    "layout-structure-source",
-                    &list.sources,
-                    &mut d.source,
-                );
+                let of = FormFor::Structure { layout: key.into() };
+                d.ask_source(ui, t, &*atlas, of, list.sources.first().cloned(), line);
                 if ui.button("Name the structure").clicked() {
-                    if let Some(s) = source {
+                    if let Some(s) = d.picked() {
                         let e = Edit::Structure {
                             layout: key.into(),
                             name: d.name.trim().into(),
-                            source: s.pick,
+                            source: s,
                         };
                         run(atlas, vec![e], d, status);
                     }
@@ -341,21 +385,20 @@ impl LayoutsView {
                 };
                 step_panel::field(ui, "field's name", &mut d.name, "the field's name");
                 step_panel::field(ui, "field's type", &mut d.ty, "its type");
-                let source = step_panel::source_pick(
-                    ui,
-                    t,
-                    "layout-field-source",
-                    &list.sources,
-                    &mut d.source,
-                );
+                let of = FormFor::Field {
+                    layout: key.into(),
+                    index: f.index,
+                    part: Part::Name,
+                };
+                d.ask_source(ui, t, &*atlas, of, list.sources.first().cloned(), line);
                 if ui.button("Name the field").clicked() {
-                    if let Some(s) = source {
+                    if let Some(s) = d.picked() {
                         let mut edits = vec![Edit::Field {
                             layout: key.into(),
                             index: f.index,
                             part: Part::Name,
                             text: d.name.trim().into(),
-                            source: s.pick.clone(),
+                            source: s.clone(),
                         }];
                         if d.ty.trim() != f.ty {
                             edits.push(Edit::Field {
@@ -363,7 +406,7 @@ impl LayoutsView {
                                 index: f.index,
                                 part: Part::Type,
                                 text: d.ty.trim().into(),
-                                source: s.pick,
+                                source: s,
                             });
                         }
                         run(atlas, edits, d, status);
@@ -661,6 +704,7 @@ impl RangesView {
                         let step = &list.steps[i];
                         if self.steps.tabs(ui, t, step) {
                             let range = all.iter().find(|r| r.start == start && r.end == end);
+                            let line = sel.line.clone();
                             self.fill(
                                 ui,
                                 t,
@@ -672,6 +716,7 @@ impl RangesView {
                                 i,
                                 list,
                                 status,
+                                line.as_ref(),
                             );
                         } else {
                             step_panel::evidence(ui, t, step);
@@ -709,6 +754,7 @@ impl RangesView {
         i: usize,
         list: &StepList,
         status: &mut Option<String>,
+        line: Option<&LineAt>,
     ) {
         let step = &list.steps[i];
         step_panel::why(ui, t, step);
@@ -728,19 +774,35 @@ impl RangesView {
             return;
         };
         let d = &mut self.draft;
-        let source = step_panel::source_pick(ui, t, "range-source", &list.sources, &mut d.source);
+        let of = match step.kind {
+            StepKind::Field => Some(FormFor::GlobalField {
+                function: image.clone(),
+                at: start,
+                offset: step.offset.unwrap_or(0),
+                part: Part::Name,
+            }),
+            StepKind::Bind | StepKind::Structure => Some(FormFor::Global {
+                function: image.clone(),
+                at: start,
+                part: Part::Name,
+            }),
+            _ => None,
+        };
+        if let Some(of) = of {
+            d.ask_source(ui, t, &*atlas, of, list.sources.first().cloned(), line);
+        }
         let scalar = scalar_width(list, end - start);
         match step.kind {
             StepKind::Bind | StepKind::Structure => {
                 step_panel::field(ui, "range's name", &mut d.name, "a name for the range");
                 if ui.button("Name the range").clicked() {
-                    if let Some(s) = &source {
+                    if let Some(s) = d.picked() {
                         let e = Edit::Global {
                             function: image.clone(),
                             at: start,
                             size: end - start,
                             name: d.name.trim().into(),
-                            source: s.pick.clone(),
+                            source: s.clone(),
                         };
                         run(atlas, vec![e], d, status);
                     }
@@ -758,21 +820,21 @@ impl RangesView {
                     match split(start, end, laid.as_deref(), &d.offset, &d.rest) {
                         Err(why) => d.refusal = Some(why),
                         Ok((at, name, kept)) => {
-                            if let Some(s) = &source {
+                            if let Some(s) = d.picked() {
                                 let edits = vec![
                                     Edit::Global {
                                         function: image.clone(),
                                         at: start,
                                         size: at,
                                         name: kept,
-                                        source: s.pick.clone(),
+                                        source: s.clone(),
                                     },
                                     Edit::Global {
                                         function: image.clone(),
                                         at: start + at,
                                         size: end - start - at,
                                         name,
-                                        source: s.pick.clone(),
+                                        source: s.clone(),
                                     },
                                 ];
                                 run(atlas, edits, d, status);
@@ -789,14 +851,14 @@ impl RangesView {
                         .on_hover_text("one structure over both, under the name above")
                         .clicked()
                     {
-                        if let Some(s) = &source {
+                        if let Some(s) = d.picked() {
                             let lo = start.min(other.start);
                             let e = Edit::Global {
                                 function: image.clone(),
                                 at: lo,
                                 size: end.max(other.end) - lo,
                                 name: d.name.trim().into(),
-                                source: s.pick.clone(),
+                                source: s.clone(),
                             };
                             run(atlas, vec![e], d, status);
                         }
@@ -809,14 +871,14 @@ impl RangesView {
                         .color(t.dim),
                 );
                 if ui.button("Name the scalar").clicked() {
-                    if let Some(s) = &source {
+                    if let Some(s) = d.picked() {
                         let e = Edit::GlobalScalar {
                             function: image.clone(),
                             at: start,
                             size: scalar,
                             part: Part::Name,
                             text: d.scalar.trim().into(),
-                            source: s.pick.clone(),
+                            source: s.clone(),
                         };
                         run(atlas, vec![e], d, status);
                     }
@@ -828,7 +890,7 @@ impl RangesView {
                 step_panel::field(ui, "field's name", &mut d.name, &step.text);
                 step_panel::field(ui, "field's type", &mut d.ty, "once named");
                 if ui.button("Name the field").clicked() {
-                    if let Some(s) = &source {
+                    if let Some(s) = d.picked() {
                         let mut edits = vec![Edit::GlobalField {
                             function: image.clone(),
                             at: start,
@@ -836,7 +898,7 @@ impl RangesView {
                             size,
                             part: Part::Name,
                             text: d.name.trim().into(),
-                            source: s.pick.clone(),
+                            source: s.clone(),
                         }];
                         if !d.ty.trim().is_empty() {
                             edits.push(Edit::GlobalField {
@@ -846,7 +908,7 @@ impl RangesView {
                                 size,
                                 part: Part::Type,
                                 text: d.ty.trim().into(),
-                                source: s.pick.clone(),
+                                source: s.clone(),
                             });
                         }
                         run(atlas, edits, d, status);
@@ -860,14 +922,14 @@ impl RangesView {
                     ))
                     .clicked()
                 {
-                    if let Some(s) = &source {
+                    if let Some(s) = d.picked() {
                         let e = Edit::GlobalScalar {
                             function: image.clone(),
                             at: start + offset,
                             size,
                             part: Part::Name,
                             text: d.name.trim().into(),
-                            source: s.pick.clone(),
+                            source: s.clone(),
                         };
                         run(atlas, vec![e], d, status);
                     }

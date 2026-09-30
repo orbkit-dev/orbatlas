@@ -3,7 +3,7 @@
 
 use atlas_api::{
     CarryView, CheckAsk, Checked, Declaration, Edit, EvidenceBlock, FieldOf, FillIn, FormFor,
-    FunctionId, FunctionList, ListQuery, Refusal, SourceForm, StepAt,
+    FunctionId, FunctionList, ListQuery, LocalId, Part, Refusal, SourceForm, StepAt, StepKind,
 };
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,108 @@ fn find<K: PartialEq, V: Clone>(
                 why: format!("{} was not recorded", what()),
             })
         })
+}
+
+/// Every subject the recorded views name with a source (ATL-2.9): each API structure and its
+/// fields, each range of module state and its fields, each constant set's value and binding,
+/// each global's structure and field, and each value of a merged variable of code not read-only.
+pub fn source_subjects(r: &Recording) -> Vec<FormFor> {
+    let mut wanted: Vec<FormFor> = Vec::new();
+
+    for (key, list) in &r.layout_steps {
+        if list
+            .steps
+            .iter()
+            .any(|s| s.kind == StepKind::Structure && s.form)
+        {
+            wanted.push(FormFor::Structure {
+                layout: key.clone(),
+            });
+        }
+        let fields = r.layout.iter().find(|l| l.key == *key);
+        for s in list
+            .steps
+            .iter()
+            .filter(|s| s.kind == StepKind::Field && s.form)
+        {
+            let index = fields
+                .and_then(|l| l.fields.iter().find(|f| Some(f.offset) == s.offset))
+                .map(|f| f.index);
+            if let Some(index) = index {
+                wanted.push(FormFor::Field {
+                    layout: key.clone(),
+                    index,
+                    part: Part::Name,
+                });
+            }
+        }
+    }
+    for ((library, start, _), list) in &r.range_steps {
+        let Some(image) = r
+            .functions
+            .iter()
+            .map(|(f, _)| f)
+            .find(|f| f.library == *library)
+        else {
+            continue;
+        };
+        for s in list.steps.iter().filter(|s| s.form) {
+            match s.kind {
+                StepKind::Structure | StepKind::Bind => wanted.push(FormFor::Global {
+                    function: image.clone(),
+                    at: *start,
+                    part: Part::Name,
+                }),
+                StepKind::Field => wanted.push(FormFor::GlobalField {
+                    function: image.clone(),
+                    at: *start,
+                    offset: s.offset.unwrap_or(0),
+                    part: Part::Name,
+                }),
+                _ => {}
+            }
+        }
+    }
+    for set in &r.constant_sets {
+        wanted.push(FormFor::ConstantValue {
+            library: set.library.clone(),
+            set: set.name.clone(),
+        });
+        wanted.push(FormFor::Binding {
+            library: set.library.clone(),
+            set: set.name.clone(),
+        });
+    }
+    for (at, g) in &r.code_views.globals {
+        if let Ok(g) = g {
+            wanted.push(FormFor::Global {
+                function: at.function.clone(),
+                at: g.start,
+                part: Part::Name,
+            });
+            wanted.push(FormFor::GlobalField {
+                function: at.function.clone(),
+                at: g.start,
+                offset: g.offset,
+                part: Part::Name,
+            });
+        }
+    }
+    for c in r.c.iter().filter(|c| c.banner.is_none()) {
+        for v in &c.values {
+            if let Some(storage) = &v.storage {
+                wanted.push(FormFor::Local {
+                    local: LocalId {
+                        function: c.function.clone(),
+                        storage: storage.clone(),
+                    },
+                    part: Part::Name,
+                });
+            }
+        }
+    }
+    wanted.dedup();
+    wanted
 }
 
 impl FunctionViews {
@@ -74,11 +176,8 @@ impl FunctionViews {
     }
 
     pub fn source_form(&self, of: &FormFor) -> Result<SourceForm, Refusal> {
-        find(&self.source_forms, of, || match of {
-            FormFor::Part { part, .. } => format!("the source form of {part}"),
-            FormFor::Local { local, .. } => {
-                format!("the source form of the local {}", local.storage.words())
-            }
+        find(&self.source_forms, of, || {
+            format!("the source form of {}", of.words())
         })
     }
 
@@ -95,8 +194,18 @@ impl FunctionViews {
         })
     }
 
+    /// Every subject the recorded views name with a source that has no source form (ATL-2.9).
+    fn subject_gaps(&self, r: &Recording, gaps: &mut Vec<String>) {
+        for of in source_subjects(r) {
+            if !self.source_forms.iter().any(|(k, _)| *k == of) {
+                gaps.push(format!("no source form of {}", of.words()));
+            }
+        }
+    }
+
     /// Every query of the function view the recorded functions call for that has no answer.
     pub fn gaps(&self, r: &Recording, gaps: &mut Vec<String>) {
+        self.subject_gaps(r, gaps);
         for c in &r.c {
             let f = &c.function;
             if !self.declarations.iter().any(|(k, _)| k == f) {
@@ -225,6 +334,34 @@ impl FunctionViews {
             ),
             Edit::FunctionName { function, name } => {
                 self.set_field(function, &FieldOf::Name, vec![name.clone()])
+            }
+            Edit::SeeAlso {
+                function,
+                page,
+                listed,
+            } => {
+                for (at, fill) in &mut self.fill_ins {
+                    let Ok(fill) = fill else { continue };
+                    let Some(s) = fill.see_also.as_mut().filter(|_| at.function == *function)
+                    else {
+                        continue;
+                    };
+                    s.listed.retain(|p| p != page);
+                    s.proposed.retain(|p| p != page);
+                    if *listed {
+                        s.listed.push(page.clone());
+                    } else {
+                        s.proposed.push(page.clone());
+                    }
+                }
+            }
+            Edit::Ready { function, ready } => {
+                for (at, fill) in &mut self.fill_ins {
+                    let Ok(fill) = fill else { continue };
+                    if at.function == *function && fill.ready.is_some() {
+                        fill.ready = Some(*ready);
+                    }
+                }
             }
             _ => {}
         }

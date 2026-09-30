@@ -659,6 +659,16 @@ pub enum Edit {
     },
     /// The set removed, with its bindings.
     ConstantRemove { library: String, set: String },
+    /// A page listed under SEE ALSO of the function's manual page, or no longer (ATL-2.9). A
+    /// reference between pages: it takes no source.
+    SeeAlso {
+        function: FunctionId,
+        /// `name(section)`.
+        page: String,
+        listed: bool,
+    },
+    /// The function judged ready, or no longer: a person's judgement, it takes no source.
+    Ready { function: FunctionId, ready: bool },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -671,7 +681,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 32] = [
+    pub const FAMILIES: [&'static str; 34] = [
         "function_name",
         "param",
         "returns",
@@ -700,6 +710,8 @@ impl Edit {
         "constant_bind",
         "constant_unbind",
         "constant_remove",
+        "see_also",
+        "ready",
         "save",
         "undo",
         "redo",
@@ -737,6 +749,8 @@ impl Edit {
             Edit::ConstantBind { .. } => "constant_bind",
             Edit::ConstantUnbind { .. } => "constant_unbind",
             Edit::ConstantRemove { .. } => "constant_remove",
+            Edit::SeeAlso { .. } => "see_also",
+            Edit::Ready { .. } => "ready",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

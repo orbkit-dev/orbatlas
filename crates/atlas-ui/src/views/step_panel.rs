@@ -4,7 +4,7 @@
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Cited, Evidence, SourceLine, Step, StepItem, StepList, StepState};
+use atlas_api::{Cited, Evidence, Step, StepItem, StepList, StepState};
 
 use crate::components::{chip, step_row, Tone};
 use crate::theme::Theme;
@@ -147,35 +147,6 @@ pub fn evidence(ui: &mut Ui, t: &Theme, step: &StepItem) {
                 .color(t.dim),
         );
     }
-}
-
-/// The source an edit is written with: a pick of those the subject offers, one line each.
-/// `None` where none is offered.
-pub fn source_pick(
-    ui: &mut Ui,
-    t: &Theme,
-    id: &str,
-    sources: &[SourceLine],
-    picked: &mut usize,
-) -> Option<SourceLine> {
-    if sources.is_empty() {
-        ui.label(
-            RichText::new("no source is offered for this subject")
-                .size(t.small)
-                .color(t.red),
-        );
-        return None;
-    }
-    *picked = (*picked).min(sources.len() - 1);
-    egui::ComboBox::new(id, "source")
-        .selected_text(&sources[*picked].label)
-        .width(260.0)
-        .show_ui(ui, |ui| {
-            for (i, s) in sources.iter().enumerate() {
-                ui.selectable_value(picked, i, &s.label);
-            }
-        });
-    sources.get(*picked).cloned()
 }
 
 /// A single-line field labelled for accessibility by `label`.

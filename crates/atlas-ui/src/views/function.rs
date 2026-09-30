@@ -9,13 +9,13 @@ use egui::{RichText, Ui};
 
 use atlas_api::{
     Atlas, CarryView, Command, Declaration, Edit, EvidenceBlock, FieldOf, FillField, FillIn,
-    FormFor, FunctionId, Refusal, StepAt, StepState, Steps,
+    FormFor, FunctionId, Refusal, SeeAlsoChoice, StepAt, StepState, Steps,
 };
 
 use crate::components::source_form::{source_chip, SourceFormState};
 use crate::components::step_row;
 use crate::theme::Theme;
-use crate::Selection;
+use crate::{LineAt, Selection};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum StepTab {
@@ -45,6 +45,8 @@ pub struct FunctionView {
     pub carry_refused: BTreeMap<String, String>,
     /// The function the view last drew: a new one starts again at its current step.
     shown: Option<FunctionId>,
+    /// A page typed to add under SEE ALSO.
+    pub see_also: String,
 }
 
 impl FunctionView {
@@ -84,6 +86,7 @@ impl FunctionView {
             self.carry_refused.clear();
         }
         let rev = atlas.revision();
+        let line = sel.line.clone();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -182,10 +185,10 @@ impl FunctionView {
                         }
                         // An argument's values: the set bound to it, or those to bind.
                         if let (true, Some(p)) = (step.kind == "param", step.position) {
-                            values.arg(ui, t, atlas, &f, p, status);
+                            values.arg(ui, t, atlas, (&f, p), status, line.as_ref());
                         }
                         match atlas.fill_in(rev, &at) {
-                            Ok(fill) => self.fill_in(ui, t, atlas, &fill, status),
+                            Ok(fill) => self.fill_in(ui, t, atlas, &fill, status, line.as_ref()),
                             Err(r) => {
                                 ui.label(RichText::new(r.to_string()).color(t.red));
                             }
@@ -285,6 +288,7 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
         fill: &FillIn,
         status: &mut Option<String>,
+        line: Option<&LineAt>,
     ) {
         if !fill.form {
             ui.label(
@@ -361,6 +365,12 @@ impl FunctionView {
                 }
             });
         }
+        if let Some(s) = &fill.see_also {
+            self.see_also(ui, t, atlas, &fill.at.function, s, status);
+        }
+        if let Some(ready) = fill.ready {
+            self.ready(ui, t, atlas, &fill.at.function, ready, status);
+        }
         for (index, field) in fill.fields.iter().enumerate() {
             self.field_row(ui, t, fill, index, field);
             let open = self
@@ -368,7 +378,7 @@ impl FunctionView {
                 .as_ref()
                 .is_some_and(|e| e.at == fill.at && e.index == index);
             if open {
-                self.edit(ui, t, atlas, status);
+                self.edit(ui, t, atlas, status, line);
             }
         }
         if !fill.carry.is_empty() {
@@ -448,8 +458,130 @@ impl FunctionView {
         });
     }
 
+    /// One edit that takes no source, its refusal kept beside what it is about (`key`).
+    fn send(&mut self, atlas: &mut dyn Atlas, key: &str, edit: Edit, status: &mut Option<String>) {
+        let against = atlas.revision();
+        match atlas.command(Command { against, edit }) {
+            Ok(a) => {
+                self.carry_refused.remove(key);
+                *status = Some(a.message);
+            }
+            Err(r) => {
+                self.carry_refused.insert(key.into(), r.to_string());
+            }
+        }
+    }
+
+    /// The see also step (ATL-2.9): the pages listed, each removable; those proposed and one
+    /// typed, each added. A reference between pages, it takes no source.
+    fn see_also(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        function: &FunctionId,
+        s: &SeeAlsoChoice,
+        status: &mut Option<String>,
+    ) {
+        let mut edit = None;
+        ui.label(RichText::new("SEE ALSO lists").color(t.muted));
+        if s.listed.is_empty() {
+            ui.label(RichText::new("no page yet").size(t.small).color(t.faint));
+        }
+        for page in &s.listed {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(page).font(t.mono(t.text)).color(t.bright));
+                if ui.button(format!("Remove {page}")).clicked() {
+                    edit = Some((page.clone(), false));
+                }
+            });
+        }
+        if !s.proposed.is_empty() {
+            ui.label(
+                RichText::new(
+                    "proposed: the functions it shares a structure, a set or a caller with",
+                )
+                .size(t.small)
+                .color(t.dim),
+            );
+            ui.horizontal_wrapped(|ui| {
+                for page in &s.proposed {
+                    if ui.button(format!("Add {page}")).clicked() {
+                        edit = Some((page.clone(), true));
+                    }
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut self.see_also)
+                    .hint_text("name(section)")
+                    .desired_width(200.0)
+                    .id_salt("see-also-page"),
+            );
+            r.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "a page to add")
+            });
+            if ui.button("Add the page").clicked() && !self.see_also.trim().is_empty() {
+                edit = Some((self.see_also.trim().to_string(), true));
+            }
+        });
+        if let Some(why) = self.carry_refused.get("see_also") {
+            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+        }
+        if let Some((page, listed)) = edit {
+            let e = Edit::SeeAlso {
+                function: function.clone(),
+                page,
+                listed,
+            };
+            self.send(atlas, "see_also", e, status);
+            if !self.carry_refused.contains_key("see_also") {
+                self.see_also.clear();
+            }
+        }
+    }
+
+    /// The ready step: a person's judgement in names/, no source.
+    fn ready(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        function: &FunctionId,
+        ready: bool,
+        status: &mut Option<String>,
+    ) {
+        let mut on = ready;
+        if ui
+            .checkbox(&mut on, "ready: the entry says what it can")
+            .changed()
+        {
+            let e = Edit::Ready {
+                function: function.clone(),
+                ready: on,
+            };
+            self.send(atlas, "ready", e, status);
+        }
+        ui.label(
+            RichText::new("a judgement in names/, saved with a save")
+                .size(t.small)
+                .color(t.dim),
+        );
+        if let Some(why) = self.carry_refused.get("ready") {
+            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+        }
+    }
+
     /// The field being filled in: its text, its source form, and Set.
-    fn edit(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, status: &mut Option<String>) {
+    fn edit(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        status: &mut Option<String>,
+        line: Option<&LineAt>,
+    ) {
         let Some(e) = &mut self.editing else { return };
         let mut close = false;
         let mut set = false;
@@ -512,7 +644,7 @@ impl FunctionView {
                     }
                 }
                 if let Some(form) = &mut e.form {
-                    form.ui(ui, t, atlas, e.refusal.as_ref());
+                    form.ui(ui, t, atlas, e.refusal.as_ref(), line);
                 } else if let Some(r) = &e.refusal {
                     if !matches!(r, Refusal::Refused { field: Some(_), .. }) {
                         ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));

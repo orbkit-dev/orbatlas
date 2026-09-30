@@ -922,6 +922,33 @@
       {
         "Ok": "clockid removed, with its bindings"
       }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "page": "sceTinyTakesPath(3)",
+        "listed": true
+      },
+      {
+        "Ok": "see also added"
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "ready": true
+      },
+      {
+        "Ok": "ready toggled: a judgement in names/, saved with a save"
+      }
     ]
   ],
   "layouts": [
@@ -1750,8 +1777,834 @@
     "evidence": [],
     "fill_ins": [],
     "carries": [],
-    "source_forms": [],
-    "checks": []
+    "source_forms": [
+      [
+        {
+          "for": "structure",
+          "layout": "libSceTiny:pl1SObUN+Jg:arg0"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "structure",
+              "layout": "libSceTiny:pl1SObUN+Jg:arg0"
+            },
+            "title": "the structure libSceTiny:pl1SObUN+Jg:arg0",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "reading libSceTiny.sprx 0x0"
+                },
+                "backs": [],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "field",
+          "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+          "index": 1,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "field",
+              "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+              "index": 1,
+              "part": "name"
+            },
+            "title": "the name of field 1 of libSceTiny:pl1SObUN+Jg:arg0",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "reading libSceTiny.sprx 0x0"
+                },
+                "backs": [],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "global",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "at": 65572,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "at": 65572,
+              "part": "name"
+            },
+            "title": "the name of the global at 0x10024",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x704",
+                  "text": "reading libSceTiny.sprx 0x704"
+                },
+                "backs": [],
+                "pick": {
+                  "at": "0x704",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "global_field",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "at": 65572,
+          "offset": 0,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global_field",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "at": 65572,
+              "offset": 0,
+              "part": "name"
+            },
+            "title": "the name of the field +0 of the global at 0x10024",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x704",
+                  "text": "reading libSceTiny.sprx 0x704"
+                },
+                "backs": [],
+                "pick": {
+                  "at": "0x704",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "global_field",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "at": 65572,
+          "offset": 4,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global_field",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "at": 65572,
+              "offset": 4,
+              "part": "name"
+            },
+            "title": "the name of the field +4 of the global at 0x10024",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x704",
+                  "text": "reading libSceTiny.sprx 0x704"
+                },
+                "backs": [],
+                "pick": {
+                  "at": "0x704",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "constant_value",
+          "library": "libSceTiny",
+          "set": "clockid"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "constant_value",
+              "library": "libSceTiny",
+              "set": "clockid"
+            },
+            "title": "a value of the set clockid",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "value: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "SCE_CLOCK_EXAMPLE"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "FreeBSD 11 @ 5ed7eb0d97ba",
+                      "detail": null,
+                      "set": {
+                        "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2"
+                      },
+                      "next": {
+                        "label": "header",
+                        "choices": [
+                          {
+                            "label": "sys/sys/time.h",
+                            "detail": "the set's family, CLOCK_*",
+                            "set": {
+                              "file": "sys/sys/time.h"
+                            },
+                            "next": {
+                              "label": "where",
+                              "choices": [
+                                {
+                                  "label": "CLOCK_REALTIME",
+                                  "detail": "time.h:384  #define\tCLOCK_REALTIME\t0",
+                                  "set": {
+                                    "line": "384"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_VIRTUAL",
+                                  "detail": "time.h:387  #define\tCLOCK_VIRTUAL\t1",
+                                  "set": {
+                                    "line": "387"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_PROF",
+                                  "detail": "time.h:388  #define\tCLOCK_PROF\t2",
+                                  "set": {
+                                    "line": "388"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC",
+                                  "detail": "time.h:391  #define\tCLOCK_MONOTONIC\t4",
+                                  "set": {
+                                    "line": "391"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME",
+                                  "detail": "time.h:392  #define\tCLOCK_UPTIME\t5\t\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "392"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME_PRECISE",
+                                  "detail": "time.h:393  #define\tCLOCK_UPTIME_PRECISE\t7\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "393"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME_FAST",
+                                  "detail": "time.h:394  #define\tCLOCK_UPTIME_FAST\t8\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "394"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_REALTIME_PRECISE",
+                                  "detail": "time.h:395  #define\tCLOCK_REALTIME_PRECISE\t9\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "395"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_REALTIME_FAST",
+                                  "detail": "time.h:396  #define\tCLOCK_REALTIME_FAST\t10\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "396"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC_PRECISE",
+                                  "detail": "time.h:397  #define\tCLOCK_MONOTONIC_PRECISE\t11\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "397"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC_FAST",
+                                  "detail": "time.h:398  #define\tCLOCK_MONOTONIC_FAST\t12\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "398"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_SECOND",
+                                  "detail": "time.h:399  #define\tCLOCK_SECOND\t13\t\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "399"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_THREAD_CPUTIME_ID",
+                                  "detail": "time.h:400  #define\tCLOCK_THREAD_CPUTIME_ID\t14",
+                                  "set": {
+                                    "line": "400"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_PROCESS_CPUTIME_ID",
+                                  "detail": "time.h:401  #define\tCLOCK_PROCESS_CPUTIME_ID\t15",
+                                  "set": {
+                                    "line": "401"
+                                  },
+                                  "next": null
+                                }
+                              ],
+                              "picked": 0,
+                              "typed": {
+                                "key": "line",
+                                "label": "or a line of time.h (1–550)",
+                                "cursor": false
+                              },
+                              "none": null
+                            }
+                          }
+                        ],
+                        "picked": 0,
+                        "typed": {
+                          "key": "file",
+                          "label": "or a file of the tree, by its path in it",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    },
+                    {
+                      "label": "FreeBSD 9 @ 4e26149e5c0c",
+                      "detail": null,
+                      "set": {
+                        "commit": "4e26149e5c0c0cd171a9ea428eafec0c80946c30"
+                      },
+                      "next": {
+                        "label": "header",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "file",
+                          "label": "or a file of the tree, by its path in it",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00",
+                      "detail": null,
+                      "set": {
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "binding",
+          "library": "libSceTiny",
+          "set": "clockid"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "binding",
+              "library": "libSceTiny",
+              "set": "clockid"
+            },
+            "title": "the binding of the set clockid",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "value: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "SCE_CLOCK_EXAMPLE"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "FreeBSD 11 @ 5ed7eb0d97ba",
+                      "detail": null,
+                      "set": {
+                        "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2"
+                      },
+                      "next": {
+                        "label": "header",
+                        "choices": [
+                          {
+                            "label": "sys/sys/time.h",
+                            "detail": "the set's family, CLOCK_*",
+                            "set": {
+                              "file": "sys/sys/time.h"
+                            },
+                            "next": {
+                              "label": "where",
+                              "choices": [
+                                {
+                                  "label": "CLOCK_REALTIME",
+                                  "detail": "time.h:384  #define\tCLOCK_REALTIME\t0",
+                                  "set": {
+                                    "line": "384"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_VIRTUAL",
+                                  "detail": "time.h:387  #define\tCLOCK_VIRTUAL\t1",
+                                  "set": {
+                                    "line": "387"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_PROF",
+                                  "detail": "time.h:388  #define\tCLOCK_PROF\t2",
+                                  "set": {
+                                    "line": "388"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC",
+                                  "detail": "time.h:391  #define\tCLOCK_MONOTONIC\t4",
+                                  "set": {
+                                    "line": "391"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME",
+                                  "detail": "time.h:392  #define\tCLOCK_UPTIME\t5\t\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "392"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME_PRECISE",
+                                  "detail": "time.h:393  #define\tCLOCK_UPTIME_PRECISE\t7\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "393"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_UPTIME_FAST",
+                                  "detail": "time.h:394  #define\tCLOCK_UPTIME_FAST\t8\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "394"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_REALTIME_PRECISE",
+                                  "detail": "time.h:395  #define\tCLOCK_REALTIME_PRECISE\t9\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "395"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_REALTIME_FAST",
+                                  "detail": "time.h:396  #define\tCLOCK_REALTIME_FAST\t10\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "396"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC_PRECISE",
+                                  "detail": "time.h:397  #define\tCLOCK_MONOTONIC_PRECISE\t11\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "397"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_MONOTONIC_FAST",
+                                  "detail": "time.h:398  #define\tCLOCK_MONOTONIC_FAST\t12\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "398"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_SECOND",
+                                  "detail": "time.h:399  #define\tCLOCK_SECOND\t13\t\t/* FreeBSD-specific. */",
+                                  "set": {
+                                    "line": "399"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_THREAD_CPUTIME_ID",
+                                  "detail": "time.h:400  #define\tCLOCK_THREAD_CPUTIME_ID\t14",
+                                  "set": {
+                                    "line": "400"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "CLOCK_PROCESS_CPUTIME_ID",
+                                  "detail": "time.h:401  #define\tCLOCK_PROCESS_CPUTIME_ID\t15",
+                                  "set": {
+                                    "line": "401"
+                                  },
+                                  "next": null
+                                }
+                              ],
+                              "picked": 0,
+                              "typed": {
+                                "key": "line",
+                                "label": "or a line of time.h (1–550)",
+                                "cursor": false
+                              },
+                              "none": null
+                            }
+                          }
+                        ],
+                        "picked": 0,
+                        "typed": {
+                          "key": "file",
+                          "label": "or a file of the tree, by its path in it",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    },
+                    {
+                      "label": "FreeBSD 9 @ 4e26149e5c0c",
+                      "detail": null,
+                      "set": {
+                        "commit": "4e26149e5c0c0cd171a9ea428eafec0c80946c30"
+                      },
+                      "next": {
+                        "label": "header",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "file",
+                          "label": "or a file of the tree, by its path in it",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00",
+                      "detail": null,
+                      "set": {
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": false
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ]
+    ],
+    "checks": [
+      [
+        {
+          "of": {
+            "for": "binding",
+            "library": "libSceTiny",
+            "set": "clockid"
+          },
+          "pick": {
+            "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+            "file": "sys/sys/time.h",
+            "kind": "freebsd",
+            "line": "401"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "freebsd",
+              "label": "FreeBSD 5ed7eb0d97ba time.h:401",
+              "text": "binding: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/sys/time.h:401"
+            },
+            "line": "{\"for\": [\"binding\"], \"kind\": \"freebsd\", \"commit\": \"5ed7eb0d97ba4436218e810f61bd059acba984c2\", \"at\": \"sys/sys/time.h:401\"}",
+            "quote": "time.h:401  #define\tCLOCK_PROCESS_CPUTIME_ID\t15",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "binding",
+            "library": "libSceTiny",
+            "set": "clockid"
+          },
+          "pick": {
+            "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+            "file": "sys/sys/time.h",
+            "kind": "freebsd",
+            "line": "100000"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "line",
+              "message": "time.h has 550 lines: pick a section above, or a line within them"
+            }
+          }
+        }
+      ]
+    ]
   },
   "constants": [
     {

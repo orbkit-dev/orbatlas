@@ -10,10 +10,10 @@
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Choice, Edit, FunctionId, FunctionPages, ManualPage, PageId, Part, Refusal, Revision, Source,
-    SourceLine, Versions,
+    CheckAsk, Choice, Cited, Edit, FormFor, FunctionId, FunctionPages, ManualPage, PageId, Part,
+    Pick, Refusal, Reuse, Revision, Source, SourceForm, SourceLine, Versions,
 };
-use atlas_fake::Recording;
+use atlas_fake::{FunctionViews, Recording};
 use serde_json::Value;
 
 use crate::views;
@@ -159,6 +159,135 @@ fn line(dir: &Path, name: &str) -> Result<SourceLine, String> {
         pick: views::source_of_words(&label)?,
         label,
     })
+}
+
+/// `%xx` read back as its byte.
+fn unpct(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match (b[i], b.get(i + 1..i + 3)) {
+            (b'%', Some(h)) => match u8::from_str_radix(&String::from_utf8_lossy(h), 16) {
+                Ok(x) => {
+                    out.push(x);
+                    i += 3;
+                    continue;
+                }
+                Err(_) => out.push(b'%'),
+            },
+            (b'+', _) => out.push(b' '),
+            (c, _) => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// A check's request as its part and its pick.
+fn query_pick(path: &str) -> (String, Pick) {
+    let mut part = String::new();
+    let mut pick = Pick::new();
+    let query = path.split_once('?').map_or("", |(_, q)| q);
+    for kv in query.split('&') {
+        let Some((k, v)) = kv.split_once('=') else {
+            continue;
+        };
+        match k {
+            "part" => part = unpct(v),
+            "also" | "target" => {}
+            _ => {
+                pick.insert(unpct(k), unpct(v));
+            }
+        }
+    }
+    (part, pick)
+}
+
+/// The form of a subject serve's fixtures hold no form of (an API structure's, a range's): the
+/// line its steps offer, reused as it is, and no other kind. Nothing more is claimed of it.
+fn offered_form(of: FormFor, sources: &[SourceLine]) -> SourceForm {
+    SourceForm {
+        title: of.words(),
+        text: None,
+        reuse: sources
+            .iter()
+            .map(|l| {
+                let pick = l.pick.pick();
+                Reuse {
+                    cited: Cited {
+                        kind: pick.get("kind").cloned().unwrap_or_default(),
+                        label: l.label.clone(),
+                        text: l.label.clone(),
+                    },
+                    backs: vec![],
+                    pick,
+                }
+            })
+            .collect(),
+        kinds: vec![],
+        backs: vec![],
+        of,
+    }
+}
+
+/// ATL-2.9: the source form of every subject the recording names with a source. A constant
+/// set's value and binding are serve's forms and the checks its fixtures ask; a subject they hold
+/// no form of offers the line its steps offer.
+fn source_forms(dir: &Path, r: &Recording) -> Result<FunctionViews, String> {
+    use crate::function_views::{checked_of, form_of};
+    let mut v = FunctionViews::default();
+    for of in atlas_fake::source_subjects(r) {
+        let form = match &of {
+            FormFor::ConstantValue { .. } => form_of(&of, &body(dir, "constant-source-form")?),
+            FormFor::Binding { .. } => form_of(&of, &body(dir, "constant-source-form-binding")?),
+            FormFor::Structure { layout } | FormFor::Field { layout, .. } => {
+                let sources = r
+                    .layout_steps
+                    .iter()
+                    .find(|(k, _)| k == layout)
+                    .map(|(_, l)| l.sources.clone())
+                    .unwrap_or_default();
+                offered_form(of.clone(), &sources)
+            }
+            FormFor::Global { at, .. } | FormFor::GlobalField { at, .. } => {
+                let sources = r
+                    .range_steps
+                    .iter()
+                    .find(|((_, start, _), _)| start == at)
+                    .map(|(_, l)| l.sources.clone())
+                    .unwrap_or_default();
+                offered_form(of.clone(), &sources)
+            }
+            other => return Err(format!("the fixtures hold no form of {}", other.words())),
+        };
+        v.source_forms.push((of, Ok(form)));
+    }
+    for name in ["constant-source-check", "constant-source-check-refused"] {
+        let (path, _) = request(dir, name)?;
+        let (status, b) = fixture(dir, name)?;
+        let (part, pick) = query_pick(&path);
+        let set = path
+            .split('/')
+            .nth(5)
+            .ok_or_else(|| format!("{name}: no set in the path"))?
+            .to_string();
+        let (library, set) = (LIBRARY.to_string(), set);
+        let of = match part.as_str() {
+            "binding" => FormFor::Binding { library, set },
+            _ => FormFor::ConstantValue { library, set },
+        };
+        let checked = checked_of(status, &b).ok_or_else(|| format!("{name}: {status}"))?;
+        v.checks.push((
+            CheckAsk {
+                of,
+                pick,
+                also: vec![],
+            },
+            checked,
+        ));
+    }
+    Ok(v)
 }
 
 fn recording(dir: &Path) -> Result<Recording, String> {
@@ -495,7 +624,34 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         freebsd: Some(page),
     }];
 
-    Ok(Recording {
+    // ATL-2.9: SEE ALSO and ready, of the function the fixtures' parameters are read of.
+    let (params_path, _) = request(dir, "parameters")?;
+    let head = &body(dir, "parameters")?["head"];
+    let judged = FunctionId {
+        library: LIBRARY.into(),
+        function: params_path
+            .split('/')
+            .nth(5)
+            .ok_or("parameters: no function in the path")?
+            .into(),
+    };
+    commands.push((
+        Edit::SeeAlso {
+            function: judged.clone(),
+            page: typed(dir, "commit-see-also")?,
+            listed: true,
+        },
+        answer(dir, "commit-see-also", Some("page"))?,
+    ));
+    commands.push((
+        Edit::Ready {
+            function: judged,
+            ready: !head["ready"].as_bool().unwrap_or(false),
+        },
+        answer(dir, "ready", None)?,
+    ));
+
+    let mut r = Recording {
         recorded_from: "ps4-abi's serve fixtures (abi-serve/fixtures at ps4-abi f6c51e4): its \
                         synthetic repository, built from tiny.c"
             .into(),
@@ -527,7 +683,9 @@ fn recording(dir: &Path) -> Result<Recording, String> {
         function_pages,
         pages,
         ..Recording::default()
-    })
+    };
+    r.function_views = source_forms(dir, &r)?;
+    Ok(r)
 }
 
 #[cfg(test)]

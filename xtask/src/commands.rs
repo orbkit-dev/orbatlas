@@ -46,7 +46,7 @@ fn pick(source: &Source) -> Value {
     serde_json::to_value(source).unwrap_or(Value::Null)
 }
 
-fn storage_json(s: &Storage) -> Value {
+pub fn storage_json(s: &Storage) -> Value {
     match s {
         Storage::Register { register, at } => json!({"register": register, "at": at}),
         Storage::Stack { offset } => json!({"stack": offset}),
@@ -507,6 +507,7 @@ fn plans(r: &Recording, serve: &Serve) -> Result<Vec<Plan>, String> {
     });
 
     plans.extend(function_view_plans(r)?);
+    plans.extend(see_also_plans(r));
     // ATL-2.6: every other edit of a set, each over a set made first
     let set_path = format!("/api/libraries/{LIBRARY}/constants/atlas_set");
     let set_req = |body: Value| Req {
@@ -865,6 +866,106 @@ fn function_view_plans(r: &Recording) -> Result<Vec<Plan>, String> {
 /// its image, and its first local typed as it; its first local with the first source its form
 /// in annotations/ offers; the structure over the first global the functions read, and its
 /// field.
+/// SEE ALSO and ready (ATL-2.9), of each function whose steps have them: a page proposed added,
+/// a page typed added and then removed, and ready turned the other way. serve toggles both; each
+/// is recorded in the one direction the recording's state gives it, so the fake refuses the other.
+fn see_also_plans(r: &Recording) -> Vec<Plan> {
+    use atlas_fake::typed;
+    let mut plans = Vec::new();
+    let mut seen = Vec::new();
+    let named = |f: &atlas_api::FunctionId| {
+        r.function_views.fill_ins.iter().any(|(at, fill)| {
+            at.function == *f
+                && fill.as_ref().is_ok_and(|fill| {
+                    fill.fields.iter().any(|x| {
+                        x.of == atlas_api::FieldOf::Name
+                            && x.value.first().is_some_and(|v| !v.is_empty())
+                    })
+                })
+        })
+    };
+    for (at, fill) in &r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        let f = &at.function;
+        let commit = |page: &str| Req {
+            path: crate::spike::route_of(f, "commit"),
+            body: json!({"target": {"kind": "see_also"}, "text": page}),
+            field: Some("page"),
+        };
+        if let Some(s) = &fill.see_also {
+            if seen.contains(&(f.clone(), "see_also")) {
+                continue;
+            }
+            seen.push((f.clone(), "see_also"));
+            if let Some(page) = s.proposed.first() {
+                plans.push(Plan {
+                    edit: Edit::SeeAlso {
+                        function: f.clone(),
+                        page: page.clone(),
+                        listed: true,
+                    },
+                    setup: vec![],
+                    reqs: vec![commit(page)],
+                });
+                // Removed again once added, where the function is named (serve adds nothing to
+                // an unnamed one, and a refused setup is no state to record from).
+                if named(f) {
+                    plans.push(Plan {
+                        edit: Edit::SeeAlso {
+                            function: f.clone(),
+                            page: page.clone(),
+                            listed: false,
+                        },
+                        setup: vec![commit(page)],
+                        reqs: vec![commit(page)],
+                    });
+                }
+            }
+            if let Some(page) = s.listed.first() {
+                plans.push(Plan {
+                    edit: Edit::SeeAlso {
+                        function: f.clone(),
+                        page: page.clone(),
+                        listed: false,
+                    },
+                    setup: vec![],
+                    reqs: vec![commit(page)],
+                });
+            }
+            if !s.listed.iter().any(|p| p == typed::SEE_ALSO) {
+                plans.push(Plan {
+                    edit: Edit::SeeAlso {
+                        function: f.clone(),
+                        page: typed::SEE_ALSO.into(),
+                        listed: true,
+                    },
+                    setup: vec![],
+                    reqs: vec![commit(typed::SEE_ALSO)],
+                });
+            }
+        }
+        if let Some(ready) = fill.ready {
+            if seen.contains(&(f.clone(), "ready")) {
+                continue;
+            }
+            seen.push((f.clone(), "ready"));
+            plans.push(Plan {
+                edit: Edit::Ready {
+                    function: f.clone(),
+                    ready: !ready,
+                },
+                setup: vec![],
+                reqs: vec![Req {
+                    path: crate::spike::route_of(f, "ready"),
+                    body: Value::Null,
+                    field: None,
+                }],
+            });
+        }
+    }
+    plans
+}
+
 fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Vec<Plan>, String> {
     use atlas_fake::typed;
     let mut plans = Vec::new();

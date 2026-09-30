@@ -7,15 +7,15 @@
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    ArgValues, Atlas, BindTarget, ConstantRow, ConstantSet, Edit, Family, FamilyYield, FunctionId,
-    HeaderProposal, SetKind, StepKind,
+    ArgValues, Atlas, BindTarget, ConstantRow, ConstantSet, Edit, Family, FamilyYield, FormFor,
+    FunctionId, HeaderProposal, SetKind, Source, SourceLine, StepKind,
 };
 
 use super::layouts::{library, send};
 use super::step_panel::{self, StepPanel};
-use crate::components::{chip, dialog, Tone};
+use crate::components::{chip, dialog, SourceChoice, Tone};
 use crate::theme::Theme;
-use crate::Selection;
+use crate::{LineAt, Selection};
 
 fn badge_tone(badge: &str) -> Tone {
     match badge {
@@ -39,7 +39,10 @@ struct Draft {
     function: usize,
     param: String,
     returns: bool,
-    source: usize,
+    /// The source a value or a binding is written with: the line offered, or the one form.
+    source: Option<SourceChoice>,
+    /// The line selected in the code view, as the view was last drawn.
+    line: Option<LineAt>,
     family: Option<Result<FamilyYield, String>>,
     headers: Option<Result<Vec<HeaderProposal>, String>>,
     refusal: Option<String>,
@@ -204,6 +207,7 @@ impl ConstantsView {
                     if let Some(i) = self.steps.shown(&s.steps) {
                         let step = &s.steps.steps[i];
                         if self.steps.tabs(ui, t, step) {
+                            self.draft.line = sel.line.clone();
                             let jump = fill(
                                 ui,
                                 t,
@@ -464,6 +468,39 @@ fn evidence(ui: &mut Ui, t: &Theme, s: &ConstantSet, kind: StepKind) {
     }
 }
 
+impl Draft {
+    /// The source asked for `of`, the set's first offered line shown first; drawn.
+    fn ask_source(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &dyn Atlas,
+        of: FormFor,
+        offered: Option<SourceLine>,
+    ) {
+        let c = self
+            .source
+            .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
+        c.about(of, offered);
+        c.ui(ui, t, atlas, None, self.line.as_ref());
+    }
+
+    /// The source picked, or why not, kept as the draft's refusal.
+    fn picked(&mut self) -> Option<Source> {
+        match self.source.as_ref().map(|c| c.source()) {
+            Some(Ok((s, _))) => Some(s),
+            Some(Err(r)) => {
+                self.refusal = Some(r.to_string());
+                None
+            }
+            None => {
+                self.refusal = Some("source: no source is picked".into());
+                None
+            }
+        }
+    }
+}
+
 fn run(atlas: &mut dyn Atlas, e: Edit, d: &mut Draft, status: &mut Option<String>) -> bool {
     match send(atlas, e) {
         Ok(a) => {
@@ -713,22 +750,26 @@ fn values_form(
         }
         step_panel::field(ui, "value", &mut d.value, "16 or 0x10");
         step_panel::field(ui, "value's name", &mut d.name, "SCE_CLOCK_…");
-        let source =
-            step_panel::source_pick(ui, t, "set-value-source", &s.steps.sources, &mut d.source);
+        let of = FormFor::ConstantValue {
+            library: library.clone(),
+            set: set.clone(),
+        };
+        d.ask_source(ui, t, &*atlas, of, s.steps.sources.first().cloned());
         if ui.button("Add the value").clicked() {
-            match (parse_value(&d.value), source) {
-                (None, _) => d.refusal = Some("value: a number, 16 or 0x10".into()),
-                (Some(value), Some(src)) => {
-                    let e = Edit::ConstantValue {
-                        library: library.clone(),
-                        set: set.clone(),
-                        value,
-                        name: d.name.trim().into(),
-                        source: src.pick,
-                    };
-                    run(atlas, e, d, status);
+            match parse_value(&d.value) {
+                None => d.refusal = Some("value: a number, 16 or 0x10".into()),
+                Some(value) => {
+                    if let Some(source) = d.picked() {
+                        let e = Edit::ConstantValue {
+                            library: library.clone(),
+                            set: set.clone(),
+                            value,
+                            name: d.name.trim().into(),
+                            source,
+                        };
+                        run(atlas, e, d, status);
+                    }
                 }
-                (Some(_), None) => {}
             }
         }
     }
@@ -802,7 +843,11 @@ fn bind_form(
         step_panel::field(ui, "argument", &mut d.param, "0");
         ui.checkbox(&mut d.returns, "its return");
     });
-    let source = step_panel::source_pick(ui, t, "set-bind-source", &s.steps.sources, &mut d.source);
+    let of = FormFor::Binding {
+        library: library.clone(),
+        set: set.clone(),
+    };
+    d.ask_source(ui, t, &*atlas, of, s.steps.sources.first().cloned());
     if ui.button("Bind").clicked() {
         let target = if !d.ty.trim().is_empty() {
             Some(BindTarget::Type {
@@ -822,18 +867,19 @@ fn bind_form(
         } else {
             None
         };
-        match (target, source) {
-            (None, _) => d.refusal = Some("a type, or a function's argument or return".into()),
-            (Some(target), Some(src)) => {
-                let e = Edit::ConstantBind {
-                    library,
-                    set,
-                    target,
-                    source: src.pick,
-                };
-                run(atlas, e, d, status);
+        match target {
+            None => d.refusal = Some("a type, or a function's argument or return".into()),
+            Some(target) => {
+                if let Some(source) = d.picked() {
+                    let e = Edit::ConstantBind {
+                        library,
+                        set,
+                        target,
+                        source,
+                    };
+                    run(atlas, e, d, status);
+                }
             }
-            (Some(_), None) => {}
         }
     }
 }
@@ -847,7 +893,7 @@ fn bind_form(
 pub struct ValuesRows {
     /// The set to bind to an argument, `(position, set)`, while its source is picked.
     binding: Option<(usize, String)>,
-    source: usize,
+    source: Option<SourceChoice>,
     refusal: Option<String>,
     /// A set a link asked to open, taken by the shell.
     pub open: Option<String>,
@@ -861,16 +907,16 @@ impl ValuesRows {
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
-        function: &FunctionId,
-        position: usize,
+        (function, position): (&FunctionId, usize),
         status: &mut Option<String>,
+        line: Option<&LineAt>,
     ) {
         let rev = atlas.revision();
         let Ok(values) = atlas.arg_values(rev, function) else {
             return;
         };
         for v in values.iter().filter(|v| v.position == position) {
-            self.row(ui, t, atlas, v, status);
+            self.row(ui, t, atlas, v, status, line);
         }
     }
 
@@ -881,6 +927,7 @@ impl ValuesRows {
         atlas: &mut dyn Atlas,
         v: &ArgValues,
         status: &mut Option<String>,
+        line: Option<&LineAt>,
     ) {
         let passed = if v.passed.is_empty() {
             String::new()
@@ -937,14 +984,25 @@ impl ValuesRows {
         };
         let rev = atlas.revision();
         let library = v.function.library.clone();
-        let sources = atlas
+        let offered = atlas
             .constant_set(rev, &library, &set)
-            .map(|s| s.steps.sources)
-            .unwrap_or_default();
-        let source =
-            step_panel::source_pick(ui, t, "values-bind-source", &sources, &mut self.source);
+            .ok()
+            .and_then(|s| s.steps.sources.first().cloned());
+        let of = FormFor::Binding {
+            library: library.clone(),
+            set: set.clone(),
+        };
+        let c = self
+            .source
+            .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
+        c.about(of, offered);
+        c.ui(ui, t, &*atlas, None, line);
         if ui.button(format!("Bind {set} to arg {position}")).clicked() {
-            if let Some(src) = source {
+            let picked = self.source.as_ref().map(|c| c.source());
+            if let Some(Err(r)) = &picked {
+                self.refusal = Some(r.to_string());
+            }
+            if let Some(Ok((src, _))) = picked {
                 let e = Edit::ConstantBind {
                     library,
                     set,
@@ -952,7 +1010,7 @@ impl ValuesRows {
                         function: v.function.clone(),
                         param: position,
                     },
-                    source: src.pick,
+                    source: src,
                 };
                 match send(atlas, e) {
                     Ok(a) => {

@@ -467,12 +467,43 @@ pub fn record_live(
         }
         r.constants.push(list);
     }
+    subject_forms(serve, out, library, r)?;
     for f in r.c.iter().map(|c| c.function.clone()).collect::<Vec<_>>() {
         let path = format!("{base}/functions/{}/steps", pct(&f.function));
         if let Ok(s) = live(serve, out, &path, "steps-values")? {
             r.arg_values.extend(constants::arg_values(&f, &s)?);
         }
     }
+    Ok(())
+}
+
+/// ATL-2.9: the source form of each subject the library's layouts, module state and constant
+/// sets name with a source, with the checks of what each offers.
+fn subject_forms(
+    serve: &crate::spike::Serve,
+    out: &std::path::Path,
+    library: &str,
+    r: &mut atlas_fake::Recording,
+) -> Result<(), String> {
+    use atlas_api::FormFor;
+    // A local's form needs the line its token's menu names: code_views records those.
+    let wanted: Vec<FormFor> = atlas_fake::source_subjects(r)
+        .into_iter()
+        .filter(|of| !matches!(of, FormFor::Local { .. }))
+        .filter(|of| !r.function_views.source_forms.iter().any(|(k, _)| k == of))
+        .collect();
+    let image = r
+        .functions
+        .iter()
+        .map(|(f, _)| f.clone())
+        .find(|f| f.library == library);
+    let Some(image) = image else { return Ok(()) };
+    let mut forms: crate::code_views::LocalForms = (vec![], vec![]);
+    for of in wanted {
+        crate::code_views::form_and_checks(serve, out, &image, of, None, &mut forms)?;
+    }
+    r.function_views.source_forms.extend(forms.0);
+    r.function_views.checks.extend(forms.1);
     Ok(())
 }
 

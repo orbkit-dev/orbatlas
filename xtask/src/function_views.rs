@@ -8,10 +8,11 @@ use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
     Declaration, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor, FunctionId,
     FunctionList, Level, LevelChoice, ListGroup, ListQuery, ListRow, ListView, Mark, Paragraph,
-    Part, Pick, PickRefused, Refusal, Reuse, SourceForm, SourceKind, StepAt, TextAsk, Typed,
+    Part, Pick, PickRefused, Refusal, Reuse, SeeAlsoChoice, SourceForm, SourceKind, StepAt,
+    TextAsk, Typed,
 };
 use atlas_fake::{FunctionViews, Recording};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::spike::{pct, route_of, Serve};
 
@@ -720,6 +721,8 @@ fn fill_in(
         notes: vec![],
         arity: None,
         carry: vec![],
+        see_also: None,
+        ready: None,
     };
     if !fill.form {
         return Ok(fill);
@@ -846,24 +849,17 @@ fn fill_in(
             fill.carry = sections_of(carry, &[CarrySection::ReturnValues, CarrySection::Errors]);
         }
         "see_also" => {
-            let all = strings(&head["see_also"]);
-            fill.notes.push(format!(
-                "see also: {} (atlas-api has no edit of see also yet)",
-                if all.is_empty() {
-                    "none".into()
-                } else {
-                    all.join(", ")
-                }
-            ));
+            let listed = strings(&head["see_also"]);
+            let proposed = match &r.see_also {
+                Ok(v) => strings(v)
+                    .into_iter()
+                    .filter(|p| !listed.contains(p))
+                    .collect(),
+                Err(_) => vec![],
+            };
+            fill.see_also = Some(SeeAlsoChoice { listed, proposed });
         }
-        "ready" => fill.notes.push(format!(
-            "ready: {} (atlas-api has no edit of ready yet)",
-            if head["ready"].as_bool().unwrap_or(false) {
-                "yes"
-            } else {
-                "no"
-            }
-        )),
+        "ready" => fill.ready = Some(head["ready"].as_bool().unwrap_or(false)),
         other => fill
             .notes
             .push(format!("a step of kind {other}: nothing to fill in here")),
@@ -1003,36 +999,114 @@ fn level(v: &Value) -> Option<Level> {
     })
 }
 
-/// The source form of a function's part, or (with the line of annotations/ serve names as its
-/// `target`) of a local's.
-pub fn source_form(
-    serve: &Serve,
-    out: &Path,
+/// The line of annotations/ serve's annotation form asks the source of, for the subjects that
+/// are one; a local's is the one its token's menu names.
+pub fn annotation_target(of: &FormFor, target: Option<&Value>) -> Option<Value> {
+    let word = |p: &Part| match p {
+        Part::Name => "name",
+        Part::Type => "type",
+    };
+    Some(match of {
+        FormFor::Local { .. } => target?.clone(),
+        FormFor::Label { address, .. } => json!({"kind": "label_source", "address": address}),
+        FormFor::Global {
+            at,
+            part: Part::Name,
+            ..
+        } => json!({"kind": "global_source", "at": at}),
+        FormFor::Global { at, part, .. } => {
+            json!({"kind": "global_scalar_source", "at": at, "part": word(part)})
+        }
+        FormFor::GlobalField {
+            at, offset, part, ..
+        } => json!({"kind": "global_field_source", "at": at, "offset": offset, "part": word(part)}),
+        _ => return None,
+    })
+}
+
+/// The function an API structure's layout key names (`<library>:<nid>:arg<n>`).
+pub fn layout_function(layout: &str) -> Option<FunctionId> {
+    let mut it = layout.split(':');
+    Some(FunctionId {
+        library: it.next()?.into(),
+        function: it.next()?.into(),
+    })
+}
+
+/// Where serve answers the source form of `of` and its check (the check's query begun), and the
+/// name of its raw answer. serve has no form of an API structure's own: its name and a field's
+/// name are asked as the structure of the function it is an argument of, a field's type as a
+/// type, which accept the same kinds (abi-session's `accepts`).
+fn form_route(
     f: &FunctionId,
     of: &FormFor,
     target: Option<&Value>,
-) -> Result<Result<SourceForm, Refusal>, String> {
-    let (path, raw) = match (of, target) {
-        (FormFor::Part { part, .. }, _) => (
-            route_of(f, &format!("source-form?part={}", pct(part))),
-            format!("source-form-{part}"),
-        ),
-        (FormFor::Local { local, .. }, Some(t)) => (
-            route_of(
-                f,
-                &format!("annotation-source-form?target={}", pct(&t.to_string())),
-            ),
-            format!("annotation-source-form-{}", local.storage.words()),
-        ),
-        (FormFor::Local { .. }, None) => return Err("a local's form needs its target".into()),
+) -> Result<(String, String, String), String> {
+    if let Some(t) = annotation_target(of, target) {
+        let on = match of {
+            FormFor::Label { function, .. }
+            | FormFor::Global { function, .. }
+            | FormFor::GlobalField { function, .. } => function,
+            _ => f,
+        };
+        let t = pct(&t.to_string());
+        return Ok((
+            route_of(on, &format!("annotation-source-form?target={t}")),
+            route_of(on, &format!("annotation-source-form/check?target={t}")),
+            format!("annotation-source-form-{}", of.words()),
+        ));
+    }
+    let part = |p: &str| {
+        (
+            format!("source-form?part={}", pct(p)),
+            format!("source-form/check?part={}", pct(p)),
+        )
     };
-    let v = match get(serve, out, &path, &raw_name(f, &raw))? {
-        Ok(v) => v,
-        Err(r) => return Ok(Err(r)),
+    let (on, (form, check)) = match of {
+        FormFor::Part { part: p, .. } => (f.clone(), part(p)),
+        FormFor::Structure { layout }
+        | FormFor::Field {
+            layout,
+            part: Part::Name,
+            ..
+        } => (
+            layout_function(layout).ok_or("a layout key names no function")?,
+            part("structure"),
+        ),
+        FormFor::Field { layout, .. } => (
+            layout_function(layout).ok_or("a layout key names no function")?,
+            part("type"),
+        ),
+        FormFor::ConstantValue { library, set } | FormFor::Binding { library, set } => {
+            let p = if matches!(of, FormFor::Binding { .. }) {
+                "binding"
+            } else {
+                "value"
+            };
+            let base = format!("/api/libraries/{library}/constants/{}", pct(set));
+            return Ok((
+                format!("{base}/source-form?part={p}"),
+                format!("{base}/source-form/check?part={p}"),
+                format!("constant-source-form-{set}-{p}"),
+            ));
+        }
+        FormFor::Local { .. } => return Err("a local's form needs its target".into()),
+        _ => return Err(format!("no route of serve's asks {}", of.words())),
     };
-    Ok(Ok(SourceForm {
+    Ok((
+        route_of(&on, &form),
+        route_of(&on, &check),
+        format!("source-form-{}", of.words()),
+    ))
+}
+
+/// serve's source form as atlas-api's, for `of`. A form serve answers for another subject (an
+/// API structure's) is titled for `of`, and backs nothing else: those edits carry no `also`.
+pub fn form_of(of: &FormFor, v: &Value) -> SourceForm {
+    let other = matches!(of, FormFor::Structure { .. } | FormFor::Field { .. });
+    SourceForm {
         of: of.clone(),
-        title: s(&v["title"]),
+        title: if other { of.words() } else { s(&v["title"]) },
         text: if v["text"].is_object() {
             Some(TextAsk {
                 label: s(&v["text"]["label"]),
@@ -1066,18 +1140,45 @@ pub fn source_form(
                 level: level(&k["level"]),
             })
             .collect(),
-        backs: v["backs"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .map(|b| Back {
-                id: s(&b["id"]),
-                label: s(&b["label"]),
-                kinds: strings(&b["kinds"]),
-            })
-            .collect(),
-    }))
+        backs: if other {
+            Vec::new()
+        } else {
+            v["backs"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .map(|b| Back {
+                    id: s(&b["id"]),
+                    label: s(&b["label"]),
+                    kinds: strings(&b["kinds"]),
+                })
+                .collect()
+        },
+    }
+}
+
+/// The source form of `of` as serve answers it; a local's with the line of annotations/ serve
+/// names as its `target`.
+pub fn source_form(
+    serve: &Serve,
+    out: &Path,
+    f: &FunctionId,
+    of: &FormFor,
+    target: Option<&Value>,
+) -> Result<Result<SourceForm, Refusal>, String> {
+    let (path, _, raw) = form_route(f, of, target)?;
+    let raw: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Ok(get(serve, out, &path, &raw_name(f, &raw))?.map(|v| form_of(of, &v)))
 }
 
 /// The pick a kind makes as the form first shows it: each level's choice picked, and nothing
@@ -1140,24 +1241,22 @@ pub fn check(
     ask: &CheckAsk,
     target: Option<&Value>,
 ) -> Result<Result<Checked, Refusal>, String> {
-    let mut query = match (&ask.of, target) {
-        (FormFor::Part { part, .. }, _) => format!("source-form/check?part={}", pct(part)),
-        (FormFor::Local { .. }, Some(t)) => format!(
-            "annotation-source-form/check?target={}",
-            pct(&t.to_string())
-        ),
-        (FormFor::Local { .. }, None) => return Err("a local's check needs its target".into()),
-    };
+    let (_, mut path, _) = form_route(f, &ask.of, target)?;
     if !ask.also.is_empty() {
-        query.push_str(&format!("&also={}", pct(&ask.also.join(","))));
+        path.push_str(&format!("&also={}", pct(&ask.also.join(","))));
     }
     for (k, v) in &ask.pick {
-        query.push_str(&format!("&{k}={}", pct(v)));
+        path.push_str(&format!("&{k}={}", pct(v)));
     }
-    let path = route_of(f, &query);
     let (status, body) = serve.get(&path)?;
     let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
-    Ok(match status {
+    checked_of(status, &v).ok_or_else(|| format!("{path}: {status} {body}"))
+}
+
+/// serve's check as atlas-api's: what the pick would write, or the field refused; `None` for a
+/// status serve does not answer a check with.
+pub fn checked_of(status: u16, v: &Value) -> Option<Result<Checked, Refusal>> {
+    Some(match status {
         200 => Ok(Checked {
             cited: cited(&v["cited"]),
             line: v["line"].as_str().map(String::from),
@@ -1178,6 +1277,6 @@ pub fn check(
             field: None,
             why: s(&v["refused"]),
         }),
-        _ => return Err(format!("{path}: {status} {body}")),
+        _ => return None,
     })
 }

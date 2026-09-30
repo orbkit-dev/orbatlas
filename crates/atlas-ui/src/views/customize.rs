@@ -10,8 +10,9 @@ use atlas_api::{
     Revision, Source, TrialAsk,
 };
 
-use crate::components::{dialog, SourceFormState};
+use crate::components::{dialog, source_kind, SourceFormState};
 use crate::theme::Theme;
+use crate::LineAt;
 
 /// The type list's entry that makes a new structure of the image.
 pub const NEW_STRUCTURE: &str = "a new structure…";
@@ -82,7 +83,13 @@ impl Customize {
         }
     }
 
-    pub fn ui(&mut self, ctx: &egui::Context, t: &Theme, atlas: &mut dyn Atlas) -> Outcome {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        line: Option<&LineAt>,
+    ) -> Outcome {
         let about = format!("{} · annotations/, this image only", self.form.name);
         let r = dialog(
             ctx,
@@ -94,7 +101,7 @@ impl Customize {
             |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(ctx.content_rect().height() * 0.6)
-                    .show(ui, |ui| self.fields(ui, t, atlas));
+                    .show(ui, |ui| self.fields(ui, t, atlas, line));
                 let mut out = Outcome::Open;
                 ui.horizontal(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
@@ -126,7 +133,7 @@ impl Customize {
         }
     }
 
-    fn fields(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas) {
+    fn fields(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, line: Option<&LineAt>) {
         egui::Grid::new("customize-fields")
             .num_columns(2)
             .spacing([10.0, 8.0])
@@ -254,7 +261,7 @@ impl Customize {
                 ui.end_row();
             });
         if let Some(f) = &mut self.source_form {
-            f.ui(ui, t, atlas, self.refusal.as_ref());
+            f.ui(ui, t, atlas, self.refusal.as_ref(), line);
         }
         self.preview(ui, t, atlas);
         if !self.form.uses.is_empty() {
@@ -485,18 +492,5 @@ impl Customize {
                 Outcome::Open
             }
         }
-    }
-}
-
-/// The kind of source a pick is, as the source form names it.
-fn source_kind(s: &Source) -> &'static str {
-    match s {
-        Source::Reading { .. } => "reading",
-        Source::Freebsd { .. } => "freebsd",
-        Source::ConsoleRun { .. } => "console-run",
-        Source::SonyString { .. } => "sony-string",
-        Source::CallSite { .. } => "call-site",
-        Source::ArgumentFlow { .. } => "argument-flow",
-        Source::Measurement { .. } => "measurement",
     }
 }

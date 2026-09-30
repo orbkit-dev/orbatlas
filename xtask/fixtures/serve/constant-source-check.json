@@ -1,0 +1,31 @@
+{
+  "body": {
+    "cited": {
+      "for": [
+        "binding"
+      ],
+      "kind": "freebsd",
+      "label": "FreeBSD 5ed7eb0d97ba time.h:401",
+      "text": "binding: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/sys/time.h:401"
+    },
+    "line": "{\"for\": [\"binding\"], \"kind\": \"freebsd\", \"commit\": \"5ed7eb0d97ba4436218e810f61bd059acba984c2\", \"at\": \"sys/sys/time.h:401\"}",
+    "quote": "time.h:401  #define\tCLOCK_PROCESS_CPUTIME_ID\t15",
+    "refused": null,
+    "source": {
+      "at": "sys/sys/time.h:401",
+      "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+      "for": [
+        "binding"
+      ],
+      "kind": "freebsd"
+    }
+  },
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/api/libraries/libSceTiny/constants/clockid/source-form/check?part=binding&kind=freebsd&commit=5ed7eb0d97ba4436218e810f61bd059acba984c2&file=sys/sys/time.h&line=401"
+  },
+  "route": "GET /api/libraries/{library}/constants/{set}/source-form/check",
+  "source": "code",
+  "status": 200
+}

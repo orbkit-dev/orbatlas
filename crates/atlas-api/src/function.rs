@@ -314,6 +314,21 @@ pub struct FillIn {
     pub arity: Option<ArityChoice>,
     /// FreeBSD's sections this step may carry.
     pub carry: Vec<CarrySection>,
+    /// The see also step's pages (ATL-2.9).
+    #[serde(default)]
+    pub see_also: Option<SeeAlsoChoice>,
+    /// The ready step's judgement, as names/ holds it now.
+    #[serde(default)]
+    pub ready: Option<bool>,
+}
+
+/// The manual pages a function's page refers to: those listed, and those proposed (the
+/// functions it shares a structure, a set or a caller with). A reference, it takes no source.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeeAlsoChoice {
+    /// `name(section)`, as the page lists it.
+    pub listed: Vec<String>,
+    pub proposed: Vec<String>,
 }
 
 /// The arity a person may choose within the measured bounds (decision-39).
@@ -389,14 +404,99 @@ impl CarrySection {
     }
 }
 
-/// What a source form asks the source of.
+/// What a source form asks the source of: any subject a person names with a source (ATL-2.9).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum FormFor {
-    /// A part of a function's names entry (`FieldOf::part`).
+    /// A part of a function's names entry (`FieldOf::part`), a parameter's included.
     Part { function: FunctionId, part: String },
-    /// A local's line of annotations/: its name, or its type.
+    /// A local's line of annotations/: its name, or its type. One value of a merged variable is a
+    /// local by its own register and usepoint.
     Local { local: LocalId, part: Part },
+    /// An API structure's name (names/), by its layout key.
+    Structure { layout: String },
+    /// A field of an API structure: its name, or its type.
+    Field {
+        layout: String,
+        index: usize,
+        part: Part,
+    },
+    /// A name for the unexported function start at `address` (annotations/).
+    Label { function: FunctionId, address: u64 },
+    /// What is laid over the range of the image's data at `at` (annotations/): the name of its
+    /// structure or of its one value, or that value's type.
+    Global {
+        function: FunctionId,
+        at: u64,
+        part: Part,
+    },
+    /// A field of the structure laid at `at`, `offset` bytes in: its name, or its type.
+    GlobalField {
+        function: FunctionId,
+        at: u64,
+        offset: u64,
+        part: Part,
+    },
+    /// A value of a constant set.
+    ConstantValue { library: String, set: String },
+    /// What a constant set is bound to.
+    Binding { library: String, set: String },
+}
+
+fn part_word(part: Part) -> &'static str {
+    match part {
+        Part::Name => "name",
+        Part::Type => "type",
+    }
+}
+
+impl FormFor {
+    /// The part the source backs, as the form's "it also backs" names it first.
+    pub fn part_words(&self) -> String {
+        match self {
+            FormFor::Part { part, .. } => part.clone(),
+            FormFor::Local { part, .. }
+            | FormFor::Field { part, .. }
+            | FormFor::Global { part, .. }
+            | FormFor::GlobalField { part, .. } => part_word(*part).into(),
+            FormFor::Structure { .. } => "structure".into(),
+            FormFor::Label { .. } => "name".into(),
+            FormFor::ConstantValue { .. } => "value".into(),
+            FormFor::Binding { .. } => "binding".into(),
+        }
+    }
+
+    /// The subject in words, as a message about the form names it.
+    pub fn words(&self) -> String {
+        match self {
+            FormFor::Part { function, part } => format!("{part} of {}", function.function),
+            FormFor::Local { local, part } => {
+                format!(
+                    "the {} of the local {}",
+                    part_word(*part),
+                    local.storage.words()
+                )
+            }
+            FormFor::Structure { layout } => format!("the structure {layout}"),
+            FormFor::Field {
+                layout,
+                index,
+                part,
+            } => format!("the {} of field {index} of {layout}", part_word(*part)),
+            FormFor::Label { address, .. } => format!("the name of fn_{address:x}"),
+            FormFor::Global { at, part, .. } => {
+                format!("the {} of the global at {at:#x}", part_word(*part))
+            }
+            FormFor::GlobalField {
+                at, offset, part, ..
+            } => format!(
+                "the {} of the field +{offset} of the global at {at:#x}",
+                part_word(*part)
+            ),
+            FormFor::ConstantValue { set, .. } => format!("a value of the set {set}"),
+            FormFor::Binding { set, .. } => format!("the binding of the set {set}"),
+        }
+    }
 }
 
 /// A pick of the source form: the fields of a source (`kind`, `commit`, `file`, `line`, `image`,
@@ -506,6 +606,44 @@ pub struct CheckAsk {
 }
 
 impl Source {
+    /// The pick that writes it: what [`Source::from_pick`] reads back as it.
+    pub fn pick(&self) -> Pick {
+        let mut p = Pick::new();
+        let mut set = |k: &str, v: &str| {
+            p.insert(k.into(), v.into());
+        };
+        match self {
+            Source::Reading { image, at } | Source::CallSite { image, at } => {
+                set("image", image);
+                set("at", at);
+            }
+            Source::Freebsd { commit, file, line } => {
+                set("commit", commit);
+                set("file", file);
+                set("line", &line.to_string());
+            }
+            Source::ConsoleRun { run } => set("run", run),
+            Source::SonyString { image, at, text } => {
+                set("image", image);
+                set("at", at);
+                set("text", text);
+            }
+            Source::ArgumentFlow { chain } => set("chain", chain),
+            Source::Measurement { fact } => set("fact", fact),
+        }
+        let kind = match self {
+            Source::Reading { .. } => "reading",
+            Source::CallSite { .. } => "call-site",
+            Source::Freebsd { .. } => "freebsd",
+            Source::ConsoleRun { .. } => "console-run",
+            Source::SonyString { .. } => "sony-string",
+            Source::ArgumentFlow { .. } => "argument-flow",
+            Source::Measurement { .. } => "measurement",
+        };
+        p.insert("kind".into(), kind.into());
+        p
+    }
+
     /// The source a pick writes, or the field it lacks.
     pub fn from_pick(pick: &Pick) -> Result<Source, PickRefused> {
         let get = |key: &str| {
@@ -585,6 +723,42 @@ mod tests {
         assert_eq!(
             Source::from_pick(&q).map_err(|r| r.field),
             Err("line".into())
+        );
+    }
+
+    #[test]
+    fn a_source_s_pick_writes_it_back() {
+        let sources = [
+            Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x4".into(),
+            },
+            Source::Freebsd {
+                commit: "5ed7eb0d97ba".into(),
+                file: "sys/sys/time.h".into(),
+                line: 401,
+            },
+            Source::SonyString {
+                image: "a".into(),
+                at: "0x1".into(),
+                text: "t".into(),
+            },
+            Source::Measurement { fact: "f".into() },
+        ];
+        for s in sources {
+            assert_eq!(Source::from_pick(&s.pick()), Ok(s.clone()));
+        }
+        // Control: a pick of a call site is not a reading's, though its fields are the same.
+        let site = Source::CallSite {
+            image: "a".into(),
+            at: "0x1".into(),
+        };
+        assert_ne!(
+            Source::from_pick(&site.pick()),
+            Ok(Source::Reading {
+                image: "a".into(),
+                at: "0x1".into()
+            })
         );
     }
 

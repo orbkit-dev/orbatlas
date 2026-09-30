@@ -222,8 +222,57 @@ pub fn record(serve: &Serve, out: &Path, r: &Recording) -> Result<(CodeViews, Lo
                     Ok(g) => Ok(global(serve, f, &g)?),
                     Err(r) => Err(r),
                 };
+                // ATL-2.9: the source forms of the structure over it and of its field.
+                if let Ok(g) = &proposal {
+                    for of in [
+                        FormFor::Global {
+                            function: f.clone(),
+                            at: g.start,
+                            part: Part::Name,
+                        },
+                        FormFor::GlobalField {
+                            function: f.clone(),
+                            at: g.start,
+                            offset: g.offset,
+                            part: Part::Name,
+                        },
+                    ] {
+                        form_and_checks(serve, out, f, of, None, &mut forms)?;
+                    }
+                }
                 v.globals.push((at, proposal));
             }
+        }
+        // ATL-2.9: each value of a merged variable, a local of its own register and usepoint.
+        // Code read-only (a library nothing measures) names nothing.
+        for value in c.values.iter().filter(|_| c.banner.is_none()) {
+            let Some(storage) = &value.storage else {
+                continue;
+            };
+            let target = json!({"kind": "local_source", "function": c.address,
+                                "storage": crate::commands::storage_json(storage), "part": "name"});
+            let of = FormFor::Local {
+                local: LocalId {
+                    function: f.clone(),
+                    storage: storage.clone(),
+                },
+                part: Part::Name,
+            };
+            form_and_checks(serve, out, f, of, Some(&target), &mut forms)?;
+        }
+        // A label of the first unexported start the C calls, else of the function shown.
+        let unexported = c.lines.iter().find_map(|l| {
+            l.calls.iter().find_map(|call| {
+                let t = call.target.as_ref()?;
+                u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
+            })
+        });
+        if c.banner.is_none() {
+            let of = FormFor::Label {
+                function: f.clone(),
+                address: unexported.unwrap_or(c.address),
+            };
+            form_and_checks(serve, out, f, of, None, &mut forms)?;
         }
         // Each local: its source forms in annotations/, and the C after the edits recorded.
         let locals: Vec<_> = r.forms.iter().filter(|x| x.local.function == *f).collect();
@@ -309,6 +358,29 @@ pub fn record(serve: &Serve, out: &Path, r: &Recording) -> Result<(CodeViews, Lo
         }
     }
     Ok((v, forms))
+}
+
+/// The source form of `of` and the checks of what it offers, once each.
+pub fn form_and_checks(
+    serve: &Serve,
+    out: &Path,
+    f: &FunctionId,
+    of: FormFor,
+    target: Option<&Value>,
+    forms: &mut LocalForms,
+) -> Result<(), String> {
+    if forms.0.iter().any(|(k, _)| *k == of) {
+        return Ok(());
+    }
+    let sf = source_form(serve, out, f, &of, target)?;
+    if let Ok(sf) = &sf {
+        for ask in asks(sf) {
+            let checked = check(serve, out, f, &ask, target)?;
+            forms.1.push((ask, checked));
+        }
+    }
+    forms.0.push((of, sf));
+    Ok(())
 }
 
 fn global(serve: &Serve, f: &FunctionId, g: &Value) -> Result<GlobalProposal, String> {

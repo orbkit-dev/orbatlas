@@ -17,7 +17,7 @@ use crate::components::{call_card, code_line, token_menu, TokenLook};
 use crate::keys::KeyMap;
 use crate::shell::action_command;
 use crate::theme::Theme;
-use crate::Selection;
+use crate::{LineAt, Selection};
 
 /// What closes the token menu. All are on; a test turns one off as its control.
 #[derive(Clone, Copy, Debug)]
@@ -522,6 +522,42 @@ impl CodeView {
         status: &mut Option<String>,
         keys: &KeyMap,
     ) {
+        self.draw(ui, t, atlas, sel, status, keys);
+        sel.line = self.line_at(sel);
+    }
+
+    /// The line the selected token is on, in the reading shown, with its address where the line
+    /// has one: the shared selection a source form reads (ATL-2.9).
+    pub fn line_at(&self, sel: &Selection) -> Option<LineAt> {
+        let token = sel.token.as_ref()?;
+        let shown = self.shown()?;
+        if token.function != shown.function {
+            return None;
+        }
+        let address = match self.view {
+            View::C => None,
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.lines.get(token.line)?.address,
+                _ => None,
+            },
+        };
+        Some(LineAt {
+            function: token.function.clone(),
+            view: self.view,
+            line: token.line,
+            address,
+        })
+    }
+
+    fn draw(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        status: &mut Option<String>,
+        keys: &KeyMap,
+    ) {
         let Some(function) = sel.function.clone() else {
             ui.label(RichText::new("choose a function").color(t.dim));
             return;
@@ -893,8 +929,10 @@ impl CodeView {
             self.follow(at, atlas, sel, status);
         }
 
+        let line = self.line_at(sel);
+        let line = line.as_ref();
         if let Some(customize) = &mut self.customize {
-            match customize.ui(&ctx, t, atlas) {
+            match customize.ui(&ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.customize = None,
                 Outcome::Applied(message) => {
@@ -904,7 +942,7 @@ impl CodeView {
             }
         }
         if let Some(value) = &mut self.value {
-            match value.ui(&ctx, t, atlas) {
+            match value.ui(&ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.value = None,
                 Outcome::Applied(message) => {
@@ -914,7 +952,7 @@ impl CodeView {
             }
         }
         if let Some(global) = &mut self.global {
-            match global.ui(&ctx, t, atlas) {
+            match global.ui(&ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.global = None,
                 Outcome::Applied(message) => {

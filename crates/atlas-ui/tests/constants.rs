@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{harness_of, has, shot};
+use support::{harness_of, harness_sized, has, shot};
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
@@ -25,11 +25,16 @@ fn takes_mode(r: &Recording) -> FunctionId {
 }
 
 fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
+    open_sized(r, tab, support::SIZE)
+}
+
+/// A taller harness draws a step's source form whole.
+fn open_sized(r: Recording, tab: Tab, size: (f32, f32)) -> Harness<'static, AtlasUi> {
     let function = takes_mode(&r);
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
     app.dock = egui_dock::DockState::new(vec![tab]);
     app.sel.function = Some(function);
-    let mut h = harness_of(app);
+    let mut h = harness_sized(app, size);
     h.run_steps(2);
     h
 }
@@ -199,7 +204,7 @@ fn a_person_s_value_is_added_with_its_source_and_removed() {
 
 #[test]
 fn a_set_is_bound_to_a_type_with_its_source_and_unbound_from_a_parameter() {
-    let mut h = open(tiny(), Tab::Constants);
+    let mut h = open_sized(tiny(), Tab::Constants, (1440.0, 1900.0));
     click(&mut h, "bind");
     let before = revision(&h);
     // Control first: nothing typed binds nothing.
@@ -207,14 +212,21 @@ fn a_set_is_bound_to_a_type_with_its_source_and_unbound_from_a_parameter() {
     assert_eq!(revision(&h), before);
     assert!(has(&h, "a type, or a function's argument or return"));
     type_into(&mut h, "type", "clockid_t");
-    h.get_by_role_and_label(Role::ComboBox, "source").click();
-    h.run_steps(2);
-    // The combo's own row, drawn last: the binding's chip says the same.
-    h.query_all_by_label("freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/sys/time.h:401")
+    // The source: the one form for the set's binding (ATL-2.9), FreeBSD's #define picked.
+    button(&mut h, "change: the source");
+    assert!(has(&h, "How do you know?"), "change opens no source form");
+    button(&mut h, "FreeBSD");
+    // The form's choice, drawn after the set's own row of that name.
+    h.query_all_by_role_and_label(Role::Button, "CLOCK_PROCESS_CPUTIME_ID")
         .last()
-        .expect("the source offered")
+        .expect("the #define offered")
         .click();
     h.run_steps(3);
+    assert!(
+        has(&h, "✓ cites FreeBSD 5ed7eb0d97ba time.h:401"),
+        "the pick is not checked as the fixtures check it"
+    );
+    shot(&mut h, "constants-binding-source");
     button(&mut h, "Bind");
     assert_eq!(revision(&h), before + 1);
     assert_eq!(
