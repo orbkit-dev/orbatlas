@@ -8,3 +8,15 @@ publish = false
 
 [dependencies]
 atlas-api = { path = "../atlas-api" }
+egui.workspace = true
+eframe.workspace = true
+egui_dock.workspace = true
+egui_commonmark.workspace = true
+egui_extras.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+atlas-fake = { path = "../atlas-fake" }
+egui_kittest.workspace = true
+image.workspace = true

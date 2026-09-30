@@ -1,5 +1,5 @@
 # Pinned: a toolchain that drifts turns a reproducible measurement into an anecdote.
-# The egui spike decides whether this moves (egui's minimum Rust version).
+# 1.95 is egui 0.36's minimum Rust version (ATL-1: egui, eframe, egui_dock 0.21, egui_commonmark 0.25).
 [toolchain]
-channel = "1.83"
+channel = "1.95"
 components = ["rustfmt", "clippy"]

@@ -8,3 +8,5 @@ publish = false
 
 [dependencies]
 atlas-api = { path = "../atlas-api" }
+serde.workspace = true
+serde_json.workspace = true

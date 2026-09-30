@@ -1,0 +1,655 @@
+//! `record-spike`: ATL-1's recording, read from ps4-abi's own serve and its pinned mandoc, and
+//! translated into atlas-api's types. It holds Sony's code as decompiled C, so it is written under
+//! `~/.cache/orbatlas-spike/` (atlas_fake::spike_dir) and never into this repository.
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use atlas_api::{
+    Action, Call, CallAt, CallCard, CodeLine, CustomizeForm, FunctionC, FunctionId, LocalId,
+    ManualPage, MenuItem, MenuKind, PageId, Param, Refusal, Revision, Said, Signature, SourceLine,
+    Step, StepState, Steps, Storage, Subject, Token, TokenAt, TokenKind, TokenMenu,
+};
+use atlas_fake::Recording;
+use serde_json::Value;
+
+const LIBRARY: &str = "libSceRandom";
+const NID: &str = "PI7jIZj4pcE";
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let mut repo = std::env::var_os("PS4ABI_REPO").map(PathBuf::from);
+    let mut port: u16 = 7391;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--ps4-abi" => repo = it.next().map(PathBuf::from),
+            "--port" => {
+                port = it
+                    .next()
+                    .and_then(|p| p.parse().ok())
+                    .ok_or("--port takes a number")?
+            }
+            other => return Err(format!("record-spike does not take {other}")),
+        }
+    }
+    let repo = repo.ok_or("record-spike needs --ps4-abi <checkout> (or PS4ABI_REPO)")?;
+    if port == 7373 {
+        return Err("7373 is the owner's serve: record on another port".into());
+    }
+    let out = atlas_fake::spike_dir();
+    std::fs::create_dir_all(out.join("raw")).map_err(|e| format!("{}: {e}", out.display()))?;
+
+    let pins = std::fs::read_to_string(repo.join("pins.toml"))
+        .map_err(|e| format!("{}: {e}", repo.join("pins.toml").display()))?;
+    let page = unlink_page(&pins)?;
+
+    let serve = Serve::start(&repo, port)?;
+    let recording = record(&serve, &out, &repo, page);
+    drop(serve);
+    let recording = recording?;
+    let path = atlas_fake::recording_path();
+    let text = serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let fake = atlas_fake::Fake::new(recording);
+    let gaps = fake.gaps();
+    println!(
+        "record-spike: {} ({} menus, {} cards, {} forms); {} gaps",
+        path.display(),
+        fake.recording().menus.len(),
+        fake.recording().cards.len(),
+        fake.recording().forms.len(),
+        gaps.len()
+    );
+    for g in gaps {
+        println!("  {g}");
+    }
+    Ok(())
+}
+
+/// A `ps4-abi serve` of the checkout's own build, stopped when dropped.
+struct Serve {
+    child: Child,
+    port: u16,
+}
+
+impl Serve {
+    fn start(repo: &Path, port: u16) -> Result<Serve, String> {
+        let bin = repo.join("target/release/ps4-abi");
+        let child = Command::new(&bin)
+            .args(["serve", "--port", &port.to_string()])
+            .current_dir(repo)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("{}: {e} (build ps4-abi first)", bin.display()))?;
+        let serve = Serve { child, port };
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(60) {
+            if let Ok((200, _)) = serve.get("/api/health") {
+                return Ok(serve);
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        Err(format!("ps4-abi serve did not answer on port {port}"))
+    }
+
+    /// GET over HTTP/1.0: the status and the body.
+    fn get(&self, path: &str) -> Result<(u16, String), String> {
+        let mut s = TcpStream::connect(("127.0.0.1", self.port)).map_err(|e| e.to_string())?;
+        write!(
+            s,
+            "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+            self.port
+        )
+        .map_err(|e| e.to_string())?;
+        let mut raw = Vec::new();
+        s.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+        let raw = String::from_utf8(raw).map_err(|e| e.to_string())?;
+        let (head, body) = raw.split_once("\r\n\r\n").ok_or("no header")?;
+        let status = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .ok_or("no status")?;
+        let chunked = head.lines().any(|l| {
+            l.to_ascii_lowercase()
+                .starts_with("transfer-encoding: chunked")
+        });
+        Ok((status, if chunked { dechunk(body) } else { body.into() }))
+    }
+
+    /// The JSON of a function route of the function recorded, kept raw beside the recording.
+    fn json(&self, out: &Path, route: &str, raw_name: &str) -> Result<Value, String> {
+        match self.answer(out, route, raw_name)? {
+            Ok(v) => Ok(v),
+            Err(r) => Err(format!("{route}: {r}")),
+        }
+    }
+
+    /// As [`Serve::json`], with serve's 404 and 422 kept as the refusal they are.
+    fn answer(
+        &self,
+        out: &Path,
+        route: &str,
+        raw_name: &str,
+    ) -> Result<Result<Value, Refusal>, String> {
+        let path = format!("/api/libraries/{LIBRARY}/functions/{NID}/{route}");
+        let (status, body) = self.get(&path)?;
+        std::fs::write(out.join("raw").join(format!("{raw_name}.json")), &body)
+            .map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_str(&body).map_err(|e| format!("{path}: {e}"))?;
+        let why = v["refused"].as_str().unwrap_or_default().to_string();
+        match status {
+            200 => Ok(Ok(v)),
+            404 => Ok(Err(Refusal::NotFound { why })),
+            422 => Ok(Err(Refusal::Refused { field: None, why })),
+            _ => Err(format!("{path}: {status} {body}")),
+        }
+    }
+}
+
+impl Drop for Serve {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn dechunk(body: &str) -> String {
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some((size, tail)) = rest.split_once("\r\n") {
+        let Ok(n) = usize::from_str_radix(size.trim(), 16) else {
+            break;
+        };
+        if n == 0 || tail.len() < n {
+            break;
+        }
+        out.push_str(&tail[..n]);
+        rest = tail[n..].trim_start_matches("\r\n");
+    }
+    out
+}
+
+fn record(serve: &Serve, out: &Path, repo: &Path, page: ManualPage) -> Result<Recording, String> {
+    let function = FunctionId {
+        library: LIBRARY.into(),
+        function: NID.into(),
+    };
+    let c = serve.json(out, "c", "c")?;
+    let c = function_c(&function, &c)?;
+
+    let mut cards = Vec::new();
+    let mut menus = Vec::new();
+    let mut forms = Vec::new();
+    for (i, line) in c.lines.iter().enumerate() {
+        for k in 0..line.calls.len() {
+            let v = serve.answer(
+                out,
+                &format!("card?view=c&line={i}&call={k}"),
+                &format!("card-{i}-{k}"),
+            )?;
+            let at = CallAt {
+                function: function.clone(),
+                line: i,
+                call: k,
+            };
+            let answer = match v {
+                Ok(v) => Ok(card(&v)?),
+                Err(r) => Err(r),
+            };
+            cards.push((at, answer));
+        }
+        for (j, t) in line.tokens.iter().enumerate() {
+            if t.text.trim().is_empty() {
+                continue;
+            }
+            let v = serve.answer(
+                out,
+                &format!("token?view=c&line={i}&token={j}&expect={}", pct(&t.text)),
+                &format!("token-{i}-{j}"),
+            )?;
+            let (m, form) = match v {
+                Ok(v) => {
+                    let (m, form) = menu(&function, &v)?;
+                    (Ok(m), form)
+                }
+                Err(r) => (Err(r), None),
+            };
+            menus.push((
+                TokenAt {
+                    function: function.clone(),
+                    line: i,
+                    token: j,
+                },
+                m,
+            ));
+            if let Some(form) = form {
+                if !forms.iter().any(|f: &CustomizeForm| f.local == form.local) {
+                    forms.push(form);
+                }
+            }
+        }
+    }
+    let steps = steps(&function, &serve.json(out, "steps", "steps")?)?;
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .current_dir(repo)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    Ok(Recording {
+        recorded_from: format!(
+            "ps4-abi serve at {commit}: {LIBRARY} {NID} ({}), the store's image; {}",
+            c.name, page.from
+        ),
+        revision: Some(Revision(1)),
+        functions: vec![(function, c.name.clone())],
+        c: vec![c],
+        cards,
+        menus,
+        forms,
+        steps: vec![steps],
+        pages: vec![page],
+    })
+}
+
+fn pct(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn text(v: &Value, key: &str) -> Result<String, String> {
+    v[key]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("no {key} in {v}"))
+}
+
+fn said(v: &Value) -> Option<Said> {
+    Some(Said {
+        kind: v["kind"].as_str()?.into(),
+        mark: v["mark"].as_str()?.into(),
+        words: v["words"].as_str()?.into(),
+    })
+}
+
+fn storage(v: &Value) -> Option<Storage> {
+    if let Some(offset) = v["stack"].as_str() {
+        return Some(Storage::Stack {
+            offset: offset.into(),
+        });
+    }
+    Some(Storage::Register {
+        register: v["register"].as_str()?.into(),
+        at: v["at"].as_str()?.into(),
+    })
+}
+
+fn token_kind(k: &str) -> Result<TokenKind, String> {
+    Ok(match k {
+        "type" => TokenKind::Type,
+        "function" => TokenKind::Function,
+        "keyword" => TokenKind::Keyword,
+        "constant" => TokenKind::Constant,
+        "comment" => TokenKind::Comment,
+        "variable" => TokenKind::Variable,
+        "parameter" => TokenKind::Parameter,
+        "global" => TokenKind::Global,
+        "operator" => TokenKind::Operator,
+        "syntax" => TokenKind::Syntax,
+        other => {
+            return Err(format!(
+                "a token kind serve has and atlas-api lacks: {other}"
+            ))
+        }
+    })
+}
+
+fn function_c(function: &FunctionId, v: &Value) -> Result<FunctionC, String> {
+    let mut lines = Vec::new();
+    for l in v["lines"].as_array().ok_or("no lines")? {
+        let calls: Vec<Call> = l["calls"]
+            .as_array()
+            .ok_or("no calls")?
+            .iter()
+            .map(|c| {
+                let j = &c["jump"];
+                Ok(Call {
+                    name: text(c, "name")?,
+                    said: said(&c["said"]),
+                    target: match (j["library"].as_str(), j["nid"].as_str()) {
+                        (Some(library), Some(nid)) => Some(FunctionId {
+                            library: library.into(),
+                            function: nid.into(),
+                        }),
+                        _ => None,
+                    },
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let mut tokens = Vec::new();
+        for t in l["tokens"].as_array().ok_or("no tokens")? {
+            let kind = token_kind(t["kind"].as_str().ok_or("no kind")?)?;
+            let text = text(t, "text")?;
+            // A call's token is the call of the same name, as serve's page finds it.
+            let subject = if let Some(s) = storage(&t["local"]) {
+                Some(Subject::Local { storage: s })
+            } else if let Some(a) = t["global"].as_u64() {
+                Some(Subject::Global { address: a })
+            } else if kind == TokenKind::Function {
+                calls
+                    .iter()
+                    .position(|c| c.name == text)
+                    .map(|call| Subject::Call { call })
+            } else {
+                None
+            };
+            tokens.push(Token {
+                text,
+                kind,
+                said: said(&t["said"]),
+                subject,
+            });
+        }
+        lines.push(CodeLine { tokens, calls });
+    }
+    Ok(FunctionC {
+        function: function.clone(),
+        name: text(v, "name")?,
+        address: v["address"].as_u64().ok_or("no address")?,
+        said: said(&v["said"]),
+        lines,
+        warnings: v["warnings"]
+            .as_array()
+            .map(|w| {
+                w.iter()
+                    .filter_map(|w| w.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
+fn card(v: &Value) -> Result<CallCard, String> {
+    let signature = if v["signature"].is_null() {
+        None
+    } else {
+        let s = &v["signature"];
+        Some(Signature {
+            returns: text(s, "returns")?,
+            params: s["params"]
+                .as_array()
+                .ok_or("no params")?
+                .iter()
+                .map(|p| Param {
+                    ty: p[0].as_str().unwrap_or_default().into(),
+                    name: p[1].as_str().unwrap_or_default().into(),
+                })
+                .collect(),
+            variadic: s["variadic"].as_bool().unwrap_or(false),
+        })
+    };
+    Ok(CallCard {
+        callee: FunctionId {
+            library: text(v, "library")?,
+            function: text(v, "function")?,
+        },
+        name: text(v, "name")?,
+        state: text(v, "state")?,
+        said: said(&v["said"]),
+        signature,
+        doc: v["doc"].as_str().map(String::from),
+        from: v["from"].as_str().unwrap_or_default().into(),
+        follow: v["follow"].as_str().unwrap_or_default().into(),
+        followable: v["followable"].as_bool().unwrap_or(false),
+    })
+}
+
+fn action(a: &str) -> Result<Action, String> {
+    Ok(match a {
+        "customize" => Action::Customize,
+        "value" => Action::Value,
+        "uses" => Action::Uses,
+        "copy" => Action::Copy,
+        "card" => Action::Card,
+        "follow" => Action::Follow,
+        "name" => Action::Name,
+        "global" => Action::Global,
+        other => return Err(format!("an action serve has and atlas-api lacks: {other}")),
+    })
+}
+
+/// `undefined1 [16]` as the element type and the count.
+fn array_of(ty: &str) -> (String, Option<u32>) {
+    if let Some((element, n)) = ty.trim().strip_suffix(']').and_then(|t| t.rsplit_once('[')) {
+        if let Ok(n) = n.trim().parse() {
+            return (element.trim().into(), Some(n));
+        }
+    }
+    (ty.trim().into(), None)
+}
+
+fn menu(function: &FunctionId, v: &Value) -> Result<(TokenMenu, Option<CustomizeForm>), String> {
+    let kind = match v["kind"].as_str().ok_or("no kind")? {
+        "local" => MenuKind::Local,
+        "call" => MenuKind::Call,
+        "global" => MenuKind::Global,
+        "constant" => MenuKind::Constant,
+        "none" => MenuKind::None,
+        other => {
+            return Err(format!(
+                "a menu kind serve has and atlas-api lacks: {other}"
+            ))
+        }
+    };
+    let items = v["items"]
+        .as_array()
+        .ok_or("no items")?
+        .iter()
+        .map(|i| {
+            Ok(MenuItem {
+                action: action(i["action"].as_str().ok_or("no action")?)?,
+                label: text(i, "label")?,
+                detail: i["detail"].as_str().unwrap_or_default().into(),
+                key: i["key"].as_str().map(String::from),
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    let l = &v["local"];
+    let form = if l.is_null() {
+        None
+    } else {
+        let (ty, array) = array_of(&text(l, "ty")?);
+        Some(CustomizeForm {
+            local: LocalId {
+                function: function.clone(),
+                storage: storage(&l["storage"]).ok_or("a local with no storage")?,
+            },
+            name: text(l, "name")?,
+            ty,
+            array,
+            types: l["types"]
+                .as_array()
+                .map(|t| {
+                    t.iter()
+                        .filter_map(|t| t.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            uses: l["uses"]
+                .as_array()
+                .map(|u| {
+                    u.iter()
+                        .filter_map(|u| u.as_u64().map(|u| u as usize))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            source: SourceLine {
+                label: l["source"]["cited"]["label"]
+                    .as_str()
+                    .unwrap_or("no source offered")
+                    .into(),
+            },
+        })
+    };
+    Ok((
+        TokenMenu {
+            kind,
+            head: text(v, "head")?,
+            items,
+        },
+        form,
+    ))
+}
+
+fn steps(function: &FunctionId, v: &Value) -> Result<Steps, String> {
+    let steps = v["steps"]
+        .as_array()
+        .ok_or("no steps")?
+        .iter()
+        .map(|s| {
+            Ok(Step {
+                label: text(s, "label")?,
+                text: text(s, "text")?,
+                state: match s["state"].as_str().ok_or("no state")? {
+                    "done" => StepState::Done,
+                    "current" => StepState::Current,
+                    "todo" => StepState::Todo,
+                    "waiting" => StepState::Waiting,
+                    "unsourced" => StepState::Unsourced,
+                    other => return Err(format!("a step state atlas-api lacks: {other}")),
+                },
+                why: s["why"].as_str().unwrap_or_default().into(),
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Steps {
+        function: function.clone(),
+        steps,
+        done: v["done"].as_u64().unwrap_or(0) as usize,
+        total: v["total"].as_u64().unwrap_or(0) as usize,
+    })
+}
+
+/// The value of `key` in the `[section]` of a pins.toml.
+fn pin(pins: &str, section: &str, key: &str) -> Option<String> {
+    let mut inside = false;
+    for line in pins.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line == format!("[{section}]");
+        } else if inside {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim() == key {
+                    return Some(v.trim().trim_matches('"').into());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// unlink(2) of ps4-abi's pinned FreeBSD 11 tree, by its pinned mandoc, as Markdown.
+///
+/// mandoc's Markdown output draws `.Xr` as plain text, so each `.Xr name section` is given to it
+/// as `.Lk man:name.section name(section)`, which it renders as a Markdown link.
+fn unlink_page(pins: &str) -> Result<ManualPage, String> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let commit = pin(pins, "freebsd.11", "commit").ok_or("pins.toml has no [freebsd.11] commit")?;
+    let version = pin(pins, "mandoc", "version").ok_or("pins.toml has no [mandoc] version")?;
+    let tree = home.join(format!(".cache/ps4-abi-freebsd-{}", &commit[..12]));
+    let file = "lib/libc/sys/unlink.2";
+    let mdoc = std::fs::read_to_string(tree.join(file)).map_err(|e| {
+        format!(
+            "{}: {e} (ps4-abi's scripts/fetch-freebsd.sh)",
+            tree.join(file).display()
+        )
+    })?;
+    let linked: String = mdoc
+        .lines()
+        .map(|l| match l.strip_prefix(".Xr ") {
+            Some(rest) => {
+                let mut w = rest.split_whitespace();
+                match (w.next(), w.next()) {
+                    (Some(name), Some(section)) => {
+                        let tail: Vec<&str> = w.collect();
+                        format!(
+                            ".Lk man:{name}.{section} {name}({section}) {}\n",
+                            tail.join(" ")
+                        )
+                    }
+                    _ => format!("{l}\n"),
+                }
+            }
+            None => format!("{l}\n"),
+        })
+        .collect();
+    let mandoc = home.join(format!(".cache/ps4-abi-mandoc/{version}/bin/mandoc"));
+    let mut child = Command::new(&mandoc)
+        .args(["-T", "markdown"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "{}: {e} (ps4-abi's scripts/fetch-mandoc.sh)",
+                mandoc.display()
+            )
+        })?;
+    child
+        .stdin
+        .take()
+        .ok_or("mandoc's stdin")?
+        .write_all(linked.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(format!("mandoc failed on {file}"));
+    }
+    let markdown = String::from_utf8(out.stdout).map_err(|e| e.to_string())?;
+    Ok(ManualPage {
+        page: PageId {
+            name: "unlink".into(),
+            section: "2".into(),
+        },
+        from: format!(
+            "FreeBSD 11 @ {} {file}, mandoc {version} -T markdown",
+            &commit[..12]
+        ),
+        markdown,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_array_type_splits_into_its_element_and_count() {
+        assert_eq!(array_of("undefined1 [16]"), ("undefined1".into(), Some(16)));
+        // Control: a type that is no array keeps its text and no count.
+        assert_eq!(array_of("int32_t"), ("int32_t".into(), None));
+    }
+
+    #[test]
+    fn a_pin_is_read_from_its_own_section_only() {
+        let pins = "[a]\nversion = \"1\"\n[mandoc]\nversion = \"1.14.6\"\n";
+        assert_eq!(pin(pins, "mandoc", "version").as_deref(), Some("1.14.6"));
+        assert_eq!(pin(pins, "b", "version"), None);
+    }
+
+    #[test]
+    fn a_chunked_body_is_joined() {
+        assert_eq!(dechunk("3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n"), "abcde");
+    }
+}

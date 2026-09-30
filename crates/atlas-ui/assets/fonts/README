@@ -1,0 +1,4 @@
+JetBrains Mono 2.304, the NL (no ligatures) faces, from
+https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip
+(sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf). SIL Open Font License 1.1: OFL.txt.
+NL because egui shapes with every OpenType feature on, and C must read == and != as typed.
