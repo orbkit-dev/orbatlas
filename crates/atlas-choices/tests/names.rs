@@ -1,0 +1,2011 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Plant one contradiction at a time between names/ and measured/ and require the check to refuse
+//! it. ABI-3 AC5, ported in ABI-14; the names are the Python's.
+//!
+//! ⚠ Paired both ways. The real names/libSceIme.yaml against the real measured/libSceIme.json must
+//! PASS, and so must the shapes the schema deliberately allows. Without those the refusals would
+//! also be satisfied by a checker that rejects everything.
+
+use std::collections::BTreeSet;
+
+mod support;
+
+use atlas_choices::names::{is_filler, nid, read, type_size, Fault, SCHEMA};
+use serde_json::{json, Map, Value};
+use support::check;
+
+const PARAM_INIT: &str = "WmYDzdC4EHI"; // sceImeParamInit: floor 1, one pointer, 96 bytes written
+const STRUCT: &str = "libSceIme:WmYDzdC4EHI:arg0";
+
+/// ps4-abi's measured/libSceIme.json as it is committed.
+fn real_measured() -> Value {
+    support::committed_json("measured/libSceIme.json")
+}
+
+/// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over it:
+/// the real file has no ceiling for sceImeParamInit, sceImeOpen or sceImeGetPanelSize, so their
+/// parameter lists are not exact (ABI-97). ⚠ Written here, never under measured/.
+fn measured() -> Value {
+    exact(real_measured())
+}
+
+/// `doc` with each of the three functions' integer ceiling set to its floor, and its float and stack
+/// ceilings to 0: a measurement a test writes so a fixed list is exact.
+fn exact(mut doc: Value) -> Value {
+    for nid in [PARAM_INIT, "RPydv-Jr1bc", "ziPDcIjO0Vk"] {
+        let record = &mut doc["functions"][nid];
+        let floor = record["arity"]["floor"]["value"].clone();
+        let bound = |value: Value| {
+            json!({"value": value, "callers": [], "source": "a ceiling written for a test",
+                   "assumes": "nothing: a test wrote it", "method": "written by hand",
+                   "task": "ABI-97"})
+        };
+        record["arity"]["ceiling"] = bound(floor);
+        record["float_arity"] = json!({"ceiling": bound(json!(0))});
+        record["stack_arity"] = json!({"ceiling": bound(json!(0))});
+    }
+    doc
+}
+
+fn names_text() -> String {
+    support::committed("abi-core/tests/synthetic/libSceIme.names.yaml")
+}
+
+fn real_names() -> Map<String, Value> {
+    read(&names_text()).expect("the real names file reads")
+}
+
+/// A measured document written here rather than measured: the real libSceIme file has no ceiling
+/// and no int-class argument, because ABI-1 measures the callee side only, and two rules can only
+/// be planted against a measurement that has them. `test_the_synthetic_measurements_are_valid`
+/// checks it against the schema.
+fn synthetic() -> Value {
+    json!({
+        "schema": "ps4-abi/4",
+        "library": "libSceIme",
+        "module": "libSceIme",
+        "image": {"name": "libSceIme.sprx", "source_path": "/system/common/lib/libSceIme.sprx",
+                  "sha256": "0".repeat(64), "firmware": "11.00"},
+        "tools": [{"name": "abi-core/tests/names.rs", "revision": format!("sha256:{}", "0".repeat(64)),
+                   "note": "a measurement written by hand for a test, never under measured/"}],
+        "pins": [],
+        "functions": {
+            PARAM_INIT: {
+                "nid": PARAM_INIT, "library": "libSceIme", "address": "0x590",
+                "arity": {
+                    "floor": {"value": 1, "source": "the callee", "assumes": "one path",
+                              "method": "sigprobe"},
+                    "ceiling": {"value": 2, "callers": ["some.sprx:fn_10:0x20"],
+                                "source": "one caller",
+                                "assumes": "the caller was compiled against Sony's prototype",
+                                "method": "sigprobe calls[]"},
+                },
+                "widths": [{"position": 0, "bits": 64, "method": "sigprobe"},
+                           {"position": 1, "bits": 32, "method": "sigprobe"}],
+                "classes": [{"position": 0, "class": "pointer", "method": "sigprobe"},
+                            {"position": 1, "class": "int", "method": "sigprobe"}],
+                "callers": [{"id": "some.sprx:fn_10:0x20",
+                             "image_sha256": "1".repeat(64),
+                             "first_call": true}],
+                "not_established": {"variadic": "not read"},
+                "assumptions": {"import_call_returns": "placeholder",
+                                "ceiling_from_first_call": true},
+            },
+        },
+        "structures": {
+            STRUCT: {
+                "from": {"function_nid": PARAM_INIT, "arg": 0},
+                "write_extent": {"bytes": 16, "method": "write extent",
+                         "assumes": "the object begins there"},
+                "access_extent": {"bytes": 4, "method": "access extent",
+                                  "assumes": "the object begins there"},
+                "accesses": [{"offset": 0, "width": 4, "access": "write", "zero": false,
+                              "evidence": "observed", "at": "0x599", "method": "sigprobe"}],
+                "holes": [{"offset": 4, "bytes": 12,
+                           "note": "nothing reached it; it may be padding or a field this call \
+                                    had no value for"}],
+                "not_established": {"fields_complete": "an offset absent was not accessed"},
+            },
+        },
+    })
+}
+
+fn synthetic_names(functions: Value, structures: Value) -> Map<String, Value> {
+    let mut doc = json!({"schema": SCHEMA, "library": "libSceIme",
+                         "functions": functions, "structures": structures});
+    sourced(&mut doc);
+    doc.as_object().expect("an object").clone()
+}
+
+/// A source of the right shape and no truth, for a document written for a test (decision-18).
+fn test_source(parts: &[&str]) -> Value {
+    json!({"for": parts, "kind": "reading", "image": "libSceIme.sprx", "at": "0x0",
+           "note": "a source written for a test"})
+}
+
+/// Every entry of `doc` without sources given one backing each of its names and types, so that a
+/// test about something else is not refused for want of a source.
+fn sourced(doc: &mut Value) {
+    let stamp = |entry: &mut Value, parts: &[&str]| {
+        if let Some(e) = entry.as_object_mut() {
+            let parts: Vec<&str> = parts.iter().copied().filter(|p| *p != "-").collect();
+            if !e.contains_key("sources") && !parts.is_empty() {
+                e.insert("sources".into(), json!([test_source(&parts)]));
+            }
+        }
+    };
+    for f in doc["functions"].as_array_mut().into_iter().flatten() {
+        let unmeasured = if f["unmeasured"] == true {
+            "function"
+        } else {
+            "-"
+        };
+        let returns = if f.get("returns").is_some() {
+            "returns"
+        } else {
+            "-"
+        };
+        for p in f
+            .get_mut("params")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            let name = if p.get("name").is_some() { "name" } else { "-" };
+            stamp(p, &[name, "type"]);
+        }
+        stamp(f, &[returns, unmeasured]);
+    }
+    for s in doc["structures"].as_array_mut().into_iter().flatten() {
+        for field in s
+            .get_mut("fields")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            stamp(field, &["name", "type"]);
+        }
+        stamp(s, &["structure"]);
+    }
+}
+
+fn function<'d>(doc: &'d mut Map<String, Value>, name: &str) -> &'d mut Value {
+    doc["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|f| f["function"] == name)
+        .expect("the function is named")
+}
+
+fn structure<'d>(doc: &'d mut Map<String, Value>, name: &str) -> &'d mut Value {
+    doc["structures"]
+        .as_array_mut()
+        .expect("structures")
+        .iter_mut()
+        .find(|s| s["structure"] == name)
+        .expect("the structure is named")
+}
+
+fn obj(v: &mut Value) -> &mut Map<String, Value> {
+    v.as_object_mut().expect("an object")
+}
+
+#[track_caller]
+fn reject(names: &Map<String, Value>, code: &str, measurements: &Value, at: Option<&str>) {
+    let faults = check(names, measurements);
+    let matching: Vec<&Fault> = faults.iter().filter(|f| f.code == code).collect();
+    assert!(!matching.is_empty(), "expected {code}, got {faults:#?}");
+    if let Some(at) = at {
+        assert!(
+            matching.iter().any(|f| f.at.contains(at)),
+            "{code} reported at {:?}",
+            matching.iter().map(|f| &f.at).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[track_caller]
+fn accept(names: &Map<String, Value>, measurements: &Value) {
+    assert_eq!(Vec::<Fault>::new(), check(names, measurements));
+}
+
+fn codes(names: &Map<String, Value>, measurements: &Value) -> Vec<&'static str> {
+    check(names, measurements).iter().map(|f| f.code).collect()
+}
+
+/// What is pending, waiting for exact arity (ABI-97, option D): not a contradiction.
+fn waits(names: &Map<String, Value>, measurements: &Value) -> Vec<&'static str> {
+    support::report(names, Some(measurements), None, &[])
+        .pending
+        .iter()
+        .map(|f| f.code)
+        .collect()
+}
+
+/// Neither a contradiction nor anything pending: every fixed list exact.
+#[track_caller]
+fn settled(names: &Map<String, Value>, measurements: &Value) {
+    let r = support::report(names, Some(measurements), None, &[]);
+    assert_eq!(
+        (Vec::<Fault>::new(), Vec::<Fault>::new()),
+        (r.faults, r.pending)
+    );
+}
+
+// --- the controls ---------------------------------------------------------------------------------
+
+/// The control for every refusal below. If this fails, none of them mean anything.
+#[test]
+fn test_the_real_names_file_is_consistent_with_the_real_measurements() {
+    accept(&real_names(), &measured());
+    let committed = support::committed("names/libSceIme.yaml");
+    let committed = read(&committed).expect("reads");
+    accept(&committed, &real_measured());
+    // Option D: sceImeOpen and sceImeGetPanelSize rest on floors alone, so they are pending.
+    let pending: BTreeSet<String> = support::report(&committed, Some(&real_measured()), None, &[])
+        .pending
+        .iter()
+        .map(|p| p.at.clone())
+        .collect();
+    assert_eq!(
+        BTreeSet::from([
+            "functions.sceImeGetPanelSize.params".to_string(),
+            "functions.sceImeOpen.params".to_string()
+        ]),
+        pending
+    );
+}
+
+/// The control for [`exact`]: over the real measurement, the test document's fixed lists rest on
+/// floors alone, which is what ABI-97 refuses.
+#[test]
+fn the_test_document_is_exact_only_over_the_bounds_the_test_writes() {
+    let found = waits(&real_names(), &real_measured());
+    for code in ["no-arity-ceiling", "no-float-ceiling", "no-stack-ceiling"] {
+        assert!(found.contains(&code), "{code} in {found:?}");
+    }
+}
+
+/// A names file is not required to be complete. A NID with no entry gets no declaration.
+#[test]
+fn test_naming_four_of_fifty_four_exports_is_allowed() {
+    let doc = real_names();
+    let named = doc["functions"].as_array().expect("functions").len();
+    assert!(
+        named
+            < measured()["functions"]
+                .as_object()
+                .expect("functions")
+                .len()
+    );
+    accept(&doc, &measured());
+}
+
+#[test]
+fn test_a_function_nothing_measured_is_allowed_when_it_says_so() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeThisNameIsInNoMeasurement", "returns": "int32_t",
+                "unmeasured": true}]),
+        json!([]),
+    );
+    accept(&doc, &measured());
+}
+
+/// The honest declaration for a layout nobody measured: a forward declaration.
+#[test]
+fn test_an_opaque_structure_needs_no_measurement_at_all() {
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeKeyboardResourceIdArray", "opaque": true}]),
+    );
+    accept(&doc, &measured());
+}
+
+/// The control for the rule that a NAMED field needs measured bytes under it.
+#[test]
+fn test_filler_over_bytes_nothing_touched_is_allowed() {
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "size", "type": "uint32_t"},
+            {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
+    );
+    accept(&doc, &synthetic());
+}
+
+// --- parameters against the floor and the ceiling -------------------------------------------------
+
+#[test]
+fn test_more_parameters_than_the_measured_ceiling() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
+            {"name": "param", "type": "SceImeParam *"},
+            {"name": "second", "type": "uint32_t"},
+            {"name": "third", "type": "uint32_t"}]}]),
+        json!([]),
+    );
+    reject(&doc, "more-than-the-ceiling", &synthetic(), None);
+}
+
+/// The control: where the floor equals the ceiling of 2 and nothing else is passed, two parameters
+/// pass. ABI-97: a floor of 1 below the same ceiling leaves the number open, and the list is pending
+/// — not a contradiction.
+#[test]
+fn test_as_many_parameters_as_the_ceiling_allows_is_not_a_refusal() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
+            {"name": "param", "type": "SceImeParam *"},
+            {"name": "second", "type": "uint32_t"}]}]),
+        json!([]),
+    );
+    settled(&doc, &exact_synthetic());
+    accept(&doc, &synthetic());
+    assert!(waits(&doc, &synthetic()).contains(&"arity-not-exact"));
+}
+
+// --- a fixed list only where the measurement fixes it (ABI-97, decision-14) ------------------------
+
+/// A measured bound written for a test.
+fn measured_bound(value: u64) -> Value {
+    json!({"value": value, "callers": ["some.sprx:fn_10:0x20"], "source": "a bound written for a test",
+           "assumes": "nothing: a test wrote it", "method": "written by hand", "task": "ABI-97"})
+}
+
+/// [`synthetic`] with sceImeParamInit's shape fixed: two integer arguments, floor and ceiling, no
+/// float and no stack argument, measured not variadic.
+fn exact_synthetic() -> Value {
+    let mut doc = synthetic();
+    let r = &mut doc["functions"][PARAM_INIT];
+    r["arity"]["floor"]["value"] = json!(2);
+    r["float_arity"] = json!({"ceiling": measured_bound(0)});
+    r["stack_arity"] = json!({"ceiling": measured_bound(0)});
+    r["variadic"] = json!({"value": false, "method": "the prologue", "task": "ABI-6"});
+    r["not_established"] = json!({"end": "a test wrote this record"});
+    doc
+}
+
+fn param_init(params: Value) -> Map<String, Value> {
+    synthetic_names(
+        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": params}]),
+        json!([]),
+    )
+}
+
+fn two_ints() -> Map<String, Value> {
+    param_init(json!([{"name": "param", "type": "SceImeParam *"},
+                      {"name": "second", "type": "uint32_t"}]))
+}
+
+/// AC1: each bound a fixed list rests on, taken away, refuses it. The control is the exact record.
+#[test]
+fn a_fixed_list_needs_every_bound_the_measurement_can_give() {
+    settled(&two_ints(), &exact_synthetic());
+    let without = |path: &[&str]| {
+        let mut doc = exact_synthetic();
+        let mut at = &mut doc["functions"][PARAM_INIT];
+        for key in &path[..path.len() - 1] {
+            at = &mut at[*key];
+        }
+        obj(at).remove(path[path.len() - 1]);
+        doc
+    };
+    for (path, code) in [
+        (&["arity", "ceiling"][..], "no-arity-ceiling"),
+        (&["float_arity", "ceiling"][..], "no-float-ceiling"),
+        (&["stack_arity", "ceiling"][..], "no-stack-ceiling"),
+        (&["variadic"][..], "variadic-not-measured"),
+    ] {
+        assert_eq!(vec![code], waits(&two_ints(), &without(path)), "{path:?}");
+    }
+    // A floor below the ceiling, for each kind of argument.
+    let mut open = exact_synthetic();
+    open["functions"][PARAM_INIT]["float_arity"]["ceiling"]["value"] = json!(1);
+    assert_eq!(vec!["float-arity-not-exact"], waits(&two_ints(), &open));
+    let mut open = exact_synthetic();
+    open["functions"][PARAM_INIT]["stack_arity"]["ceiling"]["value"] = json!(1);
+    assert_eq!(vec!["stack-arity-not-exact"], waits(&two_ints(), &open));
+}
+
+/// ⚠ A floor FreeBSD's syscall table raised and no export corroborates is not exact (decision-28):
+/// the same record with the table's syscall corroborated is the control.
+#[test]
+fn a_floor_only_freebsds_table_gives_does_not_fix_a_list() {
+    let with_table = |by: Option<&str>| {
+        let mut doc = exact_synthetic();
+        doc["functions"][PARAM_INIT]["arity"]["floor"]["kernel_table"] = json!({
+            "own_floor": 1, "commit": "5ed7eb0d97ba", "method": "a table", "assumes": "one",
+            "syscalls": [{"nr": 1, "freebsd_name": "exit", "kernel_arity": 2,
+                          "arguments": [0, 1], "corroborated_by": by}]});
+        doc
+    };
+    settled(&two_ints(), &with_table(Some("AAAAAAAAAAA")));
+    assert_eq!(
+        vec!["arity-not-exact"],
+        waits(&two_ints(), &with_table(None))
+    );
+}
+
+/// AC1, finding 2: a `double` takes a vector register and no integer one, so the pointer after it
+/// is integer argument 0 — the position classes[] and widths[] name. The control is the same list
+/// where the float ceiling does not allow the double.
+#[test]
+fn a_float_parameter_takes_no_integer_position() {
+    let mut record = exact_synthetic();
+    let r = &mut record["functions"][PARAM_INIT];
+    r["arity"]["floor"]["value"] = json!(1);
+    r["arity"]["ceiling"]["value"] = json!(1);
+    r["float_arity"] = json!({"floor": measured_bound(1), "ceiling": measured_bound(1)});
+    let doc = param_init(json!([{"name": "scale", "type": "double"},
+                                {"name": "param", "type": "SceImeParam *"}]));
+    accept(&doc, &record);
+    record["functions"][PARAM_INIT]["float_arity"] = json!({"ceiling": measured_bound(0)});
+    assert_eq!(vec!["more-floats-than-the-ceiling"], codes(&doc, &record));
+    // Counted by position in the list, the double would stand where a use showed a pointer.
+    let ints = param_init(json!([{"name": "scale", "type": "uint64_t"},
+                                 {"name": "param", "type": "SceImeParam *"}]));
+    assert!(codes(&ints, &exact_synthetic()).contains(&"type-not-a-pointer"));
+}
+
+/// AC1, finding 2: a structure passed by value takes registers nothing here can name. The control
+/// is the same structure passed by pointer.
+#[test]
+fn a_structure_by_value_is_not_a_fixed_list() {
+    let structures = json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        {"offset": 0, "name": "size", "type": "uint32_t"},
+        {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]);
+    let doc = |first: &str| {
+        synthetic_names(
+            json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
+                {"name": "param", "type": first}, {"name": "second", "type": "uint32_t"}]}]),
+            structures.clone(),
+        )
+    };
+    accept(&doc("SceImeParam *"), &exact_synthetic());
+    assert!(codes(&doc("SceImeParam"), &exact_synthetic()).contains(&"by-value-aggregate"));
+}
+
+/// AC2: `(void)` is a fixed list of none, held to every bound as any other. The control has them all.
+#[test]
+fn void_needs_every_ceiling_at_zero() {
+    let none = param_init(json!([]));
+    let mut record = exact_synthetic();
+    let r = &mut record["functions"][PARAM_INIT];
+    r["arity"] = json!({"ceiling": measured_bound(0)});
+    r["widths"] = json!([]);
+    r["classes"] = json!([]);
+    settled(&none, &record);
+    for key in ["float_arity", "stack_arity"] {
+        let mut open = record.clone();
+        obj(&mut open["functions"][PARAM_INIT]).remove(key);
+        assert_eq!(1, waits(&none, &open).len(), "{key}");
+    }
+    let mut open = record.clone();
+    open["functions"][PARAM_INIT]["arity"]["ceiling"]["value"] = json!(1);
+    assert_eq!(vec!["arity-not-exact"], waits(&none, &open));
+}
+
+/// AC2: a return type is held to the width the measurement establishes: the run's 32-bit write to
+/// eax. The controls: `int32_t` and `int` agree; nothing measured leaves the choice free.
+#[test]
+fn a_return_type_is_held_to_the_measured_width() {
+    let mut doc = real_names();
+    for (returns, fault) in [
+        ("int32_t", false),
+        ("int", false),
+        ("uint32_t", false),
+        ("int64_t", true),
+        ("void *", true),
+        ("void", true),
+    ] {
+        function(&mut doc, "sceImeClose")["returns"] = json!(returns);
+        assert_eq!(
+            fault,
+            codes(&doc, &measured()).contains(&"returns-not-the-measured-width"),
+            "{returns}"
+        );
+    }
+    let mut unmeasured = measured();
+    obj(&mut unmeasured["functions"]["TmVP8LzcFcY"]).remove("returns");
+    assert!(!codes(&doc, &unmeasured).contains(&"returns-not-the-measured-width"));
+}
+
+#[test]
+fn test_fewer_parameters_than_the_measured_floor() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeGetPanelSize")["params"]
+        .as_array_mut()
+        .expect("params")
+        .pop();
+    reject(
+        &doc,
+        "fewer-than-the-floor",
+        &measured(),
+        Some("sceImeGetPanelSize"),
+    );
+}
+
+/// ⚠ sceImeClose's record establishes nothing in either direction; any parameter list for it is a
+/// claim nothing measured, so it waits for every bound (option D). Declared variadic, where no
+/// bound would ever make it exact, it is refused.
+#[test]
+fn test_parameters_where_no_arity_was_measured_at_all() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeClose")["params"] =
+        json!([{"name": "handle", "type": "int32_t", "sources": [test_source(&["name", "type"])]}]);
+    assert_eq!(Vec::<&str>::new(), codes(&doc, &measured()));
+    let found = waits(&doc, &measured());
+    for code in ["no-arity-ceiling", "no-float-ceiling", "no-stack-ceiling"] {
+        assert!(found.contains(&code), "{code} in {found:?}");
+    }
+    function(&mut doc, "sceImeClose")["variadic"] = json!(true);
+    reject(
+        &doc,
+        "params-without-arity",
+        &measured(),
+        Some("sceImeClose"),
+    );
+}
+
+// --- types against the widths and the classes -----------------------------------------------------
+
+#[test]
+fn test_a_type_narrower_than_the_width_the_measurement_saw_used() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["params"][0]["type"] = json!("uint16_t");
+    reject(
+        &doc,
+        "type-narrower-than-the-measured-width",
+        &measured(),
+        None,
+    );
+}
+
+#[test]
+fn test_a_non_pointer_where_the_measurement_saw_an_address() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["params"][0]["type"] = json!("uint64_t");
+    reject(&doc, "type-not-a-pointer", &measured(), None);
+}
+
+#[test]
+fn test_a_pointer_where_the_measurement_saw_a_narrow_integer() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
+            {"name": "param", "type": "SceImeParam *"},
+            {"name": "second", "type": "void *"}]}]),
+        json!([]),
+    );
+    reject(&doc, "type-is-a-pointer", &synthetic(), None);
+}
+
+/// An unsizeable type cannot be checked against a measured width.
+#[test]
+fn test_a_type_this_tool_cannot_size_is_refused_rather_than_waved_through() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["params"][0]["type"] =
+        json!("SceImeParamNothingDeclares");
+    reject(&doc, "unknown-type", &measured(), None);
+}
+
+/// The control for the rule above: a type is not unknown merely because it is not standard.
+#[test]
+fn test_a_structure_declared_in_this_file_can_size_a_by_value_parameter() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeGetPanelSize", "returns": "int32_t", "params": [
+            {"name": "param", "type": "SceImeParam *"},
+            {"name": "width", "type": "uint32_t *"},
+            {"name": "height", "type": "uint32_t *"}]}]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "size", "type": "uint32_t"},
+            {"offset": 4, "name": "unmeasured4", "type": "uint8_t[92]"}]}]),
+    );
+    assert!(!codes(&doc, &measured()).contains(&"unknown-type"));
+    // And the by-value spelling itself sizes to the measured extent.
+    let sizes = [("SceImeParam".to_string(), 96)].into_iter().collect();
+    assert_eq!(Some(96), type_size("SceImeParam", &sizes));
+}
+
+/// Nothing measures a return type, so it is a choice the person has to make.
+#[test]
+fn test_a_missing_return_type_is_refused() {
+    let mut doc = real_names();
+    obj(function(&mut doc, "sceImeClose")).remove("returns");
+    reject(&doc, "missing-returns", &measured(), None);
+}
+
+// --- the ellipsis agrees with the measurement -----------------------------------------------------
+
+fn synthetic_variadic(value: bool) -> Value {
+    let mut doc = synthetic();
+    doc["functions"][PARAM_INIT]["variadic"] = json!({
+        "value": value, "method": "all eight of xmm0..xmm7 behind a test of %al", "task": "ABI-6"});
+    doc
+}
+
+fn param_init_variadic(variadic: bool) -> Map<String, Value> {
+    let mut entry = json!({"function": "sceImeParamInit", "returns": "int32_t",
+                           "params": [{"name": "param", "type": "SceImeParam *"}]});
+    if variadic {
+        entry["variadic"] = json!(true);
+    }
+    synthetic_names(json!([entry]), json!([]))
+}
+
+#[test]
+fn test_a_function_measured_variadic_may_not_be_declared_with_a_fixed_list() {
+    reject(
+        &param_init_variadic(false),
+        "measured-variadic-declared-fixed",
+        &synthetic_variadic(true),
+        None,
+    );
+}
+
+/// The control: the refusal above is about the disagreement, not about variadic functions.
+#[test]
+fn test_the_same_function_declared_with_the_ellipsis_is_accepted() {
+    accept(&param_init_variadic(true), &synthetic_variadic(true));
+}
+
+#[test]
+fn test_an_ellipsis_where_the_prologue_says_fixed_is_refused() {
+    reject(
+        &param_init_variadic(true),
+        "declared-variadic-measured-fixed",
+        &synthetic_variadic(false),
+        None,
+    );
+}
+
+#[test]
+fn test_an_ellipsis_where_nothing_was_measured_is_refused() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["variadic"] = json!(true);
+    let mut measurements = measured();
+    obj(&mut measurements["functions"][PARAM_INIT]).remove("variadic");
+    reject(&doc, "declared-variadic-unmeasured", &measurements, None);
+}
+
+#[test]
+fn test_an_ellipsis_with_no_fixed_parameters_before_it_is_refused() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeClose", "returns": "int32_t", "variadic": true}]),
+        json!([]),
+    );
+    reject(&doc, "variadic-without-params", &measured(), None);
+}
+
+/// ⚠ The save area stores rsi..r9 whether they carry an argument or not, so a variadic function's
+/// floor bounds nothing about its fixed parameters, and is not applied once the ellipsis is declared.
+#[test]
+fn test_a_variadic_functions_floor_does_not_bound_its_fixed_list() {
+    let mut measurements = synthetic_variadic(true);
+    measurements["functions"][PARAM_INIT]["arity"]["floor"]["value"] = json!(4);
+    assert!(!codes(&param_init_variadic(true), &measurements).contains(&"fewer-than-the-floor"));
+}
+
+// --- a name is bound to a measurement by a hash ---------------------------------------------------
+
+/// ⚠ The strongest check here: the NID in Sony's image is SHA-1 of the name, so a name is verified
+/// against the binary rather than against somebody's list.
+#[test]
+fn test_a_misspelled_name_hashes_to_no_measured_nid() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["function"] = json!("sceImeParaminit");
+    reject(&doc, "not-measured", &measured(), None);
+}
+
+#[test]
+fn test_a_measured_function_marked_unmeasured_is_refused() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["unmeasured"] = json!(true);
+    reject(&doc, "unmeasured-but-measured", &measured(), None);
+}
+
+#[test]
+fn test_an_unmeasured_function_may_not_carry_parameters() {
+    let doc = synthetic_names(
+        json!([{"function": "sceImeThisNameIsInNoMeasurement", "returns": "int32_t",
+                "unmeasured": true, "params": [{"name": "a", "type": "uint32_t"}]}]),
+        json!([]),
+    );
+    reject(&doc, "params-without-arity", &measured(), None);
+}
+
+#[test]
+fn test_a_function_named_twice_is_refused() {
+    let mut doc = real_names();
+    let again = function(&mut doc, "sceImeClose").clone();
+    doc["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .push(again);
+    reject(&doc, "duplicate", &measured(), None);
+}
+
+/// The hash itself, against NIDs this repository did not compute: the four the committed
+/// measurement holds for the four names the committed names file spells.
+#[test]
+fn the_nid_of_a_name_is_the_one_the_image_exports() {
+    assert_eq!(PARAM_INIT, nid("sceImeParamInit"));
+    assert_eq!("ziPDcIjO0Vk", nid("sceImeGetPanelSize"));
+    assert_eq!("TmVP8LzcFcY", nid("sceImeClose"));
+    // And tiny.c's, which orbsdk's tools/nids/nid.py computed for ABI-1.
+    assert_eq!("Rq1xxsMuDjE", nid("fnTwoArgs"));
+    assert_eq!("-rgrC7sMLYM", nid("fnBumps"));
+}
+
+// --- fields against the accesses and the extent ---------------------------------------------------
+
+/// ⚠ The one that matters most: a wrong type compiles. The measurement covers bytes 0..4 of this
+/// layout, so a named field at 4 is an invention.
+#[test]
+fn test_a_named_field_at_an_offset_no_access_touched() {
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "size", "type": "uint32_t"},
+            {"offset": 4, "name": "userId", "type": "int32_t"},
+            {"offset": 8, "name": "unmeasured8", "type": "uint8_t[8]"}]}]),
+    );
+    reject(&doc, "field-at-an-unmeasured-offset", &synthetic(), None);
+}
+
+// --- decision-21: a named field begins where an access began --------------------------------------
+
+/// SceImeParam's `field0` at 0, and, when `at` is past it, a second named `uint32_t` at `at`, with
+/// filler around it.
+fn ime_param_named_at(at: u64) -> Map<String, Value> {
+    let mut fields = vec![json!({"offset": 0, "name": "field0", "type": "uint32_t"})];
+    if at > 4 {
+        fields.push(
+            json!({"offset": 4, "name": "unmeasured4", "type": format!("uint8_t[{}]", at - 4)}),
+        );
+        fields.push(json!({"offset": at, "name": "named", "type": "uint32_t"}));
+    }
+    let end = if at > 4 { at + 4 } else { 4 };
+    fields.push(json!({"offset": end, "name": format!("unmeasured{end}"),
+                       "type": format!("uint8_t[{}]", 96 - end)}));
+    synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": fields}]),
+    )
+}
+
+/// libSceIme's 32-byte store of zero at 32 is a clear: it touches every byte of a field there and
+/// says nothing about where one begins. The control is the same shape at 0, where a 4-byte
+/// non-zero store began.
+#[test]
+fn test_a_named_field_at_a_wide_clear_alone_is_refused() {
+    let doc = ime_param_named_at(32);
+    assert_eq!(
+        vec!["field-not-at-an-access-start"],
+        codes(&doc, &measured()),
+        "every byte is touched, so only the new rule refuses it"
+    );
+    reject(
+        &doc,
+        "field-not-at-an-access-start",
+        &measured(),
+        Some("fields[2] (named)"),
+    );
+    accept(&ime_param_named_at(0), &measured());
+}
+
+/// The synthetic layout with its one access replaced by `accesses`, and a 16-byte extent.
+fn synthetic_with(accesses: Value) -> Value {
+    let mut m = synthetic();
+    // ABI-151: the access extent is the furthest byte the accesses reach.
+    let reach = accesses
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| Some(a["offset"].as_u64()? + a["width"].as_u64()?))
+        .max();
+    m["structures"][STRUCT]["access_extent"]["bytes"] = json!(reach);
+    m["structures"][STRUCT]["accesses"] = accesses;
+    m["structures"][STRUCT]["holes"] = json!([]);
+    m
+}
+
+fn store(offset: u64, width: u64, zero: bool) -> Value {
+    json!({"offset": offset, "width": width, "access": "write", "zero": zero,
+           "evidence": "observed", "at": "0x599", "method": "sigprobe"})
+}
+
+fn two_fields(second: u64) -> Map<String, Value> {
+    synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "a", "type": format!("uint8_t[{second}]")},
+            {"offset": second, "name": "b", "type": "uint32_t"},
+            {"offset": second + 4, "name": "c", "type": format!("uint8_t[{}]", 12 - second)}]}]),
+    )
+}
+
+/// A field that begins inside an 8-byte non-zero store is refused; one that begins where that
+/// store began is the control.
+#[test]
+fn test_a_named_field_inside_an_access_is_refused() {
+    let at_four = synthetic_with(json!([store(0, 8, false), store(8, 8, false)]));
+    assert_eq!(
+        vec!["field-not-at-an-access-start"],
+        codes(&two_fields(4), &at_four)
+    );
+    accept(&two_fields(8), &at_four);
+}
+
+/// Where a store may begin a field: a store of zero no wider than 8 bytes, a wide store of
+/// something else, and a read of any width. The control is the same wide store with zero in it.
+#[test]
+fn test_only_a_wide_store_of_zero_is_not_a_boundary() {
+    let read = json!({"offset": 4, "width": 12, "access": "read", "zero": null,
+                      "evidence": "observed", "at": "0x5a0", "method": "sigprobe"});
+    for (why, at_four) in [
+        ("a narrow clear", store(4, 8, true)),
+        ("a wide non-zero store", store(4, 12, false)),
+        ("a wide read", read),
+    ] {
+        let m = synthetic_with(json!([store(0, 4, false), at_four]));
+        assert_eq!(Vec::<&str>::new(), codes(&two_fields(4), &m), "{why}");
+    }
+    let clear = synthetic_with(json!([store(0, 4, false), store(4, 12, true)]));
+    assert_eq!(
+        vec!["field-not-at-an-access-start"],
+        codes(&two_fields(4), &clear)
+    );
+}
+
+/// Filler may begin anywhere, inside an access or at a clear.
+#[test]
+fn test_filler_may_begin_inside_an_access() {
+    let with_second = |second: &str| {
+        synthetic_names(
+            json!([]),
+            json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+                {"offset": 0, "name": "a", "type": "uint16_t"},
+                {"offset": 2, "name": "b", "type": second},
+                {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
+        )
+    };
+    for m in [
+        synthetic_with(json!([store(0, 16, false)])),
+        synthetic_with(json!([store(0, 2, false), store(0, 16, true)])),
+    ] {
+        accept(&with_second("uint8_t[2]"), &m);
+        // The control: the same two bytes named rather than filler.
+        assert_eq!(
+            vec!["field-not-at-an-access-start"],
+            codes(&with_second("uint16_t"), &m)
+        );
+    }
+}
+
+// --- decision-21's amendment: a field named from a pinned FreeBSD header ---------------------------
+
+/// A timespec-shaped layout: `tv_sec` and `tv_nsec`, each backed by `source(line)`.
+fn timespec_fields(source: impl Fn(u64) -> Value) -> Map<String, Value> {
+    synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "tv_sec", "type": "int64_t", "sources": [source(45)]},
+            {"offset": 8, "name": "tv_nsec", "type": "int64_t", "sources": [source(46)]}]}]),
+    )
+}
+
+fn freebsd_at(at: String) -> Value {
+    json!({"for": ["name", "type"], "kind": "freebsd", "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+           "at": at})
+}
+
+fn header(line: u64) -> Value {
+    freebsd_at(format!("sys/sys/_timespec.h:{line}"))
+}
+
+/// AC1: a field named from a pinned header begins at the header's member boundary, where only a
+/// 16-byte clear was measured. The controls: the same fields named by a `reading`, by
+/// `syscalls.master` or by a manual page begin where no access began; and a non-clear access across
+/// the boundary is refused even from the header.
+#[test]
+fn test_a_field_from_a_freebsd_header_may_begin_where_no_access_began() {
+    let clear = synthetic_with(json!([store(0, 16, true)]));
+    accept(&timespec_fields(header), &clear);
+    assert!(atlas_choices::names::is_freebsd_header_source(&header(45)));
+
+    let reading = |_| test_source(&["name", "type"]);
+    assert_eq!(
+        vec!["field-not-at-an-access-start"; 2],
+        codes(&timespec_fields(reading), &clear)
+    );
+    for not_a_header in [
+        "sys/kern/syscalls.master:240",
+        "lib/libc/sys/nanosleep.2:57",
+        "sys/sys/_timespec.h",
+    ] {
+        let doc = timespec_fields(|_| freebsd_at(not_a_header.to_string()));
+        assert_eq!(
+            vec!["field-not-at-an-access-start"; 2],
+            codes(&doc, &clear),
+            "{not_a_header}"
+        );
+    }
+
+    // A clear and a non-zero 8-byte store across the boundary at 8.
+    let across = synthetic_with(json!([store(0, 16, true), store(4, 8, false)]));
+    assert_eq!(
+        vec!["access-across-a-header-field"; 2],
+        codes(&timespec_fields(header), &across)
+    );
+    reject(
+        &timespec_fields(header),
+        "access-across-a-header-field",
+        &across,
+        Some("fields[1] (tv_nsec)"),
+    );
+    // And a 16-byte store of something else is no clear.
+    let wide = synthetic_with(json!([store(0, 16, false)]));
+    assert_eq!(
+        vec!["access-across-a-header-field"; 2],
+        codes(&timespec_fields(header), &wide)
+    );
+    // The extent rules still hold a header field: a byte nothing touched is not typed.
+    let half = synthetic_with(json!([store(0, 8, false)]));
+    assert_eq!(
+        vec!["field-at-an-unmeasured-offset"],
+        codes(&timespec_fields(header), &half)
+    );
+}
+
+/// AC3: sizes and offsets that overflow a u64 are refused, not a panic. The controls are the same
+/// spellings at a size that fits, and a field that does.
+#[test]
+fn an_overflowing_size_or_offset_is_refused_not_a_panic() {
+    let none = Default::default();
+    assert_eq!(Some(32), type_size("uint64_t[4]", &none));
+    assert_eq!(None, type_size("uint64_t[2305843009213693952]", &none));
+    let doc = |offset: u64| {
+        synthetic_names(
+            json!([]),
+            json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+                {"offset": 0, "name": "size", "type": "uint32_t"},
+                {"offset": offset, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
+        )
+    };
+    accept(&doc(4), &synthetic());
+    assert!(codes(&doc(u64::MAX), &synthetic()).contains(&"past-the-measured-extent"));
+}
+
+/// A lookup that answers every header source with one member, or one refusal.
+struct Headers(Result<atlas_choices::names::HeaderMember, String>);
+
+impl atlas_choices::names::HeaderMembers for Headers {
+    fn member(&self, _: &str, _: &str) -> Result<atlas_choices::names::HeaderMember, String> {
+        self.0.clone()
+    }
+}
+
+/// AC3: a header source is looked up in the pinned tree. A commit nobody pinned, a line no member is
+/// on, and a member elsewhere than the field each refuse the field; the control is the pinned tree's
+/// own `struct timespec`, which [`test_a_field_from_a_freebsd_header_may_begin_where_no_access_began`]
+/// accepts.
+#[test]
+fn a_header_source_is_held_to_the_pinned_tree_and_its_member_boundary() {
+    let clear = synthetic_with(json!([store(0, 16, true)]));
+    let unpinned = |line: u64| {
+        json!({"for": ["name", "type"], "kind": "freebsd",
+               "commit": "0123456789abcdef0123456789abcdef01234567",
+               "at": format!("sys/sys/_timespec.h:{line}")})
+    };
+    assert_eq!(
+        vec!["field-not-at-a-header-member"; 2],
+        codes(&timespec_fields(unpinned), &clear)
+    );
+    // One line early: 44 is `struct timespec {`, no member, and 45 declares tv_sec, not tv_nsec.
+    let off_by = |d: i64| move |line: u64| header((line as i64 - d) as u64);
+    assert_eq!(
+        vec!["field-not-at-a-header-member"; 2],
+        codes(&timespec_fields(off_by(1)), &clear)
+    );
+    // The same source, and the tree placing the member elsewhere than the field.
+    let check_with = |member: Result<atlas_choices::names::HeaderMember, String>| {
+        atlas_choices::names::check_all(
+            &timespec_fields(header),
+            Some(&clear),
+            None,
+            &[],
+            &Headers(member),
+        )
+        .iter()
+        .map(|f| f.code)
+        .collect::<Vec<_>>()
+    };
+    let member = |name: &str, offset: u64, size: u64| {
+        Ok(atlas_choices::names::HeaderMember {
+            name: name.into(),
+            offset,
+            size,
+        })
+    };
+    assert_eq!(
+        vec!["field-not-at-a-header-member"; 2],
+        check_with(member("tv_sec", 4, 8))
+    );
+    assert_eq!(
+        vec!["field-not-at-a-header-member"; 2],
+        check_with(member("tv_usec", 0, 8))
+    );
+    assert_eq!(
+        vec!["field-not-at-a-header-member"; 2],
+        check_with(Err("not pinned".into()))
+    );
+    // The control: the pinned tree's own answer.
+    assert!(codes(&timespec_fields(header), &clear).is_empty());
+}
+
+/// ABI-111: a header source is looked up where an access also began at the field. Accesses at 0 and
+/// 8 let both fields be named, and still a source citing a commit nobody pinned, or the wrong line,
+/// is refused as a claim the pinned header does not make. The control: the pinned tree's own lines.
+#[test]
+fn a_header_source_at_an_access_is_held_to_the_pinned_tree_too() {
+    let at_both = synthetic_with(json!([store(0, 8, false), store(8, 8, false)]));
+    let unpinned = |line: u64| {
+        json!({"for": ["name", "type"], "kind": "freebsd",
+               "commit": "0123456789abcdef0123456789abcdef01234567",
+               "at": format!("sys/sys/_timespec.h:{line}")})
+    };
+    assert_eq!(
+        vec!["header-source-not-in-the-header"; 2],
+        codes(&timespec_fields(unpinned), &at_both)
+    );
+    let off_by_one = |line: u64| header(line - 1);
+    assert_eq!(
+        vec!["header-source-not-in-the-header"; 2],
+        codes(&timespec_fields(off_by_one), &at_both)
+    );
+    assert!(codes(&timespec_fields(header), &at_both).is_empty());
+}
+
+#[test]
+fn test_a_field_whose_type_runs_past_the_measured_extent() {
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "size", "type": "uint32_t"},
+            {"offset": 4, "name": "unmeasured4", "type": "uint8_t[16]"}]}]),
+    );
+    reject(&doc, "past-the-measured-extent", &synthetic(), None);
+}
+
+#[test]
+fn test_fields_that_cover_less_than_the_measured_extent() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["fields"]
+        .as_array_mut()
+        .expect("fields")
+        .pop();
+    reject(
+        &doc,
+        "size-differs-from-the-measured-extent",
+        &measured(),
+        None,
+    );
+}
+
+/// ⚠ A gap is not expressible in C — the compiler puts the next member straight after the one
+/// before.
+#[test]
+fn test_fields_that_leave_a_gap_between_them() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["fields"] = json!([
+        {"offset": 0, "name": "size", "type": "uint32_t"},
+        {"offset": 8, "name": "unmeasured8", "type": "uint8_t[88]"}]);
+    reject(&doc, "fields-leave-a-gap", &measured(), None);
+}
+
+#[test]
+fn test_fields_that_overlap() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["fields"][1]["offset"] = json!(2);
+    reject(&doc, "fields-overlap", &measured(), None);
+}
+
+#[test]
+fn test_a_structure_bound_to_a_measurement_that_does_not_exist() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["measured"] = json!("libSceIme:SceImeParam:arg0");
+    reject(&doc, "unknown-measured-key", &measured(), None);
+}
+
+/// 37 of libSceIme's layouts were accessed and only 5 have a write extent; a complete structure
+/// over one of the other 32 is refused.
+#[test]
+fn test_a_structure_bound_to_a_layout_with_no_measured_extent() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["measured"] = json!("libSceIme:evjOsE18yuI:arg4");
+    let found = codes(&doc, &measured());
+    assert!(
+        found.contains(&"no-measured-size") || found.contains(&"unknown-measured-key"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn test_an_opaque_structure_with_fields_is_refused() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["opaque"] = json!(true);
+    reject(&doc, "opaque-with-fields", &measured(), None);
+}
+
+/// A structure has no `unmeasured` form: an invented layout is emitted as complete and corrupts
+/// memory, so the answer is an opaque declaration.
+#[test]
+fn test_a_structure_may_not_be_marked_unmeasured() {
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "unmeasured": true}]),
+    );
+    reject(&doc, "unmeasured-structure", &measured(), None);
+}
+
+/// Three fields named inside one 16-byte clear pass the coverage rule, and decision-21 refuses
+/// every one: an unrolled clear says where an extent is, not where a field begins.
+#[test]
+fn fields_inside_one_wide_clear_are_refused() {
+    let mut measurements = synthetic();
+    measurements["structures"][STRUCT]["accesses"] = json!([
+        {"offset": 0, "width": 16, "access": "write", "zero": true, "evidence": "observed",
+         "at": "0x599", "method": "sigprobe"}]);
+    let doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            {"offset": 0, "name": "a", "type": "uint32_t"},
+            {"offset": 4, "name": "b", "type": "uint32_t"},
+            {"offset": 8, "name": "c", "type": "uint64_t"}]}]),
+    );
+    assert_eq!(
+        vec!["field-not-at-an-access-start"; 3],
+        codes(&doc, &measurements)
+    );
+    // The control: the same stores not zero, each beginning where a field does.
+    measurements["structures"][STRUCT]["accesses"] =
+        json!([store(0, 4, false), store(4, 4, false), store(8, 8, false)]);
+    accept(&doc, &measurements);
+}
+
+// --- the file's own shape -------------------------------------------------------------------------
+
+#[test]
+fn test_an_unknown_schema_version_is_refused() {
+    let mut doc = real_names();
+    doc["schema"] = json!("ps4-abi-names/2");
+    reject(&doc, "bad-schema-version", &measured(), None);
+}
+
+#[test]
+fn test_a_names_file_for_another_library_is_refused() {
+    let mut doc = real_names();
+    doc["library"] = json!("libScePad");
+    reject(&doc, "wrong-library", &measured(), None);
+}
+
+#[test]
+fn test_an_unknown_top_level_key_is_refused() {
+    let mut doc = real_names();
+    doc.insert("arity".into(), json!(2));
+    reject(&doc, "unknown-key", &measured(), None);
+}
+
+/// ⚠ decision-1 enforced from the names side: a key the schema does not know is refused, so a
+/// measurement cannot be written here at all; and a bare `arity: 2` is not a person's choice either,
+/// which is `{value, sources}` within the measured bounds (decision-39, abi-core/tests/chosen_arity.rs).
+#[test]
+fn test_a_measurement_smuggled_into_a_function_entry_is_refused() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeClose")["floor"] = json!(2);
+    reject(&doc, "unknown-key", &measured(), Some("floor"));
+    let mut doc = real_names();
+    function(&mut doc, "sceImeClose")["arity"] = json!(2);
+    reject(&doc, "bad-arity", &measured(), Some("arity"));
+}
+
+#[test]
+fn test_a_measurement_smuggled_into_a_field_is_refused() {
+    let mut doc = real_names();
+    structure(&mut doc, "SceImeParam")["fields"][0]["width"] = json!(32);
+    reject(&doc, "unknown-key", &measured(), None);
+}
+
+// --- the format the file is written in ------------------------------------------------------------
+
+#[test]
+fn test_the_real_file_reads_back_with_its_functions_and_structures() {
+    let mut doc = real_names();
+    assert_eq!(SCHEMA, doc["schema"]);
+    assert_eq!("libSceIme", doc["library"]);
+    assert_eq!(4, doc["functions"].as_array().expect("functions").len());
+    assert_eq!(1, doc["structures"].as_array().expect("structures").len());
+    assert_eq!(
+        3,
+        function(&mut doc, "sceImeGetPanelSize")["params"]
+            .as_array()
+            .expect("params")
+            .len()
+    );
+    assert_eq!(
+        true,
+        structure(&mut doc, "SceImeParam")["fields"][0]["unsure"]
+    );
+}
+
+#[test]
+fn test_a_comment_and_a_blank_line_are_skipped() {
+    let doc = read("# a comment\n\nschema: \"x\"\n").expect("reads");
+    assert_eq!("x", doc["schema"]);
+}
+
+/// ⚠ Never a line quietly skipped.
+#[test]
+fn test_a_line_this_format_does_not_define_is_an_error_naming_the_line() {
+    let e = read("schema: \"x\"\nfunctions:\n- function: \"f\"\n  returns int32_t\n")
+        .expect_err("refused");
+    assert_eq!(4, e.line);
+    assert!(e.to_string().contains(":4:"));
+}
+
+#[test]
+fn test_three_levels_of_indentation_are_an_error() {
+    assert!(read("functions:\n- function: \"f\"\n  params:\n    deeper: 1\n").is_err());
+}
+
+#[test]
+fn test_a_nested_list_item_that_is_not_an_object_is_an_error() {
+    assert!(read("functions:\n- function: \"f\"\n  params:\n  - \"param\"\n").is_err());
+}
+
+#[test]
+fn test_a_list_item_outside_a_section_is_an_error() {
+    assert!(read("schema: \"x\"\n- function: \"f\"\n").is_err());
+}
+
+// --- the type table -------------------------------------------------------------------------------
+
+#[test]
+fn test_a_pointer_is_eight_bytes_whatever_it_points_at() {
+    let none = Default::default();
+    for spelling in ["void *", "const SceImeParam *", "char **"] {
+        assert_eq!(Some(8), type_size(spelling, &none), "{spelling}");
+    }
+}
+
+/// `wchar_t` is the console build's target's width, 4, by the owner's choice on 2026-09-26 (orbsdk
+/// compiles for `x86_64-unknown-freebsd11`). The control: `x86_64-scei-ps4` would have made it 2,
+/// so the row is the target's and not a constant that happens to agree.
+#[test]
+fn test_wchar_t_is_the_console_build_targets_four_bytes() {
+    assert_eq!(Some(4), type_size("wchar_t", &Default::default()));
+    assert_eq!(
+        type_size("wchar_t", &Default::default()),
+        Some(wchar_size("x86_64-unknown-freebsd"))
+    );
+    assert_eq!(4, wchar_size("x86_64-unknown-freebsd"));
+    assert_eq!(2, wchar_size("x86_64-scei-ps4"));
+}
+
+fn pinned_clang() -> std::path::PathBuf {
+    let bin = support::bin();
+    assert!(
+        bin.join("clang").is_file(),
+        "no clang in {}: run `cargo xtask bootstrap`",
+        bin.display()
+    );
+    bin.join("clang")
+}
+
+/// `__SIZEOF_WCHAR_T__` as the pinned clang defines it for `target`.
+fn wchar_size(target: &str) -> u64 {
+    let out = std::process::Command::new(pinned_clang())
+        .arg(format!("--target={target}"))
+        .args(["-dM", "-E", "-x", "c", "/dev/null"])
+        .output()
+        .expect("the pinned clang runs");
+    assert!(out.status.success(), "{target}");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("#define __SIZEOF_WCHAR_T__ "))
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or_else(|| panic!("{target} defines no __SIZEOF_WCHAR_T__"))
+}
+
+/// `_Static_assert`s holding each spelling to a size, compiled by the pinned clang for FreeBSD 11 on
+/// amd64 with the pinned tree's headers; one row moved by `shift` bytes.
+fn sizes_compile(shift: u64) -> Result<(), String> {
+    let tree = support::tree("5ed7eb0d97ba");
+    let bin = pinned_clang()
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .expect("clang's directory");
+    let mut source =
+        String::from("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n");
+    for (i, (spelling, size)) in atlas_choices::names::sized_spellings().enumerate() {
+        let size = size + if i == 0 { shift } else { 0 };
+        source.push_str(&format!(
+            "_Static_assert(sizeof({spelling}) == {size}, \"{spelling}\");\n"
+        ));
+    }
+    atlas_external::freebsd_layout::compiles(&tree, &bin, &source)
+}
+
+/// Every size the table gives is the pinned clang's for the console build's target. The control:
+/// the same asserts with one size moved by a byte do not compile.
+#[test]
+fn every_size_in_the_type_table_is_the_pinned_compilers() {
+    assert!(atlas_choices::names::sized_spellings().count() > 20);
+    sizes_compile(0).expect("every size holds");
+    assert!(sizes_compile(1).is_err(), "a moved size must not compile");
+}
+
+#[test]
+fn test_an_array_is_its_element_size_times_its_count() {
+    let none = Default::default();
+    assert_eq!(Some(92), type_size("uint8_t[92]", &none));
+    assert_eq!(Some(16), type_size("uint32_t[4]", &none));
+    assert_eq!(Some(16), type_size("const uint32_t [ 4 ]", &none));
+}
+
+#[test]
+fn test_filler_is_only_a_byte_array() {
+    assert!(is_filler("uint8_t[92]"));
+    assert!(is_filler("char[4]"));
+    assert!(!is_filler("uint32_t[4]"));
+    assert!(!is_filler("uint8_t"));
+}
+
+#[test]
+fn test_an_unknown_spelling_sizes_to_none_rather_than_to_a_guess() {
+    assert_eq!(
+        None,
+        type_size("SceImeSomethingNobodyDeclared", &Default::default())
+    );
+    // A qualifier is removed only as a whole word: `constant` is not `const` plus `ant`.
+    assert_eq!(None, type_size("constant", &Default::default()));
+}
+
+// --- writing the file back ------------------------------------------------------------------------
+
+/// The TUI rewrites names/ through this. Rewriting the committed file must change no byte of it, or
+/// every save would be a diff nobody asked for.
+#[test]
+fn rewriting_the_committed_file_changes_no_byte() {
+    let text = names_text();
+    let doc = read(&text).expect("reads");
+    assert_eq!(
+        text,
+        atlas_choices::names::write(&doc, &atlas_choices::names::preamble(&text))
+    );
+}
+
+/// And what is written reads back as what was written, including the keys the committed file does
+/// not happen to use.
+#[test]
+fn a_written_document_reads_back_unchanged() {
+    let doc = synthetic_names(
+        json!([{"function": "sceFoo", "returns": "int32_t", "variadic": true, "unsure": true,
+                "params": [{"name": "a", "type": "const char *", "note": "say \"hi\" — ⚠"}]},
+               {"function": "sceBar", "returns": "void", "unmeasured": true}]),
+        json!([{"structure": "Opaque", "opaque": true},
+               {"structure": "S", "measured": STRUCT, "fields": [
+                   {"offset": 0, "name": "x", "type": "uint8_t[4]", "unsure": true}]}]),
+    );
+    let written = atlas_choices::names::write(&doc, "# a preamble\n\n");
+    assert!(written.starts_with("# a preamble\n\n"));
+    assert_eq!(doc, read(&written).expect("reads back"));
+}
+
+/// Every committed names file, not only libSceIme's, survives a rewrite unchanged.
+#[test]
+fn every_committed_names_file_rewrites_to_itself() {
+    let paths: Vec<String> = support::listed("names")
+        .into_iter()
+        .filter(|p| p.ends_with(".yaml"))
+        .collect();
+    assert!(paths.len() >= 3, "{paths:?}");
+    for (path, text) in support::committed_files(&paths) {
+        {
+            let doc = read(&text).expect("reads");
+            assert_eq!(
+                text,
+                atlas_choices::names::write(&doc, &atlas_choices::names::preamble(&text)),
+                "{path}"
+            );
+        }
+    }
+}
+
+/// ABI-17: a structure declared over a pointer accessed below itself is refused. The control is the
+/// same declaration over the same record without the kind, which the extent check then judges.
+#[test]
+fn test_a_structure_over_a_below_pointer_record_is_refused() {
+    let names = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": STRUCT,
+                "fields": [{"offset": 0, "name": "size", "type": "uint32_t"},
+                           {"offset": 4, "name": "rest", "type": "uint8_t[12]"}]}]),
+    );
+    accept(&names, &synthetic());
+    let mut below = synthetic();
+    let record = &mut below["structures"][STRUCT];
+    record["kind"] = json!("below_pointer");
+    record["accesses"][0]["offset"] = json!(-8);
+    record
+        .as_object_mut()
+        .expect("record")
+        .remove("write_extent");
+    record["holes"] = json!([]);
+    reject(&names, "below-pointer-record", &below, Some("SceImeParam"));
+}
+
+// --- decision-17: only Sony's own API is named here -----------------------------------------------
+
+/// A name without the sce prefix is libc's to declare, and refused with that reason. The control is
+/// the same entry under an sce name, accepted.
+#[test]
+fn a_function_without_the_sce_prefix_is_refused() {
+    let entry = |name: &str| {
+        synthetic_names(
+            json!([{"function": name, "returns": "int32_t", "unmeasured": true}]),
+            json!([]),
+        )
+    };
+    let refused = entry("pthread_self");
+    reject(
+        &refused,
+        "not-sce",
+        &measured(),
+        Some("functions.pthread_self"),
+    );
+    let why = check(&refused, &measured())
+        .into_iter()
+        .find(|f| f.code == "not-sce")
+        .expect("refused")
+        .message;
+    assert!(why.contains("decision-17"), "{why}");
+    assert!(why.contains("decision-19"), "{why}");
+    accept(&entry("sceImeThisNameIsInNoMeasurement"), &measured());
+}
+
+/// decision-19: Sony's own export without the sce prefix may be named once a console-run source
+/// backs the function. The controls: the same entry whose console run backs only the return type,
+/// and one whose function is backed by a reading instead of a run, are both refused as not-sce.
+#[test]
+fn a_function_without_the_sce_prefix_is_named_only_with_a_console_run_for_it() {
+    let entry = |sources: Value| {
+        synthetic_names(
+            json!([{"function": "getargc", "returns": "int32_t", "unmeasured": true,
+                    "sources": sources}]),
+            json!([]),
+        )
+    };
+    let run =
+        |parts: &[&str]| json!({"for": parts, "kind": "console-run", "run": "2026-09-27-nonsce1"});
+    let reading = |parts: &[&str]| json!({"for": parts, "kind": "reading", "image": "libkernel.sprx", "at": "0x2a620"});
+    accept(&entry(json!([run(&["function", "returns"])])), &measured());
+    accept(
+        &entry(json!([run(&["function"]), reading(&["returns"])])),
+        &measured(),
+    );
+    reject(
+        &entry(json!([run(&["returns"]), reading(&["function"])])),
+        "not-sce",
+        &measured(),
+        Some("functions.getargc"),
+    );
+    reject(
+        &entry(json!([reading(&["function", "returns"])])),
+        "not-sce",
+        &measured(),
+        Some("functions.getargc"),
+    );
+}
+
+// --- decision-18: every name and type carries a clean source --------------------------------------
+
+/// One unmeasured function entry, its sources as given.
+fn with_sources(function: Value) -> Map<String, Value> {
+    let doc = json!({"schema": SCHEMA, "library": "libSceIme", "functions": [
+        {"function": "sceImeThisNameIsInNoMeasurement", "returns": "int32_t", "unmeasured": true,
+         "sources": function}],
+        "structures": []});
+    doc.as_object().expect("an object").clone()
+}
+
+/// A function with no source for its return type, or for its name when the hash cannot back it, is
+/// refused. The control: the same entry with a source for each is accepted.
+#[test]
+fn a_name_or_type_without_a_source_is_refused() {
+    let both = json!([test_source(&["returns", "function"])]);
+    accept(&with_sources(both), &measured());
+    let only_returns = json!([test_source(&["returns"])]);
+    reject(
+        &with_sources(only_returns),
+        "missing-source",
+        &measured(),
+        Some("functions.sceImeThisNameIsInNoMeasurement"),
+    );
+    reject(
+        &with_sources(json!([])),
+        "missing-source",
+        &measured(),
+        None,
+    );
+}
+
+/// The kinds are closed, each needs its keys, and a measurement backs no name. The control for each
+/// is the accepted source above.
+#[test]
+fn a_source_outside_decision_18_or_missing_its_keys_is_refused() {
+    let cases = [
+        json!({"for": ["returns", "function"], "kind": "another sdk's header"}),
+        json!({"for": ["returns", "function"], "kind": "reading", "image": "libSceIme.sprx"}),
+        json!({"for": ["returns", "function"], "kind": "reading", "image": "x", "at": "here"}),
+        json!({"for": ["returns", "function"], "kind": "freebsd", "commit": "5ed7", "at": "x.2:1"}),
+        json!({"for": ["returns", "function"], "kind": "measurement", "fact": "a width"}),
+        json!({"kind": "console-run", "run": "hw-1"}),
+    ];
+    for source in cases {
+        let doc = with_sources(json!([source.clone()]));
+        let codes = codes(&doc, &measured());
+        assert!(codes.contains(&"bad-source"), "{source}: {codes:?}");
+    }
+}
+
+/// A field named by its offset is backed by the measurement; any other name is not. The control is
+/// the committed libSceIme names file, whose field0 and unmeasured4 are.
+#[test]
+fn a_measurement_backs_only_a_mechanical_field_name() {
+    let committed = support::committed("names/libSceIme.yaml");
+    let mut doc = read(&committed).expect("reads");
+    accept(&doc, &measured());
+    structure(&mut doc, "SceImeParam")["fields"][0]["name"] = json!("size");
+    reject(
+        &doc,
+        "bad-source",
+        &measured(),
+        Some("structures.SceImeParam.fields[0]"),
+    );
+}
+
+/// A source typed in the TUI reads into its keys, the last taking the rest of the line.
+#[test]
+fn a_typed_source_reads_into_its_keys() {
+    let s = atlas_choices::names::parse_source(
+        &["name"],
+        "sony-string libc.sprx 0x1f20 open %s: failed",
+    )
+    .expect("parses");
+    assert_eq!(
+        json!({"for": ["name"], "kind": "sony-string", "image": "libc.sprx", "at": "0x1f20",
+               "text": "open %s: failed"}),
+        s
+    );
+    // The controls: an unknown kind, and a kind short of its keys.
+    assert!(atlas_choices::names::parse_source(&["name"], "memory sceFoo").is_err());
+    assert!(atlas_choices::names::parse_source(&["name"], "call-site libc.sprx").is_err());
+}
+
+// --- labels: moved to annotations/ (ABI-76, decision-38) -------------------------------------------
+
+/// An unexported function's name lives in annotations/, keyed to its image (decision-38): names/
+/// holds none, and a label left in it is refused, pointing there. The control: the same file
+/// without it is accepted. The label rules themselves are abi-core/tests/annotations.rs's.
+#[test]
+fn a_label_in_names_is_refused_and_points_to_annotations() {
+    let mut doc = real_names();
+    accept(&doc, &measured());
+    doc.insert(
+        "labels".into(),
+        json!([{"address": "0x7ab0", "name": "ime_helper", "sources": [test_source(&["name"])]}]),
+    );
+    reject(&doc, "label-in-names", &measured(), Some("labels[0]"));
+    let refusal = check(&doc, &measured());
+    assert!(
+        refusal.iter().any(|f| f.message.contains("annotations/")),
+        "{refusal:#?}"
+    );
+}
+
+// --- decision-22: one structure bound to several layouts (ABI-48) ---------------------------------
+
+const OPEN: &str = "mJ9TWcl-fMk"; // an argument of another function, measured for these tests
+const STRUCT2: &str = "libSceIme:mJ9TWcl-fMk:arg1";
+
+/// The synthetic measurement with a second layout: `extent` bytes if any, and a 4-byte non-zero
+/// store at each of `stores`.
+fn with_second(extent: Option<u64>, stores: &[u64]) -> Value {
+    let mut doc = synthetic();
+    let mut record = json!({
+        "from": {"function_nid": OPEN, "arg": 1},
+        "accesses": stores.iter().map(|o| json!({"offset": o, "width": 4, "access": "write",
+            "zero": false, "evidence": "observed", "at": "0x700", "method": "sigprobe"}))
+            .collect::<Vec<_>>(),
+        "holes": [],
+        "not_established": {"fields_complete": "an offset absent was not accessed"},
+    });
+    if let Some(bytes) = extent {
+        record["write_extent"] = json!({"bytes": bytes, "method": "write extent",
+                                "assumes": "the object begins there"});
+    }
+    if let Some(reach) = stores.iter().max() {
+        record["access_extent"] = json!({"bytes": reach + 4, "method": "access extent",
+                                         "assumes": "the object begins there"});
+    }
+    doc["structures"][STRUCT2] = record;
+    doc
+}
+
+/// The source that binds STRUCT2: a caller passing one object to both (decision-18's call site).
+fn binding() -> Value {
+    json!({"for": ["binding"], "key": STRUCT2, "kind": "call-site", "image": "eboot.bin",
+           "at": "0x1234", "note": "passes the object it passes to sceImeParamInit (a test)"})
+}
+
+/// SceImeParam over both layouts, with `fields` (sourced) and the binding source.
+fn bound(fields: Value) -> Map<String, Value> {
+    let mut doc = synthetic_names(
+        json!([]),
+        json!([{"structure": "SceImeParam", "measured": [STRUCT, STRUCT2], "fields": fields}]),
+    );
+    structure(&mut doc, "SceImeParam")["sources"] = json!([test_source(&["structure"]), binding()]);
+    doc
+}
+
+fn size_and_rest(size: u64) -> Value {
+    json!([{"offset": 0, "name": "size", "type": "uint32_t"},
+           {"offset": 4, "name": "rest", "type": format!("uint8_t[{}]", size - 4)}])
+}
+
+/// AC2: a structure bound to two layouts, held to both. The size is the largest extent (16, with
+/// the second layout's 8 inside it); a field may begin where either layout's access began.
+#[test]
+fn a_structure_bound_to_two_layouts_is_held_to_each() {
+    accept(&bound(size_and_rest(16)), &with_second(Some(8), &[0]));
+    // A field at 8 begins where only the second layout's access began: accepted bound to both...
+    let fields = json!([{"offset": 0, "name": "size", "type": "uint32_t"},
+                        {"offset": 4, "name": "gap", "type": "uint8_t[4]"},
+                        {"offset": 8, "name": "mode", "type": "uint32_t"},
+                        {"offset": 12, "name": "rest", "type": "uint8_t[4]"}]);
+    let measured = with_second(Some(12), &[0, 8]);
+    accept(&bound(fields.clone()), &measured);
+    // ...and refused bound to the first alone, which never reached byte 8.
+    let mut alone = bound(fields);
+    let s = structure(&mut alone, "SceImeParam");
+    s["measured"] = json!(STRUCT);
+    s["sources"] = json!([test_source(&["structure"])]);
+    reject(
+        &alone,
+        "field-not-at-an-access-start",
+        &measured,
+        Some("mode"),
+    );
+    // The size is the largest extent: a second layout of 24 bytes makes it 24.
+    let measured = with_second(Some(24), &[0]);
+    reject(
+        &bound(size_and_rest(16)),
+        "size-differs-from-the-measured-extent",
+        &measured,
+        Some("SceImeParam"),
+    );
+    accept(&bound(size_and_rest(24)), &measured);
+}
+
+/// The control AC2 asks for: a layout that contradicts the structure is refused when bound. Its
+/// access lies past the size, it is bound twice, or a console's exact size is below its extent.
+#[test]
+fn binding_a_contradicting_layout_is_refused() {
+    // A layout with no extent and a store past the 16 bytes.
+    reject(
+        &bound(size_and_rest(16)),
+        "access-past-the-size",
+        &with_second(None, &[0, 16]),
+        Some("SceImeParam.measured"),
+    );
+    // Its control: the same layout's store inside the 16 bytes.
+    accept(&bound(size_and_rest(16)), &with_second(None, &[0, 8]));
+    // A console's exact size wins, and every extent must be within it.
+    let mut measured = with_second(Some(24), &[0]);
+    measured["structures"][STRUCT]["write_extent"]["console"] =
+        json!("measured/hardware, run hw-1");
+    reject(
+        &bound(size_and_rest(16)),
+        "bound-extents-disagree",
+        &measured,
+        Some("SceImeParam.measured"),
+    );
+    // Its controls: an extent within the console's size; and the console's exact 24 bytes as the
+    // size, with the other layout's 16 within it.
+    let mut measured = with_second(Some(8), &[0]);
+    measured["structures"][STRUCT]["write_extent"]["console"] =
+        json!("measured/hardware, run hw-1");
+    accept(&bound(size_and_rest(16)), &measured);
+    let mut measured = with_second(Some(24), &[0]);
+    measured["structures"][STRUCT2]["write_extent"]["console"] =
+        json!("measured/hardware, run hw-1");
+    accept(&bound(size_and_rest(24)), &measured);
+    // A layout is one structure: the second key bound by another entry too.
+    let mut twice = bound(size_and_rest(16));
+    twice["structures"]
+        .as_array_mut()
+        .expect("structures")
+        .push(
+            json!({"structure": "SceImeOther", "measured": STRUCT2, "opaque": true,
+                     "sources": [test_source(&["structure"])]}),
+        );
+    reject(
+        &twice,
+        "layout-bound-twice",
+        &with_second(Some(8), &[0]),
+        None,
+    );
+    // A list is of distinct keys.
+    let mut repeated = bound(size_and_rest(16));
+    structure(&mut repeated, "SceImeParam")["measured"] = json!([STRUCT, STRUCT]);
+    reject(
+        &repeated,
+        "bad-measured",
+        &with_second(Some(8), &[0]),
+        Some("SceImeParam.measured"),
+    );
+}
+
+/// decision-22, decision-18: binding a second layout needs a source of its own, and a measurement
+/// is not one. The control is the bound entry above, with its call-site source, accepted.
+#[test]
+fn binding_a_second_layout_needs_a_source() {
+    let measured = with_second(Some(8), &[0]);
+    let mut none = bound(size_and_rest(16));
+    structure(&mut none, "SceImeParam")["sources"] = json!([test_source(&["structure"])]);
+    reject(
+        &none,
+        "missing-source",
+        &measured,
+        Some("SceImeParam.sources"),
+    );
+    for wrong in [
+        json!({"for": ["binding"], "key": STRUCT2, "kind": "measurement",
+               "fact": "the layouts do not contradict each other"}),
+        json!({"for": ["binding"], "key": "libSceIme:nowhere:arg0", "kind": "call-site",
+               "image": "eboot.bin", "at": "0x1234"}),
+        json!({"for": ["structure"], "key": STRUCT2, "kind": "call-site",
+               "image": "eboot.bin", "at": "0x1234"}),
+    ] {
+        let mut doc = bound(size_and_rest(16));
+        structure(&mut doc, "SceImeParam")["sources"] =
+            json!([test_source(&["structure"]), wrong.clone()]);
+        let codes = codes(&doc, &measured);
+        assert!(codes.contains(&"bad-source"), "{wrong}: {codes:?}");
+    }
+    // A FreeBSD page giving both one type name is a source too.
+    let mut doc = bound(size_and_rest(16));
+    structure(&mut doc, "SceImeParam")["sources"] = json!([test_source(&["structure"]),
+        {"for": ["binding"], "key": STRUCT2, "kind": "freebsd", "commit": "5ed7eb0d97ba0000",
+         "at": "lib/libc/sys/stat.2:40", "note": "one type, struct stat"}]);
+    accept(&doc, &measured);
+}
+
+/// `measured` as a list is written on one line and reads back as itself.
+#[test]
+fn a_list_of_measured_keys_is_written_and_read_back() {
+    let doc = bound(size_and_rest(16));
+    let written = atlas_choices::names::write(&doc, "");
+    assert!(
+        written.contains(&format!("  measured: [\"{STRUCT}\", \"{STRUCT2}\"]\n")),
+        "{written}"
+    );
+    assert_eq!(doc, read(&written).expect("reads back"));
+}
+
+// --- decision-24: a doc on a function and on a parameter, with a source (ABI-45) -------------------
+
+type Doc = Option<(Value, Option<Value>)>;
+
+/// sceImeGetPanelSize in the real names file, with `doc` on it and `param_doc` on its first
+/// parameter, each with the source given.
+fn documented(doc: Doc, param_doc: Doc) -> Map<String, Value> {
+    let mut names = real_names();
+    let entry = names["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|f| f["function"] == "sceImeGetPanelSize")
+        .expect("sceImeGetPanelSize");
+    if let Some((text, source)) = doc {
+        entry["doc"] = text;
+        if let Some(s) = source {
+            entry["sources"].as_array_mut().expect("sources").push(s);
+        }
+    }
+    if let Some((text, source)) = param_doc {
+        let param = &mut entry["params"][0];
+        param["doc"] = text;
+        if let Some(s) = source {
+            param["sources"].as_array_mut().expect("sources").push(s);
+        }
+    }
+    names
+}
+
+fn run_source() -> Value {
+    json!({"for": ["doc"], "kind": "console-run", "run": "2026-09-24-orb93b"})
+}
+
+/// The control for every doc refusal below: a doc with a console run, and a parameter's with a
+/// reading, are accepted, and survive a rewrite of the file; so are the other two kinds.
+#[test]
+fn a_doc_with_its_source_is_accepted_and_rewrites_to_itself() {
+    let reading =
+        json!({"for": ["doc"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x2a40"});
+    let doc = documented(
+        Some((
+            json!("Writes the panel's width and height."),
+            Some(run_source()),
+        )),
+        Some((json!("the panel"), Some(reading))),
+    );
+    accept(&doc, &measured());
+    for source in [
+        json!({"for": ["doc"], "kind": "sony-string", "image": "libSceIme.sprx", "at": "0x10",
+               "text": "panel"}),
+        json!({"for": ["doc"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "x.2:1"}),
+    ] {
+        accept(
+            &documented(Some((json!("a doc"), Some(source))), None),
+            &measured(),
+        );
+    }
+    let written = atlas_choices::names::write(&doc, "");
+    assert_eq!(doc, read(&written).expect("reads back"));
+}
+
+#[test]
+fn a_doc_without_a_source_is_refused() {
+    let doc = documented(Some((json!("Writes the panel's size."), None)), None);
+    reject(
+        &doc,
+        "missing-source",
+        &measured(),
+        Some("functions.sceImeGetPanelSize.sources"),
+    );
+    let doc = documented(None, Some((json!("the panel"), None)));
+    reject(
+        &doc,
+        "missing-source",
+        &measured(),
+        Some("sceImeGetPanelSize.params[0].sources"),
+    );
+}
+
+/// A measurement shows no behaviour, and a call site is a source for a name, not for what a
+/// function does: decision-24 lists the four kinds a doc cites.
+#[test]
+fn a_doc_backed_by_a_measurement_or_a_call_site_is_refused() {
+    for source in [
+        json!({"for": ["doc"], "kind": "measurement", "fact": "a pointer"}),
+        json!({"for": ["doc"], "kind": "call-site", "image": "libSceIme.sprx", "at": "0x10"}),
+    ] {
+        let doc = documented(
+            Some((json!("Writes the panel's size."), Some(source))),
+            None,
+        );
+        reject(
+            &doc,
+            "bad-source",
+            &measured(),
+            Some("sceImeGetPanelSize.sources"),
+        );
+        reject(
+            &doc,
+            "missing-source",
+            &measured(),
+            Some("sceImeGetPanelSize.sources"),
+        );
+    }
+}
+
+#[test]
+fn a_doc_is_one_line_of_text_that_ends_no_comment() {
+    for bad in [
+        json!(3),
+        json!(""),
+        json!("  "),
+        json!("two\nlines"),
+        json!("ends */ here"),
+    ] {
+        let doc = documented(Some((bad, Some(run_source()))), None);
+        reject(
+            &doc,
+            "bad-doc",
+            &measured(),
+            Some("functions.sceImeGetPanelSize.doc"),
+        );
+    }
+}
+
+#[test]
+fn a_parameters_doc_needs_the_parameters_name() {
+    let mut doc = documented(None, Some((json!("the panel"), Some(run_source()))));
+    let param = doc["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|f| f["function"] == "sceImeGetPanelSize")
+        .map(|f| &mut f["params"][0])
+        .expect("the parameter");
+    param.as_object_mut().expect("a param").remove("name");
+    for s in param["sources"].as_array_mut().expect("sources") {
+        if let Some(parts) = s["for"].as_array_mut() {
+            parts.retain(|p| p != "name");
+        }
+    }
+    reject(&doc, "bad-doc", &measured(), Some("params[0].doc"));
+}
+
+// --- ABI-111: one integer-position rule for names and FreeBSD pages --------------------------------
+
+/// A double takes no integer position, and an aggregate passed by value leaves every parameter from
+/// it on without one, on both sides alike: a names entry's `SceFoo` sized as a structure, a page's
+/// `struct timeval`. The control: the same lists with the aggregate passed by pointer, where the
+/// last parameter is integer argument 1.
+#[test]
+fn a_by_value_aggregate_has_no_integer_position_on_either_side() {
+    use atlas_choices::names::{integer_index, integer_positions};
+    use atlas_external::freebsd_compare;
+    let sizes = [("SceFoo".to_string(), 16u64)].into();
+    let names = ["double", "int", "SceFoo", "char *"];
+    let page = ["double", "int", "struct timeval", "char *"];
+    assert_eq!(Some(1), integer_index(names, 0, &sizes));
+    assert_eq!(Some(1), freebsd_compare::integer_index(page, 0));
+    assert_eq!(None, integer_index(names, 1, &sizes));
+    assert_eq!(None, freebsd_compare::integer_index(page, 1));
+    let params: Vec<Value> = names.iter().map(|t| json!({"type": t})).collect();
+    assert_eq!(
+        vec![None, Some(0), None, None],
+        integer_positions(&params, &sizes)
+    );
+
+    let names = ["double", "int", "SceFoo *", "char *"];
+    let page = ["double", "int", "struct timeval *", "char *"];
+    assert_eq!(Some(3), integer_index(names, 2, &sizes));
+    assert_eq!(Some(3), freebsd_compare::integer_index(page, 2));
+    let params: Vec<Value> = names.iter().map(|t| json!({"type": t})).collect();
+    assert_eq!(
+        vec![None, Some(0), Some(1), Some(2)],
+        integer_positions(&params, &sizes)
+    );
+}
+
+/// `long double` is x87's, passed in memory: no vector register on either side, and no known
+/// position after it. The control: `double`, a vector.
+#[test]
+fn a_long_double_is_not_a_vector() {
+    use atlas_choices::names::{is_vector, passing, Passing};
+    use atlas_external::freebsd_compare::{self, is_float, place, Place};
+    let none = Default::default();
+    assert!(!is_vector("long double"));
+    assert!(!is_float("long double"));
+    assert_eq!(None, passing("long double", &none));
+    assert_eq!(Place::Unknown, place("long double"));
+    assert_eq!(
+        None,
+        freebsd_compare::integer_index(["long double", "int"], 0)
+    );
+
+    assert!(is_vector("double"));
+    assert_eq!(Some(Passing::Vector), passing("double", &none));
+    assert_eq!(Place::Vector, place("double"));
+    assert_eq!(
+        Some(1),
+        freebsd_compare::integer_index(["double", "int"], 0)
+    );
+}

@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Logic more than one layer needs, written once: a name's NID and sha256 in hex"
+description = "Logic more than one layer needs, written once: a name's NID, sha256 in hex, and the sizes of C spellings"
 
 # Nothing of ours (decision-3): every crate below the API but atlas-probe may hold it.
 [dependencies]

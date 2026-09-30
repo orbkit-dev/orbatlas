@@ -464,6 +464,48 @@ mod tests {
         }
     }
 
+    /// ATL-5.6: atlas-choices holds atlas-external and atlas-shared, and atlas-testkit for its tests,
+    /// and nothing else of ours: what a person chose is held to measured/ as it is written, never
+    /// through the crate that writes it.
+    #[test]
+    fn atlas_choices_holds_atlas_external_atlas_shared_and_its_tests_atlas_testkit() {
+        let metadata = workspace();
+        let mut ours: Vec<(&str, &str)> = edges(&metadata)
+            .into_iter()
+            .filter(|e| e.ours && e.from == "atlas-choices")
+            .map(|e| (e.to, e.kind))
+            .collect();
+        ours.sort();
+        assert_eq!(
+            ours,
+            vec![
+                ("atlas-external", "normal"),
+                ("atlas-shared", "normal"),
+                ("atlas-testkit", "dev")
+            ]
+        );
+    }
+
+    /// The control: atlas-choices on any other domain crate breaks a fence, for its tests too.
+    #[test]
+    fn control_atlas_choices_on_another_domain_crate_is_refused() {
+        for to in DOMAIN
+            .iter()
+            .filter(|d| !matches!(**d, "atlas-choices" | "atlas-external"))
+        {
+            for kind in [Value::Null, json!("dev")] {
+                let broken = violations(&with_edge(workspace(), "atlas-choices", to, kind.clone()));
+                assert!(
+                    broken
+                        .iter()
+                        .any(|b| b.starts_with(&format!("atlas-choices -> {to} ("))
+                            && b.contains(": only ")),
+                    "{to} {kind}: {broken:?}"
+                );
+            }
+        }
+    }
+
     /// decision-3: atlas-shared below every crate that holds it, and atlas-testkit on it.
     #[test]
     fn atlas_shared_is_allowed_where_its_fence_says() {

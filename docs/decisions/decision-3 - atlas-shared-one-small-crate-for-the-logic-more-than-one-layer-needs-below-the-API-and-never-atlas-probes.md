@@ -47,3 +47,10 @@ shared logic, "ugly, but better than keeping copies".
   ours, ATL-5.2); it may move onto atlas-shared by amending this decision.
 - Reversed if atlas-shared grows into a second domain crate (logic with one user, or knowledge of a
   layer), or if its users shrink to one: then it goes back into that crate.
+
+## Amendment (ATL-5.6, 2026-09-30)
+
+- `types` joins it: the table of the C spellings' sizes (`SIZES`), `type_size`, `array` and their
+  helpers, from ps4-abi's names.rs. atlas-choices holds a names file's types to it, and
+  atlas-external's freebsd_layout sizes the fixed-width spelling of a FreeBSD member by it, so its
+  own size column (`spelling_size`) is gone and one table exists.

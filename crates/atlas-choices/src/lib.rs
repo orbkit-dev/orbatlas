@@ -1,2 +1,28 @@
-//! What a person chose: names/ and annotations/, their model, and the checker that holds them to the measurement.
+//! What a person chose: names/ and annotations/, their model, and the checker that holds them to the
+//! measurement (ps4-abi decision-1, -18, -38, -39, -40, -41).
+//!
+//! - [`names`]: `names/<lib>.yaml` read and written, and every refusal of it against measured/.
+//! - [`scopes`]: an entry's `when` and `from`, and the check over every version (decision-29).
+//! - [`constant_sets`]: the sets and their bindings (decision-41).
+//! - [`carry`], [`see_also`]: what a manual page a function takes is held to (decision-40, -33).
+//! - [`layout`]: a FreeBSD structure held to a measured layout (decision-20, -21).
+//! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (decision-38).
+//! - [`measured`], [`facts`]: measured/ as the checker reads it; [`headers`], [`libc`]: the pinned
+//!   FreeBSD trees as it looks things up in them.
+//!
+//! ⚠ Every input is passed by the caller: the FreeBSD trees and the clang through
+//! [`headers::PinnedHeaders`], the pages through atlas-external's `Docs`. Nothing here reads
+//! pins.toml or knows where a file is.
 #![forbid(unsafe_code)]
+
+pub mod annotations;
+pub mod carry;
+pub mod constant_sets;
+pub mod facts;
+pub mod headers;
+pub mod layout;
+pub mod libc;
+pub mod measured;
+pub mod names;
+pub mod scopes;
+pub mod see_also;

@@ -1,0 +1,864 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! `names/` across versions (decision-29 §2, §2b; ABI-117): an entry's whole-entry `when` variants,
+//! held to every root and every SDK arm they cover, and a PS5 entry's opt-in `from: "ps4"`.
+//! docs/names-schema.md, "One entry across versions".
+//!
+//! A version is one root's firmware and one arm of the function's SDK gates. The entry that applies
+//! to a version is the variant whose `when` covers it, else the unscoped entry. Each version's
+//! entries are checked by [`crate::names::report_plain`] against that version's measurement: a
+//! contradiction with the declared version (the newest firmware, the newest arm) or by a variant
+//! scoped to the version is refused; one of the unscoped entry with an older version is pending,
+//! `differs-in-older-version`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{json, Map, Value};
+
+use crate::measured::DIFFERS;
+use crate::names::{self, Fault, HeaderMembers, NotAssessed, Readiness, Report};
+
+/// A half-open interval of the raw 32-bit SDK value, `None` for an open end (decision-29 §5).
+pub type Arm = (Option<u32>, Option<u32>);
+
+/// Every SDK value: the one arm of a function with no gate on its run.
+pub const EVERY_SDK: Arm = (None, None);
+
+/// The only value `from` takes (decision-29 §2b).
+pub const FROM_PS4: &str = "ps4";
+
+/// What a `when` says: the firmwares it names, or every one; the SDK interval, or every value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    pub firmware: Option<BTreeSet<String>>,
+    pub sdk: Option<Arm>,
+}
+
+impl Scope {
+    /// Whether the version `(firmware, arm)` lies inside the scope. An arm is inside an interval or
+    /// wholly outside it, since both are cut at the gates' thresholds.
+    pub fn covers(&self, firmware: &str, arm: Arm) -> bool {
+        self.firmware.as_ref().is_none_or(|f| f.contains(firmware))
+            && self.sdk.is_none_or(|s| inside(arm, s))
+    }
+
+    /// Whether some version lies inside both.
+    pub fn overlaps(&self, other: &Scope) -> bool {
+        let firmware = match (&self.firmware, &other.firmware) {
+            (Some(a), Some(b)) => !a.is_disjoint(b),
+            _ => true,
+        };
+        let sdk = match (self.sdk, other.sdk) {
+            (Some(a), Some(b)) => intersect(a, b),
+            _ => true,
+        };
+        firmware && sdk
+    }
+
+    /// As a message names it.
+    pub fn shown(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(f) = &self.firmware {
+            parts.push(format!(
+                "firmware {}",
+                f.iter().cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if let Some(s) = self.sdk {
+            parts.push(format!("sdk {}", arm_shown(s)));
+        }
+        parts.join(" · ")
+    }
+}
+
+fn inside(arm: Arm, interval: Arm) -> bool {
+    let from_ok = match (interval.0, arm.0) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(i), Some(a)) => a >= i,
+    };
+    let below_ok = match (interval.1, arm.1) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(i), Some(a)) => a <= i,
+    };
+    from_ok && below_ok
+}
+
+fn intersect(a: Arm, b: Arm) -> bool {
+    let lo = a.0.max(b.0).unwrap_or(0);
+    let hi = match (a.1, b.1) {
+        (Some(x), Some(y)) => Some(x.min(y)),
+        (x, y) => x.or(y),
+    };
+    hi.is_none_or(|h| lo < h)
+}
+
+/// An arm as the files write it: `[from, below)` in raw values.
+pub fn arm_shown(arm: Arm) -> String {
+    let end = |v: Option<u32>| v.map_or_else(|| "open".to_string(), crate::measured::hex32);
+    match arm {
+        (None, Some(b)) => format!("below {}", crate::measured::hex32(b)),
+        (Some(f), None) => format!("from {}", crate::measured::hex32(f)),
+        (f, b) if f.is_none() && b.is_none() => "every value".to_string(),
+        (f, b) => format!("[{}, {})", end(f), end(b)),
+    }
+}
+
+fn hex(v: &Value) -> Result<Option<u32>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) => s
+            .strip_prefix("0x")
+            .filter(|h| h.len() == 8)
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .map(Some)
+            .ok_or_else(|| format!("{s:?} is not a raw SDK value, `0x` and eight hex digits")),
+        other => Err(format!(
+            "{other} is not a raw SDK value, `0x` and eight hex digits"
+        )),
+    }
+}
+
+/// An arm as a measured file writes it, `{from, below}`.
+pub fn arm_of(v: &Value) -> Option<Arm> {
+    Some((hex(&v["from"]).ok()?, hex(&v["below"]).ok()?))
+}
+
+/// The `when` of an entry, read and held to its shape: `{"firmware": [...]}` of distinct firmwares,
+/// `{"sdk": {"from": ..., "below": ...}}` with one bound at least and `from` below `below`, or both.
+pub fn parse_when(v: &Value) -> Result<Scope, String> {
+    let map = v.as_object().filter(|m| !m.is_empty()).ok_or(
+        "a when is {\"firmware\": [...]}, {\"sdk\": {\"from\": ..., \"below\": ...}} or both",
+    )?;
+    if let Some(k) = map.keys().find(|k| *k != "firmware" && *k != "sdk") {
+        return Err(format!("a when has no key {k:?}: only firmware and sdk"));
+    }
+    let firmware = match map.get("firmware") {
+        None => None,
+        Some(Value::Array(list)) if !list.is_empty() => {
+            let mut set = BTreeSet::new();
+            for f in list {
+                let f = f
+                    .as_str()
+                    .filter(|f| crate::measured::is_firmware(f))
+                    .ok_or_else(|| format!("{f} is not a firmware, e.g. \"9.00\""))?;
+                if !set.insert(f.to_string()) {
+                    return Err(format!("firmware {f} is named twice"));
+                }
+            }
+            Some(set)
+        }
+        Some(other) => return Err(format!("{other} is not a non-empty list of firmwares")),
+    };
+    let sdk = match map.get("sdk") {
+        None => None,
+        Some(s @ Value::Object(m)) => {
+            if let Some(k) = m.keys().find(|k| *k != "from" && *k != "below") {
+                return Err(format!(
+                    "an sdk interval has no key {k:?}: only from and below"
+                ));
+            }
+            let arm = (hex(&s["from"])?, hex(&s["below"])?);
+            match arm {
+                (None, None) => {
+                    return Err(
+                        "an sdk interval with no bound covers every SDK: leave the when out".into(),
+                    )
+                }
+                (Some(f), Some(b)) if f >= b => {
+                    return Err(format!(
+                        "from {} is not below {}",
+                        crate::measured::hex32(f),
+                        crate::measured::hex32(b)
+                    ))
+                }
+                _ => {}
+            }
+            Some(arm)
+        }
+        Some(other) => return Err(format!("{other} is not {{\"from\": ..., \"below\": ...}}")),
+    };
+    Ok(Scope { firmware, sdk })
+}
+
+// --- entries and the version each applies to --------------------------------------------------------
+
+/// Which thing an entry names: a function by its name, a structure by its name.
+fn identity(section: &str, entry: &Value) -> Option<String> {
+    let key = if section == "functions" {
+        "function"
+    } else {
+        "structure"
+    };
+    entry.get(key)?.as_str().map(str::to_string)
+}
+
+/// The at-prefix a fault about the thing carries.
+fn at_of(section: &str, name: &str) -> String {
+    format!("{section}.{name}")
+}
+
+/// The NID whose SDK gates an entry's versions follow: a function's own, a structure's first
+/// measured key's (`<library>:<nid>:arg<N>`).
+fn gated_nid(section: &str, entry: &Value) -> Option<String> {
+    if section == "functions" {
+        let name = entry.get("function")?.as_str()?;
+        return names::is_c_identifier(name).then(|| names::nid(name));
+    }
+    let key = names::bound_keys(entry).into_iter().next()?;
+    key.split(':').nth(1).map(str::to_string)
+}
+
+/// The declared arm of the function `nid` in `measured`, the newest (decision-29 §3); [`EVERY_SDK`]
+/// with no gate on its run.
+pub fn declared_arm(measured: Option<&Value>, nid: Option<&str>) -> Arm {
+    measured
+        .zip(nid)
+        .and_then(|(m, n)| arm_of(&m["functions"][n]["sdk_gates"]["declared"]))
+        .unwrap_or(EVERY_SDK)
+}
+
+/// Every arm of the function `nid` in `measured`, with the arm's own entry (`sdk_gates.arms[]`)
+/// where it has gates; one [`EVERY_SDK`] with no entry where it has none.
+fn arms_in<'m>(measured: &'m Value, nid: &str) -> Vec<(Arm, Option<&'m Value>)> {
+    let arms = measured["functions"][nid]["sdk_gates"]["arms"].as_array();
+    match arms {
+        Some(list) if !list.is_empty() => list
+            .iter()
+            .filter_map(|a| Some((arm_of(&a["sdk"])?, Some(a))))
+            .collect(),
+        _ => vec![(EVERY_SDK, None)],
+    }
+}
+
+/// `names` as it applies at `firmware`, each entry's arm chosen by `arm`: for every thing, the
+/// variant whose `when` covers the version, else every unscoped entry of it (two of them are left
+/// for the check's `duplicate`). `when` is taken off what is kept. Also returned: the things a
+/// variant was chosen for, as `functions.<name>` or `structures.<name>`.
+pub fn resolve(
+    names: &Map<String, Value>,
+    firmware: &str,
+    arm: &dyn Fn(&str, &Value) -> Arm,
+) -> (Map<String, Value>, BTreeSet<String>) {
+    let mut out = names.clone();
+    let mut scoped = BTreeSet::new();
+    for section in ["functions", "structures"] {
+        let Some(list) = names.get(section).and_then(Value::as_array) else {
+            continue;
+        };
+        // For each thing: the index of the variant covering the version, if any.
+        let mut chosen: BTreeMap<String, usize> = BTreeMap::new();
+        for (i, entry) in list.iter().enumerate() {
+            let (Some(name), Some(when)) = (identity(section, entry), entry.get("when")) else {
+                continue;
+            };
+            let Ok(scope) = parse_when(when) else {
+                continue;
+            };
+            if scope.covers(firmware, arm(section, entry)) {
+                chosen.entry(name).or_insert(i);
+            }
+        }
+        let kept: Vec<Value> = list
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| {
+                let name = identity(section, entry);
+                let keep = match (&name, entry.get("when")) {
+                    (Some(n), Some(_)) => chosen.get(n) == Some(&i),
+                    (Some(n), None) => !chosen.contains_key(n),
+                    (None, _) => true,
+                };
+                if !keep {
+                    return None;
+                }
+                let mut e = entry.clone();
+                if let (Some(obj), Some(n)) = (e.as_object_mut(), &name) {
+                    if obj.remove("when").is_some() {
+                        scoped.insert(at_of(section, n));
+                    }
+                }
+                Some(e)
+            })
+            .collect();
+        out.insert(section.into(), Value::Array(kept));
+    }
+    (out, scoped)
+}
+
+/// `names` as the declared version of `measured` sees it: its firmware, each function's newest arm.
+pub fn resolve_declared(
+    names: &Map<String, Value>,
+    firmware: &str,
+    measured: Option<&Value>,
+) -> (Map<String, Value>, BTreeSet<String>) {
+    resolve(names, firmware, &|section, entry| {
+        declared_arm(measured, gated_nid(section, entry).as_deref())
+    })
+}
+
+/// The firmware a measurement is of.
+pub fn firmware_of(measured: &Value) -> String {
+    measured["image"]["firmware"]
+        .as_str()
+        .unwrap_or(crate::measured::REFERENCE)
+        .to_string()
+}
+
+// --- the facts a version shows ------------------------------------------------------------------------
+
+/// A function's facts at one version: [`crate::facts::facts`] of the record, and the arm's own
+/// facts where the function has gates.
+fn function_facts(record: &Value, arm: Option<&Value>) -> BTreeMap<String, String> {
+    let mut out = crate::facts::facts(record);
+    if let Some(a) = arm {
+        // A null is not measured, and leaves the fact out (crate::measured::measured_differ).
+        for key in ["floor", "syscalls", "stub_calls", "end"] {
+            if !a[key].is_null() {
+                out.insert(format!("sdk arm {key}"), a[key].to_string());
+            }
+        }
+    }
+    out
+}
+
+/// A structure's facts at one version: its accesses (offset, width, read or write, zero), its
+/// holes and its size.
+fn structure_facts(record: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut accesses: Vec<String> = record["accesses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| json!([a["offset"], a["width"], a["access"], a["zero"]]).to_string())
+        .collect();
+    accesses.sort();
+    accesses.dedup();
+    out.insert("accesses".into(), accesses.join(" "));
+    out.insert("holes".into(), record["holes"].to_string());
+    for extent in ["write_extent", "access_extent"] {
+        out.insert(extent.into(), record[extent].to_string());
+    }
+    out
+}
+
+/// Every measured version of the thing an entry names, with whether `scope` covers it and its facts.
+fn versions_of(
+    section: &str,
+    entry: &Value,
+    versions: &[(String, &Value)],
+    scope: &Scope,
+) -> Vec<(bool, BTreeMap<String, String>)> {
+    let mut out = Vec::new();
+    let nid = gated_nid(section, entry);
+    for (fw, doc) in versions {
+        if section == "functions" {
+            let Some(n) = nid.as_deref() else { continue };
+            let Some(record) = doc["functions"].get(n).filter(|r| r.is_object()) else {
+                continue;
+            };
+            for (arm, entry) in arms_in(doc, n) {
+                out.push((scope.covers(fw, arm), function_facts(record, entry)));
+            }
+        } else {
+            let keys = names::bound_keys(entry);
+            let records: Vec<&Value> = keys
+                .iter()
+                .filter_map(|k| doc["structures"].get(*k).filter(|r| r.is_object()))
+                .collect();
+            if records.is_empty() {
+                continue;
+            }
+            let arms = nid
+                .as_deref()
+                .map_or_else(|| vec![(EVERY_SDK, None)], |n| arms_in(doc, n));
+            let mut facts = BTreeMap::new();
+            for (k, r) in keys.iter().zip(&records) {
+                for (what, v) in structure_facts(r) {
+                    facts.insert(format!("{k} {what}"), v);
+                }
+            }
+            for (arm, _) in arms {
+                out.push((scope.covers(fw, arm), facts.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Whether a scope separates nothing: every version shows the same facts, or the versions it covers
+/// show exactly the facts the others show (a firmware scope over a function whose SDK arms differ
+/// alike in every firmware).
+fn agrees(seen: &[(bool, BTreeMap<String, String>)]) -> bool {
+    let set = |covered: bool| -> BTreeSet<&BTreeMap<String, String>> {
+        seen.iter()
+            .filter(|(c, _)| *c == covered)
+            .map(|(_, f)| f)
+            .collect()
+    };
+    let (inside, outside) = (set(true), set(false));
+    // Two versions agree where every fact both measured is the same: one side's missing fact is
+    // missing coverage, not a difference (crate::measured::measured_differ).
+    let alike = |a: &BTreeMap<String, String>, b: &BTreeMap<String, String>| {
+        a.iter().all(|(k, v)| b.get(k).is_none_or(|w| w == v))
+    };
+    let all: Vec<_> = inside.union(&outside).collect();
+    all.iter().all(|a| all.iter().all(|b| alike(a, b))) || inside == outside
+}
+
+// --- the check of the scopes themselves ---------------------------------------------------------------
+
+/// What is wrong with the `when` and `from` keys of `names`, over `versions` (each root's firmware and
+/// its library's measurement): a malformed `when`, a firmware no root measured, an SDK bound that is
+/// no gate's threshold on the function's run, two variants whose scopes overlap, two unscoped
+/// entries of one thing, a `when` covering no measured version or over facts every version agrees
+/// on, and a `from` (only a PS5 file carries one, and [`inherit`] takes it off).
+pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -> Vec<Fault> {
+    let mut out = Vec::new();
+    let mut add =
+        |at: String, code: &'static str, message: String| out.push(Fault { at, code, message });
+    let measured: BTreeSet<&str> = versions.iter().map(|(f, _)| f.as_str()).collect();
+    for section in ["functions", "structures"] {
+        let list = names
+            .get(section)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let mut groups: BTreeMap<String, Vec<(usize, Option<Scope>)>> = BTreeMap::new();
+        for (i, entry) in list.iter().enumerate() {
+            let Some(name) = identity(section, entry) else {
+                continue;
+            };
+            let at = at_of(section, &name);
+            if entry.get("from").is_some() {
+                add(
+                    format!("{at}.from"),
+                    "from-outside-ps5",
+                    "from is a PS5 entry's, in names/ps5/<lib>.yaml, and names the PS4 entry it \
+                     takes its parameters, types and fields from (decision-29 §2b)"
+                        .into(),
+                );
+            }
+            let Some(when) = entry.get("when") else {
+                groups.entry(name).or_default().push((i, None));
+                continue;
+            };
+            let scope = match parse_when(when) {
+                Ok(s) => s,
+                Err(why) => {
+                    add(format!("{at}.when"), "bad-when", why);
+                    continue;
+                }
+            };
+            for fw in scope.firmware.iter().flatten() {
+                if !measured.contains(fw.as_str()) {
+                    add(
+                        format!("{at}.when"),
+                        "when-firmware-not-measured",
+                        format!(
+                            "firmware {fw} is no measured root's: the roots are {}. A variant is \
+                             held to the measurement of each version it covers (decision-29 §2)",
+                            measured.iter().copied().collect::<Vec<_>>().join(", ")
+                        ),
+                    );
+                }
+            }
+            if let Some((from, below)) = scope.sdk {
+                let nid = gated_nid(section, entry);
+                let thresholds: BTreeSet<u32> = versions
+                    .iter()
+                    .flat_map(|(_, doc)| {
+                        nid.as_deref()
+                            .and_then(|n| doc["functions"][n]["sdk_gates"]["gates"].as_array())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|g| hex(&g["threshold"]).ok().flatten())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect();
+                for bound in [from, below].into_iter().flatten() {
+                    if !thresholds.contains(&bound) {
+                        let known = if thresholds.is_empty() {
+                            "no gate is measured on its run".to_string()
+                        } else {
+                            format!(
+                                "its run's gates cut at {}",
+                                thresholds
+                                    .iter()
+                                    .map(|t| crate::measured::hex32(*t))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            )
+                        };
+                        add(
+                            format!("{at}.when"),
+                            "when-sdk-not-a-gate",
+                            format!(
+                                "{} is no measured gate's threshold: {known} (ABI-112, \
+                                 decision-29 §2)",
+                                crate::measured::hex32(bound)
+                            ),
+                        );
+                    }
+                }
+            }
+            let seen = versions_of(section, entry, versions, &scope);
+            if !seen.iter().any(|(covered, _)| *covered) {
+                add(
+                    format!("{at}.when"),
+                    "when-covers-nothing",
+                    format!(
+                        "{} covers no measured version of {name}: the variant applies nowhere",
+                        scope.shown()
+                    ),
+                );
+            } else if agrees(&seen) {
+                add(
+                    format!("{at}.when"),
+                    "when-over-agreeing-facts",
+                    format!(
+                        "the versions of {name} {} covers show the same facts as the versions it \
+                         does not, so the variant is unused: the unscoped entry holds for them \
+                         all (decision-29 §2)",
+                        scope.shown()
+                    ),
+                );
+            }
+            groups.entry(name).or_default().push((i, Some(scope)));
+        }
+        for (name, entries) in &groups {
+            let at = at_of(section, name);
+            if entries.iter().filter(|(_, s)| s.is_none()).count() > 1 {
+                add(
+                    at.clone(),
+                    "unscoped-twice",
+                    format!(
+                        "{name} has two unscoped entries: one is the default for every version, \
+                         and a version that differs gets a when variant (decision-29 §2)"
+                    ),
+                );
+            }
+            let scoped: Vec<&Scope> = entries.iter().filter_map(|(_, s)| s.as_ref()).collect();
+            for (k, a) in scoped.iter().enumerate() {
+                for b in &scoped[k + 1..] {
+                    if a.overlaps(b) {
+                        add(
+                            format!("{at}.when"),
+                            "overlapping-scopes",
+                            format!(
+                                "the variants for {} and for {} both cover a version: which one \
+                                 applies there is ambiguous",
+                                a.shown(),
+                                b.shown()
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+// --- the check over every version ---------------------------------------------------------------------
+
+/// Whether a fault's `at` is about the thing `thing` (`functions.<name>`).
+fn about(at: &str, thing: &str) -> bool {
+    at == thing || at.strip_prefix(thing).is_some_and(|r| r.starts_with('.'))
+}
+
+/// The thing a fault is about, among `things`.
+fn thing_of<'t>(at: &str, things: &'t BTreeSet<String>) -> Option<&'t String> {
+    things.iter().find(|t| about(at, t))
+}
+
+/// The function's record at `arm`, a run of which only the arm's own facts are known: its floor. The
+/// record's other run facts are the declared arm's and are taken off, so nothing is held to them.
+fn arm_record(record: &Value, arm: &Value) -> Value {
+    let mut r = record.clone();
+    if let Some(obj) = r.as_object_mut() {
+        for key in [
+            "arity",
+            "float_arity",
+            "stack_arity",
+            "widths",
+            "classes",
+            "caller_classes",
+            "returns",
+            "callers",
+            "flows",
+            "uses",
+            "syscalls",
+            "sdk_arms",
+        ] {
+            obj.remove(key);
+        }
+        if let Some(floor) = arm["floor"].as_u64() {
+            obj.insert(
+                "arity".into(),
+                json!({"floor": {"value": floor, "method": "the arm's own run (sdk_gates.arms)"}}),
+            );
+        }
+    }
+    r
+}
+
+/// `ps4-abi check` over every version (decision-29 §2): `names` against `declared`, the newest
+/// root's measurement of the library (with the console's and the corpora, as today), and against
+/// each of `older`, each older root's `(firmware, measurement)`; and against every arm of each
+/// gated function's run in each. What the declared version contradicts, or what contradicts a
+/// variant in a version it covers, is a fault; what an older version or arm contradicts of an
+/// unscoped entry is in `differs`, pending. The `when` and `from` keys are held by [`scope_faults`].
+pub fn report_versions(
+    names: &Map<String, Value>,
+    declared: Option<&Value>,
+    hardware: Option<&Value>,
+    corpora: &[Value],
+    older: &[(String, Value)],
+    headers: &dyn HeaderMembers,
+    readiness: &dyn Readiness,
+) -> Report {
+    let firmware = declared.map_or_else(|| crate::measured::REFERENCE.to_string(), firmware_of);
+    let (resolved, _) = resolve_declared(names, &firmware, declared);
+    let mut report =
+        names::report_plain(&resolved, declared, hardware, corpora, headers, readiness);
+    let Some(declared) = declared else {
+        return report;
+    };
+    let mut versions: Vec<(String, &Value)> = older.iter().map(|(f, d)| (f.clone(), d)).collect();
+    versions.push((firmware.clone(), declared));
+    report.faults.extend(scope_faults(names, &versions));
+    let refused: BTreeSet<(String, &'static str)> = report
+        .faults
+        .iter()
+        .map(|f| (f.at.clone(), f.code))
+        .collect();
+    let mut faults = Vec::new();
+    let mut differs = Vec::new();
+    let mut sort = |f: Fault, scoped: bool, version: &str| {
+        let message = format!("{version}: {}: {}", f.code, f.message);
+        if scoped {
+            faults.push(Fault {
+                at: f.at,
+                code: f.code,
+                message,
+            });
+        } else if !refused.contains(&(f.at.clone(), f.code)) {
+            differs.push(Fault {
+                at: f.at,
+                code: DIFFERS,
+                message,
+            });
+        }
+    };
+    // Each older root at its declared arms.
+    for (fw, doc) in older {
+        let (r, scoped) = resolve_declared(names, fw, Some(doc));
+        let older_report = names::report_plain(&r, Some(doc), None, &[], headers, &NotAssessed);
+        for f in older_report.faults {
+            let s = thing_of(&f.at, &scoped).is_some();
+            sort(f, s, &format!("firmware {fw}"));
+        }
+    }
+    // Each root at every other arm of each gated function it names.
+    for (fw, doc) in &versions {
+        let Some(functions) = doc["functions"].as_object() else {
+            continue;
+        };
+        let named: BTreeSet<String> = names
+            .get("functions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| identity("functions", e))
+            .filter(|n| names::is_c_identifier(n))
+            .collect();
+        for name in named {
+            let nid = names::nid(&name);
+            let Some(record) = functions.get(&nid) else {
+                continue;
+            };
+            let newest = declared_arm(Some(doc), Some(&nid));
+            for (arm, arm_entry) in arms_in(doc, &nid) {
+                let Some(arm_entry) = arm_entry.filter(|_| arm != newest) else {
+                    continue;
+                };
+                let thing = at_of("functions", &name);
+                let (mut r, scoped) = resolve(names, fw, &|section, e| {
+                    if section == "functions" && identity(section, e).as_deref() == Some(&name) {
+                        arm
+                    } else {
+                        declared_arm(Some(doc), gated_nid(section, e).as_deref())
+                    }
+                });
+                if let Some(list) = r.get_mut("functions").and_then(Value::as_array_mut) {
+                    list.retain(|e| identity("functions", e).as_deref() == Some(&name));
+                }
+                let mut at_arm = (*doc).clone();
+                at_arm["functions"] = Value::Object(Map::from_iter([(
+                    nid.clone(),
+                    arm_record(record, arm_entry),
+                )]));
+                let arm_report =
+                    names::report_plain(&r, Some(&at_arm), None, &[], headers, &NotAssessed);
+                for f in arm_report
+                    .faults
+                    .into_iter()
+                    .filter(|f| about(&f.at, &thing))
+                {
+                    let s = scoped.contains(&thing);
+                    sort(f, s, &format!("firmware {fw}, sdk {}", arm_shown(arm)));
+                }
+            }
+        }
+    }
+    report.faults.extend(faults);
+    report.differs.extend(differs);
+    report
+}
+
+// --- PS5: from "ps4" ----------------------------------------------------------------------------------
+
+/// The keys a PS5 entry with `from: "ps4"` does not take from the PS4 entry: its own judgement
+/// (`ready`), its own words (`note`), and its own versions (`when`).
+const NOT_INHERITED: &[&str] = &["ready", "note", "when"];
+
+/// A PS5 names document with every `from: "ps4"` entry filled from `ps4`, the PS4 names as they
+/// apply to the PS4 declared version (decision-29 §2b): the PS4 entry of the same name, with the PS5
+/// entry's own keys over it. An entry without `from` takes nothing. Also returned: what is wrong with
+/// a `from`, and the things that inherited, as `functions.<name>` or `structures.<name>`.
+pub fn inherit(
+    ps5: &Map<String, Value>,
+    ps4: &Map<String, Value>,
+) -> (Map<String, Value>, Vec<Fault>, BTreeSet<String>) {
+    let mut out = ps5.clone();
+    let mut faults = Vec::new();
+    let mut inherited = BTreeSet::new();
+    for section in ["functions", "structures"] {
+        let Some(list) = out.get_mut(section).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for entry in list.iter_mut() {
+            let Some(from) = entry.get("from").cloned() else {
+                continue;
+            };
+            let name = identity(section, entry).unwrap_or_default();
+            let at = at_of(section, &name);
+            if let Some(obj) = entry.as_object_mut() {
+                obj.remove("from");
+            }
+            if from != FROM_PS4 {
+                faults.push(Fault {
+                    at: format!("{at}.from"),
+                    code: "bad-from",
+                    message: format!("from is \"ps4\" or absent, not {from}"),
+                });
+                continue;
+            }
+            let source = ps4
+                .get(section)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|e| identity(section, e).as_deref() == Some(name.as_str()));
+            let Some(source) = source.and_then(Value::as_object) else {
+                faults.push(Fault {
+                    at: format!("{at}.from"),
+                    code: "from-nothing",
+                    message: format!(
+                        "no PS4 entry is named {name}, so from: \"ps4\" takes nothing"
+                    ),
+                });
+                continue;
+            };
+            let mut merged: Map<String, Value> = source
+                .iter()
+                .filter(|(k, _)| !NOT_INHERITED.contains(&k.as_str()))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if let Some(own) = entry.as_object() {
+                for (k, v) in own {
+                    merged.insert(k.clone(), v.clone());
+                }
+            }
+            *entry = Value::Object(merged);
+            inherited.insert(at);
+        }
+    }
+    (out, faults, inherited)
+}
+
+/// A thing's facts on one platform, as a refusal names them.
+fn facts_shown(section: &str, entry: &Value, measured: &Value) -> String {
+    let facts = if section == "functions" {
+        gated_nid(section, entry)
+            .and_then(|n| measured["functions"].get(&n).filter(|r| r.is_object()))
+            .map(crate::facts::facts)
+    } else {
+        names::bound_keys(entry)
+            .first()
+            .and_then(|k| measured["structures"].get(*k))
+            .map(structure_facts)
+    };
+    match facts {
+        Some(f) if !f.is_empty() => f
+            .iter()
+            .map(|(k, v)| format!("{k} {v}"))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(_) => "nothing measured".into(),
+        None => "not measured".into(),
+    }
+}
+
+/// `ps4-abi check` of a PS5 names file (decision-29 §2b): `ps5` with its `from: "ps4"` entries filled
+/// from `ps4_names` (the PS4 file, taken as it applies to `ps4_measured`, the PS4 declared version),
+/// checked over the PS5 versions as [`report_versions`] checks a PS4 file. A contradiction of an
+/// inherited entry names both platforms' facts.
+pub fn report_ps5(
+    ps5: &Map<String, Value>,
+    ps4_names: &Map<String, Value>,
+    ps4_measured: &Value,
+    declared: &Value,
+    older: &[(String, Value)],
+    headers: &dyn HeaderMembers,
+    readiness: &dyn Readiness,
+) -> Report {
+    let (ps4, _) = resolve_declared(ps4_names, &firmware_of(ps4_measured), Some(ps4_measured));
+    let (filled, from_faults, inherited) = inherit(ps5, &ps4);
+    let mut report = report_versions(
+        &filled,
+        Some(declared),
+        None,
+        &[],
+        older,
+        headers,
+        readiness,
+    );
+    for f in report.faults.iter_mut() {
+        let Some(thing) = thing_of(&f.at, &inherited) else {
+            continue;
+        };
+        let (section, name) = thing.split_once('.').unwrap_or(("functions", thing));
+        let entry = filled
+            .get(section)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|e| identity(section, e).as_deref() == Some(name));
+        if let Some(entry) = entry {
+            f.message = format!(
+                "{}. Taken from the PS4 entry (from: \"ps4\"): ps4 {} measures {}; ps5 {} \
+                 measures {}",
+                f.message,
+                firmware_of(ps4_measured),
+                facts_shown(section, entry, ps4_measured),
+                firmware_of(declared),
+                facts_shown(section, entry, declared)
+            );
+        }
+    }
+    report.faults.extend(from_faults);
+    report
+}

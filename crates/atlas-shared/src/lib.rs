@@ -1,8 +1,10 @@
 //! What more than one layer computes, written once (decision-3): a symbol's NID ([`nid`]), Sony's
-//! base64 alphabet it is written in ([`SCE_ALPHABET`]), and sha256 in hex ([`sha256`],
-//! [`sha256_file`]). It depends on nothing of ours, and atlas-probe, which holds no platform
-//! knowledge, never depends on it.
+//! base64 alphabet it is written in ([`SCE_ALPHABET`]), sha256 in hex ([`sha256`], [`sha256_file`]),
+//! and the bytes a C spelling occupies ([`types`]). It depends on nothing of ours, and atlas-probe,
+//! which holds no platform knowledge, never depends on it.
 #![forbid(unsafe_code)]
+
+pub mod types;
 
 /// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).
 const NID_SUFFIX: [u8; 16] = [

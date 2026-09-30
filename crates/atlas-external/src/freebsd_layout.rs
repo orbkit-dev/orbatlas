@@ -10,10 +10,13 @@
 //! offset and size. The two are held to each other, and each member's place is held to the header's
 //! own text, before anything is proposed.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
+
+use atlas_shared::types::{array, type_size};
 
 use crate::Tree;
 
@@ -61,7 +64,7 @@ pub struct Member {
     /// The same type with every typedef resolved, for amd64: `unsigned int`.
     pub canonical: String,
     /// A spelling of fixed width, of the same size: `uint32_t`, or `uint8_t[16]` for a member that is
-    /// not a scalar, a pointer or an array of scalars ([`spelling_size`] sizes it).
+    /// not a scalar, a pointer or an array of scalars ([`atlas_shared::types::type_size`] sizes it).
     pub spelling: String,
     /// The line of the member's name in [`Layout::header`], counted from 1.
     pub line: usize,
@@ -259,65 +262,28 @@ fn unqualified(spelling: &str) -> String {
         .join(" ")
 }
 
-/// Each builtin scalar type as clang prints it canonically for amd64, its fixed-width spelling, and
-/// its size.
-const FIXED: &[(&str, &str, u64)] = &[
-    ("_Bool", "bool", 1),
-    ("char", "char", 1),
-    ("signed char", "int8_t", 1),
-    ("unsigned char", "uint8_t", 1),
-    ("short", "int16_t", 2),
-    ("unsigned short", "uint16_t", 2),
-    ("int", "int32_t", 4),
-    ("unsigned int", "uint32_t", 4),
-    ("long", "int64_t", 8),
-    ("long long", "int64_t", 8),
-    ("unsigned long", "uint64_t", 8),
-    ("unsigned long long", "uint64_t", 8),
-    ("float", "float", 4),
-    ("double", "double", 8),
+/// Each builtin scalar type as clang prints it canonically for amd64, and its fixed-width spelling
+/// (sized by [`atlas_shared::types::SIZES`], the one table).
+const FIXED: &[(&str, &str)] = &[
+    ("_Bool", "bool"),
+    ("char", "char"),
+    ("signed char", "int8_t"),
+    ("unsigned char", "uint8_t"),
+    ("short", "int16_t"),
+    ("unsigned short", "uint16_t"),
+    ("int", "int32_t"),
+    ("unsigned int", "uint32_t"),
+    ("long", "int64_t"),
+    ("long long", "int64_t"),
+    ("unsigned long", "uint64_t"),
+    ("unsigned long long", "uint64_t"),
+    ("float", "float"),
+    ("double", "double"),
 ];
 
 /// The fixed-width spelling of a builtin scalar type clang prints canonically.
 fn fixed(canonical: &str) -> Option<&'static str> {
-    FIXED
-        .iter()
-        .find(|(c, _, _)| *c == canonical)
-        .map(|(_, s, _)| *s)
-}
-
-/// `base[count]`, when that is what `text` is: the base an identifier possibly with spaces.
-fn array(text: &str) -> Option<(&str, u64)> {
-    let open = text.strip_suffix(']')?.rfind('[')?;
-    let count = text[open + 1..text.len() - 1].trim();
-    if count.is_empty() || !count.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let base = text[..open].trim_end();
-    let well_formed = base
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && base
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ');
-    well_formed.then_some((base, count.parse().ok()?))
-}
-
-/// The bytes a spelling `spelling_for` writes occupies on amd64: a pointer 8, a fixed-width
-/// scalar its size, an array of either its element's times its count; `None` for anything else.
-pub fn spelling_size(spelling: &str) -> Option<u64> {
-    let s = spelling.trim();
-    if s.ends_with('*') {
-        return Some(8);
-    }
-    if let Some((base, count)) = array(s) {
-        return spelling_size(base)?.checked_mul(count);
-    }
-    FIXED
-        .iter()
-        .find(|(_, f, _)| *f == s)
-        .map(|(_, _, size)| *size)
+    FIXED.iter().find(|(c, _)| *c == canonical).map(|(_, s)| *s)
 }
 
 /// A fixed-width spelling for a member of `canonical` type and `size` bytes: a fixed-width scalar,
@@ -645,7 +611,7 @@ pub fn read_struct(
             _ => top_type(field),
         };
         let spelling = spelling_for(&canonical, member_size);
-        let sized = spelling_size(&spelling);
+        let sized = type_size(&spelling, &BTreeMap::new());
         if sized != Some(member_size) {
             return Err(format!(
                 "struct {tag}.{name}: `{spelling}` is {sized:?} bytes where clang lays out \
@@ -971,14 +937,22 @@ mod tests {
         );
     }
 
-    /// The control: a spelling nobody wrote here is not sized, and an array is its element's times its
-    /// count.
+    /// Every fixed-width spelling a member may take is one the shared table sizes (one table,
+    /// decision-3), and at the size of its canonical type; the control, a spelling outside the
+    /// table, is not sized, so a member spelled so would be refused.
     #[test]
-    fn control_a_spelling_outside_the_table_has_no_size() {
-        assert_eq!(None, spelling_size("struct timespec"));
-        assert_eq!(None, spelling_size("uint128_t"));
-        assert_eq!(Some(48), spelling_size("uint64_t[6]"));
-        assert_ne!(spelling_size("uint32_t[4]"), spelling_size("uint32_t[5]"));
+    fn every_fixed_spelling_is_sized_by_the_shared_table() {
+        let sizes: BTreeMap<&str, u64> = atlas_shared::types::sized_spellings().collect();
+        for (canonical, spelling) in FIXED {
+            let size = type_size(spelling, &BTreeMap::new());
+            assert!(
+                size.is_some(),
+                "{spelling} (for {canonical}) is not in the table"
+            );
+            assert_eq!(size, sizes.get(spelling).copied(), "{spelling}");
+        }
+        assert_eq!(None, type_size("uint128_t", &BTreeMap::new()));
+        assert_eq!(None, type_size("struct timespec", &BTreeMap::new()));
     }
 
     #[test]
@@ -994,7 +968,7 @@ mod tests {
         ] {
             let got = spelling_for(canonical, size);
             assert_eq!(want, got);
-            assert_eq!(Some(size), spelling_size(&got), "{got}");
+            assert_eq!(Some(size), type_size(&got, &BTreeMap::new()), "{got}");
         }
     }
 }

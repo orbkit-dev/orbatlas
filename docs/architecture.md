@@ -38,7 +38,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    lives. atlas-project (the project file, the store, the pins: docs/project-file.md) depends on
    nothing of ours either.
 5. **atlas-shared holds the logic more than one crate below the API needs** (decision-3): the NID,
-   sha256. It depends on nothing of ours, and atlas-probe never depends on it.
+   sha256, the sizes of C spellings. It depends on nothing of ours, and atlas-probe never depends on it.
 6. **atlas-fake implements `Atlas` from recorded answers**, so the front end runs and is tested
    with no backend. A command it has an answer for is applied to an in-memory copy of the
    recording and bumps the revision; one it has none for is refused, never guessed (ATL-2.1). `xtask record` records them from atlas-app over synthetic modules, as

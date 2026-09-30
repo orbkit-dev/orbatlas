@@ -156,6 +156,10 @@ name = "atlas-choices"
 version = "0.1.0"
 dependencies = [
  "atlas-external",
+ "atlas-shared",
+ "atlas-testkit",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

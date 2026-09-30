@@ -5,6 +5,14 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
+description = "What a person chose: names/ and annotations/, their model, and the checker that holds them to the measurement"
 
+# atlas-external and atlas-shared only (xtask check-deps, deny.toml).
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
 atlas-external = { path = "../atlas-external" }
+atlas-shared = { path = "../atlas-shared" }
+
+[dev-dependencies]
+atlas-testkit = { path = "../atlas-testkit" }
