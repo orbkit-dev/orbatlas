@@ -1,0 +1,1180 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! A manual page for every function the headers declare (decision-33, ABI-133): `man/man3/<name>.3`,
+//! in mdoc, from the same inputs as the headers. docs/guide/manual-pages.md is the reader's page.
+//!
+//! ⚠ Prose comes only from names/: a person's `doc`, parameter docs, `returns_doc` and `errors`, and
+//! the sections of the FreeBSD page matched to the function a person chose to `carry`, each marked
+//! as FreeBSD's with its origin, its notice in the source and in [`LICENCE_FILE`] (decision-40).
+//! Otherwise FreeBSD's page is referenced with `.Xr`, never copied: it describes FreeBSD's function.
+//! What is measured is said in fixed sentences, and nothing else is said about it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::generate::{Declaration, Refused};
+use atlas_choices::names;
+use atlas_external::freebsd_carry::{Carried, Match};
+
+/// Where `ps4-abi manuals` writes, relative to the repository root.
+pub const DIR: &str = "man";
+/// The section of every page: Sony's functions are library functions, as FreeBSD's section 3 is.
+pub use atlas_choices::see_also::SECTION;
+/// `.Dd` of every page: the date the page's format was set, so a regeneration changes no byte.
+pub const DATE: &str = "September 28, 2026";
+/// `.Os` of every page.
+pub const OS: &str = "PS4";
+
+/// DESCRIPTION of a function nobody described.
+pub const NOT_DESCRIBED: &str = "Not described.";
+/// DESCRIPTION of a declaration with unspecified arguments.
+pub const UNSPECIFIED: &str = "The arguments are not known.";
+/// RETURN VALUES where nothing about the return is measured or described.
+pub const RETURN_NOT_KNOWN: &str = "The return value is not known.";
+/// ERRORS where nobody listed one.
+pub const NO_ERRORS: &str = "The errors are not known.";
+
+/// The file a page is written to under [`DIR`]: `man3/<name>.3`.
+pub fn file(name: &str) -> String {
+    format!("man{SECTION}/{name}.{SECTION}")
+}
+
+// --- mdoc -----------------------------------------------------------------------------------------
+
+/// `s` as one quoted macro argument: never read as a macro, a backslash and a quote escaped, in
+/// ASCII ([`crate::ascii::mdoc`]).
+fn arg(s: &str) -> String {
+    let s = s.replace('\\', "\\e").replace('"', "\\(dq");
+    format!("\"{}\"", crate::ascii::mdoc(&s))
+}
+
+/// Where mandoc reads a new sentence in the middle of a text line (mdoc.c, `MANDOCERR_EOS`): a `.`
+/// after two alphanumerics (not `nc` or `vs`), one or two spaces, then a capital. The byte offsets at
+/// which each following sentence begins.
+fn sentence_starts(s: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, &c) in s.iter().enumerate() {
+        if c != b'.' || i < 2 || s.len() - i < 3 || s[i + 1] != b' ' {
+            continue;
+        }
+        let (a, b) = (s[i - 2], s[i - 1]);
+        if !a.is_ascii_alphanumeric() || !b.is_ascii_alphanumeric() || (a, b) == (b'n', b'c') {
+            continue;
+        }
+        if (a, b) == (b'v', b's') {
+            continue;
+        }
+        let mut j = i + 2;
+        if s.get(j) == Some(&b' ') {
+            j += 1;
+        }
+        if s.get(j) == Some(&b' ') {
+            j += 1;
+        }
+        if s.get(j).is_some_and(u8::is_ascii_uppercase) {
+            out.push(j);
+        }
+    }
+    out
+}
+
+/// The longest text line mandoc's style takes, in bytes.
+const WIDTH: usize = 80;
+
+/// One text line of mdoc source as mandoc's style wants it: a leading `.` or `'` behind `\&` so the
+/// line is not a request, and a BSD's name split by `\&` so mandoc does not ask for its macro (`.Fx`).
+fn escaped(line: &str) -> String {
+    let mut line = line.to_string();
+    for bsd in ["FreeBSD", "OpenBSD", "NetBSD"] {
+        let split = bsd.replace("BSD", "\\&BSD");
+        line = line.replace(bsd, &split);
+    }
+    line = line.replace("DragonFly", "Dragon\\&Fly");
+    if line.starts_with(['.', '\'']) {
+        format!("\\&{line}")
+    } else {
+        line
+    }
+}
+
+/// `text` as mdoc text lines: a backslash as `\e` and every character beyond ASCII as its escape
+/// ([`crate::ascii::mdoc`]), then each sentence mandoc sees in that source on a line of its own and
+/// each line at most [`WIDTH`] bytes, as mandoc's style asks, broken between words ([`escaped`]).
+pub fn text_lines(text: &str) -> Vec<String> {
+    let text = crate::ascii::mdoc(&text.replace('\\', "\\e"));
+    let mut starts = sentence_starts(text.as_bytes());
+    starts.push(text.len());
+    let mut out = Vec::new();
+    let mut from = 0;
+    for to in starts {
+        let sentence = &text[from..to];
+        from = to;
+        let mut line = String::new();
+        for word in sentence.split_whitespace() {
+            if !line.is_empty() && escaped(&format!("{line} {word}")).len() > WIDTH {
+                out.push(escaped(&std::mem::take(&mut line)));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        if !line.is_empty() {
+            out.push(escaped(&line));
+        }
+    }
+    out
+}
+
+/// A declaration as SYNOPSIS gives it: the return type, and each parameter as the header spells it,
+/// or `None` for unspecified arguments.
+fn synopsis(declared: &Declaration) -> (String, Option<Vec<String>>) {
+    let parts = &declared.parts;
+    let returns = parts.first().map(|p| p.text.trim().to_string());
+    if declared.is_unspecified() {
+        return (returns.unwrap_or_default(), None);
+    }
+    let open = parts
+        .iter()
+        .position(|p| p.status.is_none() && p.text == "(")
+        .unwrap_or(parts.len());
+    let mut params = Vec::new();
+    let mut current = String::new();
+    for p in parts.iter().skip(open + 1) {
+        if p.status.is_none() && (p.text == ", " || p.text == ");") {
+            params.push(std::mem::take(&mut current).trim().to_string());
+            continue;
+        }
+        current.push_str(&p.text);
+    }
+    (returns.unwrap_or_default(), Some(params))
+}
+
+// --- one page -------------------------------------------------------------------------------------
+
+/// One library as its pages are written from it.
+pub struct Library<'a> {
+    pub library: &'a str,
+    /// The measurement as laid over, as the header is generated from it.
+    pub measured: &'a Value,
+    /// The names file resolved to the declared version.
+    pub names_doc: &'a Map<String, Value>,
+    /// Every export's known name by NID.
+    pub names: &'a BTreeMap<String, String>,
+    /// The same, with the ps4libdoc dumps that list each.
+    pub known: &'a BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    /// How the header names its inputs.
+    pub names_path: &'a str,
+    pub measured_path: &'a str,
+    pub docs: Option<&'a atlas_external::freebsd_doc::Docs>,
+}
+
+impl Library<'_> {
+    fn entry(&self, nid: &str) -> Option<&Value> {
+        self.names_doc
+            .get("functions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|e| e["function"].as_str().is_some_and(|n| names::nid(n) == nid))
+    }
+}
+
+/// The FreeBSD page `nid` is matched to (decision-40): a person's `freebsd_page`, else the one the
+/// header's doc block matches (decision-24); none where `freebsd_page` is `none`.
+fn freebsd_page(lib: &Library, nid: &str, entry: Option<&Value>) -> Option<Match> {
+    atlas_external::freebsd_carry::matched(
+        lib.docs?,
+        nid,
+        lib.measured["functions"].get(nid),
+        entry,
+        &|n| lib.names.get(n).cloned(),
+    )
+}
+
+/// What `nid`'s page carries from FreeBSD's (decision-40): the page matched, its text, and the
+/// sections carried, in [`atlas_external::freebsd_carry::SECTIONS`]' order; `None` where it carries none.
+/// ⚠ A carry from no match, or from a page not transposed, is an error.
+pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> {
+    let entry = lib.entry(nid);
+    let wanted = atlas_external::freebsd_carry::carry(entry);
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let docs = lib
+        .docs
+        .ok_or_else(|| format!("{nid}: carries FreeBSD's sections, and no pinned tree is read"))?;
+    let m = freebsd_page(lib, nid, entry).ok_or_else(|| {
+        format!("{nid}: carry-unmatched: no FreeBSD page is matched to the function")
+    })?;
+    let text = docs.carried_text(&m)?;
+    let mut sections = Vec::new();
+    for s in atlas_external::freebsd_carry::SECTIONS {
+        let Some(c) = wanted.iter().find(|c| c.section == *s) else {
+            continue;
+        };
+        for id in &c.paragraphs {
+            if text.paragraph(s, id).is_none() {
+                return Err(format!(
+                    "{nid}: {s} paragraph {id} of {} is neither transposed nor on the page: run \
+                     ps4-abi external-freebsd-man, and ps4-abi check",
+                    m.reference()
+                ));
+            }
+        }
+        sections.push((
+            s.to_string(),
+            c.paragraphs.iter().map(|p| p.to_string()).collect(),
+        ));
+    }
+    Ok(Some(CarriedFrom {
+        page: m,
+        text,
+        sections,
+    }))
+}
+
+/// What one page carries from FreeBSD's ([`carried`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarriedFrom {
+    pub page: Match,
+    pub text: Carried,
+    /// Each section carried, with the ids of the paragraphs chosen of it.
+    pub sections: Vec<(String, Vec<String>)>,
+}
+
+impl CarriedFrom {
+    /// Every page the carried sections name with `.Xr`, as (section, name).
+    pub fn xrefs(&self) -> BTreeSet<(String, String)> {
+        self.sections
+            .iter()
+            .flat_map(|(s, _)| self.chosen(s))
+            .flat_map(|p| atlas_external::freebsd_carry::xr_targets(&p.lines))
+            .collect()
+    }
+
+    /// Whether section `name` is carried.
+    pub fn carries(&self, name: &str) -> bool {
+        self.sections.iter().any(|(s, _)| s == name)
+    }
+
+    /// The paragraphs chosen of section `name`, in the page's order.
+    pub fn chosen(&self, name: &str) -> Vec<&atlas_external::freebsd_carry::Paragraph> {
+        let Some((_, ids)) = self.sections.iter().find(|(s, _)| s == name) else {
+            return Vec::new();
+        };
+        self.text
+            .sections
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|p| ids.contains(&p.id))
+            .collect()
+    }
+
+    /// The chosen paragraphs' lines of section `name`, a `.Pp` between each two.
+    pub fn lines(&self, name: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for (i, p) in self.chosen(name).into_iter().enumerate() {
+            if i > 0 {
+                out.push(".Pp".to_string());
+            }
+            out.extend(p.lines.iter().cloned());
+        }
+        out
+    }
+
+    /// Section `name` as Sony's page carries it: the origin line, then FreeBSD's lines with the
+    /// page's function name replaced by `sony`. `None` where it is not carried.
+    fn block(&self, name: &str, sony: &str, after: bool) -> Option<Vec<String>> {
+        if !self.carries(name) {
+            return None;
+        }
+        let lines = self.lines(name);
+        let mut out = Vec::new();
+        if after {
+            out.push(".Pp".to_string());
+        }
+        out.extend(text_lines(&self.page.origin(LICENCE_FILE)));
+        out.push(".Pp".into());
+        out.extend(atlas_external::freebsd_carry::for_sony(
+            &lines,
+            &self.page.name,
+            sony,
+        ));
+        Some(out)
+    }
+}
+
+/// The file beside `man3/` that holds the notice of every FreeBSD page a manual page carries from
+/// (decision-40): its copyright, its conditions and its disclaimer, as the BSD licence asks.
+pub const LICENCE_FILE: &str = "LICENSE-FreeBSD";
+
+/// [`LICENCE_FILE`]'s text for `pages`, or `None` where none carries anything.
+pub fn licence(pages: &[Manual]) -> Option<String> {
+    let mut by_page: BTreeMap<(String, String), (&CarriedFrom, Vec<&str>)> = BTreeMap::new();
+    for m in pages {
+        if let Some(c) = &m.carried {
+            by_page
+                .entry((c.page.page.clone(), c.page.commit.clone()))
+                .or_insert((c, Vec::new()))
+                .1
+                .push(&m.name);
+        }
+    }
+    if by_page.is_empty() {
+        return None;
+    }
+    let mut out = vec![
+        "FreeBSD's manual pages carried into these pages (decision-40)".to_string(),
+        String::new(),
+        format!("GENERATED by ps4-abi manuals into {DIR}/{LICENCE_FILE}. Do not edit; regenerate."),
+        String::new(),
+        "The sections of the pages below marked as FreeBSD's are FreeBSD's text, from the page each"
+            .into(),
+        "names at the commit it names (pins.toml; external/freebsd-man/sections). Each page is"
+            .into(),
+        "redistributed under its own notice, reproduced here whole: its copyright, its conditions"
+            .into(),
+        "and its disclaimer.".into(),
+    ];
+    for ((page, commit), (c, names)) in by_page {
+        out.push(String::new());
+        let into: Vec<String> = names.iter().map(|n| format!("{n}({SECTION})")).collect();
+        out.push(format!(
+            "== {} ({page}) of {} at {commit}, carried into {}",
+            c.page.reference(),
+            c.page.label,
+            into.join(", ")
+        ));
+        out.push(String::new());
+        for line in &c.text.notice {
+            let text = line.trim_start_matches(".\\\"");
+            out.push(text.strip_prefix(' ').unwrap_or(text).to_string());
+        }
+    }
+    Some(out.join("\n") + "\n")
+}
+
+/// Every page `nid`'s page names in SEE ALSO, as (section, name), in mandoc's order: the FreeBSD
+/// match, then the person's `see_also`, without the page itself.
+pub fn see_also(lib: &Library, nid: &str) -> Vec<(String, String)> {
+    let entry = lib.entry(nid);
+    let own = entry
+        .and_then(|e| e["function"].as_str())
+        .or_else(|| lib.names.get(nid).map(String::as_str))
+        .unwrap_or("");
+    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+    if let Some(m) = freebsd_page(lib, nid, entry) {
+        out.insert((m.section, m.name));
+    }
+    for s in entry
+        .and_then(|e| e["see_also"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if let Some((name, section)) = atlas_external::page_ref(s) {
+            out.insert((section.to_string(), name.to_string()));
+        }
+    }
+    out.retain(|(section, name)| !(name == own && section == SECTION));
+    out.into_iter().collect()
+}
+
+/// The header that declares function `name`, NID `nid`, of `library`, measured in `measured`, as
+/// `#include` names it: `orbis/<lib>.h`, `orbis/<lib>.unprefixed.h` for a name without the sce
+/// prefix (decision-19), or the system image's own header for a function only it exports (ABI-154).
+pub fn header_of(measured: &Value, library: &str, nid: &str, name: &str) -> String {
+    if names::is_sony_api(name) {
+        crate::generate::HeaderOf::of(measured, nid).header(library)
+    } else {
+        format!("orbis/{library}.{}.h", crate::generate::UNPREFIXED)
+    }
+}
+
+/// What the page's RETURN VALUES says from the measurement of `record` alone, before a person's
+/// `returns_doc`: the errno conversion and the measured width, each a line nobody edits.
+pub fn return_facts(record: Option<&Value>) -> Vec<String> {
+    let mut facts: Vec<String> = Vec::new();
+    if record.is_some_and(atlas_external::freebsd_man::converts_errno) {
+        facts.push(atlas_external::freebsd_doc::ERRNO.to_string());
+    }
+    if let Some((w, _)) = record.and_then(crate::generate::measured_return) {
+        facts.push(crate::generate::return_fact(&w));
+    }
+    facts
+}
+
+/// The page for the function `nid` of `lib`, as `ps4-abi manuals` writes it, or why the header
+/// declares no such function. `header` is the header that declares it, `orbis/<lib>.h`.
+pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
+    let entry = lib.entry(nid);
+    let record = lib.measured["functions"].get(nid);
+    let name = entry
+        .and_then(|e| e["function"].as_str())
+        .or_else(|| lib.names.get(nid).map(String::as_str))
+        .ok_or_else(|| format!("{nid}: not declared: no names entry, and no known name"))?
+        .to_string();
+    let declared = crate::generate::function_declaration(
+        lib.measured,
+        lib.names_doc,
+        nid,
+        lib.names.get(nid).map(String::as_str),
+    )?;
+    let header = header_of(lib.measured, lib.library, nid, &name);
+    let system = crate::roots::system_image(lib.measured, nid);
+    let mut out: Vec<String> = vec![
+        format!(
+            ".\\\" {DIR}/{} - GENERATED by ps4-abi manuals from {} and {}. Do not edit;",
+            file(&name),
+            lib.measured_path,
+            lib.names_path
+        ),
+        ".\\\" regenerate with ps4-abi manuals (decision-33).".into(),
+    ];
+    // decision-40: the sections carried from FreeBSD's page, and that page's notice in the source.
+    let carried = carried(lib, nid)?;
+    if let Some(c) = &carried {
+        out.push(format!(
+            ".\\\" The sections marked FreeBSD's are from {} of {} ({}), under its notice:",
+            c.page.page, c.page.label, c.page.commit
+        ));
+        out.extend(c.text.notice.iter().cloned());
+    }
+    out.extend([
+        format!(".Dd {DATE}"),
+        format!(".Dt {} {SECTION}", name.to_uppercase()),
+        format!(".Os {OS}"),
+    ]);
+    let carry = |section: &str, after: bool| {
+        carried
+            .as_ref()
+            .and_then(|c| c.block(section, &name, after))
+    };
+
+    // NAME: the declaration's name, and a person's doc as the one line.
+    let doc = entry.and_then(|e| e["doc"].as_str());
+    let nd = doc.map_or("not described", |d| d.trim().trim_end_matches('.'));
+    out.push(".Sh NAME".into());
+    out.push(format!(".Nm {name}"));
+    out.push(format!(".Nd {}", arg(nd)));
+
+    // LIBRARY: the library, its module, the NID.
+    let image = &lib.measured["image"];
+    // ABI-154: a function only a system image exports is that image's.
+    let module = match system {
+        Some(other) => &lib.measured["other_images"][other],
+        None => image,
+    };
+    out.push(".Sh LIBRARY".into());
+    out.push("Library".into());
+    out.push(format!(".Sy {} ,", arg(lib.library)));
+    out.push("module".into());
+    out.push(format!(
+        ".Pa {} ,",
+        arg(module["source_path"].as_str().unwrap_or("?"))
+    ));
+    out.push("NID".into());
+    out.push(format!(".Sy {} .", arg(nid)));
+    if let Some(other) = system {
+        let text = crate::roots::system_only_text(other);
+        let mut chars = text.chars();
+        let first = chars.next().map(|c| c.to_uppercase().to_string());
+        out.push(".Pp".into());
+        out.extend(text_lines(&format!(
+            "{}{}.",
+            first.unwrap_or_default(),
+            chars.as_str()
+        )));
+    }
+
+    // SYNOPSIS: the header's declaration.
+    let (returns, params) = synopsis(&declared);
+    out.push(".Sh SYNOPSIS".into());
+    out.push(format!(".In {header}"));
+    out.push(format!(".Ft {}", arg(&returns)));
+    let args: Vec<String> = params.iter().flatten().map(|p| arg(p)).collect();
+    if args.is_empty() {
+        out.push(format!(".Fn {name}"));
+    } else {
+        out.push(format!(".Fn {name} {}", args.join(" ")));
+    }
+
+    // DESCRIPTION: a person's text, then FreeBSD's where it is carried (decision-40).
+    out.push(".Sh DESCRIPTION".into());
+    let carries = |s: &str| carried.as_ref().is_some_and(|c| c.carries(s));
+    match doc {
+        Some(d) => out.extend(text_lines(d)),
+        None if carries("DESCRIPTION") => {}
+        None => out.extend(text_lines(NOT_DESCRIBED)),
+    }
+    if params.is_none() {
+        out.push(".Pp".into());
+        out.extend(text_lines(UNSPECIFIED));
+    }
+    let param_docs: Vec<(&str, &str)> = entry
+        .and_then(|e| e["params"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| Some((p["name"].as_str()?, p["doc"].as_str()?)))
+        .collect();
+    if !param_docs.is_empty() {
+        out.push(".Bl -tag -width Ds".into());
+        for (p, d) in param_docs {
+            out.push(format!(".It Fa {}", arg(p)));
+            out.extend(text_lines(d));
+        }
+        out.push(".El".into());
+    }
+    let after = |out: &[String], sh: &str| out.last().is_some_and(|l| l != sh);
+    out.extend(carry("DESCRIPTION", after(&out, ".Sh DESCRIPTION")).unwrap_or_default());
+
+    // RETURN VALUES: what is measured, then a person's text; never how it was learned. Then
+    // FreeBSD's where it is carried (decision-40).
+    out.push(".Sh RETURN VALUES".into());
+    let mut facts = return_facts(record);
+    facts.extend(
+        entry
+            .and_then(|e| e["returns_doc"].as_str())
+            .map(String::from),
+    );
+    if facts.is_empty() && !carries("RETURN VALUES") {
+        facts.push(RETURN_NOT_KNOWN.to_string());
+    }
+    for fact in &facts {
+        out.extend(text_lines(fact));
+    }
+    out.extend(carry("RETURN VALUES", after(&out, ".Sh RETURN VALUES")).unwrap_or_default());
+
+    // ERRORS: a person's list, then FreeBSD's where it is carried (decision-40).
+    out.push(".Sh ERRORS".into());
+    let errors: Vec<(&str, &str)> = entry
+        .and_then(|e| e["errors"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some((e["code"].as_str()?, e["text"].as_str()?)))
+        .collect();
+    if errors.is_empty() {
+        if !carries("ERRORS") {
+            out.extend(text_lines(NO_ERRORS));
+        }
+    } else {
+        out.push(".Bl -tag -width Er".into());
+        for (code, text) in errors {
+            out.push(format!(".It Bq Er {}", arg(code)));
+            out.extend(text_lines(text));
+        }
+        out.push(".El".into());
+    }
+    out.extend(carry("ERRORS", after(&out, ".Sh ERRORS")).unwrap_or_default());
+
+    // SEE ALSO: FreeBSD's page by reference, and a person's.
+    out.push(".Sh SEE ALSO".into());
+    let refs = see_also(lib, nid);
+    if refs.is_empty() {
+        out.push("No page is referenced.".into());
+    }
+    for (i, (section, target)) in refs.iter().enumerate() {
+        let comma = if i + 1 < refs.len() { " ," } else { "" };
+        out.push(format!(".Xr {} {section}{comma}", arg(target)));
+    }
+    if let Some(m) = freebsd_page(lib, nid, entry) {
+        out.push(".Pp".into());
+        out.push(format!(".Xr {} {}", arg(&m.name), m.section));
+        out.extend(text_lines(if carried.is_some() {
+            "is FreeBSD's page for the function. It describes FreeBSD's function, not Sony's; only \
+             the sections marked as its are carried from it."
+        } else {
+            "is FreeBSD's page for the function. It describes FreeBSD's function, not Sony's, and \
+             nothing of it is copied here."
+        }));
+    }
+
+    // HISTORY: the firmware the export is known in.
+    out.push(".Sh HISTORY".into());
+    if let Some(since) = record.and_then(|r| r["versions"]["since"].as_str()) {
+        out.extend(text_lines(&format!(
+            "The export is measured in firmware {since} and every newer root measured."
+        )));
+    }
+    // ABI-149: the library's other images, each as the header says it.
+    for line in record.map(crate::roots::image_lines).unwrap_or_default() {
+        let mut chars = line.chars();
+        let first = chars.next().map(|c| c.to_uppercase().to_string());
+        out.extend(text_lines(&format!(
+            "{}{}.",
+            first.unwrap_or_default(),
+            chars.as_str()
+        )));
+    }
+    let history = match lib.known.get(nid) {
+        Some(atlas_external::ps4libdoc::Known {
+            firmware: Some(ranges),
+            ..
+        }) => {
+            let first = ranges.split([',', '-']).next().unwrap_or(ranges);
+            format!(
+                "ps4libdoc's firmware dumps first list the export in {first} ({ranges}). The dumps \
+                 have gaps, so that bounds from above when it appeared; it does not date it."
+            )
+        }
+        Some(_) => "ps4libdoc names the export, and none of its firmware dumps lists it for this \
+                    module."
+            .to_string(),
+        None => "ps4libdoc's firmware dumps do not list the export.".to_string(),
+    };
+    out.extend(text_lines(&history));
+    out.extend(text_lines(&format!(
+        "This page describes firmware {}, the image measured.",
+        image["firmware"].as_str().unwrap_or("?")
+    )));
+
+    // PROVENANCE: where the evidence is; the page states facts, not how they were learned.
+    out.push(".Sh PROVENANCE".into());
+    out.extend(text_lines(&format!(
+        "The evidence for each fact is in the comment above the declaration in {header}, and on \
+         the function's page of the site, {}.",
+        crate::reader::function_url(lib.library, &name)
+    )));
+    Ok(out.join("\n") + "\n")
+}
+
+/// The evidence behind `nid`'s page, a sentence each: the header's provenance comment (its first
+/// line, the versions, every sentence) and how the measurement shows SCE's error conversion. The
+/// site's function page lists it; the page states only the facts (ABI-141).
+pub fn evidence(lib: &Library, nid: &str) -> Result<Vec<String>, String> {
+    let provenance = crate::generate::function_provenance_of(
+        lib.measured,
+        lib.names_doc,
+        nid,
+        lib.names,
+        lib.names_path,
+        lib.measured_path,
+    )?;
+    let record = lib.measured["functions"].get(nid);
+    let mut out = vec![provenance.head.trim_start_matches("/*").trim().to_string()];
+    out.extend(
+        record
+            .map(crate::roots::version_lines)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|l| {
+                l.trim_start_matches("/*")
+                    .trim_end_matches("*/")
+                    .trim()
+                    .to_string()
+            }),
+    );
+    out.extend(provenance.sentences);
+    out.extend(record.and_then(errno_evidence));
+    Ok(out)
+}
+
+/// How the measurement shows the conversion `freebsd_man::converts_errno` finds: the evidence for
+/// the fact [`atlas_external::freebsd_doc::ERRNO`] states, which only the evidence lists.
+fn errno_evidence(record: &Value) -> Option<String> {
+    if !atlas_external::freebsd_man::converts_errno(record) {
+        return None;
+    }
+    let how = if !record["errno_wrapper"].is_null() {
+        "its errno-wrapper template, ABI-43"
+    } else if record["forwarder"]["shape"] == "errno-return" {
+        "its errno-return forwarder, ABI-71"
+    } else {
+        "the conversion read in its code, ABI-130"
+    };
+    Some(format!(
+        "0x80020000 | errno on failure, SCE's conversion of a FreeBSD error number: {how}."
+    ))
+}
+
+// --- every page -----------------------------------------------------------------------------------
+
+/// A declared function: the library whose header declares it, and its NID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    pub library: String,
+    pub nid: String,
+}
+
+/// One library's inputs, read once.
+struct Read {
+    m: crate::generate::Measured,
+    n: crate::generate::Named,
+    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+}
+
+fn read(
+    names_dir: &Path,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    libraries: &[String],
+) -> Result<Vec<Read>, Refused> {
+    let mut out = Vec::new();
+    for m in crate::generate::measured_roots(roots, Some(external), libraries)? {
+        let n =
+            crate::generate::named(names_dir, &m.library, &m.measured, &m.older, Some(external))?;
+        let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
+            .map_err(Refused)?;
+        out.push(Read { m, n, known });
+    }
+    Ok(out)
+}
+
+/// Every function one library's headers declare, by name, as [`crate::generate::generate_library`]
+/// writes them: its names entries with the sce prefix and those declared from measurement alone in
+/// `<lib>.h`, and its entries without the prefix in `<lib>.unprefixed.h` (decision-19).
+fn declared_in(r: &Read) -> Vec<(String, String)> {
+    let alone = crate::generate::measured_alone(&r.m.measured, &r.n.names_doc, &r.n.known);
+    let entries: Vec<(String, String)> =
+        r.n.names_doc
+            .get("functions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["function"].as_str())
+            .map(|n| (n.to_string(), names::nid(n)))
+            .collect();
+    let header = r.n.has_names || !alone.is_empty();
+    entries
+        .into_iter()
+        .filter(|(n, _)| header || !names::is_sony_api(n))
+        .chain(alone)
+        .collect()
+}
+
+/// Every library a page may be written for: each with a names file in `names_dir`, and each the
+/// newest root, `newest`, measured.
+pub fn libraries(names_dir: &Path, newest: &Path) -> Vec<String> {
+    let mut all: BTreeSet<String> = crate::generate::libraries(names_dir).into_iter().collect();
+    all.extend(crate::generate::measured_libraries(newest));
+    all.into_iter().collect()
+}
+
+/// Every function the headers of `libraries` declare, by name. ⚠ A name two libraries declare is
+/// refused: a page is one per name.
+pub fn declared(
+    names_dir: &Path,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    libraries: &[String],
+) -> Result<BTreeMap<String, Declared>, Refused> {
+    declared_of(&read(names_dir, roots, external, libraries)?)
+}
+
+fn declared_of(read: &[Read]) -> Result<BTreeMap<String, Declared>, Refused> {
+    let mut out: BTreeMap<String, Declared> = BTreeMap::new();
+    for r in read {
+        for (name, nid) in declared_in(r) {
+            let d = Declared {
+                library: r.m.library.clone(),
+                nid,
+            };
+            if let Some(other) = out.insert(name.clone(), d) {
+                return Err(Refused(format!(
+                    "{name} is declared by both {} and {}: a manual page is one per name",
+                    other.library, r.m.library
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub use atlas_choices::see_also::{has_see_also, see_also_fault, see_also_faults};
+
+/// Every function the headers declare, by name, over every library of `names_dir` and of the newest
+/// root of the platform whose reference root is `measured_dir`, but `except`: what a `see_also` may
+/// name in section 3 (decision-33). `check` reads it with no exception; abi-session leaves out the
+/// library it holds, whose names it has as edited.
+pub fn declared_beside(
+    names_dir: &Path,
+    measured_dir: &Path,
+    external: &Path,
+    except: Option<&str>,
+) -> Result<BTreeSet<String>, String> {
+    let roots = crate::roots::of_platform(measured_dir, crate::firmware::REFERENCE)?;
+    let newest = roots
+        .last()
+        .map_or_else(|| measured_dir.to_path_buf(), |r| r.dir.clone());
+    let mut all: BTreeSet<String> = crate::generate::libraries(names_dir).into_iter().collect();
+    all.extend(crate::generate::measured_libraries(&newest));
+    if let Some(except) = except {
+        all.remove(except);
+    }
+    let all: Vec<String> = all.into_iter().collect();
+    Ok(declared(names_dir, &roots, external, &all)
+        .map_err(|e| e.0)?
+        .into_keys()
+        .collect())
+}
+
+/// Every page for the libraries `wanted`, as its path under [`DIR`] → text. `all` is every library,
+/// the declared functions a `see_also` may name. Refused where the headers would be, or where a
+/// `see_also` names nothing declared or pinned. Nothing is written.
+pub fn manuals(
+    names_dir: &Path,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    docs: &atlas_external::freebsd_doc::Docs,
+    headers: &dyn names::HeaderMembers,
+    all: &[String],
+    wanted: &[String],
+) -> Result<BTreeMap<String, String>, Refused> {
+    let set = manual_set(names_dir, roots, external, docs, headers, all, wanted)?;
+    // decision-40: the notices of what every page carries, only where every page is written.
+    let notices = all
+        .iter()
+        .all(|l| wanted.contains(l))
+        .then(|| licence(&set))
+        .flatten();
+    let mut out: BTreeMap<String, String> =
+        set.into_iter().map(|m| (file(&m.name), m.text)).collect();
+    if let Some(text) = notices {
+        out.insert(LICENCE_FILE.to_string(), text);
+    }
+    Ok(out)
+}
+
+/// Every FreeBSD page the names of `libraries` in `names_dir` carry from (decision-40), by its
+/// transposed file ([`Match::file`]), with the match and the paragraphs chosen of each section; and
+/// every page a person matched: what `ps4-abi external-freebsd-man` transposes. Only a library
+/// whose names match or carry something is read.
+pub fn carried_pages(
+    names_dir: &Path,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    docs: &atlas_external::freebsd_doc::Docs,
+    libraries: &[String],
+) -> Result<atlas_external::freebsd_carry::Wanted, Refused> {
+    let carrying: Vec<String> = libraries
+        .iter()
+        .filter(|l| {
+            crate::progress::names_of(names_dir, l)
+                .ok()
+                .is_some_and(|n| atlas_choices::carry::has_carry(&n))
+        })
+        .cloned()
+        .collect();
+    let mut out = atlas_external::freebsd_carry::Wanted::default();
+    if carrying.is_empty() {
+        return Ok(out);
+    }
+    for r in read(names_dir, roots, external, &carrying)? {
+        let lib = Library {
+            library: &r.m.library,
+            measured: &r.m.measured,
+            names_doc: &r.n.names_doc,
+            names: &r.n.known,
+            known: &r.known,
+            names_path: &r.n.shown,
+            measured_path: &r.m.shown,
+            docs: Some(docs),
+        };
+        for entry in r.n.names_doc["functions"].as_array().into_iter().flatten() {
+            let Some(nid) = entry["function"].as_str().map(names::nid) else {
+                continue;
+            };
+            let Some(m) = freebsd_page(&lib, &nid, Some(entry)) else {
+                continue; // check refuses a carry from nothing: carry-unmatched.
+            };
+            if m.by_person {
+                out.persons
+                    .insert((m.commit.clone(), m.page.clone()), m.clone());
+            }
+            let wanted = atlas_external::freebsd_carry::carry(Some(entry));
+            if wanted.is_empty() {
+                continue;
+            }
+            let sections = &mut out
+                .sections
+                .entry(m.file())
+                .or_insert_with(|| (m, BTreeMap::new()))
+                .1;
+            for c in wanted
+                .iter()
+                .filter(|c| atlas_external::freebsd_carry::SECTIONS.contains(&c.section))
+            {
+                sections
+                    .entry(c.section.to_string())
+                    .or_default()
+                    .extend(c.paragraphs.iter().map(|p| p.to_string()));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// One page as [`manual_set`] writes it, with what a reader of it needs beside the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Manual {
+    pub library: String,
+    pub nid: String,
+    /// The declared name: the page is `man3/<name>.3`.
+    pub name: String,
+    /// The header that declares it ([`header_of`]).
+    pub header: String,
+    /// Every page its SEE ALSO names, as (section, name) ([`see_also`]).
+    pub see_also: Vec<(String, String)>,
+    pub text: String,
+    /// The evidence behind its facts ([`evidence`]), which the page itself does not carry.
+    pub evidence: Vec<String>,
+    /// What it carries from FreeBSD's page ([`carried`], decision-40).
+    pub carried: Option<CarriedFrom>,
+}
+
+/// Every page [`manuals`] writes, each with its library, NID, header and SEE ALSO, in name order
+/// within each library.
+pub fn manual_set(
+    names_dir: &Path,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    docs: &atlas_external::freebsd_doc::Docs,
+    headers: &dyn names::HeaderMembers,
+    all: &[String],
+    wanted: &[String],
+) -> Result<Vec<Manual>, Refused> {
+    let read = read(names_dir, roots, external, all)?;
+    let declared = declared_of(&read)?;
+    let mut out = Vec::new();
+    for r in read.iter().filter(|r| wanted.contains(&r.m.library)) {
+        // The same refusals as the headers'.
+        crate::generate::generate_library(
+            &mut BTreeMap::new(),
+            names_dir,
+            &r.m.library,
+            &r.m.measured,
+            &r.m.shown,
+            &r.m.older,
+            Some(external),
+            Some(docs),
+            headers,
+        )?;
+        let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
+        // decision-40: what check refuses of a carry, the manual pages refuse too.
+        if atlas_choices::carry::has_carry(&r.n.names_doc) {
+            faults.extend(atlas_choices::carry::faults(
+                &r.n.names_doc,
+                &r.m.measured,
+                &|n| r.n.known.get(n).cloned(),
+                docs,
+            ));
+        }
+        if !faults.is_empty() {
+            let detail: Vec<String> = faults
+                .iter()
+                .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
+                .collect();
+            return Err(Refused(format!("{}:\n{}", r.n.shown, detail.join("\n"))));
+        }
+        let lib = Library {
+            library: &r.m.library,
+            measured: &r.m.measured,
+            names_doc: &r.n.names_doc,
+            names: &r.n.known,
+            known: &r.known,
+            names_path: &r.n.shown,
+            measured_path: &r.m.shown,
+            docs: Some(docs),
+        };
+        for (name, nid) in declared_in(r) {
+            out.push(Manual {
+                library: r.m.library.clone(),
+                header: header_of(&r.m.measured, &r.m.library, &nid, &name),
+                see_also: see_also(&lib, &nid),
+                text: page(&lib, &nid).map_err(Refused)?,
+                evidence: evidence(&lib, &nid).map_err(Refused)?,
+                carried: carried(&lib, &nid).map_err(Refused)?,
+                nid,
+                name,
+            });
+        }
+    }
+    Ok(out)
+}
+
+// --- mandoc ---------------------------------------------------------------------------------------
+
+/// `page` rendered by the pinned `mandoc` for a terminal `width` columns wide, as lines of plain
+/// text: `-T utf8`, with its overstrikes (bold, underline) taken out. ⚠ A missing mandoc is an error.
+pub fn render(mandoc: &Path, page: &str, width: usize) -> Result<Vec<String>, String> {
+    let options = format!("width={}", width.max(20));
+    let text = run(mandoc, &["-T", "utf8", "-O", &options], page)?;
+    Ok(text.lines().map(plain).collect())
+}
+
+/// Where [`html`] points a cross reference: `href="xr:<name>:<section>"`, for the caller to resolve.
+pub const XR_HREF: &str = "xr:%N:%S";
+
+/// `page` rendered by the pinned `mandoc` as an HTML fragment (`-T html -O fragment`): no document
+/// around it and no style. Each `.Xr` links to `xr:<name>:<section>` ([`XR_HREF`]), each `.In` to
+/// `includes` with `%I` the header, as mandoc's `-O man` and `-O includes` take them. ⚠ A missing
+/// mandoc is an error.
+pub fn html(mandoc: &Path, page: &str, includes: &str) -> Result<String, String> {
+    let options = format!("fragment,man={XR_HREF},includes={includes}");
+    run(mandoc, &["-T", "html", "-O", &options], page)
+}
+
+/// The pinned `mandoc` run with `args` over `page` on its input: its output, or why it gave none.
+fn run(mandoc: &Path, args: &[&str], page: &str) -> Result<String, String> {
+    use std::io::Write;
+    if !mandoc.is_file() {
+        return Err(format!(
+            "no {}: run `cargo xtask bootstrap`",
+            mandoc.display()
+        ));
+    }
+    let mut child = std::process::Command::new(mandoc)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{}: {e}", mandoc.display()))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(page.as_bytes())
+            .map_err(|e| format!("{}: {e}", mandoc.display()))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("{}: {e}", mandoc.display()))?;
+    if !out.status.success() && out.stdout.is_empty() {
+        return Err(format!(
+            "{}: {}",
+            mandoc.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// A line of mandoc's terminal output without its overstrikes: `x\bx` is a bold x, `_\bx` an
+/// underlined one; each is the x.
+fn plain(line: &str) -> String {
+    let mut out: Vec<char> = Vec::new();
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{8}' {
+            out.pop();
+            if let Some(next) = chars.next() {
+                out.push(next);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Every message the pinned `mandoc` gives on `pages` (path under [`DIR`] → text) at `-T lint -W
+/// style`, each naming the page as `man/<path>`; empty when every page passes. A cross reference
+/// mandoc cannot find is left out where `known` knows it (name, section): mandoc looks it up in a
+/// manual path of the host's, which is not pinned, so it is given an empty one and the reference is
+/// held to the pinned trees and the declared functions instead. ⚠ A missing mandoc is an error.
+pub fn lint(
+    mandoc: &Path,
+    pages: &BTreeMap<String, String>,
+    known: &dyn Fn(&str, &str) -> bool,
+) -> Result<Vec<String>, String> {
+    if !mandoc.is_file() {
+        return Err(format!(
+            "no {}: run `cargo xtask bootstrap`",
+            mandoc.display()
+        ));
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let scratch =
+        std::env::temp_dir().join(format!("ps4-abi-manuals-{}-{stamp}", std::process::id()));
+    let result = lint_in(&scratch, mandoc, pages, known);
+    std::fs::remove_dir_all(&scratch).ok();
+    result
+}
+
+fn lint_in(
+    scratch: &Path,
+    mandoc: &Path,
+    pages: &BTreeMap<String, String>,
+    known: &dyn Fn(&str, &str) -> bool,
+) -> Result<Vec<String>, String> {
+    let empty = scratch.join("empty");
+    std::fs::create_dir_all(&empty).map_err(|e| format!("{}: {e}", empty.display()))?;
+    let mut files: Vec<PathBuf> = Vec::new();
+    // Only the pages: LICENCE_FILE beside them is text.
+    for (path, text) in pages
+        .iter()
+        .filter(|(p, _)| p.ends_with(&format!(".{SECTION}")))
+    {
+        let file = scratch.join("pages").join(path);
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        files.push(file);
+    }
+    let prefix = format!("{}/", scratch.join("pages").display());
+    let mut out = Vec::new();
+    for chunk in files.chunks(200) {
+        let run = std::process::Command::new(mandoc)
+            .args(["-T", "lint", "-W", "style", "-M"])
+            .arg(&empty)
+            .args(chunk)
+            .output()
+            .map_err(|e| format!("{}: {e}", mandoc.display()))?;
+        if run.status.code().is_none() {
+            return Err(format!("{}: killed by a signal", mandoc.display()));
+        }
+        let text = String::from_utf8_lossy(&run.stdout).into_owned()
+            + &String::from_utf8_lossy(&run.stderr);
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let xr = line
+                .split_once("referenced manual not found: Xr ")
+                .map(|(_, rest)| rest.split_whitespace().take(2).collect::<Vec<_>>());
+            if let Some([name, section]) = xr.as_deref() {
+                if known(name, section) {
+                    continue;
+                }
+            }
+            out.push(line.replace(&prefix, &format!("{DIR}/")));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sentence_starts_a_line_where_mandoc_would_see_one() {
+        assert_eq!(
+            vec!["It sleeps.", "Then it wakes."],
+            text_lines("It sleeps. Then it wakes.")
+        );
+        // Not after one letter, not before a lowercase word, not after `vs`.
+        assert_eq!(vec!["see e.g. It"], text_lines("see e.g. It"));
+        assert_eq!(vec!["one. two"], text_lines("one. two"));
+        assert_eq!(vec!["a vs. B"], text_lines("a vs. B"));
+        // A line that would be a macro or a control line, and a backslash.
+        assert_eq!(vec!["\\&.Sh here. 'x \\e"], text_lines(".Sh here. 'x \\"));
+        assert_eq!(vec!["\\&'xy.", "Yes."], text_lines("'xy.  Yes."));
+    }
+
+    #[test]
+    fn an_overstrike_is_its_character() {
+        assert_eq!("NAME x", plain("N\u{8}NA\u{8}AM\u{8}ME\u{8}E _\u{8}x"));
+    }
+
+    #[test]
+    fn an_argument_is_quoted_and_escaped() {
+        assert_eq!("\"char *path\"", arg("char *path"));
+        assert_eq!("\"a\\(dqb\\ec\"", arg("a\"b\\c"));
+    }
+}

@@ -1,0 +1,1252 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The public site (decision-34, ABI-135): [`crate::reader`]'s data rendered into static pages by
+//! the templates in `site/`, and every file held to what may be published before it is given out.
+//! docs/site.md, docs/guide/publishing-the-site.md.
+//!
+//! ⚠ Rendering computes no fact: every number, word and link target is a field of the reader's
+//! structs, which the local workbench serves too (ABI-136), so its reader draws the same pages. And
+//! nothing leaves [`build`] that [`leaks`] finds Sony's code, a host's path, a raw capture or
+//! FreeBSD's prose in.
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+
+use crate::reader::{self, FunctionPage, LibraryPage, Site};
+
+const FRAME: &str = include_str!("site/frame.html");
+const INDEX: &str = include_str!("site/index.html");
+const LIBRARY: &str = include_str!("site/library.html");
+const FUNCTION: &str = include_str!("site/function.html");
+const CHANGELOG: &str = include_str!("site/changelog.html");
+const LIBC: &str = include_str!("site/libc.html");
+/// The stylesheet, served at [`STYLE`].
+pub const STYLE_CSS: &str = include_str!("site/style.css");
+/// The search box's script, served at [`SCRIPT`].
+pub const SEARCH_JS: &str = include_str!("site/search.js");
+pub const STYLE: &str = "assets/style.css";
+pub const SCRIPT: &str = "assets/search.js";
+
+// --- templates ------------------------------------------------------------------------------------
+
+/// `s` safe as HTML text or as an attribute's value.
+pub fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// `template` with each `{{key}}` replaced by its value in `values`, in one pass, so a value is
+/// never read as a template. A key `values` lacks is an error: a page with a hole in it.
+pub fn fill(template: &str, values: &[(&str, &str)]) -> Result<String, String> {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find("{{") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        let end = after
+            .find("}}")
+            .ok_or_else(|| format!("an unclosed {{{{ in a template: {}", &rest[at..]))?;
+        let key = &after[..end];
+        let value = values
+            .iter()
+            .find(|(k, _)| *k == key)
+            .ok_or_else(|| format!("a template asks for {key}, which nothing gives"))?;
+        out.push_str(value.1);
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// The way from a page at `path` back to the site's root: `../` per directory.
+pub fn root_of(path: &str) -> String {
+    "../".repeat(path.matches('/').count())
+}
+
+/// The class that colours a group: `g-in-progress`.
+fn group_class(group: &str) -> String {
+    format!("g-{}", group.replace(' ', "-"))
+}
+
+fn percent(p: f64) -> String {
+    format!("{p:.0}")
+}
+
+fn link(root: &str, url: &str, text: &str) -> String {
+    format!("<a href=\"{}{}\">{}</a>", esc(root), esc(url), esc(text))
+}
+
+fn dot(group: Option<&str>) -> String {
+    match group {
+        Some(g) => format!("<i class=\"dot {}\"></i>", group_class(g)),
+        None => "<i class=\"dot\"></i>".into(),
+    }
+}
+
+fn button(root: &str, url: &str, text: &str) -> String {
+    format!(
+        "<a class=\"button\" href=\"{}{}\" download>↓ {}</a>",
+        esc(root),
+        esc(url),
+        esc(text)
+    )
+}
+
+/// A page in the frame.
+struct Page<'a> {
+    path: &'a str,
+    title: &'a str,
+    library: Option<&'a str>,
+    current: Option<&'a str>,
+    main: String,
+    aside: String,
+    downloads: String,
+}
+
+fn frame(site: &Site, p: Page) -> Result<String, String> {
+    let root = root_of(p.path);
+    let nav = nav(site, &root, p.library, p.current);
+    fill(
+        FRAME,
+        &[
+            ("root", &root),
+            ("title", &esc(p.title)),
+            ("nav", &nav),
+            ("main", &p.main),
+            ("aside", &p.aside),
+            ("downloads", &p.downloads),
+        ],
+    )
+}
+
+/// The side bar: every library, and the pages of the one shown.
+fn nav(site: &Site, root: &str, library: Option<&str>, current: Option<&str>) -> String {
+    let mut out = String::from("<div class=\"head\">Libraries</div>\n<ul>\n");
+    for l in &site.index.libraries {
+        let here = if library == Some(l.library.as_str()) && current.is_none() {
+            " class=\"here\""
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "<li><a{here} href=\"{}{}\">{}<span class=\"n\">{}</span><span class=\"faint\">{}%</span></a></li>\n",
+            esc(root),
+            esc(&l.url),
+            dot(None),
+            esc(&l.library),
+            percent(l.mean_percent)
+        ));
+    }
+    out.push_str("</ul>\n");
+    if let Some(page) = library.and_then(|l| site.libraries.iter().find(|p| p.summary.library == l))
+    {
+        out.push_str(&format!(
+            "<div class=\"head\">{} · manual pages</div>\n<ul class=\"functions\">\n",
+            esc(&page.summary.library)
+        ));
+        for f in &page.pages {
+            let here = if current == Some(f.name.as_str()) {
+                " class=\"here\""
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "<li><a{here} href=\"{}{}\">{}<span class=\"n\">{}</span></a></li>\n",
+                esc(root),
+                esc(&f.url),
+                dot(f.group.as_deref()),
+                esc(&f.name)
+            ));
+        }
+        if page.pages.is_empty() {
+            out.push_str("<li><span class=\"faint\" style=\"padding: 0 20px\">none declared yet</span></li>\n");
+        }
+        out.push_str("</ul>\n");
+    }
+    out
+}
+
+fn counts(groups: &[reader::GroupCount]) -> String {
+    groups
+        .iter()
+        .map(|g| {
+            format!(
+                "<span>{}{} {}</span>",
+                dot(Some(&g.group)),
+                esc(&g.group),
+                g.count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn bar(p: f64) -> String {
+    format!(
+        "<div class=\"bar\"><i style=\"width: {}%\"></i></div>",
+        percent(p)
+    )
+}
+
+// --- the pages ------------------------------------------------------------------------------------
+
+fn index(site: &Site) -> Result<String, String> {
+    let root = root_of(reader::INDEX);
+    let i = &site.index;
+    let mut rows = String::new();
+    for l in &i.libraries {
+        let headers: Vec<String> = l
+            .headers
+            .iter()
+            .map(|h| link(&root, &h.url, &h.name))
+            .collect();
+        rows.push_str(&format!(
+            "<tr id=\"{}\"><td class=\"name\">{}<div class=\"faint\">{}</div></td><td>{}<div class=\"faint\">firmware {}</div></td><td class=\"num\">{}%{}</td><td><div class=\"counts\">{}</div></td><td class=\"num\">{}</td><td>{}</td></tr>\n",
+            esc(&l.library),
+            link(&root, &l.url, &l.library),
+            if l.named { "names file" } else { "measured only" },
+            esc(&l.module),
+            esc(&l.firmware),
+            percent(l.mean_percent),
+            bar(l.mean_percent),
+            counts(&l.groups),
+            l.pages,
+            headers.join("<br>")
+        ));
+    }
+    let mut downloads = String::new();
+    for d in &i.downloads {
+        downloads.push_str(&format!(
+            "<li>{} <span class=\"faint\">{} bytes</span></li>\n",
+            link(&root, &d.url, &d.url),
+            d.bytes
+        ));
+    }
+    let main = fill(
+        INDEX,
+        &[
+            ("root", &root),
+            ("platform", &esc(&i.platform)),
+            ("declared", &esc(&i.declared)),
+            ("firmwares", &esc(&i.firmwares.join(", "))),
+            ("rows", &rows),
+            ("downloads", &downloads),
+        ],
+    )?;
+    frame(
+        site,
+        Page {
+            path: reader::INDEX,
+            title: "libraries",
+            library: None,
+            current: None,
+            main,
+            aside: String::new(),
+            downloads: String::new(),
+        },
+    )
+}
+
+fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
+    let s = &l.summary;
+    let path = reader::library_url(&s.library);
+    let root = root_of(&path);
+    let mut groups = String::new();
+    for g in &l.groups {
+        groups.push_str(&format!(
+            "<h2 id=\"{}\">{}{} ({})</h2>\n",
+            group_class(&g.group),
+            dot(Some(&g.group)),
+            esc(&g.group),
+            g.rows.len()
+        ));
+        if g.rows.is_empty() {
+            groups.push_str("<p class=\"faint\">none</p>\n");
+            continue;
+        }
+        groups.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n");
+        for r in &g.rows {
+            let name = match &r.url {
+                Some(url) => link(&root, url, &r.name),
+                None => esc(&r.name),
+            };
+            groups.push_str(&format!(
+                "<tr id=\"{}\"><td class=\"name\">{}</td><td>{}</td><td class=\"num\">{}%</td><td class=\"num\">{}/{}</td><td class=\"next\">{}</td></tr>\n",
+                esc(&r.key),
+                name,
+                esc(&r.kind),
+                percent(r.percent),
+                r.established,
+                r.applicable,
+                esc(&r.next)
+            ));
+        }
+        groups.push_str("</tbody>\n</table></div>\n");
+    }
+    let roots = if l.roots.is_empty() {
+        String::new()
+    } else {
+        format!("<p class=\"lede\">roots: {}</p>", esc(&l.roots.join("; ")))
+    };
+    let main = fill(
+        LIBRARY,
+        &[
+            ("root", &root),
+            ("library", &esc(&s.library)),
+            ("module", &esc(&s.module)),
+            ("firmware", &esc(&s.firmware)),
+            ("sha256", &esc(&s.sha256)),
+            (
+                "sha256_short",
+                &esc(s.sha256.get(..12).unwrap_or(&s.sha256)),
+            ),
+            (
+                "names",
+                if s.named {
+                    "names file"
+                } else {
+                    "no names file: measured only"
+                },
+            ),
+            ("entries", &s.entries.to_string()),
+            ("mean", &percent(s.mean_percent)),
+            ("counts", &counts(&s.groups)),
+            ("roots", &roots),
+            ("groups", &groups),
+        ],
+    )?;
+    let downloads: String = s
+        .headers
+        .iter()
+        .map(|h| button(&root, &h.url, &h.name))
+        .collect();
+    frame(
+        site,
+        Page {
+            path: &path,
+            title: &s.library,
+            library: Some(&s.library),
+            current: None,
+            main,
+            aside: String::new(),
+            downloads,
+        },
+    )
+}
+
+/// The manual page as mandoc renders it, each cross reference pointed where `f.xrefs` says. A
+/// reference nothing resolves is an error rather than a dead link.
+fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, String> {
+    let mut html = crate::manuals::html(mandoc, &f.manual, &format!("{root}include/%I"))?;
+    for x in &f.xrefs {
+        let from = format!(
+            "href=\"{}\"",
+            crate::manuals::XR_HREF
+                .replace("%N", &x.name)
+                .replace("%S", &x.section)
+        );
+        let to = if x.ours {
+            format!("{root}{}", x.url)
+        } else {
+            x.url.clone()
+        };
+        html = html.replace(&from, &format!("href=\"{}\"", esc(&to)));
+    }
+    if let Some(at) = html.find("href=\"xr:") {
+        let rest = &html[at..];
+        return Err(format!(
+            "{}: a cross reference nothing resolves: {}",
+            f.url,
+            &rest[..rest.find('>').unwrap_or(rest.len())]
+        ));
+    }
+    Ok(html)
+}
+
+/// The evidence behind a function's facts, a list item each, from the reader's data rather than the
+/// manual page, which states only the facts (ABI-141).
+fn evidence(f: &FunctionPage) -> String {
+    f.evidence
+        .iter()
+        .map(|s| format!("<li>{}</li>", esc(s)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, String> {
+    let root = root_of(&f.url);
+    let mut chips = Vec::new();
+    if let Some(p) = &f.progress {
+        chips.push(format!(
+            "<span class=\"chip {}\">{}% established · {}</span>",
+            group_class(&p.group),
+            percent(p.percent),
+            esc(&p.group)
+        ));
+    }
+    chips.push(format!("<span class=\"chip\">NID {}</span>", esc(&f.nid)));
+    chips.push(format!(
+        "<a class=\"chip\" href=\"{}{}\">#include &lt;{}&gt;</a>",
+        esc(&root),
+        esc(&f.header_url),
+        esc(&f.header)
+    ));
+    if let Some(a) = &f.availability {
+        if let Some(since) = &a.exists_since {
+            chips.push(format!(
+                "<span class=\"chip\">measured since firmware {}</span>",
+                esc(since)
+            ));
+        }
+    }
+    let main = fill(
+        FUNCTION,
+        &[
+            ("root", &root),
+            ("library", &esc(&f.library)),
+            ("name", &esc(&f.name)),
+            ("chips", &chips.join("")),
+            ("manual", &manual_html(f, mandoc, &root)?),
+            ("header", &esc(&f.header)),
+            ("evidence", &evidence(f)),
+        ],
+    )?;
+
+    let mut aside = String::from("<aside class=\"aside\">\n");
+    match &f.progress {
+        Some(p) => {
+            aside.push_str(&format!(
+                "<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">{}%</span> <span class=\"dim\">{} of {}</span></div>{}<div>{}{}</div><div class=\"dim\">written by a person: {} of {}</div>",
+                percent(p.percent),
+                p.established,
+                p.applicable,
+                bar(p.percent),
+                dot(Some(&p.group)),
+                esc(&p.group),
+                p.person_established,
+                p.person_applicable
+            ));
+            if p.faults.is_empty() {
+                aside.push_str("<div class=\"dim\">✓ no contradiction</div>");
+            } else {
+                aside.push_str("<ul>");
+                for fault in &p.faults {
+                    aside.push_str(&format!("<li>{}</li>", esc(fault)));
+                }
+                aside.push_str("</ul>");
+            }
+            aside.push_str("</div>\n");
+            if !p.open.is_empty() {
+                aside.push_str("<div class=\"card\"><div class=\"head\">Still open</div><ul>");
+                for o in &p.open {
+                    aside.push_str(&format!(
+                        "<li><span{}>{}</span> <span class=\"dim\">— {}</span></li>",
+                        if o.person { " class=\"faint\"" } else { "" },
+                        esc(&o.what),
+                        esc(&o.methods)
+                    ));
+                }
+                aside.push_str("</ul></div>\n");
+            }
+            if !p.not_applicable.is_empty() {
+                aside.push_str("<div class=\"card\"><div class=\"head\">Not applicable</div><ul>");
+                for n in &p.not_applicable {
+                    aside.push_str(&format!("<li>{}</li>", esc(n)));
+                }
+                aside.push_str("</ul></div>\n");
+            }
+        }
+        None => aside.push_str(
+            "<div class=\"card\"><div class=\"head\">Established</div><div class=\"dim\">not measured</div></div>\n",
+        ),
+    }
+    if let Some(a) = &f.availability {
+        let row = |k: &str, v: &Option<String>| {
+            format!(
+                "<dt>{}</dt><dd>{}</dd>",
+                esc(k),
+                esc(v.as_deref().unwrap_or("not known"))
+            )
+        };
+        aside.push_str(&format!(
+            "<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\">{}{}{}<dt>SDK gates</dt><dd>{}</dd>{}</dl></div>\n",
+            row("exists since", &a.exists_since),
+            row("as declared since", &a.as_declared_since),
+            row("minimum SDK", &a.sdk_since),
+            a.gates,
+            row("ps4libdoc", &a.ps4libdoc)
+        ));
+    }
+    aside.push_str(&format!(
+        "<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li>{}</li><li>{}</li></ul></div>\n</aside>",
+        link(&root, &f.header_url, &f.header),
+        link(&root, &f.manual_url, &format!("{}.3", f.name))
+    ));
+    let downloads = format!(
+        "{}{}",
+        button(
+            &root,
+            &f.header_url,
+            f.header.rsplit('/').next().unwrap_or(&f.header)
+        ),
+        button(&root, &f.manual_url, &format!("{}.3", f.name))
+    );
+    frame(
+        site,
+        Page {
+            path: &f.url,
+            title: &f.name,
+            library: Some(&f.library),
+            current: Some(&f.name),
+            main,
+            aside,
+            downloads,
+        },
+    )
+}
+
+fn changes_table(root: &str, rows: &[(&str, &reader::FunctionChanges)]) -> String {
+    let mut out = String::from("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>library</th><th>function</th><th>version</th><th>what differs</th></tr></thead>\n<tbody>\n");
+    for (library, f) in rows {
+        let name = match &f.url {
+            Some(url) => link(root, url, &f.name),
+            None => esc(&f.name),
+        };
+        for c in &f.changes {
+            out.push_str(&format!(
+                "<tr><td>{}</td><td class=\"name\">{}</td><td>{}</td><td class=\"next\">{}</td></tr>\n",
+                esc(library),
+                name,
+                esc(&c.version),
+                esc(&c.what)
+            ));
+        }
+    }
+    out.push_str("</tbody>\n</table></div>\n");
+    out
+}
+
+fn changelog(site: &Site) -> Result<String, String> {
+    let root = root_of(reader::CHANGELOG);
+    let c = &site.changelog;
+    let of = |pick: &dyn Fn(&reader::LibraryChanges) -> &Vec<reader::FunctionChanges>| {
+        c.libraries
+            .iter()
+            .flat_map(|l| pick(l).iter().map(move |f| (l.library.as_str(), f)))
+            .collect::<Vec<_>>()
+    };
+    let firmwares = of(&|l| &l.firmwares);
+    let firmwares = if !c.comparable() {
+        format!(
+            "<p class=\"note\">Only firmware {} is measured: there is nothing to compare between firmwares.</p>",
+            esc(&c.firmwares.join(", "))
+        )
+    } else if firmwares.is_empty() {
+        format!(
+            "<p class=\"note\">Firmwares {} are measured, and no fact both measured differs.</p>",
+            esc(&c.firmwares.join(", "))
+        )
+    } else {
+        changes_table(&root, &firmwares)
+    };
+    let arms = of(&|l| &l.arms);
+    let arms = if arms.is_empty() {
+        "<p class=\"note\">No gated function's arms differ in a fact both measured.</p>".to_string()
+    } else {
+        changes_table(&root, &arms)
+    };
+    let main = fill(
+        CHANGELOG,
+        &[
+            ("root", &root),
+            ("declared", &esc(&c.declared)),
+            ("firmwares", &firmwares),
+            ("arms", &arms),
+        ],
+    )?;
+    frame(
+        site,
+        Page {
+            path: reader::CHANGELOG,
+            title: "changelog",
+            library: None,
+            current: None,
+            main,
+            aside: String::new(),
+            downloads: String::new(),
+        },
+    )
+}
+
+/// `s` as HTML text, each `` `span` `` of it as code: the libc report's lines as its Markdown writes
+/// them.
+fn inline(s: &str) -> String {
+    s.split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            if i % 2 == 1 {
+                format!("<code>{}</code>", esc(part))
+            } else {
+                esc(part)
+            }
+        })
+        .collect()
+}
+
+/// The libc report ([`reader::LIBC_REPORT`]): what `include/libc-report.md` says, each export at its
+/// anchor, which a row linked by libc links to (ABI-145).
+fn libc_report(site: &Site) -> Result<String, String> {
+    let root = root_of(reader::LIBC_REPORT);
+    let r = &site.libc;
+    let mut preamble = String::new();
+    for p in r.preamble() {
+        preamble.push_str(&format!("<p class=\"lede\">{}</p>\n", inline(&p)));
+    }
+    let d = r.differences();
+    let list = |lines: &[String], none: &str| {
+        let mut out = String::from("<ul class=\"plain\">\n");
+        if lines.is_empty() {
+            out.push_str(&format!("<li>{}</li>\n", esc(none)));
+        }
+        for l in lines {
+            out.push_str(&format!("<li>{}</li>\n", inline(l)));
+        }
+        out + "</ul>\n"
+    };
+    let mut sections = format!(
+        "<h2 id=\"differences\">{}</h2>\n<p class=\"lede\">{}</p>\n{}<p class=\"lede\">{}</p>\n{}",
+        esc(crate::libc_report::DIFFERENCES),
+        inline(&d.lede),
+        list(&d.places, crate::libc_report::NO_PLACE),
+        inline(crate::libc_report::PROTOTYPES),
+        list(&d.prototypes, "None.")
+    );
+    for s in &r.sections {
+        sections.push_str(&format!(
+            "<h2 id=\"{}\">{}</h2>\n<p class=\"lede\">{}</p>\n",
+            esc(&s.library),
+            link(&root, &reader::library_url(&s.library), &s.library),
+            inline(&s.lede)
+        ));
+        for e in &s.exports {
+            sections.push_str(&format!(
+                "<h3 id=\"{}\"><code>{}</code></h3>\n<ul class=\"plain\">\n<li>NID <code>{}</code>; measured: {}</li>\n",
+                esc(&crate::libc_report::anchor(&s.library, &e.name)),
+                esc(&e.name),
+                esc(&e.nid),
+                inline(&e.measured)
+            ));
+            for v in &e.trees {
+                sections.push_str(&format!(
+                    "<li>{}: {}",
+                    esc(&v.tree),
+                    inline(&crate::libc_report::tree_text(v))
+                ));
+                if !v.wrong.is_empty() {
+                    sections.push_str("<ul>");
+                    for w in &v.wrong {
+                        sections.push_str(&format!("<li>{}</li>", inline(w)));
+                    }
+                    sections.push_str("</ul>");
+                }
+                sections.push_str("</li>\n");
+            }
+            if let Some(a) = &e.against {
+                let lines = crate::libc_report::against_lines(a);
+                let (head, under) = lines
+                    .split_first()
+                    .map_or((None, &[][..]), |(h, u)| (Some(h), u));
+                if let Some((_, h)) = head {
+                    sections.push_str(&format!("<li>{}", inline(h)));
+                    if !under.is_empty() {
+                        sections.push_str("<ul>");
+                        for (_, l) in under {
+                            sections.push_str(&format!("<li>{}</li>", inline(l)));
+                        }
+                        sections.push_str("</ul>");
+                    }
+                    sections.push_str("</li>\n");
+                }
+            }
+            sections.push_str("</ul>\n");
+        }
+    }
+    let main = fill(
+        LIBC,
+        &[
+            ("root", &root),
+            ("preamble", &preamble),
+            ("sections", &sections),
+        ],
+    )?;
+    frame(
+        site,
+        Page {
+            path: reader::LIBC_REPORT,
+            title: "libc report",
+            library: None,
+            current: None,
+            main,
+            aside: String::new(),
+            downloads: String::new(),
+        },
+    )
+}
+
+/// Every file of the site, by its path under the output directory, rendered from `site` with the
+/// pinned `mandoc`. ⚠ Unfiltered: [`build`] is what gives files out.
+pub fn render(site: &Site, mandoc: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    out.insert(reader::INDEX.into(), index(site)?.into_bytes());
+    for l in &site.libraries {
+        out.insert(
+            reader::library_url(&l.summary.library),
+            library(site, l)?.into_bytes(),
+        );
+    }
+    for f in &site.functions {
+        out.insert(f.url.clone(), function(site, f, mandoc)?.into_bytes());
+    }
+    out.insert(reader::CHANGELOG.into(), changelog(site)?.into_bytes());
+    out.insert(reader::LIBC_REPORT.into(), libc_report(site)?.into_bytes());
+    let search = serde_json::to_string(&site.search).map_err(|e| e.to_string())? + "\n";
+    out.insert(reader::SEARCH.into(), search.into_bytes());
+    out.insert(STYLE.into(), STYLE_CSS.as_bytes().to_vec());
+    out.insert(SCRIPT.into(), SEARCH_JS.as_bytes().to_vec());
+    for (url, bytes) in &site.downloads {
+        if out.insert(url.clone(), bytes.clone()).is_some() {
+            return Err(format!("{url}: written twice"));
+        }
+    }
+    Ok(out)
+}
+
+/// Every file of the site, each held to [`leaks`] against `forbidden`: refused, naming each leak,
+/// where one is found. `None` builds without the filter, which only a test's control does.
+pub fn build(
+    site: &Site,
+    mandoc: &Path,
+    forbidden: Option<&Forbidden>,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let files = render(site, mandoc)?;
+    if let Some(forbidden) = forbidden {
+        let found = leaks(&files, forbidden);
+        if !found.is_empty() {
+            let lines: Vec<String> = found
+                .iter()
+                .map(|l| format!("  {}: {}: {}", l.path, l.kind, l.excerpt))
+                .collect();
+            return Err(format!(
+                "the site would publish what decision-34 keeps out:\n{}",
+                lines.join("\n")
+            ));
+        }
+    }
+    Ok(files)
+}
+
+// --- what never leaves ----------------------------------------------------------------------------
+
+/// What may not reach the site beyond what [`leaks`] knows by its shape: the host's own paths, and
+/// every run of [`SHINGLE`] words of each FreeBSD page the site references (decision-34 §4, §5).
+#[derive(Debug, Clone, Default)]
+pub struct Forbidden {
+    pub host: Vec<String>,
+    pub freebsd: HashSet<Vec<String>>,
+}
+
+/// How many words of a FreeBSD page in a row make a copy of its text.
+pub const SHINGLE: usize = 8;
+
+/// The words of `text` as [`leaks`] compares them: lowercase, letters and digits only.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// This host's paths: its home, its `stores` (the caller's: the project's store, wherever it is
+/// configured), the directory it runs in and its scratch directory.
+pub fn host_paths(stores: &[&std::path::Path]) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(home) = std::env::var_os("HOME") {
+        out.push(home.to_string_lossy().into_owned());
+    }
+    for store in stores {
+        out.push(store.display().to_string());
+    }
+    if let Ok(dir) = std::env::current_dir() {
+        out.push(dir.display().to_string());
+    }
+    out.push(std::env::temp_dir().display().to_string());
+    out.retain(|p| p.trim_end_matches('/').len() > 1);
+    out.sort();
+    out.dedup();
+    out
+}
+
+impl Forbidden {
+    /// `host`'s paths, and FreeBSD's `texts`, each a page rendered to plain text.
+    pub fn new(host: Vec<String>, texts: &[String]) -> Forbidden {
+        let mut freebsd = HashSet::new();
+        for text in texts {
+            let w = words(text);
+            for run in w.windows(SHINGLE) {
+                freebsd.insert(run.to_vec());
+            }
+        }
+        Forbidden { host, freebsd }
+    }
+
+    /// What `site` may not publish: [`host_paths`], and the text of every FreeBSD page it references,
+    /// rendered by [`atlas_external::mdoc`].
+    pub fn load(site: &Site, stores: &[&std::path::Path]) -> Result<Forbidden, String> {
+        let mut texts = Vec::new();
+        for path in &site.freebsd_pages {
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            texts.push(
+                atlas_external::mdoc::render(&prose(&text))
+                    .text(80)
+                    .join("\n"),
+            );
+        }
+        let mut forbidden = Forbidden::new(host_paths(stores), &texts);
+        forbidden.allow(&site.carried);
+        Ok(forbidden)
+    }
+
+    /// Every run of words of `carried`, sections a manual page carries from FreeBSD's page marked
+    /// and under its notice (decision-40), taken off what may not be published: the rest of the
+    /// page still may not.
+    pub fn allow(&mut self, carried: &[String]) {
+        for text in carried {
+            let w = words(&atlas_external::mdoc::render(text).text(80).join("\n"));
+            for run in w.windows(SHINGLE) {
+                self.freebsd.remove(run);
+            }
+        }
+    }
+}
+
+/// The sections of an mdoc page that hold its prose: all but NAME, LIBRARY, SYNOPSIS and SEE ALSO,
+/// which hold names and prototypes a Sony page shares by being about the same call, not by copying.
+pub fn prose(page: &str) -> String {
+    let mut keep = true;
+    let mut out = String::new();
+    for line in page.lines() {
+        if let Some(section) = line.strip_prefix(".Sh ") {
+            let section = section.trim().trim_matches('"');
+            keep = !matches!(section, "NAME" | "LIBRARY" | "SYNOPSIS" | "SEE ALSO");
+        }
+        if keep || line.starts_with(".Dd") || line.starts_with(".Dt") || line.starts_with(".Os") {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// One thing a file would publish that it may not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leak {
+    pub path: String,
+    pub kind: &'static str,
+    pub excerpt: String,
+}
+
+pub const DISASSEMBLY: &str = "disassembly";
+pub const GHIDRA_C: &str = "Ghidra's C";
+pub const INSTRUCTION_BYTES: &str = "instruction bytes";
+pub const HOST_PATH: &str = "a host path";
+pub const RAW_KLOG: &str = "a raw console capture";
+pub const FREEBSD_TEXT: &str = "FreeBSD's page text";
+
+/// An HTML page's text as a reader sees it: tags taken out, character references read.
+pub fn visible(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        out.push(' ');
+        rest = rest[at..].find('>').map_or("", |e| &rest[at + e + 1..]);
+    }
+    out.push_str(rest);
+    let mut text = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(at) = rest.find('&') {
+        text.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let end = after.find(';').filter(|e| *e <= 8);
+        let decoded = end.and_then(|e| {
+            let name = &after[..e];
+            let c = match name {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "amp" => Some('&'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some(' '),
+                _ => name
+                    .strip_prefix("#x")
+                    .or_else(|| name.strip_prefix("#X"))
+                    .and_then(|h| u32::from_str_radix(h, 16).ok())
+                    .or_else(|| name.strip_prefix('#').and_then(|d| d.parse().ok()))
+                    .and_then(char::from_u32),
+            };
+            c.map(|c| (c, e))
+        });
+        match decoded {
+            Some((c, e)) => {
+                text.push(c);
+                rest = &after[e + 1..];
+            }
+            None => {
+                text.push('&');
+                rest = after;
+            }
+        }
+    }
+    text.push_str(rest);
+    text
+}
+
+const MNEMONICS: &[&str] = &[
+    "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "push", "pop", "call", "jmp", "ret",
+    "test", "cmp", "add", "sub", "xor", "and", "or", "not", "neg", "shl", "shr", "sar", "imul",
+    "mul", "idiv", "div", "inc", "dec", "nop", "je", "jne", "jz", "jnz", "ja", "jae", "jb", "jbe",
+    "jg", "jge", "jl", "jle", "js", "jns", "cmove", "cmovne", "cmovz", "cmovnz", "sete", "setne",
+    "syscall", "leave", "cdqe", "cqo", "movaps", "movups", "vmovaps", "vmovups", "movdqa",
+    "movdqu", "pxor", "xorps", "ud2", "int3", "endbr64", "hlt",
+];
+const BARE: &[&str] = &[
+    "ret", "leave", "nop", "syscall", "ud2", "int3", "endbr64", "hlt", "cdqe", "cqo",
+];
+const REGISTERS: &[&str] = &[
+    "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "eax", "ebx", "ecx", "edx", "esi",
+    "edi", "ebp", "esp", "ax", "bx", "cx", "dx", "si", "di", "al", "bl", "cl", "dl", "sil", "dil",
+    "rip",
+];
+
+fn is_hex(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// An instruction's address as a listing prints it: `0x149e0`, or bare `149e0` with a digit in it.
+fn is_address(token: &str) -> bool {
+    let t = token.trim_end_matches(':');
+    match t.strip_prefix("0x") {
+        Some(h) => h.len() >= 3 && is_hex(h),
+        None => t.len() >= 4 && is_hex(t) && t.chars().any(|c| c.is_ascii_digit()),
+    }
+}
+
+fn is_register(token: &str) -> bool {
+    let t = token.trim_end_matches(',').to_ascii_lowercase();
+    REGISTERS.contains(&t.as_str())
+        || (t.starts_with('r')
+            && t[1..]
+                .trim_end_matches(['d', 'w', 'b'])
+                .parse::<u8>()
+                .is_ok_and(|n| (8..=15).contains(&n)))
+        || t.strip_prefix("xmm")
+            .or_else(|| t.strip_prefix("ymm"))
+            .is_some_and(|n| n.parse::<u8>().is_ok())
+}
+
+fn is_operand(token: &str) -> bool {
+    let t = token.trim_end_matches(',');
+    is_register(t)
+        || t.starts_with('[')
+        || matches!(t, "qword" | "dword" | "word" | "byte" | "xmmword")
+        || t.strip_prefix("0x").is_some_and(is_hex)
+}
+
+/// A listing's instruction line: an address, perhaps its bytes, a mnemonic and an operand.
+fn disassembly(tokens: &[&str]) -> Option<String> {
+    for i in 0..tokens.len() {
+        if !is_address(tokens[i]) {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < tokens.len() && tokens[j].len() == 2 && is_hex(tokens[j]) {
+            j += 1;
+        }
+        let Some(m) = tokens.get(j).map(|m| m.to_ascii_lowercase()) else {
+            continue;
+        };
+        if !MNEMONICS.contains(&m.as_str()) {
+            continue;
+        }
+        if BARE.contains(&m.as_str()) || tokens.get(j + 1).is_some_and(|t| is_operand(t)) {
+            return Some(tokens[i..(j + 2).min(tokens.len())].join(" "));
+        }
+    }
+    None
+}
+
+/// Ghidra's names for what it could not name: `FUN_00101a20`, `uVar1`, `param_2`, `local_18`,
+/// `undefined8`, `CONCAT44`, `unaff_RBX`, `in_RAX`.
+fn ghidra(text: &str) -> Option<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    for word in text.split(|c: char| !ident(c)).filter(|w| !w.is_empty()) {
+        let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+        let hex = |s: &str| s.len() >= 2 && is_hex(s);
+        let hit = ["FUN_", "DAT_", "LAB_", "PTR_", "SUB_"]
+            .iter()
+            .any(|p| word.strip_prefix(p).is_some_and(hex))
+            || word.strip_prefix("param_").is_some_and(digits)
+            || word.strip_prefix("local_").is_some_and(hex)
+            || word
+                .strip_prefix("undefined")
+                .is_some_and(|n| matches!(n, "1" | "2" | "4" | "8"))
+            || ["CONCAT", "ZEXT", "SEXT"].iter().any(|p| {
+                word.strip_prefix(p)
+                    .is_some_and(|n| n.len() == 2 && digits(n))
+            })
+            || word.starts_with("unaff_")
+            || word.starts_with("extraout_")
+            || word.strip_prefix("in_").is_some_and(|r| {
+                r.len() >= 2
+                    && r.chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            })
+            || word.find("Var").is_some_and(|at| {
+                let (kind, n) = (&word[..at], &word[at + 3..]);
+                matches!(
+                    kind,
+                    "u" | "i"
+                        | "l"
+                        | "b"
+                        | "c"
+                        | "s"
+                        | "f"
+                        | "d"
+                        | "pu"
+                        | "pi"
+                        | "pl"
+                        | "pc"
+                        | "pv"
+                        | "pp"
+                        | "ppu"
+                ) && digits(n)
+            });
+        if hit {
+            return Some(word.to_string());
+        }
+    }
+    None
+}
+
+/// Bytes as a dump prints them: eight or more two-digit hex tokens in a row, or `\x48\x89…`.
+fn instruction_bytes(tokens: &[&str], text: &str) -> Option<String> {
+    let mut run = 0;
+    for (i, t) in tokens.iter().enumerate() {
+        let t = t.trim_end_matches(',');
+        let t = t.strip_prefix("0x").unwrap_or(t);
+        if t.len() == 2 && is_hex(t) {
+            run += 1;
+            if run >= 8 {
+                return Some(tokens[i + 1 - run..=i].join(" "));
+            }
+        } else {
+            run = 0;
+        }
+    }
+    let b = text.as_bytes();
+    for at in 0..b.len() {
+        if (0..4).all(|k| {
+            let s = at + 4 * k;
+            s + 3 < b.len()
+                && b[s] == b'\\'
+                && b[s + 1] == b'x'
+                && b[s + 2].is_ascii_hexdigit()
+                && b[s + 3].is_ascii_hexdigit()
+        }) {
+            return Some(text[at..at + 16].to_string());
+        }
+    }
+    None
+}
+
+/// A path on some host, or on this one.
+fn host_path(text: &str, host: &[String]) -> Option<String> {
+    const GENERIC: &[&str] = &[
+        "/Users/",
+        "/home/",
+        "/private/var/",
+        "/var/folders/",
+        "/tmp/",
+        "~/",
+        "C:\\Users",
+    ];
+    for needle in host
+        .iter()
+        .map(String::as_str)
+        .chain(GENERIC.iter().copied())
+    {
+        if let Some(at) = text.find(needle) {
+            let end = text[at..]
+                .find(char::is_whitespace)
+                .map_or(text.len(), |e| at + e);
+            return Some(text[at..end].to_string());
+        }
+    }
+    None
+}
+
+/// A line of a raw capture: `HH:MM:SS.mmm <priority>`, as the console's log prints each.
+fn raw_klog(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let d = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+    let is = |i: usize, c: u8| b.get(i) == Some(&c);
+    for at in 0..b.len() {
+        if !(d(at) && d(at + 1) && is(at + 2, b':') && d(at + 3) && d(at + 4) && is(at + 5, b':'))
+            || !(d(at + 6)
+                && d(at + 7)
+                && is(at + 8, b'.')
+                && d(at + 9)
+                && d(at + 10)
+                && d(at + 11))
+        {
+            continue;
+        }
+        let mut i = at + 12;
+        while b.get(i).is_some_and(|c| *c == b' ' || *c == b'\t') {
+            i += 1;
+        }
+        if !is(i, b'<') || !d(i + 1) {
+            continue;
+        }
+        let mut j = i + 1;
+        while d(j) {
+            j += 1;
+        }
+        if is(j, b'>') {
+            let end = text[at..].find('\n').map_or(text.len(), |e| at + e);
+            return Some(text[at..end].to_string());
+        }
+    }
+    None
+}
+
+/// A run of [`SHINGLE`] words of a FreeBSD page `forbidden` holds.
+fn freebsd_text(text: &str, forbidden: &Forbidden) -> Option<String> {
+    if forbidden.freebsd.is_empty() {
+        return None;
+    }
+    let w = words(text);
+    w.windows(SHINGLE)
+        .find(|run| forbidden.freebsd.contains(*run))
+        .map(|run| run.join(" "))
+}
+
+/// Everything in `files` decision-34 keeps off the site, at most one of each kind per file: Sony's
+/// code (a listing's lines, Ghidra's C, instruction bytes), a host's path, a raw capture's line, and
+/// FreeBSD's prose. ⚠ The headers under `include/` are exempt from the last only: they carry
+/// FreeBSD's one-line descriptions, under its licence and attributed (decision-24).
+pub fn leaks(files: &BTreeMap<String, Vec<u8>>, forbidden: &Forbidden) -> Vec<Leak> {
+    let mut out = Vec::new();
+    for (path, bytes) in files {
+        let raw = String::from_utf8_lossy(bytes);
+        let mut texts = vec![raw.to_string()];
+        if path.ends_with(".html") {
+            texts.push(visible(&raw));
+        }
+        let mut found: BTreeMap<&'static str, String> = BTreeMap::new();
+        for text in &texts {
+            let tokens: Vec<&str> = text.split_whitespace().collect();
+            let checks: [(&'static str, Option<String>); 6] = [
+                (DISASSEMBLY, disassembly(&tokens)),
+                (GHIDRA_C, ghidra(text)),
+                (INSTRUCTION_BYTES, instruction_bytes(&tokens, text)),
+                (HOST_PATH, host_path(text, &forbidden.host)),
+                (RAW_KLOG, raw_klog(text)),
+                (
+                    FREEBSD_TEXT,
+                    (!path.starts_with("include/"))
+                        .then(|| freebsd_text(text, forbidden))
+                        .flatten(),
+                ),
+            ];
+            for (kind, hit) in checks {
+                if let Some(excerpt) = hit {
+                    found.entry(kind).or_insert(excerpt);
+                }
+            }
+        }
+        for (kind, excerpt) in found {
+            let excerpt: String = excerpt.chars().take(120).collect();
+            out.push(Leak {
+                path: path.clone(),
+                kind,
+                excerpt,
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_template_is_filled_once_and_a_hole_is_an_error() {
+        assert_eq!(
+            Ok("a {{b}} c".to_string()),
+            fill("a {{x}} c", &[("x", "{{b}}")])
+        );
+        assert!(fill("a {{y}}", &[("x", "1")]).is_err());
+        assert!(fill("a {{y", &[("y", "1")]).is_err());
+    }
+
+    #[test]
+    fn the_way_back_to_the_root_is_one_step_per_directory() {
+        assert_eq!("", root_of("index.html"));
+        assert_eq!("../", root_of("libkernel/sceKernelUsleep.html"));
+    }
+
+    /// decision-40: a carried section may be published, and the rest of its page still may not.
+    #[test]
+    fn a_carried_section_is_allowed_and_the_rest_of_its_page_is_not() {
+        let carried = "one two three four five six seven eight nine ten";
+        let rest = "alpha beta gamma delta epsilon zeta eta theta iota";
+        let page = format!(".Sh DESCRIPTION\n{carried}\n.Sh HISTORY\n{rest}\n");
+        let rendered = atlas_external::mdoc::render(&page).text(80).join("\n");
+        let mut forbidden = Forbidden::new(Vec::new(), &[rendered]);
+        let found = |text: &str, f: &Forbidden| {
+            let mut files = BTreeMap::new();
+            files.insert("libkernel/x.html".to_string(), text.as_bytes().to_vec());
+            leaks(&files, f).len()
+        };
+        assert_eq!(
+            1,
+            found(carried, &forbidden),
+            "control: before it is allowed"
+        );
+        forbidden.allow(&[format!(".Sh DESCRIPTION\n{carried}\n")]);
+        assert_eq!(0, found(carried, &forbidden));
+        assert_eq!(1, found(rest, &forbidden));
+    }
+
+    #[test]
+    fn visible_text_has_no_tags_and_reads_references() {
+        assert_eq!(
+            " a  &lt;  — x &y ",
+            visible("<p>a <i>&amp;lt;</i> &#x2014; x &y</p>")
+        );
+    }
+}

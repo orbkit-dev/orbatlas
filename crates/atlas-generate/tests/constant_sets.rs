@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ABI-161, decision-41: constant sets as the generator and the progress view see them. The gap
+//! between what callers pass (ABI-160) and what a bound set names is shown by progress on the
+//! argument, and a set reaches no header. The sets' refusals and the gap itself are atlas-choices'
+//! (its tests/constant_sets.rs). The measurement is tiny.c built with `TINY_CONSTANT_CALLER` as
+//! ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at two sites), written here in
+//! measured/'s shape: the ingest is atlas-measure's (ATL-5.7).
+
+mod support;
+
+use std::collections::BTreeMap;
+
+use atlas_choices::names::{self, nid};
+use atlas_generate::progress::{self, Inputs};
+use serde_json::{json, Map, Value};
+
+const FREEBSD_11: &str = "5ed7eb0d97ba4436218e810f61bd059acba984c2";
+
+/// sceTinyClockGet measured: two integer arguments, the first passed 15 by two 32-bit sites.
+/// ⚠ Written here, never under measured/.
+fn measured() -> Value {
+    let site = |at: &str| json!({"caller": "tiny.oelf", "at": at, "bits": 32});
+    json!({
+        "schema": "ps4-abi/4",
+        "library": "libSceTiny",
+        "image": {"name": "libSceTiny.sprx", "source_path": "tests/synthetic/tiny.c",
+                  "sha256": "7".repeat(64), "firmware": "n/a: built from tests/synthetic/tiny.c"},
+        "functions": {
+            nid("sceTinyClockGet"): {
+                "nid": nid("sceTinyClockGet"), "library": "libSceTiny", "address": "0x1000",
+                "call_constants": {"arguments": [
+                    {"position": 0, "values": [{"value": "0xf", "sites": [site("0x2010"), site("0x2040")]}]}
+                ]},
+            },
+        },
+        "structures": {},
+    })
+}
+
+fn source(what: &str) -> Value {
+    json!({"for": [what], "kind": "freebsd", "commit": FREEBSD_11, "at": "sys/sys/time.h:401"})
+}
+
+/// A names file naming sceTinyClockGet, with the set `set` bound to its argument 0.
+fn names_with(set: Value, binding: Value) -> Map<String, Value> {
+    let text = "schema: \"ps4-abi-names/1\"\nlibrary: \"libSceTiny\"\n\nfunctions:\n- function: \
+         \"sceTinyClockGet\"\n  returns: \"int32_t\"\n  params:\n  - {\"name\": \"clock\", \"type\": \
+         \"int32_t\", \"sources\": [{\"for\": [\"name\", \"type\"], \"kind\": \"reading\", \"image\": \
+         \"tiny.oelf\", \"at\": \"0x0\"}]}\n  - {\"name\": \"ts\", \"type\": \"void *\", \"sources\": \
+         [{\"for\": [\"name\", \"type\"], \"kind\": \"reading\", \"image\": \"tiny.oelf\", \"at\": \
+         \"0x0\"}]}\n  sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \
+         \"tiny.oelf\", \"at\": \"0x0\"}\n";
+    let mut doc = names::read(text).expect("a names file");
+    doc.insert("constants".into(), json!([set]));
+    doc.insert("bindings".into(), json!([binding]));
+    doc
+}
+
+fn clock_set() -> Value {
+    json!({"set": "clockid", "kind": "enum",
+           "from": {"tree": "11", "header": "sys/sys/time.h", "prefix": "CLOCK_"}})
+}
+
+fn to_arg0(set: &str) -> Value {
+    json!({"set": set, "function": "sceTinyClockGet", "param": 0, "sources": [source("binding")]})
+}
+
+/// AC3: bound to the set FreeBSD's family gives, the 15 callers pass is named and progress shows
+/// argument 0's values established; bound to a person's set without it, 15 is the gap progress
+/// shows. The control: with no binding, progress says nothing of values.
+#[test]
+fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argument() {
+    let m = measured();
+    let element = |doc: &Map<String, Value>| {
+        let lib = progress::library(&Inputs {
+            measured: &m,
+            corpora: &[],
+            hardware: None,
+            names: doc,
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        });
+        lib.entries
+            .iter()
+            .flat_map(|e| e.row.progress.elements.iter())
+            .find(|e| e.what == "arg 0 values")
+            .cloned()
+    };
+    let named = names_with(clock_set(), to_arg0("clockid"));
+    assert!(element(&named).expect("shown").established);
+    let own = json!({"set": "clockid", "kind": "enum",
+                     "values": [{"value": 1, "name": "ONE", "sources": [source("value")]}]});
+    let gapped = names_with(own, to_arg0("clockid"));
+    let shown = element(&gapped).expect("progress shows the argument's values");
+    assert!(!shown.established, "{shown:#?}");
+    assert!(
+        shown.methods_text().contains("15"),
+        "{}",
+        shown.methods_text()
+    );
+    let mut unbound = named.clone();
+    unbound.insert("bindings".into(), json!([]));
+    assert!(element(&unbound).is_none());
+}
+
+/// AC5, decision-41: a set and its bindings reach no header. libSceIme's header from the test names
+/// document is the same byte for byte with a set bound to a type its parameters spell and one bound
+/// to a parameter. The control: a change that does reach the header, a parameter renamed, changes it.
+#[test]
+fn a_constant_set_changes_no_header() {
+    let root = support::root();
+    let measured: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("measured"),
+    )
+    .expect("json");
+    let doc = names::read(
+        &std::fs::read_to_string(root.join("abi-core/tests/synthetic/libSceIme.names.yaml"))
+            .expect("the test names document"),
+    )
+    .expect("reads");
+    let header = |d: &Map<String, Value>| {
+        atlas_generate::generate::header_text(
+            "libSceIme",
+            &measured,
+            d,
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+            &Default::default(),
+            support::pinned().headers(),
+        )
+        .expect("generates")
+    };
+    let plain = header(&doc);
+    let mut with = doc.clone();
+    with.insert(
+        "constants".into(),
+        json!([clock_set(), {"set": "mine", "kind": "flags",
+               "values": [{"value": 1, "name": "MINE_ONE", "sources": [source("value")]}]}]),
+    );
+    with.insert(
+        "bindings".into(),
+        json!([{"set": "clockid", "type": "int32_t", "sources": [source("binding")]},
+               {"set": "mine", "function": "sceImeParamInit", "param": 0,
+                "sources": [source("binding")]}]),
+    );
+    assert_eq!(plain, header(&with));
+    let mut renamed = doc.clone();
+    renamed["functions"][0]["params"][0]["name"] = json!("renamed");
+    assert_ne!(plain, header(&renamed));
+}

@@ -1,0 +1,425 @@
+{
+ "functions": {
+  "+uWDogjv2FU": {
+   "address": "0x380",
+   "arity": {
+    "floor": {
+     "assumes": "the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed",
+     "method": "sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])",
+     "source": "the callee itself at 0x380",
+     "task": "ABI-1",
+     "value": 2
+    }
+   },
+   "assumptions": {
+    "ceiling_from_first_call": null,
+    "import_call_returns": "placeholder"
+   },
+   "classes": [
+    {
+     "class": "int",
+     "method": "sigprobe run of the callee: what a use showed the value being used as (see reproduce[])",
+     "position": 0,
+     "task": "ABI-1"
+    },
+    {
+     "class": "pointer",
+     "method": "sigprobe run of the callee: what a use showed the value being used as (see reproduce[])",
+     "position": 1,
+     "task": "ABI-1"
+    }
+   ],
+   "library": "libSceTiny",
+   "nid": "+uWDogjv2FU",
+   "not_established": {
+    "ceiling": "no caller was examined: this file measures the callee side only, so nothing in it bounds the arity from above. ABI-7 takes ceilings from callers",
+    "fields": "an offset absent from accesses was not accessed on the path this run took; it may still exist",
+    "float_arguments": "no vector argument register was read before being written on the path the run took. A path is not the function: a floor of nothing is no evidence that it takes no float argument, which only a ceiling from its callers can give",
+    "float_ceiling": "no caller was examined: nothing here bounds the float arguments from above. ABI-38 takes float ceilings from callers",
+    "import_return_modes": "only import_call_returns=placeholder was run, so nothing here has been diffed across the other mode. A value that depends on which arm a call through an import returned is not distinguished from one that does not",
+    "int_registers_unseen": [
+     "rdx",
+     "rcx",
+     "r8",
+     "r9"
+    ],
+    "note_registers": "a register listed here was not seen in use on the path the run took; that is not evidence that it is not a parameter",
+    "stack_arity": "no eightbyte above the return address was read before being written on the path the run took; a floor of nothing is not a finding that nothing is passed on the stack",
+    "stack_ceiling": "no caller was examined: nothing here bounds the stack arguments from above. ABI-31 takes stack ceilings from callers",
+    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. \u26a0 Nor is the callee-side arity floor the fixed count for a variadic function \u2014 the register save area stores the integer argument registers, so they are all 'used'",
+    "variadic_scope": "this reads the prologue clang emitted for Sony's build, so it is a fact about that build rather than about the declared interface. A function variadic in a header that never touches its varargs could in principle compile without a save area; no instance was found and none was looked for"
+   },
+   "only_in": "libSceTinyForNeoMode.sprx",
+   "returns": [
+    {
+     "assumes": "the run followed one path, and a return on another may write another width. \u26a0 A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
+     "at": "0x388",
+     "bits": 32,
+     "by": "instruction",
+     "import_value": false,
+     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took \u2014 an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
+     "ret_at": "0x38b",
+     "source_bits": null,
+     "task": "ABI-18",
+     "thread_value": false
+    }
+   ],
+   "uses": {
+    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. \u26a0 The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
+    "method": "sigprobe run of the callee: every instruction the run tied to an argument register's planted value. A read or a write through it as a pointer (the field's instruction), a move of it into another argument register before a call (the call), its arrival at a syscall (the syscall), the first instruction other than a move that read its value, in its own register or a copy a move made (ABI-130), and for a vector register the instruction that read it before anything wrote it",
+    "sites": [
+     {
+      "at": "0x384",
+      "how": "read as an operand",
+      "position": 0,
+      "register": "rdi"
+     },
+     {
+      "at": "0x386",
+      "how": "read as an operand",
+      "position": 1,
+      "register": "rsi"
+     },
+     {
+      "at": "0x386",
+      "how": "written through",
+      "position": 1,
+      "register": "rsi"
+     }
+    ],
+    "task": "ABI-46"
+   },
+   "variadic": {
+    "method": "prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 7 instruction(s) / 12 byte(s) of the function. \u26a0 The naive form \u2014 an %al test plus any movaps \u2014 calls creat and nanosleep variadic and is not this rule",
+    "task": "ABI-6",
+    "value": false
+   },
+   "widths": [
+    {
+     "bits": 32,
+     "method": "sigprobe run of the callee: the width the use of the register showed (see reproduce[])",
+     "position": 0,
+     "task": "ABI-1"
+    },
+    {
+     "bits": 64,
+     "method": "sigprobe run of the callee: the width the use of the register showed (see reproduce[])",
+     "position": 1,
+     "task": "ABI-1"
+    }
+   ]
+  },
+  "VjRLst+f8Po": {
+   "address": "0x370",
+   "arity": {
+    "floor": {
+     "assumes": "the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed",
+     "method": "sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])",
+     "source": "the callee itself at 0x370",
+     "task": "ABI-1",
+     "value": 3
+    }
+   },
+   "assumptions": {
+    "ceiling_from_first_call": null,
+    "import_call_returns": "placeholder"
+   },
+   "classes": [
+    {
+     "class": "int",
+     "method": "sigprobe run of the callee: what a use showed the value being used as (see reproduce[])",
+     "position": 0,
+     "task": "ABI-1"
+    },
+    {
+     "class": "int",
+     "method": "sigprobe run of the callee: what a use showed the value being used as (see reproduce[])",
+     "position": 1,
+     "task": "ABI-1"
+    },
+    {
+     "class": "pointer",
+     "method": "sigprobe run of the callee: what a use showed the value being used as (see reproduce[])",
+     "position": 2,
+     "task": "ABI-1"
+    }
+   ],
+   "library": "libSceTiny",
+   "nid": "VjRLst+f8Po",
+   "not_established": {
+    "ceiling": "no caller was examined: this file measures the callee side only, so nothing in it bounds the arity from above. ABI-7 takes ceilings from callers",
+    "fields": "an offset absent from accesses was not accessed on the path this run took; it may still exist",
+    "float_arguments": "no vector argument register was read before being written on the path the run took. A path is not the function: a floor of nothing is no evidence that it takes no float argument, which only a ceiling from its callers can give",
+    "float_ceiling": "no caller was examined: nothing here bounds the float arguments from above. ABI-38 takes float ceilings from callers",
+    "import_return_modes": "only import_call_returns=placeholder was run, so nothing here has been diffed across the other mode. A value that depends on which arm a call through an import returned is not distinguished from one that does not",
+    "int_registers_unseen": [
+     "rcx",
+     "r8",
+     "r9"
+    ],
+    "note_registers": "a register listed here was not seen in use on the path the run took; that is not evidence that it is not a parameter",
+    "stack_arity": "no eightbyte above the return address was read before being written on the path the run took; a floor of nothing is not a finding that nothing is passed on the stack",
+    "stack_ceiling": "no caller was examined: nothing here bounds the stack arguments from above. ABI-31 takes stack ceilings from callers",
+    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. \u26a0 Nor is the callee-side arity floor the fixed count for a variadic function \u2014 the register save area stores the integer argument registers, so they are all 'used'",
+    "variadic_scope": "this reads the prologue clang emitted for Sony's build, so it is a fact about that build rather than about the declared interface. A function variadic in a header that never touches its varargs could in principle compile without a save area; no instance was found and none was looked for"
+   },
+   "other_images": {
+    "libSceTinyForNeoMode.sprx": {
+     "differs": [
+      "arity floor 4 (declared: 3)"
+     ],
+     "equal": false
+    }
+   },
+   "returns": [
+    {
+     "assumes": "the run followed one path, and a return on another may write another width. \u26a0 A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
+     "at": "0x378",
+     "bits": 32,
+     "by": "instruction",
+     "import_value": false,
+     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took \u2014 an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
+     "ret_at": "0x37b",
+     "source_bits": null,
+     "task": "ABI-18",
+     "thread_value": false
+    }
+   ],
+   "uses": {
+    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. \u26a0 The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
+    "method": "sigprobe run of the callee: every instruction the run tied to an argument register's planted value. A read or a write through it as a pointer (the field's instruction), a move of it into another argument register before a call (the call), its arrival at a syscall (the syscall), the first instruction other than a move that read its value, in its own register or a copy a move made (ABI-130), and for a vector register the instruction that read it before anything wrote it",
+    "sites": [
+     {
+      "at": "0x374",
+      "how": "read as an operand",
+      "position": 0,
+      "register": "rdi"
+     },
+     {
+      "at": "0x374",
+      "how": "read as an operand",
+      "position": 1,
+      "register": "rsi"
+     },
+     {
+      "at": "0x376",
+      "how": "read as an operand",
+      "position": 2,
+      "register": "rdx"
+     },
+     {
+      "at": "0x376",
+      "how": "written through",
+      "position": 2,
+      "register": "rdx"
+     }
+    ],
+    "task": "ABI-46"
+   },
+   "variadic": {
+    "method": "prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 7 instruction(s) / 12 byte(s) of the function. \u26a0 The naive form \u2014 an %al test plus any movaps \u2014 calls creat and nanosleep variadic and is not this rule",
+    "task": "ABI-6",
+    "value": false
+   },
+   "widths": [
+    {
+     "bits": 32,
+     "method": "sigprobe run of the callee: the width the use of the register showed (see reproduce[])",
+     "position": 0,
+     "task": "ABI-1"
+    },
+    {
+     "bits": 32,
+     "method": "sigprobe run of the callee: the width the use of the register showed (see reproduce[])",
+     "position": 1,
+     "task": "ABI-1"
+    },
+    {
+     "bits": 64,
+     "method": "sigprobe run of the callee: the width the use of the register showed (see reproduce[])",
+     "position": 2,
+     "task": "ABI-1"
+    }
+   ]
+  }
+ },
+ "image": {
+  "firmware": "11.00",
+  "name": "libSceTiny.sprx",
+  "sha256": "a23a6b94a528ea613cbb0af57bdebe062d5dd0fa116b9e3dcd324f933f1807ff",
+  "source_path": "/system/common/lib/libSceTiny.sprx"
+ },
+ "library": "libSceTiny",
+ "module": "libSceTiny",
+ "other_images": {
+  "libSceTinyForNeoMode.sprx": {
+   "assumes": "a fact only one image measured is no difference: a run that reached less contradicts nothing. What callers show (ceilings, caller writes) is the callers' and the NID's, measured once for the library, and not compared. The header declares the base image",
+   "firmware": "11.00",
+   "functions": {
+    "differ": 1,
+    "only_there": 1,
+    "same": 55
+   },
+   "layouts": {
+    "only_there": 2,
+    "same": 18
+   },
+   "method": "each image ingested from the callee alone, with no caller corpus, and every fact of each function (crate::facts::facts) and each layout accessed (crate::facts::layout) compared between the two",
+   "module": "libSceTiny",
+   "name": "libSceTinyForNeoMode.sprx",
+   "role": "variant",
+   "sha256": "9dd015f6af87d3cf69cd4519fb6af81a56ba291761b3de519a4c66b0005b1dc5",
+   "source_path": "/system/common/lib/libSceTinyForNeoMode.sprx",
+   "task": "ABI-149"
+  }
+ },
+ "pins": [
+  {
+   "name": "module cache",
+   "note": "the firmware and the console path of the image, from where it lies in the store: <platform>/firmware/<firmware>/<console path>",
+   "revision": "11.00/system/common/lib/libSceTiny.sprx"
+  }
+ ],
+ "reproduce": [
+  {
+   "command": "ps4-abi probe <image> <name>=<address> --sce --json --import-return placeholder",
+   "name": "every arity, width, class, access and return below"
+  },
+  {
+   "command": "ps4-abi disasm <image> <address>, scanned by abi-core/src/variadic.rs and bounded by the export's st_size",
+   "name": "every variadic verdict below"
+  },
+  {
+   "command": "ps4-abi ingest --image <image> --library libSceTiny --import-return placeholder --other-image <libSceTinyForNeoMode.sprx>",
+   "name": "the whole file"
+  }
+ ],
+ "schema": "ps4-abi/4",
+ "structures": {
+  "libSceTiny:+uWDogjv2FU:arg1": {
+   "access_extent": {
+    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. \u26a0 Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
+    "bytes": 4,
+    "method": "access extent of the accesses above: the highest offset any access reached, a read, a write or an execute, plus the width of that access. An extent, not a sizeof",
+    "task": "ABI-151"
+   },
+   "accesses": [
+    {
+     "access": "write",
+     "at": "0x386",
+     "evidence": "observed",
+     "method": "sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)",
+     "offset": 0,
+     "task": "ABI-1",
+     "width": 4,
+     "zero": false
+    }
+   ],
+   "from": {
+    "arg": 1,
+    "function_nid": "+uWDogjv2FU"
+   },
+   "holes": [],
+   "not_established": {
+    "fields_complete": "an offset absent from accesses was not accessed on the path this run took; it may still exist",
+    "reads": "write_extent is how far the call wrote: a field the function only reads does not extend it, and access_extent, which reads extend, is kept apart. A structure larger than either is not excluded"
+   },
+   "only_in": "libSceTinyForNeoMode.sprx",
+   "write_extent": {
+    "assumes": "the object begins at the pointer the function was given, and the call wrote every field it had a value for. A field this call had no value for is not written and does not extend the extent, so this bounds the structure from below",
+    "bytes": 4,
+    "method": "write extent of the accesses above: the highest offset written plus the width of that write. An extent, not a sizeof",
+    "task": "ABI-1"
+   }
+  },
+  "libSceTiny:VjRLst+f8Po:arg2": {
+   "access_extent": {
+    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. \u26a0 Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
+    "bytes": 4,
+    "method": "access extent of the accesses above: the highest offset any access reached, a read, a write or an execute, plus the width of that access. An extent, not a sizeof",
+    "task": "ABI-151"
+   },
+   "accesses": [
+    {
+     "access": "write",
+     "at": "0x376",
+     "evidence": "observed",
+     "method": "sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)",
+     "offset": 0,
+     "task": "ABI-1",
+     "width": 4,
+     "zero": false
+    }
+   ],
+   "from": {
+    "arg": 2,
+    "function_nid": "VjRLst+f8Po"
+   },
+   "holes": [],
+   "not_established": {
+    "fields_complete": "an offset absent from accesses was not accessed on the path this run took; it may still exist",
+    "reads": "write_extent is how far the call wrote: a field the function only reads does not extend it, and access_extent, which reads extend, is kept apart. A structure larger than either is not excluded"
+   },
+   "other_images": {
+    "libSceTinyForNeoMode.sprx": {
+     "equal": true
+    }
+   },
+   "write_extent": {
+    "assumes": "the object begins at the pointer the function was given, and the call wrote every field it had a value for. A field this call had no value for is not written and does not extend the extent, so this bounds the structure from below",
+    "bytes": 4,
+    "method": "write extent of the accesses above: the highest offset written plus the width of that write. An extent, not a sizeof",
+    "task": "ABI-1"
+   }
+  },
+  "libSceTiny:VjRLst+f8Po:arg3": {
+   "access_extent": {
+    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. \u26a0 Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
+    "bytes": 4,
+    "method": "access extent of the accesses above: the highest offset any access reached, a read, a write or an execute, plus the width of that access. An extent, not a sizeof",
+    "task": "ABI-151"
+   },
+   "accesses": [
+    {
+     "access": "write",
+     "at": "0x374",
+     "evidence": "observed",
+     "method": "sigprobe: one access through this pointer argument, aimed at a trapped region (reproduce)",
+     "offset": 0,
+     "task": "ABI-1",
+     "width": 4,
+     "zero": false
+    }
+   ],
+   "from": {
+    "arg": 3,
+    "function_nid": "VjRLst+f8Po"
+   },
+   "holes": [],
+   "not_established": {
+    "fields_complete": "an offset absent from accesses was not accessed on the path this run took; it may still exist",
+    "reads": "write_extent is how far the call wrote: a field the function only reads does not extend it, and access_extent, which reads extend, is kept apart. A structure larger than either is not excluded"
+   },
+   "only_in": "libSceTinyForNeoMode.sprx",
+   "write_extent": {
+    "assumes": "the object begins at the pointer the function was given, and the call wrote every field it had a value for. A field this call had no value for is not written and does not extend the extent, so this bounds the structure from below",
+    "bytes": 4,
+    "method": "write extent of the accesses above: the highest offset written plus the width of that write. An extent, not a sizeof",
+    "task": "ABI-1"
+   }
+  }
+ },
+ "tools": [
+  {
+   "name": "ps4-abi",
+   "note": "every number in this file: probe-core runs each function, abi-core reads the SCE tables for the exports and their addresses, loops, aggregates and writes. The revision is the digest of those sources (abi-core/build.rs), not of a git tree",
+   "report_schema": "ps4-abi-probe/23",
+   "revision": "sha256:559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159"
+  },
+  {
+   "name": "x86jit",
+   "note": "the executor probe-core runs every function in",
+   "revision": "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d"
+  }
+ ]
+}

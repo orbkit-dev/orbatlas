@@ -1,0 +1,639 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! decision-40, ABI-158: sections of the FreeBSD page matched to a function carried into its manual
+//! page. The page is one this test writes (its notice and its prose are ours, not FreeBSD's), in a
+//! tree of its own, so its answer is known by construction; the function is libkernel's
+//! sceKernelUnlink as measured, which the errno-wrapper template matches to unlink(2). Each check
+//! beside the control that shows it failing.
+
+mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use atlas_external::freebsd_carry;
+use atlas_external::freebsd_doc::Docs;
+use atlas_generate::manuals::{self, Library};
+use serde_json::{json, Map, Value};
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "ps4-abi-freebsd-carry-{name}-{}",
+            std::process::id()
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// The notice the test's page carries: its own words, in the shape of a BSD notice.
+const NOTICE: &str = ".\\\" Copyright (c) 2026 the ps4-abi test of decision-40.
+.\\\" Written for this test: redistribute it as the BSD licence lets you.
+.\\\"";
+
+/// The page this test writes for unlink, shaped as FreeBSD 11's: a notice, a SYNOPSIS FreeBSD's
+/// prototype agrees with, a DESCRIPTION of two paragraphs (unlink's, naming `path`; unlinkat's,
+/// naming `fd`), and ERRORS of two paragraphs, each with its list (unlink's; unlinkat's, naming
+/// `fd`, a `.Pp` inside its list that splits nothing).
+fn page() -> String {
+    format!(
+        "{NOTICE}
+.Dd September 29, 2026
+.Dt UNLINK 2
+.Os
+.Sh NAME
+.Nm unlink ,
+.Nm unlinkat
+.Nd remove the test's entry
+.Sh SYNOPSIS
+.Ft int
+.Fn unlink \"const char *path\"
+.Ft int
+.Fn unlinkat \"int fd\" \"const char *path\"
+.Sh DESCRIPTION
+The
+.Fn unlink
+call of this test takes away the entry at
+.Fa path .
+.Pp
+The
+.Fn unlinkat
+call takes it away relative to
+.Fa fd .
+.Sh RETURN VALUES
+.Rv -std unlink
+.Sh ERRORS
+The
+.Fn unlink
+call fails if:
+.Bl -tag -width Er
+.It Bq Er ENOENT
+Nothing is at
+.Fa path .
+.Pp
+Not even a link.
+.El
+.Pp
+The
+.Fn unlinkat
+call fails too if:
+.Bl -tag -width Er
+.It Bq Er EBADF
+.Fa fd
+is no descriptor.
+.El
+.Sh SEE ALSO
+.Xr rmdir 2
+"
+    )
+}
+
+/// A page with no SYNOPSIS for its name, which only a person can match: its one line comes from
+/// the transposition of the pages persons matched (decision-40's amendment).
+const INTRO: &str = ".\\\" Written for this test.
+.Dd September 29, 2026
+.Dt INTRO 2
+.Os
+.Sh NAME
+.Nm intro
+.Nd introduction to the test's calls
+.Sh DESCRIPTION
+The calls of this test.
+";
+
+const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// A tree holding `text` as `lib/libc/sys/unlink.2`, and the docs over it alone.
+fn tree(scratch: &Scratch, text: &str) -> Docs {
+    let dir = scratch.0.join("lib/libc/sys");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(dir.join("unlink.2"), text).expect("write");
+    std::fs::write(dir.join("intro.2"), INTRO).expect("write");
+    Docs::default()
+        .with_tree(&scratch.0, "test @ c0ffee00c0ff", COMMIT)
+        .expect("the tree scans")
+}
+
+/// libkernel's measurement, its names, and ps4libdoc's names, as the manual pages read them.
+struct Inputs {
+    measured: atlas_generate::generate::Measured,
+    names: BTreeMap<String, String>,
+    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+}
+
+fn inputs() -> Inputs {
+    let roots = atlas_generate::roots::of_platform(
+        &root().join("measured"),
+        atlas_generate::firmware::REFERENCE,
+    )
+    .expect("the roots");
+    let external = root().join("external/ps4libdoc");
+    let measured =
+        atlas_generate::generate::measured_roots(&roots, Some(&external), &["libkernel".into()])
+            .expect("measured")
+            .remove(0);
+    let named = atlas_generate::generate::named(
+        &root().join("names"),
+        "libkernel",
+        &measured.measured,
+        &measured.older,
+        Some(&external),
+    )
+    .expect("named");
+    let known =
+        atlas_external::ps4libdoc::known_names_of("libkernel", &measured.measured, &external)
+            .expect("known");
+    Inputs {
+        names: named.known,
+        known,
+        measured,
+    }
+}
+
+/// A names document with sceKernelUnlink's entry as `extra` adds to it.
+fn names(extra: Value) -> Map<String, Value> {
+    let mut entry = json!({
+        "function": "sceKernelUnlink",
+        "returns": "int",
+        "params": [{"name": "path", "type": "char *", "sources": [
+            {"for": ["name", "type"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"}
+        ]}],
+        "sources": [{"for": ["returns"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"}],
+    });
+    for (k, v) in extra.as_object().expect("an object") {
+        entry[k] = v.clone();
+    }
+    let mut doc = Map::new();
+    doc.insert("schema".into(), json!(atlas_choices::names::SCHEMA));
+    doc.insert("library".into(), json!("libkernel"));
+    doc.insert("functions".into(), json!([entry]));
+    doc.insert("structures".into(), json!([]));
+    doc
+}
+
+fn nid() -> String {
+    atlas_choices::names::nid("sceKernelUnlink")
+}
+
+fn library<'a>(i: &'a Inputs, names_doc: &'a Map<String, Value>, docs: &'a Docs) -> Library<'a> {
+    Library {
+        library: "libkernel",
+        measured: &i.measured.measured,
+        names_doc,
+        names: &i.names,
+        known: &i.known,
+        names_path: "names/libkernel.yaml",
+        measured_path: "measured/libkernel.json",
+        docs: Some(docs),
+    }
+}
+
+/// The text of a page's section `name`, up to the next `.Sh`.
+fn section<'p>(page: &'p str, name: &str) -> &'p str {
+    let start = page
+        .find(&format!(".Sh {name}\n"))
+        .unwrap_or_else(|| panic!("no {name} in:\n{page}"));
+    let rest = &page[start + 5 + name.len()..];
+    &rest[..rest.find("\n.Sh ").map_or(rest.len(), |e| e + 1)]
+}
+
+fn joined(text: &str) -> String {
+    text.lines()
+        .filter(|l| !l.starts_with('.'))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn faults(names_doc: &Map<String, Value>, measured: &Value, docs: &Docs) -> Vec<(String, String)> {
+    let i = inputs();
+    atlas_choices::carry::faults(
+        names_doc,
+        measured,
+        &|n| i.known.get(n).map(|k| k.name.clone()),
+        docs,
+    )
+    .into_iter()
+    .map(|f| (f.at, f.code.to_string()))
+    .collect()
+}
+
+fn mandoc() -> PathBuf {
+    let m = support::pinned().mandoc.clone();
+    assert!(
+        m.is_file(),
+        "no {}: run `cargo xtask bootstrap`",
+        m.display()
+    );
+    m
+}
+
+/// The ids of `section`'s paragraphs of `text`, in order.
+fn ids(text: &str, section: &str) -> Vec<String> {
+    freebsd_carry::of_page(text).sections[section]
+        .iter()
+        .map(|p| p.id.clone())
+        .collect()
+}
+
+/// `carry` for the paragraphs at `at` of each section of `text`.
+fn carry_of(text: &str, at: &[(&str, &[usize])]) -> Value {
+    Value::Array(
+        at.iter()
+            .map(|(s, idx)| {
+                let all = ids(text, s);
+                json!({"section": s, "paragraphs": idx.iter().map(|i| all[*i].clone()).collect::<Vec<_>>()})
+            })
+            .collect(),
+    )
+}
+
+/// The transposition of what `doc` carries and matches, over `docs`, as external-freebsd-man
+/// writes it for the one entry.
+fn transpose_for(docs: &Docs, doc: &Map<String, Value>, i: &Inputs) -> BTreeMap<String, String> {
+    let lib = library(i, doc, docs);
+    let entry = &doc["functions"][0];
+    let m = freebsd_carry::matched(
+        docs,
+        &nid(),
+        i.measured.measured["functions"].get(nid()),
+        Some(entry),
+        &|n| i.names.get(n).cloned(),
+    )
+    .expect("a page is matched");
+    let _ = lib;
+    let mut wanted = freebsd_carry::Wanted::default();
+    if m.by_person {
+        wanted
+            .persons
+            .insert((m.commit.clone(), m.page.clone()), m.clone());
+    }
+    let mut sections: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for c in freebsd_carry::carry(Some(entry)) {
+        sections
+            .entry(c.section.to_string())
+            .or_default()
+            .extend(c.paragraphs.iter().map(|p| p.to_string()));
+    }
+    if !sections.is_empty() {
+        wanted.sections.insert(m.file(), (m, sections));
+    }
+    freebsd_carry::wanted_files(docs, &wanted).expect("transposed")
+}
+
+/// A page rendered by the pinned mandoc, as lines.
+fn rendered(text: &str) -> Vec<String> {
+    manuals::render(&mandoc(), text, 78).expect("mandoc renders")
+}
+
+/// Section `name` of a rendered page, up to the next heading or the footer.
+fn rendered_section(lines: &[String], name: &str) -> String {
+    let start = lines
+        .iter()
+        .position(|l| l == name)
+        .unwrap_or_else(|| panic!("no {name}"));
+    lines[start..]
+        .iter()
+        .skip(1)
+        .take_while(|l| l.is_empty() || l.starts_with(' '))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// --- the paragraphs --------------------------------------------------------------------------------
+
+// --- the page ------------------------------------------------------------------------------------
+
+/// sceKernelUnlink carrying DESCRIPTION's first paragraph and ERRORS' first list, from a page of
+/// this test's: each carried section says whose it is, from which page at which commit and how it
+/// was matched; only the chosen paragraphs are in it; the page's function name is Sony's; the page's
+/// notice is in the source and in LICENSE-FreeBSD; mandoc's lint passes. The control: the same entry
+/// carrying nothing has none of it.
+#[test]
+fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() {
+    let scratch = Scratch::new("page");
+    let mut docs = tree(&scratch, &page());
+    let i = inputs();
+    let doc =
+        names(json!({"carry": carry_of(&page(), &[("DESCRIPTION", &[0]), ("ERRORS", &[0])])}));
+    let lib = library(&i, &doc, &docs);
+
+    // Not transposed yet: refused, naming what writes it; the pages read only what is transposed.
+    let err = manuals::page(&lib, &nid()).expect_err("not transposed");
+    assert!(err.contains("run ps4-abi external-freebsd-man"), "{err}");
+
+    let files = transpose_for(&docs, &doc, &i);
+    docs.carried = files.clone();
+    let lib = library(&i, &doc, &docs);
+    let text = manuals::page(&lib, &nid()).expect("a page");
+
+    for name in ["DESCRIPTION", "ERRORS"] {
+        let s = section(&text, name);
+        let read = joined(s);
+        assert!(
+            read.contains("The rest of this section is Free\\&BSD's, from its page unlink(2)"),
+            "{s}"
+        );
+        assert!(read.contains("at c0ffee00c0ff"), "{s}");
+        assert!(
+            read.contains("matched to the function by measurement"),
+            "{s}"
+        );
+        assert!(s.contains(".Fn sceKernelUnlink\n"), "{s}");
+        assert!(!s.contains(".Fn unlink\n"), "{s}");
+        assert!(!s.contains("unlinkat"), "the paragraph not chosen: {s}");
+    }
+    assert!(section(&text, "ERRORS").contains("Not even a link."));
+    assert!(!section(&text, "RETURN VALUES").contains("Rv"), "{text}");
+    let head = &text[..text.find(".Dd ").expect(".Dd")];
+    assert!(
+        head.contains(".\\\" Copyright (c) 2026 the ps4-abi test of decision-40."),
+        "{head}"
+    );
+    assert!(
+        joined(section(&text, "SEE ALSO")).contains("only the sections marked as its are carried")
+    );
+
+    let mut pages = BTreeMap::new();
+    pages.insert(manuals::file("sceKernelUnlink"), text.clone());
+    let known = |n: &str, s: &str| docs.has_page(n, s) || (n, s) == ("rmdir", "2");
+    assert_eq!(
+        Vec::<String>::new(),
+        manuals::lint(&mandoc(), &pages, &known).expect("mandoc runs")
+    );
+
+    let manual = manuals::Manual {
+        library: "libkernel".into(),
+        nid: nid(),
+        name: "sceKernelUnlink".into(),
+        header: String::new(),
+        see_also: Vec::new(),
+        text: text.clone(),
+        evidence: Vec::new(),
+        carried: manuals::carried(&lib, &nid()).expect("carried"),
+    };
+    let licence = manuals::licence(std::slice::from_ref(&manual)).expect("a licence file");
+    assert!(
+        licence.contains("\nCopyright (c) 2026 the ps4-abi test of decision-40.\n"),
+        "{licence}"
+    );
+    assert!(
+        licence.contains("carried into sceKernelUnlink(3)"),
+        "{licence}"
+    );
+
+    // Control: carrying nothing.
+    let plain = names(json!({}));
+    let lib = library(&i, &plain, &docs);
+    let text = manuals::page(&lib, &nid()).expect("a page");
+    assert!(!text.contains("The rest of this section"), "{text}");
+    assert!(!text.contains("Copyright"), "{text}");
+    assert!(joined(section(&text, "SEE ALSO")).contains("nothing of it is copied here"));
+    let manual = manuals::Manual {
+        carried: None,
+        ..manual
+    };
+    assert_eq!(None, manuals::licence(&[manual]));
+}
+
+/// decision-40's amendment: a person's `freebsd_page` chooses the header's `.Nd` block, marked
+/// matched by a person with its source in the provenance, from the one line the transposition
+/// reads of the page; `none` removes the block; a carry alone changes nothing. Each against the
+/// header of the entry with neither.
+#[test]
+fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
+    let scratch = Scratch::new("header");
+    let mut docs = tree(&scratch, &page());
+    let i = inputs();
+    let block = |doc: &Map<String, Value>, docs: &Docs| {
+        atlas_generate::generate::function_block(
+            &i.measured.measured,
+            doc,
+            &nid(),
+            &i.names,
+            "names/libkernel.yaml",
+            "measured/libkernel.json",
+            Some(docs),
+        )
+        .expect("a block")
+        .join("\n")
+    };
+    let plain = block(&names(json!({})), &docs);
+    assert!(
+        plain.contains("FreeBSD unlink(2) at c0ffee00c0ff"),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("matched by the errno-wrapper template"),
+        "{plain}"
+    );
+
+    let carried = block(
+        &names(json!({"carry": carry_of(&page(), &[("DESCRIPTION", &[0])])})),
+        &docs,
+    );
+    assert_eq!(plain, carried, "a carry alone");
+
+    let none = block(
+        &names(json!({
+            "freebsd_page": "none",
+            "sources": [{"for": ["returns"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"},
+                        {"for": ["freebsd_page"], "kind": "reading", "image": "libkernel.sprx", "at": "0x0"}],
+        })),
+        &docs,
+    );
+    assert!(!none.contains("@brief"), "{none}");
+    assert!(
+        none.contains("source of the freebsd_page: reading libkernel.sprx 0x0"),
+        "{none}"
+    );
+
+    let intro = names(json!({
+        "freebsd_page": "intro(2)",
+        "sources": [{"for": ["returns"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"},
+                    {"for": ["freebsd_page"], "kind": "freebsd", "commit": "c0ffee00c0ff", "at": "lib/libc/sys/intro.2"}],
+    }));
+    // Not transposed: no line of its to take, so no block of FreeBSD's.
+    let bare = block(&intro, &docs);
+    assert!(!bare.contains("@brief"), "control, not transposed: {bare}");
+    let files = transpose_for(&docs, &intro, &i);
+    let dir = scratch.0.join("man");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(
+        dir.join(freebsd_carry::MATCHED),
+        &files[freebsd_carry::MATCHED],
+    )
+    .expect("w");
+    docs.matched = freebsd_carry::read_matched(&dir).expect("read back");
+    let theirs = block(&intro, &docs);
+    assert!(
+        theirs.contains("@brief introduction to the test's calls"),
+        "{theirs}"
+    );
+    assert!(
+        theirs.contains(
+            "FreeBSD intro(2) at c0ffee00c0ff (lib/libc/sys/intro.2), matched by a person"
+        ),
+        "{theirs}"
+    );
+    assert!(
+        theirs.contains("source of the freebsd_page: freebsd c0ffee00c0ff lib/libc/sys/intro.2"),
+        "{theirs}"
+    );
+}
+
+// --- the owner's example, on the pinned tree -------------------------------------------------------
+
+/// decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
+/// DESCRIPTION's first paragraph and the first list of ERRORS, the paragraphs chosen by default; the
+/// page renders with unlink's text as Sony's and nothing of unlinkat's, and passes the lint. The
+/// control: unlinkat's paragraph of ERRORS, chosen too, is refused naming `fd`.
+#[test]
+fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
+    let mut docs = Docs::load(
+        &support::pinned().trees,
+        &root().join(atlas_external::freebsd_doc::DIR),
+    )
+    .expect("the pinned trees");
+    docs.live = true;
+    let i = inputs();
+    let known = |n: &str| i.names.get(n).cloned();
+    let record = i.measured.measured["functions"].get(nid());
+    let plain = names(json!({}));
+    let m = freebsd_carry::matched(&docs, &nid(), record, plain["functions"].get(0), &known)
+        .expect("unlink(2), by measurement");
+    assert_eq!("lib/libc/sys/unlink.2", m.page);
+    let pinned = docs.page_text(&m).expect("the pinned page");
+    let entry = &plain["functions"][0];
+    let text = freebsd_carry::of_page(&pinned);
+    let d = freebsd_carry::default_paragraphs(entry, &text.sections["DESCRIPTION"]);
+    let e = freebsd_carry::default_paragraphs(entry, &text.sections["ERRORS"]);
+    assert_eq!(vec![text.sections["DESCRIPTION"][0].id.clone()], d);
+    assert_eq!(vec![text.sections["ERRORS"][0].id.clone()], e);
+    // The ids docs/names-schema.md's example shows.
+    assert_eq!(
+        (vec!["eec4537d".to_string()], vec!["2d0101b6".to_string()]),
+        (d.clone(), e.clone())
+    );
+
+    let doc =
+        names(json!({"carry": carry_of(&pinned, &[("DESCRIPTION", &[0]), ("ERRORS", &[0])])}));
+    let measured = i.measured.measured.clone();
+    assert_eq!(
+        Vec::<(String, String)>::new(),
+        faults(&doc, &measured, &docs)
+    );
+    let refused = faults(
+        &names(json!({"carry": carry_of(&pinned, &[("ERRORS", &[0, 1])])})),
+        &measured,
+        &docs,
+    );
+    assert_eq!(
+        vec![(
+            "functions.sceKernelUnlink.carry[0]".to_string(),
+            "carry-unknown-parameter".to_string()
+        )],
+        refused,
+        "control"
+    );
+
+    // Transposed, and read back as `ps4-abi manuals` reads it.
+    docs.live = false;
+    docs.carried = transpose_for(&docs, &doc, &i);
+    let lib = library(&i, &doc, &docs);
+    let page = manuals::page(&lib, &nid()).expect("a page");
+    let mut pages = BTreeMap::new();
+    pages.insert(manuals::file("sceKernelUnlink"), page.clone());
+    let known = |n: &str, s: &str| docs.has_page(n, s);
+    assert_eq!(
+        Vec::<String>::new(),
+        manuals::lint(&mandoc(), &pages, &known).expect("mandoc runs")
+    );
+    let lines = rendered(&page);
+    let description = rendered_section(&lines, "DESCRIPTION");
+    let errors = rendered_section(&lines, "ERRORS");
+    eprintln!("DESCRIPTION\n{description}\nERRORS\n{errors}");
+    let d = words(&description);
+    assert!(
+        d.contains("The sceKernelUnlink() system call removes the link named by path"),
+        "{d}"
+    );
+    assert!(!d.contains("unlinkat"), "{d}");
+    let e = words(&errors);
+    assert!(e.contains("The sceKernelUnlink() succeeds unless:"), "{e}");
+    assert!(e.contains("[ENOTDIR]"), "{e}");
+    assert!(!e.contains("EBADF") && !e.contains("unlinkat"), "{e}");
+}
+
+// --- the transposition ---------------------------------------------------------------------------
+
+/// A transposed file is the page's notice and the paragraphs chosen, byte for byte, and nothing
+/// else of the page; a line edited in it is caught as the gate catches it.
+#[test]
+fn a_transposed_paragraph_is_the_pages_and_an_edited_line_is_caught() {
+    let scratch = Scratch::new("transpose");
+    let text = page();
+    let docs = tree(&scratch, &text);
+    let i = inputs();
+    let doc = names(json!({"carry": carry_of(&text, &[("ERRORS", &[0])])}));
+    let files = transpose_for(&docs, &doc, &i);
+    let (name, file) = files
+        .iter()
+        .find(|(n, _)| n.starts_with(freebsd_carry::SUBDIR))
+        .expect("a transposed page");
+    assert_eq!("sections/c0ffee00c0ff/lib/libc/sys/unlink.2", name);
+    assert!(file.contains(NOTICE), "{file}");
+    let first = &freebsd_carry::of_page(&text).sections["ERRORS"][0];
+    assert!(
+        file.ends_with(&format!("{}\n", first.lines.join("\n"))),
+        "{file}"
+    );
+    assert!(
+        !file.contains("EBADF") && !file.contains(".Sh DESCRIPTION"),
+        "{file}"
+    );
+    // Read back, the paragraph is the page's, its id its own.
+    let back = freebsd_carry::of_transposed(file);
+    assert_eq!(first, &back.sections["ERRORS"][0]);
+    assert_eq!(
+        first.id,
+        freebsd_carry::paragraph_id(&back.sections["ERRORS"][0].lines)
+    );
+
+    let out = Scratch::new("transpose-out");
+    for (n, t) in &files {
+        let path = out.0.join(n);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&path, t).expect("write");
+    }
+    assert_eq!(
+        Vec::<String>::new(),
+        atlas_external::freebsd_doc::stale(&out.0, &files)
+    );
+    let path = out.0.join(name);
+    let edited = file.replace("Nothing is at", "Nothing at all is at");
+    assert_ne!(&edited, file);
+    std::fs::write(&path, edited).expect("write");
+    let found = atlas_external::freebsd_doc::stale(&out.0, &files);
+    assert_eq!(1, found.len(), "{found:?}");
+    assert!(found[0].contains("unlink.2"), "{found:?}");
+}

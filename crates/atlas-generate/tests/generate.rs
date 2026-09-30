@@ -1,0 +1,2220 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The generated headers: that they are current, that they compile alone, that they claim exactly
+//! what was measured — and that a wrong number fails the build on its own assertion. ABI-4, ported
+//! in ABI-15; the names are the Python's.
+//!
+//! ⚠ The negative control is the point of the file: the compile is required to fail **with the
+//! message of the constant that was perturbed**, matched as a string. orbsdk's first perturbation
+//! controls failed on an unrelated `#ifdef` guard and were reported as working.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use atlas_choices::names::read;
+use atlas_generate::generate::{generate, libraries, Refused};
+use serde_json::{json, Map, Value};
+
+const STRUCT: &str = "libSceIme:WmYDzdC4EHI:arg0";
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+fn include() -> PathBuf {
+    root().join("include/orbis")
+}
+
+/// libSceIme's header from the test names document (tests/synthetic/libSceIme.names.yaml), whose
+/// names and fields these tests are about. The committed header is held to the generator by
+/// `test_include_is_exactly_what_the_generator_writes_now`.
+fn header() -> String {
+    atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured_doc(),
+        &names_doc(),
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("the test names document generates")
+}
+
+/// `fields`, each given a source of the right shape and no truth (decision-18).
+fn sourced_fields(fields: Value) -> Value {
+    let mut fields = fields;
+    for f in fields.as_array_mut().into_iter().flatten() {
+        f["sources"] = json!([{"for": ["name", "type"], "kind": "reading",
+                                "image": "libSceIme.sprx", "at": "0x0"}]);
+    }
+    fields
+}
+
+/// The LLVM pins.toml pins (scripts/fetch-llvm.sh). ⚠ Missing it is a failure, never a skip: a compile
+/// check that silently does not run is the kind of check this repository exists to avoid.
+fn clang(cxx: bool) -> PathBuf {
+    let name = if cxx { "clang++" } else { "clang" };
+    let bin = support::pinned().bin.clone();
+    assert!(
+        bin.join(name).is_file(),
+        "no {name} in {}: run `cargo xtask bootstrap`",
+        bin.display()
+    );
+    bin.join(name)
+}
+
+/// The console's target, as orbsdk compiles for it (ABI-106). ⚠ The headers are compiled for this
+/// and nothing else: the host is not a consumer, and a pass there can hide a size, an alignment or a
+/// builtin type the console build sees differently.
+const TARGET: &str = "x86_64-unknown-freebsd11";
+
+/// `source`, written as `name` in a scratch directory, compiled with the pinned clang for [`TARGET`]
+/// against FreeBSD 11's pinned headers and nothing of the host's, with `include_dir` on the path.
+/// `args` come before the file. ⚠ A missing clang or FreeBSD 11 tree fails, never skips.
+fn compile_for_the_console(
+    include_dir: &Path,
+    name: &str,
+    source: &str,
+    cxx: bool,
+    args: &[&str],
+) -> Output {
+    let clang = clang(cxx);
+    let tree = support::trees()
+        .into_iter()
+        .find(|t| t.name == "11")
+        .expect("pins.toml pins FreeBSD 11, the console's");
+    let dir = tree.dir.clone();
+    assert!(
+        dir.is_dir(),
+        "{}: run `cargo xtask bootstrap`",
+        dir.display()
+    );
+    let resource = Command::new(&clang)
+        .arg("-print-resource-dir")
+        .output()
+        .expect("the compiler runs");
+    let resource = PathBuf::from(String::from_utf8_lossy(&resource.stdout).trim());
+    let scratch = Scratch::new("compile");
+    atlas_external::freebsd_layout::sysroot(&dir, &scratch.0.join("usr/include"))
+        .expect("a sysroot");
+    let file = scratch.0.join(name);
+    std::fs::write(&file, source).expect("write");
+    Command::new(&clang)
+        .arg(format!("--target={TARGET}"))
+        .arg(if cxx { "-std=c++17" } else { "-std=c11" })
+        .arg("--sysroot")
+        .arg(&scratch.0)
+        .arg("-nostdinc")
+        .args(cxx.then_some("-nostdinc++"))
+        .arg("-isystem")
+        .arg(resource.join("include"))
+        .arg("-isystem")
+        .arg(scratch.0.join("usr/include"))
+        .arg("-isystem")
+        .arg(dir.join("include"))
+        .arg("-I")
+        .arg(include_dir)
+        .args(args)
+        .arg(&file)
+        .output()
+        .expect("the compiler runs")
+}
+
+/// The warnings every header is held to.
+const STRICT: &[&str] = &["-Wall", "-Wextra", "-Werror", "-pedantic", "-fsyntax-only"];
+
+/// One translation unit that includes `headers` and nothing else, compiled for the console.
+fn compile_headers(include_dir: &Path, headers: &[String], cxx: bool) -> Output {
+    let mut source = String::new();
+    for h in headers {
+        source.push_str(&format!("#include <orbis/{h}>\n"));
+    }
+    // One declaration after the include: a header of macros alone is an empty translation unit,
+    // which -pedantic rejects for the translation unit, not for the header.
+    source.push_str("typedef int orbis_translation_unit;\n");
+    let name = if cxx { "only.cc" } else { "only.c" };
+    compile_for_the_console(include_dir, name, &source, cxx, STRICT)
+}
+
+/// One translation unit that includes nothing but this header.
+fn compile_header(include_dir: &Path, header: &str, cxx: bool) -> Output {
+    compile_headers(include_dir, &[header.to_string()], cxx)
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let n = N.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "ps4-abi-generate-{name}-{}-{n}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// measured/libSceIme.json as it is.
+fn real_measured_doc() -> Value {
+    let text = std::fs::read_to_string(root().join("measured/libSceIme.json")).expect("committed");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over
+/// it: each named function's integer ceiling at its floor, and its float and stack ceilings at 0.
+/// The real file bounds none of them, so their lists are not exact (ABI-97). ⚠ Written here, never
+/// under measured/.
+fn measured_doc() -> Value {
+    let mut doc = real_measured_doc();
+    for nid in ["WmYDzdC4EHI", "RPydv-Jr1bc", "ziPDcIjO0Vk"] {
+        let record = &mut doc["functions"][nid];
+        let bound = |value: Value| {
+            json!({"value": value, "callers": ["test.sprx:fn_0:0x0"],
+                   "source": "a ceiling written for a test", "assumes": "nothing: a test wrote it",
+                   "method": "written by hand", "task": "ABI-97"})
+        };
+        record["arity"]["ceiling"] = bound(record["arity"]["floor"]["value"].clone());
+        record["float_arity"] = json!({"ceiling": bound(json!(0))});
+        record["stack_arity"] = json!({"ceiling": bound(json!(0))});
+    }
+    doc
+}
+
+fn names_doc() -> Map<String, Value> {
+    let text =
+        std::fs::read_to_string(root().join("abi-core/tests/synthetic/libSceIme.names.yaml"))
+            .expect("the test names document");
+    read(&text).expect("reads")
+}
+
+/// A names document back out in the file's own format — enough of a writer for a test to perturb a
+/// file and hand it to the real reader.
+fn write_names(path: &Path, doc: &Map<String, Value>) {
+    let mut lines = vec![
+        format!("schema: {}", doc["schema"]),
+        format!("library: {}", doc["library"]),
+    ];
+    for (section, key) in [("functions", "function"), ("structures", "structure")] {
+        let Some(entries) = doc
+            .get(section)
+            .and_then(Value::as_array)
+            .filter(|e| !e.is_empty())
+        else {
+            continue;
+        };
+        lines.push(format!("{section}:"));
+        for entry in entries {
+            lines.push(format!("- {key}: {}", entry[key]));
+            for (name, value) in entry.as_object().expect("an entry") {
+                if name == key {
+                    continue;
+                }
+                match value {
+                    // Several measured keys are one line (decision-22).
+                    Value::Array(_) if name == "measured" => {
+                        lines.push(format!("  {name}: {value}"));
+                    }
+                    Value::Array(items) => {
+                        lines.push(format!("  {name}:"));
+                        lines.extend(items.iter().map(|i| format!("  - {i}")));
+                    }
+                    other => lines.push(format!("  {name}: {other}")),
+                }
+            }
+        }
+    }
+    std::fs::write(path, lines.join("\n") + "\n").expect("write");
+}
+
+/// The generator over a scratch copy of the two trees, optionally perturbed. The headers are
+/// written to `<scratch>/include/orbis`.
+fn generated(
+    names: Option<&Map<String, Value>>,
+    measured: Option<&Value>,
+) -> (Result<(), Refused>, Scratch) {
+    let scratch = Scratch::new("tree");
+    let names_dir = scratch.0.join("names");
+    let measured_dir = scratch.0.join("measured");
+    std::fs::create_dir_all(&names_dir).expect("mkdir");
+    std::fs::create_dir_all(&measured_dir).expect("mkdir");
+    write_names(
+        &names_dir.join("libSceIme.yaml"),
+        names.unwrap_or(&names_doc()),
+    );
+    std::fs::write(
+        measured_dir.join("libSceIme.json"),
+        measured.unwrap_or(&measured_doc()).to_string(),
+    )
+    .expect("write");
+    let result = generate(
+        &names_dir,
+        &measured_dir,
+        &["libSceIme".to_string()],
+        support::pinned().headers(),
+    )
+    .map(|files| {
+        let out = scratch.0.join("include/orbis");
+        std::fs::create_dir_all(&out).expect("mkdir");
+        for (name, text) in files {
+            std::fs::write(out.join(name), text).expect("write");
+        }
+    });
+    (result, scratch)
+}
+
+fn structure_of<'d>(doc: &'d mut Map<String, Value>, name: &str) -> &'d mut Value {
+    doc["structures"]
+        .as_array_mut()
+        .expect("structures")
+        .iter_mut()
+        .find(|s| s["structure"] == name)
+        .expect("the structure")
+}
+
+fn function_of<'d>(doc: &'d mut Map<String, Value>, name: &str) -> &'d mut Value {
+    doc["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .iter_mut()
+        .find(|f| f["function"] == name)
+        .expect("the function")
+}
+
+/// Each `_Static_assert` as (condition, message with its literals joined).
+fn assertions(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        let Some(condition) = line
+            .strip_prefix("_Static_assert(")
+            .and_then(|l| l.strip_suffix(','))
+        else {
+            continue;
+        };
+        let mut message = String::new();
+        while let Some(part) = lines.peek() {
+            let part = part.trim();
+            let Some(literal) = part.strip_prefix('"') else {
+                break;
+            };
+            let end = literal.rfind('"').unwrap_or(literal.len());
+            message.push_str(&literal[..end]);
+            let done = part.ends_with(");");
+            lines.next();
+            if done {
+                break;
+            }
+        }
+        out.push((condition.to_string(), message));
+    }
+    out
+}
+
+/// FreeBSD's descriptions as `ps4-abi generate` reads them (decision-24): every pinned tree, and
+/// external/freebsd-man. ⚠ Missing either fails, never skips.
+fn docs() -> atlas_external::freebsd_doc::Docs {
+    atlas_external::freebsd_doc::Docs::load(
+        &support::pinned().trees,
+        &root().join(atlas_external::freebsd_doc::DIR),
+    )
+    .expect("the pinned trees and external/freebsd-man")
+}
+
+/// Each declaration with the comment blocks above it, as (comments, declaration): the provenance
+/// comment and, after it, a `/** */` block (decision-24).
+fn blocks(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if line.starts_with("/*") || line.starts_with(" *") {
+            if line.starts_with("/*") && !line.starts_with("/**") {
+                current.clear();
+            }
+            current.push(line);
+        } else if !current.is_empty()
+            && line.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && (line.trim_end().ends_with(';')
+                || line.contains(";  /*")
+                || line.contains(";     /*"))
+        {
+            out.push((current.join("\n"), line.to_string()));
+        }
+    }
+    out
+}
+
+/// Every header in include/orbis: the named libraries' and those declared from measurement alone.
+fn headers_on_disk() -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(include())
+        .expect("include/orbis")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".h"))
+        .collect();
+    out.sort();
+    out
+}
+
+// --- what is on disk ------------------------------------------------------------------------------
+
+/// ⚠ include/ is generated. A hand edit there, or a header left behind by a change to measured/ or
+/// names/, is caught here.
+#[test]
+fn test_include_is_exactly_what_the_generator_writes_now() {
+    let mut wanted = libraries(&root().join("names"));
+    wanted.extend(atlas_generate::generate::measured_libraries(
+        &root().join("measured"),
+    ));
+    wanted.sort();
+    wanted.dedup();
+    let files = atlas_generate::generate::generate_with(
+        &root().join("names"),
+        &root().join("measured"),
+        Some(&root().join("external/ps4libdoc")),
+        Some(&docs()),
+        support::pinned().headers(),
+        &wanted,
+    )
+    .expect("the committed trees generate");
+    let mut on_disk: Vec<String> = std::fs::read_dir(include())
+        .expect("include/orbis")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".h"))
+        .collect();
+    on_disk.sort();
+    assert_eq!(files.keys().cloned().collect::<Vec<_>>(), on_disk);
+    for (name, text) in files {
+        let current = std::fs::read_to_string(include().join(&name)).expect("readable");
+        assert!(
+            current == text,
+            "include/orbis/{name} is not what the generator writes now"
+        );
+    }
+    // decision-29 §4: the availability data beside the headers, byte for byte (ABI-118).
+    let roots = atlas_generate::roots::of_platform(
+        &root().join("measured"),
+        atlas_generate::firmware::REFERENCE,
+    )
+    .expect("the roots");
+    let doc = atlas_generate::availability::availability(
+        &roots,
+        &atlas_generate::generate::measured_libraries(&root().join("measured")),
+        Some(&root().join("external/ps4libdoc")),
+        atlas_generate::firmware::ROWS,
+        "ps4",
+    )
+    .expect("the committed roots give availability");
+    assert!(
+        std::fs::read_to_string(include().join(atlas_generate::availability::FILE)).ok()
+            == Some(atlas_generate::availability::render(&doc)),
+        "include/orbis/availability.json is not what the generator writes now"
+    );
+}
+
+#[test]
+fn test_every_header_compiles_on_its_own_in_c() {
+    for name in headers_on_disk() {
+        let done = compile_header(&root().join("include"), &name, false);
+        assert!(
+            done.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+/// ⚠ C++ is where `sceFoo()` would quietly become `sceFoo(void)`, so this is not a courtesy check.
+#[test]
+fn test_every_header_compiles_on_its_own_in_cxx() {
+    for name in headers_on_disk() {
+        let done = compile_header(&root().join("include"), &name, true);
+        assert!(
+            done.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+/// ABI-106: every header in one translation unit, as a port that includes several sees them.
+#[test]
+fn every_header_compiles_with_every_other_for_the_console() {
+    let all = headers_on_disk();
+    assert!(all.len() > 5, "{all:?}");
+    for cxx in [false, true] {
+        let done = compile_headers(&root().join("include"), &all, cxx);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+/// The control on every compile above: the helper compiles for the console's FreeBSD on amd64,
+/// whatever the host. Each assertion is one a host compile on some supported host fails: arm64
+/// macOS has an 8-byte `long double`, Linux is not `__FreeBSD__`, and neither defines `__x86_64__`
+/// on arm64.
+#[test]
+fn the_headers_are_compiled_for_the_console_and_not_for_the_host() {
+    let source = "#include <orbis/types.h>\n\
+                  #if !defined(__FreeBSD__) || __FreeBSD__ != 11 || !defined(__x86_64__)\n\
+                  #error not the console's target\n\
+                  #endif\n\
+                  _Static_assert(sizeof(long double) == 16, \"long double\");\n\
+                  _Static_assert(sizeof(wchar_t) == 4, \"wchar_t\");\n\
+                  _Static_assert(sizeof(long) == 8 && sizeof(void *) == 8, \"LP64\");\n";
+    for cxx in [false, true] {
+        let name = if cxx { "target.cc" } else { "target.c" };
+        let done = compile_for_the_console(&root().join("include"), name, source, cxx, STRICT);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+    // And the same check is not vacuous: a different FreeBSD fails it.
+    let done = compile_for_the_console(
+        &root().join("include"),
+        "other.c",
+        source,
+        false,
+        &["--target=x86_64-unknown-freebsd12", "-fsyntax-only"],
+    );
+    assert!(
+        String::from_utf8_lossy(&done.stderr).contains("not the console's target"),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+/// ABI-106 AC2: a type the console's target lacks fails the compile on that type. `__SVInt8_t` is
+/// AArch64's SVE vector, which clang accepts on an arm64 host and refuses on amd64 — so a
+/// host-target compile on the machine this repository is tested on would have passed it.
+#[test]
+fn a_type_the_console_lacks_fails_the_compile() {
+    let mut doc = names_doc();
+    let param = &mut function_of(&mut doc, "sceImeGetPanelSize")["params"][0];
+    param["type"] = json!("const __SVInt8_t *");
+    let (result, scratch) = generated(Some(&doc), None);
+    result.expect("the generator must not refuse before the compiler can");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert!(text.contains("const __SVInt8_t *param"), "{text}");
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+        let stderr = String::from_utf8_lossy(&done.stderr);
+        assert!(
+            !done.status.success(),
+            "C++: {cxx}: the compile did not fail"
+        );
+        assert!(
+            stderr.contains("unknown type name '__SVInt8_t'"),
+            "C++: {cxx}: {stderr}"
+        );
+    }
+    // The control: the unperturbed document compiles.
+    let (result, scratch) = generated(None, None);
+    result.expect("generates");
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+// --- what the header says -------------------------------------------------------------------------
+
+#[test]
+fn test_an_unmeasured_arity_is_unspecified_and_never_void() {
+    let text = header();
+    assert!(text.contains("int32_t sceImeClose();"));
+    assert!(!text.contains("sceImeClose(void)"));
+}
+
+/// Every function `text` declares `(void)` whose record in `measured` does not bound the integer,
+/// float and stack arguments at 0 and say it is not variadic (decision-14).
+fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.strip_suffix("(void);"))
+        .filter_map(|l| {
+            l.rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .next()
+        })
+        .filter(|name| {
+            let r = &measured["functions"][atlas_choices::names::nid(name)];
+            let zero = |key: &str| r[key]["ceiling"]["value"].as_u64() == Some(0);
+            !(zero("arity")
+                && zero("float_arity")
+                && zero("stack_arity")
+                && r["variadic"]["value"] == false)
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// ⚠ `(void)` is a claim, legal only behind a measured ceiling of 0 for every kind of argument and a
+/// measurement that the function is not variadic: held here in every header include/ carries, not
+/// only in one written for a test. The control is a `(void)` planted over a record without them.
+#[test]
+fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceiling() {
+    let mut voids = 0;
+    for name in headers_on_disk() {
+        let Some(library) = name.strip_suffix(".h").filter(|l| !l.contains('.')) else {
+            continue;
+        };
+        if library == "types" {
+            continue;
+        }
+        let text = std::fs::read_to_string(include().join(&name)).expect("readable");
+        // A system image's header (ABI-154) declares functions of the libraries measured beside it.
+        let owners: Vec<String> = if root().join(format!("measured/{library}.json")).is_file() {
+            vec![library.to_string()]
+        } else {
+            atlas_generate::generate::measured_libraries(&root().join("measured"))
+                .into_iter()
+                .filter(|l| {
+                    let m = atlas_generate::generate::image_for(&root().join("measured"), l)
+                        .expect("measured");
+                    atlas_generate::generate::system_images(&m)
+                        .iter()
+                        .any(|i| atlas_generate::roots::stem(i) == library)
+                })
+                .collect()
+        };
+        assert!(!owners.is_empty(), "{name}: no measurement declares it");
+        voids += text.matches("(void);").count();
+        // Unearned is unearned against every measurement that could declare it.
+        let mut wrong: Option<Vec<String>> = None;
+        for owner in owners {
+            let measured = atlas_generate::generate::measured_for(&root().join("measured"), &owner)
+                .expect("measured");
+            let here = unearned_voids(&text, &measured);
+            wrong = Some(match wrong {
+                None => here,
+                Some(w) => w.into_iter().filter(|v| here.contains(v)).collect(),
+            });
+        }
+        assert_eq!(Vec::<String>::new(), wrong.unwrap_or_default(), "{name}");
+    }
+    assert!(
+        voids > 0,
+        "no (void) anywhere: the check above ran over nothing"
+    );
+    let planted = "int32_t sceImeClose(void);\n";
+    assert_eq!(
+        vec!["sceImeClose"],
+        unearned_voids(planted, &real_measured_doc())
+    );
+}
+
+/// The decompiler is given the list a person wrote even while the header waits for exact arity
+/// (option D): `function_declaration_as_written` answers the written list and says it is pending.
+/// The control: the header's own declaration of the same entry stays unspecified, and a declared
+/// entry is not pending.
+#[test]
+fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() {
+    let names = names_doc();
+    let nid = atlas_choices::names::nid("sceImeOpen");
+    let (written, pending) = atlas_generate::generate::function_declaration_as_written(
+        &real_measured_doc(),
+        &names,
+        &nid,
+        None,
+    )
+    .expect("declared as written");
+    assert!(pending);
+    assert!(
+        written
+            .text()
+            .contains("sceImeOpen(const SceImeParam *param);"),
+        "{}",
+        written.text()
+    );
+    let header =
+        atlas_generate::generate::function_declaration(&real_measured_doc(), &names, &nid, None)
+            .expect("the header's");
+    assert_eq!("int32_t sceImeOpen();", header.text());
+    let (_, declared_pending) = atlas_generate::generate::function_declaration_as_written(
+        &measured_doc(),
+        &names,
+        &nid,
+        None,
+    )
+    .expect("declared");
+    assert!(!declared_pending);
+}
+
+/// AC1: the generator refuses a fixed list the measurement does not fix on its own, not only
+/// behind `ps4-abi check`: the declaration a screen shows is the header's (doc-5 §3.2). The control
+/// is the same entry over the bounds the test writes.
+#[test]
+fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
+    let names = names_doc();
+    let nid = atlas_choices::names::nid("sceImeOpen");
+    let pending =
+        atlas_generate::generate::function_declaration(&real_measured_doc(), &names, &nid, None)
+            .expect("pending is declared, unspecified");
+    assert_eq!("int32_t sceImeOpen();", pending.text());
+    let declared =
+        atlas_generate::generate::function_declaration(&measured_doc(), &names, &nid, None)
+            .expect("declared");
+    assert!(declared
+        .text()
+        .contains("sceImeOpen(const SceImeParam *param);"));
+}
+
+/// Option D, the three controls in one header: a pending entry is `()` with its proposal and the
+/// bounds it waits for, and generates; the same entry over planted bounds is its fixed list with no
+/// edit to names/; an entry that contradicts a measured floor is still refused.
+#[test]
+fn a_pending_entry_is_unspecified_until_its_bounds_are_measured() {
+    let names = names_doc();
+    let (result, scratch) = generated(Some(&names), Some(&real_measured_doc()));
+    result.expect("pending entries generate");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    let joined = text.replace("\n * ", " ");
+    assert!(text.contains("int32_t sceImeOpen();"), "{text}");
+    assert!(text.contains("int32_t sceImeGetPanelSize();"), "{text}");
+    assert!(
+        joined.contains(
+            "proposes sceImeGetPanelSize(const void *param, uint32_t *width, uint32_t *height)"
+        ),
+        "{joined}"
+    );
+    assert!(
+        joined.contains("Missing: no integer ceiling; no float ceiling; no stack ceiling."),
+        "{joined}"
+    );
+    let compiled = compile_header(&scratch.0.join("include"), "libSceIme.h", false);
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let (result, scratch) = generated(Some(&names), Some(&measured_doc()));
+    result.expect("exact");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert!(
+        text.contains(
+            "int32_t sceImeGetPanelSize(const void *param, uint32_t *width, uint32_t *height);"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("PENDING"), "{text}");
+
+    let mut short = names_doc();
+    function_of(&mut short, "sceImeGetPanelSize")["params"]
+        .as_array_mut()
+        .expect("params")
+        .pop();
+    let (result, _) = generated(Some(&short), Some(&real_measured_doc()));
+    assert!(result
+        .expect_err("refused")
+        .0
+        .contains("fewer-than-the-floor"));
+}
+
+/// In C++ `f()` means `f(void)`; the ellipsis form is C++'s way of saying what C's `f()` says.
+#[test]
+fn test_the_cxx_declaration_of_an_unmeasured_function_keeps_the_arguments_unspecified() {
+    assert!(header().contains("int32_t sceImeClose(...);"));
+}
+
+/// ABI-15 AC3 made executable: the C++ spelling is what a C++ compiler actually sees, and the C one
+/// what a C compiler sees. A call with an argument compiles in both, which (void) — or a bare `()`
+/// in C++ — would refuse.
+#[test]
+fn an_unmeasured_function_can_be_called_with_arguments_from_c_and_from_cxx() {
+    // Freshly generated rather than the committed file, so this tests the generator itself.
+    let (result, tree) = generated(None, None);
+    result.expect("generates");
+    for cxx in [false, true] {
+        let done = compile_for_the_console(
+            &tree.0.join("include"),
+            if cxx { "call.cc" } else { "call.c" },
+            "#include <orbis/libSceIme.h>\nint call(void) { return sceImeClose(7); }\n",
+            cxx,
+            STRICT,
+        );
+        assert!(
+            done.status.success(),
+            "cxx={cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+#[test]
+fn test_an_unmeasured_run_of_bytes_is_filler_and_says_so() {
+    let text = header();
+    let line = text
+        .lines()
+        .find(|l| l.contains("uint8_t unmeasured4[92];"))
+        .expect("the filler field");
+    assert!(line.contains("no measured type; filler"));
+}
+
+/// A type the person doubted has to reach the reader of the header, who never opens names/.
+#[test]
+fn test_unsure_survives_into_the_header() {
+    let text = header();
+    let line = text
+        .lines()
+        .find(|l| l.contains("uint32_t size;"))
+        .expect("the size field");
+    assert!(line.contains("UNSURE"));
+}
+
+#[test]
+fn test_every_measured_size_and_offset_is_asserted_with_its_method() {
+    let asserts = assertions(&header());
+    let conditions: Vec<&str> = asserts.iter().map(|(c, _)| c.as_str()).collect();
+    assert!(conditions.contains(&"sizeof(SceImeParam) == 96"));
+    assert!(conditions.contains(&"offsetof(SceImeParam, size) == 0"));
+    assert!(conditions.contains(&"offsetof(SceImeParam, unmeasured4) == 4"));
+    for (condition, message) in &asserts {
+        assert!(message.contains("ABI-"), "{condition}");
+        assert!(
+            message.len() > 60,
+            "{condition}: the message names no method"
+        );
+    }
+}
+
+/// ⚠ Not to the extent: an extent and an access are different measurements with different methods.
+/// Nor to the 32-byte clear at 0, which covers the byte and begins no field (decision-21).
+#[test]
+fn test_an_offset_is_attributed_to_the_access_that_reached_it() {
+    let asserts = assertions(&header());
+    let (_, message) = asserts
+        .iter()
+        .find(|(c, _)| c == "offsetof(SceImeParam, size) == 0")
+        .expect("the size assertion");
+    assert!(
+        message.contains("an access of 4 byte(s) began"),
+        "{message}"
+    );
+    assert!(!message.contains("write extent"), "{message}");
+}
+
+/// AC3: an offset is attributed to an access that BEGAN there, not to the first one listed that
+/// covers the byte. The planted 8-byte store at 4 covers byte 8 and comes first; the one at 8 begins
+/// there. The control: without the store at 8 no access begins at 8 and nothing is generated.
+#[test]
+fn an_offset_is_attributed_to_the_access_beginning_there_not_one_covering_it() {
+    let mut doc = names_doc();
+    structure_of(&mut doc, "SceImeParam")["fields"] = sourced_fields(json!([
+        {"offset": 0, "name": "first", "type": "uint8_t[8]"},
+        {"offset": 8, "name": "aligned", "type": "uint64_t"},
+        {"offset": 16, "name": "rest", "type": "uint8_t[80]"}]));
+    let mut measured = measured_with_a_store_at(4);
+    let accesses = measured["structures"][STRUCT]["accesses"]
+        .as_array_mut()
+        .expect("accesses");
+    let covering = accesses.pop().expect("the store at 4");
+    accesses.insert(0, covering);
+    let (result, _) = generated(Some(&doc), Some(&measured));
+    assert!(result.is_err(), "no access begins at 8, so no field does");
+    measured["structures"][STRUCT]["accesses"]
+        .as_array_mut()
+        .expect("accesses")
+        .push(
+            json!({"offset": 8, "width": 8, "access": "write", "zero": false,
+                     "evidence": "observed", "at": "0x8", "method": "the store planted at 8",
+                     "task": "ABI-97"}),
+        );
+    let (result, scratch) = generated(Some(&doc), Some(&measured));
+    result.expect("generates");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    let asserts = assertions(&text);
+    let (_, message) = asserts
+        .iter()
+        .find(|(c, _)| c == "offsetof(SceImeParam, aligned) == 8")
+        .expect("the assertion");
+    assert!(message.contains("the store planted at 8"), "{message}");
+    assert!(!message.contains("planted by a test"), "{message}");
+}
+
+#[test]
+fn test_every_declaration_names_the_image_and_the_firmware() {
+    let found = blocks(&header());
+    assert!(found.len() >= 4, "{found:?}");
+    for (block, declaration) in found {
+        if declaration.starts_with("_Static_assert") || declaration.starts_with("struct ") {
+            continue;
+        }
+        assert!(block.contains("libSceIme.sprx"), "{declaration}");
+        assert!(block.contains("firmware 11.00"), "{declaration}");
+        assert!(block.contains("sha256"), "{declaration}");
+    }
+}
+
+#[test]
+fn test_every_declaration_with_a_measured_fact_names_a_method_and_a_task() {
+    for (block, declaration) in blocks(&header()) {
+        if !block.contains("arity floor") && !block.contains("bytes, from") {
+            continue;
+        }
+        assert!(block.contains("method:"), "{declaration}");
+        assert!(block.contains("ABI-"), "{declaration}");
+    }
+}
+
+#[test]
+fn test_the_header_says_the_names_are_choices_and_where_they_came_from() {
+    let text = header();
+    assert!(text.contains("names/libSceIme.yaml"));
+    assert!(text.contains("are choices from"));
+}
+
+#[test]
+fn test_the_header_carries_the_full_sha256_of_the_image_it_was_generated_from() {
+    let sha = measured_doc()["image"]["sha256"]
+        .as_str()
+        .expect("sha256")
+        .to_string();
+    assert!(header().contains(&sha));
+}
+
+// --- ⚠ the negative controls ----------------------------------------------------------------------
+
+/// The committed measurement with an 8-byte non-zero store planted at `offset` of SceImeParam, so a
+/// named field may begin there (decision-21): the real one begins a field only at 0.
+fn measured_with_a_store_at(offset: u64) -> Value {
+    let mut doc = measured_doc();
+    doc["structures"][STRUCT]["accesses"]
+        .as_array_mut()
+        .expect("accesses")
+        .push(
+            json!({"offset": offset, "width": 8, "access": "write", "zero": false,
+                     "evidence": "observed", "at": "0x0", "method": "planted by a test",
+                     "task": "ABI-97"}),
+        );
+    doc
+}
+
+/// ⚠ THE control this task exists for, and the one no cross-check replaces. The names checker adds
+/// field sizes arithmetically, so this layout is consistent with the measurement — three fields over
+/// exactly 96 bytes, every byte under a measured access, the named one where an access began — and
+/// the compiler still puts the uint64_t at 8 rather than at 4. The compile must fail ON THAT
+/// OFFSET'S OWN MESSAGE.
+#[test]
+fn test_a_names_file_the_compiler_lays_out_differently_fails_on_that_offsets_assertion() {
+    let mut doc = names_doc();
+    structure_of(&mut doc, "SceImeParam")["fields"] = sourced_fields(json!([
+        {"offset": 0, "name": "first", "type": "uint8_t[4]"},
+        {"offset": 4, "name": "misaligned", "type": "uint64_t"},
+        {"offset": 12, "name": "rest", "type": "uint8_t[84]"}]));
+    let (result, scratch) = generated(Some(&doc), Some(&measured_with_a_store_at(4)));
+    result.expect("the generator must not refuse before the compiler can");
+    let compiled = compile_header(&scratch.0.join("include"), "libSceIme.h", false);
+    let stderr = String::from_utf8_lossy(&compiled.stderr);
+    assert!(!compiled.status.success(), "the compile did not fail");
+    assert!(
+        stderr.contains("SceImeParam.misaligned is at offset 4"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.to_lowercase().contains("static assertion failed"),
+        "{stderr}"
+    );
+}
+
+/// The control on the control: move the uint64_t to where the compiler agrees and it compiles.
+#[test]
+fn test_the_same_layout_laid_out_as_the_measurement_says_compiles() {
+    let mut doc = names_doc();
+    structure_of(&mut doc, "SceImeParam")["fields"] = sourced_fields(json!([
+        {"offset": 0, "name": "first", "type": "uint8_t[8]"},
+        {"offset": 8, "name": "aligned", "type": "uint64_t"},
+        {"offset": 16, "name": "rest", "type": "uint8_t[80]"}]));
+    let (result, scratch) = generated(Some(&doc), Some(&measured_with_a_store_at(8)));
+    result.expect("generates");
+    let compiled = compile_header(&scratch.0.join("include"), "libSceIme.h", false);
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// The other half, and it fails earlier than a compile: perturb the measured extent and the names
+/// file no longer agrees with it, so nothing is generated. ⚠ This is why ABI-4 AC6 as written was
+/// unreachable; the control above is the reachable and more valuable one.
+#[test]
+fn test_a_perturbed_measured_extent_is_refused_before_a_header_is_written() {
+    let mut doc = measured_doc();
+    doc["structures"][STRUCT]["write_extent"]["bytes"] = json!(88);
+    doc["structures"][STRUCT]["access_extent"]["bytes"] = json!(88);
+    let (result, _scratch) = generated(None, Some(&doc));
+    let refused = result.expect_err("refused");
+    assert!(
+        refused.0.contains("size-differs-from-the-measured-extent"),
+        "{refused}"
+    );
+}
+
+const STRUCT2: &str = "libSceIme:mJ9TWcl-fMk:arg1";
+
+/// The committed measurement with a second layout of `extent` bytes, one 8-byte store at 0, and
+/// the test names document's SceImeParam bound to both, with a call-site source (decision-22).
+fn bound_to_two(extent: u64) -> (Map<String, Value>, Value) {
+    let mut measured = measured_doc();
+    measured["structures"][STRUCT2] = json!({
+        "from": {"function_nid": "mJ9TWcl-fMk", "arg": 1},
+        "write_extent": {"bytes": extent, "method": "write extent, a second function's",
+                 "assumes": "the object begins there", "task": "ABI-1"},
+        "accesses": [{"offset": 0, "width": 8, "access": "write", "zero": false,
+                      "evidence": "observed", "at": "0x700", "method": "sigprobe", "task": "ABI-1"}],
+        "holes": [], "not_established": {},
+    });
+    let mut names = names_doc();
+    let s = structure_of(&mut names, "SceImeParam");
+    s["measured"] = json!([STRUCT, STRUCT2]);
+    s["sources"].as_array_mut().expect("sources").push(
+        json!({"for": ["binding"], "key": STRUCT2, "kind": "call-site",
+                     "image": "eboot.bin", "at": "0x1234"}),
+    );
+    (names, measured)
+}
+
+/// AC2 (decision-22): one definition for a structure bound to two layouts, every bound layout's
+/// extent asserted, and it compiles. The control: a second layout larger than the fields is refused
+/// before a header is written.
+#[test]
+fn a_structure_bound_to_two_layouts_is_one_definition_asserting_every_extent() {
+    let (names, measured) = bound_to_two(64);
+    let (result, scratch) = generated(Some(&names), Some(&measured));
+    result.expect("generates");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert_eq!(1, text.matches("struct SceImeParam {").count(), "{text}");
+    let asserts = assertions(&text);
+    let conditions: Vec<&str> = asserts.iter().map(|(c, _)| c.as_str()).collect();
+    assert!(
+        conditions.contains(&"sizeof(SceImeParam) == 96"),
+        "{conditions:?}"
+    );
+    let (_, message) = asserts
+        .iter()
+        .find(|(c, _)| c == "sizeof(SceImeParam) >= 64")
+        .expect("the second layout's extent is asserted");
+    assert!(message.contains(STRUCT2), "{message}");
+    assert!(
+        text.contains(&format!("binding of {STRUCT2}: call-site")),
+        "{text}"
+    );
+    let compiled = compile_header(&scratch.0.join("include"), "libSceIme.h", false);
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let (names, measured) = bound_to_two(128);
+    let (result, _scratch) = generated(Some(&names), Some(&measured));
+    let refused = result.expect_err("a layout larger than the fields is refused");
+    assert!(
+        refused.0.contains("size-differs-from-the-measured-extent"),
+        "{refused}"
+    );
+}
+
+/// ABI-151: a layout read past its writes gives a lower bound, never the size. Bound beside the
+/// layout that sizes SceImeParam, its access extent (64) is asserted as `>=` and its write extent (8)
+/// nowhere as `==`. The controls: the same layout reaching past the size is refused, and the sizing
+/// layout itself read past its writes leaves no measured size, so the header is refused.
+#[test]
+fn a_layout_read_past_its_writes_is_asserted_only_as_a_lower_bound() {
+    let (names, mut measured) = bound_to_two(8);
+    let reads_past = |measured: &mut Value, reach: u64| {
+        let s = &mut measured["structures"][STRUCT2];
+        s["accesses"].as_array_mut().expect("accesses").push(
+            json!({"offset": reach - 8, "width": 8, "access": "read", "zero": null,
+                   "evidence": "observed", "at": "0x708", "method": "sigprobe", "task": "ABI-1"}),
+        );
+        s["access_extent"] = json!({"bytes": reach, "method": "access extent, a test",
+                                    "assumes": "a lower bound", "task": "ABI-151"});
+    };
+    reads_past(&mut measured, 64);
+    let (result, scratch) = generated(Some(&names), Some(&measured));
+    result.expect("generates");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    let asserts = assertions(&text);
+    let conditions: Vec<&str> = asserts.iter().map(|(c, _)| c.as_str()).collect();
+    assert!(
+        conditions.contains(&"sizeof(SceImeParam) == 96"),
+        "{conditions:?}"
+    );
+    assert!(
+        conditions.contains(&"sizeof(SceImeParam) >= 64"),
+        "{conditions:?}"
+    );
+    assert!(!conditions
+        .iter()
+        .any(|c| c.ends_with("== 8") || c.ends_with(">= 8")));
+    assert!(
+        text.contains("an access extent (a lower bound) of 64 bytes"),
+        "{text}"
+    );
+
+    let (names, mut measured) = bound_to_two(8);
+    reads_past(&mut measured, 104);
+    let (result, _scratch) = generated(Some(&names), Some(&measured));
+    let refused = result.expect_err("an access extent past the size is refused");
+    assert!(refused.0.contains("access-past-the-size"), "{refused}");
+
+    let mut measured = measured_doc();
+    measured["structures"][STRUCT]["access_extent"]["bytes"] = json!(104);
+    let (result, _scratch) = generated(None, Some(&measured));
+    let refused = result.expect_err("no size where the only layout is read past its writes");
+    assert!(refused.0.contains("no-measured-size"), "{refused}");
+}
+
+#[test]
+fn test_a_fact_with_no_task_is_refused_rather_than_given_a_comment_with_a_hole() {
+    let mut doc = measured_doc();
+    doc["functions"]["WmYDzdC4EHI"]["arity"]["floor"]
+        .as_object_mut()
+        .expect("the floor")
+        .remove("task");
+    let (result, _scratch) = generated(None, Some(&doc));
+    assert!(result.expect_err("refused").0.contains("carries no task"));
+}
+
+#[test]
+fn test_a_fact_with_no_method_is_refused() {
+    let mut doc = measured_doc();
+    doc["structures"][STRUCT]["write_extent"]
+        .as_object_mut()
+        .expect("the size")
+        .remove("method");
+    let (result, _scratch) = generated(None, Some(&doc));
+    assert!(result.expect_err("refused").0.contains("carries no method"));
+}
+
+/// ⚠ `params: []` would generate `(void)`, allowed only behind a measured ceiling of 0. Without one
+/// it is pending (option D): sceImeClose(), which claims nothing, never (void).
+#[test]
+fn test_an_empty_parameter_list_with_no_measured_ceiling_of_zero_is_refused() {
+    let mut doc = names_doc();
+    function_of(&mut doc, "sceImeClose")["params"] = json!([]);
+    let (result, scratch) = generated(Some(&doc), None);
+    result.expect("pending, not refused");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert!(!text.contains("sceImeClose(void);"), "{text}");
+    assert!(text.contains("int32_t sceImeClose();"), "{text}");
+    assert!(text.contains("PENDING, waiting for exact arity"), "{text}");
+}
+
+// --- the one case where (void) is honest ----------------------------------------------------------
+
+/// The control for the refusal above: `(void)` is not forbidden, it is *earned*.
+#[test]
+fn test_a_measured_ceiling_of_zero_generates_void() {
+    let mut doc = measured_doc();
+    let sha = doc["image"]["sha256"].clone();
+    let record = &mut doc["functions"]["TmVP8LzcFcY"];
+    record["arity"] = json!({"ceiling": {
+        "value": 0, "callers": ["libSceIme.sprx:fn_0:0x10"],
+        "source": "one caller passing nothing",
+        "assumes": "the caller was compiled against the prototype",
+        "method": "sigprobe calls[]", "task": "ABI-7"}});
+    record["callers"] = json!([{"id": "libSceIme.sprx:fn_0:0x10",
+                                "image_sha256": sha,
+                                "first_call": true}]);
+    record["assumptions"]["ceiling_from_first_call"] = json!(true);
+    let zero = json!({"ceiling": {
+        "value": 0, "callers": ["libSceIme.sprx:fn_0:0x10"], "source": "one caller passing nothing",
+        "assumes": "the caller was compiled against the prototype", "method": "sigprobe calls[]",
+        "task": "ABI-38"}});
+    let mut names = names_doc();
+    function_of(&mut names, "sceImeClose")["params"] = json!([]);
+    // ABI-97: an integer ceiling of 0 is not all of (void). Each of the float and the stack ceiling
+    // missing leaves it pending: sceImeClose(), with the bound it waits for (option D).
+    for (have, lacks) in [
+        ("float_arity", "stack_arity"),
+        ("stack_arity", "float_arity"),
+    ] {
+        let mut partial = doc.clone();
+        partial["functions"]["TmVP8LzcFcY"][have] = zero.clone();
+        let (result, scratch) = generated(Some(&names), Some(&partial));
+        result.expect("a pending entry generates");
+        let text =
+            std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+        let phrase = if lacks == "float_arity" {
+            "no float ceiling"
+        } else {
+            "no stack ceiling"
+        };
+        let joined = text.replace("\n * ", " ");
+        assert!(joined.contains(&format!("Missing: {phrase}.")), "{text}");
+        assert!(joined.contains("proposes sceImeClose(void)"), "{text}");
+        assert!(text.contains("int32_t sceImeClose();"), "{text}");
+        assert!(!text.contains("sceImeClose(void);"), "{text}");
+    }
+    let record = &mut doc["functions"]["TmVP8LzcFcY"];
+    record["float_arity"] = zero.clone();
+    record["stack_arity"] = zero;
+    let (result, scratch) = generated(Some(&names), Some(&doc));
+    result.expect("generates");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert!(text.contains("int32_t sceImeClose(void);"));
+    assert!(text.contains("arity ceiling 0"));
+    let compiled = compile_header(&scratch.0.join("include"), "libSceIme.h", false);
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+// --- ABI-5: the thin wrappers ---------------------------------------------------------------------
+
+fn kernel_header() -> String {
+    std::fs::read_to_string(include().join("libkernel.h")).expect("the committed header")
+}
+
+/// AC3 and AC4 where a reader meets them: each wrapper's comment names the syscalls.master commit
+/// and says the agreement is about shape, not behaviour.
+#[test]
+fn each_wrapper_declaration_carries_its_commit_and_its_limit() {
+    let text = kernel_header();
+    for (name, nr) in [
+        ("sceKernelStat", 188),
+        ("sceKernelFstat", 189),
+        ("sceKernelMunmap", 73),
+        ("sceKernelRename", 128),
+        ("sceKernelRmdir", 137),
+        ("sceKernelUnlink", 10),
+    ] {
+        let block = blocks(&text)
+            .into_iter()
+            .find(|(_, d)| d.contains(&format!(" {name}(")))
+            .unwrap_or_else(|| panic!("{name} is declared"));
+        let joined = block.0.replace("\n * ", " ");
+        assert!(
+            joined.contains(&format!("thin wrapper: YES, over syscall {nr}")),
+            "{name}"
+        );
+        assert!(joined.contains("FreeBSD 5ed7eb0d97ba"), "{name}");
+        assert!(joined.contains("shape, not behaviour"), "{name}");
+    }
+}
+
+/// `struct stat` is declared as a tag so the prototype and a consumer mean one type, and it is
+/// never defined: its layout is the platform's.
+#[test]
+fn a_struct_tag_in_a_parameter_is_declared_and_never_defined() {
+    let text = kernel_header();
+    assert!(text.contains("\nstruct stat;\n"));
+    assert!(!text.contains("struct stat {"));
+    // The control: a header whose parameters name no foreign tag declares none.
+    assert!(!header().contains("Tags the declarations below name"));
+}
+
+// --- decision-8: the names headers -----------------------------------------------------------------
+
+/// Every name in a names header hashes to the NID beside it — checked here over the committed file,
+/// not trusted from the generator.
+#[test]
+fn every_name_in_a_names_header_hashes_to_its_nid() {
+    for library in ["libkernel", "libSceIme"] {
+        let text = std::fs::read_to_string(include().join(format!("{library}.names.h")))
+            .expect("the committed names header");
+        let mut checked = 0;
+        for line in text.lines().filter(|l| l.starts_with("#define ORBIS_NID_")) {
+            let mut words = line.split_whitespace();
+            let macro_name = words.nth(1).expect("a macro name");
+            let nid = words.next().expect("a NID").trim_matches('"');
+            let name = macro_name.trim_start_matches("ORBIS_NID_");
+            assert_eq!(nid, atlas_choices::names::nid(name), "{line}");
+            checked += 1;
+        }
+        assert!(checked > 50, "{library}: {checked}");
+    }
+    let kernel = std::fs::read_to_string(include().join("libkernel.names.h")).expect("read");
+    assert!(kernel.contains("ORBIS_NID_sceKernelStat "));
+    assert!(kernel.contains("\"eV9wAD2riIA\"  /* since 1.05 (1.05-9.00) */"));
+}
+
+/// ⚠ A names header declares no function: nothing knows a return type (decision-8).
+#[test]
+fn a_names_header_declares_no_function() {
+    let text = std::fs::read_to_string(include().join("libkernel.names.h")).expect("read");
+    let stray: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.starts_with(['#', ' ', '/']) && !l.is_empty())
+        .collect();
+    assert!(stray.is_empty(), "neither a macro nor a comment: {stray:?}");
+}
+
+// --- declarations from measurement alone (decision-14, ABI-39) ------------------------------------
+
+const MEASURED_ONLY: &str = "sceTestMeasuredOnly";
+
+/// A record meeting every condition of decision-14: floor 2 equal to ceiling 2, a pointer then an
+/// integer, not variadic, float ceiling 0, and callers reading the return at 32 bits, as the callee
+/// writes it.
+fn declarable() -> Value {
+    let fact = |value: u64, task: &str| {
+        json!({"value": value, "callers": [], "source": "a test", "assumes": "a test",
+               "method": "a test", "task": task})
+    };
+    let mut floor = fact(2, "ABI-1");
+    floor.as_object_mut().expect("an object").remove("callers");
+    json!({
+        "nid": atlas_choices::names::nid(MEASURED_ONLY),
+        "library": "libSceIme",
+        "address": "0x10",
+        "arity": {"floor": floor, "ceiling": fact(2, "ABI-7")},
+        "float_arity": {"ceiling": fact(0, "ABI-38")},
+        "stack_arity": {"ceiling": fact(0, "ABI-31")},
+        "variadic": {"value": false, "method": "a test", "task": "ABI-6"},
+        "classes": [
+            {"position": 0, "class": "pointer", "method": "a test", "task": "ABI-1"},
+            {"position": 1, "class": "int", "method": "a test", "task": "ABI-1"},
+        ],
+        "return_use": {"reads": {"32": 5}, "widest_read": 32, "address": 0, "sites": 5,
+                       "source": "5 call sites", "task": "ABI-28"},
+        "returns": [{"by": "instruction", "bits": 32, "import_value": false, "at": "0x20",
+                     "ret_at": "0x24", "task": "ABI-18"}],
+        "not_established": {"fields": "a test"},
+        "assumptions": {"import_call_returns": "placeholder", "ceiling_from_first_call": false},
+    })
+}
+
+/// libSceIme's header with `record` added under its NID, and the name known as it would be from
+/// external/.
+fn header_with(record: Value) -> String {
+    let mut measured = measured_doc();
+    let nid = atlas_choices::names::nid(MEASURED_ONLY);
+    measured["functions"][&nid] = record;
+    let known = [(nid, MEASURED_ONLY.to_string())].into_iter().collect();
+    atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured,
+        &names_doc(),
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &known,
+        support::pinned().headers(),
+    )
+    .expect("generates")
+}
+
+#[test]
+fn test_a_function_meeting_decision_14_is_declared_from_its_measurement() {
+    let text = header_with(declarable());
+    assert!(
+        text.contains(&format!("int32_t {MEASURED_ONLY}(void *, int64_t);")),
+        "{text}"
+    );
+    assert!(text.contains("DECLARED FROM MEASUREMENT ALONE (decision-14)"));
+    assert!(text.contains("1 function(s) with a known name and no names entry"));
+    // And it compiles, in C and C++.
+    let scratch = Scratch::new("measured-only");
+    let dir = scratch.0.join("orbis");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(dir.join("libSceIme.h"), &text).expect("write");
+    std::fs::write(dir.join("types.h"), atlas_generate::generate::TYPES_H).expect("write");
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0, "libSceIme.h", cxx);
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+}
+
+/// `declarable()` with its floor from a run that answered one call instead of running it (ABI-144).
+fn answered(record: &mut Value) {
+    let floor = &mut record["arity"]["floor"];
+    floor["planted"] = json!(
+        "the call at 0x1782f to 0x95a0 answered, returning 0 without running, imports return 0"
+    );
+    floor["answered_calls"] = json!([{"at": "0x1782f", "target": "0x95a0"}]);
+}
+
+/// ABI-144 safeguard 1: a floor from an answered-call run is declared only with a ceiling it meets,
+/// and its comment names the call answered and what the floor then assumes. The control: the same
+/// record with a floor from a plain run carries no such sentence.
+#[test]
+fn a_floor_from_answered_calls_is_named_in_the_comment_and_declared_only_at_its_ceiling() {
+    let flat = |t: &str| t.replace("\n * ", " ");
+    let plain = flat(&header_with(declarable()));
+    assert!(plain.contains(&format!(" {MEASURED_ONLY}(")), "{plain}");
+    assert!(!plain.contains("floor from answered calls"), "{plain}");
+    let mut record = declarable();
+    answered(&mut record);
+    let text = flat(&header_with(record.clone()));
+    assert!(
+        text.contains(&format!("int32_t {MEASURED_ONLY}(void *, int64_t);")),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "floor from answered calls: the run that gave it answered the call at 0x1782f to \
+             0x95a0 with 0 instead of running it"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("callee-saved registers"), "{text}");
+    assert!(text.contains("System V"), "{text}");
+    assert!(
+        text.contains("the path after a 0 return is one the function can take"),
+        "{text}"
+    );
+    // Safeguard 2: alone, with no ceiling, it declares nothing; above the ceiling, nothing either.
+    let mut alone = record.clone();
+    alone["arity"]
+        .as_object_mut()
+        .expect("arity")
+        .remove("ceiling");
+    let text = flat(&header_with(alone));
+    assert!(!text.contains(&format!(" {MEASURED_ONLY}(")), "{text}");
+    assert!(text.contains("1 no arity ceiling"), "{text}");
+    let mut above = record;
+    above["arity"]["floor"]["value"] = json!(3);
+    let text = flat(&header_with(above));
+    assert!(!text.contains(&format!(" {MEASURED_ONLY}(")), "{text}");
+    assert!(
+        text.contains("1 floor above ceiling, a contradiction"),
+        "{text}"
+    );
+}
+
+/// The controls: each condition of decision-14 taken away in turn leaves the function undeclared,
+/// and the header counts it under that condition.
+#[test]
+fn test_each_condition_of_decision_14_taken_away_leaves_the_function_undeclared() {
+    type Perturb = Box<dyn Fn(&mut Value)>;
+    let cases: Vec<(&str, Perturb)> = vec![
+        (
+            "no arity ceiling",
+            Box::new(|r| {
+                r["arity"].as_object_mut().expect("arity").remove("ceiling");
+            }),
+        ),
+        (
+            "floor below ceiling",
+            Box::new(|r| r["arity"]["ceiling"]["value"] = json!(3)),
+        ),
+        (
+            "variadic, or not measured",
+            Box::new(|r| r["variadic"]["value"] = json!(true)),
+        ),
+        (
+            "float arguments not bounded at 0",
+            Box::new(|r| {
+                r.as_object_mut().expect("record").remove("float_arity");
+            }),
+        ),
+        (
+            "a parameter whose class no use showed",
+            Box::new(|r| {
+                r["classes"].as_array_mut().expect("classes").pop();
+            }),
+        ),
+        (
+            "a parameter whose class the callee and its callers disagree on",
+            Box::new(|r| r["caller_classes"] = caller_class(1, "pointer")),
+        ),
+        (
+            "more than six integer arguments",
+            Box::new(|r| {
+                r["arity"]["floor"]["value"] = json!(7);
+                r["arity"]["ceiling"]["value"] = json!(7);
+            }),
+        ),
+        (
+            "stack arguments not bounded at 0",
+            Box::new(|r| r["stack_arity"]["ceiling"]["value"] = json!(1)),
+        ),
+        (
+            "a floor only FreeBSD's syscall table gives, uncorroborated",
+            Box::new(|r| r["arity"]["floor"]["kernel_table"] = kernel_table(538, "bindat", None)),
+        ),
+        (
+            "return width not established",
+            Box::new(|r| {
+                r["return_use"]["reads"] = json!({"32": 5});
+                r["returns"][0]["bits"] = json!(64);
+            }),
+        ),
+    ];
+    for (why, perturb) in cases {
+        let mut record = declarable();
+        perturb(&mut record);
+        let text = header_with(record);
+        assert!(
+            !text.contains(&format!(" {MEASURED_ONLY}(")),
+            "{why}: still declared\n{text}"
+        );
+        let flat = text.replace("\n * ", " ");
+        assert!(
+            flat.contains(&format!("1 {why}")),
+            "{why}: not counted\n{text}"
+        );
+    }
+}
+
+/// What callers passed at `position` (ABI-41), as the ingest records it.
+fn caller_class(position: u64, class: &str) -> Value {
+    json!([{"position": position, "class": class, "sites": 3, "source": "3 call sites",
+            "method": "a test", "assumes": "a test", "task": "ABI-41"}])
+}
+
+/// ABI-100: the control of the disagreement above — callers passing what the callee's use showed
+/// leave the declaration as it was.
+#[test]
+fn callers_agreeing_with_the_callees_class_leave_the_declaration() {
+    let mut record = declarable();
+    record["caller_classes"] = caller_class(1, "int");
+    let text = header_with(record);
+    assert!(
+        text.contains(&format!("int32_t {MEASURED_ONLY}(void *, int64_t);")),
+        "{text}"
+    );
+}
+
+/// A floor's `kernel_table` (ABI-89): both arguments counted only because they reached syscall
+/// `nr`, which FreeBSD calls `name`, corroborated by the export `by` or by none.
+fn kernel_table(nr: u64, name: &str, by: Option<&str>) -> Value {
+    json!({"own_floor": null, "method": "a test", "assumes": "a test", "task": "ABI-89",
+           "syscalls": [{"nr": nr, "kernel_arity": 2, "arguments": [0, 1],
+                         "freebsd_name": name, "corroborated_by": by}]})
+}
+
+/// ABI-89 AC2: the floor of 2 rests on a planted Sony-reused number, 538, and the declaration it
+/// would have given is refused (in the controls of decision-14 above). The control: the same floor
+/// on 136, corroborated by an export named `mkdir`, is still declared, and says so.
+#[test]
+fn a_floor_the_table_gives_is_declared_only_when_an_export_corroborates_its_number() {
+    let mkdir = atlas_choices::names::nid("mkdir");
+    let mut record = declarable();
+    record["arity"]["floor"]["kernel_table"] = kernel_table(136, "mkdir", Some(&mkdir));
+    let text = header_with(record);
+    assert!(
+        text.contains(&format!("int32_t {MEASURED_ONLY}(void *, int64_t);")),
+        "{text}"
+    );
+    let flat = text.replace("\n * ", " ");
+    assert!(
+        flat.contains(&format!(
+            "syscall 136 (FreeBSD's mkdir, arity 2), corroborated by export {mkdir}"
+        )),
+        "{text}"
+    );
+
+    let mut record = declarable();
+    record["arity"]["floor"]["kernel_table"] = kernel_table(538, "bindat", None);
+    let text = header_with(record);
+    assert!(!text.contains(&format!(" {MEASURED_ONLY}(")), "{text}");
+}
+
+/// A names entry wins: a function the names file declares is never also declared from its
+/// measurement, whatever the measurement allows.
+#[test]
+fn test_a_names_entry_wins_over_a_declaration_from_measurement() {
+    let named = "sceImeParamInit";
+    let nid = atlas_choices::names::nid(named);
+    let mut measured = measured_doc();
+    let mut record = declarable();
+    record["nid"] = json!(nid);
+    record["arity"]["floor"]["value"] = json!(1);
+    record["arity"]["ceiling"]["value"] = json!(1);
+    record["classes"].as_array_mut().expect("classes").pop();
+    measured["functions"][&nid] = record;
+    let known = [(nid, named.to_string())].into_iter().collect();
+    let text = atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured,
+        &names_doc(),
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &known,
+        support::pinned().headers(),
+    )
+    .expect("generates");
+    assert_eq!(1, text.matches(&format!(" {named}(")).count(), "{text}");
+    assert!(!text.contains("DECLARED FROM MEASUREMENT ALONE"));
+}
+
+/// decision-17: a function meeting decision-14 whose name lacks the sce prefix is libc's to declare,
+/// so it is counted and left undeclared. The control is
+/// `test_a_function_meeting_decision_14_is_declared_from_its_measurement`: the same record under an
+/// sce name is declared.
+#[test]
+fn a_name_without_the_sce_prefix_is_never_declared_from_its_measurement() {
+    let name = "pthread_test_measured_only";
+    let nid = atlas_choices::names::nid(name);
+    let mut measured = measured_doc();
+    let mut record = declarable();
+    record["nid"] = json!(nid);
+    measured["functions"][&nid] = record;
+    let known = [(nid, name.to_string())].into_iter().collect();
+    let text = atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured,
+        &names_doc(),
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &known,
+        support::pinned().headers(),
+    )
+    .expect("generates");
+    assert!(!text.contains(&format!(" {name}(")), "{text}");
+    let flat = text.replace("\n * ", " ");
+    assert!(
+        flat.contains("1 more have no sce prefix: libc declares them"),
+        "{text}"
+    );
+}
+
+// --- decision-19: Sony's exports without the sce prefix, after a console run -----------------------
+
+const NONSCE_RUN: &str = "2026-09-27-nonsce-test";
+
+/// libSceIme's module entry point, which its image exports without the sce prefix, named with
+/// `sources` as the source of its function.
+fn with_unprefixed(sources: Value) -> Map<String, Value> {
+    let mut doc = names_doc();
+    doc["functions"]
+        .as_array_mut()
+        .expect("functions")
+        .push(json!({"function": "InitializeImeModule", "returns": "int64_t", "sources": sources}));
+    doc
+}
+
+fn console_run(parts: &[&str], run: &str) -> Value {
+    json!({"for": parts, "kind": "console-run", "run": run})
+}
+
+/// The generator over a scratch tree of names/, measured/ and hardware/, where hardware/ holds one
+/// run directory per `(run, function)` whose record says the run called that function.
+fn generated_with_runs(
+    names: &Map<String, Value>,
+    runs: &[(&str, &str)],
+) -> (
+    Result<std::collections::BTreeMap<String, String>, Refused>,
+    Scratch,
+) {
+    let scratch = Scratch::new("unprefixed");
+    let names_dir = scratch.0.join("names");
+    let measured_dir = scratch.0.join("measured");
+    std::fs::create_dir_all(&names_dir).expect("mkdir");
+    std::fs::create_dir_all(&measured_dir).expect("mkdir");
+    write_names(&names_dir.join("libSceIme.yaml"), names);
+    std::fs::write(
+        measured_dir.join("libSceIme.json"),
+        measured_doc().to_string(),
+    )
+    .expect("write");
+    for (run, function) in runs {
+        let dir = scratch.0.join("hardware").join(run);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let record = json!({"schema": atlas_generate::inputs::RUN_DIR_SCHEMA, "run": run,
+                            "log": "run.klog", "targets": {},
+                            "calls": {"init": {"function": function, "library": "libSceIme"}}});
+        std::fs::write(dir.join("run.json"), record.to_string()).expect("write");
+        std::fs::write(dir.join("run.klog"), "").expect("write");
+    }
+    let result = generate(
+        &names_dir,
+        &measured_dir,
+        &["libSceIme".to_string()],
+        support::pinned().headers(),
+    );
+    (result, scratch)
+}
+
+/// An export without the sce prefix that names/ backs with a console run which called it is declared
+/// in <orbis/libSceIme.unprefixed.h>, never in <orbis/libSceIme.h>, which only points at it; the new
+/// header compiles on its own in C and C++. The control is the same tree with the names entry taken
+/// away: the export is still measured and still known, and no header declares it.
+#[test]
+fn an_export_without_the_sce_prefix_is_declared_in_its_own_header_after_a_console_run() {
+    let names = with_unprefixed(json!([console_run(&["function", "returns"], NONSCE_RUN)]));
+    let (result, scratch) = generated_with_runs(&names, &[(NONSCE_RUN, "InitializeImeModule")]);
+    let files = result.expect("generates");
+    let own = files
+        .get("libSceIme.unprefixed.h")
+        .expect("the header for exports without the sce prefix");
+    assert!(own.contains("int64_t InitializeImeModule("), "{own}");
+    assert!(own.contains("#include <orbis/libSceIme.h>"), "{own}");
+    assert!(
+        own.contains(&format!(" * console runs  {NONSCE_RUN}")),
+        "{own}"
+    );
+    assert!(
+        own.replace("\n * ", " ").contains(&format!(
+            "source of the function and returns: console-run {NONSCE_RUN}"
+        )),
+        "{own}"
+    );
+    let sony = &files["libSceIme.h"];
+    assert!(!sony.contains(" InitializeImeModule("), "{sony}");
+    assert!(
+        sony.replace("\n * ", " ")
+            .contains("declared in <orbis/libSceIme.unprefixed.h>"),
+        "{sony}"
+    );
+    let include = scratch.0.join("include");
+    std::fs::create_dir_all(include.join("orbis")).expect("mkdir");
+    for (name, text) in &files {
+        std::fs::write(include.join("orbis").join(name), text).expect("write");
+    }
+    for cxx in [false, true] {
+        let compiled = compile_header(&include, "libSceIme.unprefixed.h", cxx);
+        assert!(
+            compiled.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+    }
+
+    // The control: no names entry, the same runs, and nothing declares it.
+    let (result, _scratch) =
+        generated_with_runs(&names_doc(), &[(NONSCE_RUN, "InitializeImeModule")]);
+    let files = result.expect("generates");
+    assert!(!files.contains_key("libSceIme.unprefixed.h"), "{files:?}");
+    assert!(files
+        .values()
+        .all(|text| !text.contains(" InitializeImeModule(")));
+}
+
+/// Each way the console run can fail to back the declaration refuses the header: a run that is not
+/// under hardware/, a run that called another function, and a function backed by a reading rather
+/// than a run. The control is the first test's tree, which generates.
+#[test]
+fn a_declaration_without_the_sce_prefix_is_refused_unless_a_recorded_run_called_it() {
+    let names = with_unprefixed(json!([console_run(&["function", "returns"], NONSCE_RUN)]));
+    let (result, _s) =
+        generated_with_runs(&names, &[("2026-09-27-another", "InitializeImeModule")]);
+    let why = result.expect_err("a run not recorded").0;
+    assert!(why.contains("no run of that id under hardware/"), "{why}");
+    let (result, _s) = generated_with_runs(&names, &[(NONSCE_RUN, "FinalizeImeModule")]);
+    let why = result.expect_err("a run that called something else").0;
+    assert!(
+        why.contains("records a call of InitializeImeModule"),
+        "{why}"
+    );
+    let reading = with_unprefixed(json!([{"for": ["function", "returns"], "kind": "reading",
+                                          "image": "libSceIme.sprx", "at": "0x0"}]));
+    let (result, _s) = generated_with_runs(&reading, &[(NONSCE_RUN, "InitializeImeModule")]);
+    let why = result.expect_err("a reading, not a run").0;
+    assert!(why.contains("not-sce"), "{why}");
+    let (result, _s) = generated_with_runs(&names, &[(NONSCE_RUN, "InitializeImeModule")]);
+    result.expect("the control generates");
+}
+
+/// decision-17 still decides a name FreeBSD's libc declares: a console run does not make it ours. The
+/// pinned trees have a page for getpid and none for getargc, so the same entry and the same run are
+/// refused for one and accepted for the other.
+#[test]
+fn a_console_run_does_not_make_a_name_libc_declares_ours() {
+    let entry = |name: &str| {
+        json!({"function": name, "returns": "int32_t",
+               "sources": [console_run(&["function", "returns"], NONSCE_RUN)]})
+    };
+    let call = |function: &str| atlas_generate::inputs::RunCall {
+        run: NONSCE_RUN.into(),
+        tag: "t".into(),
+        function: function.into(),
+        library: Some("libkernel".into()),
+        method: "call".into(),
+        task: None,
+        log: String::new(),
+        lines: Vec::new(),
+    };
+    let fault = |name: &str| {
+        atlas_generate::generate::unprefixed_fault(
+            &entry(name),
+            "names/libkernel.yaml",
+            Some(shared_docs()),
+            &[call(name)],
+        )
+    };
+    let why = fault("getpid").expect("libc's");
+    assert!(why.contains("decision-17"), "{why}");
+    assert_eq!(None, fault("getargc"));
+}
+
+/// Every function a header's text declares, with its declaration line.
+fn declared_functions(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some(open) = line.find('(') else { continue };
+        if !line.trim_end().ends_with(");") || line.starts_with([' ', '#', '/']) {
+            continue;
+        }
+        let function = line[..open]
+            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or("");
+        out.push((function.to_string(), line.to_string()));
+    }
+    out
+}
+
+/// decision-17 over the committed headers: every function declared outside a `.unprefixed.h` is
+/// Sony's own API, and every one declared in one lacks the prefix, in a header that cites a console
+/// run (decision-19). The control is `declared_functions` finding a header's functions at all.
+#[test]
+fn every_committed_declaration_has_the_sce_prefix() {
+    assert!(declared_functions(&kernel_header())
+        .iter()
+        .any(|(f, _)| f == "sceKernelStat"));
+    for name in headers_on_disk() {
+        let text = std::fs::read_to_string(include().join(&name)).expect("readable");
+        let unprefixed = name.ends_with(".unprefixed.h");
+        for (function, line) in declared_functions(&text) {
+            assert_eq!(
+                !unprefixed,
+                atlas_choices::names::is_sony_api(&function),
+                "{name}: {line}"
+            );
+        }
+        if unprefixed {
+            assert!(text.contains(" * console runs  "), "{name}");
+        }
+    }
+}
+
+// --- decision-18: each name's source travels with its declaration ---------------------------------
+
+/// Every source in names/ reaches the header beside what it backs. The control: a parameter without
+/// a source in the test document says nothing of one.
+#[test]
+fn each_source_is_named_beside_what_it_backs() {
+    let text = kernel_header();
+    let block = blocks(&text)
+        .into_iter()
+        .find(|(_, d)| d.contains(" sceKernelStat("))
+        .expect("sceKernelStat is declared");
+    let joined = block.0.replace("\n * ", " ");
+    assert!(
+        joined.contains(
+            "source of the returns: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 \
+             sys/kern/syscalls.master:366"
+        ),
+        "{joined}"
+    );
+    assert!(
+        joined.contains("param 0 (path): source of the name and type: freebsd"),
+        "{joined}"
+    );
+    let mut doc = names_doc();
+    function_of(&mut doc, "sceImeGetPanelSize")["params"][0]
+        .as_object_mut()
+        .expect("a parameter")
+        .remove("sources");
+    let measured = measured_doc();
+    let faults = atlas_choices::names::check_all(
+        &doc,
+        Some(&measured),
+        None,
+        &[],
+        support::pinned().headers(),
+    );
+    assert!(
+        faults.iter().any(|f| f.code == "missing-source"),
+        "{faults:?}"
+    );
+}
+
+/// ABI-76, decision-38: a name for an unexported function is a reading aid, never a declaration: it
+/// lives in annotations/, which the generator never reads (its code names no such directory), and
+/// a label left in names/ refuses the header, pointing there. The control: the same names without
+/// it generate the header.
+#[test]
+fn labels_live_in_annotations_which_the_generator_never_reads() {
+    assert!(!include_str!("../src/generate.rs").contains("annotations"));
+    let measured = measured_doc();
+    let generate = |doc: &Map<String, Value>| {
+        atlas_generate::generate::header_text(
+            "libSceIme",
+            &measured,
+            doc,
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+            &Default::default(),
+            support::pinned().headers(),
+        )
+    };
+    assert_eq!(header(), generate(&names_doc()).expect("the control"));
+    let mut labelled = names_doc();
+    labelled.insert(
+        "labels".into(),
+        json!([{"address": "0x7ab0", "name": "ime_helper", "sources": [
+            {"for": ["name"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x7ab0"}]}]),
+    );
+    let refused = generate(&labelled).expect_err("a label in names/ is refused");
+    assert!(refused.0.contains("label-in-names"), "{}", refused.0);
+}
+
+// --- decision-24: documentation above the declarations (ABI-45) -----------------------------------
+
+const RUN: &str = "2026-09-24-orb93b";
+
+/// The test names document with a person's doc on sceImeGetPanelSize, its `width` and `height`, and
+/// on sceImeClose, whose declaration is the `#ifdef` pair; each doc sourced by a console run.
+fn documented_names() -> Map<String, Value> {
+    let run = json!({"for": ["doc"], "kind": "console-run", "run": RUN});
+    let mut doc = names_doc();
+    let panel = function_of(&mut doc, "sceImeGetPanelSize");
+    panel["doc"] = json!("Writes the panel's width and height.");
+    panel["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(run.clone());
+    for (i, text) in [(1, "where the width goes"), (2, "where the height goes")] {
+        panel["params"][i]["doc"] = json!(text);
+        panel["params"][i]["sources"]
+            .as_array_mut()
+            .expect("sources")
+            .push(run.clone());
+    }
+    let close = function_of(&mut doc, "sceImeClose");
+    close["doc"] = json!("Closes the IME.");
+    close["sources"].as_array_mut().expect("sources").push(run);
+    doc
+}
+
+fn documented_header() -> String {
+    atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured_doc(),
+        &documented_names(),
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("the documented names generate")
+}
+
+/// The lines directly above the first line that starts with `declaration`, back to the provenance
+/// comment's first line.
+fn above<'t>(text: &'t str, declaration: &str) -> Vec<&'t str> {
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with(declaration))
+        .unwrap_or_else(|| panic!("{declaration} is not declared"));
+    let start = lines[..at]
+        .iter()
+        .rposition(|l| l.starts_with("/* "))
+        .expect("a provenance comment");
+    lines[start..at].to_vec()
+}
+
+/// A person's doc becomes a `/** */` block with `@brief` and `@param`, the last comment before the
+/// declaration and after the provenance comment, which is unchanged. The control: the same file
+/// without the docs has no block at all, and the header is the one it was.
+#[test]
+fn a_persons_doc_is_the_block_directly_above_the_declaration() {
+    let text = documented_header();
+    let lines = above(&text, "int32_t sceImeGetPanelSize(");
+    let open = lines.iter().position(|l| *l == "/**").expect("a /** block");
+    assert_eq!(Some(&" */"), lines.last(), "{lines:#?}");
+    assert!(lines[..open].contains(&" */"), "{lines:#?}");
+    let block = lines[open..].join("\n");
+    assert_eq!(
+        "/**\n * @brief Writes the panel's width and height.\n *\n * @param width where the \
+         width goes\n * @param height where the height goes\n */",
+        block
+    );
+    // The provenance comment is the one the header carried without the doc, and names the doc's run.
+    let provenance = lines[..open].join("\n");
+    assert!(provenance.contains(&format!("source of the doc: console-run {RUN}")));
+    let plain = header();
+    assert!(!plain.contains("/**"), "a block with nothing to say");
+    assert!(!plain.contains("Descriptions marked FreeBSD"));
+    assert!(
+        !text.contains("Descriptions marked FreeBSD"),
+        "no FreeBSD text, no licence"
+    );
+}
+
+/// `sceImeClose()` is an `#ifdef` pair; a comment is not attached across a directive, so the block
+/// is written inside each branch, directly above each declaration.
+#[test]
+fn an_unspecified_declaration_carries_the_block_in_each_branch() {
+    let text = documented_header();
+    for declaration in ["int32_t sceImeClose(...);", "int32_t sceImeClose();"] {
+        let lines = above(&text, declaration);
+        let n = lines.len();
+        assert_eq!(
+            [" * @brief Closes the IME.", " */"],
+            lines[n - 2..],
+            "{declaration}: {lines:#?}"
+        );
+    }
+}
+
+/// The dump of every declaration named `name` in a translation unit that includes `header` alone.
+fn ast_dump(include_dir: &Path, header: &str, name: &str, cxx: bool) -> String {
+    let filter = format!("-ast-dump-filter={name}");
+    let out = compile_for_the_console(
+        include_dir,
+        if cxx { "only.cc" } else { "only.c" },
+        &format!("#include <orbis/{header}>\n"),
+        cxx,
+        &["-fsyntax-only", "-Xclang", "-ast-dump", "-Xclang", &filter],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// ⚠ Where clangd reads it, checked by the pinned clang itself: the doc is the comment clang attaches
+/// to the declaration, in C and in C++. The control: a declaration with no block has none attached,
+/// so the provenance comment above it is not taken for documentation.
+#[test]
+fn clang_attaches_the_block_to_the_declaration() {
+    let (result, scratch) = generated(Some(&documented_names()), None);
+    result.expect("generates");
+    let include = scratch.0.join("include");
+    for cxx in [false, true] {
+        let panel = ast_dump(&include, "libSceIme.h", "sceImeGetPanelSize", cxx);
+        assert!(panel.contains("FullComment"), "{panel}");
+        assert!(
+            panel.contains("Writes the panel's width and height."),
+            "{panel}"
+        );
+        assert!(panel.contains("ParamCommandComment"), "{panel}");
+        let close = ast_dump(&include, "libSceIme.h", "sceImeClose", cxx);
+        assert!(close.contains("Closes the IME."), "{close}");
+        let open = ast_dump(&include, "libSceIme.h", "sceImeOpen", cxx);
+        assert!(open.contains("FunctionDecl"), "{open}");
+        assert!(!open.contains("FullComment"), "{open}");
+    }
+}
+
+/// FreeBSD's descriptions as `ps4-abi generate` reads them, loaded once.
+fn shared_docs() -> &'static atlas_external::freebsd_doc::Docs {
+    static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
+        std::sync::OnceLock::new();
+    DOCS.get_or_init(docs)
+}
+
+/// libkernel's header as `ps4-abi generate` writes it from the working tree, with `names` in place of
+/// names/libkernel.yaml, and FreeBSD's descriptions when `with_docs`.
+fn kernel_generated(names: &Map<String, Value>, with_docs: bool) -> String {
+    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
+        .expect("measured");
+    let known = atlas_external::ps4libdoc::known_names(
+        "libkernel",
+        measured["image"]["source_path"].as_str().unwrap_or(""),
+        &root().join("external/ps4libdoc"),
+    )
+    .expect("known names")
+    .into_iter()
+    .map(|(nid, k)| (nid, k.name))
+    .collect();
+    atlas_generate::generate::header_text_with(
+        "libkernel",
+        &measured,
+        names,
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+        &known,
+        with_docs.then(shared_docs),
+        support::pinned().headers(),
+    )
+    .expect("libkernel generates")
+}
+
+fn kernel_names() -> Map<String, Value> {
+    read(&std::fs::read_to_string(root().join("names/libkernel.yaml")).expect("names"))
+        .expect("reads")
+}
+
+/// sceKernelMunmap, an errno wrapper of munmap(2) whose page agrees with the measurement, carries
+/// FreeBSD's one line with its reference, the errno sentence and the licence once at the top. The
+/// controls: without FreeBSD's descriptions there is no block and no licence; a person's doc
+/// replaces FreeBSD's text and keeps the errno sentence.
+#[test]
+fn freebsds_description_is_carried_with_its_reference_where_the_page_agrees() {
+    let text = kernel_generated(&kernel_names(), true);
+    let lines = above(&text, "int sceKernelMunmap(");
+    let open = lines.iter().position(|l| *l == "/**").expect("a block");
+    let block = lines[open..].join("\n").replace("\n * ", " ");
+    assert!(block.contains("@brief remove a mapping"), "{block}");
+    assert!(
+        block.contains("FreeBSD munmap(2) at 5ed7eb0d97ba (lib/libc/sys/munmap.2), matched by"),
+        "{block}"
+    );
+    assert!(
+        block.contains("Sony's behaviour is not measured."),
+        "{block}"
+    );
+    assert!(
+        block.contains(atlas_external::freebsd_doc::ERRNO),
+        "{block}"
+    );
+    let top = &text[..text.find("*/").expect("the top comment")];
+    assert_eq!(1, text.matches("Descriptions marked FreeBSD").count());
+    assert!(top.contains("Descriptions marked FreeBSD"));
+
+    let bare = kernel_generated(&kernel_names(), false);
+    // A person's doc elsewhere in names/ still has its block; only FreeBSD's are gone.
+    assert!(!above(&bare, "int sceKernelMunmap(").contains(&"/**"));
+    assert!(!bare.contains("FreeBSD munmap(2)"));
+    assert!(!bare.contains("Descriptions marked FreeBSD"));
+    // The provenance comment is the same with or without the block.
+    let provenance = |t: &str| {
+        let l = above(t, "int sceKernelMunmap(");
+        let end = l.iter().position(|l| *l == " */").expect("its end");
+        l[..=end].join("\n")
+    };
+    assert_eq!(provenance(&bare), provenance(&text));
+
+    let mut names = kernel_names();
+    let munmap = function_of(&mut names, "sceKernelMunmap");
+    munmap["doc"] = json!("Unmaps the range.");
+    munmap["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(json!({"for": ["doc"], "kind": "console-run", "run": RUN}));
+    let mine = kernel_generated(&names, true);
+    let lines = above(&mine, "int sceKernelMunmap(");
+    let open = lines.iter().position(|l| *l == "/**").expect("a block");
+    let block = lines[open..].join("\n");
+    assert!(block.contains("@brief Unmaps the range."), "{block}");
+    assert!(!block.contains("FreeBSD"), "{block}");
+    assert!(
+        block.contains(atlas_external::freebsd_doc::ERRNO),
+        "{block}"
+    );
+}
+
+/// ABI-130: sceKernelUsleep converts errno itself, outside the errno-wrapper template and the
+/// errno-return forwarder, and its block carries the errno sentence. The control: the same record
+/// without its errno_conversion carries none.
+#[test]
+fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
+    let mut measured =
+        atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
+            .expect("measured");
+    let known: std::collections::BTreeMap<String, String> = atlas_external::ps4libdoc::known_names(
+        "libkernel",
+        measured["image"]["source_path"].as_str().unwrap_or(""),
+        &root().join("external/ps4libdoc"),
+    )
+    .expect("known names")
+    .into_iter()
+    .map(|(nid, k)| (nid, k.name))
+    .collect();
+    let usleep = atlas_choices::names::nid("sceKernelUsleep");
+    let block = |measured: &Value| {
+        let text = atlas_generate::generate::header_text_with(
+            "libkernel",
+            measured,
+            &kernel_names(),
+            "names/libkernel.yaml",
+            "measured/libkernel.json",
+            &known,
+            Some(shared_docs()),
+            support::pinned().headers(),
+        )
+        .expect("libkernel generates");
+        let lines = above(&text, "int32_t sceKernelUsleep(");
+        let open = lines.iter().position(|l| *l == "/**").expect("a block");
+        lines[open..].join("\n").replace("\n * ", " ")
+    };
+    let record = &measured["functions"][&usleep];
+    assert!(record["errno_conversion"].is_object(), "{record}");
+    assert!(record["errno_wrapper"].is_null() && record["forwarder"].is_null());
+    let with = block(&measured);
+    assert!(with.contains(atlas_external::freebsd_doc::ERRNO), "{with}");
+    measured["functions"][&usleep]
+        .as_object_mut()
+        .expect("a record")
+        .remove("errno_conversion");
+    let without = block(&measured);
+    assert!(!without.contains("0x80020000 | errno"), "{without}");
+}
+
+/// The page is taken only where it agrees with the measurement: munmap(2) takes two arguments, and
+/// a record whose floor is three matches no page. The control is the record as measured.
+#[test]
+fn a_page_that_disagrees_with_the_measurement_describes_nothing() {
+    let measured = atlas_generate::generate::measured_for(&root().join("measured"), "libkernel")
+        .expect("measured");
+    let nid = atlas_choices::names::nid("sceKernelMunmap");
+    let known = |n: &str| (n == nid).then(|| "sceKernelMunmap".to_string());
+    let record = measured["functions"][&nid].clone();
+    let found = shared_docs()
+        .describe(&nid, &record, Some("sceKernelMunmap"), &known)
+        .expect("munmap(2) agrees");
+    assert_eq!("munmap", found.description.name);
+    let mut perturbed = record;
+    perturbed["arity"]["floor"]["value"] = json!(3);
+    assert_eq!(
+        None,
+        shared_docs().describe(&nid, &perturbed, Some("sceKernelMunmap"), &known)
+    );
+}
+
+// --- SDK gates (ABI-112) ---------------------------------------------------------------------------
+
+fn gated(differs: Value, lower_floor: Value) -> Value {
+    json!({"sdk_gates": {
+        "gates": [{"in": "0x14aa0", "at": "0x14ac8", "condition": "jbe", "constant": "0x07ffffff"}],
+        "arms": [
+            {"sdk": {"from": null, "below": "0x08000000"}, "planted": "0x07ffffff",
+             "floor": lower_floor, "syscalls": [240], "stub_calls": [], "end": "returned"},
+            {"sdk": {"from": "0x08000000", "below": null}, "planted": "0x08000000",
+             "floor": null, "syscalls": [240], "stub_calls": [], "end": "returned"}],
+        "differs": differs,
+        "declared": {"from": "0x08000000", "below": null}}})
+}
+
+/// A fact the arms have differently is shown arm by arm and never as one; the control, arms that
+/// agree, shows no arm at all. A function without a gate says nothing of one.
+#[test]
+fn a_gated_declaration_names_each_arm_where_they_differ() {
+    let lines = atlas_generate::generate::gate_lines(&gated(json!(["floor"]), json!(1)))
+        .expect("a gated function has lines");
+    let text = lines.join("\n");
+    assert!(text.contains("jbe 0x07ffffff at 0x14ac8"), "{text}");
+    assert!(
+        text.contains("declared arm's, SDK 0x08000000 and above"),
+        "{text}"
+    );
+    assert!(text.contains("arm SDK below 0x08000000: floor 1"), "{text}");
+    assert!(
+        text.contains("arm SDK 0x08000000 and above: floor null"),
+        "{text}"
+    );
+    let same = atlas_generate::generate::gate_lines(&gated(json!([]), Value::Null))
+        .expect("a gated function has lines")
+        .join("\n");
+    assert!(!same.contains("arm SDK"), "{same}");
+    assert!(same.contains("the same floor"), "{same}");
+    assert_eq!(None, atlas_generate::generate::gate_lines(&json!({})));
+}

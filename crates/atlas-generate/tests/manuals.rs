@@ -1,0 +1,948 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The manual pages (decision-33, ABI-133): that man/ is what the generator writes now, that every page
+//! has its sections from their sources, that prose comes only from names/, that RETURN VALUES says
+//! what is measured and nothing more, that a `see_also` is held to what exists, and that every page
+//! passes the pinned mandoc's lint. Each check beside the control that shows it failing.
+
+mod support;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use atlas_generate::manuals::{self, Library};
+use serde_json::{json, Map, Value};
+
+fn root() -> PathBuf {
+    support::root().to_path_buf()
+}
+
+/// FreeBSD's pinned trees and external/freebsd-man, once. ⚠ Missing either fails, never skips.
+fn docs() -> &'static atlas_external::freebsd_doc::Docs {
+    static DOCS: OnceLock<atlas_external::freebsd_doc::Docs> = OnceLock::new();
+    DOCS.get_or_init(|| {
+        atlas_external::freebsd_doc::Docs::load(
+            &support::pinned().trees,
+            &root().join(atlas_external::freebsd_doc::DIR),
+        )
+        .expect("the pinned trees and external/freebsd-man")
+    })
+}
+
+/// Every function the committed headers declare, once.
+fn declared() -> &'static BTreeMap<String, manuals::Declared> {
+    static DECLARED: OnceLock<BTreeMap<String, manuals::Declared>> = OnceLock::new();
+    DECLARED.get_or_init(|| {
+        manuals::declared(&root().join("names"), &roots(), &external(), &all()).expect("declared")
+    })
+}
+
+fn roots() -> Vec<atlas_generate::roots::Root> {
+    atlas_generate::roots::of_platform(
+        &root().join("measured"),
+        atlas_generate::firmware::REFERENCE,
+    )
+    .expect("the roots")
+}
+
+fn external() -> PathBuf {
+    root().join("external/ps4libdoc")
+}
+
+/// Every library, as `ps4-abi manuals` reads them.
+fn all() -> Vec<String> {
+    let mut all = atlas_generate::generate::libraries(&root().join("names"));
+    all.extend(atlas_generate::generate::measured_libraries(
+        &root().join("measured"),
+    ));
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Every page from the committed trees, once.
+fn pages() -> &'static BTreeMap<String, String> {
+    static PAGES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    PAGES.get_or_init(|| {
+        manuals::manuals(
+            &root().join("names"),
+            &roots(),
+            &external(),
+            docs(),
+            support::pinned().headers(),
+            &all(),
+            &all(),
+        )
+        .expect("the committed trees give pages")
+    })
+}
+
+/// One library's inputs, with `names_doc` in place of its names file when given.
+struct Inputs {
+    measured: atlas_generate::generate::Measured,
+    names_doc: Map<String, Value>,
+    names: BTreeMap<String, String>,
+    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    names_path: String,
+}
+
+impl Inputs {
+    fn of(library: &str, names_doc: Option<Map<String, Value>>) -> Inputs {
+        let measured = atlas_generate::generate::measured_roots(
+            &roots(),
+            Some(&external()),
+            &[library.into()],
+        )
+        .expect("measured")
+        .remove(0);
+        let named = atlas_generate::generate::named(
+            &root().join("names"),
+            library,
+            &measured.measured,
+            &measured.older,
+            Some(&external()),
+        )
+        .expect("named");
+        let known = atlas_external::ps4libdoc::known_names(
+            library,
+            measured.measured["image"]["source_path"]
+                .as_str()
+                .unwrap_or(""),
+            &external(),
+        )
+        .expect("known names");
+        Inputs {
+            names_doc: names_doc.unwrap_or(named.names_doc),
+            names: named.known,
+            known,
+            names_path: named.shown,
+            measured,
+        }
+    }
+
+    fn library<'a>(&'a self, docs: &'a atlas_external::freebsd_doc::Docs) -> Library<'a> {
+        Library {
+            library: &self.measured.library,
+            measured: &self.measured.measured,
+            names_doc: &self.names_doc,
+            names: &self.names,
+            known: &self.known,
+            names_path: &self.names_path,
+            measured_path: &self.measured.shown,
+            docs: Some(docs),
+        }
+    }
+}
+
+fn nid(name: &str) -> String {
+    atlas_choices::names::nid(name)
+}
+
+/// A names document with one entry, `sceKernelUsleep`'s, as `entry` spells it.
+fn usleep_names(entry: Value) -> Map<String, Value> {
+    let mut doc = Map::new();
+    doc.insert("schema".into(), json!(atlas_choices::names::SCHEMA));
+    doc.insert("library".into(), json!("libkernel"));
+    doc.insert("functions".into(), json!([entry]));
+    doc.insert("structures".into(), json!([]));
+    doc
+}
+
+/// The text of a page's section `name`, up to the next `.Sh`.
+fn section<'p>(page: &'p str, name: &str) -> &'p str {
+    let start = page
+        .find(&format!(".Sh {name}\n"))
+        .unwrap_or_else(|| panic!("no {name} in:\n{page}"));
+    let rest = &page[start + 5 + name.len()..];
+    &rest[..rest.find("\n.Sh ").map_or(rest.len(), |e| e + 1)]
+}
+
+/// A page's text lines joined, as a reader reads a sentence the generator broke.
+fn prose(text: &str) -> String {
+    text.lines()
+        .filter(|l| !l.starts_with('.'))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+const SECTIONS: &[&str] = &[
+    "NAME",
+    "LIBRARY",
+    "SYNOPSIS",
+    "DESCRIPTION",
+    "RETURN VALUES",
+    "ERRORS",
+    "SEE ALSO",
+    "HISTORY",
+    "PROVENANCE",
+];
+
+// --- what is on disk ------------------------------------------------------------------------------
+
+/// ⚠ man/ is generated. A hand edit there, or a page left behind by a change to its inputs, is
+/// caught here; `ps4-abi manuals --check` is the gate's, and probe-cli's stale test is its control.
+#[test]
+fn man_is_exactly_what_the_generator_writes_now() {
+    let pages = pages();
+    let dir = root().join(manuals::DIR);
+    let mut on_disk: Vec<String> = std::fs::read_dir(dir.join("man3"))
+        .expect("man/man3")
+        .flatten()
+        .map(|e| format!("man3/{}", e.file_name().to_string_lossy()))
+        .collect();
+    on_disk.sort();
+    // decision-40: LICENSE-FreeBSD beside man3/, where a page carries FreeBSD's text.
+    let listed: Vec<String> = pages
+        .keys()
+        .filter(|k| k.starts_with("man3/"))
+        .cloned()
+        .collect();
+    assert_eq!(listed, on_disk);
+    assert_eq!(
+        pages.contains_key(manuals::LICENCE_FILE),
+        dir.join(manuals::LICENCE_FILE).is_file()
+    );
+    for (name, text) in pages {
+        let current = std::fs::read_to_string(dir.join(name)).expect("readable");
+        assert!(
+            current == *text,
+            "man/{name} is not what the generator writes now"
+        );
+    }
+}
+
+/// A page for every function a header declares, and none for one it does not: each declaration in
+/// include/orbis names a page.
+#[test]
+fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
+    let pages = pages();
+    let declared = declared();
+    assert!(declared.len() >= 90, "too few declared: {}", declared.len());
+    let names: Vec<String> = declared.keys().map(|n| manuals::file(n)).collect();
+    assert_eq!(pages.keys().cloned().collect::<Vec<_>>(), names);
+    for name in declared.keys() {
+        let (library, header) = (
+            &declared[name].library,
+            if name.starts_with("sce") {
+                ""
+            } else {
+                ".unprefixed"
+            },
+        );
+        let text =
+            std::fs::read_to_string(root().join(format!("include/orbis/{library}{header}.h")))
+                .expect("the header");
+        assert!(
+            text.lines()
+                .any(|l| l.contains(&format!(" {name}(")) && !l.starts_with(' ')),
+            "{name} has a page and no declaration in {library}{header}.h"
+        );
+    }
+    for (name, page) in pages {
+        let at: Vec<usize> = SECTIONS
+            .iter()
+            .map(|s| {
+                page.find(&format!("\n.Sh {s}\n"))
+                    .unwrap_or_else(|| panic!("{name}: no {s}"))
+            })
+            .collect();
+        assert!(
+            at.windows(2).all(|w| w[0] < w[1]),
+            "{name}: sections out of order"
+        );
+    }
+}
+
+/// Each section from the source decision-33 names: SYNOPSIS is the header's declaration, LIBRARY
+/// the NID, HISTORY ps4libdoc's first dump, PROVENANCE a pointer to the evidence, which is the
+/// header's comment ([`manuals::evidence`], ABI-141).
+#[test]
+fn each_section_is_from_its_source() {
+    let docs = docs();
+    let inputs = Inputs::of("libkernel", None);
+    let lib = inputs.library(docs);
+    let page = manuals::page(&lib, &nid("sceKernelUsleep")).expect("a page");
+    let synopsis = section(&page, "SYNOPSIS");
+    assert!(synopsis.contains(".In orbis/libkernel.h"), "{synopsis}");
+    assert!(
+        synopsis.contains(".Ft \"int32_t\"\n.Fn sceKernelUsleep \"int64_t\""),
+        "{synopsis}"
+    );
+    assert!(section(&page, "LIBRARY").contains("1jfXLRVzisc"));
+    let history = prose(section(&page, "HISTORY"));
+    assert!(
+        history.contains("first list the export in 1.05"),
+        "{history}"
+    );
+    // PROVENANCE points at the evidence; the evidence is the header's comment, sentence by sentence.
+    assert_eq!(
+        "The evidence for each fact is in the comment above the declaration in orbis/libkernel.h, \
+         and on the function's page of the site, libkernel/sceKernelUsleep.html.",
+        prose(section(&page, "PROVENANCE"))
+    );
+    let provenance = manuals::evidence(&lib, &nid("sceKernelUsleep"))
+        .expect("the evidence")
+        .join(" ");
+    assert!(
+        provenance.contains("0x80020000 | errno on failure"),
+        "{provenance}"
+    );
+    let comment = atlas_generate::generate::function_provenance_of(
+        lib.measured,
+        lib.names_doc,
+        &nid("sceKernelUsleep"),
+        lib.names,
+        lib.names_path,
+        lib.measured_path,
+    )
+    .expect("the provenance");
+    for sentence in &comment.sentences {
+        let first: String = sentence
+            .split_whitespace()
+            .take(4)
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            provenance.contains(&first),
+            "{first:?} missing from {provenance}"
+        );
+    }
+    // A named function with parameters: the names file's spelling.
+    let unlink = manuals::page(&lib, &nid("sceKernelUnlink")).expect("a page");
+    assert!(
+        section(&unlink, "SYNOPSIS").contains(".Ft \"int\"\n.Fn sceKernelUnlink \"char *path\"")
+    );
+}
+
+// --- prose comes only from names/ -----------------------------------------------------------------
+
+/// No sentence of FreeBSD's reaches a page: only its `.Xr`. The control: the same sentence in a
+/// names doc does reach it, so the check can see it.
+#[test]
+fn no_freebsd_sentence_reaches_a_page_and_a_names_doc_does() {
+    let docs = docs();
+    let pages = pages();
+    let declared = declared();
+    let mut matched = 0;
+    let mut by_library: BTreeMap<String, Inputs> = BTreeMap::new();
+    for (name, d) in declared {
+        let inputs = by_library
+            .entry(d.library.clone())
+            .or_insert_with(|| Inputs::of(&d.library, None));
+        let lib = inputs.library(docs);
+        let Some(record) = lib.measured["functions"].get(&d.nid) else {
+            continue;
+        };
+        let Some(f) = docs.describe(&d.nid, record, Some(name), &|n| lib.names.get(n).cloned())
+        else {
+            continue;
+        };
+        matched += 1;
+        let page = &pages[&manuals::file(name)];
+        assert!(
+            !prose(page).contains(&f.description.text),
+            "{name}: FreeBSD's {:?} reached its page",
+            f.description.text
+        );
+        assert!(
+            page.contains(&format!(
+                ".Xr \"{}\" {}",
+                f.description.name, f.description.section
+            )),
+            "{name}: no .Xr to {}",
+            f.description.name
+        );
+    }
+    assert!(
+        matched >= 5,
+        "too few functions matched to FreeBSD: {matched}"
+    );
+
+    // The control: a person's doc carrying FreeBSD's very words is on the page.
+    let words = "suspend process execution for an interval measured in microseconds";
+    let inputs = Inputs::of(
+        "libkernel",
+        Some(usleep_names(
+            json!({"function": "sceKernelUsleep", "doc": words}),
+        )),
+    );
+    let page = manuals::page(&inputs.library(docs), &nid("sceKernelUsleep")).expect("a page");
+    assert!(prose(&page).contains(words), "{page}");
+    assert!(!prose(section(&page, "DESCRIPTION")).contains(manuals::NOT_DESCRIBED));
+}
+
+/// A function nobody described gets a page that says so, and a person's parameter and return docs
+/// and errors are the page's.
+#[test]
+fn an_undescribed_function_says_so_and_a_described_one_carries_its_text() {
+    let docs = docs();
+    let bare = Inputs::of(
+        "libkernel",
+        Some(usleep_names(json!({"function": "sceKernelUsleep"}))),
+    );
+    let page = manuals::page(&bare.library(docs), &nid("sceKernelUsleep")).expect("a page");
+    assert!(prose(section(&page, "DESCRIPTION")).contains(manuals::NOT_DESCRIBED));
+    assert!(page.contains(".Nd \"not described\""));
+    assert!(prose(section(&page, "ERRORS")).contains(manuals::NO_ERRORS));
+    // Measured facts, and nothing about how they were learned: the conversion where it is measured,
+    // and the width.
+    let rv = prose(section(&page, "RETURN VALUES"));
+    assert_eq!(
+        "The return value is 32 bits wide.",
+        rv.replace(atlas_external::freebsd_doc::ERRNO, "").trim(),
+        "{rv}"
+    );
+
+    let described = Inputs::of(
+        "libkernel",
+        Some(usleep_names(json!({
+            "function": "sceKernelUsleep",
+            "returns": "int32_t",
+            "params": [{"name": "usec", "type": "int64_t", "doc": "how long, in microseconds"}],
+            "doc": "Sleeps. It wakes early on nothing.",
+            "returns_doc": "Zero once the time has passed.",
+            "errors": [{"code": "EINVAL", "text": "The time is out of range."}],
+            "see_also": ["sceKernelNanosleep(3)", "nanosleep(2)"],
+        }))),
+    );
+    let page = manuals::page(&described.library(docs), &nid("sceKernelUsleep")).expect("a page");
+    let description = section(&page, "DESCRIPTION");
+    assert!(
+        description.contains("Sleeps.\nIt wakes early on nothing."),
+        "{description}"
+    );
+    assert!(description.contains(".It Fa \"usec\"\nhow long, in microseconds"));
+    assert!(page.contains(".Nd \"Sleeps. It wakes early on nothing\""));
+    assert!(section(&page, "RETURN VALUES").contains("Zero once the time has passed."));
+    assert!(section(&page, "ERRORS").contains(".It Bq Er \"EINVAL\"\nThe time is out of range."));
+    let see = section(&page, "SEE ALSO");
+    assert!(
+        see.contains(".Xr \"nanosleep\" 2 ,\n.Xr \"sceKernelNanosleep\" 3 ,\n.Xr \"usleep\" 3\n"),
+        "{see}"
+    );
+}
+
+// --- RETURN VALUES --------------------------------------------------------------------------------
+
+/// SCE's errno conversion is stated exactly where converts_errno holds. The control: the same record
+/// with the conversion removed says nothing of it, and with the return width removed too, says
+/// that nothing is measured.
+#[test]
+fn return_values_state_the_errno_conversion_exactly_where_it_is_measured() {
+    let docs = docs();
+    let inputs = Inputs::of("libkernel", None);
+    let lib = inputs.library(docs);
+    for name in ["sceKernelUsleep", "sceKernelUnlink"] {
+        let record = &lib.measured["functions"][nid(name)];
+        assert!(
+            atlas_external::freebsd_man::converts_errno(record),
+            "{name}"
+        );
+        let page = manuals::page(&lib, &nid(name)).expect("a page");
+        let rv = prose(section(&page, "RETURN VALUES"));
+        assert!(rv.contains("0x80020000 | errno"), "{name}: {rv}");
+        assert!(!rv.contains(manuals::RETURN_NOT_KNOWN), "{name}: {rv}");
+    }
+    let mut stripped = inputs.measured.clone();
+    let record = &mut stripped.measured["functions"][nid("sceKernelUsleep")];
+    let obj = record.as_object_mut().expect("a record");
+    for key in ["errno_wrapper", "forwarder", "errno_conversion"] {
+        obj.remove(key);
+    }
+    assert!(!atlas_external::freebsd_man::converts_errno(record));
+    let control = Inputs {
+        measured: stripped,
+        names_doc: inputs.names_doc.clone(),
+        names: inputs.names.clone(),
+        known: inputs.known.clone(),
+        names_path: inputs.names_path.clone(),
+    };
+    let page = manuals::page(&control.library(docs), &nid("sceKernelUsleep")).expect("a page");
+    let rv = prose(section(&page, "RETURN VALUES"));
+    assert!(!rv.contains("0x80020000"), "{rv}");
+    assert!(rv.contains("32 bits wide"), "{rv}");
+
+    let mut bare = control.measured.clone();
+    let obj = bare.measured["functions"][nid("sceKernelUsleep")]
+        .as_object_mut()
+        .expect("a record");
+    obj.remove("return_use");
+    obj.remove("returns");
+    let bare = Inputs {
+        measured: bare,
+        ..control
+    };
+    let page = manuals::page(&bare.library(docs), &nid("sceKernelUsleep"));
+    // With no return type measured, the header declares nothing from the measurement alone.
+    assert!(page.is_err(), "declared with no return measured: {page:?}");
+    let named = Inputs {
+        names_doc: usleep_names(json!({"function": "sceKernelUsleep"})),
+        ..bare
+    };
+    let page = manuals::page(&named.library(docs), &nid("sceKernelUsleep")).expect("a page");
+    let rv = prose(section(&page, "RETURN VALUES"));
+    assert!(rv.contains(manuals::RETURN_NOT_KNOWN), "{rv}");
+    assert!(
+        !rv.contains("0x80020000") && !rv.contains("bits wide"),
+        "{rv}"
+    );
+}
+
+/// Every committed page says the conversion exactly where its record has it.
+#[test]
+fn every_page_states_the_conversion_where_its_record_converts() {
+    let pages = pages();
+    let declared = declared();
+    let mut by_library: BTreeMap<String, Inputs> = BTreeMap::new();
+    let (mut yes, mut no) = (0, 0);
+    for (name, d) in declared {
+        let inputs = by_library
+            .entry(d.library.clone())
+            .or_insert_with(|| Inputs::of(&d.library, None));
+        let converts = inputs.measured.measured["functions"]
+            .get(&d.nid)
+            .is_some_and(atlas_external::freebsd_man::converts_errno);
+        let rv = prose(section(&pages[&manuals::file(name)], "RETURN VALUES"));
+        assert_eq!(converts, rv.contains("0x80020000 | errno"), "{name}: {rv}");
+        if converts {
+            yes += 1;
+        } else {
+            no += 1;
+        }
+    }
+    assert!(yes >= 2 && no >= 2, "{yes} convert, {no} do not");
+}
+
+// --- see_also -------------------------------------------------------------------------------------
+
+/// A see_also names a declared function or a page in a pinned FreeBSD tree; anything else is
+/// refused, and so is a page that would carry it.
+#[test]
+fn a_see_also_naming_nothing_declared_or_pinned_is_refused() {
+    let docs = docs();
+    let declared = declared();
+    let is = |n: &str| declared.contains_key(n);
+    let good = usleep_names(json!({"function": "sceKernelUsleep",
+        "see_also": ["sceKernelUnlink(3)", "nanosleep(2)", "fstat(2)", "intro(2)"]}));
+    assert!(manuals::see_also_faults(&good, &is, docs).is_empty());
+    let bad = usleep_names(json!({"function": "sceKernelUsleep",
+        "see_also": ["sceKernelNoSuch(3)", "nosuchpage(2)", "sceKernelUnlink(2)"]}));
+    let faults = manuals::see_also_faults(&bad, &is, docs);
+    let at: Vec<&str> = faults.iter().map(|f| f.at.as_str()).collect();
+    assert_eq!(
+        vec![
+            "functions.sceKernelUsleep.see_also[0]",
+            "functions.sceKernelUsleep.see_also[1]",
+            "functions.sceKernelUsleep.see_also[2]",
+        ],
+        at
+    );
+    assert!(faults.iter().all(|f| f.code == "bad-see-also"));
+}
+
+// --- mandoc ---------------------------------------------------------------------------------------
+
+fn mandoc() -> PathBuf {
+    let m = support::pinned().mandoc.clone();
+    assert!(
+        m.is_file(),
+        "no {}: run `cargo xtask bootstrap`",
+        m.display()
+    );
+    m
+}
+
+/// Every page passes `mandoc -T lint -W style` from the pin. The control: a planted malformed macro,
+/// and a cross reference to a page nothing has, each fail.
+#[test]
+fn every_page_passes_the_pinned_mandoc_lint_and_a_planted_fault_fails() {
+    let docs = docs();
+    let pages = pages();
+    let declared = declared();
+    let known = |n: &str, s: &str| {
+        (s == manuals::SECTION && declared.contains_key(n)) || docs.has_page(n, s)
+    };
+    let messages = manuals::lint(&mandoc(), pages, &known).expect("mandoc runs");
+    assert_eq!(Vec::<String>::new(), messages);
+
+    let (name, page) = pages
+        .iter()
+        .find(|(n, _)| n.ends_with("/sceKernelUsleep.3"))
+        .expect("sceKernelUsleep's page");
+    let mut planted = BTreeMap::new();
+    planted.insert(
+        name.clone(),
+        page.replace(".Sh ERRORS\n", ".Sh ERRORS\n.Bl -tag\n"),
+    );
+    let messages = manuals::lint(&mandoc(), &planted, &known).expect("mandoc runs");
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("man/man3/sceKernelUsleep.3")),
+        "{messages:?}"
+    );
+    let mut dangling = BTreeMap::new();
+    dangling.insert(
+        name.clone(),
+        page.replace(
+            ".Xr \"usleep\" 3\n",
+            ".Xr \"usleep\" 3 ,\n.Xr \"nosuchpage\" 3\n",
+        ),
+    );
+    let messages = manuals::lint(&mandoc(), &dangling, &known).expect("mandoc runs");
+    assert!(
+        messages.iter().any(|m| m.contains("nosuchpage")),
+        "{messages:?}"
+    );
+}
+
+/// A missing mandoc is an error, never a lint that passes.
+#[test]
+fn control_no_mandoc_is_an_error() {
+    let pages = BTreeMap::new();
+    assert!(manuals::lint(Path::new("/nonexistent/mandoc"), &pages, &|_, _| true).is_err());
+}
+
+// --- the names fields -----------------------------------------------------------------------------
+
+const FIELDS: &str = r#"schema: "ps4-abi-names/1"
+library: "libkernel"
+
+functions:
+- function: "sceKernelUsleep"
+  returns: "int32_t"
+  returns_doc: "Zero once the time has passed."
+  errors:
+  - {"code": "EINVAL", "text": "The time is out of range."}
+  - {"code": "0x80020016", "text": "The same, as SCE returns it."}
+  see_also: ["nanosleep(2)", "sceKernelUnlink(3)"]
+  sources:
+  - {"for": ["returns", "returns_doc", "errors"], "kind": "console-run", "run": "2026-09-24-orb93b"}
+"#;
+
+/// The faults `names::check` gives `text` at the entry's manual fields and sources.
+fn manual_faults(text: &str) -> Vec<(String, &'static str)> {
+    let doc = atlas_choices::names::read(text).expect("reads");
+    let inputs = Inputs::of("libkernel", None);
+    support::check(&doc, &inputs.measured.measured)
+        .into_iter()
+        .filter(|f| {
+            ["returns_doc", "errors", "see_also", "sources"]
+                .iter()
+                .any(|k| f.at.contains(k))
+        })
+        .map(|f| (f.at, f.code))
+        .collect()
+}
+
+/// returns_doc, errors and see_also are read, written back byte for byte, and pass the check. The
+/// controls: each malformed, or its source missing or of a kind that backs no prose, is refused.
+#[test]
+fn the_manual_fields_round_trip_and_a_malformed_one_is_refused() {
+    let doc = atlas_choices::names::read(FIELDS).expect("reads");
+    assert_eq!(FIELDS, atlas_choices::names::write(&doc, ""));
+    assert_eq!(Vec::<(String, &str)>::new(), manual_faults(FIELDS));
+
+    let no_source = FIELDS.replace(r#""returns", "returns_doc", "errors""#, r#""returns""#);
+    let faults = manual_faults(&no_source);
+    assert_eq!(
+        2,
+        faults.iter().filter(|f| f.1 == "missing-source").count(),
+        "{faults:?}"
+    );
+
+    let measurement = FIELDS.replace(
+        r#"{"for": ["returns", "returns_doc", "errors"], "kind": "console-run", "run": "2026-09-24-orb93b"}"#,
+        r#"{"for": ["returns", "errors"], "kind": "console-run", "run": "2026-09-24-orb93b"}
+  - {"for": ["returns_doc"], "kind": "measurement", "fact": "x"}"#,
+    );
+    let faults = manual_faults(&measurement);
+    assert!(faults.iter().any(|f| f.1 == "bad-source"), "{faults:?}");
+
+    for (from, to, code) in [
+        (r#""code": "EINVAL""#, r#""code": "not a code""#, "bad-doc"),
+        (r#""code": "0x80020016""#, r#""code": "EINVAL""#, "bad-doc"),
+        ("\"The time is out of range.\"", "\"\"", "bad-doc"),
+        (
+            "\"Zero once the time has passed.\"",
+            "\"two\\nlines\"",
+            "bad-doc",
+        ),
+        ("\"nanosleep(2)\"", "\"nanosleep\"", "bad-see-also"),
+        ("\"sceKernelUnlink(3)\"", "\"nanosleep(2)\"", "bad-see-also"),
+    ] {
+        let text = FIELDS.replace(from, to);
+        assert_ne!(FIELDS, text, "{from} is in the fixture");
+        let faults = manual_faults(&text);
+        assert!(faults.iter().any(|f| f.1 == code), "{to}: {faults:?}");
+    }
+}
+
+// --- ASCII (ABI-140) ------------------------------------------------------------------------------
+
+/// Every file under `dir`, recursively, with its bytes.
+fn files_under(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .flatten()
+    {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(files_under(&path));
+        } else {
+            let bytes = std::fs::read(&path).expect("readable");
+            out.push((path, bytes));
+        }
+    }
+    out
+}
+
+/// Every file `ps4-abi generate`, `ps4-abi libc-report` and `ps4-abi manuals` write now, and every file
+/// under include/ and man/, is ASCII: measured/'s sentences carry `⚠`, `—` and `…`, and the writers
+/// spell them (atlas_generate::ascii). The control is the next test's.
+#[test]
+fn every_header_and_page_written_is_ascii() {
+    let names = root().join("names");
+    let mut written: BTreeMap<String, String> = atlas_generate::generate::generate_roots(
+        &names,
+        &roots(),
+        Some(&external()),
+        Some(docs()),
+        support::pinned().headers(),
+        &all(),
+    )
+    .expect("the headers");
+    written.insert(
+        "libc-report.md".into(),
+        atlas_generate::libc_report::current(
+            &root().join("measured"),
+            &root().join("external/ps4libdoc"),
+            support::pinned(),
+        )
+        .expect("the libc report"),
+    );
+    written.extend(pages().iter().map(|(k, v)| (k.clone(), v.clone())));
+    assert!(written.len() > 3, "{:?}", written.keys());
+    for (name, text) in &written {
+        let at = text.find(|c: char| !c.is_ascii());
+        assert!(at.is_none(), "{name}: not ASCII at byte {at:?}");
+    }
+    for dir in ["include", manuals::DIR] {
+        let files = files_under(&root().join(dir));
+        assert!(!files.is_empty(), "nothing under {dir}");
+        for (path, bytes) in files {
+            assert!(bytes.is_ascii(), "{}: not ASCII", path.display());
+        }
+    }
+}
+
+/// A sentence planted in a measured fact reaches the header's provenance, and one planted in a
+/// person's doc reaches the page's DESCRIPTION, each spelled in ASCII as its writer spells it. The
+/// control: each reaches its writer's input as planted, so without the transliteration it would be
+/// in the output. (A measured sentence reaches no page since ABI-141: only the site's evidence.)
+#[test]
+fn a_planted_sentence_reaches_both_writers_in_ascii_and_their_input_as_planted() {
+    const PLANTED: &str = "planted ⚠ one — two … three → four ≠ five";
+    let docs = docs();
+    let usleep = nid("sceKernelUsleep");
+    let mut inputs = Inputs::of(
+        "libkernel",
+        Some(usleep_names(
+            json!({"function": "sceKernelUsleep", "returns": "int32_t", "doc": PLANTED,
+                "sources": [{"for": ["returns", "doc"], "kind": "reading",
+                             "image": "libkernel.sprx", "at": "0x0"}]}),
+        )),
+    );
+    let ceiling = &mut inputs.measured.measured["functions"][&usleep]["arity"]["ceiling"];
+    assert!(ceiling["method"].is_string(), "{ceiling}");
+    ceiling["method"] = json!(PLANTED);
+
+    let provenance = atlas_generate::generate::function_provenance_of(
+        &inputs.measured.measured,
+        &inputs.names_doc,
+        &usleep,
+        &inputs.names,
+        &inputs.names_path,
+        &inputs.measured.shown,
+    )
+    .expect("provenance");
+    assert!(
+        provenance.sentences.iter().any(|s| s.contains(PLANTED)),
+        "{:?}",
+        provenance.sentences
+    );
+
+    let evidence = manuals::evidence(&inputs.library(docs), &usleep).expect("the evidence");
+    assert!(evidence.iter().any(|s| s.contains(PLANTED)), "{evidence:?}");
+
+    assert_eq!(
+        Some(PLANTED),
+        inputs.names_doc["functions"][0]["doc"].as_str()
+    );
+    let page = manuals::page(&inputs.library(docs), &usleep).expect("a page");
+    assert!(page.is_ascii(), "{page}");
+    assert!(
+        prose(section(&page, "DESCRIPTION")).contains(&atlas_generate::ascii::mdoc(PLANTED)),
+        "{page}"
+    );
+
+    let header = atlas_generate::generate::header_text(
+        "libkernel",
+        &inputs.measured.measured,
+        &inputs.names_doc,
+        &inputs.names_path,
+        &inputs.measured.shown,
+        &inputs.names,
+        support::pinned().headers(),
+    )
+    .expect("a header");
+    assert!(header.is_ascii());
+    let comment: String = header
+        .lines()
+        .map(|l| l.trim_start_matches(" * "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        comment.contains(&atlas_generate::ascii::plain(PLANTED)),
+        "{header}"
+    );
+}
+
+/// The mdoc spellings render as the characters they stand for, by the pinned mandoc, and pass its
+/// lint. The control: the page with the escapes left out renders none of them.
+#[test]
+fn the_mdoc_spellings_render_as_their_characters() {
+    const PLANTED: &str = "one — two → three ≠ four … five ⚠ six";
+    let page = format!(
+        ".Dd {}\n.Dt X 3\n.Os PS4\n.Sh NAME\n.Nm x\n.Nd x\n.Sh DESCRIPTION\n{}\n",
+        manuals::DATE,
+        manuals::text_lines(PLANTED).join("\n")
+    );
+    assert!(page.is_ascii(), "{page}");
+    let text = manuals::render(&mandoc(), &page, 80)
+        .expect("mandoc renders")
+        .join(" ");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        text.contains("one — two → three ≠ four ... five Warning: six"),
+        "{text}"
+    );
+    let known = |_: &str, _: &str| true;
+    let mut one = BTreeMap::new();
+    one.insert("man3/x.3".to_string(), page.clone());
+    assert_eq!(
+        Vec::<String>::new(),
+        manuals::lint(&mandoc(), &one, &known).expect("mandoc runs")
+    );
+
+    let bare = page
+        .replace("\\(em", "--")
+        .replace("\\(->", "->")
+        .replace("\\(!=", "!=");
+    let text = manuals::render(&mandoc(), &bare, 80)
+        .expect("mandoc renders")
+        .join(" ");
+    assert!(!text.contains(['—', '→', '≠']), "{text}");
+}
+
+// --- facts, not how they were learned (ABI-141) -----------------------------------------------------
+
+/// Whether `word` holds a run of `n` ASCII digits starting at byte `at`.
+fn digits(word: &[u8], at: usize, n: usize) -> bool {
+    word.len() >= at + n && word[at..at + n].iter().all(u8::is_ascii_digit)
+}
+
+/// Each way a page's section says how a fact was learned, as (section, what, word): a task, a
+/// decision, a method, an address, the NID outside LIBRARY, a run, a firmware outside HISTORY.
+/// `0x80020000`, SCE's error base, is a value the function returns, not an address.
+fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
+    let nid = section(page, "LIBRARY")
+        .lines()
+        .last()
+        .and_then(|l| l.strip_prefix(".Sy \""))
+        .and_then(|l| l.split('"').next())
+        .unwrap_or_default()
+        .to_string();
+    assert!(!nid.is_empty(), "no NID in LIBRARY:\n{page}");
+    let mut out = Vec::new();
+    for part in page.split("\n.Sh ").skip(1) {
+        let (name, body) = part.split_once('\n').unwrap_or((part, ""));
+        for word in body
+            .split(|c: char| c.is_whitespace() || "\"(),;:".contains(c))
+            .filter(|w| !w.is_empty())
+        {
+            let w = word.trim_end_matches('.');
+            let b = w.as_bytes();
+            let lower = w.to_ascii_lowercase();
+            let what = if w.starts_with("ABI-") && digits(b, 4, 1) {
+                Some("a task")
+            } else if w.starts_with("decision-") && digits(b, 9, 1) {
+                Some("a decision")
+            } else if lower.starts_with("method") {
+                Some("a method")
+            } else if lower.starts_with("0x") && w != "0x80020000" {
+                Some("an address")
+            } else if name != "LIBRARY" && w == nid {
+                Some("the NID")
+            } else if digits(b, 0, 4) && b.get(4) == Some(&b'-') && digits(b, 5, 2) {
+                Some("a run")
+            } else if name != "HISTORY"
+                && b.iter().position(|&c| c == b'.').is_some_and(|dot| {
+                    (1..=2).contains(&dot) && digits(b, 0, dot) && digits(b, dot + 1, 2)
+                })
+            {
+                Some("a firmware")
+            } else {
+                None
+            };
+            if let Some(what) = what {
+                out.push((name.to_string(), what, word.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// No section of any page says how a fact was learned. The control: each kind planted in a page is
+/// caught, in the section it is planted in.
+#[test]
+fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
+    let pages = pages();
+    assert!(!pages.is_empty());
+    for (name, page) in pages {
+        assert_eq!(
+            Vec::<(String, &str, String)>::new(),
+            how_learned(page),
+            "{name}"
+        );
+    }
+    let (_, page) = pages
+        .iter()
+        .find(|(n, _)| n.ends_with("/sceKernelUnlink.3"))
+        .expect("sceKernelUnlink's page");
+    let rv = "On failure it returns 0x80020000 | errno.\n";
+    assert!(page.contains(rv), "{page}");
+    for (plant, what) in [
+        ("(ABI-43)", "a task"),
+        ("(decision-24)", "a decision"),
+        ("its method", "a method"),
+        ("at 0x690", "an address"),
+        ("AUXVxWeJU-A", "the NID"),
+        ("run 2026-09-24-orb93b", "a run"),
+        ("firmware 11.00", "a firmware"),
+    ] {
+        let planted = page.replace(
+            rv,
+            &format!("{} {plant}.\n", rv.trim_end().trim_end_matches('.')),
+        );
+        assert_ne!(*page, planted);
+        let found = how_learned(&planted);
+        assert!(
+            found.iter().any(|f| f.0 == "RETURN VALUES" && f.1 == what),
+            "{plant}: {found:?}"
+        );
+    }
+}

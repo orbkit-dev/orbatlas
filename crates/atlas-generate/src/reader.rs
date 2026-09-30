@@ -1,0 +1,768 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What the reader shows (decision-34, ABI-135): the library index with its progress, each library's
+//! groups, each declared function's page with its facts, the changelog between versions, and the
+//! search index. Plain data that serializes: `ps4-abi site` renders it into static pages
+//! ([`crate::site`]), and the local workbench's read API serves the same structs (ABI-136).
+//! docs/site.md.
+//!
+//! ⚠ Nothing here is a rule of its own, and nothing here renders. Every fact is asked of the code that
+//! decides it everywhere else: the groups and percentages of [`crate::progress`], the pages of
+//! [`crate::manuals`], the differences of [`crate::versions`], the availability the generator wrote.
+//! A page's address is a function of what it is about alone ([`function_url`]), never of the data.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::progress::{self, Group, Kind};
+
+// --- addresses ------------------------------------------------------------------------------------
+
+/// The site's front page.
+pub const INDEX: &str = "index.html";
+/// The changelog between versions.
+pub const CHANGELOG: &str = "changelog/index.html";
+/// The search index, every named row.
+pub const SEARCH: &str = "search.json";
+/// The libc report as a page: every export without the sce prefix held to FreeBSD's pages
+/// ([`crate::libc_report`]), each at its [`crate::libc_report::anchor`].
+pub const LIBC_REPORT: &str = "libc-report.html";
+/// FreeBSD's manual pages on the web, which a FreeBSD reference links to (decision-34 §5).
+pub const FREEBSD_MAN: &str = "https://man.freebsd.org/cgi/man.cgi";
+
+/// A library's page, `<library>/index.html`.
+pub fn library_url(library: &str) -> String {
+    format!("{library}/index.html")
+}
+
+/// A function's page, `<library>/<function>.html`: its library and its declared name, nothing else,
+/// so a link to it stays good whatever is measured or named later.
+pub fn function_url(library: &str, function: &str) -> String {
+    format!("{library}/{function}.html")
+}
+
+/// The libc report's entry for export `name` of `library` ([`LIBC_REPORT`]): where a row linked by
+/// libc links (ABI-145).
+pub fn libc_url(library: &str, name: &str) -> String {
+    format!(
+        "{LIBC_REPORT}#{}",
+        crate::libc_report::anchor(library, name)
+    )
+}
+
+/// A header to download, `include/<header>`, as `#include <header>` names it.
+pub fn header_url(header: &str) -> String {
+    format!("include/{header}")
+}
+
+/// A function's manual page source to download, `man/man3/<function>.3`, as `ps4-abi manuals` names it.
+pub fn manual_url(function: &str) -> String {
+    format!("{}/{}", crate::manuals::DIR, crate::manuals::file(function))
+}
+
+/// FreeBSD's page `name(section)` on man.freebsd.org.
+pub fn freebsd_url(name: &str, section: &str) -> String {
+    format!("{FREEBSD_MAN}?query={name}&sektion={section}")
+}
+
+// --- what is shown --------------------------------------------------------------------------------
+
+/// A file to download: where it is served and its size.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Download {
+    pub url: String,
+    pub name: String,
+    pub bytes: usize,
+}
+
+/// How many rows of a library are in one group.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GroupCount {
+    pub group: String,
+    pub count: usize,
+}
+
+/// One library as the index lists it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LibrarySummary {
+    pub library: String,
+    pub url: String,
+    /// The module's path on the console.
+    pub module: String,
+    pub firmware: String,
+    pub sha256: String,
+    /// Whether a person started a names file for it.
+    pub named: bool,
+    pub entries: usize,
+    pub groups: Vec<GroupCount>,
+    pub mean_percent: f64,
+    /// How many of its functions have a manual page.
+    pub pages: usize,
+    pub headers: Vec<Download>,
+}
+
+/// The front page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Index {
+    pub platform: String,
+    /// The firmware the headers declare.
+    pub declared: String,
+    /// Every firmware measured, oldest first.
+    pub firmwares: Vec<String>,
+    pub libraries: Vec<LibrarySummary>,
+    pub downloads: Vec<Download>,
+}
+
+/// One row of a library's progress.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RowView {
+    pub kind: String,
+    /// The NID of a function, the layout key of a structure.
+    pub key: String,
+    pub name: String,
+    /// Its page, where it has one.
+    pub url: Option<String>,
+    pub percent: f64,
+    pub established: usize,
+    pub applicable: usize,
+    /// [`progress::next_text`].
+    pub next: String,
+}
+
+/// A group and its rows, in [`progress::Library::group`]'s order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GroupRows {
+    pub group: String,
+    pub rows: Vec<RowView>,
+}
+
+/// A function with a page, as a library's list links it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PageLink {
+    pub name: String,
+    pub url: String,
+    pub group: Option<String>,
+    pub percent: Option<f64>,
+}
+
+/// A library's page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LibraryPage {
+    pub summary: LibrarySummary,
+    pub groups: Vec<GroupRows>,
+    /// Every function of it with a page, by name.
+    pub pages: Vec<PageLink>,
+    /// The roots its rows come from, where there is more than one ([`progress::Rooted::roots`]).
+    pub roots: Vec<String>,
+}
+
+/// A page a manual page's SEE ALSO names, and where it links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Xref {
+    pub name: String,
+    pub section: String,
+    pub url: String,
+    /// A page of this site, rather than FreeBSD's.
+    pub ours: bool,
+}
+
+/// A missing element of a checklist, with what could still establish it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Open {
+    pub what: String,
+    /// A person's part rather than a measurement.
+    pub person: bool,
+    pub methods: String,
+}
+
+/// A function's progress, as [`progress`] assesses its row.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EntryView {
+    pub group: String,
+    pub percent: f64,
+    pub established: usize,
+    pub applicable: usize,
+    pub person_established: usize,
+    pub person_applicable: usize,
+    pub ready: bool,
+    pub exhausted: bool,
+    pub next: String,
+    pub open: Vec<Open>,
+    pub faults: Vec<String>,
+    pub not_applicable: Vec<String>,
+}
+
+/// What `include/orbis/availability.json` says of an export.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Availability {
+    pub exists_since: Option<String>,
+    pub as_declared_since: Option<String>,
+    pub sdk_since: Option<String>,
+    pub gates: usize,
+    pub ps4libdoc: Option<String>,
+}
+
+/// A declared function's page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FunctionPage {
+    pub library: String,
+    pub name: String,
+    pub nid: String,
+    pub url: String,
+    /// As `#include` names it.
+    pub header: String,
+    pub header_url: String,
+    pub manual_url: String,
+    /// The manual page, in mdoc, as `ps4-abi manuals` writes it.
+    pub manual: String,
+    /// The evidence behind the page's facts ([`crate::manuals::evidence`]), which the page leaves out.
+    pub evidence: Vec<String>,
+    pub xrefs: Vec<Xref>,
+    pub progress: Option<EntryView>,
+    pub availability: Option<Availability>,
+}
+
+/// One way a version differs from the declared one ([`crate::versions::Difference`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Change {
+    pub version: String,
+    pub what: String,
+}
+
+/// A function's differences.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FunctionChanges {
+    pub name: String,
+    pub nid: String,
+    pub url: Option<String>,
+    pub changes: Vec<Change>,
+}
+
+/// A library's differences: from older firmwares, and between the SDK arms of its gated functions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LibraryChanges {
+    pub library: String,
+    pub firmwares: Vec<FunctionChanges>,
+    pub arms: Vec<FunctionChanges>,
+}
+
+/// The changelog: only what both sides measured and measured otherwise ([`crate::roots::differences`],
+/// [`atlas_choices::measured::measured_differ`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Changelog {
+    /// Every firmware measured, oldest first; with one there is nothing to compare between firmwares.
+    pub firmwares: Vec<String>,
+    pub declared: String,
+    pub libraries: Vec<LibraryChanges>,
+}
+
+impl Changelog {
+    /// Whether two firmwares are measured, so that firmwares can be compared at all.
+    pub fn comparable(&self) -> bool {
+        self.firmwares.len() > 1
+    }
+}
+
+/// One entry of the search index.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SearchEntry {
+    pub name: String,
+    pub key: String,
+    pub library: String,
+    pub kind: String,
+    pub url: String,
+}
+
+/// Everything the site shows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Site {
+    pub index: Index,
+    pub libraries: Vec<LibraryPage>,
+    pub functions: Vec<FunctionPage>,
+    pub changelog: Changelog,
+    pub search: Vec<SearchEntry>,
+    /// The libc report ([`LIBC_REPORT`]), as `include/libc-report.md` holds it.
+    pub libc: crate::libc_report::Report,
+    /// Every file offered to download, by its address: the headers and availability.json as
+    /// `include/` holds them, and each manual page's source.
+    #[serde(skip)]
+    pub downloads: BTreeMap<String, Vec<u8>>,
+    /// The file of every FreeBSD page a manual page references: what may not be copied (decision-34 §5).
+    #[serde(skip)]
+    pub freebsd_pages: Vec<PathBuf>,
+    /// Every section a manual page carries from FreeBSD's, in mdoc as the page has it: what may be
+    /// published, marked and under its notice (decision-40).
+    #[serde(skip)]
+    pub carried: Vec<String>,
+}
+
+// --- reading --------------------------------------------------------------------------------------
+
+/// Where the site is read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paths {
+    pub measured: PathBuf,
+    pub names: PathBuf,
+    pub external: PathBuf,
+    pub freebsd_man: PathBuf,
+    /// `include/`, whose `orbis/` holds the headers and availability.json.
+    pub include: PathBuf,
+}
+
+impl Paths {
+    /// The repository's own trees, relative to its root.
+    pub fn repository() -> Paths {
+        Paths {
+            measured: "measured".into(),
+            names: "names".into(),
+            external: "external/ps4libdoc".into(),
+            freebsd_man: atlas_external::freebsd_doc::DIR.into(),
+            include: "include".into(),
+        }
+    }
+}
+
+/// A row as the reader shows it; `url` its page, where it has one.
+fn row_view(e: &progress::Entry, url: Option<String>) -> RowView {
+    let p = &e.row.progress;
+    RowView {
+        kind: e.row.kind.word().to_string(),
+        key: e.row.key.clone(),
+        name: e.row.shown(),
+        url,
+        percent: p.percent(),
+        established: p.established(),
+        applicable: p.applicable(),
+        next: progress::next_text(e),
+    }
+}
+
+/// A function's row, assessed.
+pub fn entry_view(e: &progress::Entry) -> EntryView {
+    let p = &e.row.progress;
+    let (person_established, person_applicable) = p.person();
+    EntryView {
+        group: e.group.word().to_string(),
+        percent: p.percent(),
+        established: p.established(),
+        applicable: p.applicable(),
+        person_established,
+        person_applicable,
+        ready: e.row.ready,
+        exhausted: p.exhausted(),
+        next: progress::next_text(e),
+        open: p
+            .missing()
+            .map(|el| Open {
+                what: el.what.clone(),
+                person: el.person,
+                methods: el.methods_text(),
+            })
+            .collect(),
+        faults: e
+            .faults
+            .iter()
+            .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
+            .collect(),
+        not_applicable: p.not_applicable.clone(),
+    }
+}
+
+/// What `availability` (the document `include/orbis/availability.json` holds) says of `nid` of
+/// `library`.
+pub fn availability_of(availability: &Value, library: &str, nid: &str) -> Option<Availability> {
+    let e = availability["libraries"][library]["exports"].get(nid)?;
+    let s = |v: &Value| v.as_str().map(str::to_string);
+    Some(Availability {
+        exists_since: s(&e["exists_since"]["firmware"]),
+        as_declared_since: s(&e["as_declared_since"]),
+        sdk_since: s(&e["sdk_since"]),
+        gates: e["gates"].as_array().map_or(0, Vec::len),
+        ps4libdoc: s(&e["ps4libdoc"]["firmware"]),
+    })
+}
+
+/// Where each page a manual page names links: a declared function to its page here, anything else
+/// to FreeBSD's on the web.
+pub fn xrefs(
+    see_also: &[(String, String)],
+    declared: &BTreeMap<String, crate::manuals::Declared>,
+) -> Vec<Xref> {
+    see_also
+        .iter()
+        .map(|(section, name)| {
+            let ours = declared
+                .get(name)
+                .filter(|_| section == crate::manuals::SECTION);
+            Xref {
+                name: name.clone(),
+                section: section.clone(),
+                url: ours.map_or_else(
+                    || freebsd_url(name, section),
+                    |d| function_url(&d.library, name),
+                ),
+                ours: ours.is_some(),
+            }
+        })
+        .collect()
+}
+
+/// Every difference of `library` over `roots` (oldest first): each older firmware against the
+/// declared one, and each SDK arm of a gated function against the declared arm, as
+/// [`crate::versions::differences`] finds them. `external` is ps4libdoc's, for a name nobody wrote;
+/// `pages` is the page of each function with one, by NID.
+pub fn library_changes(
+    roots: &[crate::roots::Root],
+    names_dir: &Path,
+    external: &Path,
+    library: &str,
+    pages: &BTreeMap<String, String>,
+) -> Result<Option<LibraryChanges>, String> {
+    let Some(newest) = roots.last() else {
+        return Ok(None);
+    };
+    let Some(measured) = crate::roots::measured_in(newest, library)? else {
+        return Ok(None);
+    };
+    let older = crate::roots::older_measured(roots, library)?;
+    let names = progress::names_of(names_dir, library)?;
+    let platform = measured["image"]["platform"]
+        .as_str()
+        .unwrap_or(crate::roots::DEFAULT_PLATFORM);
+    let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
+    let changes = |with: &[(String, Value)], arms: bool| -> Vec<FunctionChanges> {
+        crate::versions::differences(&names, &measured, platform, &newest.firmware, with, arms)
+            .into_iter()
+            .map(|(nid, ds)| {
+                let name = names_entry(&names, &nid)
+                    .or_else(|| known.get(&nid).map(|k| k.name.clone()))
+                    .unwrap_or_else(|| nid.clone());
+                FunctionChanges {
+                    url: pages.get(&nid).cloned(),
+                    name,
+                    nid,
+                    changes: ds
+                        .into_iter()
+                        .map(|d| Change {
+                            version: d.version,
+                            what: d.what,
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    };
+    Ok(Some(LibraryChanges {
+        library: library.to_string(),
+        firmwares: changes(&older, false),
+        arms: changes(&[], true),
+    }))
+}
+
+/// The name `names` gives the function `nid`.
+fn names_entry(names: &serde_json::Map<String, Value>, nid: &str) -> Option<String> {
+    names
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["function"].as_str())
+        .find(|n| atlas_choices::names::nid(n) == nid)
+        .map(str::to_string)
+}
+
+/// Every file of `include/orbis/`, by its address ([`header_url`]).
+fn include_files(include: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let dir = include.join("orbis");
+    let mut out = BTreeMap::new();
+    let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !path.is_file() || name.starts_with('.') {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        out.insert(header_url(&format!("orbis/{name}")), bytes);
+    }
+    Ok(out)
+}
+
+fn download(url: &str, bytes: &[u8]) -> Download {
+    Download {
+        url: url.to_string(),
+        name: url.rsplit('/').next().unwrap_or(url).to_string(),
+        bytes: bytes.len(),
+    }
+}
+
+/// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
+/// manuals` would refuse.
+pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
+    let roots = crate::roots::of_platform(&paths.measured, crate::firmware::REFERENCE)?;
+    let newest = roots.last().ok_or("no root to read")?.clone();
+    let all = crate::manuals::libraries(&paths.names, &newest.dir);
+    let named: BTreeSet<String> = crate::generate::libraries(&paths.names)
+        .into_iter()
+        .collect();
+    let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
+    let manuals = crate::manuals::manual_set(
+        &paths.names,
+        &roots,
+        &paths.external,
+        &docs,
+        pinned.headers(),
+        &all,
+        &all,
+    )
+    .map_err(|r| r.0)?;
+    let declared =
+        crate::manuals::declared(&paths.names, &roots, &paths.external, &all).map_err(|r| r.0)?;
+    let prototypes = docs.prototypes();
+    let include = include_files(&paths.include)?;
+    let availability_url = header_url(&format!("orbis/{}", crate::availability::FILE));
+    let availability: Value = match include.get(&availability_url) {
+        Some(bytes) => serde_json::from_slice(bytes)
+            .map_err(|e| format!("{}: {e}", paths.include.join("orbis").display()))?,
+        None => Value::Null,
+    };
+
+    let mut downloads = include.clone();
+    for m in &manuals {
+        downloads.insert(manual_url(&m.name), m.text.clone().into_bytes());
+    }
+    // decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
+    // the text carried, which the site may then publish.
+    if let Some(text) = crate::manuals::licence(&manuals) {
+        downloads.insert(
+            format!("{}/{}", crate::manuals::DIR, crate::manuals::LICENCE_FILE),
+            text.into_bytes(),
+        );
+    }
+    // Each with the heading that follows it on Sony's page, as the page reads on.
+    let next = |s: &str| match s {
+        "DESCRIPTION" => "RETURN VALUES",
+        "RETURN VALUES" => "ERRORS",
+        _ => "SEE ALSO",
+    };
+    let carried: Vec<String> = manuals
+        .iter()
+        .filter_map(|m| m.carried.as_ref())
+        .flat_map(|c| {
+            c.sections
+                .iter()
+                .map(|(s, _)| format!(".Sh {s}\n{}\n.Sh {}\n", c.lines(s).join("\n"), next(s)))
+        })
+        .collect();
+
+    // Each library's progress, as `ps4-abi progress` reads it.
+    let mut rooted: BTreeMap<String, progress::Rooted> = BTreeMap::new();
+    let mut images: BTreeMap<String, Value> = BTreeMap::new();
+    for library in &all {
+        let Some(measured) = crate::roots::measured_in(&newest, library)? else {
+            continue;
+        };
+        images.insert(library.clone(), measured["image"].clone());
+        rooted.insert(
+            library.clone(),
+            progress::load_roots(
+                &roots,
+                &paths.names,
+                &paths.external,
+                &prototypes,
+                pinned.headers(),
+                library,
+            )?,
+        );
+    }
+
+    let mut functions = Vec::new();
+    let mut pages_of: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for m in &manuals {
+        let url = function_url(&m.library, &m.name);
+        pages_of
+            .entry(m.library.clone())
+            .or_default()
+            .insert(m.nid.clone(), url.clone());
+        let entry = rooted.get(&m.library).and_then(|r| {
+            r.library
+                .entries
+                .iter()
+                .find(|e| e.row.kind == Kind::Function && e.row.key == m.nid)
+        });
+        functions.push(FunctionPage {
+            library: m.library.clone(),
+            name: m.name.clone(),
+            nid: m.nid.clone(),
+            url,
+            header: m.header.clone(),
+            header_url: header_url(&m.header),
+            manual_url: manual_url(&m.name),
+            manual: m.text.clone(),
+            evidence: m.evidence.clone(),
+            // decision-40: what a carried section names links like what SEE ALSO does.
+            xrefs: xrefs(
+                &m.see_also
+                    .iter()
+                    .cloned()
+                    .chain(m.carried.iter().flat_map(|c| c.xrefs()))
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                &declared,
+            ),
+            progress: entry.map(entry_view),
+            availability: availability_of(&availability, &m.library, &m.nid),
+        });
+    }
+    functions.sort_by(|a, b| (&a.library, &a.name).cmp(&(&b.library, &b.name)));
+
+    let mut summaries = Vec::new();
+    let mut libraries = Vec::new();
+    let mut search = Vec::new();
+    for library in &all {
+        let Some(r) = rooted.get(library) else {
+            continue;
+        };
+        let image = &images[library];
+        let pages = pages_of.get(library).cloned().unwrap_or_default();
+        let lib = &r.library;
+        let summary = LibrarySummary {
+            library: library.clone(),
+            url: library_url(library),
+            module: image["source_path"].as_str().unwrap_or("").to_string(),
+            firmware: image["firmware"].as_str().unwrap_or("").to_string(),
+            sha256: image["sha256"].as_str().unwrap_or("").to_string(),
+            named: named.contains(library),
+            entries: lib.queued(),
+            groups: Group::ALL
+                .iter()
+                .map(|g| GroupCount {
+                    group: g.word().to_string(),
+                    count: lib.count(*g),
+                })
+                .collect(),
+            mean_percent: lib.mean_percent(),
+            pages: pages.len(),
+            headers: include
+                .iter()
+                .filter(|(url, _)| {
+                    let file = url.rsplit('/').next().unwrap_or("");
+                    file.strip_prefix(library.as_str())
+                        .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".h"))
+                })
+                .map(|(url, bytes)| download(url, bytes))
+                .collect(),
+        };
+        let url_of = |e: &progress::Entry| match e.row.kind {
+            Kind::Function if e.group == Group::Linked => {
+                e.row.name.as_deref().map(|n| libc_url(library, n))
+            }
+            Kind::Function => pages.get(&e.row.key).cloned(),
+            Kind::Structure => None,
+        };
+        let groups = Group::ALL
+            .iter()
+            .map(|g| GroupRows {
+                group: g.word().to_string(),
+                rows: lib
+                    .group(*g)
+                    .into_iter()
+                    .map(|e| row_view(e, url_of(e)))
+                    .collect(),
+            })
+            .collect();
+        for e in &lib.entries {
+            let Some(name) = &e.row.name else {
+                continue;
+            };
+            search.push(SearchEntry {
+                name: name.clone(),
+                key: e.row.key.clone(),
+                library: library.clone(),
+                kind: e.row.kind.word().to_string(),
+                url: url_of(e).unwrap_or_else(|| format!("{}#{}", library_url(library), e.row.key)),
+            });
+        }
+        let mut links: Vec<PageLink> = functions
+            .iter()
+            .filter(|f| &f.library == library)
+            .map(|f| PageLink {
+                name: f.name.clone(),
+                url: f.url.clone(),
+                group: f.progress.as_ref().map(|p| p.group.clone()),
+                percent: f.progress.as_ref().map(|p| p.percent),
+            })
+            .collect();
+        links.sort_by(|a, b| a.name.cmp(&b.name));
+        summaries.push(summary.clone());
+        libraries.push(LibraryPage {
+            summary,
+            groups,
+            pages: links,
+            roots: r.roots.clone(),
+        });
+    }
+    search.sort_by(|a, b| (&a.name, &a.library, &a.key).cmp(&(&b.name, &b.library, &b.key)));
+
+    let mut changes = Vec::new();
+    for library in &all {
+        let pages = pages_of.get(library).cloned().unwrap_or_default();
+        if let Some(c) = library_changes(&roots, &paths.names, &paths.external, library, &pages)? {
+            changes.push(c);
+        }
+    }
+
+    // The libc report, as `ps4-abi libc-report` computes it, over the declared root's libraries.
+    let trees: Vec<(&str, &crate::libc_report::Pages)> = docs
+        .trees
+        .iter()
+        .map(|t| (t.label.as_str(), &t.pages))
+        .collect();
+    let libc = crate::libc_report::compute(
+        &newest.dir,
+        &paths.external,
+        &crate::generate::measured_libraries(&newest.dir),
+        &trees,
+        crate::libc_versions::Versions::load(&pinned.trees, &pinned.bin)?.as_ref(),
+    )?;
+
+    // The FreeBSD pages the manual pages name: none of their text may be copied.
+    let referenced: BTreeSet<(&str, &str)> = functions
+        .iter()
+        .flat_map(|f| f.xrefs.iter().filter(|x| !x.ours))
+        .map(|x| (x.name.as_str(), x.section.as_str()))
+        .collect();
+    let mut freebsd_pages = BTreeSet::new();
+    for (name, section) in referenced {
+        for tree in &docs.trees {
+            freebsd_pages.extend(atlas_external::freebsd_doc::page_paths(tree, name, section));
+        }
+    }
+
+    Ok(Site {
+        index: Index {
+            platform: crate::roots::DEFAULT_PLATFORM.to_string(),
+            declared: newest.firmware.clone(),
+            firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
+            libraries: summaries,
+            downloads: include.iter().map(|(u, b)| download(u, b)).collect(),
+        },
+        libraries,
+        functions,
+        changelog: Changelog {
+            firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
+            declared: newest.firmware.clone(),
+            libraries: changes,
+        },
+        search,
+        libc,
+        downloads,
+        freebsd_pages: freebsd_pages.into_iter().collect(),
+        carried,
+    })
+}
