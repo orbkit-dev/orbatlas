@@ -1,17 +1,172 @@
-//! The session's serialised answers of the function view (ATL-2.3), in atlas-api's types: the
-//! declaration, each step's Fill in and Evidence, a source form and its check, FreeBSD's page
-//! carried. Moved from xtask's function_views.rs (ATL-5.10b).
+//! The function view's answers (ATL-2.3) in atlas-api's types, from the session's own: the
+//! declaration, each step and its Fill in and Evidence, a source form and its check, FreeBSD's page
+//! carried.
 
 use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
     Declaration, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor, FunctionId,
-    Level, LevelChoice, Mark, Paragraph, Part, Pick, PickRefused, Refusal, Reuse, SeeAlsoChoice,
-    SourceForm, SourceKind, StepAt, TextAsk, Typed,
+    Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused, Refusal, Reuse,
+    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, Steps, TextAsk, Typed,
 };
-use serde_json::{json, Value};
+use atlas_generate::libc_report::LibcDeclared;
+use serde_json::{Map, Value};
 
-fn s(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_string()
+use crate::steps::{Evidence, Kind};
+use crate::workbench::{Head, Target};
+
+/// A source as the session labels it.
+pub fn cited(c: &crate::cite::Cited) -> Cited {
+    Cited {
+        kind: c.kind.clone(),
+        label: c.label.clone(),
+        text: c.text.clone(),
+    }
+}
+
+/// A pick of the session's source form: each field's text, a number as its digits.
+pub fn pick_of(set: &Map<String, Value>) -> Pick {
+    set.iter()
+        .filter_map(|(k, v)| {
+            let text = match v {
+                Value::String(t) => t.clone(),
+                Value::Number(n) => n.to_string(),
+                _ => return None,
+            };
+            Some((k.clone(), text))
+        })
+        .collect()
+}
+
+/// The session's part: a name or a type.
+pub fn part(p: Part) -> crate::Part {
+    match p {
+        Part::Name => crate::Part::Name,
+        Part::Type => crate::Part::Type,
+    }
+}
+
+/// A progress group's id: its variant in snake case.
+pub fn group_id(g: atlas_generate::progress::Group) -> &'static str {
+    use atlas_generate::progress::Group;
+    match g {
+        Group::Ready => "ready",
+        Group::Exhausted => "exhausted",
+        Group::InProgress => "in_progress",
+        Group::Untouched => "untouched",
+        Group::Contradicts => "contradicts",
+        Group::Linked => "linked",
+        Group::System => "system",
+    }
+}
+
+/// A step's kind: its variant in snake case.
+pub fn kind_word(k: Kind) -> &'static str {
+    match k {
+        Kind::Name => "name",
+        Kind::Returns => "returns",
+        Kind::Arity => "arity",
+        Kind::Param => "param",
+        Kind::Doc => "doc",
+        Kind::Errors => "errors",
+        Kind::SeeAlso => "see_also",
+        Kind::Ready => "ready",
+        Kind::Structure => "structure",
+        Kind::Size => "size",
+        Kind::Field => "field",
+        Kind::Filler => "filler",
+        Kind::Same => "same",
+        Kind::Range => "range",
+        Kind::Bind => "bind",
+        Kind::Type => "type",
+        Kind::Done => "done",
+        Kind::Libc => "libc",
+        Kind::SetName => "set_name",
+        Kind::SetKind => "set_kind",
+        Kind::Values => "values",
+        Kind::Gaps => "gaps",
+    }
+}
+
+pub fn state(s: crate::steps::State) -> StepState {
+    use crate::steps::State;
+    match s {
+        State::Done => StepState::Done,
+        State::Current => StepState::Current,
+        State::Todo => StepState::Todo,
+        State::Waiting => StepState::Waiting,
+        State::Unsourced => StepState::Unsourced,
+    }
+}
+
+pub fn open(o: &crate::steps::Open) -> Open {
+    Open {
+        what: o.what.clone(),
+        methods: o.methods.clone(),
+        person: o.person,
+    }
+}
+
+/// A function's steps.
+pub fn steps(function: &FunctionId, s: &crate::steps::Steps) -> Steps {
+    Steps {
+        function: function.clone(),
+        steps: s
+            .steps
+            .iter()
+            .map(|x| Step {
+                label: x.label.clone(),
+                text: x.text.clone(),
+                state: state(x.state),
+                why: x.why.clone(),
+                kind: kind_word(x.kind).into(),
+                position: x.position,
+                form: x.form,
+                open: x.open.iter().map(open).collect(),
+                notes: x.notes.clone(),
+            })
+            .collect(),
+        done: s.done,
+        total: s.total,
+        name: s.name.clone(),
+        group: group_id(s.group).into(),
+        percent: s.percent.round() as u32,
+        current: s.current,
+    }
+}
+
+/// What the header block and the status say of a function, and libc's declaration of it.
+pub struct Said {
+    pub header: Vec<String>,
+    pub status: Vec<String>,
+    pub libc: Option<LibcDeclared>,
+}
+
+/// Everything one function's views are drawn from, read once.
+pub struct Reads {
+    pub steps: Result<crate::steps::Steps, Refusal>,
+    pub parameters: Result<(Head, Vec<crate::workbench::Param>), Refusal>,
+    pub declaration: Result<Said, Refusal>,
+    pub findings: Result<Vec<crate::findings::Finding>, Refusal>,
+    pub callers: Result<crate::xrefs::Sites, Refusal>,
+    pub progress: Result<Option<atlas_generate::reader::EntryView>, Refusal>,
+    pub see_also: Result<Vec<String>, Refusal>,
+    pub freebsd: Result<Vec<crate::workbench::FreeBsdPage>, Refusal>,
+    pub arity: Result<crate::ArityChoice, Refusal>,
+    pub carry: Result<crate::workbench::CarryView, Refusal>,
+}
+
+fn mark(mark: &str, word: &str) -> Option<Mark> {
+    Some(Mark {
+        word: word.into(),
+        mark: mark.into(),
+    })
+}
+
+fn decl(text: impl Into<String>, m: Option<Mark>) -> DeclPart {
+    DeclPart {
+        text: text.into(),
+        mark: m,
+    }
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -24,178 +179,111 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub fn cited(v: &Value) -> Option<Cited> {
-    Some(Cited {
-        kind: v["kind"].as_str().unwrap_or_default().into(),
-        label: v["label"].as_str()?.into(),
-        text: v["text"].as_str()?.into(),
-    })
-}
-
-/// A pick's fields as serve's `set` holds them, a number as its digits.
-pub fn pick_of(v: &Value) -> Pick {
-    v.as_object()
-        .map(|o| {
-            o.iter()
-                .filter_map(|(k, v)| {
-                    let text = match v {
-                        Value::String(t) => t.clone(),
-                        Value::Number(n) => n.to_string(),
-                        _ => return None,
-                    };
-                    Some((k.clone(), text))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// What serve answers of one function, read once.
-pub struct Reads {
-    pub steps: Result<Value, Refusal>,
-    pub parameters: Result<Value, Refusal>,
-    pub declaration: Result<Value, Refusal>,
-    pub findings: Result<Value, Refusal>,
-    pub callers: Result<Value, Refusal>,
-    pub progress: Result<Value, Refusal>,
-    pub see_also: Result<Value, Refusal>,
-    pub freebsd: Result<Value, Refusal>,
-    pub arity: Result<Value, Refusal>,
-    pub carry: Result<Value, Refusal>,
-}
-
-fn mark(mark: &str, word: &str) -> Option<Mark> {
-    Some(Mark {
-        word: word.into(),
-        mark: mark.into(),
-    })
-}
-
-fn part(text: impl Into<String>, m: Option<Mark>) -> DeclPart {
-    DeclPart {
-        text: text.into(),
-        mark: m,
-    }
-}
-
-/// The declaration line as serve's page marks it (workbench.js's declLine, or libc's), its
-/// status lines, the header block and every source as a chip.
+/// The declaration line marked part by part (serve's page's declLine, or libc's), its status
+/// lines, the header block and every source as a chip.
 pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
-    let d = r.declaration.clone()?;
-    let p = r.parameters.clone()?;
-    let head = &p["head"];
+    let d = r.declaration.as_ref().map_err(Clone::clone)?;
+    let (head, params) = r.parameters.as_ref().map_err(Clone::clone)?;
     let mut parts = Vec::new();
     let mut none = None;
-    let libc = &d["libc"];
-    if libc.is_object() {
-        if libc["verdict"] == "agrees" {
-            if let Some(ret) = libc["returns"].as_str() {
-                parts.push(part(format!("{ret} "), mark("●", "sourced")));
+    match &d.libc {
+        Some(LibcDeclared::Agrees(libc)) => {
+            if let Some(ret) = &libc.returns {
+                parts.push(decl(format!("{ret} "), mark("●", "sourced")));
             }
-            parts.push(part(s(&libc["name"]), mark("●", "sourced")));
-            parts.push(part("(", None));
-            let ps = libc["params"].as_array().cloned().unwrap_or_default();
-            for (i, x) in ps.iter().enumerate() {
+            parts.push(decl(libc.name.clone(), mark("●", "sourced")));
+            parts.push(decl("(", None));
+            for (i, x) in libc.params.iter().enumerate() {
                 if i > 0 {
-                    parts.push(part(", ", None));
+                    parts.push(decl(", ", None));
                 }
-                parts.push(part(s(&x["text"]), mark("●", "sourced")));
+                parts.push(decl(x.text.clone(), mark("●", "sourced")));
             }
-            parts.push(part(");", None));
-        } else {
+            parts.push(decl(");", None));
+        }
+        Some(LibcDeclared::Disagrees {
+            tree, page, wrong, ..
+        }) => {
             none = Some(format!(
-                "libc's page {} {} disagrees with the measurement: {}. Nothing is declared; libc declares it (decision-17).",
-                s(&libc["tree"]),
-                s(&libc["page"]),
-                strings(&libc["wrong"]).join("; ")
+                "libc's page {tree} {page} disagrees with the measurement: {}. Nothing is declared; libc declares it (decision-17).",
+                wrong.join("; ")
             ));
         }
-    } else {
-        match head["returns"].as_str() {
-            Some(ret) => {
-                let m = if head["returns_sourced"].as_bool().unwrap_or(false) {
-                    mark("●", "sourced")
-                } else {
-                    mark("×", "unsourced")
-                };
-                parts.push(part(format!("{ret} "), m));
-            }
-            None => parts.push(part("? ", mark("○", "unknown"))),
-        }
-        match head["name"].as_str() {
-            Some(name) => parts.push(part(name, mark("●", "sourced"))),
-            None => parts.push(part(f.function.clone(), mark("○", "unknown"))),
-        }
-        parts.push(part("(", None));
-        let ps = p["params"].as_array().cloned().unwrap_or_default();
-        for (i, x) in ps.iter().enumerate() {
-            if i > 0 {
-                parts.push(part(", ", None));
-            }
-            let d = &x["declared"];
-            let unsourced = strings(&x["unsourced"]);
-            let position = x["position"].as_u64().unwrap_or(i as u64);
-            match d["type"].as_str() {
-                Some(ty) => {
-                    let measured = d["sources"].as_array().is_some_and(|ss| {
-                        ss.iter().any(|s| {
-                            s["kind"] == "measurement"
-                                && strings(&s["for"]).iter().any(|w| w == "type")
-                        })
-                    });
-                    let m = if unsourced.iter().any(|u| u == "type") {
+        None => {
+            match &head.returns {
+                Some(ret) => {
+                    let m = if head.returns_sourced.unwrap_or(false) {
+                        mark("●", "sourced")
+                    } else {
                         mark("×", "unsourced")
-                    } else if measured {
-                        mark("◐", "measured")
+                    };
+                    parts.push(decl(format!("{ret} "), m));
+                }
+                None => parts.push(decl("? ", mark("○", "unknown"))),
+            }
+            match &head.name {
+                Some(name) => parts.push(decl(name.clone(), mark("●", "sourced"))),
+                None => parts.push(decl(f.function.clone(), mark("○", "unknown"))),
+            }
+            parts.push(decl("(", None));
+            for (i, x) in params.iter().enumerate() {
+                if i > 0 {
+                    parts.push(decl(", ", None));
+                }
+                let d = x.declared.clone().unwrap_or(Value::Null);
+                let unsourced = |part: &str| x.unsourced.iter().any(|u| u == part);
+                match d["type"].as_str() {
+                    Some(ty) => {
+                        let measured = d["sources"].as_array().is_some_and(|ss| {
+                            ss.iter().any(|s| {
+                                s["kind"] == "measurement"
+                                    && strings(&s["for"]).iter().any(|w| w == "type")
+                            })
+                        });
+                        let m = if unsourced("type") {
+                            mark("×", "unsourced")
+                        } else if measured {
+                            mark("◐", "measured")
+                        } else {
+                            mark("●", "sourced")
+                        };
+                        parts.push(decl(ty, m));
+                    }
+                    // What was measured at the position is always said.
+                    None => parts.push(decl(format!("arg{}", x.position), mark("◐", "measured"))),
+                }
+                if let Some(name) = d["name"].as_str() {
+                    parts.push(decl(" ", None));
+                    let m = if unsourced("name") {
+                        mark("×", "unsourced")
                     } else {
                         mark("●", "sourced")
                     };
-                    parts.push(part(ty, m));
-                }
-                None => {
-                    let m = if x["measure"].is_string() {
-                        mark("◐", "measured")
-                    } else {
-                        mark("○", "unknown")
-                    };
-                    parts.push(part(format!("arg{position}"), m));
+                    parts.push(decl(name, m));
                 }
             }
-            if let Some(name) = d["name"].as_str() {
-                parts.push(part(" ", None));
-                let m = if unsourced.iter().any(|u| u == "name") {
-                    mark("×", "unsourced")
-                } else {
-                    mark("●", "sourced")
-                };
-                parts.push(part(name, m));
+            if head.variadic {
+                parts.push(decl(if params.is_empty() { "..." } else { ", ..." }, None));
             }
+            parts.push(decl(");", None));
         }
-        if head["variadic"].as_bool().unwrap_or(false) {
-            parts.push(part(if ps.is_empty() { "..." } else { ", ..." }, None));
-        }
-        parts.push(part(");", None));
     }
     let mut sources: Vec<Cited> = Vec::new();
-    let mut add = |v: &Value| {
-        for c in v.as_array().cloned().unwrap_or_default() {
-            if let Some(c) = cited(&c) {
-                if !sources.iter().any(|x| x.label == c.label) {
-                    sources.push(c);
-                }
-            }
+    for c in head
+        .cited
+        .iter()
+        .chain(params.iter().flat_map(|p| &p.cited))
+    {
+        if !sources.iter().any(|x| x.label == c.label) {
+            sources.push(cited(c));
         }
-    };
-    add(&head["cited"]);
-    for x in p["params"].as_array().cloned().unwrap_or_default() {
-        add(&x["cited"]);
     }
     Ok(Declaration {
         function: f.clone(),
         parts,
         none,
-        header: strings(&d["header"]),
-        status: strings(&d["status"]),
+        header: d.header.clone(),
+        status: d.status.clone(),
         sources,
     })
 }
@@ -224,86 +312,76 @@ fn refused_block(title: &str, r: &Refusal) -> EvidenceBlock {
     block(title, "", vec![line("", r.to_string(), "")])
 }
 
-/// Only what the step's `evidence` names, each as serve's panel draws it (steps.js).
-pub fn evidence(step: &Value, r: &Reads) -> Vec<EvidenceBlock> {
+/// Only what the step's evidence names, each as serve's panel drew it (steps.js).
+pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceBlock> {
     let mut out = Vec::new();
-    let items = step["evidence"].as_array().cloned().unwrap_or_default();
-    let findings: Vec<EvidenceLine> = items
+    let findings: Vec<EvidenceLine> = step
+        .evidence
         .iter()
-        .filter(|e| e["kind"] == "finding")
-        .filter_map(|e| {
-            let f = r
-                .findings
-                .as_ref()
-                .ok()?
-                .get(e["index"].as_u64()? as usize)?
-                .clone();
-            let detail = f["basis"]
-                .as_array()
+        .filter_map(|e| match e {
+            Evidence::Finding { index, .. } => Some(*index),
+            _ => None,
+        })
+        .filter_map(|i| {
+            let f = r.findings.as_ref().ok()?.get(i)?;
+            let detail = f
+                .basis
+                .iter()
                 .map(|b| {
-                    b.iter()
-                        .map(|b| {
-                            let mut t = s(&b["what"]);
-                            for (k, label) in [
-                                ("source", " — "),
-                                ("method", "\nmethod: "),
-                                ("assumes", "\nassumes: "),
-                                ("task", "\n"),
-                            ] {
-                                if let Some(x) = b[k].as_str() {
-                                    t.push_str(label);
-                                    t.push_str(x);
-                                }
-                            }
-                            t
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n\n")
+                    let mut t = b.what.clone();
+                    for (x, label) in [
+                        (&b.source, " — "),
+                        (&b.method, "\nmethod: "),
+                        (&b.assumes, "\nassumes: "),
+                        (&b.task, "\n"),
+                    ] {
+                        if let Some(x) = x {
+                            t.push_str(label);
+                            t.push_str(x);
+                        }
+                    }
+                    t
                 })
-                .unwrap_or_default();
-            let mut text = s(&f["text"]);
-            if let Some(scope) = f["scope"].as_str() {
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            let mut text = f.text.clone();
+            if let Some(scope) = &f.scope {
                 text.push(' ');
                 text.push_str(scope);
             }
-            Some(line(s(&f["label"]), text, detail))
+            Some(line(f.label.clone(), text, detail))
         })
         .collect();
+    let names_finding = step
+        .evidence
+        .iter()
+        .any(|e| matches!(e, Evidence::Finding { .. }));
     if !findings.is_empty() {
         out.push(block("Findings", "what was measured, and how", findings));
-    } else if let (true, Err(e)) = (items.iter().any(|e| e["kind"] == "finding"), &r.findings) {
+    } else if let (true, Err(e)) = (names_finding, &r.findings) {
         out.push(refused_block("Findings", e));
     }
-    for e in &items {
-        match e["kind"].as_str() {
-            Some("callers") => out.push(match &r.callers {
+    for e in &step.evidence {
+        match e {
+            Evidence::Callers => out.push(match &r.callers {
                 Ok(c) => block(
                     "Callers",
                     "every site across the system modules and the corpora",
-                    c["rows"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_default()
+                    c.rows
                         .iter()
                         .map(|row| {
                             line(
-                                s(&row["class"]),
-                                s(&row["text"]),
-                                format!(
-                                    "{} · {} · {}",
-                                    s(&row["corpus"]),
-                                    s(&row["image"]),
-                                    s(&row["function"])
-                                ),
+                                row.class.clone(),
+                                row.text.clone(),
+                                format!("{} · {} · {}", row.corpus, row.image, row.function),
                             )
                         })
                         .collect(),
                 ),
                 Err(e) => refused_block("Callers", e),
             }),
-            Some("page") => out.push(match &r.freebsd {
+            Evidence::Page => out.push(match &r.freebsd {
                 Ok(pages) => {
-                    let pages = pages.as_array().cloned().unwrap_or_default();
                     let lines = if pages.is_empty() {
                         vec![line("", "no page agrees with the measurement", "")]
                     } else {
@@ -311,12 +389,9 @@ pub fn evidence(step: &Value, r: &Reads) -> Vec<EvidenceBlock> {
                             .iter()
                             .map(|p| {
                                 line(
-                                    s(&p["page"]),
-                                    format!(
-                                        "at {} — agrees in shape",
-                                        strings(&p["trees"]).join(", ")
-                                    ),
-                                    s(&p["agrees"]),
+                                    p.manual.page.clone(),
+                                    format!("at {} — agrees in shape", p.manual.trees.join(", ")),
+                                    p.manual.agrees,
                                 )
                             })
                             .collect()
@@ -325,127 +400,89 @@ pub fn evidence(step: &Value, r: &Reads) -> Vec<EvidenceBlock> {
                 }
                 Err(e) => refused_block("FreeBSD's page", e),
             }),
-            Some("see_also") => out.push(match &r.see_also {
-                Ok(sa) => {
-                    let all = strings(sa);
-                    block(
-                        "See also, proposed",
+            Evidence::SeeAlso => out.push(match &r.see_also {
+                Ok(all) => block(
+                    "See also, proposed",
+                    "",
+                    vec![line(
                         "",
-                        vec![line(
-                            "",
-                            if all.is_empty() {
-                                "none".into()
-                            } else {
-                                all.join(", ")
-                            },
-                            "",
-                        )],
-                    )
-                }
+                        if all.is_empty() {
+                            "none".into()
+                        } else {
+                            all.join(", ")
+                        },
+                        "",
+                    )],
+                ),
                 Err(e) => refused_block("See also, proposed", e),
             }),
-            Some("param") => {
-                let position = e["position"].as_u64();
-                let title = format!("Argument {}", position.unwrap_or(0));
+            Evidence::Param { position } => {
+                let title = format!("Argument {position}");
                 out.push(match &r.parameters {
-                    Ok(p) => {
-                        let found = p["params"].as_array().and_then(|ps| {
-                            ps.iter()
-                                .find(|x| x["position"].as_u64() == position)
-                                .cloned()
-                        });
-                        match found {
-                            None => block(
-                                &title,
+                    Ok((_, params)) => match params.iter().find(|x| x.position == *position) {
+                        None => block(
+                            &title,
+                            "",
+                            vec![line(
                                 "",
-                                vec![line(
-                                    "",
-                                    format!(
-                                        "nothing is measured of argument {}",
-                                        position.unwrap_or(0)
-                                    ),
-                                    "",
-                                )],
-                            ),
-                            Some(x) => {
-                                let mut lines =
-                                    vec![line("measured", format!("← {}", s(&x["measure"])), "")];
-                                for sg in x["suggestions"].as_array().cloned().unwrap_or_default() {
-                                    let backing: Vec<String> = sg["backing"]
-                                        .as_array()
-                                        .cloned()
-                                        .unwrap_or_default()
-                                        .iter()
-                                        .filter_map(|b| {
-                                            b["cited"]["label"].as_str().map(String::from)
-                                        })
-                                        .collect();
-                                    let ty = sg["ty"]
-                                        .as_str()
-                                        .map(|t| format!(" · {t}"))
-                                        .unwrap_or_default();
-                                    lines.push(line(
-                                        format!("{}.", sg["rank"]),
-                                        format!("{}{ty}", s(&sg["name"])),
-                                        backing.join("\n"),
-                                    ));
-                                }
-                                block(&title, "what was measured, and what is suggested", lines)
+                                format!("nothing is measured of argument {position}"),
+                                "",
+                            )],
+                        ),
+                        Some(x) => {
+                            let mut lines = vec![line("measured", format!("← {}", x.measure), "")];
+                            for sg in &x.suggestions {
+                                let backing: Vec<String> =
+                                    sg.backing.iter().map(|b| b.cited.label.clone()).collect();
+                                let ty = sg
+                                    .ty
+                                    .as_ref()
+                                    .map(|t| format!(" · {t}"))
+                                    .unwrap_or_default();
+                                lines.push(line(
+                                    format!("{}.", sg.rank),
+                                    format!("{}{ty}", sg.name),
+                                    backing.join("\n"),
+                                ));
                             }
+                            block(&title, "what was measured, and what is suggested", lines)
                         }
-                    }
+                    },
                     Err(e) => refused_block(&title, e),
                 });
             }
-            Some("progress") => out.push(match &r.progress {
-                Ok(p) if p.is_null() => block(
+            Evidence::Progress => out.push(match &r.progress {
+                Ok(None) => block(
                     "Progress",
                     "",
                     vec![line("", "progress has no row for this function", "")],
                 ),
-                Ok(p) => {
+                Ok(Some(p)) => {
                     let mut lines = vec![line(
-                        format!("{}%", p["percent"].as_f64().unwrap_or(0.0).round()),
+                        format!("{}%", p.percent.round()),
                         format!(
                             "{} · {}/{} established{}",
-                            s(&p["group"]).replace('_', " "),
-                            p["established"],
-                            p["applicable"],
-                            if p["exhausted"].as_bool().unwrap_or(false) {
-                                " · exhausted"
-                            } else {
-                                ""
-                            }
+                            p.group.replace('_', " "),
+                            p.established,
+                            p.applicable,
+                            if p.exhausted { " · exhausted" } else { "" }
                         ),
                         "",
                     )];
-                    if let Some(next) = p["next"].as_str() {
-                        lines.push(line("", next, ""));
-                    }
-                    for o in p["open"].as_array().cloned().unwrap_or_default() {
-                        let m = if o["person"].as_bool().unwrap_or(false) {
-                            "✎"
-                        } else {
-                            "○"
-                        };
-                        lines.push(line(
-                            m,
-                            format!("{} — {}", s(&o["what"]), s(&o["methods"])),
-                            "",
-                        ));
+                    lines.push(line("", p.next.clone(), ""));
+                    for o in &p.open {
+                        let m = if o.person { "✎" } else { "○" };
+                        lines.push(line(m, format!("{} — {}", o.what, o.methods), ""));
                     }
                     block("Progress", "", lines)
                 }
                 Err(e) => refused_block("Progress", e),
             }),
-            Some("declaration") => out.push(match &r.declaration {
+            Evidence::Declaration => out.push(match &r.declaration {
                 Ok(d) => block(
                     "The header's declaration",
                     "",
-                    strings(&d["header"])
-                        .into_iter()
-                        .map(|h| line("", h, ""))
-                        .collect(),
+                    d.header.iter().map(|h| line("", h.clone(), "")).collect(),
                 ),
                 Err(e) => refused_block("The header's declaration", e),
             }),
@@ -471,20 +508,20 @@ fn field(
     }
 }
 
-fn opt(v: &Value) -> Vec<String> {
-    v.as_str().map(|t| vec![t.to_string()]).unwrap_or_default()
+fn opt(v: &Option<String>) -> Vec<String> {
+    v.iter().cloned().collect()
 }
 
-/// A step's form, from the part of the names entry it settles (editor.js's drawStepForm).
+/// A step's form, from the part of the names entry it settles (serve's editor.js drawStepForm).
 pub fn fill_in(
     at: &StepAt,
-    step: &Value,
+    step: &crate::steps::Step,
     r: &Reads,
     carry: Option<&CarryView>,
 ) -> Result<FillIn, Refusal> {
     let mut fill = FillIn {
         at: at.clone(),
-        form: step["form"].as_bool().unwrap_or(false),
+        form: step.form,
         fields: vec![],
         locked: vec![],
         notes: vec![],
@@ -496,38 +533,27 @@ pub fn fill_in(
     if !fill.form {
         return Ok(fill);
     }
-    let p = r.parameters.clone()?;
-    let head = &p["head"];
-    let sourced = |v: &Value, part: &str| cited(&v["sourced"][part]);
-    let unsourced = |v: &Value, part: &str| strings(&v["unsourced"]).iter().any(|u| u == part);
-    match step["kind"].as_str().unwrap_or_default() {
-        "name" => fill.fields.push(field(
-            FieldOf::Name,
-            "name",
-            opt(&head["name"]),
-            None,
-            false,
-        )),
-        "returns" => fill.fields.push(field(
+    let (head, params) = r.parameters.as_ref().map_err(Clone::clone)?;
+    let sourced = |s: &std::collections::BTreeMap<String, crate::cite::Cited>, part: &str| {
+        s.get(part).map(cited)
+    };
+    let unsourced = |u: &[String], part: &str| u.iter().any(|x| x == part);
+    match step.kind {
+        Kind::Name => fill
+            .fields
+            .push(field(FieldOf::Name, "name", opt(&head.name), None, false)),
+        Kind::Returns => fill.fields.push(field(
             FieldOf::Returns,
             "returns",
-            opt(&head["returns"]),
-            sourced(head, "returns"),
-            unsourced(head, "returns"),
+            opt(&head.returns),
+            sourced(&head.sourced, "returns"),
+            unsourced(&head.unsourced, "returns"),
         )),
-        "arity" => {
-            let a = r.arity.clone()?;
-            let values: Vec<u32> = a["values"]
-                .as_array()
-                .map(|v| {
-                    v.iter()
-                        .filter_map(|x| x.as_u64().map(|x| x as u32))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let bounds = s(&a["bounds"]);
+        Kind::Arity => {
+            let a = r.arity.as_ref().map_err(Clone::clone)?;
+            let values: Vec<u32> = a.values.iter().map(|x| *x as u32).collect();
             let bound = |word: &str| -> Option<u32> {
-                let mut w = bounds.split_whitespace();
+                let mut w = a.bounds.split_whitespace();
                 while let Some(x) = w.next() {
                     if x == word {
                         return w.next()?.parse().ok();
@@ -548,90 +574,87 @@ pub fn fill_in(
                     }
                 })
                 .collect();
-            let chosen = a["chosen"].as_u64().map(|c| c as u32);
+            let chosen = a.chosen.map(|c| c as u32);
             fill.arity = Some(ArityChoice {
                 values,
                 says,
-                bounds,
-                exact: a["exact"].as_u64().map(|x| x as u32),
-                open: a["open"].as_str().map(String::from),
+                bounds: a.bounds.clone(),
+                exact: a.exact.map(|x| x as u32),
+                open: a.open.clone(),
                 chosen,
-                source: cited(&a["sourced"]["arity"]),
-                settled: a["settled"].as_bool().unwrap_or(false),
+                source: sourced(&a.sourced, "arity"),
+                settled: a.settled,
             });
             fill.fields.push(field(
                 FieldOf::Arity,
                 "arity",
                 chosen.map(|c| vec![c.to_string()]).unwrap_or_default(),
-                cited(&a["sourced"]["arity"]),
-                unsourced(&a, "arity"),
+                sourced(&a.sourced, "arity"),
+                unsourced(&a.unsourced, "arity"),
             ));
         }
-        "param" => {
-            let position = step["position"].as_u64();
-            let x = p["params"].as_array().and_then(|ps| {
-                ps.iter()
-                    .find(|x| x["position"].as_u64() == position)
-                    .cloned()
-            });
-            let index = position.unwrap_or(0) as usize;
-            match x {
+        Kind::Param => {
+            let position = step.position;
+            let index = position.unwrap_or(0);
+            match params.iter().find(|x| Some(x.position) == position) {
                 None => fill.notes.push("no parameter at this position yet".into()),
                 Some(x) => {
-                    let d = &x["declared"];
-                    fill.notes.push(format!("← {}", s(&x["measure"])));
+                    let d = x.declared.clone().unwrap_or(Value::Null);
+                    fill.notes.push(format!("← {}", x.measure));
                     for (part, word) in [(Part::Name, "name"), (Part::Type, "type")] {
                         fill.fields.push(field(
                             FieldOf::Param { index, part },
                             word,
-                            opt(&d[word]),
-                            sourced(&x, word),
-                            unsourced(&x, word),
+                            d[word]
+                                .as_str()
+                                .map(|t| vec![t.to_string()])
+                                .unwrap_or_default(),
+                            sourced(&x.sourced, word),
+                            unsourced(&x.unsourced, word),
                         ));
                     }
                 }
             }
         }
-        "doc" => {
+        Kind::Doc => {
             fill.fields.push(field(
                 FieldOf::Doc { param: None },
                 "doc",
-                opt(&head["doc"]),
-                sourced(head, "doc"),
-                unsourced(head, "doc"),
+                opt(&head.doc),
+                sourced(&head.sourced, "doc"),
+                unsourced(&head.unsourced, "doc"),
             ));
             fill.carry = sections_of(carry, &[CarrySection::Description]);
         }
-        "errors" => {
-            fill.locked = strings(&head["returns_measured"]);
-            for e in head["errors"].as_array().cloned().unwrap_or_default() {
+        Kind::Errors => {
+            fill.locked = head.returns_measured.clone();
+            let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+            for e in &head.errors {
                 fill.fields.push(field(
                     FieldOf::Error,
                     &s(&e["code"]),
                     vec![s(&e["code"]), s(&e["text"])],
-                    sourced(head, "errors"),
-                    unsourced(head, "errors"),
+                    sourced(&head.sourced, "errors"),
+                    unsourced(&head.unsourced, "errors"),
                 ));
             }
             fill.fields
                 .push(field(FieldOf::Error, "+ error", vec![], None, false));
             fill.carry = sections_of(carry, &[CarrySection::ReturnValues, CarrySection::Errors]);
         }
-        "see_also" => {
-            let listed = strings(&head["see_also"]);
+        Kind::SeeAlso => {
+            let listed = head.see_also.clone();
             let proposed = match &r.see_also {
-                Ok(v) => strings(v)
-                    .into_iter()
-                    .filter(|p| !listed.contains(p))
-                    .collect(),
+                Ok(v) => v.iter().filter(|p| !listed.contains(p)).cloned().collect(),
                 Err(_) => vec![],
             };
             fill.see_also = Some(SeeAlsoChoice { listed, proposed });
         }
-        "ready" => fill.ready = Some(head["ready"].as_bool().unwrap_or(false)),
-        other => fill
-            .notes
-            .push(format!("a step of kind {other}: nothing to fill in here")),
+        Kind::Ready => fill.ready = Some(head.ready),
+        other => fill.notes.push(format!(
+            "a step of kind {}: nothing to fill in here",
+            kind_word(other)
+        )),
     }
     Ok(fill)
 }
@@ -649,146 +672,127 @@ fn sections_of(carry: Option<&CarryView>, wanted: &[CarrySection]) -> Vec<CarryS
         .unwrap_or_default()
 }
 
-pub fn carry_view(f: &FunctionId, c: &Value) -> CarryView {
-    let m = &c["matched"];
-    let matched = if m.is_object() {
-        Some(if m["by_person"].as_bool().unwrap_or(false) {
+/// A section of the carry by its slug.
+pub fn section_of(slug: &str) -> Option<CarrySection> {
+    Some(match slug {
+        "description" => CarrySection::Description,
+        "return-values" => CarrySection::ReturnValues,
+        "errors" => CarrySection::Errors,
+        _ => return None,
+    })
+}
+
+/// A section's slug, as the session names it.
+pub fn slug(s: CarrySection) -> &'static str {
+    match s {
+        CarrySection::Description => "description",
+        CarrySection::ReturnValues => "return-values",
+        CarrySection::Errors => "errors",
+    }
+}
+
+/// The page matched to a function and each section as the Sony page would carry it.
+pub fn carry_view(f: &FunctionId, c: &crate::workbench::CarryView) -> CarryView {
+    let matched = c.matched.as_ref().map(|m| {
+        if m.by_person {
             format!(
                 "{}({}), matched by a person (freebsd_page) · {}",
-                s(&m["name"]),
-                s(&m["section"]),
-                s(&m["label"])
+                m.name, m.section, m.label
             )
         } else {
             format!(
                 "{}({}), matched by measurement: {} · {}",
-                s(&m["name"]),
-                s(&m["section"]),
-                s(&m["how"]),
-                s(&m["label"])
+                m.name, m.section, m.how, m.label
             )
-        })
-    } else {
-        None
-    };
-    let lines = |v: &Value| -> Vec<String> {
-        if v["Ok"].is_array() {
-            strings(&v["Ok"])
-        } else {
-            vec![s(&v["Err"])]
         }
-    };
-    let refusal = |r: &Value| format!("{}: {}", s(&r["code"]), s(&r["message"]));
-    let sections = c["sections"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    });
+    let refusal = |r: &crate::carry::CarryRefusal| format!("{}: {}", r.code, r.message);
+    let sections = c
+        .sections
         .iter()
         .filter_map(|x| {
-            let section = match x["slug"].as_str()? {
-                "description" => CarrySection::Description,
-                "return-values" => CarrySection::ReturnValues,
-                "errors" => CarrySection::Errors,
-                _ => return None,
-            };
             Some(CarriedSection {
-                section,
-                title: s(&x["section"]),
-                carried: x["carried"].as_bool().unwrap_or(false),
-                paragraphs: x["paragraphs"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
+                section: section_of(&x.slug)?,
+                title: x.section.clone(),
+                carried: x.carried,
+                paragraphs: x
+                    .paragraphs
                     .iter()
                     .map(|p| Paragraph {
-                        id: s(&p["id"]),
-                        rendered: if p["rendered"]["Ok"].is_array() {
-                            strings(&p["rendered"]["Ok"])
-                        } else {
-                            strings(&p["lines"])
+                        id: p.paragraph.id.clone(),
+                        rendered: match &p.rendered {
+                            Ok(lines) => lines.clone(),
+                            Err(_) => p.paragraph.lines.clone(),
                         },
-                        ticked: p["ticked"].as_bool().unwrap_or(false),
-                        default: p["default"].as_bool().unwrap_or(false),
-                        lacking: strings(&p["lacking"]),
-                        refused: if p["refused"].is_object() {
-                            Some(refusal(&p["refused"]))
-                        } else {
-                            None
-                        },
+                        ticked: p.paragraph.ticked,
+                        default: p.paragraph.default,
+                        lacking: p.paragraph.lacking.clone(),
+                        refused: p.paragraph.refused.as_ref().map(refusal),
                     })
                     .collect(),
-                preview: lines(&x["preview"]),
-                refused: x["refused"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(refusal)
-                    .collect(),
+                preview: match &x.preview {
+                    Ok(lines) => lines.clone(),
+                    Err(why) => vec![why.clone()],
+                },
+                refused: x.refused.iter().map(refusal).collect(),
             })
         })
         .collect();
     CarryView {
         function: f.clone(),
         matched,
-        missing: c["missing"].as_str().map(String::from),
+        missing: c.missing.clone(),
         sections,
     }
 }
 
-fn level(v: &Value) -> Option<Level> {
-    if !v.is_object() {
-        return None;
-    }
-    Some(Level {
-        label: s(&v["label"]),
-        choices: v["choices"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
+fn level(l: &crate::source_form::Level) -> Level {
+    Level {
+        label: l.label.clone(),
+        choices: l
+            .choices
             .iter()
             .map(|c| LevelChoice {
-                label: s(&c["label"]),
-                detail: c["detail"].as_str().map(String::from),
-                set: pick_of(&c["set"]),
-                next: level(&c["next"]).map(Box::new),
+                label: c.label.clone(),
+                detail: c.detail.clone(),
+                set: pick_of(&c.set),
+                next: c.next.as_ref().map(|n| Box::new(level(n))),
             })
             .collect(),
-        picked: v["picked"].as_u64().unwrap_or(0) as usize,
-        typed: if v["typed"].is_object() {
-            Some(Typed {
-                key: s(&v["typed"]["key"]),
-                label: s(&v["typed"]["label"]),
-                cursor: v["typed"]["cursor"].as_bool().unwrap_or(false),
-            })
-        } else {
-            None
-        },
-        none: v["none"].as_str().map(String::from),
-    })
+        picked: l.picked,
+        typed: l.typed.as_ref().map(|t| Typed {
+            key: t.key.clone(),
+            label: t.label.clone(),
+            cursor: t.cursor,
+        }),
+        none: l.none.clone(),
+    }
 }
 
-/// The line of annotations/ serve's annotation form asks the source of, for the subjects that
-/// are one; a local's is the one its token's menu names.
-pub fn annotation_target(of: &FormFor, target: Option<&Value>) -> Option<Value> {
-    let word = |p: &Part| match p {
-        Part::Name => "name",
-        Part::Type => "type",
-    };
+/// The line of annotations/ whose source a form or a check of `of` asks, for the subjects that
+/// are one but a local (whose line names the function's address).
+pub fn annotation_target(of: &FormFor) -> Option<Target> {
     Some(match of {
-        FormFor::Local { .. } => target?.clone(),
-        FormFor::Label { address, .. } => json!({"kind": "label_source", "address": address}),
+        FormFor::Label { address, .. } => Target::LabelSource { address: *address },
         FormFor::Global {
             at,
             part: Part::Name,
             ..
-        } => json!({"kind": "global_source", "at": at}),
-        FormFor::Global { at, part, .. } => {
-            json!({"kind": "global_scalar_source", "at": at, "part": word(part)})
-        }
+        } => Target::GlobalSource { at: *at },
+        FormFor::Global { at, part: p, .. } => Target::GlobalScalarSource {
+            at: *at,
+            part: part(*p),
+        },
         FormFor::GlobalField {
-            at, offset, part, ..
-        } => json!({"kind": "global_field_source", "at": at, "offset": offset, "part": word(part)}),
+            at,
+            offset,
+            part: p,
+            ..
+        } => Target::GlobalFieldSource {
+            at: *at,
+            offset: *offset,
+            part: part(*p),
+        },
         _ => return None,
     })
 }
@@ -802,61 +806,61 @@ pub fn layout_function(layout: &str) -> Option<FunctionId> {
     })
 }
 
-/// serve's source form as atlas-api's, for `of`. A form serve answers for another subject (an
-/// API structure's) is titled for `of`, and backs nothing else: those edits carry no `also`.
-pub fn form_of(of: &FormFor, v: &Value) -> SourceForm {
+/// The session's source form as atlas-api's, for `of`. A form asked for another subject (an API
+/// structure's) is titled for `of`, and backs nothing else: those edits carry no `also`.
+pub fn form_of(of: &FormFor, f: &crate::source_form::Form) -> SourceForm {
     let other = matches!(of, FormFor::Structure { .. } | FormFor::Field { .. });
     SourceForm {
         of: of.clone(),
-        title: if other { of.words() } else { s(&v["title"]) },
-        text: if v["text"].is_object() {
-            Some(TextAsk {
-                label: s(&v["text"]["label"]),
-                pair: v["text"]["pair"].as_array().map(|p| (s(&p[0]), s(&p[1]))),
-            })
-        } else {
-            None
-        },
-        reuse: v["reuse"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
+        title: if other { of.words() } else { f.title.clone() },
+        text: f.text.as_ref().map(|t| TextAsk {
+            label: t.label.clone(),
+            pair: t.pair.as_ref().map(|[a, b]| (a.clone(), b.clone())),
+        }),
+        reuse: f
+            .reuse
             .iter()
-            .filter_map(|r| {
-                Some(Reuse {
-                    cited: cited(&r["cited"])?,
-                    backs: strings(&r["backs"]),
-                    pick: pick_of(&r["set"]),
-                })
+            .map(|r| Reuse {
+                cited: cited(&r.cited),
+                backs: r.backs.clone(),
+                pick: pick_of(&r.set),
             })
             .collect(),
-        kinds: v["kinds"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
+        kinds: f
+            .kinds
             .iter()
             .map(|k| SourceKind {
-                kind: s(&k["kind"]),
-                label: s(&k["label"]),
-                says: s(&k["says"]),
-                level: level(&k["level"]),
+                kind: k.kind.clone(),
+                label: k.label.clone(),
+                says: k.says.clone(),
+                level: Some(level(&k.level)),
             })
             .collect(),
         backs: if other {
             Vec::new()
         } else {
-            v["backs"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
+            f.backs
                 .iter()
                 .map(|b| Back {
-                    id: s(&b["id"]),
-                    label: s(&b["label"]),
-                    kinds: strings(&b["kinds"]),
+                    id: b.id.clone(),
+                    label: b.label.clone(),
+                    kinds: b.kinds.clone(),
                 })
                 .collect()
         },
+    }
+}
+
+/// The session's check as atlas-api's: what the pick would write, or the field refused.
+pub fn checked(c: &crate::source_form::Checked) -> Checked {
+    Checked {
+        cited: c.cited.as_ref().map(cited),
+        line: c.line.clone(),
+        quote: c.quote.clone(),
+        refused: c.refused.as_ref().map(|r| PickRefused {
+            field: r.field.clone().unwrap_or_default(),
+            message: r.message.clone(),
+        }),
     }
 }
 
@@ -911,32 +915,4 @@ pub fn asks(form: &SourceForm) -> Vec<CheckAsk> {
     }
     out.dedup();
     out
-}
-
-/// serve's check as atlas-api's: what the pick would write, or the field refused; `None` for a
-/// status serve does not answer a check with.
-pub fn checked_of(status: u16, v: &Value) -> Option<Result<Checked, Refusal>> {
-    Some(match status {
-        200 => Ok(Checked {
-            cited: cited(&v["cited"]),
-            line: v["line"].as_str().map(String::from),
-            quote: v["quote"].as_str().map(String::from),
-            refused: if v["refused"].is_object() {
-                Some(PickRefused {
-                    field: s(&v["refused"]["field"]),
-                    message: s(&v["refused"]["message"]),
-                })
-            } else {
-                None
-            },
-        }),
-        404 => Err(Refusal::NotFound {
-            why: s(&v["refused"]),
-        }),
-        422 => Err(Refusal::Refused {
-            field: None,
-            why: s(&v["refused"]),
-        }),
-        _ => return None,
-    })
 }
