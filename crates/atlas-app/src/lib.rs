@@ -843,6 +843,11 @@ pub struct Session {
     /// ps4libdoc's names for the exports of each library of libc's own nothing measures, read once
     /// (ps4-abi ABI-163).
     unmeasured_known: std::cell::RefCell<Known>,
+    /// Every function the other libraries' headers declare, for the library it was read for
+    /// (ATL-13): read again after a save, never per query.
+    beside: std::cell::RefCell<Option<Beside>>,
+    /// How many times [`Self::beside`] was read: what a test counts.
+    pub beside_read: std::cell::Cell<usize>,
     /// The pinned FreeBSD trees whose headers propose a layout's fields, in pins.toml's order, and
     /// the pinned LLVM's bin directory that lays them out (ps4-abi decision-20).
     headers: Option<(Vec<atlas_external::Tree>, PathBuf)>,
@@ -941,6 +946,10 @@ fn fmt_value(v: &Value) -> String {
     }
 }
 
+/// What the other libraries declare, as [`Session::declared_functions_of`] reads it, by the library
+/// it was read for.
+type Beside = (String, std::sync::Arc<std::collections::BTreeSet<String>>);
+
 /// ps4libdoc's names by library, then by NID.
 type Known = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
@@ -1028,6 +1037,8 @@ impl Session {
             syscalls: None,
             external: None,
             unmeasured_known: Default::default(),
+            beside: Default::default(),
+            beside_read: Default::default(),
             headers: None,
             types: None,
             docs: Err(NO_DOCS.into()),
@@ -1054,6 +1065,8 @@ impl Session {
             syscalls: None,
             external: None,
             unmeasured_known: Default::default(),
+            beside: Default::default(),
+            beside_read: Default::default(),
             headers: None,
             types: None,
             docs: Err(NO_DOCS.into()),

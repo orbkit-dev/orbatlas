@@ -377,7 +377,7 @@ impl Customize {
             ty: self.declared(),
         };
         let rev = atlas.revision();
-        let fresh = matches!(&self.trial, Some((r, a, _)) if *r == rev && *a == ask);
+        let fresh = matches!(&self.trial, Some((r, a, t)) if *r == rev && *a == ask && !crate::cache::loading(t));
         if !fresh {
             let answer = atlas.trial(rev, &ask);
             self.trial = Some((rev, ask, answer));

@@ -64,6 +64,7 @@ pub fn project(
         libraries,
         sets: choices.sets.clone(),
         store,
+        notes: Vec::new(),
     }
 }
 

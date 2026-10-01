@@ -59,6 +59,10 @@ pub struct Project {
     pub libraries: Vec<ProjectLibrary>,
     /// The sets of functions it names.
     pub sets: Vec<String>,
+    /// What opening it noticed (ATL-13): where the data, the store and this orbatlas disagree
+    /// with the project file. Shown in the window, never a refusal.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// A change of the project's settings: where its store is, which firmware it reads.

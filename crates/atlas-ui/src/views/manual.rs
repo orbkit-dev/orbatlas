@@ -199,7 +199,7 @@ impl ManualView {
     pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
         self.follow(atlas, sel);
         let rev = atlas.revision();
-        let fresh = matches!(&self.shown, Some((r, p, _)) if *r == rev && *p == self.page);
+        let fresh = matches!(&self.shown, Some((r, p, a)) if *r == rev && *p == self.page && !crate::cache::loading(a));
         if !fresh {
             let answer = atlas.manual(rev, &self.page);
             self.cache.link_hooks_clear();

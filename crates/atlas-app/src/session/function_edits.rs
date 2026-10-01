@@ -263,17 +263,7 @@ impl Session {
         &self,
         lib: &Library,
     ) -> std::collections::BTreeSet<String> {
-        let mut out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        if let (Some(catalog), Some(external)) = (&self.catalog, &self.external) {
-            if let Ok(d) = atlas_generate::manuals::declared_beside(
-                &catalog.names_dir,
-                &catalog.measured_dir,
-                external,
-                Some(lib.name()),
-            ) {
-                out.extend(d);
-            }
-        }
+        let mut out: std::collections::BTreeSet<String> = (*self.beside_of(lib)).clone();
         let names: std::collections::BTreeMap<String, String> = lib
             .known
             .iter()
@@ -293,6 +283,34 @@ impl Session {
                 .map(str::to_string),
         );
         out
+    }
+
+    /// What every library but `lib` declares (`atlas_generate::manuals::declared_beside`, which
+    /// reads every other library's names file, measurement and corpora and ps4libdoc's names), read
+    /// once for `lib` and again after a save (ATL-13). It reads the files on disk and leaves `lib`
+    /// out, so an edit, which changes `lib` and writes nothing, cannot change it.
+    fn beside_of(&self, lib: &Library) -> std::sync::Arc<std::collections::BTreeSet<String>> {
+        let key = lib.name().to_string();
+        if let Some((k, d)) = &*self.beside.borrow() {
+            if *k == key {
+                return d.clone();
+            }
+        }
+        let mut read = std::collections::BTreeSet::new();
+        if let (Some(catalog), Some(external)) = (&self.catalog, &self.external) {
+            self.beside_read.set(self.beside_read.get() + 1);
+            if let Ok(d) = atlas_generate::manuals::declared_beside(
+                &catalog.names_dir,
+                &catalog.measured_dir,
+                external,
+                Some(lib.name()),
+            ) {
+                read = d;
+            }
+        }
+        let read = std::sync::Arc::new(read);
+        *self.beside.borrow_mut() = Some((key, read.clone()));
+        read
     }
 
     /// As [`Self::declared_functions_of`] the current library.

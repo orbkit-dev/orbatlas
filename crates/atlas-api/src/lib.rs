@@ -406,6 +406,9 @@ pub enum Refusal {
     NotFound { why: String },
     /// Refused, with the field of the form it is about where there is one.
     Refused { field: Option<String>, why: String },
+    /// Not answered yet: a front end asks it off its own thread and shows this meanwhile (ATL-13).
+    /// atlas-app and atlas-fake never answer it.
+    Loading,
 }
 
 impl std::fmt::Display for Refusal {
@@ -418,6 +421,7 @@ impl std::fmt::Display for Refusal {
                 why,
             } => write!(f, "{field}: {why}"),
             Refusal::Refused { field: None, why } => write!(f, "{why}"),
+            Refusal::Loading => write!(f, "Loading…"),
         }
     }
 }
@@ -865,8 +869,9 @@ pub struct Applied {
 }
 
 /// The one application API. Queries are pure reads for one revision; commands change the project
-/// and name what they change by identity.
-pub trait Atlas {
+/// and name what they change by identity. `Send`, so a front end may ask it on a thread of its
+/// own (ATL-13).
+pub trait Atlas: Send {
     fn revision(&self) -> Revision;
     fn functions(&self) -> Vec<(FunctionId, String)>;
     fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal>;

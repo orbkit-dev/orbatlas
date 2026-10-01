@@ -1,0 +1,96 @@
+//! atlas-fake behind a counter and a delay (ATL-13): how many queries reached it, each answered
+//! after `delay`, as a slow backend answers.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use atlas_api::*;
+use atlas_fake::Fake;
+
+pub struct Probe {
+    pub inner: Fake,
+    /// Every query that reached the fake.
+    pub asked: Arc<AtomicUsize>,
+    pub delay: Duration,
+}
+
+impl Probe {
+    pub fn new(inner: Fake, delay: Duration) -> (Probe, Arc<AtomicUsize>) {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let p = Probe {
+            inner,
+            asked: asked.clone(),
+            delay,
+        };
+        (p, asked)
+    }
+
+    fn ask(&self) {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        if !self.delay.is_zero() {
+            std::thread::sleep(self.delay);
+        }
+    }
+}
+
+macro_rules! via {
+    ($($m:ident ( $($a:ident : $t:ty),* ) -> $r:ty;)*) => {
+        $(fn $m(&self, $($a: $t),*) -> $r {
+            self.ask();
+            self.inner.$m($($a),*)
+        })*
+    };
+}
+
+impl Atlas for Probe {
+    fn revision(&self) -> Revision {
+        self.inner.revision()
+    }
+
+    via! {
+        functions() -> Vec<(FunctionId, String)>;
+        function_c(at: Revision, f: &FunctionId) -> Result<FunctionC, Refusal>;
+        call_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;
+        token_menu(at: Revision, t: &TokenAt) -> Result<TokenMenu, Refusal>;
+        customize_form(at: Revision, l: &LocalId) -> Result<CustomizeForm, Refusal>;
+        steps(at: Revision, f: &FunctionId) -> Result<Steps, Refusal>;
+        manual(at: Revision, p: &PageId) -> Result<ManualPage, Refusal>;
+        versions(at: Revision, l: &str) -> Result<Versions, Refusal>;
+        layouts(at: Revision, l: &str) -> Result<Layouts, Refusal>;
+        layout(at: Revision, k: &str) -> Result<Layout, Refusal>;
+        layout_steps(at: Revision, k: &str) -> Result<StepList, Refusal>;
+        layout_proposals(at: Revision, k: &str, f: Option<usize>) -> Result<Proposals, Refusal>;
+        module_state(at: Revision, l: &str) -> Result<Vec<Range>, Refusal>;
+        range_steps(at: Revision, l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
+        function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
+        declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
+        step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal>;
+        fill_in(at: Revision, s: &StepAt) -> Result<FillIn, Refusal>;
+        carry(at: Revision, f: &FunctionId) -> Result<CarryView, Refusal>;
+        source_form(at: Revision, o: &FormFor) -> Result<SourceForm, Refusal>;
+        check_source(at: Revision, a: &CheckAsk) -> Result<Checked, Refusal>;
+        constants(at: Revision, l: &str) -> Result<ConstantList, Refusal>;
+        constant_set(at: Revision, l: &str, s: &str) -> Result<ConstantSet, Refusal>;
+        constant_family(at: Revision, l: &str, f: &Family, a: Option<&(FunctionId, usize)>) -> Result<FamilyYield, Refusal>;
+        constant_headers(at: Revision, l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;
+        arg_values(at: Revision, f: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
+        project(at: Revision) -> Result<Project, Refusal>;
+        pages_of(at: Revision, f: &FunctionId) -> Result<FunctionPages, Refusal>;
+        history(at: Revision) -> Result<History, Refusal>;
+        listing(at: Revision, f: &FunctionId) -> Result<Listing, Refusal>;
+        listing_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;
+        listing_menu(at: Revision, t: &TokenAt) -> Result<TokenMenu, Refusal>;
+        follow(at: Revision, v: View, c: &CallAt) -> Result<Followed, Refusal>;
+        trial(at: Revision, a: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
+        global_proposal(at: Revision, t: &TokenAt) -> Result<GlobalProposal, Refusal>;
+    }
+
+    fn configure(&mut self, configure: Configure) -> Configured {
+        self.inner.configure(configure)
+    }
+
+    fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
+        self.inner.command(command)
+    }
+}

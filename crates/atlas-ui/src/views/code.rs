@@ -492,7 +492,7 @@ impl CodeView {
     /// never shows state from before an edit.
     fn read(&mut self, atlas: &dyn Atlas, function: &FunctionId) {
         let rev = atlas.revision();
-        let fresh = matches!(&self.c, Some((r, f, _)) if *r == rev && f == function);
+        let fresh = matches!(&self.c, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
         let moved = !matches!(&self.c, Some((_, f, _)) if f == function);
         if !fresh {
             self.c = Some((rev, function.clone(), atlas.function_c(rev, function)));
@@ -506,7 +506,7 @@ impl CodeView {
             }
         }
         if self.view == View::Listing {
-            let fresh = matches!(&self.listing, Some((r, f, _)) if *r == rev && f == function);
+            let fresh = matches!(&self.listing, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
             if !fresh {
                 self.listing = Some((rev, function.clone(), atlas.listing(rev, function)));
             }
@@ -518,6 +518,28 @@ impl CodeView {
             self.menu = None;
             self.view_menu = None;
             self.range = None;
+        }
+        // A card or a menu opened while its answer was loading is asked again (ATL-13).
+        if let Some(card) = self
+            .card
+            .as_mut()
+            .filter(|c| crate::cache::loading(&c.answer))
+        {
+            card.answer = match self.view {
+                View::C => atlas.call_card(rev, &card.at),
+                View::Listing => atlas.listing_card(rev, &card.at),
+            };
+        }
+        if let Some(at) = self
+            .menu
+            .as_ref()
+            .filter(|m| crate::cache::loading(&m.answer))
+            .map(|m| m.at.clone())
+        {
+            let answer = self.menu_of(atlas, &at);
+            if let Some(menu) = self.menu.as_mut() {
+                menu.answer = answer;
+            }
         }
     }
 

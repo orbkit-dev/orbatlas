@@ -657,9 +657,13 @@ fn values_form(
         step_panel::field(ui, "header", &mut d.header, "sys/sys/time.h");
         step_panel::field(ui, "prefix", &mut d.prefix, "CLOCK_");
         let at = held_to(s);
+        // A query still loading (ATL-13) is asked again each frame until it answers.
+        let still = Refusal::Loading.to_string();
+        let headers_loading = matches!(&d.headers, Some(Err(w)) if *w == still);
+        let family_loading = matches!(&d.family, Some(Err(w)) if *w == still);
         ui.horizontal_wrapped(|ui| {
             if let Some(at) = &at {
-                if ui.button("Propose headers").clicked() {
+                if ui.button("Propose headers").clicked() || headers_loading {
                     d.headers = Some(
                         atlas
                             .constant_headers(rev, &library, d.tree.trim(), at)
@@ -667,7 +671,7 @@ fn values_form(
                     );
                 }
             }
-            if ui.button("What it yields").clicked() {
+            if ui.button("What it yields").clicked() || family_loading {
                 let family = Family {
                     tree: d.tree.trim().into(),
                     header: d.header.trim().into(),

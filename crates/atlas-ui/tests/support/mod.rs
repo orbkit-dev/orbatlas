@@ -3,6 +3,8 @@
 //! ~/.cache/orbatlas-spike; a test that finds it missing fails and says how to make it.
 #![allow(dead_code)]
 
+pub mod probe;
+
 use atlas_fake::Fake;
 use atlas_ui::AtlasUi;
 use egui::{Event, Modifiers, PointerButton, Pos2};

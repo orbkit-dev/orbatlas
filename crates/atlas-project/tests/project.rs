@@ -226,6 +226,20 @@ fn check_passes_when_everything_agrees_and_names_each_disagreement() {
         p.check(&tool('b'), &s.locator())
     );
     std::fs::create_dir(p.root.join("sets")).expect("back");
+    // ATL-13: no annotations/ is no annotations, and no finding.
+    std::fs::remove_dir_all(p.root.join("annotations")).expect("removed");
+    assert_eq!(Vec::<Finding>::new(), p.check(&tool('b'), &s.locator()));
+    // Control: annotations/ that is a file is one.
+    write(&p.root.join("annotations"), b"");
+    assert_eq!(
+        vec![Finding::MissingDirectory {
+            role: "annotations".into(),
+            path: p.root.join("annotations"),
+        }],
+        p.check(&tool('b'), &s.locator())
+    );
+    std::fs::remove_file(p.root.join("annotations")).expect("removed");
+    std::fs::create_dir(p.root.join("annotations")).expect("back");
     // A pin's file gone.
     let pinned = p.root.join("external/ps4libdoc/source.json");
     std::fs::remove_file(&pinned).expect("removed");

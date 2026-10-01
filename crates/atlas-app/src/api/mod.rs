@@ -42,7 +42,10 @@ struct Held {
     inputs: Inputs,
     store: Option<PathBuf>,
     workbench: Option<Workbench>,
-    site: Option<atlas_generate::reader::Site>,
+    /// Kept refused too (ATL-13): a summary that cannot be read is not read again each query.
+    site: Option<Result<atlas_generate::reader::Site, Refusal>>,
+    /// How many times the summary was read.
+    site_read: usize,
 }
 
 /// The application: one project's session behind the Atlas trait.
@@ -55,6 +58,8 @@ pub struct App {
     root: String,
     /// The firmware picked in the settings, where one is.
     firmware: Option<String>,
+    /// What opening the project noticed ([`crate::commands::project::Opened::findings`]).
+    notes: Vec<String>,
 }
 
 /// What the query names does not exist.
@@ -277,6 +282,7 @@ impl Held {
     /// again after [`Self::forget_site`], which a save calls.
     fn site(&mut self) -> Result<&atlas_generate::reader::Site, Refusal> {
         if self.site.is_none() {
+            self.site_read += 1;
             let paths = atlas_generate::reader::Paths {
                 measured: self.path("measured"),
                 names: self.path("names"),
@@ -294,9 +300,13 @@ impl Held {
                     &own
                 }
             };
-            self.site = Some(atlas_generate::reader::site(&paths, pinned).map_err(refused)?);
+            self.site = Some(atlas_generate::reader::site(&paths, pinned).map_err(refused));
         }
-        self.site.as_ref().ok_or_else(|| refused("no summary"))
+        match &self.site {
+            Some(Ok(site)) => Ok(site),
+            Some(Err(r)) => Err(r.clone()),
+            None => Err(refused("no summary")),
+        }
     }
 }
 
@@ -321,6 +331,7 @@ impl App {
             store,
             workbench: None,
             site: None,
+            site_read: 0,
         };
         held.workbench(library).map_err(|r| match r {
             Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
@@ -332,7 +343,19 @@ impl App {
             library: library.to_string(),
             root: root.to_string(),
             firmware: None,
+            notes: Vec::new(),
         })
+    }
+
+    /// How many times the reader's summary of the project was read: once, and again after a save.
+    pub fn summaries_read(&self) -> usize {
+        self.held.borrow().site_read
+    }
+
+    /// The same application, with what opening its project noticed shown with the project (ATL-13).
+    pub fn noted(mut self, notes: Vec<String>) -> App {
+        self.notes = notes;
+        self
     }
 
     fn at(&self, at: Revision) -> Result<(), Refusal> {

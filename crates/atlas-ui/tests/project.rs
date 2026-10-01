@@ -207,3 +207,20 @@ fn control_without_a_launcher_opening_says_so() {
         Some("no launcher: this window has one project")
     );
 }
+
+/// ATL-13: what opening the project noticed is shown under the menu bar until put away; a project
+/// with no notes shows no bar (the control).
+#[test]
+fn the_notes_of_opening_are_shown_in_the_window() {
+    let note = "the data was made with measuring digest 559afa7d, and this orbatlas's is 828aff41";
+    let mut r = tiny();
+    r.project.as_mut().expect("a project").notes = vec![note.into()];
+    let mut h = harness_of(AtlasUi::new(Box::new(Fake::new(r))));
+    assert!(has(&h, &format!("note: {note}")));
+    button(&mut h, "hide the notes");
+    assert!(!has(&h, &format!("note: {note}")), "put away");
+    // Control: the recording as it is has no notes, and no bar.
+    let h = harness_of(AtlasUi::new(Box::new(Fake::new(tiny()))));
+    assert!(!h.query_all_by_label_contains("note: ").any(|_| true));
+    assert!(!has(&h, "hide the notes"));
+}

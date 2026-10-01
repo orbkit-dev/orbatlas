@@ -126,6 +126,8 @@ impl Session {
         &mut self,
         confirmed: &[PathBuf],
     ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
+        // A save changes what the other libraries declare (ATL-13).
+        self.beside.get_mut().take();
         // What check says of each changed library first, since saying it reads the others.
         let mut faults: std::collections::BTreeMap<String, Result<Vec<Fault>, String>> =
             Default::default();

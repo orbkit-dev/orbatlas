@@ -112,6 +112,7 @@ impl Projects for FakeProjects {
                 firmwares: vec![],
                 libraries: vec![],
                 sets: vec![],
+                notes: vec![],
             }),
             ..Recording::default()
         };

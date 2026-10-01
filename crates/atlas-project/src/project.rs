@@ -356,7 +356,10 @@ impl Project {
         }
         for (role, dir) in self.file.data.roles() {
             let path = self.root.join(dir);
-            if !path.is_dir() {
+            // ATL-13: no annotations/ is no annotations, as a library without a names file has
+            // none; only something there that is not a directory is a finding.
+            let optional = role == "annotations" && !path.exists();
+            if !path.is_dir() && !optional {
                 found.push(Finding::MissingDirectory {
                     role: role.into(),
                     path,

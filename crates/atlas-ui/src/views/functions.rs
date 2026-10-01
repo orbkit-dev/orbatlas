@@ -49,7 +49,7 @@ impl FunctionsView {
     pub fn list(&mut self, atlas: &dyn Atlas, library: &str) -> &Result<FunctionList, Refusal> {
         let q = self.query(library);
         let rev = atlas.revision();
-        let fresh = matches!(&self.list, Some((r, lq, _)) if *r == rev && *lq == q);
+        let fresh = matches!(&self.list, Some((r, lq, a)) if *r == rev && *lq == q && !crate::cache::loading(a));
         if !fresh {
             let answer = atlas.function_list(rev, &q);
             self.list = Some((rev, q, answer));

@@ -673,6 +673,7 @@ impl Session {
     /// ([`Self::save_all`] writes every library's).
     pub fn save(&mut self) -> Result<(), Refusal> {
         let faults = self.check_faults();
+        self.beside.get_mut().take();
         self.lib.save_checked(false, faults).map_err(Refusal::from)
     }
 }

@@ -201,7 +201,7 @@ pub fn open(
     let canonical = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let root = dir.to_path_buf();
     let store = locator.locate().map_err(|e| e.to_string())?;
-    let findings = project
+    let findings: Vec<String> = project
         .check(&running(), locator)
         .into_iter()
         .map(|f| f.to_string())
@@ -226,7 +226,8 @@ pub fn open(
         ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)
     };
     let shown = canonical.display().to_string();
-    let app = App::open(inputs, Some(store.root.clone()), &library, &shown)?;
+    let app =
+        App::open(inputs, Some(store.root.clone()), &library, &shown)?.noted(findings.clone());
     Ok(Opened {
         app,
         library,

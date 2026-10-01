@@ -281,3 +281,32 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     assert!(text.contains("Zero once the entry is gone."), "{text}");
     assert_ne!(Ok(committed), wb.session.manual_page(&unlink()));
 }
+
+/// ATL-13: what the other libraries declare (their names, measurements, corpora and ps4libdoc's
+/// names, read by `declared_beside`) is read once for the library open, not once per query, and an
+/// edit, which writes nothing, leaves it. The control: a save has it read again.
+#[test]
+fn what_the_other_libraries_declare_is_read_once_until_a_save() {
+    let s = Scratch::new("beside");
+    let mut wb = wb(&s);
+    let read = |wb: &Workbench| wb.session.beside_read.get();
+    let first = wb.session.see_also_proposals(&unlink());
+    let start = read(&wb);
+    assert!(start >= 1, "the proposals read what the others declare");
+    for _ in 0..5 {
+        assert_eq!(first, wb.session.see_also_proposals(&unlink()));
+    }
+    assert_eq!(start, read(&wb), "a query read it again");
+    with_source(
+        &mut wb,
+        Target::ReturnsDoc,
+        "Zero once the entry is gone.",
+        "returns_doc",
+    );
+    assert_eq!(first, wb.session.see_also_proposals(&unlink()));
+    assert_eq!(start, read(&wb), "an edit read it again");
+    // Control: after a save, the next query reads it again.
+    wb.save(&[]);
+    assert_eq!(first, wb.session.see_also_proposals(&unlink()));
+    assert_eq!(start + 1, read(&wb), "a save is not read past");
+}

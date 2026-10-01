@@ -407,15 +407,35 @@ impl Atlas for App {
         self.at(at)?;
         let root = self.root_path();
         let choices = crate::launch::choices(&root, &crate::launch::under(&root, "sets"));
+        let mut notes = self.notes.clone();
         let (index, store) = {
             let mut held = self.held.borrow_mut();
-            let index = held.site()?.index.clone();
+            let index = match held.site() {
+                Ok(site) => site.index.clone(),
+                // ATL-13: the launcher still opens without the summary (orbdata holds no
+                // generated headers), with no progress shown and why as a note.
+                Err(r) => {
+                    notes.push(format!(
+                        "no progress is shown: the summary was not read: {r}"
+                    ));
+                    let wb = held.workbench(&self.library)?;
+                    let selection = wb.session.selection();
+                    atlas_generate::reader::Index {
+                        platform: selection.platform.clone(),
+                        declared: wb.session.declared(),
+                        firmwares: wb.session.firmwares(),
+                        libraries: Vec::new(),
+                        downloads: Vec::new(),
+                    }
+                }
+            };
             (index, project::store(held.store.as_deref()).ok())
         };
         let mut p = project::project(&self.root, &choices, &index, store);
         if let Some(fw) = &self.firmware {
             p.firmware = Some(fw.clone());
         }
+        p.notes = notes;
         Ok(p)
     }
 

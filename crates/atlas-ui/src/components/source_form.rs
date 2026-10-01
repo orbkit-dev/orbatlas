@@ -68,7 +68,7 @@ impl SourceFormState {
     /// chosen, as the form offers it.
     fn read(&mut self, atlas: &dyn Atlas) {
         let rev = atlas.revision();
-        if matches!(&self.form, Some((r, _)) if *r == rev) {
+        if matches!(&self.form, Some((r, a)) if *r == rev && !crate::cache::loading(a)) {
             return;
         }
         let first = self.form.is_none();
@@ -169,7 +169,7 @@ impl SourceFormState {
     pub fn checked(&mut self, atlas: &dyn Atlas) -> Option<&Result<Checked, Refusal>> {
         let ask = self.ask()?;
         let rev = atlas.revision();
-        let fresh = matches!(&self.check, Some((r, a, _)) if *r == rev && *a == ask);
+        let fresh = matches!(&self.check, Some((r, a, c)) if *r == rev && *a == ask && !crate::cache::loading(c));
         if !fresh {
             let answer = atlas.check_source(rev, &ask);
             self.check = Some((rev, ask, answer));

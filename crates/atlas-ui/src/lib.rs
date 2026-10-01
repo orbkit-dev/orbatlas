@@ -1,6 +1,7 @@
 //! The egui front end: components, views and the dockable layout. Talks to atlas-api only.
 #![forbid(unsafe_code)]
 
+pub mod cache;
 pub mod components;
 pub mod keys;
 pub mod shell;
@@ -172,6 +173,7 @@ impl VersionPick {
 }
 
 pub struct AtlasUi {
+    /// The project, reached through [`cache::Cached`] (ATL-13): every view asks it each frame.
     pub atlas: Box<dyn Atlas>,
     pub theme: Theme,
     pub dock: DockState<Tab>,
@@ -194,13 +196,55 @@ pub struct AtlasUi {
     pub keys: KeyMap,
     pub palette: Palette,
     pub version: Option<VersionPick>,
+    /// Where the project is asked: on this thread, or on a worker that repaints this context.
+    asking: Asking,
+    /// No function was listed yet when the window opened: the first listed is selected once it is.
+    pick_first: bool,
+    /// The opening notes, as the project last answered them, and whether the person put them away.
+    notes: Vec<String>,
+    pub notes_hidden: bool,
+    /// Whether a frame was drawn yet ([`cache::LOG_VAR`] logs the first).
+    drawn: bool,
     installed: bool,
 }
 
+/// Where [`AtlasUi`] asks its project (ATL-13).
+#[derive(Clone)]
+enum Asking {
+    Inline,
+    Background(Option<egui::Context>, std::time::Duration),
+}
+
 impl AtlasUi {
+    /// The window over `atlas`, every query asked on this thread and kept per revision.
     pub fn new(atlas: Box<dyn Atlas>) -> AtlasUi {
+        AtlasUi::asking(atlas, Asking::Inline)
+    }
+
+    /// The window over `atlas`, asked on a worker thread: a query that has not answered within
+    /// `budget` shows Loading, and `wake` is repainted when it has (ATL-13).
+    pub fn in_background(
+        atlas: Box<dyn Atlas>,
+        wake: Option<egui::Context>,
+        budget: std::time::Duration,
+    ) -> AtlasUi {
+        AtlasUi::asking(atlas, Asking::Background(wake, budget))
+    }
+
+    fn asking(atlas: Box<dyn Atlas>, asking: Asking) -> AtlasUi {
+        let atlas: Box<dyn Atlas> = Box::new(match &asking {
+            Asking::Inline => cache::Cached::inline(atlas),
+            Asking::Background(wake, budget) => {
+                cache::Cached::background(atlas, wake.clone(), *budget)
+            }
+        });
         let function = atlas.functions().first().map(|(f, _)| f.clone());
         AtlasUi {
+            pick_first: function.is_none(),
+            asking,
+            notes: Vec::new(),
+            notes_hidden: false,
+            drawn: false,
             atlas,
             theme: Theme::default(),
             dock: default_layout(),
@@ -543,6 +587,18 @@ impl AtlasUi {
         }
         let t = self.theme.clone();
         let ctx = ui.ctx().clone();
+        if !self.drawn {
+            self.drawn = true;
+            if std::env::var_os(cache::LOG_VAR).is_some() {
+                eprintln!("frame: the first drawn at {}", cache::epoch_ms());
+            }
+        }
+        if self.pick_first && self.sel.function.is_none() {
+            if let Some((f, _)) = self.atlas.functions().into_iter().next() {
+                self.sel.function = Some(f);
+                self.pick_first = false;
+            }
+        }
         let mut run = self.pressed(&ctx);
         egui::Panel::top("menu-bar")
             .frame(
@@ -555,6 +611,7 @@ impl AtlasUi {
                 let enabled = |id: &str| this.enabled(id);
                 run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled));
             });
+        self.notes_bar(ui, &t);
         egui::Panel::bottom("status")
             .frame(
                 egui::Frame::new()
@@ -605,6 +662,7 @@ impl AtlasUi {
             .show_leaf_collapse_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut viewer);
+        self.read_notes(&ctx);
         match action {
             Some(ProjectAction::Open(root)) => self.open_project(&root, false),
             Some(ProjectAction::Create(root)) => self.open_project(&root, true),
@@ -631,6 +689,53 @@ impl AtlasUi {
         for id in run {
             self.run(id, &ctx);
         }
+    }
+}
+
+impl AtlasUi {
+    /// The opening notes as the project answers them, asked after the views so that the summary
+    /// the project reads is asked after what they show; a change is drawn on the next frame.
+    fn read_notes(&mut self, ctx: &egui::Context) {
+        let notes = match self.atlas.project(self.atlas.revision()) {
+            Ok(p) => p.notes,
+            Err(_) => return,
+        };
+        if notes != self.notes {
+            self.notes = notes;
+            ctx.request_repaint();
+        }
+    }
+
+    /// What opening the project noticed, under the menu bar until put away (ATL-13).
+    fn notes_bar(&mut self, ui: &mut Ui, t: &Theme) {
+        if self.notes_hidden || self.notes.is_empty() {
+            return;
+        }
+        let notes = self.notes.clone();
+        egui::Panel::top("notes-bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(t.panel)
+                    .inner_margin(egui::Margin::symmetric(8, 4)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        for n in &notes {
+                            ui.label(
+                                RichText::new(format!("note: {n}"))
+                                    .size(t.small)
+                                    .color(t.amber),
+                            );
+                        }
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        if ui.button("hide the notes").clicked() {
+                            self.notes_hidden = true;
+                        }
+                    });
+                });
+            });
     }
 }
 
@@ -662,7 +767,7 @@ impl AtlasUi {
                 return;
             }
         };
-        let mut next = AtlasUi::new(atlas);
+        let mut next = AtlasUi::asking(atlas, self.asking.clone());
         next.dock = std::mem::replace(&mut self.dock, DockState::new(vec![]));
         next.keys = self.keys.clone();
         next.theme = self.theme.clone();
@@ -782,7 +887,7 @@ pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
         "orbatlas",
         options,
         Box::new(|cc| {
-            let mut app = AtlasUi::new(atlas);
+            let mut app = AtlasUi::in_background(atlas, Some(cc.egui_ctx.clone()), cache::BUDGET);
             match KeyMap::of_viewer() {
                 Ok(keys) => app.keys = keys,
                 Err(e) => app.status = Some(format!("the key map was not read: {e}")),

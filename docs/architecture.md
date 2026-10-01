@@ -55,7 +55,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 
 - **Queries** are pure reads, keyed by what they show plus the project's **revision**. An edit
   bumps the revision. A front end caches by (query, revision), so a view can never show state
-  from before an edit. ps4-abi's stale C cannot exist here.
+  from before an edit. ps4-abi's stale C cannot exist here. atlas-ui's views ask every frame, so
+  they reach the project only through `atlas_ui::cache` (ATL-13): each query answered once per
+  (query, arguments, revision); the desktop asks on a worker thread that owns the `Atlas` (which
+  is `Send` for it), and a view whose answer has not come within a frame shows `Loading`.
 - **Commands** take what they change by **identity**, never by position: a local is
   `(function, storage)`, not `(line, token)`. A command carries the revision it was made against.
   A mismatch is refused as `Stale`, and the front end reads again.
