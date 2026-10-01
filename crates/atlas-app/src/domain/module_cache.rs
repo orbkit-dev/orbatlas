@@ -29,19 +29,18 @@ pub struct Wanted {
 impl Wanted {
     pub fn of(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Wanted, String> {
         let library = measured["library"].as_str().unwrap_or("?").to_string();
-        let field = |key: &str| {
-            measured["image"][key]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .ok_or_else(|| {
-                    format!(
-                        "measured/{library}.json records no image {key}, so no image is looked for"
-                    )
-                })
+        let image: atlas_format::measured::Image =
+            atlas_format::measured::read(&measured["image"]).unwrap_or_default();
+        let field = |key: &str, value: Option<String>| {
+            value.filter(|s| !s.is_empty()).ok_or_else(|| {
+                format!("measured/{library}.json records no image {key}, so no image is looked for")
+            })
         };
-        let (firmware, source_path, sha256) =
-            (field("firmware")?, field("source_path")?, field("sha256")?);
+        let (firmware, source_path, sha256) = (
+            field("firmware", image.firmware)?,
+            field("source_path", image.source_path)?,
+            field("sha256", image.sha256)?,
+        );
         let path = cache
             .join(&firmware)
             .join(source_path.trim_start_matches('/'));

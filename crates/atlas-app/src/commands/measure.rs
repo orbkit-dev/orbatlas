@@ -151,7 +151,7 @@ pub fn validate(files: &[String], under_measured: bool, io: &mut Io<'_>) -> i32 
     let mut bad = 0;
     for file in files {
         let faults =
-            atlas_measure::validate::check_file(Path::new(file), under_measured.then_some(true));
+            atlas_format::validate::check_file(Path::new(file), under_measured.then_some(true));
         for f in &faults {
             let at = if f.at.is_empty() {
                 file.clone()

@@ -23,9 +23,6 @@ pub mod ingest;
 pub mod variadic;
 pub mod wrappers;
 
-// decision-8: the validator is atlas-format's. Re-exported until atlas-app's call sites
-// (commands/measure.rs, tests/flow.rs) name atlas-format after ATL-6.
-pub use atlas_format::validate;
 // decision-3: the firmware table and the roots' platforms, which atlas-generate reads too.
 pub use atlas_shared::{firmware, roots};
 // What a call through an import leaves in rax: an ingest option a caller names (atlas-app's

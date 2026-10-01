@@ -1853,9 +1853,9 @@ impl Workbench {
             .as_ref()
             .and_then(|e| e["params"].as_array().cloned())
             .unwrap_or_default();
-        let floor = self.session.measured()["functions"][nid]["arity"]["floor"]["value"]
-            .as_u64()
-            .unwrap_or(0) as usize;
+        let floor = crate::bounds(&self.session.measured()["functions"][nid], "arity")
+            .floor
+            .map_or(0, |f| f.value) as usize;
         let trees = self.session.freebsd_trees();
         let rows = (0..members.len().max(floor))
             .map(|i| {

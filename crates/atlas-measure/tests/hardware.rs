@@ -13,7 +13,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atlas_measure::hardware::{self, ingest, validate};
+use atlas_format::validate::hardware::validate;
+use atlas_measure::hardware::{self, ingest};
 use serde_json::{json, Value};
 
 /// ps4-abi's committed hardware/, measured/ and external/ps4libdoc (atlas_testkit::reference), which the runs below

@@ -22,10 +22,9 @@ use atlas_format::hardware::{
 use atlas_format::validate::is_sdk;
 use atlas_shared::nid;
 
-// decision-8: the schema, the bytes' spellings, a stepped record's changes and the validator are
-// atlas-format's, which the validator computes a file by too.
+// decision-8: the schema, the bytes' spellings and a stepped record's changes are atlas-format's,
+// which the validator (atlas_format::validate::hardware) computes a file by too.
 pub use atlas_format::hardware::SCHEMA;
-pub use atlas_format::validate::hardware::{validate, validate_at};
 pub use atlas_shared::runs::{
     manifests, run_calls, run_ids, Layout, Manifest, RunCall, MARK, PROSE, RUN_DIR_SCHEMA, RUN_LOG,
     RUN_RECORD, RUN_SCHEMA,

@@ -594,9 +594,10 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
                 .map(Vec::len)
         })
         .unwrap_or(0) as u64;
+    let arity = crate::bounds(record, "arity");
     let positions = [
-        record["arity"]["floor"]["value"].as_u64(),
-        record["arity"]["ceiling"]["value"].as_u64(),
+        arity.floor.map(|f| f.value),
+        arity.ceiling.map(|c| c.value),
         Some(declared),
     ]
     .into_iter()

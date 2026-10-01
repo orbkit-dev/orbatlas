@@ -544,7 +544,9 @@ pub fn run_files(
     )];
     if let Some(dir) = measured_dir {
         for doc in atlas_generate::inputs::read_corpora(dir, library)? {
-            let id = doc["corpus"]["id"].as_str().unwrap_or("").to_string();
+            let id = atlas_format::measured::read::<atlas_format::callers::Id>(&doc["corpus"])
+                .map(|c| c.id)
+                .unwrap_or_default();
             files.push((
                 id.clone(),
                 format!("measured/callers/{id}/{library}.json"),
@@ -708,14 +710,12 @@ pub fn describe(run: &Run, id: &str) -> Vec<String> {
         ));
     }
     for key in ["arity", "float_arity", "stack_arity"] {
-        let c = &function[key]["ceiling"];
-        if c["callers"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|x| x == id))
-        {
+        let bounds: atlas_format::measured::Bounds =
+            atlas_format::measured::read(&function[key]).unwrap_or_default();
+        if let Some(c) = bounds.ceiling.filter(|c| c.callers.iter().any(|x| x == id)) {
             out.push(format!(
                 "  this site is one the {key} ceiling of {} rests on",
-                c["value"]
+                c.value
             ));
         }
     }

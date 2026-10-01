@@ -95,6 +95,12 @@ impl fmt::Display for Refusal {
     }
 }
 
+/// The bounds `record` (a measured function's) gives the count `key` (`arity`, `float_arity`,
+/// `stack_arity`), typed (decision-8); none where it measured neither.
+fn bounds(record: &Value, key: &str) -> atlas_format::measured::Bounds {
+    atlas_format::measured::read(&record[key]).unwrap_or_default()
+}
+
 fn refuse<T>(msg: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal(msg.into()))
 }
@@ -3208,12 +3214,10 @@ impl Session {
 
     /// The call sites a ceiling rests on, as its callers list names them.
     pub fn ceiling_callers(&self, nid: &str) -> Vec<String> {
-        self.lib.measured["functions"][nid]["arity"]["ceiling"]["callers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|c| c.as_str().map(str::to_string))
-            .collect()
+        bounds(&self.lib.measured["functions"][nid], "arity")
+            .ceiling
+            .map(|c| c.callers)
+            .unwrap_or_default()
     }
 
     /// What was measured about one argument position, for the line beside a parameter.
@@ -3293,8 +3297,9 @@ impl Session {
         if let Some(class) = at("classes", "class") {
             parts.push(format!("used as {class}"));
         }
-        let floor = record["arity"]["floor"]["value"].as_u64();
-        let ceiling = record["arity"]["ceiling"]["value"].as_u64();
+        let arity = bounds(record, "arity");
+        let floor = arity.floor.map(|f| f.value);
+        let ceiling = arity.ceiling.map(|c| c.value);
         match (floor, ceiling) {
             (Some(f), _) if (position as u64) < f => parts.push(format!("within floor {f}")),
             (_, Some(c)) if (position as u64) >= c => parts.push(format!("⚠ past ceiling {c}")),

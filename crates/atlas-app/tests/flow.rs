@@ -229,7 +229,7 @@ fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
         assert!(!e["via"].as_array().expect("via").is_empty());
     }
     let derived_faults = |doc: &Value| {
-        atlas_measure::validate::check_value(doc, false)
+        atlas_format::validate::check_value(doc, false)
             .into_iter()
             .filter(|f| f.at.contains("derived_flows"))
             .count()

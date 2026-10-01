@@ -94,13 +94,13 @@ fn a_run_stamped_with_a_second_row_lands_in_that_roots_hardware_file() {
     assert_eq!("9.00", run["firmware_row"], "{name}");
     assert!(run.get("reference_firmware").is_none());
     assert!(
-        hardware::validate_at(&doc, "9.00").is_empty(),
+        atlas_format::validate::hardware::validate_at(&doc, "9.00").is_empty(),
         "{:?}",
-        hardware::validate_at(&doc, "9.00")
+        atlas_format::validate::hardware::validate_at(&doc, "9.00")
     );
     // The control: that file in the reference root is refused, as a reference-root run carrying the
     // second row.
-    assert!(hardware::validate(&doc)
+    assert!(atlas_format::validate::hardware::validate(&doc)
         .iter()
         .any(|f| f.code == "off-reference-firmware"));
     // And the reference run in the other root is refused there.
@@ -108,8 +108,8 @@ fn a_run_stamped_with_a_second_row_lands_in_that_roots_hardware_file() {
     let roots = hardware::ingest_roots(&reference.0, &external(), &rows).expect("ingests");
     let doc: Value =
         serde_json::from_str(roots[""].values().next().expect("a file")).expect("JSON");
-    assert!(hardware::validate(&doc).is_empty());
-    assert!(hardware::validate_at(&doc, "9.00")
+    assert!(atlas_format::validate::hardware::validate(&doc).is_empty());
+    assert!(atlas_format::validate::hardware::validate_at(&doc, "9.00")
         .iter()
         .any(|f| f.code == "off-root-firmware"));
 }
