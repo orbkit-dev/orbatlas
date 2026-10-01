@@ -11,6 +11,7 @@ pub mod check;
 pub mod external;
 pub mod generate;
 pub mod hints;
+pub mod in_project;
 pub mod klog;
 pub mod measure;
 pub mod project;

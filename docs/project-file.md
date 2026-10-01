@@ -127,7 +127,9 @@ wins, an empty string is unset and a value that is not a string is refused. Open
 becomes the working directory, so nothing it shows names where it lies. What `Project::check` finds is printed as a
 note and does not stop it. atlas-cli's `measure`, `check`, `generate`, `manuals`, `libc-report`,
 `site`, `validate` and `store` are ps4-abi's commands of those names (`measure` was `ingest`), run
-in the project as ps4-abi's ran in its repository.
+in the project as ps4-abi's ran in its repository. In a project, `measure --library <name>` finds
+a library's inputs in `store.needs`, the pins and the store, and `measure --all` regenerates
+measured/ (docs/measure.md).
 
 A project can be made from ps4-abi's committed data: `cargo xtask ps4-abi-project [--out <dir>]`
 extracts its data directories at b2e04c4 with `git archive` (never the working tree) into the

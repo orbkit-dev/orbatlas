@@ -822,7 +822,7 @@ fn test_the_worked_example_would_pass_if_it_were_not_marked_as_an_example() {
 
 /// The measurements atlas-choices' tests read (tests/recorded/tiny-*.json, ps4-abi's ingest over
 /// tiny.c at digest 559afa7d) are valid, judged as files under measured/; ps4-abi's committed
-/// measured/ is judged by tests/parity.rs, regenerated. The control: one of them with a floor
+/// measured/ is judged by `measure --all --check` (atlas-cli's store test), regenerated. The control: one of them with a floor
 /// planted above its ceiling is refused.
 #[test]
 fn the_recorded_measurements_are_valid() {

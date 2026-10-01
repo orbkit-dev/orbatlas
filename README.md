@@ -77,7 +77,10 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   measurement.
 - `generate [--library <name>]... [--check]`: the headers; `manuals` the manual pages, `site` the
   site, `libc-report` the libc report. `--check` compares with what is there instead of writing.
-- `measure --image <elf> --library <name>`: measure one image of a library into `measured/`.
+- `measure --library <name>`: measure a library of the project, its image and every other input
+  found in `orbatlas.toml` and the store; `measure --all` regenerates every file of `measured/`
+  (`--check` compares instead of writing). `measure --image <elf> --library <name>` measures one
+  image with every input given, without a project. [docs/measure.md](docs/measure.md) has the rules.
 - `validate`, `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog`, `hints` and `store`.
 
 `atlas-cli` with no arguments prints every command and its options.

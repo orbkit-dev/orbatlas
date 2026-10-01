@@ -5,6 +5,7 @@
 //! that name wrote it (carried from its probe-cli at f6c51e4, ATL-7.9). 0 written or current, 1
 //! failed, invalid or stale.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::Io;
@@ -23,10 +24,49 @@ pub struct IngestKlog {
     pub check: bool,
 }
 
-/// `ingest-klog`: measured/hardware/ from the console's runs (ps4-abi decision-9), each run's row of
-/// the firmware table deciding its root (ps4-abi decision-29 §6): the reference root's files go to
-/// `out`, another row's to `<measured>/firmware/<fw>/hardware` beside it. Every file is validated;
-/// a file no run gives any more is stale.
+/// One file the runs give: its path below measured/ (`hardware/<lib>.json` for the reference root,
+/// `firmware/<fw>/hardware/<lib>.json` for another row), its text, and each fault validation finds.
+#[derive(Debug, Clone)]
+pub struct Given {
+    pub rel: String,
+    pub text: String,
+    pub faults: Vec<String>,
+}
+
+/// Every file the console's runs under `hardware` give (ps4-abi decision-9), each run's row of the
+/// firmware table deciding its root (ps4-abi decision-29 §6), each validated: what `ingest-klog`
+/// writes and `measure --all` regenerates (one path).
+pub fn given(hardware: &Path, external: &Path) -> Result<Vec<Given>, String> {
+    let roots =
+        atlas_measure::hardware::ingest_roots(hardware, external, atlas_format::firmware::ROWS)?;
+    let mut out = Vec::new();
+    for (root, files) in roots {
+        let (sub, firmware) = match root.strip_prefix("firmware/") {
+            None => (
+                "hardware".to_string(),
+                atlas_format::conventions::REFERENCE.to_string(),
+            ),
+            Some(fw) => (format!("{root}/hardware"), fw.to_string()),
+        };
+        for (name, text) in files {
+            let doc: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            let faults = atlas_format::validate::hardware::validate_at(&doc, &firmware)
+                .into_iter()
+                .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
+                .collect();
+            out.push(Given {
+                rel: format!("{sub}/{name}"),
+                text,
+                faults,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// `ingest-klog`: measured/hardware/ from the console's runs ([`given`]): the reference root's
+/// files go to `out`, another row's to `<measured>/firmware/<fw>/hardware` beside it. Every file is
+/// validated; a file no run gives any more is stale.
 pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
     let dir = or(&k.hardware, "hardware");
@@ -41,12 +81,8 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
             }
         }
     }
-    let mut roots = match atlas_measure::hardware::ingest_roots(
-        &dir,
-        &external,
-        atlas_format::firmware::ROWS,
-    ) {
-        Ok(roots) => roots,
+    let given = match given(&dir, &external) {
+        Ok(given) => given,
         Err(e) => {
             io.err(&format!("FAILED  {e}"));
             return 1;
@@ -54,44 +90,48 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     };
     let measured = out.parent().map(Path::to_path_buf).unwrap_or_default();
     // Every root present on disk is held to what the runs give, so a root no run reaches is stale.
-    roots.entry(String::new()).or_default();
+    let mut roots: BTreeMap<PathBuf, BTreeMap<String, &Given>> = BTreeMap::new();
+    roots.entry(out.clone()).or_default();
     for fw in atlas_format::roots::firmware_dirs(&measured) {
-        roots.entry(format!("firmware/{fw}")).or_default();
+        roots
+            .entry(measured.join("firmware").join(fw).join("hardware"))
+            .or_default();
+    }
+    for g in &given {
+        let (sub, name) = g.rel.rsplit_once('/').unwrap_or(("", &g.rel));
+        let dir_out = if sub == "hardware" {
+            out.clone()
+        } else {
+            measured.join(sub)
+        };
+        roots
+            .entry(dir_out)
+            .or_default()
+            .insert(name.to_string(), g);
     }
     let mut bad = 0;
-    for (root, files) in &roots {
-        let (dir_out, firmware) = match root.strip_prefix("firmware/") {
-            None => (out.clone(), atlas_format::conventions::REFERENCE),
-            Some(fw) => (measured.join(root).join("hardware"), fw),
-        };
-        for (name, text) in files {
+    for (dir_out, files) in &roots {
+        for (name, g) in files {
             let path = dir_out.join(name);
-            let doc: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
-            for f in atlas_format::validate::hardware::validate_at(&doc, firmware) {
-                io.err(&format!(
-                    "{}:{}: {}: {}",
-                    path.display(),
-                    f.at,
-                    f.code,
-                    f.message
-                ));
+            for f in &g.faults {
+                io.err(&format!("{}:{f}", path.display()));
                 bad += 1;
             }
             if k.check {
-                if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                if std::fs::read_to_string(&path).ok().as_deref() != Some(g.text.as_str()) {
                     io.err(&format!("{}: not what the klogs give now", path.display()));
                     bad += 1;
                 }
                 continue;
             }
             if let Err(e) =
-                std::fs::create_dir_all(&dir_out).and_then(|()| std::fs::write(&path, text))
+                std::fs::create_dir_all(dir_out).and_then(|()| std::fs::write(&path, &g.text))
             {
                 io.err(&format!("{}: {e}", path.display()));
                 return 1;
             }
         }
-        for entry in std::fs::read_dir(&dir_out).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(dir_out).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.ends_with(".json") && !files.contains_key(&name) {
                 io.err(&format!(
@@ -101,7 +141,7 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
                 bad += 1;
             }
         }
-        if !k.check && bad == 0 && (root.is_empty() || !files.is_empty()) {
+        if !k.check && bad == 0 && (*dir_out == out || !files.is_empty()) {
             io.out(&format!("{}: {} file(s)", dir_out.display(), files.len()));
         }
     }

@@ -13,6 +13,7 @@ use atlas_app::commands::check::Check;
 use atlas_app::commands::external::{FreebsdMan, Ps4libdoc};
 use atlas_app::commands::generate::Generate;
 use atlas_app::commands::hints::Hints;
+use atlas_app::commands::in_project::InProject;
 use atlas_app::commands::klog::IngestKlog;
 use atlas_app::commands::measure::Measure;
 use atlas_app::commands::store::StoreCommand;
@@ -28,6 +29,13 @@ const USAGE: &str = "usage:
                  one image of a library into measured/<library>.json, as ps4-abi's ingest wrote
                  it; the caller sweep resumes from $ORBATLAS_SWEEP_CACHE, else
                  ~/.cache/ps4-abi-sweep, unless --no-cache
+  atlas-cli measure --library <name> [--firmware <fw>] [--out <file> | --stdout] [--check]
+                [--no-cache]
+                 in a project: the library's inputs found in orbatlas.toml and the store
+                 (docs/measure.md), measured as the form above measures them
+  atlas-cli measure --all [--out <dir>] [--check] [--no-cache]
+                 in a project: every file of measured/ regenerated; --check compares and
+                 writes nothing
   atlas-cli validate [--measured] <file>...
   atlas-cli check <names.yaml> [<measured.json>] [--hardware <measured/hardware/lib.json>]
                 [--corpus <measured/callers/id/lib.json>]... [--no-corpora] [--no-hardware]
@@ -61,7 +69,7 @@ const USAGE: &str = "usage:
 
 const MEASURE: Spec = Spec {
     name: "measure",
-    switches: &["--stdout", "--no-cache"],
+    switches: &["--stdout", "--no-cache", "--all", "--check"],
     values: &[
         "--image",
         "--library",
@@ -77,9 +85,26 @@ const MEASURE: Spec = Spec {
         "--import-return",
     ],
     repeated: &["--other-image", "--system-image"],
-    exclusive: &[("--out", "--stdout")],
+    exclusive: &[
+        ("--out", "--stdout"),
+        ("--all", "--library"),
+        ("--all", "--image"),
+        ("--check", "--stdout"),
+    ],
     positional: (0, 0),
 };
+
+/// The flags only the per-image form takes: in a project, what they say is found.
+const PER_IMAGE: &[&str] = &[
+    "--module",
+    "--source-path",
+    "--budget",
+    "--kernel-arity-from",
+    "--kernel-arity-commit",
+    "--callers",
+    "--callers-name",
+    "--import-return",
+];
 const VALIDATE: Spec = Spec {
     name: "validate",
     switches: &["--measured"],
@@ -370,9 +395,75 @@ fn owned(p: &Parsed, flag: &str) -> Option<String> {
     p.value(flag).map(str::to_string)
 }
 
+/// The sweep's cache, unless `--no-cache`.
+fn sweep_cache(p: &Parsed) -> Option<PathBuf> {
+    (!p.has("--no-cache")).then(|| {
+        atlas_app::commands::measure::sweep_cache(
+            std::env::var_os("ORBATLAS_SWEEP_CACHE").map(PathBuf::from),
+            Locator::from_process().home.as_deref(),
+        )
+    })
+}
+
+/// `measure --library` or `--all` in the project that is the working directory.
+fn measure_in_project(p: &Parsed, io: &mut Io<'_>) -> i32 {
+    let given: Vec<&str> = PER_IMAGE
+        .iter()
+        .copied()
+        .chain(["--other-image", "--system-image"])
+        .filter(|f| p.value(f).is_some() || !p.all(f).is_empty())
+        .collect();
+    if !given.is_empty() {
+        return usage(
+            io,
+            &format!(
+                "measure without --image finds the inputs in the project: {} is for --image",
+                given.join(", ")
+            ),
+        );
+    }
+    let root = match std::env::current_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            io.err(&format!("Error: the working directory: {e}"));
+            return 1;
+        }
+    };
+    let cache = match atlas_app::commands::Cache::from_env() {
+        Ok(c) => c,
+        Err(e) => {
+            io.err(&format!("FAILED  {e}"));
+            return 1;
+        }
+    };
+    let m = InProject {
+        root,
+        library: owned(p, "--library"),
+        firmware: owned(p, "--firmware"),
+        out: path(p, "--out"),
+        stdout: p.has("--stdout"),
+        check: p.has("--check"),
+        sweep_cache: sweep_cache(p),
+    };
+    let code = atlas_app::commands::in_project::in_project(&m, &Locator::from_process(), cache, io);
+    with_usage(io, code)
+}
+
 fn measure(p: &Parsed, io: &mut Io<'_>) -> i32 {
+    if p.value("--image").is_none() && (p.has("--all") || p.value("--library").is_some()) {
+        return measure_in_project(p, io);
+    }
+    if p.has("--check") {
+        return usage(
+            io,
+            "measure --check is for --library or --all, in a project",
+        );
+    }
     let (Some(image), Some(library)) = (p.value("--image"), p.value("--library")) else {
-        return usage(io, "measure needs --image and --library");
+        return usage(
+            io,
+            "measure needs --image and --library, or in a project --library or --all",
+        );
     };
     let budget = match p.value("--budget").map(parse_number).transpose() {
         Ok(b) => b,
@@ -392,12 +483,7 @@ fn measure(p: &Parsed, io: &mut Io<'_>) -> i32 {
         callers_name: owned(p, "--callers-name"),
         other_images: p.all("--other-image").iter().map(PathBuf::from).collect(),
         system_images: p.all("--system-image").iter().map(PathBuf::from).collect(),
-        sweep_cache: (!p.has("--no-cache")).then(|| {
-            atlas_app::commands::measure::sweep_cache(
-                std::env::var_os("ORBATLAS_SWEEP_CACHE").map(PathBuf::from),
-                Locator::from_process().home.as_deref(),
-            )
-        }),
+        sweep_cache: sweep_cache(p),
         out: path(p, "--out"),
         stdout: p.has("--stdout"),
     };

@@ -8,7 +8,7 @@
 //! structures, and these tests assert the measured file says what that source says; atlas-testkit's
 //! `sce` builds it with the pinned LLVM (decision-2). ⚠ Without it every test here fails, never
 //! skips. The committed files (ps4-abi's measured/ at b2e04c4) are read with git; their regeneration
-//! from the store is tests/parity.rs. The recorded tiny measurements atlas-choices reads are held to
+//! from the store is atlas-cli's `measure --all` (its store test). The recorded tiny measurements atlas-choices reads are held to
 //! this ingest at the end.
 //!
 //! ⚠ The reproducibility check is paired with a control: the same ingest over a second module built

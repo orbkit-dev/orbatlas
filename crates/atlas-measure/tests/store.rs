@@ -11,7 +11,9 @@
 //! abi-core/tests/probe_sce.rs and formats.rs at f6c51e4): plan.md §2's regression table on
 //! libkernel with FreeBSD's kernel arities, every image ps4-abi measured at b2e04c4 relocated as the
 //! ingest relocates it, the ingest's refusal of an image with a relocation it does not apply, and
-//! the retail eboots of the caller corpora read through `unwrap_self` against ps4libdoc's names.
+//! the retail eboots of the caller corpora read through `unwrap_self` against ps4libdoc's names, and
+//! (from tests/parity.rs, whose regeneration is atlas-cli's `measure --all` since ATL-11) the
+//! reference's klogs held to the raw captures in the store under the user-id rule.
 //! ⚠ Those are ignored by `cargo test`: they read the store, `$ORBATLAS_STORE` (read only).
 //! `cargo xtask store-tests` runs them; without it they fail, never skip.
 
@@ -561,5 +563,57 @@ fn sce_kernel_stat_runs_to_its_syscall() {
         assert_eq!(stop, Stop::Syscall, "from {entry:#x}");
         assert_eq!(s.reg(x86jit_core::Reg::Rax), want, "from {entry:#x}");
         assert_eq!(s.reg(x86jit_core::Reg::Rdi), 0x1234_5678);
+    }
+}
+
+/// ps4-abi's klogs predate the user-id rule ([`atlas_measure::hardware::mask_user_ids`]), so the cut
+/// refuses them against the raw captures in the store; masked by the rule, each is what the cut
+/// gives, byte for byte. The refusal is the masking's control.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_references_klogs_are_their_raw_captures_masked() {
+    let theirs = atlas_testkit::reference::root().join("hardware");
+    let raw = store().join("hardware");
+    let err = atlas_measure::hardware::verify_raw(&theirs, &raw)
+        .expect_err("ps4-abi's klogs hold the console's user id, which the cut masks");
+    assert!(err.contains("filtered to"), "{err}");
+    let s = Scratch::new("masked-hardware");
+    let masked = s.0.join("hardware");
+    copy_masked(&theirs, &masked);
+    let n = atlas_measure::hardware::verify_raw(&masked, &raw)
+        .unwrap_or_else(|e| panic!("the masked klogs: {e}"));
+    assert!(n > 0, "no klog checked");
+}
+
+fn read_json(path: &Path) -> Value {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `from` copied to `to`, every klog masked by the user-id rule of its run's record.
+fn copy_masked(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("mkdir");
+    for entry in std::fs::read_dir(from).expect("hardware/") {
+        let path = entry.expect("an entry").path();
+        let dest = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            copy_masked(&path, &dest);
+        } else {
+            std::fs::copy(&path, &dest).expect("copy");
+        }
+    }
+    for entry in std::fs::read_dir(to).expect("the copy") {
+        let path = entry.expect("an entry").path();
+        if path.extension().is_some_and(|e| e == "json") && !path.is_dir() {
+            let record = read_json(&path);
+            let Some(log) = record["log"].as_str() else {
+                continue;
+            };
+            let klog = to.join(log);
+            let text = std::fs::read_to_string(&klog).expect("the klog");
+            let tags = atlas_measure::hardware::user_id_tags(&record);
+            std::fs::write(&klog, atlas_measure::hardware::mask_user_ids(&text, &tags))
+                .expect("write");
+        }
     }
 }

@@ -286,7 +286,18 @@ fn a_malformed_line_exits_two_and_the_same_line_without_the_fault_does_not() {
             "o",
             "--stdout",
         ],
-        &["measure", "--library", "l"],
+        &["measure", "--module", "m"],
+        // ATL-11: in a project, the inputs are found, so the per-image flags are refused, and
+        // --all is neither one library nor one image.
+        &["measure", "--all", "--library", "l"],
+        &["measure", "--all", "--image", "x"],
+        &["measure", "--all", "--callers", "d"],
+        &["measure", "--library", "l", "--other-image", "x"],
+        &["measure", "--library", "l", "--kernel-arity-commit", "c"],
+        &["measure", "--image", "x", "--library", "l", "--check"],
+        &["measure", "--library", "l", "--check", "--stdout"],
+        &["measure", "--all", "--stdout"],
+        &["measure", "--all", "--firmware", "9.00"],
         &[
             "measure",
             "--image",
@@ -324,9 +335,18 @@ fn a_malformed_line_exits_two_and_the_same_line_without_the_fault_does_not() {
             "--stdout",
         ],
         &["validate", "nosuch.json"],
+        &["measure", "--library", "l"],
+        &["measure", "--all", "--check"],
     ] {
         let o = run(good);
         assert_eq!(Some(1), o.status.code(), "{good:?}: {}", err(&o));
+        if good[0] == "measure" && good[1] != "--image" {
+            assert!(
+                err(&o).contains("is not a project"),
+                "{good:?}: {}",
+                err(&o)
+            );
+        }
     }
 }
 
