@@ -47,6 +47,22 @@ fn read_names(path: &str) -> Result<Map<String, Value>, String> {
         .map_err(|e| format!("{path}{e}"))
 }
 
+/// A refusal of `check` before anything is checked: what is said, and the exit code.
+type Stop = (String, i32);
+
+/// What `check` reads: the names file, the measurements it is held to, and how they are named.
+struct Inputs {
+    names_path: String,
+    measured_path: Option<String>,
+    names: Map<String, Value>,
+    measured: Option<Value>,
+    hardware: Option<Value>,
+    corpora: Vec<Value>,
+    older: Vec<(String, Value)>,
+    /// The measurements' paths, as the verdict names them.
+    against: String,
+}
+
 /// `check`, as ps4-abi's `check` ran it.
 pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
     // ps4-abi decision-38: an annotations file is held to the measurement of the image it names.
@@ -62,14 +78,38 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             return check_annotations(first, c.positional.get(1).map(String::as_str), io);
         }
     }
+    let checked = read_inputs(c).and_then(|inputs| {
+        let report = report(c, &inputs, settings)?;
+        for d in &report.differs {
+            io.out(&format!(
+                "{}:{}: pending: {}: {}",
+                inputs.names_path, d.at, d.code, d.message
+            ));
+        }
+        let faults = faults(&inputs, report.faults.clone(), settings)?;
+        Ok((inputs, report, faults))
+    });
+    match checked {
+        Ok((inputs, report, faults)) => said(&inputs, &report, &faults, io),
+        Err((why, code)) => {
+            io.err(&why);
+            code
+        }
+    }
+}
+
+/// The files `c` names, and those beside the measured file it leaves to be found, read.
+fn read_inputs(c: &Check) -> Result<Inputs, Stop> {
     let mut hardware_path = c.hardware.clone();
     let mut corpus_paths = c.corpora.clone();
     let (names_path, measured_path) = match c.positional.as_slice() {
         [n] if hardware_path.is_some() => (n.clone(), None),
         [n, m] => (n.clone(), Some(m.clone())),
         _ => {
-            io.err("check needs <measured.json>, --hardware, or both");
-            return USAGE;
+            return Err((
+                "check needs <measured.json>, --hardware, or both".into(),
+                USAGE,
+            ))
         }
     };
     // ps4-abi ABI-128: what generate and the workbench read beside the measured file, read here too unless
@@ -84,22 +124,14 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             corpus_paths = corpora_beside(&dir, &library);
         }
     }
-    let names = match read_names(&names_path) {
-        Ok(names) => names,
-        Err(e) => {
-            io.err(&e);
-            return 1;
-        }
-    };
+    let unreadable = |e: String| (e, 1);
+    let names = read_names(&names_path).map_err(unreadable)?;
     let (measured, hardware) = match (
         measured_path.as_deref().map(read_json).transpose(),
         hardware_path.as_deref().map(read_json).transpose(),
     ) {
         (Ok(m), Ok(h)) => (m, h),
-        (Err(e), _) | (_, Err(e)) => {
-            io.err(&e);
-            return 1;
-        }
+        (Err(e), _) | (_, Err(e)) => return Err(unreadable(e)),
     };
     let against = [measured_path.as_deref(), hardware_path.as_deref()]
         .into_iter()
@@ -107,114 +139,108 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         .chain(corpus_paths.iter().map(String::as_str))
         .collect::<Vec<_>>()
         .join(" and ");
-    let mut corpora = Vec::new();
-    for p in &corpus_paths {
-        match read_json(p) {
-            Ok(doc) => corpora.push(doc),
-            Err(e) => {
-                io.err(&e);
-                return 1;
-            }
-        }
-    }
+    let corpora = corpus_paths
+        .iter()
+        .map(|p| read_json(p))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unreadable)?;
     // ps4-abi decision-29 §2: an older root's measurement of the library, each by its image's firmware.
     let mut older = Vec::new();
     for path in &c.older {
-        match read_json(path) {
-            Ok(doc) => {
-                let fw = doc["image"]["firmware"].as_str().unwrap_or("?").to_string();
-                older.push((fw, doc));
-            }
-            Err(e) => {
-                io.err(&e);
-                return 1;
-            }
-        }
+        let doc = read_json(path).map_err(unreadable)?;
+        let fw = doc["image"]["firmware"].as_str().unwrap_or("?").to_string();
+        older.push((fw, doc));
     }
+    Ok(Inputs {
+        names_path,
+        measured_path,
+        names,
+        measured,
+        hardware,
+        corpora,
+        older,
+        against,
+    })
+}
+
+/// The check's report over `inputs`: a PS4 file's, or (ps4-abi decision-29 §2b) a PS5 file's, its
+/// from: "ps4" entries taken from the PS4 file.
+fn report(c: &Check, inputs: &Inputs, settings: &Settings) -> Result<names::Report, Stop> {
     let pinned = settings.pinned();
     let families = atlas_choices::names::FamiliesOf(pinned.headers());
     let readiness = atlas_generate::progress::Checklist {
         families: &families,
     };
-    // ps4-abi decision-29 §2b: a PS5 names file, its from: "ps4" entries taken from the PS4 file.
-    let report = match (c.ps4_names.as_deref(), c.ps4_measured.as_deref()) {
-        (None, None) => atlas_choices::scopes::report_versions(
-            &names,
-            measured.as_ref(),
-            hardware.as_ref(),
-            &corpora,
-            &older,
+    match (c.ps4_names.as_deref(), c.ps4_measured.as_deref()) {
+        (None, None) => Ok(atlas_choices::scopes::report_versions(
+            &inputs.names,
+            inputs.measured.as_ref(),
+            inputs.hardware.as_ref(),
+            &inputs.corpora,
+            &inputs.older,
             pinned.headers(),
             &readiness,
-        ),
+        )),
         (Some(ps4_names), Some(ps4_measured)) => {
-            let ps4 = match read_names(ps4_names) {
-                Ok(doc) => doc,
-                Err(e) => {
-                    io.err(&e);
-                    return 1;
-                }
+            let ps4 = read_names(ps4_names).map_err(|e| (e, 1))?;
+            let ps4_measured = read_json(ps4_measured).map_err(|e| (e, 1))?;
+            let Some(declared) = inputs.measured.as_ref() else {
+                return Err((
+                    "a PS5 names file is checked against its <measured.json>".into(),
+                    USAGE,
+                ));
             };
-            let ps4_measured = match read_json(ps4_measured) {
-                Ok(doc) => doc,
-                Err(e) => {
-                    io.err(&e);
-                    return 1;
-                }
-            };
-            let Some(declared) = measured.as_ref() else {
-                io.err("a PS5 names file is checked against its <measured.json>");
-                return USAGE;
-            };
-            atlas_choices::scopes::report_ps5(
-                &names,
+            Ok(atlas_choices::scopes::report_ps5(
+                &inputs.names,
                 &ps4,
                 &ps4_measured,
                 declared,
-                &older,
+                &inputs.older,
                 pinned.headers(),
                 &readiness,
-            )
+            ))
         }
-        _ => {
-            io.err("--ps4-names and --ps4-measured go together");
-            return USAGE;
-        }
-    };
-    for d in &report.differs {
-        io.out(&format!(
-            "{names_path}:{}: pending: {}: {}",
-            d.at, d.code, d.message
-        ));
+        _ => Err(("--ps4-names and --ps4-measured go together".into(), USAGE)),
     }
-    let mut faults = report.faults;
+}
+
+/// The report's faults, and what the file's see_also and carried pages contradict.
+fn faults(
+    inputs: &Inputs,
+    mut faults: Vec<Fault>,
+    settings: &Settings,
+) -> Result<Vec<Fault>, Stop> {
+    let (names, names_path) = (&inputs.names, &inputs.names_path);
     // ps4-abi decision-33: a see_also names a function the headers declare or a page in a pinned FreeBSD
     // tree; both are read only when the file has one.
-    if atlas_choices::see_also::has_see_also(&names) {
-        match see_also_faults(&names, &names_path, measured_path.as_deref(), settings) {
-            Ok(found) => faults.extend(found),
-            Err(e) => {
-                io.err(&format!(
-                    "{names_path}: its see_also cannot be checked: {e}"
-                ));
-                return 1;
-            }
-        }
+    if atlas_choices::see_also::has_see_also(names) {
+        let found = see_also_faults(names, names_path, inputs.measured_path.as_deref(), settings)
+            .map_err(|e| {
+            (
+                format!("{names_path}: its see_also cannot be checked: {e}"),
+                1,
+            )
+        })?;
+        faults.extend(found);
     }
     // ps4-abi decision-40: a FreeBSD page a person matched, and the sections carried, held to the pinned
     // trees and to the measurement; read only when the file names one.
-    if atlas_choices::carry::has_carry(&names) {
-        match carry_faults(&names, measured.as_ref(), settings) {
-            Ok(found) => faults.extend(found),
-            Err(e) => {
-                io.err(&format!(
-                    "{names_path}: its FreeBSD page cannot be checked: {e}"
-                ));
-                return 1;
-            }
-        }
+    if atlas_choices::carry::has_carry(names) {
+        let found = carry_faults(names, inputs.measured.as_ref(), settings).map_err(|e| {
+            (
+                format!("{names_path}: its FreeBSD page cannot be checked: {e}"),
+                1,
+            )
+        })?;
+        faults.extend(found);
     }
-    for f in &faults {
+    Ok(faults)
+}
+
+/// The verdict written: every contradiction, what waits, and the exit code.
+fn said(inputs: &Inputs, report: &names::Report, faults: &[Fault], io: &mut Io<'_>) -> i32 {
+    let (names_path, against) = (&inputs.names_path, &inputs.against);
+    for f in faults {
         io.err(&format!("{names_path}:{}: {}: {}", f.at, f.code, f.message));
     }
     // ps4-abi ABI-97, option D: waiting for exact arity is not a contradiction. Listed, and exit 0.

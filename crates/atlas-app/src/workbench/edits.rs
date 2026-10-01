@@ -9,23 +9,19 @@ impl Workbench {
     /// What the line for `target` starts with: the value it sets as the names entry has it now; for
     /// a function's name, which its NID forces, the verified one where names/ gives none.
     pub fn current(&self, on: On, target: Target) -> String {
+        let entry = on.nid().and_then(|n| self.session.function_entry_of(n));
         let function = |key: &str| {
-            on.nid()
-                .and_then(|n| self.session.function_entry(n))
-                .and_then(|i| {
-                    self.session.names()["functions"][i][key]
-                        .as_str()
-                        .map(str::to_string)
-                })
+            entry.as_ref().and_then(|e| match key {
+                "function" => Some(e.function.clone()),
+                "returns" => e.returns.clone(),
+                k => e.text(k).map(str::to_string),
+            })
         };
         let members = self.members(on);
         let member = |i: usize, part: &str| {
             members
                 .get(i)
-                .map(|m| match part {
-                    "offset" => m["offset"].to_string(),
-                    p => m[p].as_str().unwrap_or("").to_string(),
-                })
+                .map(|m| m.part(part).unwrap_or_default())
                 .unwrap_or_default()
         };
         let part = |p: Part| match p {
@@ -52,12 +48,8 @@ impl Workbench {
                 On::Layout(k) => Some(k),
                 _ => None,
             }
-            .and_then(|k| self.session.structure_entry(k))
-            .and_then(|i| {
-                self.session.names()["structures"][i]["structure"]
-                    .as_str()
-                    .map(str::to_string)
-            })
+            .and_then(|k| self.session.structure_entry_of(k))
+            .map(|e| e.structure)
             .unwrap_or_default(),
             Target::Label { address } => self.session.label(address).unwrap_or_default(),
             Target::LabelSource { address } => self.session.label_reading(address),
@@ -97,31 +89,29 @@ impl Workbench {
             Target::GlobalFieldSource { at, offset, .. } => {
                 self.session.global_reading(at + offset)
             }
-            Target::Arity => on
-                .nid()
-                .and_then(|n| self.session.function_entry(n))
-                .and_then(|i| {
-                    atlas_choices::names::chosen_arity(&self.session.names()["functions"][i])
-                })
-                .map(|n| n.to_string())
+            Target::Arity => entry
+                .as_ref()
+                .and_then(|e| e.arity.as_ref())
+                .map(|a| a.value.to_string())
                 .unwrap_or_default(),
             Target::Source { .. } | Target::Error | Target::SeeAlso => String::new(),
         }
     }
 
     /// The parameters of function `on`, or the fields of structure `on`, as they stand.
-    pub(crate) fn members(&self, on: On) -> Vec<Value> {
-        let (section, index, key) = match on {
-            On::Layout(k) => ("structures", self.session.structure_entry(k), "fields"),
-            on => (
-                "functions",
-                on.nid().and_then(|n| self.session.function_entry(n)),
-                "params",
-            ),
-        };
-        index
-            .and_then(|i| self.session.names()[section][i][key].as_array().cloned())
-            .unwrap_or_default()
+    pub(crate) fn members(&self, on: On) -> Vec<Member> {
+        match on {
+            On::Layout(k) => self
+                .session
+                .structure_entry_of(k)
+                .map(|e| e.fields().iter().cloned().map(Member::Field).collect())
+                .unwrap_or_default(),
+            on => on
+                .nid()
+                .and_then(|n| self.session.function_entry_of(n))
+                .map(|e| e.params().iter().cloned().map(Member::Param).collect())
+                .unwrap_or_default(),
+        }
     }
 
     /// The console runs that called function `on`, oldest first (ps4-abi decision-26).
@@ -556,5 +546,32 @@ impl Workbench {
             _ => {}
         }
         Err("not an edit of a function's prose".into())
+    }
+}
+
+/// A parameter of a function or a field of a structure, as its entry holds it.
+#[derive(Debug, Clone)]
+pub(crate) enum Member {
+    Param(atlas_choices::entries::Param),
+    Field(atlas_choices::entries::Field),
+}
+
+impl Member {
+    /// The text of `part` (`name`, `type`, `doc`, `offset`), where it is written.
+    fn part(&self, part: &str) -> Option<String> {
+        let (name, spelling, entry): (_, _, &dyn Entry) = match self {
+            Member::Param(p) => (&p.name, &p.spelling, p),
+            Member::Field(f) => {
+                if part == "offset" {
+                    return Some(f.offset.to_string());
+                }
+                (&f.name, &f.spelling, f)
+            }
+        };
+        match part {
+            "name" => name.clone(),
+            "type" => spelling.clone(),
+            p => entry.text(p).map(str::to_string),
+        }
     }
 }

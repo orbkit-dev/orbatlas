@@ -314,7 +314,7 @@ fn a_name_no_rule_covers_maps_to_nothing() {
 #[test]
 fn a_mapped_name_is_only_a_candidate_until_a_page_has_it() {
     use atlas_external::freebsd_man::{name_for_sony_export, scan};
-    let tree = support::trees().remove(0);
+    let tree = atlas_testkit::pins::trees::<atlas_external::Tree>().remove(0);
     let pages = scan(tree.checkout().expect("fetched")).expect("scans");
     let page = |e: &str| {
         let (name, _) = name_for_sony_export(e).expect("mapped");

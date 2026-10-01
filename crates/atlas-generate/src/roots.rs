@@ -20,7 +20,8 @@ use atlas_format::measured::{read, Image, Versions};
 // The platforms a file may name, firmwares compared and the other firmwares' roots, and what a
 // firmware looks like: atlas-shared's (decision-3), which atlas-measure routes a console's run by.
 use atlas_format::conventions::{is_firmware, DEFAULT_PLATFORM};
-use atlas_format::roots::{compare, firmware_dirs, is_platform};
+use atlas_format::roots::{compare, firmware_dirs};
+use atlas_shared::platforms::is_platform;
 
 /// The subdirectories of a root that hold other roots, which no single-root reader enters.
 pub const NESTED: &[&str] = &["firmware", "ps5"];

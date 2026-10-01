@@ -111,4 +111,4 @@ commit = "b2e04c426651584873d21ef33fa48676371f5191"
 # store is held to (ATL-5.7's parity with ps4-abi's b2e04c4, renamed by decision-11 since ATL-7.9). A
 # change to that code changes it: regenerate measured/, and pin the new one here.
 [orbatlas]
-measuring_digest = "5e65429d24734b484686382d0268ba68247df08dd247835dc88a2c14565a0bb0"
+measuring_digest = "828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c"

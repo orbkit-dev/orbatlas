@@ -949,151 +949,20 @@ impl RangesView {
         let scalar = scalar_width(list, end - start);
         match step.kind {
             StepKind::Bind | StepKind::Structure => {
-                step_panel::field(ui, "range's name", &mut d.name, "a name for the range");
-                if ui.button("Name the range").clicked() {
-                    if let Some(s) = d.picked() {
-                        let e = Edit::Global {
-                            function: image.clone(),
-                            at: start,
-                            size: end - start,
-                            name: d.name.trim().into(),
-                            source: s.clone(),
-                        };
-                        run(atlas, vec![e], d, status);
-                    }
-                }
-                ui.label(
-                    RichText::new("or reshape the candidate range (it stays measured, untouched):")
-                        .size(t.small)
-                        .color(t.faint),
-                );
-                ui.horizontal(|ui| {
-                    step_panel::field(ui, "split at", &mut d.offset, "+N");
-                });
-                step_panel::field(ui, "the rest", &mut d.rest, "a name for the bytes after it");
-                if ui.button("Split the range").clicked() {
-                    match split(start, end, laid.as_deref(), &d.offset, &d.rest) {
-                        Err(why) => d.refusal = Some(why),
-                        Ok((at, name, kept)) => {
-                            if let Some(s) = d.picked() {
-                                let edits = vec![
-                                    Edit::Global {
-                                        function: image.clone(),
-                                        at: start,
-                                        size: at,
-                                        name: kept,
-                                        source: s.clone(),
-                                    },
-                                    Edit::Global {
-                                        function: image.clone(),
-                                        at: start + at,
-                                        size: end - start - at,
-                                        name,
-                                        source: s.clone(),
-                                    },
-                                ];
-                                run(atlas, edits, d, status);
-                            }
-                        }
-                    }
-                }
-                let before = all.iter().find(|r| r.end == start);
-                let after = all.iter().find(|r| r.start == end);
-                for other in [before, after].into_iter().flatten() {
-                    let label = format!("Merge with {} .. {}", hex(other.start), hex(other.end));
-                    if ui
-                        .button(label)
-                        .on_hover_text("one structure over both, under the name above")
-                        .clicked()
-                    {
-                        if let Some(s) = d.picked() {
-                            let (lo, middle, hi) = if other.end == start {
-                                (other.start, start, end)
-                            } else {
-                                (start, end, other.end)
-                            };
-                            let e = Edit::MergeRanges {
-                                function: image.clone(),
-                                start: lo,
-                                middle,
-                                end: hi,
-                                name: d.name.trim().into(),
-                                source: s.clone(),
-                            };
-                            run(atlas, vec![e], d, status);
-                        }
-                    }
-                }
-                step_panel::field(ui, "scalar's name", &mut d.scalar, "one value, no fields");
-                ui.label(
-                    RichText::new(format!("the first {scalar} byte(s): one value, no fields"))
-                        .size(t.small)
-                        .color(t.dim),
-                );
-                if ui.button("Name the scalar").clicked() {
-                    if let Some(s) = d.picked() {
-                        let e = Edit::GlobalScalar {
-                            function: image.clone(),
-                            at: start,
-                            size: scalar,
-                            part: Part::Name,
-                            text: d.scalar.trim().into(),
-                            source: s.clone(),
-                        };
-                        run(atlas, vec![e], d, status);
-                    }
-                }
+                let g = Global {
+                    image: &image,
+                    start,
+                    end,
+                };
+                range_form(ui, t, atlas, d, &g, laid.as_deref(), all, scalar, status);
             }
             StepKind::Field => {
-                let offset = step.offset.unwrap_or(0);
-                let size = step.size.unwrap_or(1).max(1);
-                step_panel::field(ui, "field's name", &mut d.name, &step.text);
-                step_panel::field(ui, "field's type", &mut d.ty, "once named");
-                if ui.button("Name the field").clicked() {
-                    if let Some(s) = d.picked() {
-                        let mut edits = vec![Edit::GlobalField {
-                            function: image.clone(),
-                            at: start,
-                            offset,
-                            size,
-                            part: Part::Name,
-                            text: d.name.trim().into(),
-                            source: s.clone(),
-                        }];
-                        if !d.ty.trim().is_empty() {
-                            edits.push(Edit::GlobalField {
-                                function: image.clone(),
-                                at: start,
-                                offset,
-                                size,
-                                part: Part::Type,
-                                text: d.ty.trim().into(),
-                                source: s.clone(),
-                            });
-                        }
-                        run(atlas, edits, d, status);
-                    }
-                }
-                if ui
-                    .button("Name it as a scalar")
-                    .on_hover_text(format!(
-                        "{} alone, {size} byte(s): one value",
-                        hex(start + offset)
-                    ))
-                    .clicked()
-                {
-                    if let Some(s) = d.picked() {
-                        let e = Edit::GlobalScalar {
-                            function: image.clone(),
-                            at: start + offset,
-                            size,
-                            part: Part::Name,
-                            text: d.name.trim().into(),
-                            source: s.clone(),
-                        };
-                        run(atlas, vec![e], d, status);
-                    }
-                }
+                let g = Global {
+                    image: &image,
+                    start,
+                    end,
+                };
+                field_form(ui, atlas, d, &g, step, status);
             }
             _ => {
                 ui.label(RichText::new("When every field is named.").color(t.dim));
@@ -1103,6 +972,185 @@ impl RangesView {
     }
 }
 
+/// A global range of the image: `image`, its first export's function, `[start, end)`.
+#[derive(Clone, Copy)]
+struct Global<'a> {
+    image: &'a FunctionId,
+    start: u64,
+    end: u64,
+}
+
+/// A range's form: name it, split it, merge it with a range beside it in `all`, or name its first
+/// `scalar` bytes as one value. `laid` is the structure laid over it.
+#[allow(clippy::too_many_arguments)]
+fn range_form(
+    ui: &mut Ui,
+    t: &Theme,
+    atlas: &mut dyn Atlas,
+    d: &mut Draft,
+    g: &Global,
+    laid: Option<&str>,
+    all: &[Range],
+    scalar: u64,
+    status: &mut Option<String>,
+) {
+    let Global { image, start, end } = *g;
+    step_panel::field(ui, "range's name", &mut d.name, "a name for the range");
+    if ui.button("Name the range").clicked() {
+        if let Some(s) = d.picked() {
+            let e = Edit::Global {
+                function: image.clone(),
+                at: start,
+                size: end - start,
+                name: d.name.trim().into(),
+                source: s.clone(),
+            };
+            run(atlas, vec![e], d, status);
+        }
+    }
+    ui.label(
+        RichText::new("or reshape the candidate range (it stays measured, untouched):")
+            .size(t.small)
+            .color(t.faint),
+    );
+    ui.horizontal(|ui| {
+        step_panel::field(ui, "split at", &mut d.offset, "+N");
+    });
+    step_panel::field(ui, "the rest", &mut d.rest, "a name for the bytes after it");
+    if ui.button("Split the range").clicked() {
+        match split(start, end, laid, &d.offset, &d.rest) {
+            Err(why) => d.refusal = Some(why),
+            Ok((at, name, kept)) => {
+                if let Some(s) = d.picked() {
+                    let edits = vec![
+                        Edit::Global {
+                            function: image.clone(),
+                            at: start,
+                            size: at,
+                            name: kept,
+                            source: s.clone(),
+                        },
+                        Edit::Global {
+                            function: image.clone(),
+                            at: start + at,
+                            size: end - start - at,
+                            name,
+                            source: s.clone(),
+                        },
+                    ];
+                    run(atlas, edits, d, status);
+                }
+            }
+        }
+    }
+    let before = all.iter().find(|r| r.end == start);
+    let after = all.iter().find(|r| r.start == end);
+    for other in [before, after].into_iter().flatten() {
+        let label = format!("Merge with {} .. {}", hex(other.start), hex(other.end));
+        if ui
+            .button(label)
+            .on_hover_text("one structure over both, under the name above")
+            .clicked()
+        {
+            if let Some(s) = d.picked() {
+                let (lo, middle, hi) = if other.end == start {
+                    (other.start, start, end)
+                } else {
+                    (start, end, other.end)
+                };
+                let e = Edit::MergeRanges {
+                    function: image.clone(),
+                    start: lo,
+                    middle,
+                    end: hi,
+                    name: d.name.trim().into(),
+                    source: s.clone(),
+                };
+                run(atlas, vec![e], d, status);
+            }
+        }
+    }
+    step_panel::field(ui, "scalar's name", &mut d.scalar, "one value, no fields");
+    ui.label(
+        RichText::new(format!("the first {scalar} byte(s): one value, no fields"))
+            .size(t.small)
+            .color(t.dim),
+    );
+    if ui.button("Name the scalar").clicked() {
+        if let Some(s) = d.picked() {
+            let e = Edit::GlobalScalar {
+                function: image.clone(),
+                at: start,
+                size: scalar,
+                part: Part::Name,
+                text: d.scalar.trim().into(),
+                source: s.clone(),
+            };
+            run(atlas, vec![e], d, status);
+        }
+    }
+}
+
+/// A field's form: name it and type it, or name it as a scalar alone.
+fn field_form(
+    ui: &mut Ui,
+    atlas: &mut dyn Atlas,
+    d: &mut Draft,
+    g: &Global,
+    step: &StepItem,
+    status: &mut Option<String>,
+) {
+    let Global { image, start, .. } = *g;
+    let offset = step.offset.unwrap_or(0);
+    let size = step.size.unwrap_or(1).max(1);
+    step_panel::field(ui, "field's name", &mut d.name, &step.text);
+    step_panel::field(ui, "field's type", &mut d.ty, "once named");
+    if ui.button("Name the field").clicked() {
+        if let Some(s) = d.picked() {
+            let mut edits = vec![Edit::GlobalField {
+                function: image.clone(),
+                at: start,
+                offset,
+                size,
+                part: Part::Name,
+                text: d.name.trim().into(),
+                source: s.clone(),
+            }];
+            if !d.ty.trim().is_empty() {
+                edits.push(Edit::GlobalField {
+                    function: image.clone(),
+                    at: start,
+                    offset,
+                    size,
+                    part: Part::Type,
+                    text: d.ty.trim().into(),
+                    source: s.clone(),
+                });
+            }
+            run(atlas, edits, d, status);
+        }
+    }
+    if ui
+        .button("Name it as a scalar")
+        .on_hover_text(format!(
+            "{} alone, {size} byte(s): one value",
+            hex(start + offset)
+        ))
+        .clicked()
+    {
+        if let Some(s) = d.picked() {
+            let e = Edit::GlobalScalar {
+                function: image.clone(),
+                at: start + offset,
+                size,
+                part: Part::Name,
+                text: d.name.trim().into(),
+                source: s.clone(),
+            };
+            run(atlas, vec![e], d, status);
+        }
+    }
+}
 /// The width of the one value a scalar over the range's first bytes is: the first access's, else
 /// up to the next access, else the range.
 fn scalar_width(list: &StepList, size: u64) -> u64 {

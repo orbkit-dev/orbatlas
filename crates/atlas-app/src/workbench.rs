@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use atlas_choices::annotations::Storage;
+use atlas_choices::entries::{Entry, FunctionEntry, Names};
 use atlas_external::Tree;
 use atlas_generate::progress::Group;
 use serde::Serialize;
@@ -614,7 +615,7 @@ pub struct Discarded {
 }
 
 /// The name, the return type and the manual page's fields of a function's entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Head {
     pub name: Option<String>,
     /// Marked ready in names/ (ps4-abi ABI-104).
@@ -655,7 +656,7 @@ pub fn sourced(cited: &[Cited]) -> BTreeMap<String, Cited> {
 pub struct Param {
     pub position: usize,
     /// The names entry, `None` for a position measured and not declared yet.
-    pub declared: Option<Value>,
+    pub declared: Option<atlas_choices::entries::Param>,
     /// The kinds of source on it, and the parts (name, type, doc) none backs (ps4-abi decision-18).
     pub sources: Vec<String>,
     pub unsourced: Vec<String>,
@@ -673,68 +674,55 @@ pub struct Param {
 /// The parts of a function's own entry a person writes prose or a type for, each needing a source.
 const HEAD_PARTS: &[&str] = &["returns", "doc", "returns_doc", "errors", "freebsd_page"];
 
-fn head(entry: Option<&Value>, record: Option<&Value>, trees: &[Tree]) -> Head {
-    let e = entry.cloned().unwrap_or(Value::Null);
-    let cited = crate::cite::cited(&e, trees);
-    let strings = |v: &Value, f: &dyn Fn(&Value) -> Option<&str>| -> Vec<String> {
-        v.as_array()
+fn head(entry: Option<&FunctionEntry>, record: Option<&Value>, trees: &[Tree]) -> Head {
+    let Some(e) = entry else {
+        return Head {
+            returns_measured: atlas_generate::manuals::return_facts(record),
+            ..Head::default()
+        };
+    };
+    let cited = crate::cite::cited_sources(e.sources(), trees);
+    let strings = |key: &str| -> Vec<String> {
+        e.rest
+            .get(key)
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(f)
+            .filter_map(Value::as_str)
             .map(str::to_string)
             .collect()
     };
-    let returns_sourced = e.get("returns").map(|_| {
-        e["sources"].as_array().into_iter().flatten().any(|s| {
-            s["for"]
-                .as_array()
-                .is_some_and(|f| f.contains(&"returns".into()))
-        })
-    });
     Head {
-        name: e["function"].as_str().map(str::to_string),
-        ready: e["ready"] == true,
-        unsure: e["unsure"] == true,
-        variadic: e["variadic"] == true,
-        doc: e["doc"].as_str().map(str::to_string),
-        errors: e["errors"].as_array().cloned().unwrap_or_default(),
-        see_also: strings(&e["see_also"], &Value::as_str),
-        returns: e["returns"].as_str().map(str::to_string),
-        returns_sourced,
-        returns_doc: e["returns_doc"].as_str().map(str::to_string),
+        name: Some(e.function.clone()),
+        ready: e.flag("ready"),
+        unsure: e.flag("unsure"),
+        variadic: e.flag("variadic"),
+        doc: e.text("doc").map(str::to_string),
+        errors: e
+            .rest
+            .get("errors")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        see_also: strings("see_also"),
+        returns: e.returns.clone(),
+        returns_sourced: e
+            .returns
+            .as_ref()
+            .map(|_| e.sources().iter().any(|s| s.backs("returns"))),
+        returns_doc: e.text("returns_doc").map(str::to_string),
         returns_measured: atlas_generate::manuals::return_facts(record),
         sourced: sourced(&cited),
         cited,
-        unsourced: unbacked(&e, HEAD_PARTS),
+        unsourced: e.unbacked(HEAD_PARTS),
     }
-}
-
-/// The parts of `parts` that `v` writes and none of its sources backs.
-fn unbacked(v: &Value, parts: &[&str]) -> Vec<String> {
-    let backed: Vec<&str> = v["sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|s| s["for"].as_array().into_iter().flatten())
-        .filter_map(|p| p.as_str())
-        .collect();
-    parts
-        .iter()
-        .filter(|p| v.get(**p).is_some() && !backed.contains(p))
-        .map(|p| p.to_string())
-        .collect()
 }
 
 /// The kinds of source on a parameter or field, and the parts none backs (ps4-abi decision-18,
 /// ps4-abi decision-24).
-pub fn sources(v: &Value) -> (Vec<String>, Vec<String>) {
-    let list = v["sources"].as_array().cloned().unwrap_or_default();
-    let missing = unbacked(v, &["name", "type", "doc"]);
-    let kinds = list
-        .iter()
-        .filter_map(|s| s["kind"].as_str().map(str::to_string))
-        .collect();
-    (kinds, missing)
+pub fn sources(v: &impl Entry) -> (Vec<String>, Vec<String>) {
+    let kinds = v.sources().iter().filter_map(|s| s.kind.clone()).collect();
+    (kinds, v.unbacked(&["name", "type", "doc"]))
 }
 
 /// The function the code views show (ps4-abi ABI-136.15): an export of the current library by its NID, an

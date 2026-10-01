@@ -232,7 +232,7 @@ fn every_parameter_carries_its_width_its_use_and_the_floor() {
     for (i, name) in ["param", "width", "height"].iter().enumerate() {
         assert_eq!(
             Some(*name),
-            params[i].declared.as_ref().and_then(|p| p["name"].as_str())
+            params[i].declared.as_ref().and_then(|p| p.name.as_deref())
         );
         assert_eq!(
             "width 64 bits · used as pointer · within floor 3",
@@ -1076,7 +1076,10 @@ fn a_doc_is_set_with_a_console_run_in_one_edit() {
     let (_, params) = wb.parameters(PANEL_SIZE);
     assert_eq!(
         Some("where the width goes"),
-        params[1].declared.as_ref().and_then(|p| p["doc"].as_str())
+        params[1]
+            .declared
+            .as_ref()
+            .and_then(|p| p.rest.get("doc").and_then(|d| d.as_str()))
     );
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
     let message = wb.save(&[]).message;

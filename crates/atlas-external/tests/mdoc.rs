@@ -187,7 +187,7 @@ fn enclosures_and_spacing_follow_mdoc() {
 /// planted macro reports exactly it, so the check is live on the real input.
 #[test]
 fn freebsds_pages_render_without_an_unknown_macro() {
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         let dir = tree.checkout().expect("fetched").to_path_buf();
         for (page, name, include) in [
             ("lib/libc/sys/open.2", "open", "#include <fcntl.h>"),

@@ -77,122 +77,34 @@ pub(super) fn sweep_image(
     // Each containing function is run once per mode, and every site in it read from that run. A
     // site no ordinary run reached is tried again under each plant in turn (ps4-abi ABI-40).
     let functions: BTreeSet<u64> = listed.iter().filter_map(|s| s.2).collect();
-    let mut calls: BTreeMap<(u64, usize, usize), Readings> = BTreeMap::new();
-    // Keyed by the plant too: a site's detail comes from the run its readings come from (ps4-abi ABI-100).
-    let mut details: BTreeMap<(u64, usize, usize, u64), Detail> = BTreeMap::new();
     // ps4-abi ABI-48: which listed calls were passed one object in one run, by site.
     let nids: BTreeMap<u64, String> = listed.iter().map(|s| (s.1, s.0.clone())).collect();
-    let mut shared: BTreeMap<u64, BTreeSet<Shared>> = BTreeMap::new();
-    // ps4-abi ABI-54: per run, as `details` keys it, each site's neighbouring imports.
-    let mut windows: BTreeMap<(u64, usize, usize, u64), Neighbours> = BTreeMap::new();
-    // ps4-abi ABI-160: per run, as `calls` keys it with the site, the constants in its argument registers.
-    let mut constants: BTreeMap<(u64, usize, u64), BTreeSet<CallConstant>> = BTreeMap::new();
-    // ps4-abi ABI-95: per run, as `calls` keys it, the unapplied relocations' words it read. Such a run
-    // still says which sites it reached; nothing else of it is kept.
-    let mut tainted: BTreeMap<(u64, usize, usize), Vec<u64>> = BTreeMap::new();
+    let mut runs = Runs::default();
     let mut prober = Prober::new(&module);
-    let mut run =
-        |function: u64, plant: usize, calls: &mut BTreeMap<(u64, usize, usize), Readings>| {
-            for (mode, import_return) in [ImportReturn::Placeholder, ImportReturn::Zero]
-                .into_iter()
-                .enumerate()
-            {
-                let mut config = ProbeConfig {
-                    import_return,
-                    trace_calls: true,
-                    ..base.clone()
-                };
-                if let Some((_, apply)) = CALLER_PLANTS
-                    .get(plant.wrapping_sub(1))
-                    .filter(|_| plant > 0)
-                {
-                    apply(&mut config);
-                }
-                let Ok(sig) = prober.probe(function, &config) else {
-                    continue;
-                };
-                let clean = sig.unapplied_reads.is_empty();
-                if clean {
-                    for (at, found) in shared_in_run(&sig.calls, &nids) {
-                        shared.entry(at).or_default().extend(found);
-                    }
-                    for (at, n) in neighbours_in_run(&sig.calls, &import_calls) {
-                        if nids.contains_key(&at) {
-                            windows.entry((function, mode, plant, at)).or_insert(n);
-                        }
-                    }
-                    for call in sig.calls.iter().filter(|c| nids.contains_key(&c.at)) {
-                        constants
-                            .entry((function, plant, call.at))
-                            .or_default()
-                            .extend(call_constants(call));
-                    }
-                } else {
-                    tainted.insert((function, mode, plant), sig.unapplied_reads.clone());
-                }
-                let seen = calls.entry((function, mode, plant)).or_default();
-                for call in &sig.calls {
-                    let (sound, written) = readings(call);
-                    if clean {
-                        details
-                            .entry((function, mode, plant, call.at))
-                            .or_insert_with(|| Detail {
-                                writers: call.writers,
-                                buffers: call.buffers.clone(),
-                                result: sig
-                                    .call_results
-                                    .iter()
-                                    .find(|r| r.call_at == call.at)
-                                    .map(|r| r.used),
-                                address: caller_addresses(call),
-                                zero: call.zero,
-                            });
-                    }
-                    // ps4-abi ABI-100: probe-core's own record, not the clobber set, which a caller that
-                    // rewrote all six registers after a call leaves empty.
-                    let first = !call.after_emulated;
-                    let float = float_reading(call);
-                    let entry = seen.entry(call.at).or_insert((
-                        sound,
-                        written,
-                        first,
-                        float,
-                        call.stack_written,
-                    ));
-                    // Several runs may reach one site: the highest reading is the sound one.
-                    entry.0 = entry.0.max(sound);
-                    entry.1 = entry.1.max(written);
-                    entry.2 &= first;
-                    entry.3 = entry.3.max(float);
-                    entry.4 = entry.4.max(call.stack_written);
-                }
-            }
-        };
-    let reached = |calls: &BTreeMap<(u64, usize, usize), Readings>, function: u64, at: u64| {
-        (0..=CALLER_PLANTS.len()).find(|&plant| {
-            (0..2).any(|mode| {
-                calls
-                    .get(&(function, mode, plant))
-                    .is_some_and(|m| m.contains_key(&at))
-            })
-        })
-    };
     for &function in &functions {
-        run(function, 0, &mut calls);
+        runs.run(&mut prober, base, &nids, &import_calls, function, 0);
         for plant in 1..=CALLER_PLANTS.len() {
             let missing = listed
                 .iter()
-                .any(|s| s.2 == Some(function) && reached(&calls, function, s.1).is_none());
+                .any(|s| s.2 == Some(function) && runs.reached(function, s.1).is_none());
             if !missing {
                 break;
             }
-            run(function, plant, &mut calls);
+            runs.run(&mut prober, base, &nids, &import_calls, function, plant);
         }
     }
+    let Runs {
+        calls,
+        details,
+        shared,
+        windows,
+        constants,
+        tainted,
+    } = &runs;
     let mut out = Vec::new();
     for (nid, at, function) in listed {
         let Some(function) = function else { continue };
-        let plant = reached(&calls, function, at).unwrap_or(0);
+        let plant = runs.reached(function, at).unwrap_or(0);
         let read = |mode: usize| {
             calls
                 .get(&(function, mode, plant))
@@ -254,4 +166,126 @@ pub(super) fn sweep_image(
         sites: out,
         incomplete,
     })
+}
+
+/// What the runs of one image's functions read. Each containing function is run once per mode, and
+/// every site in it read from that run. A site no ordinary run reached is tried again under each
+/// plant in turn (ps4-abi ABI-40).
+#[derive(Default)]
+struct Runs {
+    calls: BTreeMap<(u64, usize, usize), Readings>,
+    /// Keyed by the plant too: a site's detail comes from the run its readings come from (ps4-abi
+    /// ABI-100).
+    details: BTreeMap<(u64, usize, usize, u64), Detail>,
+    /// ps4-abi ABI-48: which listed calls were passed one object in one run, by site.
+    shared: BTreeMap<u64, BTreeSet<Shared>>,
+    /// ps4-abi ABI-54: per run, as `details` keys it, each site's neighbouring imports.
+    windows: BTreeMap<(u64, usize, usize, u64), Neighbours>,
+    /// ps4-abi ABI-160: per run, as `calls` keys it with the site, the constants in its argument
+    /// registers.
+    constants: BTreeMap<(u64, usize, u64), BTreeSet<CallConstant>>,
+    /// ps4-abi ABI-95: per run, as `calls` keys it, the unapplied relocations' words it read. Such a
+    /// run still says which sites it reached; nothing else of it is kept.
+    tainted: BTreeMap<(u64, usize, usize), Vec<u64>>,
+}
+
+impl Runs {
+    /// `function` run in each mode under `plant` (0: none), what it read kept; `nids` are the
+    /// listed calls by site, `import_calls` every import's call by site.
+    fn run(
+        &mut self,
+        prober: &mut Prober,
+        base: &ProbeConfig,
+        nids: &BTreeMap<u64, String>,
+        import_calls: &BTreeMap<u64, String>,
+        function: u64,
+        plant: usize,
+    ) {
+        for (mode, import_return) in [ImportReturn::Placeholder, ImportReturn::Zero]
+            .into_iter()
+            .enumerate()
+        {
+            let mut config = ProbeConfig {
+                import_return,
+                trace_calls: true,
+                ..base.clone()
+            };
+            if let Some((_, apply)) = CALLER_PLANTS
+                .get(plant.wrapping_sub(1))
+                .filter(|_| plant > 0)
+            {
+                apply(&mut config);
+            }
+            let Ok(sig) = prober.probe(function, &config) else {
+                continue;
+            };
+            let clean = sig.unapplied_reads.is_empty();
+            if clean {
+                for (at, found) in shared_in_run(&sig.calls, nids) {
+                    self.shared.entry(at).or_default().extend(found);
+                }
+                for (at, n) in neighbours_in_run(&sig.calls, import_calls) {
+                    if nids.contains_key(&at) {
+                        self.windows.entry((function, mode, plant, at)).or_insert(n);
+                    }
+                }
+                for call in sig.calls.iter().filter(|c| nids.contains_key(&c.at)) {
+                    self.constants
+                        .entry((function, plant, call.at))
+                        .or_default()
+                        .extend(call_constants(call));
+                }
+            } else {
+                self.tainted
+                    .insert((function, mode, plant), sig.unapplied_reads.clone());
+            }
+            let seen = self.calls.entry((function, mode, plant)).or_default();
+            for call in &sig.calls {
+                let (sound, written) = readings(call);
+                if clean {
+                    self.details
+                        .entry((function, mode, plant, call.at))
+                        .or_insert_with(|| Detail {
+                            writers: call.writers,
+                            buffers: call.buffers.clone(),
+                            result: sig
+                                .call_results
+                                .iter()
+                                .find(|r| r.call_at == call.at)
+                                .map(|r| r.used),
+                            address: caller_addresses(call),
+                            zero: call.zero,
+                        });
+                }
+                // ps4-abi ABI-100: probe-core's own record, not the clobber set, which a caller that
+                // rewrote all six registers after a call leaves empty.
+                let first = !call.after_emulated;
+                let float = float_reading(call);
+                let entry = seen.entry(call.at).or_insert((
+                    sound,
+                    written,
+                    first,
+                    float,
+                    call.stack_written,
+                ));
+                // Several runs may reach one site: the highest reading is the sound one.
+                entry.0 = entry.0.max(sound);
+                entry.1 = entry.1.max(written);
+                entry.2 &= first;
+                entry.3 = entry.3.max(float);
+                entry.4 = entry.4.max(call.stack_written);
+            }
+        }
+    }
+
+    /// The first plant (0: none) under which a run of `function` reached the site `at`.
+    fn reached(&self, function: u64, at: u64) -> Option<usize> {
+        (0..=CALLER_PLANTS.len()).find(|&plant| {
+            (0..2).any(|mode| {
+                self.calls
+                    .get(&(function, mode, plant))
+                    .is_some_and(|m| m.contains_key(&at))
+            })
+        })
+    }
 }

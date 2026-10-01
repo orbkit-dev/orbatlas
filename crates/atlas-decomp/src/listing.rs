@@ -451,22 +451,7 @@ fn list_to(
         _ => None,
     });
 
-    let mut symbols: BTreeMap<u64, (String, FormatterTextKind)> = BTreeMap::new();
-    for (at, nids) in image.exports() {
-        let name = nids
-            .iter()
-            .find_map(|n| naming.name(n))
-            .unwrap_or_else(|| nids.join("/"));
-        symbols.insert(*at, (name, FormatterTextKind::Function));
-    }
-    for (at, (import, _)) in image.plt().iter().chain(image.got()) {
-        symbols.insert(*at, (naming.function(import), FormatterTextKind::Function));
-    }
-    for at in image.unexported_starts() {
-        symbols
-            .entry(at)
-            .or_insert_with(|| (naming.unexported(at), FormatterTextKind::Function));
-    }
+    let mut symbols = symbols(image, naming);
     let mut locals = BTreeSet::new();
     for insn in &insns {
         if let Some(t) = direct_target(insn).filter(|t| (start..end).contains(t)) {
@@ -488,6 +473,115 @@ fn list_to(
             .or_insert_with(|| (label(*t), FormatterTextKind::Label));
     }
 
+    let mut formatter = formatter(symbols);
+
+    let mut marks = marks(&record, measured, nid);
+    let measured_nr: BTreeMap<u64, u64> = record
+        .syscalls
+        .iter()
+        .flatten()
+        .filter_map(|s| Some((at(&s.at)?, s.nr)))
+        .collect();
+    let gate_notes = gate_notes(measured, address);
+    let mut flows: BTreeMap<u64, Vec<&model::Edge>> = BTreeMap::new();
+    for e in record.flows.iter().flat_map(|f| &f.edges) {
+        if let Some(at) = at(&e.at) {
+            flows.entry(at).or_default().push(e);
+        }
+    }
+
+    let (mut out, positions) = heading(image, naming, nid, address, &record);
+
+    let failure_at = failure.and_then(|f| insns.iter().position(|i| i.ip() == f));
+    for (index, insn) in insns.iter().enumerate() {
+        let ip = insn.ip();
+        if locals.contains(&ip) {
+            out.push(Line::plain(
+                None,
+                vec![span(SpanKind::Label, format!("{}:", label(ip)))],
+            ));
+        }
+        let mut output = Output(vec![span(SpanKind::Address, format!("{ip:>8x}  "))]);
+        formatter.format(insn, &mut output);
+        let mut spans = output.0;
+        let comment = |spans: &mut Vec<Span>, text: String| {
+            spans.push(span(SpanKind::Comment, format!("  ; {text}")));
+        };
+
+        // A syscall, by its number and FreeBSD's name.
+        if insn.mnemonic() == Mnemonic::Syscall {
+            let nr = match measured_nr.get(&ip) {
+                Some(nr) => Some((*nr, "")),
+                None => static_syscall(&insns, index, &locals)
+                    .map(|nr| (nr, " (read from the instruction stream)")),
+            };
+            if let Some((nr, how)) = nr {
+                syscall_comment(&mut spans, naming, nr, how);
+            }
+        }
+        // A string in the module, by its text.
+        if insn.mnemonic() == Mnemonic::Lea && insn.is_ip_rel_memory_operand() {
+            let at = insn.ip_rel_memory_address();
+            let known = image.exports().contains_key(&at)
+                || image.plt().contains_key(&at)
+                || image.got().contains_key(&at)
+                || image.unexported(at).is_some();
+            if let Some(text) = (!known).then(|| string_at(image, at)).flatten() {
+                spans.push(span(SpanKind::Comment, "  ; "));
+                spans.push(span(SpanKind::Name, format!("\"{text}\"")));
+            }
+        }
+        // An SDK gate's parts (ps4-abi ABI-112).
+        if let Some(text) = gate_notes.get(&ip) {
+            comment(&mut spans, text.clone());
+        }
+        // The errno template's parts.
+        if let Some(errno_function) = errno {
+            for part in errno_parts(errno_function, index, failure_at) {
+                comment(&mut spans, part);
+            }
+        }
+
+        let jump = jump(image, insn, &locals, &mut |text| comment(&mut spans, text));
+        out.push(Line {
+            address: Some(ip),
+            spans,
+            jump,
+            marks: marks.remove(&ip).into_iter().flatten().collect(),
+        });
+
+        // Where each argument went at this call (ps4-abi ABI-53).
+        if let Some(line) = flows.get(&ip).and_then(|e| flow_line(e, naming, positions)) {
+            out.push(line);
+        }
+    }
+    Ok(out)
+}
+
+/// Every function the image names, by its address: its exports, its imports through their PLT
+/// entries and GOT slots, and the starts of its unexported functions.
+fn symbols(image: &Image, naming: &Naming) -> BTreeMap<u64, (String, FormatterTextKind)> {
+    let mut symbols = BTreeMap::new();
+    for (at, nids) in image.exports() {
+        let name = nids
+            .iter()
+            .find_map(|n| naming.name(n))
+            .unwrap_or_else(|| nids.join("/"));
+        symbols.insert(*at, (name, FormatterTextKind::Function));
+    }
+    for (at, (import, _)) in image.plt().iter().chain(image.got()) {
+        symbols.insert(*at, (naming.function(import), FormatterTextKind::Function));
+    }
+    for at in image.unexported_starts() {
+        symbols
+            .entry(at)
+            .or_insert_with(|| (naming.unexported(at), FormatterTextKind::Function));
+    }
+    symbols
+}
+
+/// The listing's formatter: Intel syntax, lowercase hex, every address resolved by `symbols`.
+fn formatter(symbols: BTreeMap<u64, (String, FormatterTextKind)>) -> IntelFormatter {
     let mut formatter = IntelFormatter::with_options(Some(Box::new(Resolver { symbols })), None);
     let o = formatter.options_mut();
     o.set_hex_prefix("0x");
@@ -498,8 +592,12 @@ fn list_to(
     o.set_space_after_operand_separator(true);
     o.set_first_operand_char_index(7);
     o.set_show_branch_size(false);
+    formatter
+}
 
-    // What the measurement says about each instruction.
+/// What the measurement says about each instruction of the function `nid`: its uses, the accesses
+/// of its layouts, and the instructions that wrote its return value.
+fn marks(record: &model::Function, measured: &Value, nid: &str) -> BTreeMap<u64, BTreeSet<Mark>> {
     let mut marks: BTreeMap<u64, BTreeSet<Mark>> = BTreeMap::new();
     for s in record.uses.iter().flat_map(|u| &u.sites) {
         if let (Some(at), Some(register), Some(how)) = (at(&s.at), &s.register, &s.how) {
@@ -540,20 +638,18 @@ fn list_to(
             }
         }
     }
-    let measured_nr: BTreeMap<u64, u64> = record
-        .syscalls
-        .iter()
-        .flatten()
-        .filter_map(|s| Some((at(&s.at)?, s.nr)))
-        .collect();
-    let gate_notes = gate_notes(measured, address);
-    let mut flows: BTreeMap<u64, Vec<&model::Edge>> = BTreeMap::new();
-    for e in record.flows.iter().flat_map(|f| &f.edges) {
-        if let Some(at) = at(&e.at) {
-            flows.entry(at).or_default().push(e);
-        }
-    }
+    marks
+}
 
+/// The listing's first lines: the function's name, and its argument registers under their names;
+/// with how many argument positions are shown.
+fn heading(
+    image: &Image,
+    naming: &Naming,
+    nid: &str,
+    address: u64,
+    record: &model::Function,
+) -> (Vec<Line>, usize) {
     let mut out = Vec::new();
     let own = image
         .exports()
@@ -585,185 +681,140 @@ fn list_to(
             vec![span(SpanKind::Comment, format!("; {}", regs.join(" · ")))],
         ));
     }
+    (out, positions)
+}
 
-    let failure_at = failure.and_then(|f| insns.iter().position(|i| i.ip() == f));
-    for (index, insn) in insns.iter().enumerate() {
-        let ip = insn.ip();
-        if locals.contains(&ip) {
-            out.push(Line::plain(
-                None,
-                vec![span(SpanKind::Label, format!("{}:", label(ip)))],
-            ));
+/// A syscall's comment: its number, FreeBSD's name for it and its mark, and `how` it was read.
+fn syscall_comment(spans: &mut Vec<Span>, naming: &Naming, nr: u64, how: &str) {
+    spans.push(span(SpanKind::Comment, "  ; "));
+    spans.push(span(SpanKind::Immediate, nr.to_string()));
+    let (name, mark) = naming.syscall(nr);
+    match name {
+        Some(name) => {
+            spans.push(span(SpanKind::Comment, " "));
+            spans.push(span(SpanKind::Name, name));
         }
-        let mut output = Output(vec![span(SpanKind::Address, format!("{ip:>8x}  "))]);
-        formatter.format(insn, &mut output);
-        let mut spans = output.0;
-        let comment = |spans: &mut Vec<Span>, text: String| {
-            spans.push(span(SpanKind::Comment, format!("  ; {text}")));
-        };
-
-        // A syscall, by its number and FreeBSD's name.
-        if insn.mnemonic() == Mnemonic::Syscall {
-            let (nr, how) = match measured_nr.get(&ip) {
-                Some(nr) => (Some(*nr), ""),
-                None => (
-                    static_syscall(&insns, index, &locals),
-                    " (read from the instruction stream)",
-                ),
-            };
-            if let Some(nr) = nr {
-                spans.push(span(SpanKind::Comment, "  ; "));
-                spans.push(span(SpanKind::Immediate, nr.to_string()));
-                let (name, mark) = naming.syscall(nr);
-                match name {
-                    Some(name) => {
-                        spans.push(span(SpanKind::Comment, " "));
-                        spans.push(span(SpanKind::Name, name));
-                    }
-                    None if naming.syscalls.is_empty() => {
-                        spans.push(span(SpanKind::Comment, " (no syscall table given)"));
-                    }
-                    None => {}
-                }
-                if let Some(mark) = mark {
-                    spans.push(span(SpanKind::Comment, format!(" {mark}")));
-                }
-                if !how.is_empty() {
-                    spans.push(span(SpanKind::Comment, how));
-                }
-            }
+        None if naming.syscalls.is_empty() => {
+            spans.push(span(SpanKind::Comment, " (no syscall table given)"));
         }
-        // A string in the module, by its text.
-        if insn.mnemonic() == Mnemonic::Lea && insn.is_ip_rel_memory_operand() {
-            let at = insn.ip_rel_memory_address();
-            let known = image.exports().contains_key(&at)
-                || image.plt().contains_key(&at)
-                || image.got().contains_key(&at)
-                || image.unexported(at).is_some();
-            if let Some(text) = (!known).then(|| string_at(image, at)).flatten() {
-                spans.push(span(SpanKind::Comment, "  ; "));
-                spans.push(span(SpanKind::Name, format!("\"{text}\"")));
-            }
-        }
-        // An SDK gate's parts (ps4-abi ABI-112).
-        if let Some(text) = gate_notes.get(&ip) {
-            comment(&mut spans, text.clone());
-        }
-        // The errno template's parts.
-        if let Some(errno_function) = errno {
-            if index == 2 {
-                comment(
-                    &mut spans,
-                    "errno template: every argument passed on untouched".into(),
-                );
-            }
-            if let Some(f) = failure_at {
-                let part = match index.checked_sub(f) {
-                    Some(0) => Some(format!(
-                        "errno template: {errno_function:#x} returns &errno"
-                    )),
-                    Some(1) => Some("errno template: ecx = errno".into()),
-                    Some(2) => Some("errno template: 0x80020000 | errno".into()),
-                    Some(4) => Some("errno template: errno 0 returns 0".into()),
-                    _ => None,
-                };
-                if let Some(part) = part {
-                    comment(&mut spans, part);
-                }
-            }
-        }
-
-        let jump = match direct_target(insn) {
-            Some(t) if locals.contains(&t) => Some(Jump::Local(t)),
-            Some(t) => Some(match (image.exports().get(&t), image.plt().get(&t)) {
-                (Some(nids), _) => Jump::Export {
-                    address: t,
-                    nids: nids.clone(),
-                },
-                (None, Some((nid, library))) => Jump::Import {
-                    nid: nid.clone(),
-                    library: library.clone(),
-                },
-                (None, None) => match image.unexported(t) {
-                    Some((end, callers)) => {
-                        comment(
-                            &mut spans,
-                            format!("not exported · {callers} site(s) of the image call it"),
-                        );
-                        Jump::Function {
-                            address: t,
-                            end,
-                            callers,
-                        }
-                    }
-                    None => Jump::Address(t),
-                },
-            }),
-            None if insn.is_ip_rel_memory_operand() => image
-                .got()
-                .get(&insn.ip_rel_memory_address())
-                .map(|(nid, library)| Jump::Import {
-                    nid: nid.clone(),
-                    library: library.clone(),
-                }),
-            None => None,
-        };
-        out.push(Line {
-            address: Some(ip),
-            spans,
-            jump,
-            marks: marks.remove(&ip).into_iter().flatten().collect(),
-        });
-
-        // Where each argument went at this call (ps4-abi ABI-53).
-        if let Some(edges) = flows.get(&ip) {
-            // An unmoved value is shown only below the arity: above it, a register the function
-            // never touched reaches every callee.
-            let parts: Vec<String> = edges
-                .iter()
-                .filter(|e| {
-                    e.moved == Some(true) || e.position.is_some_and(|p| (p as usize) < positions)
-                })
-                .map(|e| {
-                    let from = naming.arg(e.position.unwrap_or(0) as usize);
-                    let at_ = e.callee_position.unwrap_or(0);
-                    let callee = match e.to.as_deref() {
-                        Some("syscall") => {
-                            let nr = e.nr.unwrap_or(0);
-                            naming
-                                .syscall(nr)
-                                .0
-                                .unwrap_or_else(|| format!("syscall {nr}"))
-                        }
-                        Some("import") => naming.function(e.nid.as_deref().unwrap_or("?")),
-                        _ => e
-                            .nids
-                            .as_ref()
-                            .and_then(|n| n.first())
-                            .map(|n| naming.function(n))
-                            .or_else(|| at(&e.target).and_then(|t| naming.labels.get(&t).cloned()))
-                            .unwrap_or_else(|| {
-                                e.target.as_deref().unwrap_or("an address").to_string()
-                            }),
-                    };
-                    let unmoved = if e.moved == Some(true) {
-                        ""
-                    } else {
-                        " (unmoved)"
-                    };
-                    format!("{from} → {callee}#{at_}{unmoved}")
-                })
-                .collect();
-            if !parts.is_empty() {
-                out.push(Line::plain(
-                    None,
-                    vec![span(
-                        SpanKind::Comment,
-                        format!("          ; {}", parts.join(" · ")),
-                    )],
-                ));
-            }
-        }
+        None => {}
     }
-    Ok(out)
+    if let Some(mark) = mark {
+        spans.push(span(SpanKind::Comment, format!(" {mark}")));
+    }
+    if !how.is_empty() {
+        spans.push(span(SpanKind::Comment, how));
+    }
+}
+
+/// The errno template's parts at the instruction `index`, its failure path starting at
+/// `failure_at`.
+fn errno_parts(errno_function: u64, index: usize, failure_at: Option<usize>) -> Vec<String> {
+    let mut out = Vec::new();
+    if index == 2 {
+        out.push("errno template: every argument passed on untouched".into());
+    }
+    if let Some(f) = failure_at {
+        let part = match index.checked_sub(f) {
+            Some(0) => Some(format!(
+                "errno template: {errno_function:#x} returns &errno"
+            )),
+            Some(1) => Some("errno template: ecx = errno".into()),
+            Some(2) => Some("errno template: 0x80020000 | errno".into()),
+            Some(4) => Some("errno template: errno 0 returns 0".into()),
+            _ => None,
+        };
+        out.extend(part);
+    }
+    out
+}
+
+/// Where `insn` leads, if anywhere: a local label, an export, an import, an unexported function
+/// (said in a `comment`) or a bare address.
+fn jump(
+    image: &Image,
+    insn: &Instruction,
+    locals: &BTreeSet<u64>,
+    comment: &mut dyn FnMut(String),
+) -> Option<Jump> {
+    match direct_target(insn) {
+        Some(t) if locals.contains(&t) => Some(Jump::Local(t)),
+        Some(t) => Some(match (image.exports().get(&t), image.plt().get(&t)) {
+            (Some(nids), _) => Jump::Export {
+                address: t,
+                nids: nids.clone(),
+            },
+            (None, Some((nid, library))) => Jump::Import {
+                nid: nid.clone(),
+                library: library.clone(),
+            },
+            (None, None) => match image.unexported(t) {
+                Some((end, callers)) => {
+                    comment(format!(
+                        "not exported · {callers} site(s) of the image call it"
+                    ));
+                    Jump::Function {
+                        address: t,
+                        end,
+                        callers,
+                    }
+                }
+                None => Jump::Address(t),
+            },
+        }),
+        None if insn.is_ip_rel_memory_operand() => image
+            .got()
+            .get(&insn.ip_rel_memory_address())
+            .map(|(nid, library)| Jump::Import {
+                nid: nid.clone(),
+                library: library.clone(),
+            }),
+        None => None,
+    }
+}
+
+/// The line under a call saying where each argument went (ps4-abi ABI-53), if any is shown. An
+/// unmoved value is shown only below the arity, `positions`: above it, a register the function
+/// never touched reaches every callee.
+fn flow_line(edges: &[&model::Edge], naming: &Naming, positions: usize) -> Option<Line> {
+    let parts: Vec<String> = edges
+        .iter()
+        .filter(|e| e.moved == Some(true) || e.position.is_some_and(|p| (p as usize) < positions))
+        .map(|e| {
+            let from = naming.arg(e.position.unwrap_or(0) as usize);
+            let at_ = e.callee_position.unwrap_or(0);
+            let callee = match e.to.as_deref() {
+                Some("syscall") => {
+                    let nr = e.nr.unwrap_or(0);
+                    naming
+                        .syscall(nr)
+                        .0
+                        .unwrap_or_else(|| format!("syscall {nr}"))
+                }
+                Some("import") => naming.function(e.nid.as_deref().unwrap_or("?")),
+                _ => e
+                    .nids
+                    .as_ref()
+                    .and_then(|n| n.first())
+                    .map(|n| naming.function(n))
+                    .or_else(|| at(&e.target).and_then(|t| naming.labels.get(&t).cloned()))
+                    .unwrap_or_else(|| e.target.as_deref().unwrap_or("an address").to_string()),
+            };
+            let unmoved = if e.moved == Some(true) {
+                ""
+            } else {
+                " (unmoved)"
+            };
+            format!("{from} → {callee}#{at_}{unmoved}")
+        })
+        .collect();
+    (!parts.is_empty()).then(|| {
+        Line::plain(
+            None,
+            vec![span(
+                SpanKind::Comment,
+                format!("          ; {}", parts.join(" · ")),
+            )],
+        )
+    })
 }

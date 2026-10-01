@@ -210,10 +210,22 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
 
 // --- a console's run (ps4-abi decision-9) ---------------------------------------------------------------
 
-/// Every disagreement between an image's measurement and a console's, for the structures both have.
+/// The code of an image's measurement the console's run contradicts.
+pub const HARDWARE_CODE: &str = "hardware-contradicts-measured";
+
+/// The code of an image's write below the pointer, which the console's extent, counted from the
+/// pointer, cannot hold.
+pub const BELOW_THE_POINTER: &str = "write-below-the-pointer";
+
+/// Every disagreement between an image's measurement and a console's, for the structures both have,
+/// as the structure's key, a code and a sentence.
 /// ⚠ The image's extent is a lower bound and the console's is exact for its call, so the image
-/// writing PAST the console's extent is the contradiction; the image stopping short is not.
-pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(String, String)> {
+/// writing PAST the console's extent is the contradiction; the image stopping short is not. A write
+/// at a negative offset is reported on its own ([`BELOW_THE_POINTER`]), never counted from 0.
+pub fn hardware_contradictions(
+    measured: &Value,
+    hardware: &Value,
+) -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
         let (Some(rec), Some(size)) = (
@@ -226,6 +238,7 @@ pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(Strin
         if let Some(extent) = rec.write_extent.map(|e| e.bytes).filter(|e| *e > size) {
             out.push((
                 key.clone(),
+                HARDWARE_CODE,
                 format!(
                     "the image's write extent is {extent} bytes and the console wrote {size}: the \
                      image was seen writing past where the console stopped"
@@ -236,12 +249,24 @@ pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(Strin
             if a.access != "write" {
                 continue;
             }
-            // A negative offset counts from 0 here, as it did before the typed model (ATL-7.5's
-            // notes): the image's reach below the pointer is not compared.
-            let end = u64::try_from(a.offset).unwrap_or(0) + a.width;
+            let at = a.at.as_deref().unwrap_or("an unknown address");
+            let Ok(offset) = u64::try_from(a.offset) else {
+                out.push((
+                    key.clone(),
+                    BELOW_THE_POINTER,
+                    format!(
+                        "the image wrote {} bytes at offset {} at {at}, below the pointer, and the \
+                         console wrote {size} bytes from it",
+                        a.width, a.offset
+                    ),
+                ));
+                continue;
+            };
+            let end = offset + a.width;
             if end > size {
                 out.push((
                     key.clone(),
+                    HARDWARE_CODE,
                     format!(
                         "the image wrote bytes up to {end} at {} and the console wrote {size}",
                         a.at.map_or(Value::Null, Value::from)

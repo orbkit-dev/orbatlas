@@ -32,6 +32,13 @@ pub struct Tree {
     pub dir: PathBuf,
 }
 
+/// A tree from its name, its commit and its checkout, as atlas-testkit's `pins::trees` gives them.
+impl From<(String, String, PathBuf)> for Tree {
+    fn from((name, commit, dir): (String, String, PathBuf)) -> Self {
+        Tree { name, commit, dir }
+    }
+}
+
 impl Tree {
     /// The first twelve characters of the commit, as trees and pins are named by.
     pub fn short(&self) -> &str {

@@ -161,10 +161,10 @@ pub fn report_plain(
     });
     let measured = with_corpora.as_ref();
     if let (Some(m), Some(h)) = (measured, hardware) {
-        for (key, why) in crate::measured::hardware_contradictions(m, h) {
+        for (key, code, why) in crate::measured::hardware_contradictions(m, h) {
             f.add(
                 format!("measured.{key}"),
-                "hardware-contradicts-measured",
+                code,
                 format!("{why}. Neither is taken over the other: re-measure, or fix the tool"),
             );
         }

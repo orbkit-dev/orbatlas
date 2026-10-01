@@ -290,6 +290,7 @@ dependencies = [
 name = "atlas-project"
 version = "0.1.0"
 dependencies = [
+ "atlas-shared",
  "serde",
  "sha2",
  "toml",

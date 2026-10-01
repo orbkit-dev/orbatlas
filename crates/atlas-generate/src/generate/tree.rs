@@ -141,7 +141,7 @@ pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Val
             if !found.is_empty() {
                 let detail: Vec<String> = found
                     .iter()
-                    .map(|(k, why)| format!("  {k}: {why}"))
+                    .map(|(k, code, why)| format!("  {k}: {why} ({code})"))
                     .collect();
                 return refuse(format!(
                     "{} contradicts {}:\n{}",

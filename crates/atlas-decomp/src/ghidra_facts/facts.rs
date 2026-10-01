@@ -128,84 +128,24 @@ pub fn facts_with(
             Ok((_, From::Names | From::NamesPending)) => None,
             _ => wrapper(libraries, &nids, naming, name, &mut carrier),
         };
-        let mut libc_or = |otherwise: String| -> Prototype {
-            match libc_decls.get(at) {
-                Some(LibcDeclared::Agrees(d)) => match libc_line(d, name, &mut carrier) {
-                    Ok((line, types, substituted)) => {
-                        for t in &types {
-                            if sent.insert(t.clone()) {
-                                out.commands.push(t.clone());
-                            }
-                        }
-                        if sent.insert(line.clone()) {
-                            out.commands.push(line.clone());
-                        }
-                        Prototype::Libc {
-                            line,
-                            declaration: d.clone(),
-                            types,
-                            substituted,
-                        }
-                    }
-                    Err(why) => Prototype::Guess {
-                        why: format!("libc's declaration is not sent: {why}"),
-                    },
-                },
-                Some(LibcDeclared::Disagrees { tree, page, .. }) => Prototype::Guess {
-                    why: format!(
-                        "linked by libc, and libc-report finds {tree} {page} disagrees with the \
-                         measurement: nothing is declared (decision-17)"
-                    ),
-                },
-                None => match unchecked.get(at) {
-                    Some((d, library)) => match libc_line(d, name, &mut carrier) {
-                        Ok((line, types, substituted)) => {
-                            for t in &types {
-                                if sent.insert(t.clone()) {
-                                    out.commands.push(t.clone());
-                                }
-                            }
-                            if sent.insert(line.clone()) {
-                                out.commands.push(line.clone());
-                            }
-                            Prototype::LibcUnchecked {
-                                line,
-                                declaration: d.clone(),
-                                library: library.clone(),
-                                types,
-                                substituted,
-                            }
-                        }
-                        Err(why) => Prototype::Guess {
-                            why: format!("FreeBSD's page's declaration is not sent: {why}"),
-                        },
-                    },
-                    None => Prototype::Guess { why: otherwise },
-                },
-            }
+        let mut libc_or = |otherwise: String, sent: &mut BTreeSet<String>, out: &mut Facts| {
+            let found = (libc_decls.get(at), unchecked.get(at));
+            libc_prototype(found, name, &mut carrier, sent, out, otherwise)
         };
         let prototype = match (wrapped, declared) {
             (Some(Ok((p, types))), _) => {
-                for t in types {
-                    if sent.insert(t.clone()) {
-                        out.commands.push(t);
-                    }
-                }
+                send(&mut sent, &mut out, types);
                 if let Prototype::Wrapper { line, .. } = &p {
-                    if sent.insert(line.clone()) {
-                        out.commands.push(line.clone());
-                    }
+                    send(&mut sent, &mut out, [line.clone()]);
                 }
                 p
             }
-            (Some(Err(why)), Err(_)) => libc_or(why),
+            (Some(Err(why)), Err(_)) => libc_or(why, &mut sent, &mut out),
             (_, declared) => match declared {
                 Ok((declaration, from)) => {
                     match prototype_line(&declaration, name, &structs, &carrier.enums) {
                         Ok((line, substituted)) => {
-                            if sent.insert(line.clone()) {
-                                out.commands.push(line.clone());
-                            }
+                            send(&mut sent, &mut out, [line.clone()]);
                             Prototype::Ours {
                                 from,
                                 line,
@@ -218,7 +158,7 @@ pub fn facts_with(
                         },
                     }
                 }
-                Err(why) => libc_or(why),
+                Err(why) => libc_or(why, &mut sent, &mut out),
             },
         };
         out.functions.insert(
@@ -237,6 +177,68 @@ pub fn facts_with(
 
     prototype_comments(&mut out, &code, &ambiguous);
     out
+}
+
+/// Each of `commands` into `out` in order, once: a command sent already is not sent again.
+fn send(sent: &mut BTreeSet<String>, out: &mut Facts, commands: impl IntoIterator<Item = String>) {
+    for c in commands {
+        if sent.insert(c.clone()) {
+            out.commands.push(c);
+        }
+    }
+}
+
+/// The prototype libc gives `name`, from its declaration libc-report checked (`found.0`) or, with
+/// none, FreeBSD's page's unchecked one (`found.1`), each line and type it names sent into `out`;
+/// with neither, a guess, `otherwise`.
+fn libc_prototype(
+    found: (Option<&LibcDeclared>, Option<&(LibcDeclaration, String)>),
+    name: &str,
+    carrier: &mut Carrier,
+    sent: &mut BTreeSet<String>,
+    out: &mut Facts,
+    otherwise: String,
+) -> Prototype {
+    match found {
+        (Some(LibcDeclared::Agrees(d)), _) => match libc_line(d, name, carrier) {
+            Ok((line, types, substituted)) => {
+                send(sent, out, types.iter().cloned());
+                send(sent, out, [line.clone()]);
+                Prototype::Libc {
+                    line,
+                    declaration: d.clone(),
+                    types,
+                    substituted,
+                }
+            }
+            Err(why) => Prototype::Guess {
+                why: format!("libc's declaration is not sent: {why}"),
+            },
+        },
+        (Some(LibcDeclared::Disagrees { tree, page, .. }), _) => Prototype::Guess {
+            why: format!(
+                "linked by libc, and libc-report finds {tree} {page} disagrees with the \
+                 measurement: nothing is declared (decision-17)"
+            ),
+        },
+        (None, Some((d, library))) => match libc_line(d, name, carrier) {
+            Ok((line, types, substituted)) => {
+                send(sent, out, types.iter().cloned());
+                send(sent, out, [line.clone()]);
+                Prototype::LibcUnchecked {
+                    line,
+                    declaration: d.clone(),
+                    library: library.clone(),
+                    types,
+                    substituted,
+                }
+            }
+            Err(why) => Prototype::Guess {
+                why: format!("FreeBSD's page's declaration is not sent: {why}"),
+            },
+        },
+        (None, None) => Prototype::Guess { why: otherwise },
+    }
 }
 
 /// Every structure of `libraries`' names/, each after those it holds, as decomp's commands into

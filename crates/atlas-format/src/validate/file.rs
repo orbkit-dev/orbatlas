@@ -68,14 +68,14 @@ impl Checker {
                 self.string_if("image", image, "sha256", Shape::Hex64);
                 if image
                     .get("platform")
-                    .is_some_and(|p| !p.as_str().is_some_and(crate::roots::is_platform))
+                    .is_some_and(|p| !p.as_str().is_some_and(atlas_shared::platforms::is_platform))
                 {
                     self.fault(
                         "image.platform",
                         "bad-value",
                         format!(
                             "a platform is one of {} (absent: {})",
-                            crate::roots::PLATFORMS.join(", "),
+                            atlas_shared::platforms::PLATFORMS.join(", "),
                             crate::conventions::DEFAULT_PLATFORM
                         ),
                     );

@@ -427,9 +427,8 @@ fn globals(session: &Session, nid: &str) -> Vec<Finding> {
 /// else ps4libdoc's, else the NID.
 pub(crate) fn function_name(session: &Session, nid: &str) -> String {
     session
-        .function_entry(nid)
-        .and_then(|i| session.names()["functions"][i]["function"].as_str())
-        .map(str::to_string)
+        .function_entry_of(nid)
+        .map(|e| e.function)
         .or_else(|| session.known_name(nid).map(|k| k.name.clone()))
         .unwrap_or_else(|| nid.to_string())
 }
@@ -587,13 +586,8 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
     // The listing's rule: an unmoved value is shown only below the arity, since above it a
     // register the function never touched reaches every callee.
     let declared = session
-        .function_entry(nid)
-        .and_then(|i| {
-            session.names()["functions"][i]["params"]
-                .as_array()
-                .map(Vec::len)
-        })
-        .unwrap_or(0) as u64;
+        .function_entry_of(nid)
+        .map_or(0, |e| e.params().len()) as u64;
     let arity = crate::bounds(record, "arity");
     let positions = [
         arity.floor.map(|f| f.value),

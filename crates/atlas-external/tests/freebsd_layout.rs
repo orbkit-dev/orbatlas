@@ -9,7 +9,8 @@ mod support;
 
 use atlas_external::freebsd_layout::{compiles, read, Layout, PinnedHeaders};
 use atlas_external::Tree;
-use support::{bin, trees};
+use atlas_testkit::pins::trees;
+use support::bin;
 
 fn stat(tree: &Tree) -> Layout {
     read(tree, &bin(), "struct stat *").unwrap_or_else(|e| panic!("{}: {e}", tree.label()))
@@ -40,7 +41,7 @@ fn asserts(layout: &Layout, shift: u64) -> String {
 /// the same asserts with one offset moved by a byte fail that compile.
 #[test]
 fn struct_stat_is_read_from_each_pinned_tree_as_clang_lays_it_out() {
-    for tree in trees() {
+    for tree in trees::<atlas_external::Tree>() {
         let layout = stat(&tree);
         assert_eq!("sys/sys/stat.h", layout.header, "{}", tree.label());
         let names: Vec<&str> = layout.members.iter().map(|m| m.name.as_str()).collect();
@@ -95,7 +96,7 @@ fn struct_stat_is_read_from_each_pinned_tree_as_clang_lays_it_out() {
 /// A typedef'd structure resolves to its tag, and an array typedef decays as a parameter does.
 #[test]
 fn a_typedef_and_an_array_parameter_resolve_to_their_structure() {
-    for tree in trees() {
+    for tree in trees::<atlas_external::Tree>() {
         let sigset = read(&tree, &bin(), "sigset_t *").expect("sigset_t");
         assert_eq!(("__sigset", 16), (sigset.tag.as_str(), sigset.size));
         assert_eq!(
@@ -117,7 +118,7 @@ fn a_typedef_and_an_array_parameter_resolve_to_their_structure() {
 /// with why.
 #[test]
 fn what_is_not_a_structure_is_refused() {
-    let tree = trees().remove(0);
+    let tree = trees::<atlas_external::Tree>().remove(0);
     let mutex = read(&tree, &bin(), "pthread_mutex_t *").expect_err("a pointer, not a structure");
     assert!(mutex.contains("not a structure"), "{mutex}");
     let int = read(&tree, &bin(), "int *").expect_err("a scalar");
@@ -128,8 +129,8 @@ fn what_is_not_a_structure_is_refused() {
 /// its commit. The controls: a line inside no member, and a commit no tree is pinned at.
 #[test]
 fn a_header_source_is_the_member_its_line_declares() {
-    let tree = trees().remove(0);
-    let headers = PinnedHeaders::new(trees(), bin());
+    let tree = trees::<atlas_external::Tree>().remove(0);
+    let headers = PinnedHeaders::new(trees::<atlas_external::Tree>(), bin());
     let layout = headers.layout(&tree, "stat").expect("struct stat");
     let st_size = layout
         .members

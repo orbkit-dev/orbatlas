@@ -14,6 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use atlas_shared::nid;
@@ -128,9 +129,112 @@ fn read_objects(repo: &Path, specs: &[String]) -> Result<Vec<Vec<u8>>, String> {
     Ok(out)
 }
 
-fn parse_json(bytes: &[u8]) -> Result<Value, String> {
+fn parse_json<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, String> {
     let text = String::from_utf8_lossy(bytes);
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
+}
+
+/// One of ps4libdoc's dumps of a module path: its modules, their libraries and symbols.
+#[derive(Debug, Default, Deserialize)]
+struct Dump {
+    #[serde(default)]
+    modules: Vec<DumpModule>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct DumpModule {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    libraries: Vec<DumpLibrary>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct DumpLibrary {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    is_export: Option<bool>,
+    #[serde(default)]
+    symbols: Vec<DumpSymbol>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct DumpSymbol {
+    #[serde(default)]
+    encoded_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
+}
+
+/// A transposed module file as [`transpose`] writes it, as far as its readers need it.
+#[derive(Debug, Default, Deserialize)]
+struct Table {
+    #[serde(default)]
+    libraries: Vec<TableLibrary>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TableLibrary {
+    #[serde(default)]
+    library: Option<String>,
+    #[serde(default)]
+    export: Option<bool>,
+    #[serde(default)]
+    symbols: Vec<TableRow>,
+}
+
+impl TableLibrary {
+    /// The library's name, where the table lists its exports.
+    fn exported(&self) -> Option<&str> {
+        self.library
+            .as_deref()
+            .filter(|_| self.export == Some(true))
+    }
+}
+
+/// A symbol row, `[nid, firmware]`, `[nid, firmware, name]` or `[nid, firmware, name, type]`; a
+/// cell that is not text reads as absent.
+#[derive(Debug, Default, Deserialize)]
+#[serde(from = "Vec<Value>")]
+struct TableRow {
+    nid: Option<String>,
+    firmware: Option<String>,
+    name: Option<String>,
+}
+
+impl From<Vec<Value>> for TableRow {
+    fn from(cells: Vec<Value>) -> Self {
+        let text = |i: usize| cells.get(i).and_then(Value::as_str).map(str::to_string);
+        TableRow {
+            nid: text(0),
+            firmware: text(1),
+            name: text(2),
+        }
+    }
+}
+
+/// `known-names.json`: ps4libdoc's known names by the NID each hashes to; a name that is not text
+/// reads as absent.
+#[derive(Debug, Default, Deserialize)]
+struct KnownNames {
+    #[serde(default)]
+    names: BTreeMap<String, Value>,
+}
+
+impl KnownNames {
+    fn names(&self) -> impl Iterator<Item = (&String, &str)> {
+        self.names
+            .iter()
+            .filter_map(|(id, n)| n.as_str().map(|n| (id, n)))
+    }
+}
+
+/// `path`'s JSON, as `T`.
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, text: &str) -> Result<T, String> {
+    serde_json::from_str(text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The branches a fact holds on, as ranges over the branch order: `1.05-4.55,5.05-9.00`.
@@ -190,31 +294,32 @@ pub fn transpose(repo: &Path) -> Result<BTreeMap<String, String>, String> {
             .map(|p| format!("{}:{p}", branch.commit))
             .collect();
         for (path, bytes) in paths.iter().zip(read_objects(repo, &specs)?) {
-            let doc = parse_json(&bytes).map_err(|e| format!("{}:{path}: {e}", branch.name))?;
+            let doc: Dump =
+                parse_json(&bytes).map_err(|e| format!("{}:{path}: {e}", branch.name))?;
             let file = files.entry((*path).to_string()).or_default();
             file.firmware.insert(index);
-            for module in doc["modules"].as_array().into_iter().flatten() {
-                let module_name = module["name"].as_str().unwrap_or("").to_string();
-                for library in module["libraries"].as_array().into_iter().flatten() {
-                    let export = library["is_export"] == true;
-                    let library_name = library["name"].as_str().unwrap_or("").to_string();
-                    for symbol in library["symbols"].as_array().into_iter().flatten() {
-                        let Some(id) = symbol["encoded_id"].as_str() else {
+            for module in doc.modules {
+                let module_name = module.name.unwrap_or_default();
+                for library in module.libraries {
+                    let export = library.is_export == Some(true);
+                    let library_name = library.name.unwrap_or_default();
+                    for symbol in library.symbols {
+                        let Some(id) = symbol.encoded_id else {
                             continue;
                         };
                         let row = Row {
                             module: module_name.clone(),
                             library: library_name.clone(),
                             export,
-                            nid: id.to_string(),
+                            nid: id,
                         };
                         let seen = file.rows.entry(row).or_default();
                         seen.firmware.insert(index);
-                        if let Some(name) = symbol["name"].as_str().filter(|n| !n.is_empty()) {
-                            seen.names.insert(name.to_string());
+                        if let Some(name) = symbol.name.filter(|n| !n.is_empty()) {
+                            seen.names.insert(name);
                         }
-                        if let Some(kind) = symbol["type"].as_str() {
-                            seen.kind = Some(kind.to_string());
+                        if let Some(kind) = symbol.kind {
+                            seen.kind = Some(kind);
                         }
                     }
                 }
@@ -380,22 +485,21 @@ pub fn known_names(
     let mut out = BTreeMap::new();
     let module_file = external.join(format!("{}.json", source_path.trim_start_matches('/')));
     if let Ok(text) = std::fs::read_to_string(&module_file) {
-        let doc: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", module_file.display()))?;
-        for lib in doc["libraries"].as_array().into_iter().flatten() {
-            if lib["export"] != true || lib["library"] != library {
+        let doc: Table = read_json(&module_file, &text)?;
+        for lib in &doc.libraries {
+            if lib.exported() != Some(library) {
                 continue;
             }
-            for row in lib["symbols"].as_array().into_iter().flatten() {
-                let (Some(id), Some(name)) = (row[0].as_str(), row[2].as_str()) else {
+            for row in &lib.symbols {
+                let (Some(id), Some(name)) = (&row.nid, &row.name) else {
                     continue;
                 };
-                if nid(name) == id {
+                if nid(name) == *id {
                     out.insert(
-                        id.to_string(),
+                        id.clone(),
                         Known {
-                            name: name.to_string(),
-                            firmware: row[1].as_str().map(str::to_string),
+                            name: name.clone(),
+                            firmware: row.firmware.clone(),
                         },
                     );
                 }
@@ -404,10 +508,8 @@ pub fn known_names(
     }
     let known_file = external.join("known-names.json");
     if let Ok(text) = std::fs::read_to_string(&known_file) {
-        let doc: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", known_file.display()))?;
-        for (id, name) in doc["names"].as_object().into_iter().flatten() {
-            let Some(name) = name.as_str() else { continue };
+        let doc: KnownNames = read_json(&known_file, &text)?;
+        for (id, name) in doc.names() {
             if nid(name) == *id && !out.contains_key(id) {
                 out.insert(
                     id.clone(),
@@ -486,20 +588,18 @@ impl ExportIndex {
         for path in files {
             let text =
                 std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let doc: Value =
-                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-            for lib in doc["libraries"].as_array().into_iter().flatten() {
-                let Some(library) = lib["library"].as_str().filter(|_| lib["export"] == true)
-                else {
+            let doc: Table = read_json(&path, &text)?;
+            for lib in &doc.libraries {
+                let Some(library) = lib.exported() else {
                     continue;
                 };
                 index.libraries.insert(library.to_string());
-                for row in lib["symbols"].as_array().into_iter().flatten() {
-                    let Some(id) = row[0].as_str() else { continue };
-                    let entry = index.by_nid.entry(id.to_string()).or_default();
+                for row in &lib.symbols {
+                    let Some(id) = &row.nid else { continue };
+                    let entry = index.by_nid.entry(id.clone()).or_default();
                     entry.0.insert(library.to_string());
-                    if let Some(name) = row[2].as_str().filter(|n| nid(n) == id) {
-                        entry.1 = Some(name.to_string());
+                    if let Some(name) = row.name.as_ref().filter(|n| nid(n) == *id) {
+                        entry.1 = Some(name.clone());
                     }
                 }
             }
@@ -507,10 +607,9 @@ impl ExportIndex {
         let known = external.join("known-names.json");
         let text =
             std::fs::read_to_string(&known).map_err(|e| format!("{}: {e}", known.display()))?;
-        let doc: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", known.display()))?;
-        for (id, name) in doc["names"].as_object().into_iter().flatten() {
-            if let (Some(entry), Some(name)) = (index.by_nid.get_mut(id), name.as_str()) {
+        let doc: KnownNames = read_json(&known, &text)?;
+        for (id, name) in doc.names() {
+            if let Some(entry) = index.by_nid.get_mut(id) {
                 if entry.1.is_none() && nid(name) == *id {
                     entry.1 = Some(name.to_string());
                 }

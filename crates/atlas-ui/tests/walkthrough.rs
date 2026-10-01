@@ -1,0 +1,258 @@
+//! ATL-2's walk-through (ATL-7.10): over atlas-fake's recording of atlas-app over tiny.c, a
+//! function, a local and a structure are named, each with its source, and saved, reached by the
+//! mouse, the menus and the standard keys only (⌘A and ⌫ in a field, ⌘S). The views are arranged once,
+//! as a viewer may drag them, so each is wide enough to be drawn whole. A function's name takes no
+//! source (its NID is what holds it), so its parameter is named too, with the reading it rests
+//! on. Every check is paired with a control.
+
+mod support;
+
+use atlas_api::{Storage, Subject};
+use atlas_fake::Fake;
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers};
+use egui_dock::{DockState, NodeIndex};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::has;
+
+/// Wide and tall enough that the steps, the code view and the layouts are drawn whole.
+const WIDE: (f32, f32) = (2400.0, 2200.0);
+
+/// The steps, the functions list, and the code view with the layouts behind it.
+fn harness() -> Harness<'static, AtlasUi> {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    let mut dock = DockState::new(vec![Tab::Code, Tab::Layouts]);
+    let tree = dock.main_surface_mut();
+    let [right, _] = tree.split_left(NodeIndex::root(), 0.55, vec![Tab::Steps]);
+    tree.split_left(right, 0.35, vec![Tab::Functions]);
+    app.dock = dock;
+    support::harness_sized(app, WIDE)
+}
+
+fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("no {label:?} drawn"))
+        .click();
+    h.run_steps(3);
+}
+
+fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_role_and_label(Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .click();
+    h.run_steps(3);
+}
+
+/// The field emptied (⌘A, ⌫) and `text` typed, as a person does it.
+fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.key_press(Key::Backspace);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field)
+        .type_text(text);
+    h.run_steps(3);
+}
+
+/// A command's row in a menu, as it is labelled: its title and its key.
+fn row(h: &Harness<'_, AtlasUi>, id: &str) -> String {
+    let c = atlas_ui::shell::command(id).expect("a command");
+    match h.state().keys.words(&h.ctx, id) {
+        Some(k) => format!("{} {k}", c.title),
+        None => c.title.to_string(),
+    }
+}
+
+/// The row the functions list draws for the function `nid`.
+fn listed(h: &Harness<'_, AtlasUi>, nid: &str) -> String {
+    let app = h.state();
+    let list = app
+        .atlas
+        .function_list(app.atlas.revision(), &app.functions.query("libSceTiny"))
+        .expect("the list");
+    list.groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.function.function == nid)
+        .map(|r| r.name.clone())
+        .unwrap_or_else(|| panic!("{nid} is not listed"))
+}
+
+/// The token the C of the function selected draws for the local at `storage`.
+fn local_token(h: &Harness<'_, AtlasUi>, storage: &Storage) -> String {
+    let app = h.state();
+    let f = app.sel.function.clone().expect("a function");
+    let c = app
+        .atlas
+        .function_c(app.atlas.revision(), &f)
+        .expect("the C");
+    c.lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| matches!(&t.subject, Some(Subject::Local { storage: s }) if s == storage))
+        .map(|t| t.text.clone())
+        .expect("a token of the local")
+}
+
+fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
+    h.state().atlas.revision().0
+}
+
+fn history(h: &Harness<'_, AtlasUi>) -> atlas_api::History {
+    let atlas = &h.state().atlas;
+    atlas.history(atlas.revision()).expect("the history")
+}
+
+/// The name of the structure tiny's names/ binds, as the layouts read it.
+fn structure_name(h: &Harness<'_, AtlasUi>) -> Option<String> {
+    let atlas = &h.state().atlas;
+    atlas
+        .layout(atlas.revision(), "libSceTiny:pl1SObUN+Jg:arg0")
+        .expect("the layout")
+        .name
+}
+
+fn status(h: &Harness<'_, AtlasUi>) -> String {
+    h.state().status.clone().unwrap_or_default()
+}
+
+/// The source form of what is being named opened, Code I read chosen, the address typed.
+fn code_i_read(h: &mut Harness<'_, AtlasUi>, address: &str) {
+    button(h, "change: the source");
+    assert!(has(h, "Code I read"), "no source form opened");
+    button(h, "Code I read");
+    type_into(h, "address", address);
+}
+
+/// sceTinyTakesPath named from its name step, and its argument 0 from its step with the reading
+/// the function already rests on.
+fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
+    click(h, "sceTinyTakesPath");
+    click(h, "step name");
+    button(h, "Fill in");
+    button(h, "change name");
+    type_into(h, "name", "sceTinyTakesPath");
+    let before = revision(h);
+    button(h, "Set name");
+    assert_eq!(revision(h), before + 1, "the function was not named");
+    click(h, "step arg 0");
+    button(h, "change name");
+    assert!(
+        has(h, "reading libSceTiny.sprx 0x0 (path's name, path's type)"),
+        "the reading the function rests on is not offered"
+    );
+    type_into(h, "0.name", "atlas_from");
+    button(h, "Set path's name of sceTinyTakesPath");
+    assert_eq!(revision(h), before + 2, "the parameter was not named");
+    assert_eq!(status(h), "name set, citing reading libSceTiny.sprx 0x0");
+}
+
+/// The local at RAX from 0x54b of sceTinyPassesSecond named in Customize variable, from its
+/// token's menu, citing the code read at 0x54b.
+fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
+    let row = listed(h, "1ZoQ5gVVHjk");
+    click(h, &row);
+    let token = local_token(
+        h,
+        &Storage::Register {
+            register: "RAX".into(),
+            at: "0x54b".into(),
+        },
+    );
+    h.query_all_by_label(&token)
+        .next()
+        .unwrap_or_else(|| panic!("no {token:?} drawn"))
+        .click_secondary();
+    h.run_steps(3);
+    button(h, "Customize variable…");
+    assert!(h.state().code.customize_open(), "the dialog did not open");
+    type_into(h, "name", "atlas_local_0");
+    code_i_read(h, "0x54b");
+    let before = revision(h);
+    button(h, "Apply");
+    assert_eq!(revision(h), before + 1, "the local was not named");
+    assert!(
+        !h.state().code.customize_open(),
+        "Apply left the dialog open"
+    );
+    assert!(
+        has(h, "atlas_local_0"),
+        "the C does not show the local's name"
+    );
+    assert!(!has(h, &token), "the C still shows {token:?}");
+    assert_eq!(
+        status(h),
+        "the name of the local at RAX from 0x54b of 0x540 set · source: reading libSceTiny.sprx 0x54b"
+    );
+}
+
+/// The layouts opened from the View menu, TinyObject's structure step chosen, its name typed and
+/// `address` given as the code read; Name the structure pressed.
+fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
+    button(h, "View");
+    let layouts = row(h, "view.layouts");
+    button(h, &layouts);
+    click(h, "TinyObject");
+    click(h, "structure");
+    type_into(h, "structure's name", "atlas_struct");
+    code_i_read(h, address);
+    button(h, "Name the structure");
+}
+
+/// The three named, each with its source, nothing saved yet.
+fn walk(h: &mut Harness<'_, AtlasUi>) {
+    name_the_function(h);
+    name_the_local(h);
+    let before = revision(h);
+    name_the_structure(h, "0x630");
+    assert_eq!(revision(h), before + 1, "the structure was not named");
+    assert_eq!(status(h), "set");
+    assert!(has(h, "atlas_struct"), "the layouts do not show the name");
+    assert_eq!(structure_name(h).as_deref(), Some("atlas_struct"));
+}
+
+#[test]
+fn a_function_a_local_and_a_structure_are_named_with_their_sources_and_saved() {
+    let mut h = harness();
+    walk(&mut h);
+    let edits = history(&h);
+    assert_eq!(edits.undo.len(), 4, "{:?}", edits.undo);
+    assert!(!edits.saved);
+    // ⌘S, the standard key, saves what was named.
+    let before = revision(&h);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    h.run_steps(3);
+    assert_eq!(revision(&h), before + 1, "⌘S did not save");
+    let saved = history(&h);
+    assert!(saved.saved, "the edits are not saved");
+    assert!(saved.undo.is_empty(), "what was saved is still undoable");
+}
+
+#[test]
+fn control_without_a_save_the_names_are_not_saved() {
+    let mut h = harness();
+    walk(&mut h);
+    let edits = history(&h);
+    assert!(!edits.saved, "the walk saved without ⌘S");
+    assert_eq!(edits.undo.len(), 4);
+}
+
+#[test]
+fn control_a_structure_whose_source_is_none_is_not_named() {
+    let mut h = harness();
+    let before = revision(&h);
+    name_the_structure(&mut h, "zz");
+    assert!(
+        has(&h, "× \"zz\" is not an address: 0x followed by hex digits"),
+        "the refusal is not beside the address"
+    );
+    assert_eq!(revision(&h), before, "a name with no source was set");
+    assert!(history(&h).undo.is_empty());
+    assert_eq!(structure_name(&h).as_deref(), Some("TinyObject"));
+}

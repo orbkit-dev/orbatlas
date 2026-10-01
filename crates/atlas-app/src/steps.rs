@@ -397,137 +397,20 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     for p in positions.iter().flatten() {
         keys.insert((Kind::Param, Some(*p as usize)));
     }
-
+    let of = FunctionSteps {
+        session,
+        nid,
+        entry,
+        names_entry,
+        params,
+        positions: &positions,
+        name: &name,
+        known: known.as_deref(),
+        linked,
+    };
     let mut steps: Vec<Step> = keys
         .into_iter()
-        .map(|(kind, position)| {
-            let elements: Vec<&Element> = progress
-                .elements
-                .iter()
-                .filter(|e| step_of(&e.what) == (kind, position))
-                .collect();
-            let notes: Vec<String> = progress
-                .not_applicable
-                .iter()
-                .filter(|n| step_of(n) == (kind, position))
-                .cloned()
-                .collect();
-            let open: Vec<Open> = elements
-                .iter()
-                .filter(|e| !e.established)
-                .map(|e| open_of(e))
-                .collect();
-            let person_open = open.iter().any(|o| o.person);
-            let has_person = elements.iter().any(|e| e.person);
-            let param = position.and_then(|p| {
-                params
-                    .iter()
-                    .zip(&positions)
-                    .find(|(_, at)| **at == Some(p as u64))
-                    .map(|(v, _)| v)
-            });
-            let (state, text, why, form) = match kind {
-                Kind::Name => {
-                    let written = names_entry.is_some();
-                    let text = match (written, &known) {
-                        (true, _) => format!("{name} — hashes to {nid}"),
-                        (false, Some(k)) => format!("{k} — ps4libdoc's; take it into names/"),
-                        (false, None) => "unnamed".to_string(),
-                    };
-                    // Every other choice hangs on a names entry (Session::function_mut): a name
-                    // ps4libdoc knows is not yet the person's until it is taken.
-                    if !written && !linked {
-                        (
-                            State::Todo,
-                            text,
-                            "no names entry: every other choice hangs on the name, written into \
-                             names/ (it must hash to the NID)"
-                                .to_string(),
-                            true,
-                        )
-                    } else {
-                        from_elements(&open, person_open, has_person || !linked, text)
-                    }
-                }
-                Kind::Returns => {
-                    let returns = names_entry.and_then(|e| e["returns"].as_str());
-                    let text = returns.map_or_else(|| "not declared".to_string(), str::to_string);
-                    from_elements(&open, person_open, has_person, text)
-                }
-                Kind::Arity => {
-                    let choice = session.arity_choice(nid);
-                    let text = match &choice {
-                        None => "not measured".to_string(),
-                        Some(c) => match (c.exact, c.chosen) {
-                            (Some(n), _) => format!("measured {n}"),
-                            (None, Some(n)) => format!("{n}, chosen within {}", c.bounds),
-                            (None, None) => format!("measured {}: choose it", c.bounds),
-                        },
-                    };
-                    from_elements(&open, person_open, has_person, text)
-                }
-                Kind::Param => {
-                    let text = match param {
-                        Some(p) => match (p["name"].as_str(), p["type"].as_str()) {
-                            (Some(n), Some(t)) => format!("{n}: {t}"),
-                            (None, Some(t)) => format!("unnamed: {t}"),
-                            (Some(n), None) => format!("{n}: no type"),
-                            (None, None) => "not declared".to_string(),
-                        },
-                        None => "not declared".to_string(),
-                    };
-                    from_elements(&open, person_open, has_person, text)
-                }
-                // An API structure's or module state's kind never reaches a function's list.
-                Kind::Doc
-                | Kind::Errors
-                | Kind::SeeAlso
-                | Kind::Structure
-                | Kind::Size
-                | Kind::Field
-                | Kind::Filler
-                | Kind::Same
-                | Kind::Range
-                | Kind::Bind
-                | Kind::Type
-                | Kind::Done
-                | Kind::Libc
-                | Kind::SetName
-                | Kind::SetKind
-                | Kind::Values
-                | Kind::Gaps => manual(kind, names_entry),
-                Kind::Ready => ready_state(entry, linked),
-            };
-            let label = match (kind, position) {
-                (Kind::Param, Some(p)) => format!("arg {p}"),
-                (Kind::SeeAlso, _) => "see also".to_string(),
-                (k, _) => serde_json::to_value(k)
-                    .ok()
-                    .and_then(|v| v.as_str().map(str::to_string))
-                    .unwrap_or_default(),
-            };
-            Step {
-                kind,
-                position,
-                offset: None,
-                size: None,
-                label,
-                text,
-                state,
-                why,
-                open,
-                notes,
-                form,
-                elements: elements.iter().map(|e| e.what.clone()).collect(),
-                evidence: other_evidence(kind, position),
-                cited: Vec::new(),
-                libc: None,
-                values: match (kind, position) {
-                    (Kind::Param, Some(p)) => crate::constants::arg_values(session, nid, p),
-                    _ => None,
-                },
-            }
-        })
+        .map(|(kind, position)| of.step(kind, position))
         .collect();
 
     mark_unsourced(&mut steps, names_entry, params, &positions);
@@ -539,6 +422,165 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
         entry.row.ready,
         steps,
     )
+}
+
+/// What every step of one function's list is made from.
+struct FunctionSteps<'a> {
+    session: &'a Session,
+    nid: &'a str,
+    entry: &'a Entry,
+    /// Its names entry as written: the checker's readers take it so (decision-8's lenient model).
+    names_entry: Option<&'a Value>,
+    params: &'a [Value],
+    /// Each parameter's integer position, as [`names::integer_positions`] counts them.
+    positions: &'a [Option<u64>],
+    name: &'a str,
+    known: Option<&'a str>,
+    linked: bool,
+}
+
+impl FunctionSteps<'_> {
+    /// The step of `kind` at `position`, from the elements of the progress row it holds.
+    fn step(&self, kind: Kind, position: Option<usize>) -> Step {
+        let progress = &self.entry.row.progress;
+        let elements: Vec<&Element> = progress
+            .elements
+            .iter()
+            .filter(|e| step_of(&e.what) == (kind, position))
+            .collect();
+        let notes: Vec<String> = progress
+            .not_applicable
+            .iter()
+            .filter(|n| step_of(n) == (kind, position))
+            .cloned()
+            .collect();
+        let open: Vec<Open> = elements
+            .iter()
+            .filter(|e| !e.established)
+            .map(|e| open_of(e))
+            .collect();
+        let has_person = elements.iter().any(|e| e.person);
+        let (state, text, why, form) = self.state(kind, position, &open, has_person);
+        let label = match (kind, position) {
+            (Kind::Param, Some(p)) => format!("arg {p}"),
+            (Kind::SeeAlso, _) => "see also".to_string(),
+            (k, _) => serde_json::to_value(k)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default(),
+        };
+        Step {
+            kind,
+            position,
+            offset: None,
+            size: None,
+            label,
+            text,
+            state,
+            why,
+            open,
+            notes,
+            form,
+            elements: elements.iter().map(|e| e.what.clone()).collect(),
+            evidence: other_evidence(kind, position),
+            cited: Vec::new(),
+            libc: None,
+            values: match (kind, position) {
+                (Kind::Param, Some(p)) => crate::constants::arg_values(self.session, self.nid, p),
+                _ => None,
+            },
+        }
+    }
+
+    /// The step's state, its text, why, and whether it takes a form.
+    fn state(
+        &self,
+        kind: Kind,
+        position: Option<usize>,
+        open: &[Open],
+        has_person: bool,
+    ) -> (State, String, String, bool) {
+        let person_open = open.iter().any(|o| o.person);
+        match kind {
+            Kind::Name => {
+                let written = self.names_entry.is_some();
+                let text = match (written, self.known) {
+                    (true, _) => format!("{} — hashes to {}", self.name, self.nid),
+                    (false, Some(k)) => format!("{k} — ps4libdoc's; take it into names/"),
+                    (false, None) => "unnamed".to_string(),
+                };
+                // Every other choice hangs on a names entry (Session::function_mut): a name
+                // ps4libdoc knows is not yet the person's until it is taken.
+                if !written && !self.linked {
+                    (
+                        State::Todo,
+                        text,
+                        "no names entry: every other choice hangs on the name, written into \
+                         names/ (it must hash to the NID)"
+                            .to_string(),
+                        true,
+                    )
+                } else {
+                    from_elements(open, person_open, has_person || !self.linked, text)
+                }
+            }
+            Kind::Returns => {
+                let returns = self.names_entry.and_then(|e| e["returns"].as_str());
+                let text = returns.map_or_else(|| "not declared".to_string(), str::to_string);
+                from_elements(open, person_open, has_person, text)
+            }
+            Kind::Arity => {
+                let choice = self.session.arity_choice(self.nid);
+                let text = match &choice {
+                    None => "not measured".to_string(),
+                    Some(c) => match (c.exact, c.chosen) {
+                        (Some(n), _) => format!("measured {n}"),
+                        (None, Some(n)) => format!("{n}, chosen within {}", c.bounds),
+                        (None, None) => format!("measured {}: choose it", c.bounds),
+                    },
+                };
+                from_elements(open, person_open, has_person, text)
+            }
+            Kind::Param => {
+                let param = position.and_then(|p| {
+                    self.params
+                        .iter()
+                        .zip(self.positions)
+                        .find(|(_, at)| **at == Some(p as u64))
+                        .map(|(v, _)| v)
+                });
+                let text = match param {
+                    Some(p) => match (p["name"].as_str(), p["type"].as_str()) {
+                        (Some(n), Some(t)) => format!("{n}: {t}"),
+                        (None, Some(t)) => format!("unnamed: {t}"),
+                        (Some(n), None) => format!("{n}: no type"),
+                        (None, None) => "not declared".to_string(),
+                    },
+                    None => "not declared".to_string(),
+                };
+                from_elements(open, person_open, has_person, text)
+            }
+            // An API structure's or module state's kind never reaches a function's list.
+            Kind::Doc
+            | Kind::Errors
+            | Kind::SeeAlso
+            | Kind::Structure
+            | Kind::Size
+            | Kind::Field
+            | Kind::Filler
+            | Kind::Same
+            | Kind::Range
+            | Kind::Bind
+            | Kind::Type
+            | Kind::Done
+            | Kind::Libc
+            | Kind::SetName
+            | Kind::SetKind
+            | Kind::Values
+            | Kind::Gaps => manual(kind, self.names_entry),
+            Kind::Ready => ready_state(self.entry, self.linked),
+        }
+    }
 }
 
 /// The Ready step of a function: linked by libc, marked ready, or what is still open.

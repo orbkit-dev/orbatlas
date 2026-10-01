@@ -15,7 +15,7 @@ use crate::conventions::REFERENCE;
 /// is no row's names no firmware this repository describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Row {
-    /// `ps4` or `ps5` ([`crate::roots::PLATFORMS`]).
+    /// `ps4` or `ps5` ([`atlas_shared::platforms::PLATFORMS`]).
     pub platform: &'static str,
     /// As `measured/` and the module cache name it, e.g. `11.00`.
     pub firmware: &'static str,

@@ -192,21 +192,14 @@ impl Code {
     /// The listing of `nid`, or why there is none.
     pub fn lines(&self, session: &Session, nid: &str) -> Result<Vec<Line>, String> {
         let args = session
-            .function_entry(nid)
-            .and_then(|i| {
-                session.names()["functions"][i]["params"]
-                    .as_array()
-                    .cloned()
+            .function_entry_of(nid)
+            .map(|e| {
+                e.params()
+                    .iter()
+                    .map(|p| p.name.clone().filter(|n| !n.is_empty()))
+                    .collect()
             })
-            .unwrap_or_default()
-            .iter()
-            .map(|p| {
-                p["name"]
-                    .as_str()
-                    .filter(|n| !n.is_empty())
-                    .map(str::to_string)
-            })
-            .collect();
+            .unwrap_or_default();
         let measured = session.shown_measured()?;
         self.with_image(session, args, |image, naming| {
             listing::list(image, nid, measured, naming)
@@ -321,14 +314,8 @@ impl Code {
                 names.insert(own.clone(), k.name.clone());
             }
         }
-        for entry in session.names()["functions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            if let Some(name) = entry["function"].as_str() {
-                names.insert(atlas_shared::nid(name), name.to_string());
-            }
+        for entry in atlas_choices::entries::Names::functions_of(session.names()) {
+            names.insert(entry.nid(), entry.function);
         }
         let naming = Naming {
             image: atlas_image::image::Naming {

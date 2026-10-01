@@ -192,12 +192,7 @@ pub fn function_name(session: &Session, nid: &str) -> String {
     if nid.is_empty() {
         return String::new();
     }
-    session
-        .function_entry(nid)
-        .and_then(|i| session.names()["functions"][i]["function"].as_str())
-        .map(str::to_string)
-        .or_else(|| session.known_name(nid).map(|k| k.name.clone()))
-        .unwrap_or_else(|| nid.to_string())
+    crate::findings::function_name(session, nid)
 }
 
 /// A FreeBSD header's layout for a measured layout, or why there is none (ps4-abi decision-20).

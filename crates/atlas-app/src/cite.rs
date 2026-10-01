@@ -64,6 +64,14 @@ pub fn cited(entry: &Value, trees: &[Tree]) -> Vec<Cited> {
         .collect()
 }
 
+/// Every source of a typed names entry, in its order, labelled as [`cite`] labels it.
+pub fn cited_sources(sources: &[atlas_choices::entries::Source], trees: &[Tree]) -> Vec<Cited> {
+    sources
+        .iter()
+        .map(|s| cite(&serde_json::to_value(s).unwrap_or(Value::Null), trees))
+        .collect()
+}
+
 /// The tree a commit is pinned as (`FreeBSD 11`), or the commit cut to 12 hex where none is.
 fn tree(commit: &str, trees: &[Tree]) -> String {
     let short = commit.get(..12).unwrap_or(commit);

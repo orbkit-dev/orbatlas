@@ -6,25 +6,10 @@
 use std::path::PathBuf;
 
 use atlas_external::Tree;
-use atlas_testkit::pins::Pins;
-
-/// Every FreeBSD tree pins.toml pins, in its order, each where bootstrap fetched it.
-pub fn trees() -> Vec<Tree> {
-    let pins = Pins::workspace().expect("pins.toml");
-    assert!(pins.freebsd.len() >= 2, "{:?}", pins.freebsd);
-    pins.freebsd
-        .iter()
-        .map(|t| Tree {
-            name: t.name.clone(),
-            commit: t.commit.clone(),
-            dir: atlas_testkit::pins::freebsd(&t.name).unwrap_or_else(|e| panic!("{e}")),
-        })
-        .collect()
-}
 
 /// The pinned tree whose commit begins with `short`.
 pub fn tree(short: &str) -> Tree {
-    trees()
+    atlas_testkit::pins::trees::<Tree>()
         .into_iter()
         .find(|t| t.commit.starts_with(short))
         .unwrap_or_else(|| panic!("pins.toml pins no FreeBSD tree at {short}"))

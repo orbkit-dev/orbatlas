@@ -65,3 +65,18 @@ pub fn ghidra() -> Result<PathBuf, String> {
         ))
     }
 }
+
+/// Every FreeBSD tree pins.toml pins, in its order, each where bootstrap fetched it, made from its
+/// name, commit and checkout: `atlas_external::Tree`, which atlas-testkit may not hold. ⚠ A missing
+/// tree panics, naming `cargo xtask bootstrap`: a test fails, never skips.
+pub fn trees<T: From<(String, String, PathBuf)>>() -> Vec<T> {
+    let pins = Pins::workspace().unwrap_or_else(|e| panic!("pins.toml: {e}"));
+    assert!(pins.freebsd.len() >= 2, "{:?}", pins.freebsd);
+    pins.freebsd
+        .iter()
+        .map(|t| {
+            let dir = freebsd(&t.name).unwrap_or_else(|e| panic!("{e}"));
+            T::from((t.name.clone(), t.commit.clone(), dir))
+        })
+        .collect()
+}

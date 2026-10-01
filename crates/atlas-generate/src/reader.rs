@@ -504,6 +504,163 @@ fn download(url: &str, bytes: &[u8]) -> Download {
     }
 }
 
+/// The text of every section a manual page carries from a FreeBSD page, each with the heading that
+/// follows it on Sony's page, as the page reads on.
+fn carried(manuals: &[crate::manuals::Manual]) -> Vec<String> {
+    let next = |s: &str| match s {
+        "DESCRIPTION" => "RETURN VALUES",
+        "RETURN VALUES" => "ERRORS",
+        _ => "SEE ALSO",
+    };
+    manuals
+        .iter()
+        .filter_map(|m| m.carried.as_ref())
+        .flat_map(|c| {
+            c.sections
+                .iter()
+                .map(|(s, _)| format!(".Sh {s}\n{}\n.Sh {}\n", c.lines(s).join("\n"), next(s)))
+        })
+        .collect()
+}
+
+/// A function's page: its manual page, its evidence, what it links to, its progress in `rooted`
+/// and its availability.
+fn function_page(
+    m: &crate::manuals::Manual,
+    url: String,
+    rooted: &BTreeMap<String, progress::Rooted>,
+    declared: &BTreeMap<String, crate::manuals::Declared>,
+    availability: &Value,
+) -> FunctionPage {
+    let entry = rooted.get(&m.library).and_then(|r| {
+        r.library
+            .entries
+            .iter()
+            .find(|e| e.row.kind == Kind::Function && e.row.key == m.nid)
+    });
+    FunctionPage {
+        library: m.library.clone(),
+        name: m.name.clone(),
+        nid: m.nid.clone(),
+        url,
+        header: m.header.clone(),
+        header_url: header_url(&m.header),
+        manual_url: manual_url(&m.name),
+        manual: m.text.clone(),
+        evidence: m.evidence.clone(),
+        // ps4-abi decision-40: what a carried section names links like what SEE ALSO does.
+        xrefs: xrefs(
+            &m.see_also
+                .iter()
+                .cloned()
+                .chain(m.carried.iter().flat_map(|c| c.xrefs()))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            declared,
+        ),
+        progress: entry.map(entry_view),
+        availability: availability_of(availability, &m.library, &m.nid),
+    }
+}
+
+/// What a library's page shows beside its progress: its image, whether names/ names it, the
+/// headers and the function pages.
+struct Shown<'a> {
+    image: &'a model::Image,
+    named: bool,
+    include: &'a BTreeMap<String, Vec<u8>>,
+    functions: &'a [FunctionPage],
+}
+
+/// The page of `library`, its progress `r` and its function `pages` by NID; its entries' search
+/// rows into `search`.
+fn library_page(
+    library: &str,
+    r: &progress::Rooted,
+    pages: &BTreeMap<String, String>,
+    shown: &Shown,
+    search: &mut Vec<SearchEntry>,
+) -> LibraryPage {
+    let lib = &r.library;
+    let summary = LibrarySummary {
+        library: library.to_string(),
+        url: library_url(library),
+        module: shown.image.source_path.clone().unwrap_or_default(),
+        firmware: shown.image.firmware.clone().unwrap_or_default(),
+        sha256: shown.image.sha256.clone().unwrap_or_default(),
+        named: shown.named,
+        entries: lib.queued(),
+        groups: Group::ALL
+            .iter()
+            .map(|g| GroupCount {
+                group: g.word().to_string(),
+                count: lib.count(*g),
+            })
+            .collect(),
+        mean_percent: lib.mean_percent(),
+        pages: pages.len(),
+        headers: shown
+            .include
+            .iter()
+            .filter(|(url, _)| {
+                let file = url.rsplit('/').next().unwrap_or("");
+                file.strip_prefix(library)
+                    .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".h"))
+            })
+            .map(|(url, bytes)| download(url, bytes))
+            .collect(),
+    };
+    let url_of = |e: &progress::Entry| match e.row.kind {
+        Kind::Function if e.group == Group::Linked => {
+            e.row.name.as_deref().map(|n| libc_url(library, n))
+        }
+        Kind::Function => pages.get(&e.row.key).cloned(),
+        Kind::Structure => None,
+    };
+    let groups = Group::ALL
+        .iter()
+        .map(|g| GroupRows {
+            group: g.word().to_string(),
+            rows: lib
+                .group(*g)
+                .into_iter()
+                .map(|e| row_view(e, url_of(e)))
+                .collect(),
+        })
+        .collect();
+    for e in &lib.entries {
+        let Some(name) = &e.row.name else {
+            continue;
+        };
+        search.push(SearchEntry {
+            name: name.clone(),
+            key: e.row.key.clone(),
+            library: library.to_string(),
+            kind: e.row.kind.word().to_string(),
+            url: url_of(e).unwrap_or_else(|| format!("{}#{}", library_url(library), e.row.key)),
+        });
+    }
+    let mut links: Vec<PageLink> = shown
+        .functions
+        .iter()
+        .filter(|f| f.library == library)
+        .map(|f| PageLink {
+            name: f.name.clone(),
+            url: f.url.clone(),
+            group: f.progress.as_ref().map(|p| p.group.clone()),
+            percent: f.progress.as_ref().map(|p| p.percent),
+        })
+        .collect();
+    links.sort_by(|a, b| a.name.cmp(&b.name));
+    LibraryPage {
+        summary,
+        groups,
+        pages: links,
+        roots: r.roots.clone(),
+    }
+}
+
 /// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
 /// manuals` would refuse.
 pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
@@ -547,21 +704,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             text.into_bytes(),
         );
     }
-    // Each with the heading that follows it on Sony's page, as the page reads on.
-    let next = |s: &str| match s {
-        "DESCRIPTION" => "RETURN VALUES",
-        "RETURN VALUES" => "ERRORS",
-        _ => "SEE ALSO",
-    };
-    let carried: Vec<String> = manuals
-        .iter()
-        .filter_map(|m| m.carried.as_ref())
-        .flat_map(|c| {
-            c.sections
-                .iter()
-                .map(|(s, _)| format!(".Sh {s}\n{}\n.Sh {}\n", c.lines(s).join("\n"), next(s)))
-        })
-        .collect();
+    let carried = carried(&manuals);
 
     // Each library's progress, as `ps4-abi progress` reads it.
     let mut rooted: BTreeMap<String, progress::Rooted> = BTreeMap::new();
@@ -595,36 +738,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             .entry(m.library.clone())
             .or_default()
             .insert(m.nid.clone(), url.clone());
-        let entry = rooted.get(&m.library).and_then(|r| {
-            r.library
-                .entries
-                .iter()
-                .find(|e| e.row.kind == Kind::Function && e.row.key == m.nid)
-        });
-        functions.push(FunctionPage {
-            library: m.library.clone(),
-            name: m.name.clone(),
-            nid: m.nid.clone(),
-            url,
-            header: m.header.clone(),
-            header_url: header_url(&m.header),
-            manual_url: manual_url(&m.name),
-            manual: m.text.clone(),
-            evidence: m.evidence.clone(),
-            // ps4-abi decision-40: what a carried section names links like what SEE ALSO does.
-            xrefs: xrefs(
-                &m.see_also
-                    .iter()
-                    .cloned()
-                    .chain(m.carried.iter().flat_map(|c| c.xrefs()))
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect::<Vec<_>>(),
-                &declared,
-            ),
-            progress: entry.map(entry_view),
-            availability: availability_of(&availability, &m.library, &m.nid),
-        });
+        functions.push(function_page(m, url, &rooted, &declared, &availability));
     }
     functions.sort_by(|a, b| (&a.library, &a.name).cmp(&(&b.library, &b.name)));
 
@@ -635,84 +749,16 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         let Some(r) = rooted.get(library) else {
             continue;
         };
-        let image = &images[library];
         let pages = pages_of.get(library).cloned().unwrap_or_default();
-        let lib = &r.library;
-        let summary = LibrarySummary {
-            library: library.clone(),
-            url: library_url(library),
-            module: image.source_path.clone().unwrap_or_default(),
-            firmware: image.firmware.clone().unwrap_or_default(),
-            sha256: image.sha256.clone().unwrap_or_default(),
+        let shown = Shown {
+            image: &images[library],
             named: named.contains(library),
-            entries: lib.queued(),
-            groups: Group::ALL
-                .iter()
-                .map(|g| GroupCount {
-                    group: g.word().to_string(),
-                    count: lib.count(*g),
-                })
-                .collect(),
-            mean_percent: lib.mean_percent(),
-            pages: pages.len(),
-            headers: include
-                .iter()
-                .filter(|(url, _)| {
-                    let file = url.rsplit('/').next().unwrap_or("");
-                    file.strip_prefix(library.as_str())
-                        .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".h"))
-                })
-                .map(|(url, bytes)| download(url, bytes))
-                .collect(),
+            include: &include,
+            functions: &functions,
         };
-        let url_of = |e: &progress::Entry| match e.row.kind {
-            Kind::Function if e.group == Group::Linked => {
-                e.row.name.as_deref().map(|n| libc_url(library, n))
-            }
-            Kind::Function => pages.get(&e.row.key).cloned(),
-            Kind::Structure => None,
-        };
-        let groups = Group::ALL
-            .iter()
-            .map(|g| GroupRows {
-                group: g.word().to_string(),
-                rows: lib
-                    .group(*g)
-                    .into_iter()
-                    .map(|e| row_view(e, url_of(e)))
-                    .collect(),
-            })
-            .collect();
-        for e in &lib.entries {
-            let Some(name) = &e.row.name else {
-                continue;
-            };
-            search.push(SearchEntry {
-                name: name.clone(),
-                key: e.row.key.clone(),
-                library: library.clone(),
-                kind: e.row.kind.word().to_string(),
-                url: url_of(e).unwrap_or_else(|| format!("{}#{}", library_url(library), e.row.key)),
-            });
-        }
-        let mut links: Vec<PageLink> = functions
-            .iter()
-            .filter(|f| &f.library == library)
-            .map(|f| PageLink {
-                name: f.name.clone(),
-                url: f.url.clone(),
-                group: f.progress.as_ref().map(|p| p.group.clone()),
-                percent: f.progress.as_ref().map(|p| p.percent),
-            })
-            .collect();
-        links.sort_by(|a, b| a.name.cmp(&b.name));
-        summaries.push(summary.clone());
-        libraries.push(LibraryPage {
-            summary,
-            groups,
-            pages: links,
-            roots: r.roots.clone(),
-        });
+        let page = library_page(library, r, &pages, &shown, &mut search);
+        summaries.push(page.summary.clone());
+        libraries.push(page);
     }
     search.sort_by(|a, b| (&a.name, &a.library, &a.key).cmp(&(&b.name, &b.library, &b.key)));
 

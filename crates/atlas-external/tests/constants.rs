@@ -37,7 +37,7 @@ fn freebsds_clock_family_is_read_from_the_pinned_header() {
 /// tree nobody pinned, and nothing asked for, nothing written.
 #[test]
 fn a_family_is_transposed_and_an_edited_value_is_caught() {
-    let trees = support::trees();
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
     let bin = support::bin();
     let wanted: BTreeSet<(String, String, String)> =
         [("11".into(), "sys/sys/time.h".into(), "CLOCK_".into())].into();

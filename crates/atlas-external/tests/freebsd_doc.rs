@@ -16,7 +16,8 @@ use support::Scratch;
 /// that file.
 #[test]
 fn a_directory_is_stale_where_it_is_not_what_the_transposition_writes() {
-    let files = transpose(&support::trees()).expect("every pinned tree is fetched");
+    let files = transpose(&atlas_testkit::pins::trees::<atlas_external::Tree>())
+        .expect("every pinned tree is fetched");
     let scratch = Scratch::new("doc-stale");
     for (name, text) in &files {
         std::fs::write(scratch.0.join(name), text).expect("write");
@@ -35,7 +36,7 @@ fn a_directory_is_stale_where_it_is_not_what_the_transposition_writes() {
 /// Every pinned tree gives lines, in pins.toml's order, each naming its tree's commit.
 #[test]
 fn every_pinned_tree_is_transposed_in_order() {
-    let trees = support::trees();
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
     let files = transpose(&trees).expect("every pinned tree is fetched");
     let text = &files[FILE];
     assert_eq!(Some(COLUMNS), text.lines().next());

@@ -165,7 +165,7 @@ fn a_suggestion_under_a_parameter_is_taken_by_its_rank() {
     assert_eq!(Some("sceImeGetPanelSize"), head.name.as_deref());
     assert_eq!(
         Some("param"),
-        params[0].declared.as_ref().and_then(|p| p["name"].as_str())
+        params[0].declared.as_ref().and_then(|p| p.name.as_deref())
     );
     assert!(params[0].suggestions.is_empty());
     let s = &params[1].suggestions[0];
@@ -181,7 +181,7 @@ fn a_suggestion_under_a_parameter_is_taken_by_its_rank() {
     let (_, params) = wb.parameters(PANEL_SIZE);
     assert_eq!(
         Some("wide"),
-        params[1].declared.as_ref().and_then(|p| p["name"].as_str())
+        params[1].declared.as_ref().and_then(|p| p.name.as_deref())
     );
     assert!(
         declared(&wb, PANEL_SIZE).contains("●wide,"),
@@ -369,12 +369,15 @@ fn every_status_has_a_mark() {
     let (_, params) = wb.parameters(&open);
     assert_eq!(
         Some("void *"),
-        params[0].declared.as_ref().and_then(|p| p["type"].as_str())
+        params[0]
+            .declared
+            .as_ref()
+            .and_then(|p| p.spelling.as_deref())
     );
     assert!(params[0]
         .declared
         .as_ref()
-        .is_some_and(|p| p.get("name").is_none()));
+        .is_some_and(|p| p.name.is_none()));
 
     // A name with no source: ✗ in the declaration, ⚠ in the list, and the part named unsourced.
     wb.session

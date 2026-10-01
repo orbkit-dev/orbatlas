@@ -479,27 +479,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         }
         None => image.clone(),
     };
-    out.push(".Sh LIBRARY".into());
-    out.push("Library".into());
-    out.push(format!(".Sy {} ,", arg(lib.library)));
-    out.push("module".into());
-    out.push(format!(
-        ".Pa {} ,",
-        arg(module.source_path.as_deref().unwrap_or("?"))
-    ));
-    out.push("NID".into());
-    out.push(format!(".Sy {} .", arg(nid)));
-    if let Some(other) = system {
-        let text = crate::roots::system_only_text(other);
-        let mut chars = text.chars();
-        let first = chars.next().map(|c| c.to_uppercase().to_string());
-        out.push(".Pp".into());
-        out.extend(text_lines(&format!(
-            "{}{}.",
-            first.unwrap_or_default(),
-            chars.as_str()
-        )));
-    }
+    library_section(&mut out, lib, nid, system, &module);
 
     // SYNOPSIS: the header's declaration.
     let (returns, params) = synopsis(&declared);
@@ -582,6 +562,62 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.extend(carry("ERRORS", after(&out, ".Sh ERRORS")).unwrap_or_default());
 
     // SEE ALSO: FreeBSD's page by reference, and a person's.
+    see_also_section(&mut out, lib, nid, entry, carried.is_some());
+
+    // HISTORY: the firmware the export is known in.
+    history_section(&mut out, lib, nid, record, &image);
+
+    // PROVENANCE: where the evidence is; the page states facts, not how they were learned.
+    out.push(".Sh PROVENANCE".into());
+    out.extend(text_lines(&format!(
+        "The evidence for each fact is in the comment above the declaration in {header}, and on \
+         the function's page of the site, {}.",
+        crate::reader::function_url(lib.library, &name)
+    )));
+    Ok(out.join("\n") + "\n")
+}
+
+/// `text` as a sentence: its first letter upper-cased, and a full stop.
+fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().map(|c| c.to_uppercase().to_string());
+    format!("{}{}.", first.unwrap_or_default(), chars.as_str())
+}
+
+/// LIBRARY: the library, its `module`, the NID, and whose a function only a `system` image
+/// exports is.
+fn library_section(
+    out: &mut Vec<String>,
+    lib: &Library,
+    nid: &str,
+    system: Option<&str>,
+    module: &Image,
+) {
+    out.push(".Sh LIBRARY".into());
+    out.push("Library".into());
+    out.push(format!(".Sy {} ,", arg(lib.library)));
+    out.push("module".into());
+    out.push(format!(
+        ".Pa {} ,",
+        arg(module.source_path.as_deref().unwrap_or("?"))
+    ));
+    out.push("NID".into());
+    out.push(format!(".Sy {} .", arg(nid)));
+    if let Some(other) = system {
+        let text = crate::roots::system_only_text(other);
+        out.push(".Pp".into());
+        out.extend(text_lines(&sentence(&text)));
+    }
+}
+
+/// SEE ALSO: FreeBSD's page by reference, and a person's; whether sections are `carried` from it.
+fn see_also_section(
+    out: &mut Vec<String>,
+    lib: &Library,
+    nid: &str,
+    entry: Option<&Value>,
+    carried: bool,
+) {
     out.push(".Sh SEE ALSO".into());
     let refs = see_also(lib, nid);
     if refs.is_empty() {
@@ -594,7 +630,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     if let Some(m) = freebsd_page(lib, nid, entry) {
         out.push(".Pp".into());
         out.push(format!(".Xr {} {}", arg(&m.name), m.section));
-        out.extend(text_lines(if carried.is_some() {
+        out.extend(text_lines(if carried {
             "is FreeBSD's page for the function. It describes FreeBSD's function, not Sony's; only \
              the sections marked as its are carried from it."
         } else {
@@ -602,8 +638,17 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
              nothing of it is copied here."
         }));
     }
+}
 
-    // HISTORY: the firmware the export is known in.
+/// HISTORY: the firmware the export is known in, the library's other images, ps4libdoc's dumps,
+/// and the firmware of the `image` measured.
+fn history_section(
+    out: &mut Vec<String>,
+    lib: &Library,
+    nid: &str,
+    record: Option<&Value>,
+    image: &Image,
+) {
     out.push(".Sh HISTORY".into());
     let versions = record.and_then(|r| model::read::<Versions>(&r["versions"]));
     if let Some(since) = versions.and_then(|v| v.since) {
@@ -613,13 +658,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     }
     // ps4-abi ABI-149: the library's other images, each as the header says it.
     for line in record.map(crate::roots::image_lines).unwrap_or_default() {
-        let mut chars = line.chars();
-        let first = chars.next().map(|c| c.to_uppercase().to_string());
-        out.extend(text_lines(&format!(
-            "{}{}.",
-            first.unwrap_or_default(),
-            chars.as_str()
-        )));
+        out.extend(text_lines(&sentence(&line)));
     }
     let history = match lib.known.get(nid) {
         Some(atlas_external::ps4libdoc::Known {
@@ -642,15 +681,6 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         "This page describes firmware {}, the image measured.",
         image.firmware.as_deref().unwrap_or("?")
     )));
-
-    // PROVENANCE: where the evidence is; the page states facts, not how they were learned.
-    out.push(".Sh PROVENANCE".into());
-    out.extend(text_lines(&format!(
-        "The evidence for each fact is in the comment above the declaration in {header}, and on \
-         the function's page of the site, {}.",
-        crate::reader::function_url(lib.library, &name)
-    )));
-    Ok(out.join("\n") + "\n")
 }
 
 /// The evidence behind `nid`'s page, a sentence each: the header's provenance comment (its first

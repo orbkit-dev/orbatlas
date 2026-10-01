@@ -83,7 +83,7 @@ fn compile_for_the_console(
     args: &[&str],
 ) -> Output {
     let clang = clang(cxx);
-    let tree = support::trees()
+    let tree = atlas_testkit::pins::trees::<atlas_external::Tree>()
         .into_iter()
         .find(|t| t.name == "11")
         .expect("pins.toml pins FreeBSD 11, the console's");

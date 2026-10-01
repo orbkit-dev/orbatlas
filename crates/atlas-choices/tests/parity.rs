@@ -228,7 +228,7 @@ fn a_planted_fault_in_each_input_is_reported_with_its_code() {
 /// absence above. A page no tree has, and a function no header declares, are refused.
 #[test]
 fn a_see_also_and_a_carry_are_checked_when_a_file_has_them() {
-    let trees = support::trees();
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
     let descriptions = atlas_external::freebsd_doc::pinned_descriptions(&trees).expect("described");
     let mut docs = atlas_external::freebsd_doc::Docs::of(
         &trees,

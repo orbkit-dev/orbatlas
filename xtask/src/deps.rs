@@ -100,11 +100,13 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-app",
         ],
     ),
-    // decision-3: the logic shared across layers, below the API; never atlas-probe's.
+    // decision-3: the logic shared across layers, below the API; never atlas-probe's. Amended
+    // (ATL-7.10): and atlas-project, for the platforms.
     (
         "atlas-shared",
         &[
             "atlas-format",
+            "atlas-project",
             "atlas-testkit",
             "atlas-app",
             "atlas-measure",
@@ -293,8 +295,10 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-probe" => Some("atlas-probe depends on nothing of ours"),
             // decision-12: the platform-free test support holds nothing of ours.
             "atlas-elftest" => Some("atlas-elftest depends on nothing of ours"),
-            // The project, the store and the pins sit below every other crate (ATL-5.2).
-            "atlas-project" => Some("atlas-project depends on nothing of ours"),
+            // The project, the store and the pins sit below every other crate (ATL-5.2), on
+            // atlas-shared alone (decision-3 amended, ATL-7.10: the platforms, one list).
+            "atlas-project" if e.to == "atlas-shared" && e.kind == "normal" => None,
+            "atlas-project" => Some("atlas-project depends on atlas-shared alone of ours"),
             // decision-2: the test support holds nothing of ours, and is only ever a
             // dev-dependency, but of xtask, whose bootstrap fills the paths it names.
             // decision-3: but atlas-shared, the one copy of the NID and sha256.
@@ -457,6 +461,44 @@ mod tests {
         assert_eq!(broken.len(), 2, "{broken:?}");
     }
 
+    /// decision-3 amended (ATL-7.10): atlas-project holds atlas-shared, for the one list of
+    /// platforms, and nothing else of ours; the workspace keeps the rules with that edge. The
+    /// controls: the same edge from another crate atlas-shared's fence does not list (atlas-ui), and
+    /// a dev edge of atlas-project's on it, are refused.
+    #[test]
+    fn atlas_project_sits_on_atlas_shared_alone() {
+        let metadata = workspace();
+        let ours: Vec<(&str, &str)> = edges(&metadata)
+            .iter()
+            .filter(|e| e.ours && e.from == "atlas-project")
+            .map(|e| (e.to, e.kind))
+            .collect();
+        assert_eq!(ours, vec![("atlas-shared", "normal")]);
+        assert_eq!(violations(&metadata), Vec::<String>::new());
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-ui",
+            "atlas-shared",
+            Value::Null,
+        ));
+        assert!(
+            broken
+                .iter()
+                .any(|b| b.contains("may depend on atlas-shared")),
+            "{broken:?}"
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-project",
+            "atlas-shared",
+            json!("dev"),
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-project -> atlas-shared (dev): atlas-project depends on atlas-shared alone of ours"]
+        );
+    }
+
     #[test]
     fn control_atlas_project_on_another_domain_crate_is_refused() {
         let broken = violations(&with_edge(
@@ -468,7 +510,7 @@ mod tests {
         assert_eq!(
             broken,
             vec![
-                "atlas-project -> atlas-external (dev): atlas-project depends on nothing of ours",
+                "atlas-project -> atlas-external (dev): atlas-project depends on atlas-shared alone of ours",
                 "atlas-project -> atlas-external (dev): only atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate may depend on atlas-external",
             ]
         );
@@ -759,7 +801,7 @@ mod tests {
             broken,
             vec![
                 "atlas-probe -> atlas-shared (normal): atlas-probe depends on nothing of ours",
-                "atlas-probe -> atlas-shared (normal): only atlas-format, atlas-testkit, atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate, atlas-external, atlas-image may depend on atlas-shared",
+                "atlas-probe -> atlas-shared (normal): only atlas-format, atlas-project, atlas-testkit, atlas-app, atlas-measure, atlas-choices, atlas-decomp, atlas-generate, atlas-external, atlas-image may depend on atlas-shared",
             ]
         );
         for from in ["atlas-ui", "atlas-api", "atlas-cli", "atlas-fake"] {

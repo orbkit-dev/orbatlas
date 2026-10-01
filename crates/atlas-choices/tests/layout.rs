@@ -12,7 +12,8 @@ use atlas_external::freebsd_layout::{read, Layout};
 use atlas_external::Tree;
 use serde_json::{json, Value};
 
-use support::{bin, check, trees};
+use atlas_testkit::pins::trees;
+use support::{bin, check};
 
 fn stat(tree: &Tree) -> Layout {
     read(tree, &bin(), "struct stat *").unwrap_or_else(|e| panic!("{}: {e}", tree.label()))
@@ -30,7 +31,7 @@ fn record(extent: u64, accesses: &[(u64, u64)]) -> Value {
 /// past it, an extent that ends inside a member, and no extent at all.
 #[test]
 fn a_layout_is_held_to_every_access_and_to_the_extent() {
-    let layout = stat(&trees().remove(0));
+    let layout = stat(&trees::<atlas_external::Tree>().remove(0));
     let size = layout.size;
     let dev = &layout.members[0];
     let agreeing = record(size, &[(0, dev.size), (72, 8), (24, 16)]);
@@ -65,7 +66,7 @@ fn a_layout_is_held_to_every_access_and_to_the_extent() {
 /// same fields over an extent 8 bytes longer are refused by check.
 #[test]
 fn the_proposed_fields_pass_check_over_the_layout_they_agree_with() {
-    let layout = stat(&trees().remove(0));
+    let layout = stat(&trees::<atlas_external::Tree>().remove(0));
     let accesses = [(0, 4), (72, 8)];
     let doc = |extent: u64, proposed: Vec<Value>| {
         let measured = json!({"library": "libkernel", "functions": {},
@@ -115,7 +116,7 @@ fn the_proposed_fields_pass_check_over_the_layout_they_agree_with() {
 /// control: the same 16 bytes stored non-zero straddle tv_sec's end, and nothing is proposed.
 #[test]
 fn a_wide_clear_may_cross_the_members_of_a_proposed_structure() {
-    for tree in trees() {
+    for tree in trees::<atlas_external::Tree>() {
         let layout = read(&tree, &bin(), "struct timespec *").expect("struct timespec");
         assert_eq!(
             vec![("tv_sec", 0), ("tv_nsec", 8)],

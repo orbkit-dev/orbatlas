@@ -28,17 +28,7 @@ impl App {
                 text,
                 source,
                 ..
-            } => self.on_layout(lib, key, |wb| {
-                let on = On::Layout(key);
-                let first = wb.commit(on, *target, text).map_err(refused)?;
-                match (first.then, source) {
-                    (Some((then, _)), Some(source)) => wb
-                        .commit(on, then, &typed_words(source))
-                        .map(|c| c.message)
-                        .map_err(refused),
-                    _ => Ok(first.message),
-                }
-            }),
+            } => self.layout_commit(lib, key, *target, text, source.as_ref()),
             Req::Sourced {
                 lib,
                 nid,
@@ -59,63 +49,51 @@ impl App {
                 text,
                 source,
                 ..
-            } => {
-                if !annotates(target) {
-                    return Err(refused(
-                        "annotate edits annotations/ only: a name of an unexported function, a \
-                         local, a global structure or its field, or its source",
-                    ));
-                }
-                let with = SourceWith::Pick(pick_map(source));
-                self.on(lib, |wb| {
-                    let shown = show(wb, lib, nid)?;
-                    wb.commit_annotation(&shown, *target, text, &with)
-                        .map(|c| c.committed.message)
-                        .map_err(field_refused)
-                })
-            }
+            } => self.annotate(lib, nid, *target, text, source),
             Req::Value {
                 lib,
                 nid,
                 at,
                 text,
                 source,
-            } => {
-                let with = SourceWith::Pick(pick_map(source));
-                self.on(lib, |wb| {
-                    let shown = show(wb, lib, nid)?;
-                    let (function, storage) =
-                        wb.value_target(&shown, at.0, at.1).map_err(refused)?;
-                    let target = Target::Local {
-                        function,
-                        storage,
-                        part: crate::Part::Name,
-                    };
-                    wb.commit_annotation(&shown, target, text, &with)
-                        .map(|c| c.committed.message)
-                        .map_err(field_refused)
-                })
-            }
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let (function, storage) = wb.value_target(shown, at.0, at.1).map_err(refused)?;
+                let target = Target::Local {
+                    function,
+                    storage,
+                    part: crate::Part::Name,
+                };
+                wb.commit_annotation(shown, target, text, with)
+                    .map(|c| c.committed.message)
+                    .map_err(field_refused)
+            }),
             Req::Label {
                 lib,
                 nid,
                 from,
                 text,
                 source,
-            } => {
-                let with = SourceWith::Pick(pick_map(source));
-                self.on(lib, |wb| {
-                    let shown = show(wb, lib, nid)?;
-                    let address = match from {
-                        LabelFrom::C(line) => wb.label_target_c(&shown, *line),
-                        LabelFrom::Shown => wb.label_target(&shown, usize::MAX),
-                    }
-                    .map_err(refused)?;
-                    wb.commit_annotation(&shown, Target::Label { address }, text, &with)
-                        .map(|c| c.committed.message)
-                        .map_err(field_refused)
-                })
-            }
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let address = match from {
+                    LabelFrom::C(line) => wb.label_target_c(shown, *line),
+                    LabelFrom::Shown => wb.label_target(shown, usize::MAX),
+                }
+                .map_err(refused)?;
+                wb.commit_annotation(shown, Target::Label { address }, text, with)
+                    .map(|c| c.committed.message)
+                    .map_err(field_refused)
+            }),
+            Req::MergeRanges {
+                lib,
+                nid,
+                range,
+                text,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                wb.merge_ranges(shown, *range, text, with)
+                    .map(|c| c.committed.message)
+                    .map_err(field_refused)
+            }),
             Req::Split { lib, key, at } => {
                 self.on_layout(lib, key, |wb| wb.split(key, *at).map_err(refused))
             }
@@ -141,35 +119,8 @@ impl App {
             } => self.on_layout(lib, key, |wb| {
                 wb.take_type(key, *index, *rank).map_err(refused)
             }),
-            Req::Carry { lib, nid, slug } => self.on_function(lib, nid, |wb| {
-                let s = crate::carry::section_of(slug).ok_or_else(|| {
-                    missing(format!(
-                        "no section {slug:?}: description, return-values, errors"
-                    ))
-                })?;
-                let carried = wb.session.toggle_carry(nid, s).map_err(|r| refused(r.0))?;
-                Ok(if carried {
-                    format!("{s} carried from FreeBSD's page")
-                } else {
-                    format!("{s} no longer carried")
-                })
-            }),
-            Req::Paragraph { lib, nid, slug, id } => self.on_function(lib, nid, |wb| {
-                let s = crate::carry::section_of(slug).ok_or_else(|| {
-                    missing(format!(
-                        "no section {slug:?}: description, return-values, errors"
-                    ))
-                })?;
-                let ticked = wb
-                    .session
-                    .toggle_paragraph(nid, s, id)
-                    .map_err(|r| refused(r.0))?;
-                Ok(if ticked {
-                    format!("{s}: paragraph {id} carried")
-                } else {
-                    format!("{s}: paragraph {id} no longer carried")
-                })
-            }),
+            Req::Carry { lib, nid, slug } => self.carry(lib, nid, slug, None),
+            Req::Paragraph { lib, nid, slug, id } => self.carry(lib, nid, slug, Some(id)),
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))
             }
@@ -178,19 +129,14 @@ impl App {
                 nid,
                 index,
                 rank,
-            } => self.on_function(lib, nid, |wb| {
-                let name = wb
-                    .session
-                    .take_suggestion(nid, *index, *rank)
-                    .map_err(|r| refused(r.0))?;
+            } => self.on_session(lib, nid, |s| {
+                let name = s.take_suggestion(nid, *index, *rank)?;
                 Ok(format!(
                     "arg {index} named {name}, with its origins' sources"
                 ))
             }),
-            Req::AcceptFlow { lib, nid, index } => self.on_function(lib, nid, |wb| {
-                wb.session
-                    .accept_flow(nid, *index)
-                    .map_err(|r| refused(r.0))?;
+            Req::AcceptFlow { lib, nid, index } => self.on_session(lib, nid, |s| {
+                s.accept_flow(nid, *index)?;
                 Ok(format!(
                     "arg {index} named from its flow, the chain its source"
                 ))
@@ -200,56 +146,32 @@ impl App {
                 nid,
                 position,
                 rank,
-            } => self.on_function(lib, nid, |wb| {
-                let structure = wb
-                    .session
-                    .bind_structure(nid, *position, *rank)
-                    .map_err(|r| refused(r.0))?;
+            } => self.on_session(lib, nid, |s| {
+                let structure = s.bind_structure(nid, *position, *rank)?;
                 Ok(format!("arg {position} bound to {structure}"))
             }),
-            Req::AddField { lib, key } => self.on_layout(lib, key, |wb| {
-                wb.session.add_field(key).map_err(|r| refused(r.0))?;
+            Req::AddField { lib, key } => self.on_structure(lib, key, |s| {
+                s.add_field(key)?;
                 Ok("a field added after the last, named by its offset".into())
             }),
-            Req::Opaque { lib, key } => self.on_layout(lib, key, |wb| {
-                wb.session.toggle_opaque(key).map_err(|r| refused(r.0))?;
+            Req::Opaque { lib, key } => self.on_structure(lib, key, |s| {
+                s.toggle_opaque(key)?;
                 Ok("opaque toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureReady { lib, key } => self.on_layout(lib, key, |wb| {
-                wb.session
-                    .toggle_structure_ready(key)
-                    .map_err(|r| refused(r.0))?;
+            Req::StructureReady { lib, key } => self.on_structure(lib, key, |s| {
+                s.toggle_structure_ready(key)?;
                 Ok("ready toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureUnsure { lib, key } => self.on_layout(lib, key, |wb| {
-                wb.session
-                    .toggle_structure_unsure(key)
-                    .map_err(|r| refused(r.0))?;
+            Req::StructureUnsure { lib, key } => self.on_structure(lib, key, |s| {
+                s.toggle_structure_unsure(key)?;
                 Ok("unsure toggled: a doubt in names/, saved with a save".into())
             }),
-            Req::RemoveField { lib, key, index } => self.on_layout(lib, key, |wb| {
-                wb.session
-                    .remove_field(key, *index)
-                    .map_err(|r| refused(r.0))?;
+            Req::RemoveField { lib, key, index } => self.on_structure(lib, key, |s| {
+                s.remove_field(key, *index)?;
                 Ok(format!("field {index} removed"))
             }),
             Req::TakeFreebsd { lib, key } => {
                 self.on_layout(lib, key, |wb| wb.take_freebsd(key).map_err(refused))
-            }
-            Req::MergeRanges {
-                lib,
-                nid,
-                range,
-                text,
-                source,
-            } => {
-                let with = SourceWith::Pick(pick_map(source));
-                self.on(lib, |wb| {
-                    let shown = show(wb, lib, nid)?;
-                    wb.merge_ranges(&shown, *range, text, &with)
-                        .map(|c| c.committed.message)
-                        .map_err(field_refused)
-                })
             }
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
                 let edit = constant_edit(&wb.session, set, ask)?;
@@ -263,6 +185,114 @@ impl App {
                 why,
             },
             other => other,
+        })
+    }
+
+    /// A layout's line committed, and the line it asks next with `source`, where it asks one.
+    fn layout_commit(
+        &self,
+        lib: &str,
+        key: &str,
+        target: Target,
+        text: &str,
+        source: Option<&Source>,
+    ) -> Result<String, Refusal> {
+        self.on_layout(lib, key, |wb| {
+            let on = On::Layout(key);
+            let first = wb.commit(on, target, text).map_err(refused)?;
+            match (first.then, source) {
+                (Some((then, _)), Some(source)) => wb
+                    .commit(on, then, &typed_words(source))
+                    .map(|c| c.message)
+                    .map_err(refused),
+                _ => Ok(first.message),
+            }
+        })
+    }
+
+    /// An edit of annotations/ by its target, sourced by `source`.
+    fn annotate(
+        &self,
+        lib: &str,
+        nid: &str,
+        target: Target,
+        text: &str,
+        source: &Source,
+    ) -> Result<String, Refusal> {
+        if !annotates(&target) {
+            return Err(refused(
+                "annotate edits annotations/ only: a name of an unexported function, a \
+                 local, a global structure or its field, or its source",
+            ));
+        }
+        self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            wb.commit_annotation(shown, target, text, with)
+                .map(|c| c.committed.message)
+                .map_err(field_refused)
+        })
+    }
+
+    /// `edit` on the code `nid` of `lib` shows, with `source` as the source form's pick.
+    fn on_shown_with(
+        &self,
+        lib: &str,
+        nid: &str,
+        source: &Source,
+        edit: impl FnOnce(&mut Workbench, &Shown, &SourceWith) -> Result<String, Refusal>,
+    ) -> Result<String, Refusal> {
+        let with = SourceWith::Pick(pick_map(source));
+        self.on(lib, |wb| {
+            let shown = show(wb, lib, nid)?;
+            edit(wb, &shown, &with)
+        })
+    }
+
+    /// `edit` on the session of function `nid`, its refusal as the session says it.
+    fn on_session(
+        &self,
+        lib: &str,
+        nid: &str,
+        edit: impl FnOnce(&mut crate::Session) -> Result<String, crate::Refusal>,
+    ) -> Result<String, Refusal> {
+        self.on_function(lib, nid, |wb| {
+            edit(&mut wb.session).map_err(|r| refused(r.0))
+        })
+    }
+
+    /// `edit` on the session of layout `key`, as [`App::on_session`].
+    fn on_structure(
+        &self,
+        lib: &str,
+        key: &str,
+        edit: impl FnOnce(&mut crate::Session) -> Result<String, crate::Refusal>,
+    ) -> Result<String, Refusal> {
+        self.on_layout(lib, key, |wb| {
+            edit(&mut wb.session).map_err(|r| refused(r.0))
+        })
+    }
+
+    /// A section of FreeBSD's page carried or not, or one paragraph `id` of it ticked or not.
+    fn carry(&self, lib: &str, nid: &str, slug: &str, id: Option<&str>) -> Result<String, Refusal> {
+        self.on_function(lib, nid, |wb| {
+            let s = crate::carry::section_of(slug).ok_or_else(|| {
+                missing(format!(
+                    "no section {slug:?}: description, return-values, errors"
+                ))
+            })?;
+            let session = &mut wb.session;
+            Ok(match id {
+                None => match session.toggle_carry(nid, s).map_err(|r| refused(r.0))? {
+                    true => format!("{s} carried from FreeBSD's page"),
+                    false => format!("{s} no longer carried"),
+                },
+                Some(id) => match session
+                    .toggle_paragraph(nid, s, id)
+                    .map_err(|r| refused(r.0))?
+                {
+                    true => format!("{s}: paragraph {id} carried"),
+                    false => format!("{s}: paragraph {id} no longer carried"),
+                },
+            })
         })
     }
 }

@@ -112,13 +112,10 @@ impl Workbench {
                 if measured["functions"].get(nid.as_str()).is_none() {
                     return Err(format!("{library} measures no function {nid}"));
                 }
-                let name = names["functions"]
-                    .as_array()
+                let name = Names::functions_of(&names)
                     .into_iter()
-                    .flatten()
-                    .filter_map(|e| e["function"].as_str())
-                    .find(|n| atlas_shared::nid(n) == *nid)
-                    .unwrap_or(nid);
+                    .find(|e| e.nid() == *nid)
+                    .map_or_else(|| nid.clone(), |e| e.function);
                 Ok(Followed::Place {
                     message: format!("{library}: {name}"),
                     library,
@@ -342,20 +339,14 @@ impl Workbench {
         let signature = f.as_ref().and_then(|f| f.prototype.signature());
         let parts = self.session.library_parts(&library);
         let entry = parts.as_ref().and_then(|(_, names)| {
-            names["functions"]
-                .as_array()?
-                .iter()
-                .find(|e| {
-                    e["function"]
-                        .as_str()
-                        .is_some_and(|n| atlas_shared::nid(n) == function)
-                })
-                .cloned()
+            Names::functions_of(names)
+                .into_iter()
+                .find(|e| e.nid() == function)
         });
         // Its name in its own library's names/, else as decomp knows it.
         let name = entry
             .as_ref()
-            .and_then(|e| e["function"].as_str().map(str::to_string))
+            .map(|e| e.function.clone())
             .or_else(|| f.as_ref().map(|f| f.name.clone()))
             .unwrap_or_else(|| function.clone());
         let prototype = f.as_ref().map(|f| &f.prototype);
@@ -367,7 +358,7 @@ impl Workbench {
                 },
                 entry
                     .as_ref()
-                    .and_then(|e| e["doc"].as_str().map(str::to_string)),
+                    .and_then(|e| e.text("doc").map(str::to_string)),
             ),
             Some(Prototype::Libc { declaration, .. })
             | Some(Prototype::LibcUnchecked { declaration, .. }) => (
@@ -612,18 +603,12 @@ impl Workbench {
         .map(|s| s.to_string())
         .collect();
         let names = self.session.names();
-        for f in names["functions"].as_array().into_iter().flatten() {
-            for p in f["params"].as_array().into_iter().flatten() {
-                if let Some(t) = p["type"].as_str() {
-                    out.insert(t.to_string());
-                }
-            }
+        for f in Names::functions_of(names) {
+            out.extend(f.params().iter().filter_map(|p| p.spelling.clone()));
         }
-        for s in names["structures"].as_array().into_iter().flatten() {
-            if let Some(n) = s["structure"].as_str() {
-                out.insert(n.to_string());
-                out.insert(format!("{n} *"));
-            }
+        for s in Names::structures_of(names) {
+            out.insert(format!("{} *", s.structure));
+            out.insert(s.structure);
         }
         // ps4-abi ABI-166: this image's own structures, from annotations/.
         let image = match shown {

@@ -6,8 +6,10 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
-# Nothing of ours: atlas-project is below atlas-app and beside the other domain crates (check-deps).
+# atlas-shared alone of ours (decision-3, amended in ATL-7.10: the platforms): atlas-project is below
+# atlas-app and beside the other domain crates (check-deps).
 [dependencies]
+atlas-shared = { path = "../atlas-shared" }
 serde.workspace = true
 sha2 = "0.10"
 toml = "1"

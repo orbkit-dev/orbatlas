@@ -96,3 +96,16 @@ shared logic, "ugly, but better than keeping copies".
 - `syscall_export_names` joins it, from atlas-external's `freebsd::export_names` and atlas-format's
   copy: the export names a FreeBSD syscall goes by, which the syscall table and the validator hold
   a kernel-table floor's corroboration to.
+
+## Amendment (ATL-7.10, 2026-10-01)
+
+- `platforms` joins it: `PLATFORMS` and `is_platform`, the platforms a store holds and a measured
+  file may name. They were two lists, atlas-project's store and atlas-format's roots, held equal by
+  a test in atlas-app, since neither crate could hold the other; now there is one.
+- **atlas-project may depend on atlas-shared**, and on nothing else of ours (`FENCES` in
+  xtask/src/deps.rs and deny.toml's `[bans] deny` together; check-deps' rule for atlas-project).
+  The alternative was keeping the two lists and their equality test. The cost: atlas-project no
+  longer sits on nothing of ours, and atlas-shared's lib.rs, which the measuring digest hashes,
+  gained a `mod` line, so the digest moved (pins.toml). Reversed if atlas-project must again be
+  readable with nothing of ours beside it; the list then goes back to two copies and their test.
+- atlas-project keeps its own streamed sha256 (it counts the length too).

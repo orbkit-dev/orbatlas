@@ -128,7 +128,7 @@ fn a_fixed_register_stub_under_a_variadic_page_agrees_with_a_note() {
 /// is not treated as one.
 #[test]
 fn the_pthread_pointer_typedefs_are_the_pinned_trees_own() {
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         let path = tree.dir.clone().join("sys/sys/_pthreadtypes.h");
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("{}: {e}; run `cargo xtask bootstrap`", path.display()));
@@ -161,7 +161,7 @@ fn signal_h(tree: &atlas_external::Tree) -> String {
 /// type, not a pointer, and is not treated as one.
 #[test]
 fn the_signal_pointer_typedefs_are_the_pinned_trees_own() {
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         let text = signal_h(&tree);
         let typedef = |name: &str| {
             text.lines()
@@ -220,7 +220,7 @@ fn integer_asserts(tag: &str, members: &[String], size: u64) -> String {
 #[test]
 fn the_one_register_aggregates_are_one_integer_eightbyte_in_every_tree() {
     let bin = support::pinned().bin.clone();
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         let text = signal_h(&tree);
         for spelling in atlas_external::freebsd_compare::ONE_INTEGER_AGGREGATES {
             let tag = spelling.strip_prefix("union ").expect("a union");
@@ -399,7 +399,7 @@ fn everything() -> String {
 /// translation unit, against each pinned tree, in C and C++.
 #[test]
 fn include_compiles_beside_freebsds_libc_headers() {
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         for cxx in [false, true] {
             let done = compile_beside_libc(&tree, &everything(), cxx);
             assert!(
@@ -417,7 +417,7 @@ fn include_compiles_beside_freebsds_libc_headers() {
 #[test]
 fn a_measured_declaration_of_a_libc_name_fails_beside_libc() {
     let source = everything() + "#include <stdint.h>\nint64_t pthread_self(void);\n";
-    for tree in support::trees() {
+    for tree in atlas_testkit::pins::trees::<atlas_external::Tree>() {
         let done = compile_beside_libc(&tree, &source, false);
         let stderr = String::from_utf8_lossy(&done.stderr);
         assert!(!done.status.success(), "{}", tree.label());

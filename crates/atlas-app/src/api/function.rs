@@ -9,6 +9,7 @@ use atlas_api::{
     SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, Steps, Suggested, TextAsk,
     Typed,
 };
+use atlas_choices::entries::Entry;
 use atlas_generate::libc_report::LibcDeclared;
 use serde_json::{Map, Value};
 
@@ -172,16 +173,6 @@ fn decl(text: impl Into<String>, m: Option<Mark>) -> DeclPart {
     }
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// The declaration line marked part by part (serve's page's declLine, or libc's), its status
 /// lines, the header block and every source as a chip.
 pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
@@ -233,16 +224,14 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                 if i > 0 {
                     parts.push(decl(", ", None));
                 }
-                let d = x.declared.clone().unwrap_or(Value::Null);
+                let d = x.declared.clone().unwrap_or_default();
                 let unsourced = |part: &str| x.unsourced.iter().any(|u| u == part);
-                match d["type"].as_str() {
+                match d.spelling.as_deref() {
                     Some(ty) => {
-                        let measured = d["sources"].as_array().is_some_and(|ss| {
-                            ss.iter().any(|s| {
-                                s["kind"] == "measurement"
-                                    && strings(&s["for"]).iter().any(|w| w == "type")
-                            })
-                        });
+                        let measured = d
+                            .sources()
+                            .iter()
+                            .any(|s| s.kind.as_deref() == Some("measurement") && s.backs("type"));
                         let m = if unsourced("type") {
                             mark("×", "unsourced")
                         } else if measured {
@@ -255,7 +244,7 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                     // What was measured at the position is always said.
                     None => parts.push(decl(format!("arg{}", x.position), mark("◐", "measured"))),
                 }
-                if let Some(name) = d["name"].as_str() {
+                if let Some(name) = d.name.as_deref() {
                     parts.push(decl(" ", None));
                     let m = if unsourced("name") {
                         mark("×", "unsourced")
@@ -604,7 +593,7 @@ pub fn fill_in(
             match params.iter().find(|x| Some(x.position) == position) {
                 None => fill.notes.push("no parameter at this position yet".into()),
                 Some(x) => {
-                    let d = x.declared.clone().unwrap_or(Value::Null);
+                    let d = x.declared.clone().unwrap_or_default();
                     fill.notes.push(format!("← {}", x.measure));
                     fill.suggestions = x
                         .suggestions
@@ -618,14 +607,14 @@ pub fn fill_in(
                         })
                         .collect();
                     fill.flow = r.flows.get(x.position).cloned().flatten();
-                    for (part, word) in [(Part::Name, "name"), (Part::Type, "type")] {
+                    for (part, word, text) in [
+                        (Part::Name, "name", &d.name),
+                        (Part::Type, "type", &d.spelling),
+                    ] {
                         fill.fields.push(field(
                             FieldOf::Param { index, part },
                             word,
-                            d[word]
-                                .as_str()
-                                .map(|t| vec![t.to_string()])
-                                .unwrap_or_default(),
+                            text.iter().cloned().collect(),
                             sourced(&x.sourced, word),
                             unsourced(&x.unsourced, word),
                         ));

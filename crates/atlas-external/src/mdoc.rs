@@ -982,27 +982,7 @@ impl Renderer {
         let text = strip_comment(raw).trim_end();
         let control = text.starts_with('.') || text.starts_with('\'');
         if !control {
-            if self.literal() {
-                self.flush();
-                let s = expand_tabs(&unescape(text, &mut self.page.unknown));
-                let indent = self.indent();
-                self.emit(indent, s, true);
-                return;
-            }
-            if text.trim().is_empty() {
-                self.flush();
-                self.blank();
-                return;
-            }
-            if text.starts_with(' ') {
-                self.flush();
-            }
-            let s = unescape(text.trim(), &mut self.page.unknown);
-            match self.tag.as_mut() {
-                Some(t) => t.word(&s),
-                None => self.para.word(&s),
-            }
-            return;
+            return self.text_line(text);
         }
         let body = text[1..].trim_start();
         let toks = tokens(body);
@@ -1109,20 +1089,7 @@ impl Renderer {
                     a.extend(parts);
                 }
             }
-            "Fc" => {
-                let Some((f, a)) = self.fo.take() else {
-                    return self.append(args);
-                };
-                let s = format!("{f}({})", a.join(", "));
-                if self.synopsis() {
-                    self.flush();
-                    let indent = self.indent();
-                    self.emit(indent, format!("{s};"), false);
-                } else {
-                    self.para.word(&s);
-                    self.append(args);
-                }
-            }
+            "Fc" => self.function_close(args),
             "Rs" => self.rs = Some(Vec::new()),
             "Re" => {
                 if let Some(parts) = self.rs.take() {
@@ -1145,37 +1112,7 @@ impl Renderer {
                 let s = args.first().map(|t| library(&t.text)).unwrap_or_default();
                 self.para.word(&s);
             }
-            "Rv" | "Ex" => {
-                let mut fns: Vec<String> = args
-                    .iter()
-                    .filter(|t| !t.is("-std"))
-                    .map(|t| self.un(t))
-                    .collect();
-                if fns.is_empty() {
-                    fns.extend(self.page.names.first().cloned());
-                }
-                let s = if name == "Ex" {
-                    format!(
-                        "The {} utility exits 0 on success, and >0 if an error occurs.",
-                        fns.join(", ")
-                    )
-                } else {
-                    let called: Vec<String> = fns.iter().map(|f| format!("{f}()")).collect();
-                    let (subject, verb) = match called.as_slice() {
-                        [one] => (format!("The {one} function"), "returns"),
-                        [init @ .., last] => (
-                            format!("The {} and {last} functions", init.join(", ")),
-                            "return",
-                        ),
-                        [] => ("The function".into(), "returns"),
-                    };
-                    format!(
-                        "{subject} {verb} the value 0 if successful; otherwise the value -1 is \
-                         returned and the global variable errno is set to indicate the error."
-                    )
-                };
-                self.para.word(&s);
-            }
+            "Rv" | "Ex" => self.standard_sentence(&name, args),
             "An" if args
                 .first()
                 .is_some_and(|t| t.is("-split") || t.is("-nosplit")) => {}
@@ -1196,6 +1133,79 @@ impl Renderer {
                 self.emit(indent, text.to_string(), true);
             }
         }
+    }
+
+    /// A line of text, not a macro: in a literal block as it is, else words of the paragraph.
+    fn text_line(&mut self, text: &str) {
+        if self.literal() {
+            self.flush();
+            let s = expand_tabs(&unescape(text, &mut self.page.unknown));
+            let indent = self.indent();
+            self.emit(indent, s, true);
+            return;
+        }
+        if text.trim().is_empty() {
+            self.flush();
+            self.blank();
+            return;
+        }
+        if text.starts_with(' ') {
+            self.flush();
+        }
+        let s = unescape(text.trim(), &mut self.page.unknown);
+        match self.tag.as_mut() {
+            Some(t) => t.word(&s),
+            None => self.para.word(&s),
+        }
+    }
+
+    /// `.Fc`: the function `.Fo` opened, with its `.Fa` arguments.
+    fn function_close(&mut self, args: &[Tok]) {
+        let Some((f, a)) = self.fo.take() else {
+            return self.append(args);
+        };
+        let s = format!("{f}({})", a.join(", "));
+        if self.synopsis() {
+            self.flush();
+            let indent = self.indent();
+            self.emit(indent, format!("{s};"), false);
+        } else {
+            self.para.word(&s);
+            self.append(args);
+        }
+    }
+
+    /// `.Rv` or `.Ex` (`name`): the standard sentence for the functions `args` names, or the page's.
+    fn standard_sentence(&mut self, name: &str, args: &[Tok]) {
+        let mut fns: Vec<String> = args
+            .iter()
+            .filter(|t| !t.is("-std"))
+            .map(|t| self.un(t))
+            .collect();
+        if fns.is_empty() {
+            fns.extend(self.page.names.first().cloned());
+        }
+        let s = if name == "Ex" {
+            format!(
+                "The {} utility exits 0 on success, and >0 if an error occurs.",
+                fns.join(", ")
+            )
+        } else {
+            let called: Vec<String> = fns.iter().map(|f| format!("{f}()")).collect();
+            let (subject, verb) = match called.as_slice() {
+                [one] => (format!("The {one} function"), "returns"),
+                [init @ .., last] => (
+                    format!("The {} and {last} functions", init.join(", ")),
+                    "return",
+                ),
+                [] => ("The function".into(), "returns"),
+            };
+            format!(
+                "{subject} {verb} the value 0 if successful; otherwise the value -1 is \
+                 returned and the global variable errno is set to indicate the error."
+            )
+        };
+        self.para.word(&s);
     }
 }
 

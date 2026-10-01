@@ -12,28 +12,13 @@ use std::sync::OnceLock;
 
 use atlas_external::Tree;
 use atlas_generate::Pinned;
-use atlas_testkit::pins::Pins;
-
-/// Every FreeBSD tree pins.toml pins, in its order, each where bootstrap fetched it.
-pub fn trees() -> Vec<Tree> {
-    let pins = Pins::workspace().expect("pins.toml");
-    assert!(pins.freebsd.len() >= 2, "{:?}", pins.freebsd);
-    pins.freebsd
-        .iter()
-        .map(|t| Tree {
-            name: t.name.clone(),
-            commit: t.commit.clone(),
-            dir: atlas_testkit::pins::freebsd(&t.name).unwrap_or_else(|e| panic!("{e}")),
-        })
-        .collect()
-}
 
 /// The pinned inputs, located once.
 pub fn pinned() -> &'static Pinned {
     static PINNED: OnceLock<Pinned> = OnceLock::new();
     PINNED.get_or_init(|| {
         Pinned::new(
-            trees(),
+            atlas_testkit::pins::trees::<Tree>(),
             atlas_testkit::pins::llvm_bin().unwrap_or_else(|e| panic!("{e}")),
             atlas_testkit::pins::mandoc().unwrap_or_else(|e| panic!("{e}")),
         )

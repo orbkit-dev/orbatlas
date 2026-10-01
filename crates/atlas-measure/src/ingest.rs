@@ -574,44 +574,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     }
 
     let mut pins = Vec::new();
-    // The firmware and the console path are facts about the user's dump: passed, or read from where
-    // the image lies in the store, <store>/<platform>/firmware/<firmware>/<console path>
-    // (ps4-abi ABI-50, decision-32). No database is read for them (ps4-abi decision-16).
-    let (placed_firmware, placed_path) = placement(path);
-    let firmware = options.firmware.clone().or(placed_firmware);
-    let source_path = options.source_path.clone().or(placed_path);
-    if options.firmware.is_none() && firmware.is_some() {
-        pins.push(json!({
-            "name": "module cache",
-            "revision": format!("{}{}", firmware.as_deref().unwrap_or(""), source_path.as_deref().unwrap_or("")),
-            "note": "the firmware and the console path of the image, from where it lies in the \
-                     store: <platform>/firmware/<firmware>/<console path>",
-        }));
-    }
-    if let Some(table) = &options.kernel_table {
-        pins.push(json!({
-            "name": "freebsd/sys/kern/syscalls.master",
-            "revision": table.commit,
-            "note": format!(
-                "sha256:{}. The number of arguments the kernel reads per syscall number, passed to \
-                 the probe, and the arity each thin-wrapper verdict compares its floor with. ⚠ \
-                 FreeBSD's at this commit: whether Sony kept a syscall's behaviour behind its \
-                 number is not measured by anything here",
-                table.sha256
-            ),
-        }));
-    }
-    let Some(firmware) = firmware.filter(|f| !f.is_empty()) else {
-        return fail(
-            "no firmware for this image: the NID database has none, so pass --firmware. For an \
-             image that is not a console module, say what it is instead",
-        );
-    };
-    let Some(source_path) = source_path.filter(|s| !s.is_empty()) else {
-        return fail(
-            "no source path for this image: pass --source-path, or use a NID database that names it",
-        );
-    };
+    let (firmware, source_path) = provenance(path, options, &mut pins)?;
 
     // Sorted by address, then NID: the order the probe runs in, and the order a reviewer reads in.
     let mut targets: Vec<&sce::Export> = image
@@ -656,198 +619,26 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     let mut structures = Map::new();
     // One sandbox for the whole module, reset between runs (ps4-abi ABI-21).
     let mut prober = Prober::new(&module);
+    let measuring = Measuring {
+        module: &module,
+        image: &image,
+        reader: &reader,
+        callees: &callees,
+        config: &config,
+        library: &options.library,
+        kernel_table: options.kernel_table.is_some(),
+        import_return,
+        image_name: &image_name,
+        image_sha: &image_sha,
+    };
     for export in targets {
-        let first = prober
-            .probe(export.address, &config)
-            .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-        // ps4-abi ABI-112: a function whose run reaches an SDK gate is measured on the newest arm, the one
-        // the headers declare (ps4-abi decision-29 §3), and each arm is run apart.
-        let found = reader.read(&module, export, &first);
-        let gated_config;
-        let (sig, base) = if found.is_empty() {
-            (first, &config)
-        } else {
-            let newest = *crate::gates::arms(&thresholds(&found))
-                .last()
-                .unwrap_or(&(None, None));
-            gated_config = reader.planting(&config, crate::gates::planted(newest));
-            let sig = prober
-                .probe(export.address, &gated_config)
-                .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-            (sig, &gated_config)
-        };
-        let report = to_json(&sig, &Inputs::default());
-        // ⚠ Variadic or not is read from the prologue, not from the run: it is the one signature
-        // fact here that is neither a floor nor a ceiling (ps4-abi ABI-6). Code the disassembler cannot
-        // list to an end gets no verdict, and not_established says the prologue was not read.
-        let verdict = disassemble(&module, export.address, 10_000)
-            .ok()
-            .filter(|listing| !listing.is_empty())
-            .map(|listing| {
-                variadic::scan(
-                    listing.iter().map(|i| (i.address, i.text.as_str())),
-                    export.address,
-                    Some(export.size),
-                    variadic::INSTRUCTIONS,
-                )
-            });
-        let mut record = function_record(
-            &export.nid,
-            &options.library,
-            export.address,
-            &report,
-            import_return,
-            verdict.as_ref(),
-        );
-        syscall_facts(&mut record, &report, options.kernel_table.is_some());
-        flow_facts(&mut record, &report, &callees);
-        constants.extend(internal_constants(
-            &report,
-            &callees,
-            &image_name,
-            &image_sha,
-            export.address,
-        ));
-        derived_facts(&mut record, &report, &callees);
-        ioctl_facts(&mut record, &report, &callees, None);
-        use_facts(&mut record, &report);
-        return_facts(&mut record, &report, export.address, export.size);
-        floor_over_paths(&mut record, &mut prober, export.address, base, &callees)
-            .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-        // ps4-abi ABI-92: the failure path's function must be __error, by the NID one of its exports
-        // carries, or `0x80020000 | errno` is not what the template returns.
-        let errno_wrapper = crate::wrappers::recognise(&module, export.address).and_then(|w| {
-            let at: Vec<&str> = image
-                .exports
-                .iter()
-                .filter(|e| e.is_function && e.address == w.errno_function)
-                .map(|e| e.nid.as_str())
-                .collect();
-            crate::wrappers::errno_function_nid(&at).map(|nid| (w, nid))
-        });
-        if let Some((w, errno_nid)) = errno_wrapper {
-            // Every export at the callee's address, whatever library: an alias is the same code.
-            let callee: Vec<&sce::Export> = image
-                .exports
-                .iter()
-                .filter(|e| e.is_function && e.address == w.callee)
-                .collect();
-            record["errno_wrapper"] = json!({
-                "callee": format!("{:#x}", w.callee),
-                "callee_nid": callee.iter().find(|e| e.library == options.library).or(callee.first()).map(|e| e.nid.clone()),
-                "errno_function": format!("{:#x}", w.errno_function),
-                "errno_function_nid": errno_nid,
-                "error": "0x80020000 | errno",
-                "success": match w.success {
-                    crate::wrappers::Success::CalleeResult => "the callee's result",
-                    crate::wrappers::Success::Zero => "0",
-                },
-                "method": M_WRAPPER_TEMPLATE,
-                "assumes": A_WRAPPER_TEMPLATE,
-                "task": TASK_WRAPPER_TEMPLATE,
-            });
-            // The wrapper writes nothing above rsp before its call, so it passes its callee no
-            // stack argument, and has none of its own to pass on.
-            record["stack_arity"]["ceiling"] = json!({
-                "value": 0, "callers": [],
-                "source": format!("the errno-wrapper template at {:#x}", export.address),
-                "assumes": A_WRAPPER_STACK, "method": M_WRAPPER_TEMPLATE,
-                "task": TASK_WRAPPER_TEMPLATE, "via": "errno_wrapper",
-            });
-            if let Some(ne) = record["not_established"].as_object_mut() {
-                ne.remove("stack_ceiling");
-            }
-        } else if let Some(f) = crate::wrappers::forwarder(&module, export.address) {
-            let callee: Vec<&sce::Export> = image
-                .exports
-                .iter()
-                .filter(|e| e.is_function && e.address == f.callee)
-                .collect();
-            record["forwarder"] = json!({
-                "callee": format!("{:#x}", f.callee),
-                "callee_nid": callee.iter().find(|e| e.library == options.library).or(callee.first()).map(|e| e.nid.clone()),
-                "shape": f.shape.as_str(),
-                "returns": match f.shape {
-                    crate::wrappers::Shape::CallUd2 => "nothing: ud2 follows the call",
-                    crate::wrappers::Shape::CallReturn => "the callee's result, rax unchanged",
-                    crate::wrappers::Shape::TailJmp => "what the callee returns: it returns to the caller",
-                    crate::wrappers::Shape::ErrnoReturn => "0 where the callee returned 0, else 0x80020000 | the errno the callee returned",
-                },
-                "method": M_FORWARDER,
-                "assumes": A_FORWARDER,
-                "task": TASK_FORWARDER,
-            });
-        }
-        // ps4-abi ABI-130: SCE's conversion of errno wherever it is, outside the two shapes that already
-        // say so; the errno function is __error by its NID, as in ps4-abi ABI-92.
-        if record["errno_wrapper"].is_null() && record["forwarder"]["shape"] != "errno-return" {
-            let error_nid = |address: u64| {
-                let at: Vec<&str> = image
-                    .exports
-                    .iter()
-                    .filter(|e| e.is_function && e.address == address)
-                    .map(|e| e.nid.as_str())
-                    .collect();
-                crate::wrappers::errno_function_nid(&at)
-            };
-            let conversion =
-                crate::wrappers::errno_conversion(&module, export.address, export.size, |target| {
-                    error_nid(target).is_some()
-                });
-            if let Some(c) = conversion {
-                record["errno_conversion"] = json!({
-                    "errno_function": format!("{:#x}", c.errno_function),
-                    "errno_function_nid": error_nid(c.errno_function),
-                    "call": format!("{:#x}", c.call_at),
-                    "read": format!("{:#x}", c.read_at),
-                    "convert": format!("{:#x}", c.convert_at),
-                    "ret": format!("{:#x}", c.ret_at),
-                    "error": "0x80020000 | errno",
-                    "method": M_ERRNO_CONVERSION,
-                    "assumes": A_ERRNO_CONVERSION,
-                    "task": TASK_ERRNO_CONVERSION,
-                });
-            }
-        }
-        // ps4-abi ABI-85: the direct calls to a syscall stub, read from the instruction stream. Beside the
-        // run's `syscalls`, never merged with them: one was run, the other read (ps4-abi decision-27).
-        if let Some(calls) = crate::wrappers::stub_calls(&module, export.address, export.size)
-            .filter(|calls| !calls.is_empty())
-        {
-            let calls: Vec<Value> = calls
-                .iter()
-                .map(|c| {
-                    let stub: Vec<&sce::Export> = image
-                        .exports
-                        .iter()
-                        .filter(|e| e.is_function && e.address == c.stub)
-                        .collect();
-                    json!({
-                        "at": format!("{:#x}", c.at),
-                        "stub": format!("{:#x}", c.stub),
-                        "stub_nid": stub.iter().find(|e| e.library == options.library).or(stub.first()).map(|e| e.nid.clone()),
-                        "nr": c.nr,
-                        "unchanged": c.unchanged.iter().map(|r| format!("{r:?}").to_lowercase()).collect::<Vec<_>>(),
-                    })
-                })
-                .collect();
-            record["stub_calls"] = json!({
-                "calls": calls,
-                "method": M_STUB_CALLS,
-                "assumes": A_STUB_CALLS,
-                "task": TASK_STUB_CALLS,
-            });
-        }
-        if !found.is_empty() {
-            let facts = sdk_gate_facts(&module, export, &found, &reader, &mut prober, &config)
-                .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-            record["assumptions"]["compiled_sdk_version"] = facts.1;
-            record["sdk_gates"] = facts.0;
-        }
-        for (key, mut layout) in structure_records(&export.nid, &options.library, &report) {
-            field_facts(&mut layout, &report, &callees);
-            structures.insert(key, layout);
-        }
+        let record = measure_export(
+            &measuring,
+            &mut prober,
+            export,
+            &mut constants,
+            &mut structures,
+        )?;
         functions.insert(export.nid.clone(), record);
     }
     // ps4-abi ABI-89: before a wrapper takes its callee's floor, so the floor it takes is already named.
@@ -858,32 +649,19 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     let mut caller_relocations = None;
     let mut swept = None;
     if let Some(corpus) = &options.callers {
-        let targets = functions.keys().cloned().collect();
-        let s = crate::ceilings::sweep(&options.library, &targets, corpus, &config);
-        let problems = &s.problems;
-        caller_relocations = Some(crate::ceilings::incomplete_record(&s.incomplete));
-        // ps4-abi ABI-121: at a gated function only the sites whose image's SDK selects the declared arm
-        // count here; a system module has no process param, so its sites count toward no arm.
-        let gated = gated_arms(&functions);
-        let sdks = image_sdks(corpus, &gated_images(&s.sites, &gated));
-        let split = split_by_arm(&s.sites, &gated, &sdks);
-        let sites = &split.declared;
-        apply_ceilings(&mut functions, sites, corpus);
-        constants.extend(swept_constants(sites));
-        apply_other_arms(&mut functions, &split, corpus);
-        apply_caller_writes(&mut structures, sites, &options.library, corpus);
-        pins.push(json!({
-            "name": "caller corpus",
-            "revision": format!("{} image(s)", corpus.images.len()),
-            "note": format!(
-                "{}. Every caller image is named with its own sha256 in the callers[] of each \
-                 function it calls, and call sites are found by crates/atlas-image/src/callsites.rs. \
-                 Image(s) that could not be read: {}",
-                corpus.name,
-                if problems.is_empty() { "none".to_string() } else { problems.join("; ") }
-            ),
-        }));
-        swept = Some((split.declared, corpus));
+        let (record, declared) = sweep_callers(
+            corpus,
+            &options.library,
+            &config,
+            Measured {
+                functions: &mut functions,
+                structures: &mut structures,
+                constants: &mut constants,
+                pins: &mut pins,
+            },
+        );
+        caller_relocations = Some(record);
+        swept = Some((declared, corpus));
     }
     apply_call_constants(&mut functions, constants);
     apply_wrappers(&mut functions);
@@ -895,23 +673,6 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     for record in functions.values_mut() {
         wrapper_verdict(record);
     }
-    let budget = options
-        .budget
-        .map_or_else(String::new, |b| format!(" --budget {b}"));
-    let kernel = options.kernel_table.as_ref().map_or_else(String::new, |t| {
-        format!(
-            " --kernel-arity-from <freebsd@{}>/sys/kern/syscalls.master --kernel-arity-commit {}",
-            t.commit, t.commit
-        )
-    });
-    let probe_budget = options
-        .budget
-        .map_or_else(String::new, |b| format!(", a budget of {b} instructions"));
-    let probe_kernel = if options.kernel_table.is_some() {
-        ", the kernel's arities from FreeBSD's syscalls.master"
-    } else {
-        ""
-    };
     let mut doc = json!({
         "schema": schema::MEASURED,
         "library": options.library,
@@ -939,29 +700,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             },
         ],
         "pins": pins,
-        "reproduce": [
-            {
-                "name": "every arity, width, class, access and return below",
-                "command": format!(
-                    "atlas_probe::probe of <image> loaded by atlas_image::sce::load_spec, at \
-                     <name>=<address>, import return {import_return}{probe_budget}{probe_kernel}"
-                ),
-            },
-            {
-                "name": "every variadic verdict below",
-                "command": "atlas_probe::disassemble of <image> at <address>, scanned by \
-                            crates/atlas-measure/src/variadic.rs and bounded by the export's \
-                            st_size",
-            },
-            {
-                "name": "the whole file",
-                "command": format!(
-                    "atlas-cli measure --image <image> --library {} --import-return \
-                     {import_return}{budget}{kernel}",
-                    options.library
-                ),
-            },
-        ],
+        "reproduce": reproduce(options, import_return),
         "functions": functions,
         "structures": structures,
     });
@@ -972,6 +711,61 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     if let Some(record) = crate::globals::record(&elf, &module, &image) {
         doc["globals"] = record;
     }
+    compare_others(&mut doc, path, options)?;
+    Ok(doc)
+}
+
+/// The image's firmware and console path, and what they and the kernel's table come from, into
+/// `pins`.
+fn provenance(
+    path: &Path,
+    options: &Options,
+    pins: &mut Vec<Value>,
+) -> Result<(String, String), IngestError> {
+    // The firmware and the console path are facts about the user's dump: passed, or read from where
+    // the image lies in the store, <store>/<platform>/firmware/<firmware>/<console path>
+    // (ps4-abi ABI-50, decision-32). No database is read for them (ps4-abi decision-16).
+    let (placed_firmware, placed_path) = placement(path);
+    let firmware = options.firmware.clone().or(placed_firmware);
+    let source_path = options.source_path.clone().or(placed_path);
+    if options.firmware.is_none() && firmware.is_some() {
+        pins.push(json!({
+            "name": "module cache",
+            "revision": format!("{}{}", firmware.as_deref().unwrap_or(""), source_path.as_deref().unwrap_or("")),
+            "note": "the firmware and the console path of the image, from where it lies in the \
+                     store: <platform>/firmware/<firmware>/<console path>",
+        }));
+    }
+    if let Some(table) = &options.kernel_table {
+        pins.push(json!({
+            "name": "freebsd/sys/kern/syscalls.master",
+            "revision": table.commit,
+            "note": format!(
+                "sha256:{}. The number of arguments the kernel reads per syscall number, passed to \
+                 the probe, and the arity each thin-wrapper verdict compares its floor with. ⚠ \
+                 FreeBSD's at this commit: whether Sony kept a syscall's behaviour behind its \
+                 number is not measured by anything here",
+                table.sha256
+            ),
+        }));
+    }
+    let Some(firmware) = firmware.filter(|f| !f.is_empty()) else {
+        return fail(
+            "no firmware for this image: the NID database has none, so pass --firmware. For an \
+             image that is not a console module, say what it is instead",
+        );
+    };
+    let Some(source_path) = source_path.filter(|s| !s.is_empty()) else {
+        return fail(
+            "no source path for this image: pass --source-path, or use a NID database that names it",
+        );
+    };
+    Ok((firmware, source_path))
+}
+
+/// ps4-abi ABI-149: each other image of the library, and this one, from the callee alone,
+/// compared, into `doc`.
+fn compare_others(doc: &mut Value, path: &Path, options: &Options) -> Result<(), IngestError> {
     // ps4-abi ABI-149: each other image of the library, and this one, from the callee alone, compared.
     let others = options.others();
     if !others.is_empty() {
@@ -992,11 +786,330 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         let here = callee_only(path, options.source_path.clone())?;
         for (other, role) in &others {
             let there = callee_only(other, None)?;
-            crate::images::record(&mut doc, &here, &there, *role).or_else(fail)?;
+            crate::images::record(doc, &here, &there, *role).or_else(fail)?;
         }
-        name_others(&mut doc, &others);
+        name_others(doc, &others);
     }
-    Ok(doc)
+    Ok(())
+}
+
+/// What measuring each export of one image reads beside the export.
+struct Measuring<'a> {
+    module: &'a Module,
+    image: &'a SceImage,
+    reader: &'a SdkReader,
+    callees: &'a Callees,
+    config: &'a ProbeConfig,
+    library: &'a str,
+    /// Whether the kernel's arities were passed.
+    kernel_table: bool,
+    import_return: &'a str,
+    image_name: &'a str,
+    image_sha: &'a str,
+}
+
+/// The record of `export`, run by `prober`: the constants its run passed to another export into
+/// `constants`, and the layouts reached through its arguments into `structures`.
+fn measure_export(
+    m: &Measuring,
+    prober: &mut Prober,
+    export: &sce::Export,
+    constants: &mut Vec<ConstantSite>,
+    structures: &mut Map<String, Value>,
+) -> Result<Value, IngestError> {
+    let first = prober
+        .probe(export.address, m.config)
+        .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
+    // ps4-abi ABI-112: a function whose run reaches an SDK gate is measured on the newest arm, the one
+    // the headers declare (ps4-abi decision-29 §3), and each arm is run apart.
+    let found = m.reader.read(m.module, export, &first);
+    let gated_config;
+    let (sig, base) = if found.is_empty() {
+        (first, m.config)
+    } else {
+        let newest = *crate::gates::arms(&thresholds(&found))
+            .last()
+            .unwrap_or(&(None, None));
+        gated_config = m.reader.planting(m.config, crate::gates::planted(newest));
+        let sig = prober
+            .probe(export.address, &gated_config)
+            .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
+        (sig, &gated_config)
+    };
+    let report = to_json(&sig, &Inputs::default());
+    // ⚠ Variadic or not is read from the prologue, not from the run: it is the one signature
+    // fact here that is neither a floor nor a ceiling (ps4-abi ABI-6). Code the disassembler cannot
+    // list to an end gets no verdict, and not_established says the prologue was not read.
+    let verdict = disassemble(m.module, export.address, 10_000)
+        .ok()
+        .filter(|listing| !listing.is_empty())
+        .map(|listing| {
+            variadic::scan(
+                listing.iter().map(|i| (i.address, i.text.as_str())),
+                export.address,
+                Some(export.size),
+                variadic::INSTRUCTIONS,
+            )
+        });
+    let mut record = function_record(
+        &export.nid,
+        m.library,
+        export.address,
+        &report,
+        m.import_return,
+        verdict.as_ref(),
+    );
+    syscall_facts(&mut record, &report, m.kernel_table);
+    flow_facts(&mut record, &report, m.callees);
+    constants.extend(internal_constants(
+        &report,
+        m.callees,
+        m.image_name,
+        m.image_sha,
+        export.address,
+    ));
+    derived_facts(&mut record, &report, m.callees);
+    ioctl_facts(&mut record, &report, m.callees, None);
+    use_facts(&mut record, &report);
+    return_facts(&mut record, &report, export.address, export.size);
+    floor_over_paths(&mut record, prober, export.address, base, m.callees)
+        .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
+    shape_facts(&mut record, m.module, m.image, export, m.library);
+    if !found.is_empty() {
+        let facts = sdk_gate_facts(m.module, export, &found, m.reader, prober, m.config)
+            .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
+        record["assumptions"]["compiled_sdk_version"] = facts.1;
+        record["sdk_gates"] = facts.0;
+    }
+    for (key, mut layout) in structure_records(&export.nid, m.library, &report) {
+        field_facts(&mut layout, &report, m.callees);
+        structures.insert(key, layout);
+    }
+    Ok(record)
+}
+
+/// What [`ingest`] has measured so far, which the caller corpus adds to.
+struct Measured<'a> {
+    functions: &'a mut Map<String, Value>,
+    structures: &'a mut Map<String, Value>,
+    constants: &'a mut Vec<ConstantSite>,
+    pins: &'a mut Vec<Value>,
+}
+
+/// The caller corpus swept for `library`'s functions in `m`, its ceilings, constants and writes
+/// applied, and pinned: the record of its relocations, and the sites of the declared arm.
+fn sweep_callers(
+    corpus: &crate::ceilings::Corpus,
+    library: &str,
+    config: &ProbeConfig,
+    m: Measured,
+) -> (Value, Vec<crate::ceilings::Site>) {
+    let targets = m.functions.keys().cloned().collect();
+    let s = crate::ceilings::sweep(library, &targets, corpus, config);
+    let problems = &s.problems;
+    let record = crate::ceilings::incomplete_record(&s.incomplete);
+    // ps4-abi ABI-121: at a gated function only the sites whose image's SDK selects the declared arm
+    // count here; a system module has no process param, so its sites count toward no arm.
+    let gated = gated_arms(m.functions);
+    let sdks = image_sdks(corpus, &gated_images(&s.sites, &gated));
+    let split = split_by_arm(&s.sites, &gated, &sdks);
+    let sites = &split.declared;
+    apply_ceilings(m.functions, sites, corpus);
+    m.constants.extend(swept_constants(sites));
+    apply_other_arms(m.functions, &split, corpus);
+    apply_caller_writes(m.structures, sites, library, corpus);
+    m.pins.push(json!({
+        "name": "caller corpus",
+        "revision": format!("{} image(s)", corpus.images.len()),
+        "note": format!(
+            "{}. Every caller image is named with its own sha256 in the callers[] of each \
+             function it calls, and call sites are found by crates/atlas-image/src/callsites.rs. \
+             Image(s) that could not be read: {}",
+            corpus.name,
+            if problems.is_empty() { "none".to_string() } else { problems.join("; ") }
+        ),
+    }));
+    (record, split.declared)
+}
+
+/// Whether the export at `export` is a wrapper: the errno template (ps4-abi ABI-92), a forwarder,
+/// SCE's conversion of errno (ps4-abi ABI-130), and its direct calls to a syscall stub (ps4-abi
+/// ABI-85), each into `record`.
+fn shape_facts(
+    record: &mut Value,
+    module: &Module,
+    image: &SceImage,
+    export: &sce::Export,
+    library: &str,
+) {
+    // ps4-abi ABI-92: the failure path's function must be __error, by the NID one of its exports
+    // carries, or `0x80020000 | errno` is not what the template returns.
+    let errno_wrapper = crate::wrappers::recognise(module, export.address).and_then(|w| {
+        let at: Vec<&str> = image
+            .exports
+            .iter()
+            .filter(|e| e.is_function && e.address == w.errno_function)
+            .map(|e| e.nid.as_str())
+            .collect();
+        crate::wrappers::errno_function_nid(&at).map(|nid| (w, nid))
+    });
+    if let Some((w, errno_nid)) = errno_wrapper {
+        // Every export at the callee's address, whatever library: an alias is the same code.
+        let callee: Vec<&sce::Export> = image
+            .exports
+            .iter()
+            .filter(|e| e.is_function && e.address == w.callee)
+            .collect();
+        record["errno_wrapper"] = json!({
+            "callee": format!("{:#x}", w.callee),
+            "callee_nid": callee.iter().find(|e| e.library == library).or(callee.first()).map(|e| e.nid.clone()),
+            "errno_function": format!("{:#x}", w.errno_function),
+            "errno_function_nid": errno_nid,
+            "error": "0x80020000 | errno",
+            "success": match w.success {
+                crate::wrappers::Success::CalleeResult => "the callee's result",
+                crate::wrappers::Success::Zero => "0",
+            },
+            "method": M_WRAPPER_TEMPLATE,
+            "assumes": A_WRAPPER_TEMPLATE,
+            "task": TASK_WRAPPER_TEMPLATE,
+        });
+        // The wrapper writes nothing above rsp before its call, so it passes its callee no
+        // stack argument, and has none of its own to pass on.
+        record["stack_arity"]["ceiling"] = json!({
+            "value": 0, "callers": [],
+            "source": format!("the errno-wrapper template at {:#x}", export.address),
+            "assumes": A_WRAPPER_STACK, "method": M_WRAPPER_TEMPLATE,
+            "task": TASK_WRAPPER_TEMPLATE, "via": "errno_wrapper",
+        });
+        if let Some(ne) = record["not_established"].as_object_mut() {
+            ne.remove("stack_ceiling");
+        }
+    } else if let Some(f) = crate::wrappers::forwarder(module, export.address) {
+        let callee: Vec<&sce::Export> = image
+            .exports
+            .iter()
+            .filter(|e| e.is_function && e.address == f.callee)
+            .collect();
+        record["forwarder"] = json!({
+            "callee": format!("{:#x}", f.callee),
+            "callee_nid": callee.iter().find(|e| e.library == library).or(callee.first()).map(|e| e.nid.clone()),
+            "shape": f.shape.as_str(),
+            "returns": match f.shape {
+                crate::wrappers::Shape::CallUd2 => "nothing: ud2 follows the call",
+                crate::wrappers::Shape::CallReturn => "the callee's result, rax unchanged",
+                crate::wrappers::Shape::TailJmp => "what the callee returns: it returns to the caller",
+                crate::wrappers::Shape::ErrnoReturn => "0 where the callee returned 0, else 0x80020000 | the errno the callee returned",
+            },
+            "method": M_FORWARDER,
+            "assumes": A_FORWARDER,
+            "task": TASK_FORWARDER,
+        });
+    }
+    // ps4-abi ABI-130: SCE's conversion of errno wherever it is, outside the two shapes that already
+    // say so; the errno function is __error by its NID, as in ps4-abi ABI-92.
+    if record["errno_wrapper"].is_null() && record["forwarder"]["shape"] != "errno-return" {
+        let error_nid = |address: u64| {
+            let at: Vec<&str> = image
+                .exports
+                .iter()
+                .filter(|e| e.is_function && e.address == address)
+                .map(|e| e.nid.as_str())
+                .collect();
+            crate::wrappers::errno_function_nid(&at)
+        };
+        let conversion =
+            crate::wrappers::errno_conversion(module, export.address, export.size, |target| {
+                error_nid(target).is_some()
+            });
+        if let Some(c) = conversion {
+            record["errno_conversion"] = json!({
+                "errno_function": format!("{:#x}", c.errno_function),
+                "errno_function_nid": error_nid(c.errno_function),
+                "call": format!("{:#x}", c.call_at),
+                "read": format!("{:#x}", c.read_at),
+                "convert": format!("{:#x}", c.convert_at),
+                "ret": format!("{:#x}", c.ret_at),
+                "error": "0x80020000 | errno",
+                "method": M_ERRNO_CONVERSION,
+                "assumes": A_ERRNO_CONVERSION,
+                "task": TASK_ERRNO_CONVERSION,
+            });
+        }
+    }
+    // ps4-abi ABI-85: the direct calls to a syscall stub, read from the instruction stream. Beside the
+    // run's `syscalls`, never merged with them: one was run, the other read (ps4-abi decision-27).
+    if let Some(calls) = crate::wrappers::stub_calls(module, export.address, export.size)
+        .filter(|calls| !calls.is_empty())
+    {
+        let calls: Vec<Value> = calls
+            .iter()
+            .map(|c| {
+                let stub: Vec<&sce::Export> = image
+                    .exports
+                    .iter()
+                    .filter(|e| e.is_function && e.address == c.stub)
+                    .collect();
+                json!({
+                    "at": format!("{:#x}", c.at),
+                    "stub": format!("{:#x}", c.stub),
+                    "stub_nid": stub.iter().find(|e| e.library == library).or(stub.first()).map(|e| e.nid.clone()),
+                    "nr": c.nr,
+                    "unchanged": c.unchanged.iter().map(|r| format!("{r:?}").to_lowercase()).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        record["stub_calls"] = json!({
+            "calls": calls,
+            "method": M_STUB_CALLS,
+            "assumes": A_STUB_CALLS,
+            "task": TASK_STUB_CALLS,
+        });
+    }
+}
+
+/// How every fact of the file is reproduced, by the options it was measured with.
+fn reproduce(options: &Options, import_return: &str) -> Value {
+    let budget = options
+        .budget
+        .map_or_else(String::new, |b| format!(" --budget {b}"));
+    let kernel = options.kernel_table.as_ref().map_or_else(String::new, |t| {
+        format!(
+            " --kernel-arity-from <freebsd@{}>/sys/kern/syscalls.master --kernel-arity-commit {}",
+            t.commit, t.commit
+        )
+    });
+    let probe_budget = options
+        .budget
+        .map_or_else(String::new, |b| format!(", a budget of {b} instructions"));
+    let probe_kernel = if options.kernel_table.is_some() {
+        ", the kernel's arities from FreeBSD's syscalls.master"
+    } else {
+        ""
+    };
+    json!([
+        {
+            "name": "every arity, width, class, access and return below",
+            "command": format!(
+                "atlas_probe::probe of <image> loaded by atlas_image::sce::load_spec, at \
+                 <name>=<address>, import return {import_return}{probe_budget}{probe_kernel}"
+            ),
+        },
+        {
+            "name": "every variadic verdict below",
+            "command": "atlas_probe::disassemble of <image> at <address>, scanned by \
+                        crates/atlas-measure/src/variadic.rs and bounded by the export's \
+                        st_size",
+        },
+        {
+            "name": "the whole file",
+            "command": format!(
+                "atlas-cli measure --image <image> --library {} --import-return \
+                 {import_return}{budget}{kernel}",
+                options.library
+            ),
+        },
+    ])
 }
 
 /// Each other image on the command line that reproduces the whole file, by the flag of its role.

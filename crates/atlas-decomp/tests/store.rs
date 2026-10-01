@@ -103,17 +103,7 @@ fn scratch(name: &str) -> PathBuf {
 /// Every FreeBSD tree pins.toml pins, in its order, where bootstrap fetched it.
 fn trees() -> &'static Vec<Tree> {
     static T: OnceLock<Vec<Tree>> = OnceLock::new();
-    T.get_or_init(|| {
-        let pins = atlas_testkit::pins::Pins::workspace().expect("pins.toml");
-        pins.freebsd
-            .iter()
-            .map(|t| Tree {
-                name: t.name.clone(),
-                commit: t.commit.clone(),
-                dir: atlas_testkit::pins::freebsd(&t.name).unwrap_or_else(|e| panic!("{e}")),
-            })
-            .collect()
-    })
+    T.get_or_init(atlas_testkit::pins::trees)
 }
 
 fn bin() -> &'static PathBuf {

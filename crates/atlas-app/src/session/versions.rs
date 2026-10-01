@@ -61,7 +61,7 @@ impl Session {
     pub fn platforms(&self) -> Vec<String> {
         let mut out = vec![atlas_format::conventions::DEFAULT_PLATFORM.to_string()];
         if let Some(c) = &self.catalog {
-            for p in atlas_format::roots::PLATFORMS.iter().skip(1) {
+            for p in atlas_shared::platforms::PLATFORMS.iter().skip(1) {
                 if c.base.0.join(p).is_dir() {
                     out.push(p.to_string());
                 }
@@ -186,10 +186,10 @@ impl Session {
     /// Open the current library on `platform`, from `measured/<platform>/` and `names/<platform>/`
     /// (PS4's from the directories the session was opened on).
     pub fn select_platform(&mut self, platform: &str) -> Result<(), String> {
-        if !atlas_format::roots::is_platform(platform) {
+        if !atlas_shared::platforms::is_platform(platform) {
             return Err(format!(
                 "{platform} is no platform: one of {}",
-                atlas_format::roots::PLATFORMS.join(", ")
+                atlas_shared::platforms::PLATFORMS.join(", ")
             ));
         }
         if self.any_dirty() {

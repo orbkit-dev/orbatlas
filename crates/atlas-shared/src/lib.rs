@@ -2,13 +2,15 @@
 //! base64 alphabet it is written in ([`SCE_ALPHABET`]), sha256 in hex ([`sha256`], [`sha256_file`]),
 //! the export names of a FreeBSD syscall ([`syscall_export_names`]), the bytes a C spelling occupies
 //! ([`types`]), an ioctl command as FreeBSD's `ioccom.h` reads it ([`ioccom`]), the SCE values of
-//! an ELF ([`sce`]) and git without the GIT_* variables ([`git`]). measured/'s conventions and
-//! models are atlas-format's (decision-8). It depends on nothing of ours, and atlas-probe, which
-//! holds no platform knowledge, never depends on it.
+//! an ELF ([`sce`]), the platforms a store and a measured file name ([`platforms`]) and git
+//! without the GIT_* variables ([`git`]). measured/'s conventions and models are atlas-format's
+//! (decision-8). It depends on nothing of ours, and atlas-probe, which holds no platform knowledge,
+//! never depends on it.
 #![forbid(unsafe_code)]
 
 pub mod git;
 pub mod ioccom;
+pub mod platforms;
 pub mod sce;
 pub mod types;
 

@@ -274,186 +274,7 @@ pub fn found(
         }
     }
     for g in &functions {
-        let Ok(c) = a.function_c(at, g) else {
-            return Err(format!("no C of {}", g.function));
-        };
-        q.c.push(g.clone());
-        for (i, line) in c.lines.iter().enumerate() {
-            for k in 0..line.calls.len() {
-                let call = CallAt {
-                    function: g.clone(),
-                    line: i,
-                    call: k,
-                };
-                q.cards.push(call.clone());
-                q.follows.push((View::C, call));
-            }
-            for (j, t) in line.tokens.iter().enumerate() {
-                if t.text.trim().is_empty() {
-                    continue;
-                }
-                let token = TokenAt {
-                    function: g.clone(),
-                    line: i,
-                    token: j,
-                };
-                q.menus.push(token.clone());
-                match &t.subject {
-                    Some(Subject::Local { storage }) => once(
-                        &mut q.forms,
-                        LocalId {
-                            function: g.clone(),
-                            storage: storage.clone(),
-                        },
-                    ),
-                    Some(Subject::Global { .. }) => {
-                        q.globals.push(token.clone());
-                        if let Ok(p) = a.global_proposal(at, &token) {
-                            form(
-                                a,
-                                &mut q,
-                                FormFor::Global {
-                                    function: g.clone(),
-                                    at: p.start,
-                                    part: Part::Name,
-                                },
-                            );
-                            form(
-                                a,
-                                &mut q,
-                                FormFor::GlobalField {
-                                    function: g.clone(),
-                                    at: p.start,
-                                    offset: p.offset,
-                                    part: Part::Name,
-                                },
-                            );
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        // Each value of a merged variable: a local of its own register and usepoint.
-        if c.banner.is_none() {
-            for v in &c.values {
-                if let Some(storage) = &v.storage {
-                    form(
-                        a,
-                        &mut q,
-                        FormFor::Local {
-                            local: LocalId {
-                                function: g.clone(),
-                                storage: storage.clone(),
-                            },
-                            part: Part::Name,
-                        },
-                    );
-                }
-            }
-        }
-        // Each local: its forms in annotations/, and the C with a name and a type tried.
-        for local in q
-            .forms
-            .clone()
-            .into_iter()
-            .filter(|l| l.function == *g)
-            .enumerate()
-        {
-            let (k, local) = local;
-            for part in [Part::Name, Part::Type] {
-                form(
-                    a,
-                    &mut q,
-                    FormFor::Local {
-                        local: local.clone(),
-                        part,
-                    },
-                );
-            }
-            if let Ok(cf) = a.customize_form(at, &local) {
-                q.trials.push(TrialAsk {
-                    local: local.clone(),
-                    name: typed::local(k),
-                    ty: cf.ty.clone(),
-                });
-            }
-        }
-        // A label of the first unexported start the C calls, else of the function shown.
-        let unexported = c.lines.iter().flat_map(|l| &l.calls).find_map(|k| {
-            let t = k.target.as_ref()?;
-            u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
-        });
-        if c.banner.is_none() {
-            form(
-                a,
-                &mut q,
-                FormFor::Label {
-                    function: g.clone(),
-                    address: unexported.unwrap_or(c.address),
-                },
-            );
-        }
-        if let Ok(l) = a.listing(at, g) {
-            for (i, line) in l.lines.iter().enumerate() {
-                if !line.line.calls.is_empty() {
-                    let call = CallAt {
-                        function: g.clone(),
-                        line: i,
-                        call: 0,
-                    };
-                    q.listing_cards.push(call.clone());
-                    q.follows.push((View::Listing, call));
-                }
-                for (j, t) in line.line.tokens.iter().enumerate() {
-                    if !t.text.trim().is_empty() {
-                        q.listing_menus.push(TokenAt {
-                            function: g.clone(),
-                            line: i,
-                            token: j,
-                        });
-                    }
-                }
-            }
-        }
-        q.listings.push(g.clone());
-        if g.function.starts_with("fn_") {
-            continue;
-        }
-        q.steps.push(g.clone());
-        q.declarations.push(g.clone());
-        q.carries.push(g.clone());
-        q.function_pages.push(g.clone());
-        if a.arg_values(at, g).is_ok_and(|v| !v.is_empty()) {
-            q.arg_values.push(g.clone());
-        }
-        if let Ok(steps) = a.steps(at, g) {
-            for i in 0..steps.steps.len() {
-                let step = StepAt {
-                    function: g.clone(),
-                    step: i,
-                };
-                q.evidence.push(step.clone());
-                q.fill_ins.push(step.clone());
-                if let Ok(fill) = a.fill_in(at, &step) {
-                    for field in fill.fields.iter().filter(|x| x.of.sourced()) {
-                        form(
-                            a,
-                            &mut q,
-                            FormFor::Part {
-                                function: g.clone(),
-                                part: field.of.part(),
-                            },
-                        );
-                    }
-                }
-            }
-        }
-        if let Ok(p) = a.pages_of(at, g) {
-            for page in p.manual.into_iter().chain(p.freebsd) {
-                once(&mut q.pages, page);
-            }
-        }
+        ask_function(a, g, &mut q)?;
     }
 
     // ATL-2.5: the layouts, each one's steps and proposals, and the module state.
@@ -498,6 +319,193 @@ pub fn found(
     Ok(q)
 }
 
+/// Every question of function `g` found by asking `a`: its C, its tokens' menus, calls, locals,
+/// globals and label, its listing, and (an export's) steps, forms and pages.
+fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), String> {
+    let at = a.revision();
+    let Ok(c) = a.function_c(at, g) else {
+        return Err(format!("no C of {}", g.function));
+    };
+    q.c.push(g.clone());
+    for (i, line) in c.lines.iter().enumerate() {
+        for k in 0..line.calls.len() {
+            let call = CallAt {
+                function: g.clone(),
+                line: i,
+                call: k,
+            };
+            q.cards.push(call.clone());
+            q.follows.push((View::C, call));
+        }
+        for (j, t) in line.tokens.iter().enumerate() {
+            if t.text.trim().is_empty() {
+                continue;
+            }
+            let token = TokenAt {
+                function: g.clone(),
+                line: i,
+                token: j,
+            };
+            q.menus.push(token.clone());
+            match &t.subject {
+                Some(Subject::Local { storage }) => once(
+                    &mut q.forms,
+                    LocalId {
+                        function: g.clone(),
+                        storage: storage.clone(),
+                    },
+                ),
+                Some(Subject::Global { .. }) => {
+                    q.globals.push(token.clone());
+                    if let Ok(p) = a.global_proposal(at, &token) {
+                        form(
+                            a,
+                            q,
+                            FormFor::Global {
+                                function: g.clone(),
+                                at: p.start,
+                                part: Part::Name,
+                            },
+                        );
+                        form(
+                            a,
+                            q,
+                            FormFor::GlobalField {
+                                function: g.clone(),
+                                at: p.start,
+                                offset: p.offset,
+                                part: Part::Name,
+                            },
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // Each value of a merged variable: a local of its own register and usepoint.
+    if c.banner.is_none() {
+        for v in &c.values {
+            if let Some(storage) = &v.storage {
+                form(
+                    a,
+                    q,
+                    FormFor::Local {
+                        local: LocalId {
+                            function: g.clone(),
+                            storage: storage.clone(),
+                        },
+                        part: Part::Name,
+                    },
+                );
+            }
+        }
+    }
+    // Each local: its forms in annotations/, and the C with a name and a type tried.
+    for local in q
+        .forms
+        .clone()
+        .into_iter()
+        .filter(|l| l.function == *g)
+        .enumerate()
+    {
+        let (k, local) = local;
+        for part in [Part::Name, Part::Type] {
+            form(
+                a,
+                q,
+                FormFor::Local {
+                    local: local.clone(),
+                    part,
+                },
+            );
+        }
+        if let Ok(cf) = a.customize_form(at, &local) {
+            q.trials.push(TrialAsk {
+                local: local.clone(),
+                name: typed::local(k),
+                ty: cf.ty.clone(),
+            });
+        }
+    }
+    // A label of the first unexported start the C calls, else of the function shown.
+    let unexported = c.lines.iter().flat_map(|l| &l.calls).find_map(|k| {
+        let t = k.target.as_ref()?;
+        u64::from_str_radix(t.function.strip_prefix("fn_")?, 16).ok()
+    });
+    if c.banner.is_none() {
+        form(
+            a,
+            q,
+            FormFor::Label {
+                function: g.clone(),
+                address: unexported.unwrap_or(c.address),
+            },
+        );
+    }
+    if let Ok(l) = a.listing(at, g) {
+        for (i, line) in l.lines.iter().enumerate() {
+            if !line.line.calls.is_empty() {
+                let call = CallAt {
+                    function: g.clone(),
+                    line: i,
+                    call: 0,
+                };
+                q.listing_cards.push(call.clone());
+                q.follows.push((View::Listing, call));
+            }
+            for (j, t) in line.line.tokens.iter().enumerate() {
+                if !t.text.trim().is_empty() {
+                    q.listing_menus.push(TokenAt {
+                        function: g.clone(),
+                        line: i,
+                        token: j,
+                    });
+                }
+            }
+        }
+    }
+    q.listings.push(g.clone());
+    if g.function.starts_with("fn_") {
+        return Ok(());
+    }
+    q.steps.push(g.clone());
+    q.declarations.push(g.clone());
+    q.carries.push(g.clone());
+    q.function_pages.push(g.clone());
+    if a.arg_values(at, g).is_ok_and(|v| !v.is_empty()) {
+        q.arg_values.push(g.clone());
+    }
+    if let Ok(steps) = a.steps(at, g) {
+        for i in 0..steps.steps.len() {
+            let step = StepAt {
+                function: g.clone(),
+                step: i,
+            };
+            q.evidence.push(step.clone());
+            q.fill_ins.push(step.clone());
+            if let Ok(fill) = a.fill_in(at, &step) {
+                for field in fill.fields.iter().filter(|x| x.of.sourced()) {
+                    form(
+                        a,
+                        q,
+                        FormFor::Part {
+                            function: g.clone(),
+                            part: field.of.part(),
+                        },
+                    );
+                }
+            }
+        }
+    }
+    if let Ok(p) = a.pages_of(at, g) {
+        for page in p.manual.into_iter().chain(p.freebsd) {
+            once(&mut q.pages, page);
+        }
+    }
+    Ok(())
+}
+
 /// The `#define` of FreeBSD 11's sys/sys/time.h a binding of `clockid` cites.
 fn freebsd_401() -> Source {
     Source::Freebsd {
@@ -519,17 +527,26 @@ fn reading_of(c: &atlas_api::FunctionC) -> Source {
 /// recorded functions, with the texts atlas_fake::typed names, and a refusal of several.
 fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     let at = a.revision();
-    let lib = tiny::TINY.to_string();
     let mut out: Vec<Edit> = Vec::new();
     let mut add = |e: Edit| {
         if !out.contains(&e) {
             out.push(e);
         }
     };
-    let c_of = |g: &FunctionId| r.c.iter().find(|c| c.function == *g);
     let first = r.c.first().ok_or("the recording holds no C")?;
     let read = reading_of(first);
 
+    function_commands(r, &read, &mut add);
+    layout_commands(r, &read, &mut add);
+    annotation_commands(r, &read, &mut add)?;
+    set_commands(&read, &mut add);
+    let _ = at;
+    Ok(out)
+}
+
+/// The function view's edits: its parts, its name and FreeBSD's page, the sections carried, see
+/// also and ready.
+fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
     // names/: the function view's parts, each with the pick its form offers first.
     for (of, sf) in &r.function_views.source_forms {
         let (FormFor::Part { function, part }, Ok(sf)) = (of, sf) else {
@@ -685,7 +702,10 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
             });
         }
     }
+}
 
+/// The layouts view's edits (ATL-2.5): the structure, its fields, its shape.
+fn layout_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
     // ATL-2.5: the structure, a field named by hand, by its proposal and typed by its proposal, a
     // filler split and a split refused, a field merged.
     // Each with the source its steps offer first, as the layouts view sends it.
@@ -750,7 +770,15 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     for e in structure_edits(r, &layout) {
         add(e);
     }
+}
 
+/// The edits of annotations/ and of the image's data: locals, values, labels, globals.
+fn annotation_commands(
+    r: &Recording,
+    read: &Source,
+    add: &mut dyn FnMut(Edit),
+) -> Result<(), String> {
+    let c_of = |g: &FunctionId| r.c.iter().find(|c| c.function == *g);
     // annotations/: each local named, one refused, one typed as a structure of the image; each
     // value of a merged variable named alone; a label; a global structure, a scalar, a field.
     for (k, form) in r.forms.iter().enumerate() {
@@ -885,7 +913,12 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
             source: data("0x8a4"),
         });
     }
+    Ok(())
+}
 
+/// Every edit of a set (ATL-2.6): of the set the project holds, and a new one.
+fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
+    let lib = tiny::TINY.to_string();
     // ATL-2.6: every edit of a set: of the set the project holds, and a new one.
     let set = tiny::CONSTANTS.to_string();
     let mode = f("sceTinyTakesMode");
@@ -991,8 +1024,6 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     }
     add(Edit::Save { confirmed: vec![] });
     add(Edit::Discard);
-    let _ = at;
-    Ok(out)
 }
 
 /// ATL-6's edits of a recording: a suggestion taken and one no parameter has; a flow's name taken,

@@ -774,168 +774,58 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
         .or(value("arity", "floor"))
         .unwrap_or(0)
         .max(listed);
-    let page_param = |i: usize| {
-        page.and_then(|p| {
-            freebsd_compare::integer_index(p.params.iter().map(|q| q.ty.as_str()), i)
-                .and_then(|j| p.params.get(j))
-                .map(|q| (p, q))
-        })
-    };
-    let proposes = |i: usize, name: bool| -> Vec<Method> {
-        let mut m = Vec::new();
-        if let Some((p, q)) = page_param(i) {
-            if !name || q.name.is_some() {
-                m.push(Method::FreeBsdPage(format!("{}:{}", p.page, p.line)));
-            }
-        }
-        m
-    };
     let mut own_missing: Vec<String> = out
         .iter()
         .skip(1)
         .filter(|e| !e.established)
         .map(|e| e.what.clone())
         .collect();
+    let args = Args {
+        facts,
+        nid,
+        function,
+        callers,
+        ours,
+        page,
+        params,
+        positions: &positions,
+        named: written.or(known),
+    };
     for i in 0..count as usize {
-        let class = generate::param_class(function, i).is_some()
-            && !generate::classes_disagree(function, i);
-        let class_method = if generate::classes_disagree(function, i) {
-            Method::NoneKnown("the callee's use and its callers' disagree (ABI-100)".into())
-        } else if callers {
-            Method::NoneKnown("no use in the callee or its callers showed it".into())
-        } else {
-            Method::CorpusOrConsole
-        };
-        let width = function
-            .widths
-            .iter()
-            .flatten()
-            .any(|w| w.position == i as u64);
-        let param = params
-            .iter()
-            .zip(&positions)
-            .find(|(_, pos)| **pos == Some(i as u64))
-            .map(|(p, _)| p);
-        let backed = param
-            .map(|p| names::backed_parts("param", p))
-            .unwrap_or_default();
-        let named = backed.contains("name")
-            && param.is_some_and(|p| p["name"].as_str().is_some_and(|n| !n.is_empty()));
-        let typed = backed.contains("type");
-        // ps4-abi ABI-142: a type names/ gives with a source is said beside what no measurement showed.
-        let sourced = param
-            .filter(|_| typed)
-            .and_then(|p| p["sources"].as_array())
-            .into_iter()
-            .flatten()
-            .find(|s| {
-                s["for"]
-                    .as_array()
-                    .is_some_and(|f| f.contains(&"type".into()))
-            })
-            .and_then(|s| s["kind"].as_str())
-            .map(|k| Method::Sourced(k.to_string()));
-        let with_sourced = |m: Method| -> Vec<Method> {
-            match (m, &sourced) {
-                (Method::NoneKnown(_), Some(s)) => vec![s.clone()],
-                (m, Some(s)) => vec![m, s.clone()],
-                (m, None) => vec![m],
-            }
-        };
-        // ps4-abi ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
-        // passes, has no class or width to measure.
-        let kernel = if class && width {
-            None
-        } else {
-            not_applicable_arg(facts, nid, i)
-        };
-        let mut elements = Vec::new();
-        for (what, established, method) in [
-            (format!("arg {i} class"), class, class_method),
-            (
-                format!("arg {i} width"),
-                width,
-                Method::NoneKnown("only a use in the callee shows a width".into()),
-            ),
-        ] {
-            match &kernel {
-                Some(why) if !established => not_applicable.push(format!("{what}: {why}")),
-                _ => {
-                    let mut methods = with_sourced(method);
-                    // ps4-abi ABI-144: where it reaches after arithmetic, beside what could establish it.
-                    if !established && what.ends_with("class") {
-                        methods.extend(derived_arg(facts, nid, i));
-                    }
-                    elements.push(Element::measured(what, established, methods))
-                }
-            }
-        }
-        own_missing.extend(
-            elements
-                .iter()
-                .filter(|e| !e.established)
-                .map(|e| e.what.clone()),
-        );
-        out.extend(elements);
-        // ps4-abi decision-41: where a set is bound to it, whether it names every value callers pass.
-        if let Some(v) = written.or(known).and_then(|f| {
-            atlas_choices::constant_sets::argument_values(
-                facts.names,
-                facts.families,
-                f,
-                i,
-                param.and_then(|p| p["type"].as_str()),
-                function,
-            )
-        }) {
-            let gaps: Vec<String> = v
-                .gaps
-                .iter()
-                .map(|(g, _)| atlas_choices::constant_sets::value_words(*g))
-                .collect();
-            let methods = match &v.unread {
-                Some(why) => vec![Method::NoneKnown(format!(
-                    "the set {}'s FreeBSD family is not read: {why}",
-                    v.set.name
-                ))],
-                None => vec![Method::Person(format!(
-                    "a name in the set {} for the value(s) callers pass that it does not name: {}",
-                    v.set.name,
-                    gaps.join(", ")
-                ))],
-            };
-            out.push(Element::chosen(
-                format!("arg {i} values"),
-                v.gaps.is_empty() && v.unread.is_none(),
-                methods,
-            ));
-        }
-        if !ours {
-            continue;
-        }
-        let mut name_methods = proposes(i, true);
-        name_methods.push(Method::Person("a parameter name, with its source".into()));
-        out.push(Element::chosen(
-            format!("arg {i} name"),
-            named,
-            name_methods,
-        ));
-        let mut type_methods = proposes(i, false);
-        type_methods.push(Method::Person("a parameter type, with its source".into()));
-        out.push(Element::chosen(
-            format!("arg {i} type"),
-            typed,
-            type_methods,
-        ));
+        arg_elements(&args, i, &mut out, &mut own_missing, not_applicable);
     }
-    let width = atlas_choices::measured::measured_return(function).is_some();
+    return_elements(&args, entry, known, own_missing, &mut out);
+    // Every layout reached through one of its parameters.
+    for key in layout_keys(facts) {
+        if reached_from(facts, &key).as_deref() == Some(nid)
+            && !past_the_arguments(facts, nid, &key)
+        {
+            for mut e in layout_elements(facts, &key) {
+                e.what = format!("{key}: {}", e.what);
+                out.push(e);
+            }
+        }
+    }
+    out
+}
+
+/// The elements of the return value and of the declaration into `out`: the declaration follows
+/// `own_missing`, what of its own is not established.
+fn return_elements(
+    a: &Args,
+    entry: Option<&Value>,
+    known: Option<&str>,
+    mut own_missing: Vec<String>,
+    out: &mut Vec<Element>,
+) {
+    let width = atlas_choices::measured::measured_return(a.function).is_some();
     if !width {
         own_missing.push("return width".into());
     }
     out.push(Element::measured(
         "return width",
         width,
-        vec![if callers {
+        vec![if a.callers {
             Method::NoneKnown(
                 "its callers' reads and its own writes establish no one width (ABI-28, ABI-18)"
                     .into(),
@@ -944,19 +834,20 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             Method::CorpusOrConsole
         }],
     ));
-    if ours {
+    if a.ours {
         let returns = entry.is_some_and(|e| {
             e["returns"].as_str().is_some_and(|r| !r.trim().is_empty())
                 && names::backed_parts("function", e).contains("returns")
         });
         let mut return_methods = Vec::new();
-        if let Some(p) = page.filter(|p| p.returns.is_some()) {
+        if let Some(p) = a.page.filter(|p| p.returns.is_some()) {
             return_methods.push(Method::FreeBsdPage(format!("{}:{}", p.page, p.line)));
         }
         return_methods.push(Method::Person("a return type, with its source".into()));
         out.push(Element::chosen("return type", returns, return_methods));
         // What the header declares: the generator's own verdict.
-        let declared = generate::function_declaration(facts.measured, facts.names, nid, known);
+        let declared =
+            generate::function_declaration(a.facts.measured, a.facts.names, a.nid, known);
         let exact_declaration = matches!(&declared, Ok(d) if !d.is_unspecified());
         let method = if !own_missing.is_empty() {
             Method::Follows(own_missing.join(", "))
@@ -974,18 +865,184 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             vec![method],
         ));
     }
-    // Every layout reached through one of its parameters.
-    for key in layout_keys(facts) {
-        if reached_from(facts, &key).as_deref() == Some(nid)
-            && !past_the_arguments(facts, nid, &key)
-        {
-            for mut e in layout_elements(facts, &key) {
-                e.what = format!("{key}: {}", e.what);
-                out.push(e);
+}
+
+/// What the checklist of one function's arguments reads of it.
+struct Args<'a, 'f> {
+    facts: &'a Facts<'f>,
+    nid: &'a str,
+    function: &'a model::Function,
+    /// Whether a caller corpus calls it.
+    callers: bool,
+    /// Whether its declaration is ours, not libc's (ps4-abi decision-17).
+    ours: bool,
+    /// The pinned tree's page that proposes its parts.
+    page: Option<&'a Prototype>,
+    /// Its names entry's parameters, and the integer position of each.
+    params: &'a [Value],
+    positions: &'a [Option<u64>],
+    /// Its name: names/', else ps4libdoc's.
+    named: Option<&'a str>,
+}
+
+/// The page's proposal for integer argument `i`, its name (`name`) or its type: where the page
+/// names it.
+fn proposes(page: Option<&Prototype>, i: usize, name: bool) -> Vec<Method> {
+    let mut m = Vec::new();
+    let found = page.and_then(|p| {
+        freebsd_compare::integer_index(p.params.iter().map(|q| q.ty.as_str()), i)
+            .and_then(|j| p.params.get(j))
+            .map(|q| (p, q))
+    });
+    if let Some((p, q)) = found {
+        if !name || q.name.is_some() {
+            m.push(Method::FreeBsdPage(format!("{}:{}", p.page, p.line)));
+        }
+    }
+    m
+}
+
+/// The elements of argument `i` into `out`, those of its own not established into `own_missing`,
+/// and those that do not apply to it into `not_applicable`.
+fn arg_elements(
+    a: &Args,
+    i: usize,
+    out: &mut Vec<Element>,
+    own_missing: &mut Vec<String>,
+    not_applicable: &mut Vec<String>,
+) {
+    let class = generate::param_class(a.function, i).is_some()
+        && !generate::classes_disagree(a.function, i);
+    let class_method = if generate::classes_disagree(a.function, i) {
+        Method::NoneKnown("the callee's use and its callers' disagree (ABI-100)".into())
+    } else if a.callers {
+        Method::NoneKnown("no use in the callee or its callers showed it".into())
+    } else {
+        Method::CorpusOrConsole
+    };
+    let width = a
+        .function
+        .widths
+        .iter()
+        .flatten()
+        .any(|w| w.position == i as u64);
+    let param = a
+        .params
+        .iter()
+        .zip(a.positions)
+        .find(|(_, pos)| **pos == Some(i as u64))
+        .map(|(p, _)| p);
+    let backed = param
+        .map(|p| names::backed_parts("param", p))
+        .unwrap_or_default();
+    let named = backed.contains("name")
+        && param.is_some_and(|p| p["name"].as_str().is_some_and(|n| !n.is_empty()));
+    let typed = backed.contains("type");
+    // ps4-abi ABI-142: a type names/ gives with a source is said beside what no measurement showed.
+    let sourced = param
+        .filter(|_| typed)
+        .and_then(|p| p["sources"].as_array())
+        .into_iter()
+        .flatten()
+        .find(|s| {
+            s["for"]
+                .as_array()
+                .is_some_and(|f| f.contains(&"type".into()))
+        })
+        .and_then(|s| s["kind"].as_str())
+        .map(|k| Method::Sourced(k.to_string()));
+    let with_sourced = |m: Method| -> Vec<Method> {
+        match (m, &sourced) {
+            (Method::NoneKnown(_), Some(s)) => vec![s.clone()],
+            (m, Some(s)) => vec![m, s.clone()],
+            (m, None) => vec![m],
+        }
+    };
+    // ps4-abi ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
+    // passes, has no class or width to measure.
+    let kernel = if class && width {
+        None
+    } else {
+        not_applicable_arg(a.facts, a.nid, i)
+    };
+    let mut elements = Vec::new();
+    for (what, established, method) in [
+        (format!("arg {i} class"), class, class_method),
+        (
+            format!("arg {i} width"),
+            width,
+            Method::NoneKnown("only a use in the callee shows a width".into()),
+        ),
+    ] {
+        match &kernel {
+            Some(why) if !established => not_applicable.push(format!("{what}: {why}")),
+            _ => {
+                let mut methods = with_sourced(method);
+                // ps4-abi ABI-144: where it reaches after arithmetic, beside what could establish it.
+                if !established && what.ends_with("class") {
+                    methods.extend(derived_arg(a.facts, a.nid, i));
+                }
+                elements.push(Element::measured(what, established, methods))
             }
         }
     }
-    out
+    own_missing.extend(
+        elements
+            .iter()
+            .filter(|e| !e.established)
+            .map(|e| e.what.clone()),
+    );
+    out.extend(elements);
+    // ps4-abi decision-41: where a set is bound to it, whether it names every value callers pass.
+    if let Some(v) = a.named.and_then(|f| {
+        atlas_choices::constant_sets::argument_values(
+            a.facts.names,
+            a.facts.families,
+            f,
+            i,
+            param.and_then(|p| p["type"].as_str()),
+            a.function,
+        )
+    }) {
+        let gaps: Vec<String> = v
+            .gaps
+            .iter()
+            .map(|(g, _)| atlas_choices::constant_sets::value_words(*g))
+            .collect();
+        let methods = match &v.unread {
+            Some(why) => vec![Method::NoneKnown(format!(
+                "the set {}'s FreeBSD family is not read: {why}",
+                v.set.name
+            ))],
+            None => vec![Method::Person(format!(
+                "a name in the set {} for the value(s) callers pass that it does not name: {}",
+                v.set.name,
+                gaps.join(", ")
+            ))],
+        };
+        out.push(Element::chosen(
+            format!("arg {i} values"),
+            v.gaps.is_empty() && v.unread.is_none(),
+            methods,
+        ));
+    }
+    if !a.ours {
+        return;
+    }
+    let mut name_methods = proposes(a.page, i, true);
+    name_methods.push(Method::Person("a parameter name, with its source".into()));
+    out.push(Element::chosen(
+        format!("arg {i} name"),
+        named,
+        name_methods,
+    ));
+    let mut type_methods = proposes(a.page, i, false);
+    type_methods.push(Method::Person("a parameter type, with its source".into()));
+    out.push(Element::chosen(
+        format!("arg {i} type"),
+        typed,
+        type_methods,
+    ));
 }
 
 /// Where function `nid` is libc's to declare, what each pinned tree's page says of it: its name (in

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use atlas_shared::platforms::PLATFORMS;
 use sha2::{Digest, Sha256};
 
 use crate::{io, Error, Result};
@@ -15,8 +16,6 @@ use crate::{io, Error, Result};
 pub const MANIFEST: &str = "MANIFEST.tsv";
 /// The index's first line.
 pub const HEADER: &str = "path\tsha256\tbytes\tfrom";
-/// The platforms a store holds: PS4, later PS5, and nothing else.
-pub const PLATFORMS: &[&str] = &["ps4", "ps5"];
 /// Where the raw captures of the console's log live, and the group that names them.
 pub const HARDWARE: &str = "hardware";
 

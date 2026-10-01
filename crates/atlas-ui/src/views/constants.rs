@@ -7,8 +7,9 @@
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    ArgValues, Atlas, BindTarget, ConstantRow, ConstantSet, Edit, Family, FamilyYield, FormFor,
-    FunctionId, HeaderProposal, SetKind, Source, SourceLine, StepKind,
+    ArgValues, Atlas, BindTarget, ConstantList, ConstantRow, ConstantSet, Edit, Family,
+    FamilyYield, FormFor, FunctionId, HeaderProposal, Refusal, SetKind, Source, SourceLine,
+    StepKind,
 };
 
 use super::layouts::{library, send};
@@ -68,6 +69,58 @@ impl ConstantsView {
         self.draft = Draft::default();
     }
 
+    /// The dialog that removes the set shown, and its bindings.
+    #[allow(clippy::too_many_arguments)]
+    fn remove_dialog(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        library: &str,
+        set: Option<&Result<ConstantSet, Refusal>>,
+        status: &mut Option<String>,
+    ) {
+        if let Some(Ok(s)) = set {
+            let r = dialog(
+                ui.ctx(),
+                t,
+                egui::Id::new("remove-set"),
+                "Remove the set",
+                &s.name,
+                360.0,
+                |ui| {
+                    ui.label(format!("Remove {} and its bindings?", s.name));
+                    ui.horizontal(|ui| {
+                        let yes = ui.button("Remove").clicked();
+                        let no = ui.button("Cancel").clicked();
+                        (yes, no)
+                    })
+                    .inner
+                },
+            );
+            let (yes, no) = r.inner;
+            if yes {
+                let e = Edit::ConstantRemove {
+                    library: library.to_string(),
+                    set: s.name.clone(),
+                };
+                match send(atlas, e) {
+                    Ok(a) => {
+                        *status = Some(a.message);
+                        sel.set = None;
+                    }
+                    Err(r) => self.draft.refusal = Some(r.to_string()),
+                }
+            }
+            if yes || no || r.should_close {
+                self.removing = false;
+            }
+        } else {
+            self.removing = false;
+        }
+    }
+
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -118,74 +171,17 @@ impl ConstantsView {
             ui,
             "constants",
             |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&library).color(t.bright).strong());
-                    ui.label(RichText::new("· constant sets").size(t.small).color(t.dim));
-                });
-                ui.label(
-                    RichText::new("a set names the values of a type or a parameter")
-                        .size(t.small)
-                        .color(t.faint),
-                );
-                match &list {
-                    Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
-                    }
-                    Ok(l) => {
-                        for g in &l.groups {
-                            ui.add_space(4.0);
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(g.label.to_uppercase()).color(t.muted));
-                                ui.label(
-                                    RichText::new(g.rows.len().to_string())
-                                        .size(t.small)
-                                        .color(t.dim),
-                                );
-                            });
-                            if g.rows.is_empty() {
-                                ui.label(RichText::new("none").size(t.small).color(t.dim));
-                            }
-                            for r in &g.rows {
-                                let on = if g.id == "proposed" {
-                                    self.proposed.as_ref().is_some_and(|p| p.name == r.name)
-                                } else {
-                                    self.proposed.is_none()
-                                        && sel.set.as_deref() == Some(r.name.as_str())
-                                };
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui
-                                        .selectable_label(on, &r.name)
-                                        .on_hover_text(&r.sub)
-                                        .clicked()
-                                    {
-                                        pick = Some(if g.id == "proposed" {
-                                            Err(r.clone())
-                                        } else {
-                                            Ok(r.name.clone())
-                                        });
-                                    }
-                                    chip(ui, t, &r.badge, badge_tone(&r.badge), None);
-                                });
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&r.sub).size(t.small).color(t.dim),
-                                    )
-                                    .wrap(),
-                                );
-                            }
-                        }
-                    }
-                }
-                ui.add_space(6.0);
-                if ui.button("A new set…").clicked() {
-                    self.new_open = !self.new_open;
-                }
-                if self.new_open {
-                    step_panel::field(ui, "the set's name", &mut self.new_set, "a C identifier");
-                    if ui.button("Make the set").clicked() {
-                        make = true;
-                    }
-                }
+                set_list(
+                    ui,
+                    t,
+                    &library,
+                    &list,
+                    sel,
+                    self.proposed.as_ref(),
+                    (&mut self.new_open, &mut self.new_set),
+                    &mut pick,
+                    &mut make,
+                )
             },
             |ui| match &set {
                 None => match &self.proposed {
@@ -253,44 +249,7 @@ impl ConstantsView {
             },
         );
         if self.removing {
-            if let Some(Ok(s)) = &set {
-                let r = dialog(
-                    ui.ctx(),
-                    t,
-                    egui::Id::new("remove-set"),
-                    "Remove the set",
-                    &s.name,
-                    360.0,
-                    |ui| {
-                        ui.label(format!("Remove {} and its bindings?", s.name));
-                        ui.horizontal(|ui| {
-                            let yes = ui.button("Remove").clicked();
-                            let no = ui.button("Cancel").clicked();
-                            (yes, no)
-                        })
-                        .inner
-                    },
-                );
-                let (yes, no) = r.inner;
-                if yes {
-                    let e = Edit::ConstantRemove {
-                        library: library.clone(),
-                        set: s.name.clone(),
-                    };
-                    match send(atlas, e) {
-                        Ok(a) => {
-                            *status = Some(a.message);
-                            sel.set = None;
-                        }
-                        Err(r) => self.draft.refusal = Some(r.to_string()),
-                    }
-                }
-                if yes || no || r.should_close {
-                    self.removing = false;
-                }
-            } else {
-                self.removing = false;
-            }
+            self.remove_dialog(ui, t, atlas, sel, &library, set.as_ref(), status);
         }
         if make {
             let name = self.new_set.trim().to_string();
@@ -315,6 +274,86 @@ impl ConstantsView {
                 self.steps = StepPanel::default();
             }
             None => {}
+        }
+    }
+}
+
+/// The library's sets, by group, each with its badge; a set picked (`Ok`) or a proposed one
+/// (`Err`) into `pick`; a new set asked for, named in the form `new_open` shows, into `make`.
+#[allow(clippy::too_many_arguments)]
+fn set_list(
+    ui: &mut Ui,
+    t: &Theme,
+    library: &str,
+    list: &Result<ConstantList, Refusal>,
+    sel: &Selection,
+    proposed: Option<&ConstantRow>,
+    (new_open, new_set): (&mut bool, &mut String),
+    pick: &mut Option<Result<String, ConstantRow>>,
+    make: &mut bool,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(library).color(t.bright).strong());
+        ui.label(RichText::new("· constant sets").size(t.small).color(t.dim));
+    });
+    ui.label(
+        RichText::new("a set names the values of a type or a parameter")
+            .size(t.small)
+            .color(t.faint),
+    );
+    match list {
+        Err(r) => {
+            ui.label(RichText::new(r.to_string()).color(t.red));
+        }
+        Ok(l) => {
+            for g in &l.groups {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(g.label.to_uppercase()).color(t.muted));
+                    ui.label(
+                        RichText::new(g.rows.len().to_string())
+                            .size(t.small)
+                            .color(t.dim),
+                    );
+                });
+                if g.rows.is_empty() {
+                    ui.label(RichText::new("none").size(t.small).color(t.dim));
+                }
+                for r in &g.rows {
+                    let on = if g.id == "proposed" {
+                        proposed.is_some_and(|p| p.name == r.name)
+                    } else {
+                        proposed.is_none() && sel.set.as_deref() == Some(r.name.as_str())
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .selectable_label(on, &r.name)
+                            .on_hover_text(&r.sub)
+                            .clicked()
+                        {
+                            *pick = Some(if g.id == "proposed" {
+                                Err(r.clone())
+                            } else {
+                                Ok(r.name.clone())
+                            });
+                        }
+                        chip(ui, t, &r.badge, badge_tone(&r.badge), None);
+                    });
+                    ui.add(
+                        egui::Label::new(RichText::new(&r.sub).size(t.small).color(t.dim)).wrap(),
+                    );
+                }
+            }
+        }
+    }
+    ui.add_space(6.0);
+    if ui.button("A new set…").clicked() {
+        *new_open = !*new_open;
+    }
+    if *new_open {
+        step_panel::field(ui, "the set's name", new_set, "a C identifier");
+        if ui.button("Make the set").clicked() {
+            *make = true;
         }
     }
 }

@@ -375,7 +375,7 @@ fn a_carry_is_written_as_it_is_read() {
 /// check accepts them (how the page renders is atlas-generate's). The control: unlinkat's paragraph of ERRORS, chosen too, is refused naming `fd`.
 #[test]
 fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
-    let trees = support::trees();
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
     let descriptions = atlas_external::freebsd_doc::pinned_descriptions(&trees).expect("described");
     let mut docs = Docs::of(
         &trees,

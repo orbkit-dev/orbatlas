@@ -287,7 +287,45 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         ..base.clone()
     })));
 
-    // names/: the spike's function, its name, a parameter, its return, doc, error, page, arity.
+    plans.extend(name_plans(r, c, &read));
+
+    plans.extend(structure_plans(r, c, &read));
+
+    plans.extend(data_plans(c, &read));
+
+    // constants: a value of a set not made, then every other edit of a set, each over a set made.
+    let set = "atlas_set".to_string();
+    plans.push(plan(Edit::ConstantValue {
+        library: LIBRARY.into(),
+        set: set.clone(),
+        value: 1,
+        name: "SCE_RANDOM_ATLAS".into(),
+        source: read.clone(),
+    }));
+    plans.extend(function_view_plans(r));
+    plans.extend(see_also_plans(r));
+    plans.extend(set_plans(&read, set));
+    plans.extend(code_view_plans(r, first)?);
+
+    // Save and discard, each over the first local named.
+    let named = Edit::Local(CustomizeLocal {
+        name: typed::local(0),
+        ..base
+    });
+    for edit in [Edit::Save { confirmed: vec![] }, Edit::Discard] {
+        plans.push(Plan {
+            setup: vec![named.clone()],
+            edit,
+        });
+    }
+    Ok(plans)
+}
+
+/// names/: the spike's function, its name, a parameter, its return, doc, error, page, arity,
+/// and a section of FreeBSD's page carried.
+fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
+    let function = c.function.clone();
+    let mut plans = Vec::new();
     for name in [c.name.clone(), format!("{}Wrong", c.name)] {
         plans.push(plan(Edit::FunctionName {
             function: function.clone(),
@@ -363,6 +401,15 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         carried: true,
     }));
 
+    plans
+}
+
+/// A structure, by a layout key of the function's first parameter, and its edits; a merge of
+/// ranges libSceRandom does not have.
+fn structure_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
+    let function = c.function.clone();
+    let address = c.address;
+    let mut plans = Vec::new();
     // A structure, by a layout key of the function's first parameter: named, a field named, a
     // filler split and a field merged.
     let layout = format!("{LIBRARY}:{NID}:arg0");
@@ -412,6 +459,14 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         source: read.clone(),
     }));
 
+    plans
+}
+
+/// annotations/: a label, a global, a scalar over its first bytes and a field of it.
+fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
+    let function = c.function.clone();
+    let address = c.address;
+    let mut plans = Vec::new();
     // annotations/: a label of the first unexported call, else of the function shown; a global
     // over the first data address the C names (else the function's own, which is refused as
     // data), a scalar over its first bytes and a field of the structure laid there.
@@ -464,17 +519,12 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         source: read.clone(),
     }));
 
-    // constants: a value of a set not made, then every other edit of a set, each over a set made.
-    let set = "atlas_set".to_string();
-    plans.push(plan(Edit::ConstantValue {
-        library: LIBRARY.into(),
-        set: set.clone(),
-        value: 1,
-        name: "SCE_RANDOM_ATLAS".into(),
-        source: read.clone(),
-    }));
-    plans.extend(function_view_plans(r));
-    plans.extend(see_also_plans(r));
+    plans
+}
+
+/// Every edit of a set but a value, each over the set `set` made.
+fn set_plans(read: &Source, set: String) -> Vec<Plan> {
+    let mut plans = Vec::new();
     let made = Edit::ConstantNew {
         library: LIBRARY.into(),
         set: set.clone(),
@@ -525,20 +575,7 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
             edit,
         });
     }
-    plans.extend(code_view_plans(r, first)?);
-
-    // Save and discard, each over the first local named.
-    let named = Edit::Local(CustomizeLocal {
-        name: typed::local(0),
-        ..base
-    });
-    for edit in [Edit::Save { confirmed: vec![] }, Edit::Discard] {
-        plans.push(Plan {
-            setup: vec![named.clone()],
-            edit,
-        });
-    }
-    Ok(plans)
+    plans
 }
 
 /// ATL-2.3: an edit of each part the function view fills in, of each function recorded whole

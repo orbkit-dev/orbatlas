@@ -49,7 +49,6 @@ pub(super) fn read_run(
 ) -> Result<Run, String> {
     let dir = manifest.dir.as_path();
     let shown = manifest.path.display().to_string();
-    let run = |r: Result<(), String>| r.map_err(|e| format!("{shown}: {e}"));
     let Record {
         doc,
         id,
@@ -101,139 +100,45 @@ pub(super) fn read_run(
     // A run of a binary that carries its build's nonce (ps4-abi ABI-102): what its runtime prints, and the
     // controls it must state, are held to the runtime of that task. An older run is read as it was.
     let nonce = doc["harness"]["nonce"].is_string();
-    let measures = |method: &str| {
-        targets
-            .values()
-            .any(|t| t["method"].as_str() == Some(method))
-    };
-
-    // The controls first. A run whose control fails yields nothing of what that control gates, and
-    // says so: two fills are gated by the two-fills control, a page-boundary search by the guard
-    // control when the run states one (ps4-abi ABI-102), and by the two-fills control in a run from before.
-    let control_verdict =
-        control_verdict(&doc, manifest.layout, &by_tag, nonce, measures("two-fills")).map_err(e)?;
-    let guard_verdict =
-        match doc.get("guard") {
-            None if nonce && measures("read-extent-search") => return Err(e(
-                "the run searches for read floors and states no guard control, which a run with a \
-                 nonce must (ABI-102)"
-                    .into(),
-            )),
-            None => None,
-            Some(g) => Some(guard(g, &by_tag, targets, &context).map_err(e)?),
-        };
-    let control_passed = control_verdict
-        .as_ref()
-        .is_some_and(|c| c["passed"] == true);
-    let floors_passed = match &guard_verdict {
-        Some(g) => g["passed"] == true,
-        None => control_passed,
-    };
-
+    let gates = gates(&doc, manifest.layout, &by_tag, targets, &context, nonce).map_err(e)?;
     let (mut record, root) = run_record(
         manifest,
         &doc,
         (log_name, &log_bytes),
         rows,
         by_tag.get("stamp"),
-        control_verdict.as_ref(),
-        guard_verdict.as_ref(),
+        gates.control.as_ref(),
+        gates.guard.as_ref(),
     )
     .map_err(e)?;
 
+    let reading = Reading {
+        doc: &doc,
+        external,
+        by_tag: &by_tag,
+        void,
+        layout: manifest.layout,
+        nonce,
+        log_text: &log_text,
+        control_passed: gates.control_passed,
+        floors_passed: gates.floors_passed,
+    };
     let mut observed = Vec::new();
     let mut libraries = BTreeSet::new();
     // Tag → a stepped target's control verdict (ps4-abi ABI-55), kept in the run's entry.
     let mut stepped_verdicts = Map::new();
-    let mut known_cache: BTreeMap<
-        (String, String),
-        BTreeMap<String, atlas_external::ps4libdoc::Known>,
-    > = BTreeMap::new();
+    let mut known_cache = BTreeMap::new();
     for (tag, target) in targets {
-        let t = target
-            .as_object()
-            .ok_or_else(|| e(format!("targets.{tag} is an object")))?;
-        run(unknown_keys(t, TARGET_KEYS, &format!("targets.{tag}")))?;
-        let function = strings(&t["function"], "function").map_err(e)?.to_string();
-        let library = strings(&t["library"], "library").map_err(e)?.to_string();
-        let module = strings(&t["module"], "module").map_err(e)?.to_string();
-        let arg = t["arg"]
-            .as_u64()
-            .ok_or_else(|| e(format!("targets.{tag}.arg is a number")))?;
-        let task = strings(&t["task"], "task").map_err(e)?.to_string();
-        // ⚠ The library is not taken on trust: the function's name has to hash to a NID the module
-        // exports under that library, per ps4libdoc's dump of it.
-        let id = nid(&function);
-        let since = exported_since(&mut known_cache, external, &function, &library, &module)?
-            .ok_or_else(|| {
-                e(format!(
-                    "targets.{tag}: {function} ({id}) is not an export of {library} in {module} \
-                     according to external/"
-                ))
-            })?;
-        libraries.insert(library.clone());
-        // A stepped target is gated by its own control steps, whose verdict the run keeps (ps4-abi ABI-55):
-        // what a refused call answered is a result, so its steps are kept with their rc.
-        let gated = match t["method"].as_str() {
-            Some("read-extent-search") => floors_passed,
-            Some("stepped") => true,
-            _ => control_passed,
-        };
-        if !gated {
-            continue;
-        }
-        let key = format!("{library}:{id}:arg{arg}");
-        let from = json!({"function": function, "function_nid": id, "arg": arg, "exported": since});
-        let lines = by_tag.get(tag.as_str()).cloned().unwrap_or_default();
-        if lines.is_empty() {
-            return Err(e(format!(
-                "targets.{tag}: the log has no line with this tag"
-            )));
-        }
-        if let Some(reason) = void.and_then(|v| v.get(tag)) {
-            let reason = strings(reason, "a void reason").map_err(e)?;
-            observed.push(Observed {
-                key,
-                library,
-                kind: Kind::Void,
-                from,
-                task,
-                value: json!({"run": id_of(&doc), "tag": tag, "log_lines": span(&lines), "reason": reason}),
-            });
-            continue;
-        }
-        // A target the harness reports it skipped is a line of text and nothing else. A stepped one
-        // still states its verdict: none of its control steps was read.
-        if lines.iter().all(|l| matches!(l.entry, Entry::Text(_))) {
-            if t["method"] == "stepped" {
-                stepped_verdicts.insert(
-                    tag.clone(),
-                    json!({"control_steps": [], "passed": false, "why": "not stepped: the run printed text only"}),
-                );
-            }
-            continue;
-        }
-        let (kind, mut value) = observe(
+        let (library, seen) = read_target(
+            &reading,
             tag,
-            t,
-            &lines,
-            manifest.layout,
-            nonce,
-            &log_text,
+            target,
+            &mut known_cache,
             &mut stepped_verdicts,
-        )
-        .map_err(e)?;
-        value["run"] = json!(id_of(&doc));
-        value["tag"] = json!(tag);
-        with_inputs(&mut value, t, tag).map_err(e)?;
-        observed.push(Observed {
-            key,
-            library,
-            kind,
-            from,
-            task,
-            value,
-        });
+            &e,
+        )?;
+        libraries.insert(library);
+        observed.extend(seen);
     }
     if let Some(void) = void {
         if let Some(tag) = void.keys().find(|t| !targets.contains_key(*t)) {
@@ -244,7 +149,7 @@ pub(super) fn read_run(
         record.insert("stepped".into(), Value::Object(stepped_verdicts));
     }
 
-    corroborate(&doc, &mut observed, control_passed).map_err(e)?;
+    corroborate(&doc, &mut observed, gates.control_passed).map_err(e)?;
 
     Ok(Run {
         id: id.to_string(),
@@ -253,6 +158,170 @@ pub(super) fn read_run(
         observed,
         libraries,
     })
+}
+
+/// The controls' verdicts, and what each lets through. A run whose control fails yields nothing of
+/// what that control gates, and says so: two fills are gated by the two-fills control, a
+/// page-boundary search by the guard control when the run states one (ps4-abi ABI-102), and by the
+/// two-fills control in a run from before.
+struct Gates {
+    control: Option<Value>,
+    guard: Option<Value>,
+    control_passed: bool,
+    floors_passed: bool,
+}
+
+fn gates(
+    doc: &Value,
+    layout: Layout,
+    by_tag: &ByTag,
+    targets: &Map<String, Value>,
+    context: &BTreeSet<&str>,
+    nonce: bool,
+) -> Result<Gates, String> {
+    let measures = |method: &str| {
+        targets
+            .values()
+            .any(|t| t["method"].as_str() == Some(method))
+    };
+    let control = control_verdict(doc, layout, by_tag, nonce, measures("two-fills"))?;
+    let guard =
+        match doc.get("guard") {
+            None if nonce && measures("read-extent-search") => return Err(
+                "the run searches for read floors and states no guard control, which a run with a \
+                 nonce must (ABI-102)"
+                    .into(),
+            ),
+            None => None,
+            Some(g) => Some(guard(g, by_tag, targets, context)?),
+        };
+    let control_passed = control.as_ref().is_some_and(|c| c["passed"] == true);
+    let floors_passed = match &guard {
+        Some(g) => g["passed"] == true,
+        None => control_passed,
+    };
+    Ok(Gates {
+        control,
+        guard,
+        control_passed,
+        floors_passed,
+    })
+}
+
+/// What reading each target of a run needs: the run, its lines by tag, the targets it declares
+/// void, and what its controls let through.
+struct Reading<'a, 'l> {
+    doc: &'a Value,
+    external: &'a Path,
+    by_tag: &'a ByTag<'l>,
+    void: Option<&'a Map<String, Value>>,
+    layout: Layout,
+    nonce: bool,
+    log_text: &'a str,
+    control_passed: bool,
+    floors_passed: bool,
+}
+
+/// The cache of ps4libdoc's names per (library, module) a run's targets are held to.
+type KnownCache = BTreeMap<(String, String), BTreeMap<String, atlas_external::ps4libdoc::Known>>;
+
+/// One target of a run: its library, and what it observed, unless its control did not let it
+/// through or the log printed only text for it. `e` names the run in an error.
+fn read_target(
+    r: &Reading,
+    tag: &String,
+    target: &Value,
+    known_cache: &mut KnownCache,
+    stepped_verdicts: &mut Map<String, Value>,
+    e: &dyn Fn(String) -> String,
+) -> Result<(String, Option<Observed>), String> {
+    let t = target
+        .as_object()
+        .ok_or_else(|| e(format!("targets.{tag} is an object")))?;
+    unknown_keys(t, TARGET_KEYS, &format!("targets.{tag}")).map_err(e)?;
+    let function = strings(&t["function"], "function").map_err(e)?.to_string();
+    let library = strings(&t["library"], "library").map_err(e)?.to_string();
+    let module = strings(&t["module"], "module").map_err(e)?.to_string();
+    let arg = t["arg"]
+        .as_u64()
+        .ok_or_else(|| e(format!("targets.{tag}.arg is a number")))?;
+    let task = strings(&t["task"], "task").map_err(e)?.to_string();
+    // ⚠ The library is not taken on trust: the function's name has to hash to a NID the module
+    // exports under that library, per ps4libdoc's dump of it.
+    let id = nid(&function);
+    let since = exported_since(known_cache, r.external, &function, &library, &module)?.ok_or_else(
+        || {
+            e(format!(
+                "targets.{tag}: {function} ({id}) is not an export of {library} in {module} \
+                 according to external/"
+            ))
+        },
+    )?;
+    // A stepped target is gated by its own control steps, whose verdict the run keeps (ps4-abi ABI-55):
+    // what a refused call answered is a result, so its steps are kept with their rc.
+    let gated = match t["method"].as_str() {
+        Some("read-extent-search") => r.floors_passed,
+        Some("stepped") => true,
+        _ => r.control_passed,
+    };
+    if !gated {
+        return Ok((library, None));
+    }
+    let key = format!("{library}:{id}:arg{arg}");
+    let from = json!({"function": function, "function_nid": id, "arg": arg, "exported": since});
+    let lines = r.by_tag.get(tag.as_str()).cloned().unwrap_or_default();
+    if lines.is_empty() {
+        return Err(e(format!(
+            "targets.{tag}: the log has no line with this tag"
+        )));
+    }
+    if let Some(reason) = r.void.and_then(|v| v.get(tag)) {
+        let reason = strings(reason, "a void reason").map_err(e)?;
+        let value =
+            json!({"run": id_of(r.doc), "tag": tag, "log_lines": span(&lines), "reason": reason});
+        let seen = Observed {
+            key,
+            library: library.clone(),
+            kind: Kind::Void,
+            from,
+            task,
+            value,
+        };
+        return Ok((library, Some(seen)));
+    }
+    // A target the harness reports it skipped is a line of text and nothing else. A stepped one
+    // still states its verdict: none of its control steps was read.
+    if lines.iter().all(|l| matches!(l.entry, Entry::Text(_))) {
+        if t["method"] == "stepped" {
+            stepped_verdicts.insert(
+                tag.clone(),
+                json!({"control_steps": [], "passed": false, "why": "not stepped: the run printed text only"}),
+            );
+        }
+        return Ok((library, None));
+    }
+    let (kind, mut value) = observe(
+        tag,
+        t,
+        &lines,
+        r.layout,
+        r.nonce,
+        r.log_text,
+        stepped_verdicts,
+    )
+    .map_err(e)?;
+    value["run"] = json!(id_of(r.doc));
+    value["tag"] = json!(tag);
+    with_inputs(&mut value, t, tag).map_err(e)?;
+    let seen = Observed {
+        key,
+        library: library.clone(),
+        kind,
+        from,
+        task,
+        value,
+    };
+    Ok((library, Some(seen)))
 }
 
 /// A run's record as read: the document held to its schema and its place, and its log.

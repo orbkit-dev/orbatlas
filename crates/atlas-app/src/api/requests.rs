@@ -565,87 +565,14 @@ impl App {
                 layout,
                 name,
                 source,
-            } => {
-                let lib = layout_library(layout)?.library;
-                let proposed = self
-                    .layout_proposals(self.revision(), layout, None)
-                    .ok()
-                    .and_then(|p| {
-                        p.names
-                            .into_iter()
-                            .find(|n| n.name == *name && n.source == *source)
-                    });
-                match proposed {
-                    Some(n) => vec![Req::TakeName {
-                        lib,
-                        key: layout.clone(),
-                        field: None,
-                        rank: n.rank as usize,
-                    }],
-                    None => vec![Req::LayoutCommit {
-                        lib,
-                        key: layout.clone(),
-                        target: Target::StructureName,
-                        text: name.clone(),
-                        source: Some(source.clone()),
-                        field: Some("name"),
-                    }],
-                }
-            }
+            } => vec![self.structure_request(layout, name, source)?],
             Edit::Field {
                 layout,
                 index,
                 part,
                 text,
                 source,
-            } => {
-                let lib = layout_library(layout)?.library;
-                let proposals = self
-                    .layout_proposals(self.revision(), layout, Some(*index))
-                    .ok();
-                let taken = proposals.and_then(|p| match part {
-                    Part::Name => p
-                        .names
-                        .into_iter()
-                        .find(|n| n.name == *text && n.source == *source)
-                        .map(|n| Req::TakeName {
-                            lib: lib.clone(),
-                            key: layout.clone(),
-                            field: Some(*index),
-                            rank: n.rank as usize,
-                        }),
-                    Part::Type => p
-                        .types
-                        .into_iter()
-                        .find(|t| {
-                            t.ty == *text
-                                && *source
-                                    == Source::Measurement {
-                                        fact: t.why.clone(),
-                                    }
-                        })
-                        .map(|t| Req::TakeType {
-                            lib: lib.clone(),
-                            key: layout.clone(),
-                            index: *index,
-                            rank: t.rank as usize,
-                        }),
-                });
-                match taken {
-                    Some(r) => vec![r],
-                    None => vec![Req::LayoutCommit {
-                        lib,
-                        key: layout.clone(),
-                        target: Target::Field {
-                            index: *index,
-                            part: function::part(*part),
-                        },
-                        text: text.clone(),
-                        source: Some(source.clone()),
-                        field: Some("text"),
-                    }],
-                }
-            }
+            } => vec![self.field_request(layout, *index, *part, text, source)?],
             Edit::Split { layout, at } => vec![Req::Split {
                 lib: layout_library(layout)?.library,
                 key: layout.clone(),
@@ -741,142 +668,133 @@ impl App {
         })
     }
 
+    /// A structure's name: a proposal taken where it is one, else the line committed.
+    fn structure_request(&self, layout: &str, name: &str, source: &Source) -> Result<Req, Refusal> {
+        let lib = layout_library(layout)?.library;
+        let proposed = self
+            .layout_proposals(self.revision(), layout, None)
+            .ok()
+            .and_then(|p| {
+                p.names
+                    .into_iter()
+                    .find(|n| n.name == *name && n.source == *source)
+            });
+        Ok(match proposed {
+            Some(n) => Req::TakeName {
+                lib,
+                key: layout.to_string(),
+                field: None,
+                rank: n.rank as usize,
+            },
+            None => Req::LayoutCommit {
+                lib,
+                key: layout.to_string(),
+                target: Target::StructureName,
+                text: name.to_string(),
+                source: Some(source.clone()),
+                field: Some("name"),
+            },
+        })
+    }
+
+    /// A field's name or type: a proposal taken where it is one, else the line committed.
+    fn field_request(
+        &self,
+        layout: &str,
+        index: usize,
+        part: Part,
+        text: &str,
+        source: &Source,
+    ) -> Result<Req, Refusal> {
+        let lib = layout_library(layout)?.library;
+        let proposals = self
+            .layout_proposals(self.revision(), layout, Some(index))
+            .ok();
+        let taken = proposals.and_then(|p| match part {
+            Part::Name => p
+                .names
+                .into_iter()
+                .find(|n| n.name == *text && n.source == *source)
+                .map(|n| Req::TakeName {
+                    lib: lib.clone(),
+                    key: layout.to_string(),
+                    field: Some(index),
+                    rank: n.rank as usize,
+                }),
+            Part::Type => p
+                .types
+                .into_iter()
+                .find(|t| {
+                    t.ty == *text
+                        && *source
+                            == Source::Measurement {
+                                fact: t.why.clone(),
+                            }
+                })
+                .map(|t| Req::TakeType {
+                    lib: lib.clone(),
+                    key: layout.to_string(),
+                    index,
+                    rank: t.rank as usize,
+                }),
+        });
+        Ok(taken.unwrap_or_else(|| Req::LayoutCommit {
+            lib,
+            key: layout.to_string(),
+            target: Target::Field {
+                index,
+                part: function::part(part),
+            },
+            text: text.to_string(),
+            source: Some(source.clone()),
+            field: Some("text"),
+        }))
+    }
+
     /// An edit made on the code: a local, a value, a structure of the image, a label, a global.
     fn code_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
-        let f_of = |f: &FunctionId| (f.library.clone(), f.function.clone());
         Ok(match edit {
-            Edit::Local(c) => {
-                let form = self.customize_form(self.revision(), &c.local)?;
-                let address = self.c_of(&c.local.function)?.address;
-                let storage = code::storage_of(&c.local.storage).map_err(refused)?;
-                let (lib, nid) = f_of(&c.local.function);
-                let target = |part: crate::Part| Target::Local {
-                    function: address,
-                    storage,
-                    part,
-                };
-                let mut reqs = vec![Req::Annotate {
-                    lib: lib.clone(),
-                    nid: nid.clone(),
-                    target: target(crate::Part::Name),
-                    text: c.name.clone(),
-                    source: c.source.clone(),
-                    field: Some("name"),
-                }];
-                if c.ty != form.ty || c.array != form.array {
-                    reqs.push(Req::Annotate {
-                        lib,
-                        nid,
-                        target: target(crate::Part::Type),
-                        text: c.declared(),
-                        source: c.source.clone(),
-                        field: Some("type"),
-                    });
-                }
-                reqs
-            }
+            Edit::Local(c) => self.local_requests(c)?,
             Edit::Value {
                 function,
                 storage,
                 name,
                 source,
-            } => {
-                let c = self.c_of(function)?;
-                let at = c
-                    .values
-                    .iter()
-                    .position(|v| v.storage.as_ref() == Some(storage))
-                    .and_then(|k| {
-                        c.lines.iter().enumerate().find_map(|(i, l)| {
-                            l.tokens
-                                .iter()
-                                .position(|t| t.value == Some(k))
-                                .map(|j| (i, j))
-                        })
-                    })
-                    .ok_or_else(|| {
-                        missing(format!(
-                            "no value of a merged variable is {}",
-                            storage.words()
-                        ))
-                    })?;
-                let (lib, nid) = f_of(function);
-                vec![Req::Value {
-                    lib,
-                    nid,
-                    at,
-                    text: name.clone(),
-                    source: source.clone(),
-                }]
-            }
+            } => vec![self.value_request(function, storage, name, source)?],
             Edit::ImageStructure {
                 function,
                 name,
                 size,
                 source,
-            } => {
-                let (lib, nid) = f_of(function);
-                vec![Req::Annotate {
-                    lib,
-                    nid,
-                    target: Target::Structure { size: *size },
-                    text: name.clone(),
-                    source: source.clone(),
-                    field: Some("name"),
-                }]
-            }
+            } => vec![annotate(
+                function,
+                Target::Structure { size: *size },
+                name,
+                source,
+                "name",
+            )],
             Edit::Label {
                 function,
                 address,
                 name,
                 source,
-            } => {
-                let c = self.c_of(function)?;
-                let callee = format!("fn_{address:x}");
-                let line = c.lines.iter().position(|l| {
-                    l.calls
-                        .iter()
-                        .any(|k| k.target.as_ref().is_some_and(|t| t.function == callee))
-                });
-                let from = match line {
-                    Some(i) => LabelFrom::C(i),
-                    None if *address == c.address => LabelFrom::Shown,
-                    None => {
-                        return Err(missing(format!(
-                            "the C of {} calls no {callee}, and is not at {address:#x}",
-                            function.function
-                        )))
-                    }
-                };
-                let (lib, nid) = f_of(function);
-                vec![Req::Label {
-                    lib,
-                    nid,
-                    from,
-                    text: name.clone(),
-                    source: source.clone(),
-                }]
-            }
+            } => vec![self.label_request(function, *address, name, source)?],
             Edit::Global {
                 function,
                 at,
                 size,
                 name,
                 source,
-            } => {
-                let (lib, nid) = f_of(function);
-                vec![Req::Annotate {
-                    lib,
-                    nid,
-                    target: Target::Global {
-                        at: *at,
-                        size: *size,
-                    },
-                    text: name.clone(),
-                    source: source.clone(),
-                    field: Some("name"),
-                }]
-            }
+            } => vec![annotate(
+                function,
+                Target::Global {
+                    at: *at,
+                    size: *size,
+                },
+                name,
+                source,
+                "name",
+            )],
             Edit::GlobalScalar {
                 function,
                 at,
@@ -884,21 +802,17 @@ impl App {
                 part,
                 text,
                 source,
-            } => {
-                let (lib, nid) = f_of(function);
-                vec![Req::Annotate {
-                    lib,
-                    nid,
-                    target: Target::GlobalScalar {
-                        at: *at,
-                        size: *size,
-                        part: function::part(*part),
-                    },
-                    text: text.clone(),
-                    source: source.clone(),
-                    field: Some(words(*part)),
-                }]
-            }
+            } => vec![annotate(
+                function,
+                Target::GlobalScalar {
+                    at: *at,
+                    size: *size,
+                    part: function::part(*part),
+                },
+                text,
+                source,
+                words(*part),
+            )],
             Edit::GlobalField {
                 function,
                 at,
@@ -907,22 +821,18 @@ impl App {
                 part,
                 text,
                 source,
-            } => {
-                let (lib, nid) = f_of(function);
-                vec![Req::Annotate {
-                    lib,
-                    nid,
-                    target: Target::GlobalField {
-                        at: *at,
-                        offset: *offset,
-                        size: *size,
-                        part: function::part(*part),
-                    },
-                    text: text.clone(),
-                    source: source.clone(),
-                    field: Some(words(*part)),
-                }]
-            }
+            } => vec![annotate(
+                function,
+                Target::GlobalField {
+                    at: *at,
+                    offset: *offset,
+                    size: *size,
+                    part: function::part(*part),
+                },
+                text,
+                source,
+                words(*part),
+            )],
             Edit::MergeRanges {
                 function,
                 start,
@@ -930,17 +840,113 @@ impl App {
                 end,
                 name,
                 source,
-            } => {
-                let (lib, nid) = f_of(function);
-                vec![Req::MergeRanges {
-                    lib,
-                    nid,
-                    range: (*start, *middle, *end),
-                    text: name.clone(),
-                    source: source.clone(),
-                }]
-            }
+            } => vec![Req::MergeRanges {
+                lib: function.library.clone(),
+                nid: function.function.clone(),
+                range: (*start, *middle, *end),
+                text: name.clone(),
+                source: source.clone(),
+            }],
             _ => return Err(refused("not an edit of the code")),
+        })
+    }
+
+    /// A local's name, and its type where it changes.
+    fn local_requests(&self, c: &atlas_api::CustomizeLocal) -> Result<Vec<Req>, Refusal> {
+        let form = self.customize_form(self.revision(), &c.local)?;
+        let address = self.c_of(&c.local.function)?.address;
+        let storage = code::storage_of(&c.local.storage).map_err(refused)?;
+        let target = |part: crate::Part| Target::Local {
+            function: address,
+            storage,
+            part,
+        };
+        let mut reqs = vec![annotate(
+            &c.local.function,
+            target(crate::Part::Name),
+            &c.name,
+            &c.source,
+            "name",
+        )];
+        if c.ty != form.ty || c.array != form.array {
+            reqs.push(annotate(
+                &c.local.function,
+                target(crate::Part::Type),
+                &c.declared(),
+                &c.source,
+                "type",
+            ));
+        }
+        Ok(reqs)
+    }
+
+    /// One value of a merged variable named, found by the token that prints it.
+    fn value_request(
+        &self,
+        function: &FunctionId,
+        storage: &atlas_api::Storage,
+        name: &str,
+        source: &Source,
+    ) -> Result<Req, Refusal> {
+        let c = self.c_of(function)?;
+        let at = c
+            .values
+            .iter()
+            .position(|v| v.storage.as_ref() == Some(storage))
+            .and_then(|k| {
+                c.lines.iter().enumerate().find_map(|(i, l)| {
+                    l.tokens
+                        .iter()
+                        .position(|t| t.value == Some(k))
+                        .map(|j| (i, j))
+                })
+            })
+            .ok_or_else(|| {
+                missing(format!(
+                    "no value of a merged variable is {}",
+                    storage.words()
+                ))
+            })?;
+        Ok(Req::Value {
+            lib: function.library.clone(),
+            nid: function.function.clone(),
+            at,
+            text: name.to_string(),
+            source: source.clone(),
+        })
+    }
+
+    /// A label of the function at `address`: by the C's line that calls it, or the shown one.
+    fn label_request(
+        &self,
+        function: &FunctionId,
+        address: u64,
+        name: &str,
+        source: &Source,
+    ) -> Result<Req, Refusal> {
+        let c = self.c_of(function)?;
+        let callee = format!("fn_{address:x}");
+        let line = c.lines.iter().position(|l| {
+            l.calls
+                .iter()
+                .any(|k| k.target.as_ref().is_some_and(|t| t.function == callee))
+        });
+        let from = match line {
+            Some(i) => LabelFrom::C(i),
+            None if address == c.address => LabelFrom::Shown,
+            None => {
+                return Err(missing(format!(
+                    "the C of {} calls no {callee}, and is not at {address:#x}",
+                    function.function
+                )))
+            }
+        };
+        Ok(Req::Label {
+            lib: function.library.clone(),
+            nid: function.function.clone(),
+            from,
+            text: name.to_string(),
+            source: source.clone(),
         })
     }
 
@@ -1115,4 +1121,22 @@ pub(crate) fn constant_edit(
         },
         ConstantAsk::Remove => E::Remove { name },
     })
+}
+
+/// An edit of annotations/ on the code of `function`.
+fn annotate(
+    function: &FunctionId,
+    target: Target,
+    text: &str,
+    source: &Source,
+    field: &'static str,
+) -> Req {
+    Req::Annotate {
+        lib: function.library.clone(),
+        nid: function.function.clone(),
+        target,
+        text: text.to_string(),
+        source: source.clone(),
+        field: Some(field),
+    }
 }

@@ -62,6 +62,8 @@ impl Workbench {
         let library = self.session.library().to_string();
         let names = self.session.names();
         let sizes = atlas_choices::names::structure_sizes(names, self.session.measured());
+        // The faults are the checker's, over the file as written: an entry that does not type is
+        // read here as it stands, so its fault still names it (decision-8's lenient model).
         let entry = |n: &str| {
             self.session
                 .function_entry(n)

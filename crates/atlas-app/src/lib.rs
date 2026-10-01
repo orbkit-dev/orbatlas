@@ -63,7 +63,7 @@ impl NamesPath {
         let named = |p: Option<&Path>, n: &str| p.and_then(Path::file_name).is_some_and(|d| d == n);
         let platform = dir.and_then(Path::file_name).is_some_and(|d| {
             d != atlas_format::conventions::DEFAULT_PLATFORM
-                && d.to_str().is_some_and(atlas_format::roots::is_platform)
+                && d.to_str().is_some_and(atlas_shared::platforms::is_platform)
         });
         let in_names =
             named(dir, "names") || (platform && named(dir.and_then(Path::parent), "names"));

@@ -155,7 +155,10 @@ fn check_refuses_what_a_constant_set_may_not_say() {
 #[test]
 fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argument() {
     let m = measured();
-    let (trees, bin) = (support::trees(), support::bin());
+    let (trees, bin) = (
+        atlas_testkit::pins::trees::<atlas_external::Tree>(),
+        support::bin(),
+    );
     let record = &m["functions"][nid("sceTinyClockGet")];
     let values = |doc: &Map<String, Value>| {
         constant_sets::argument_values(

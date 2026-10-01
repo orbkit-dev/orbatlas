@@ -72,6 +72,19 @@ impl Session {
         )
     }
 
+    /// The entry [`Session::function_entry`] finds, typed; `None` too where it does not type,
+    /// which the checker reports with its code.
+    pub fn function_entry_of(&self, nid: &str) -> Option<atlas_choices::entries::FunctionEntry> {
+        self.function_entry(nid)
+            .and_then(|i| atlas_format::measured::read(&self.list("functions")[i]))
+    }
+
+    /// The entry [`Session::structure_entry`] finds, typed, as [`Session::function_entry_of`].
+    pub fn structure_entry_of(&self, key: &str) -> Option<atlas_choices::entries::StructureEntry> {
+        self.structure_entry(key)
+            .and_then(|i| atlas_format::measured::read(&self.list("structures")[i]))
+    }
+
     /// Every measured layout, then every opaque structure bound to none.
     pub fn structures(&self) -> Vec<StructureRow> {
         let mut rows: Vec<StructureRow> = self.lib.measured["structures"]

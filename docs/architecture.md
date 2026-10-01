@@ -37,10 +37,10 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 4. **Domain crates never depend on atlas-app, atlas-api or a front end.** atlas-probe depends on
    nothing: it holds no platform knowledge (ps4-abi's rule). atlas-image is where the platform
    lives. atlas-project (the project file, the store, the pins: docs/project-file.md) depends on
-   nothing of ours either.
+   atlas-shared alone of ours (decision-3 amended: the platforms).
 5. **atlas-shared holds the logic more than one crate below the API needs** (decision-3): the NID,
-   sha256, the sizes of C spellings, an ioctl command, the SCE values of an ELF, git without
-   GIT_*. It depends on nothing of ours, and atlas-probe never depends on it.
+   sha256, the sizes of C spellings, an ioctl command, the SCE values of an ELF, the platforms,
+   git without GIT_*. It depends on nothing of ours, and atlas-probe never depends on it.
 6. **atlas-format holds measured/'s and hardware's format** (decision-8): the typed read models,
    the conventions (firmware table, roots, runs, other images, the comparison of two
    measurements), the schemas the writer writes and the validator. It depends on atlas-shared alone of ours, and atlas-measure,

@@ -157,7 +157,7 @@ fn external_freebsd_man_is_ps4_abis_byte_for_byte() {
         assert!(with.is_empty(), "names/ has {key}: {with:?}");
     }
     let generated = freebsd_carry::transpose(
-        &support::trees(),
+        &atlas_testkit::pins::trees::<atlas_external::Tree>(),
         &support::bin(),
         &|_| Ok(freebsd_carry::Wanted::default()),
         &BTreeSet::new(),

@@ -23,14 +23,8 @@ impl Workbench {
     /// What the parameters show of function `nid`: its entry's head, then one row per parameter
     /// declared or measured, each with its measurement and its suggestions (ps4-abi doc-5 §3.4).
     pub fn parameters(&self, nid: &str) -> (Head, Vec<Param>) {
-        let entry = self
-            .session
-            .function_entry(nid)
-            .map(|i| self.session.names()["functions"][i].clone());
-        let members = entry
-            .as_ref()
-            .and_then(|e| e["params"].as_array().cloned())
-            .unwrap_or_default();
+        let entry = self.session.function_entry_of(nid);
+        let members = entry.as_ref().map(|e| e.params()).unwrap_or_default();
         let floor = crate::bounds(&self.session.measured()["functions"][nid], "arity")
             .floor
             .map_or(0, |f| f.value) as usize;
@@ -41,7 +35,7 @@ impl Workbench {
                 let (sources, unsourced) = declared.as_ref().map(sources).unwrap_or_default();
                 let cited = declared
                     .as_ref()
-                    .map(|d| crate::cite::cited(d, trees))
+                    .map(|d| crate::cite::cited_sources(d.sources(), trees))
                     .unwrap_or_default();
                 Param {
                     position: i,

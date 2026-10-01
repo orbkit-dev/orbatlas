@@ -25,6 +25,7 @@ use atlas_api::{
     ProjectChange, Proposals, Range, Refusal, Revision, SetKind, Source, SourceForm, SourceLine,
     StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
+use atlas_choices::entries::Entry;
 use serde_json::{Map, Value};
 
 use crate::launch::Inputs;
@@ -676,11 +677,8 @@ impl App {
                 &findings,
                 &candidates,
             );
-            let entry = wb
-                .session
-                .structure_entry(key)
-                .map(|i| wb.session.names()["structures"][i].clone());
-            let judged = |flag: &str| entry.as_ref().is_some_and(|e| e[flag] == true);
+            let entry = wb.session.structure_entry_of(key);
+            let judged = |flag: &str| entry.as_ref().is_some_and(|e| e.flag(flag));
             layout.ready = judged("ready");
             layout.unsure = judged("unsure");
             layout.freebsd = layouts::freebsd(&wb.proposal(&m.keys[0]));
