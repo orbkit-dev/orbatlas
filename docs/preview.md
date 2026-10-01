@@ -1,0 +1,58 @@
+# The live preview (ATL-17)
+
+What the window shows of the outputs, and the browser's preview of the site, are generated from the
+session's names as they are now, unsaved edits included, by atlas-generate's own code: the code
+`atlas-cli generate`, `manuals` and `site` run. Nothing is written to disk.
+
+## One path
+
+- names/ reaches the generator as a `NamesDir` (atlas-generate's `names_dir`): the directory, and
+  each library open with unsaved edits as the text its save would write. An edited file is read in
+  place of the one on disk by the same reader, so a preview is what the command writes after the
+  save. With no edit it is what the command writes now, byte for byte (atlas-app's
+  `tests/preview.rs` holds the header, a manual page and two site pages to atlas-cli's).
+- The headers are `generate_roots` over one library (`atlas-cli generate --library <lib>`). The
+  manual pages are `manual_set`'s steps: each library read (`read_library`), every function
+  declared (`declared_of`), one library's pages (`library_manuals`). The site is `reader::site`'s
+  steps: what no names file changes (`Fixed`: the roots, FreeBSD's descriptions, the libc report),
+  each library's `Part` and `assemble`, then one page rendered by `site::page`, which `render`
+  renders every page through.
+- The library's own header is compiled alone for the console by the pinned clang
+  (`x86_64-unknown-freebsd11`, freestanding, from its standard input): whether its
+  `_Static_assert`s hold. A generator's refusal, such as a name contradicting the measurement, is
+  shown in place of the output.
+
+## What is generated again
+
+atlas-app keeps each library's part by the revision of its names (`Session::open_revisions`; a
+library not open has its file on disk) and generates it again only when that moves; its pages also
+when the functions every library declares change. The roots, FreeBSD's descriptions, the libc
+report and the availability are read once. ⚠ A library's progress reads the names of the libraries
+an argument's flow reaches; those are read again only with the library's own revision, so a flow
+row of another library can lag until that library changes.
+
+The first site page asks every library once (on orbdata, as long as `atlas-cli site`: about 20
+seconds); after an edit only the library edited is read again.
+
+## The window
+
+- **Header** (View > Header): the selected function's library, its headers as generated now, a file
+  picker, the asserts' line, or the generator's refusal.
+- **Manual**: a page of section 3 a header declares is generated now (`atlas-cli manuals`'s page,
+  rendered by the pinned mandoc to Markdown); any other is FreeBSD's.
+- **View > Preview in browser** starts a server in the orbatlas binary, the first time, and opens
+  the selected function's page in the browser.
+
+## The server
+
+std::net alone, in the orbatlas binary (crates/orbatlas/src/preview.rs): no new crate, so no
+dependency rule changes.
+
+- Bound to `127.0.0.1:0`: the loopback only, on a port the system picks, which the status bar names.
+- `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, and an `Origin`, where a request sends
+  one, `http://` and the same; anything else is 403. GET only (405); a path with `..` is 400.
+- `/<path>` is the site's file, asked of the project through atlas-ui's `Asker` (the window's
+  worker); `/.preview/go/<library>/<nid>` redirects to a function's page; `/.preview/revision` is
+  the project's revision.
+- Every HTML page carries a script that polls `/.preview/revision` each second and reloads the page
+  when it moves. A refusal is a page that says it, and reloads the same way.

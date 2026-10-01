@@ -1461,9 +1461,9 @@ pub fn console(
 
 /// Library `name`'s progress from the repository's trees: `measured_dir`, `names_dir` (a library with
 /// no names file has an empty one), `external` (ps4libdoc) and FreeBSD's `pages`.
-pub fn load(
+pub fn load<'n>(
     measured_dir: &Path,
-    names_dir: &Path,
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
     external: &Path,
     pages: &[(String, BTreeMap<String, Vec<Prototype>>)],
     headers: &dyn names::HeaderMembers,
@@ -1473,6 +1473,7 @@ pub fn load(
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
     };
+    let names_dir = names_dir.into();
     let measured = read_json(&measured_dir.join(format!("{name}.json")))?;
     let corpora = crate::inputs::read_corpora(measured_dir, name)?;
     let hardware = hardware(measured_dir, name)?;
@@ -1500,7 +1501,7 @@ pub fn load(
 /// cannot be read is not reached (ps4-abi ABI-143).
 pub struct OnDisk<'p> {
     measured_dir: &'p Path,
-    names_dir: &'p Path,
+    names_dir: crate::names_dir::NamesDir<'p>,
     external: &'p Path,
     read: std::cell::RefCell<BTreeMap<String, Option<Read>>>,
 }
@@ -1512,10 +1513,14 @@ struct Read {
 }
 
 impl<'p> OnDisk<'p> {
-    pub fn new(measured_dir: &'p Path, names_dir: &'p Path, external: &'p Path) -> OnDisk<'p> {
+    pub fn new(
+        measured_dir: &'p Path,
+        names_dir: impl Into<crate::names_dir::NamesDir<'p>>,
+        external: &'p Path,
+    ) -> OnDisk<'p> {
         OnDisk {
             measured_dir,
-            names_dir,
+            names_dir: names_dir.into(),
             external,
             read: Default::default(),
         }
@@ -1557,18 +1562,22 @@ impl flows::Libraries for OnDisk<'_> {
     }
 }
 
-/// Library `name`'s names file in `names_dir`, or an empty one where nobody named it.
-pub fn names_of(names_dir: &Path, name: &str) -> Result<Map<String, Value>, String> {
-    let names_path = names_dir.join(format!("{name}.yaml"));
-    match std::fs::read_to_string(&names_path) {
-        Ok(text) => names::read(&text).map_err(|e| format!("{}{e}", names_path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+/// Library `name`'s names file in `names_dir` (or edited, ATL-17), or an empty one where nobody
+/// named it.
+pub fn names_of<'n>(
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
+    name: &str,
+) -> Result<Map<String, Value>, String> {
+    let names_dir = names_dir.into();
+    let names_path = names_dir.dir.join(format!("{name}.yaml"));
+    match names_dir.read(name, &names_path.display().to_string())? {
+        Some(doc) => Ok(doc),
+        None => {
             let mut doc = Map::new();
             doc.insert("schema".into(), Value::String(names::SCHEMA.into()));
             doc.insert("library".into(), Value::String(name.into()));
             Ok(doc)
         }
-        Err(e) => Err(format!("{}: {e}", names_path.display())),
     }
 }
 
@@ -1587,14 +1596,15 @@ pub struct Rooted {
 
 /// As [`load`], over `roots`, oldest first: the rows are the newest root's, and every older root is
 /// compared with it. One root is [`load`] over it.
-pub fn load_roots(
+pub fn load_roots<'n>(
     roots: &[crate::roots::Root],
-    names_dir: &Path,
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
     external: &Path,
     pages: &[(String, BTreeMap<String, Vec<Prototype>>)],
     headers: &dyn names::HeaderMembers,
     name: &str,
 ) -> Result<Rooted, String> {
+    let names_dir = names_dir.into();
     let newest = roots.last().ok_or("no root to read")?;
     let mut library = load(&newest.dir, names_dir, external, pages, headers, name)?;
     if roots.len() == 1 {

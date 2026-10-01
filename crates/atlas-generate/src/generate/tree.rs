@@ -5,19 +5,9 @@
 
 use super::*;
 
-/// The names files in `names_dir`, as library names, sorted.
-pub fn libraries(names_dir: &std::path::Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(names_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".yaml").map(str::to_string)
-        })
-        .collect();
-    out.sort();
-    out
+/// The names files in `names` (and those edited, ATL-17), as library names, sorted.
+pub fn libraries<'n>(names: impl Into<NamesDir<'n>>) -> Vec<String> {
+    names.into().libraries()
 }
 
 /// The libraries measured in `measured_dir`, by their files there, sorted: with a names file or
@@ -51,22 +41,24 @@ pub fn input_path(dir: &std::path::Path, file: &str) -> String {
     shown(dir, file)
 }
 
-/// How the header for `library` names its names file in `names_dir`, which need not exist.
-pub fn names_input(names_dir: &std::path::Path, library: &str) -> String {
+/// How the header for `library` names its names file in `names`, which need not exist (an edited
+/// one exists, ATL-17).
+pub fn names_input<'n>(names: impl Into<NamesDir<'n>>, library: &str) -> String {
+    let names = names.into();
     let file = format!("{library}.yaml");
-    if names_dir.join(&file).is_file() {
-        shown(names_dir, &file)
+    if names.has(library) {
+        shown(names.dir, &file)
     } else {
         format!(
             "{} (none: nothing in this library is named by hand)",
-            shown(names_dir, &file)
+            shown(names.dir, &file)
         )
     }
 }
 
 /// Every header for `wanted`, plus `types.h`, as file name → text. Nothing is written.
-pub fn generate(
-    names_dir: &std::path::Path,
+pub fn generate<'n>(
+    names_dir: impl Into<NamesDir<'n>>,
     measured_dir: &std::path::Path,
     wanted: &[String],
     headers: &dyn names::HeaderMembers,
@@ -163,8 +155,8 @@ pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Val
 /// As [`generate`], and with `external` — `external/ps4libdoc` — also `<lib>.names.h` per library:
 /// every measured function whose name is known, as a NID and nothing more (ps4-abi decision-8). With `docs`,
 /// a `/** */` block above each declaration something describes (ps4-abi decision-24).
-pub fn generate_with(
-    names_dir: &std::path::Path,
+pub fn generate_with<'n>(
+    names_dir: impl Into<NamesDir<'n>>,
     measured_dir: &std::path::Path,
     external: Option<&std::path::Path>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
@@ -172,9 +164,9 @@ pub fn generate_with(
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, Refused> {
     let mut out = BTreeMap::new();
-    out.insert("types.h".to_string(), TYPES_H.to_string());
+    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
     let tree = Tree {
-        names_dir,
+        names: names_dir.into(),
         external,
         docs,
         headers,
@@ -253,8 +245,8 @@ pub fn measured_roots(
 /// declares the newest root's facts, and an older root narrows nothing. It records, on each
 /// declaration, an export an older root lacks (`available since`) and each fact an older root
 /// measured otherwise. One root is exactly [`generate_with`] over it.
-pub fn generate_roots(
-    names_dir: &std::path::Path,
+pub fn generate_roots<'n>(
+    names_dir: impl Into<NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: Option<&std::path::Path>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
@@ -268,9 +260,9 @@ pub fn generate_roots(
         return generate_with(names_dir, &newest.dir, external, docs, headers, wanted);
     }
     let mut out = BTreeMap::new();
-    out.insert("types.h".to_string(), TYPES_H.to_string());
+    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
     let tree = Tree {
-        names_dir,
+        names: names_dir.into(),
         external,
         docs,
         headers,
@@ -292,28 +284,30 @@ pub struct Named {
     pub shown: String,
 }
 
-/// `library`'s names in `names_dir` over `measured` and the `older` roots' measurements, as
+/// `library`'s names in `names` over `measured` and the `older` roots' measurements, as
 /// [`generate_library`] reads them, with every export's known name from `external`.
-pub fn named(
-    names_dir: &std::path::Path,
+pub fn named<'n>(
+    names: impl Into<NamesDir<'n>>,
     library: &str,
     measured: &Value,
     older: &[(String, Value)],
     external: Option<&std::path::Path>,
 ) -> Result<Named, Refused> {
+    let names_dir = names.into();
     let names_file = format!("{library}.yaml");
     // A library nobody named has an empty names file: its header holds what ps4-abi decision-14 lets
     // the measurement declare alone, or is not written.
-    let names_doc = match std::fs::read_to_string(names_dir.join(&names_file)) {
-        Ok(names_text) => names::read(&names_text)
-            .or_else(|e| refuse(format!("{}{e}", shown(names_dir, &names_file))))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+    let names_doc = match names_dir
+        .read(library, &shown(names_dir.dir, &names_file))
+        .map_err(Refused)?
+    {
+        Some(doc) => doc,
+        None => {
             let mut doc = Map::new();
             doc.insert("schema".into(), Value::String(names::SCHEMA.into()));
             doc.insert("library".into(), Value::String(library.to_string()));
             doc
         }
-        Err(e) => return refuse(format!("{}: {e}", names_dir.join(&names_file).display())),
     };
     let firmware = atlas_choices::scopes::firmware_of(measured);
     let mut versions: Vec<(String, &Value)> = older.iter().map(|(f, d)| (f.clone(), d)).collect();
@@ -326,7 +320,7 @@ pub fn named(
             .collect();
         return refuse(format!(
             "{}: its versions do not fit the roots:\n{}",
-            shown(names_dir, &names_file),
+            shown(names_dir.dir, &names_file),
             detail.join("\n")
         ));
     }
@@ -342,7 +336,7 @@ pub fn named(
     };
     Ok(Named {
         names_doc,
-        has_names: names_dir.join(&names_file).is_file(),
+        has_names: names_dir.has(library),
         known,
         shown: names_input(names_dir, library),
     })
@@ -352,7 +346,7 @@ pub fn named(
 /// (`external/ps4libdoc`), the docs (ps4-abi decision-24) and the pinned headers.
 #[derive(Clone, Copy)]
 pub struct Tree<'a> {
-    pub names_dir: &'a std::path::Path,
+    pub names: NamesDir<'a>,
     pub external: Option<&'a std::path::Path>,
     pub docs: Option<&'a atlas_external::freebsd_doc::Docs>,
     pub headers: &'a dyn names::HeaderMembers,
@@ -371,7 +365,7 @@ pub fn generate_library(
     older: &[(String, Value)],
 ) -> Result<(), Refused> {
     let Tree {
-        names_dir,
+        names: names_dir,
         external,
         docs,
         headers,
@@ -399,6 +393,7 @@ pub fn generate_library(
     // ps4-abi decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
     // names/ at the repository root.
     let hardware = names_dir
+        .dir
         .parent()
         .map_or_else(|| "hardware".into(), |p| p.join("hardware"));
     // Only a run whose record is of a run schema: what `ingest-klog` holds to its raw capture.

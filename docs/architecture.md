@@ -76,9 +76,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 ## The front end (atlas-ui, egui)
 
 - **Views in containers.** Every view is a dockable tab of egui_dock: functions, code (listing /
-  C), steps, evidence, manual, layouts, module state, constants, experiments. The user arranges
-  them, and the arrangement is saved per viewer. orbatlas ships a **default layout**: a
-  suggestion, not a constraint.
+  C), steps, evidence, manual, header (docs/preview.md), layouts, module state, constants,
+  experiments. The user arranges them, and the arrangement is saved per viewer. orbatlas ships a
+  **default layout**: a suggestion, not a constraint.
 - **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
   current subject, and every view shows its side of that subject. No view reaches into another.
 - **No keyboard-only features.** Everything is reachable with the mouse: a menu bar, context

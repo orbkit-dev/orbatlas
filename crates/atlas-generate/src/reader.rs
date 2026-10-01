@@ -418,9 +418,9 @@ pub fn xrefs(
 /// declared one, and each SDK arm of a gated function against the declared arm, as
 /// [`crate::versions::differences`] finds them. `external` is ps4libdoc's, for a name nobody wrote;
 /// `pages` is the page of each function with one, by NID.
-pub fn library_changes(
+pub fn library_changes<'n>(
     roots: &[crate::roots::Root],
-    names_dir: &Path,
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
     external: &Path,
     library: &str,
     pages: &BTreeMap<String, String>,
@@ -528,7 +528,7 @@ fn carried(manuals: &[crate::manuals::Manual]) -> Vec<String> {
 fn function_page(
     m: &crate::manuals::Manual,
     url: String,
-    rooted: &BTreeMap<String, progress::Rooted>,
+    rooted: &BTreeMap<String, &progress::Rooted>,
     declared: &BTreeMap<String, crate::manuals::Declared>,
     availability: &Value,
 ) -> FunctionPage {
@@ -661,34 +661,134 @@ fn library_page(
     }
 }
 
-/// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
-/// manuals` would refuse.
-pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
-    let roots = crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
-    let newest = roots.last().ok_or("no root to read")?.clone();
-    let all = crate::manuals::libraries(&paths.names, &newest.dir);
-    let named: BTreeSet<String> = crate::generate::libraries(&paths.names)
-        .into_iter()
+/// What the site shows that no names file changes, read once: the platform's roots, oldest first,
+/// FreeBSD's descriptions and prototypes, and the libc report.
+pub struct Fixed {
+    pub roots: Vec<crate::roots::Root>,
+    pub docs: atlas_external::freebsd_doc::Docs,
+    pub prototypes: Vec<(
+        String,
+        BTreeMap<String, Vec<atlas_external::freebsd_man::Prototype>>,
+    )>,
+    pub libc: crate::libc_report::Report,
+}
+
+impl Fixed {
+    /// Read from `paths` (its names/ is not read) and the `pinned` inputs.
+    pub fn load(paths: &Paths, pinned: &crate::Pinned) -> Result<Fixed, String> {
+        let roots =
+            crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
+        let newest = roots.last().ok_or("no root to read")?.clone();
+        let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
+        // The libc report, as `ps4-abi libc-report` computes it, over the declared root's libraries.
+        let trees: Vec<(&str, &atlas_choices::libc::Pages)> = docs
+            .trees
+            .iter()
+            .map(|t| (t.label.as_str(), &t.pages))
+            .collect();
+        let libc = crate::libc_report::compute(
+            &newest.dir,
+            &paths.external,
+            &crate::generate::measured_libraries(&newest.dir),
+            &trees,
+            crate::libc_versions::Versions::load(&pinned.trees, &pinned.bin)?.as_ref(),
+        )?;
+        Ok(Fixed {
+            prototypes: docs.prototypes(),
+            roots,
+            docs,
+            libc,
+        })
+    }
+
+    /// The declared root: the newest.
+    pub fn newest(&self) -> Result<&crate::roots::Root, String> {
+        self.roots.last().ok_or_else(|| "no root to read".into())
+    }
+}
+
+/// One library's part of the site: its manual pages, its image and progress where the declared
+/// root measures it, and its differences between versions. What a change of its names alone
+/// changes (ATL-17), with the functions every library declares.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub library: String,
+    pub manuals: Vec<crate::manuals::Manual>,
+    pub measured: Option<(model::Image, progress::Rooted)>,
+    pub changes: Option<LibraryChanges>,
+}
+
+/// `library`'s part of the site over `names` (which its progress reads), from its manual pages as
+/// [`crate::manuals::library_manuals`] writes them.
+pub fn part(
+    fixed: &Fixed,
+    names: crate::names_dir::NamesDir,
+    external: &Path,
+    pinned: &crate::Pinned,
+    library: &str,
+    manuals: Vec<crate::manuals::Manual>,
+) -> Result<Part, String> {
+    let library = library.to_string();
+    let newest = fixed.newest()?;
+    let measured = match crate::roots::measured_in(newest, &library)? {
+        None => None,
+        Some(m) => Some((
+            model::read(&m["image"]).unwrap_or_default(),
+            progress::load_roots(
+                &fixed.roots,
+                names,
+                external,
+                &fixed.prototypes,
+                pinned.headers(),
+                &library,
+            )?,
+        )),
+    };
+    let urls: BTreeMap<String, String> = manuals
+        .iter()
+        .map(|m| (m.nid.clone(), function_url(&m.library, &m.name)))
         .collect();
-    let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
-    let manuals = crate::manuals::manual_set(
-        &paths.names,
-        &roots,
-        &paths.external,
-        &docs,
-        pinned.headers(),
-        &all,
-        &all,
-    )
-    .map_err(|r| r.0)?;
-    let declared =
-        crate::manuals::declared(&paths.names, &roots, &paths.external, &all).map_err(|r| r.0)?;
-    let prototypes = docs.prototypes();
-    let include = include_files(&paths.include)?;
+    let changes = library_changes(&fixed.roots, names, external, &library, &urls)?;
+    Ok(Part {
+        library,
+        manuals,
+        measured,
+        changes,
+    })
+}
+
+/// Every file of `include/orbis/` as `include` holds it, by its address ([`header_url`]): what the
+/// site offers and its availability is read from.
+pub fn include_of(headers: &BTreeMap<String, String>) -> BTreeMap<String, Vec<u8>> {
+    headers
+        .iter()
+        .map(|(name, text)| {
+            (
+                header_url(&format!("orbis/{name}")),
+                text.clone().into_bytes(),
+            )
+        })
+        .collect()
+}
+
+/// The site from its parts, each library's in `parts` in the order of every library: `named` the
+/// libraries with a names file, `declared` every function declared, `include` the headers offered
+/// ([`include_of`]).
+pub fn assemble(
+    fixed: &Fixed,
+    named: &BTreeSet<String>,
+    declared: &BTreeMap<String, crate::manuals::Declared>,
+    include: BTreeMap<String, Vec<u8>>,
+    parts: &[&Part],
+) -> Result<Site, String> {
+    let newest = fixed.newest()?;
+    let roots = &fixed.roots;
+    let docs = &fixed.docs;
+    let manuals: Vec<&crate::manuals::Manual> = parts.iter().flat_map(|p| &p.manuals).collect();
     let availability_url = header_url(&format!("orbis/{}", crate::availability::FILE));
     let availability: Value = match include.get(&availability_url) {
         Some(bytes) => serde_json::from_slice(bytes)
-            .map_err(|e| format!("{}: {e}", paths.include.join("orbis").display()))?,
+            .map_err(|e| format!("include/orbis/{}: {e}", crate::availability::FILE))?,
         None => Value::Null,
     };
 
@@ -698,37 +798,20 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
     }
     // ps4-abi decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
     // the text carried, which the site may then publish.
-    if let Some(text) = crate::manuals::licence(&manuals) {
+    let owned: Vec<crate::manuals::Manual> = manuals.iter().map(|m| (*m).clone()).collect();
+    if let Some(text) = crate::manuals::licence(&owned) {
         downloads.insert(
             format!("{}/{}", crate::manuals::DIR, crate::manuals::LICENCE_FILE),
             text.into_bytes(),
         );
     }
-    let carried = carried(&manuals);
+    let carried = carried(&owned);
 
     // Each library's progress, as `ps4-abi progress` reads it.
-    let mut rooted: BTreeMap<String, progress::Rooted> = BTreeMap::new();
-    let mut images: BTreeMap<String, model::Image> = BTreeMap::new();
-    for library in &all {
-        let Some(measured) = crate::roots::measured_in(&newest, library)? else {
-            continue;
-        };
-        images.insert(
-            library.clone(),
-            model::read(&measured["image"]).unwrap_or_default(),
-        );
-        rooted.insert(
-            library.clone(),
-            progress::load_roots(
-                &roots,
-                &paths.names,
-                &paths.external,
-                &prototypes,
-                pinned.headers(),
-                library,
-            )?,
-        );
-    }
+    let rooted: BTreeMap<String, &progress::Rooted> = parts
+        .iter()
+        .filter_map(|p| p.measured.as_ref().map(|(_, r)| (p.library.clone(), r)))
+        .collect();
 
     let mut functions = Vec::new();
     let mut pages_of: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -738,51 +821,31 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             .entry(m.library.clone())
             .or_default()
             .insert(m.nid.clone(), url.clone());
-        functions.push(function_page(m, url, &rooted, &declared, &availability));
+        functions.push(function_page(m, url, &rooted, declared, &availability));
     }
     functions.sort_by(|a, b| (&a.library, &a.name).cmp(&(&b.library, &b.name)));
 
     let mut summaries = Vec::new();
     let mut libraries = Vec::new();
     let mut search = Vec::new();
-    for library in &all {
-        let Some(r) = rooted.get(library) else {
+    for p in parts {
+        let Some((image, r)) = &p.measured else {
             continue;
         };
-        let pages = pages_of.get(library).cloned().unwrap_or_default();
+        let pages = pages_of.get(&p.library).cloned().unwrap_or_default();
         let shown = Shown {
-            image: &images[library],
-            named: named.contains(library),
+            image,
+            named: named.contains(&p.library),
             include: &include,
             functions: &functions,
         };
-        let page = library_page(library, r, &pages, &shown, &mut search);
+        let page = library_page(&p.library, r, &pages, &shown, &mut search);
         summaries.push(page.summary.clone());
         libraries.push(page);
     }
     search.sort_by(|a, b| (&a.name, &a.library, &a.key).cmp(&(&b.name, &b.library, &b.key)));
 
-    let mut changes = Vec::new();
-    for library in &all {
-        let pages = pages_of.get(library).cloned().unwrap_or_default();
-        if let Some(c) = library_changes(&roots, &paths.names, &paths.external, library, &pages)? {
-            changes.push(c);
-        }
-    }
-
-    // The libc report, as `ps4-abi libc-report` computes it, over the declared root's libraries.
-    let trees: Vec<(&str, &atlas_choices::libc::Pages)> = docs
-        .trees
-        .iter()
-        .map(|t| (t.label.as_str(), &t.pages))
-        .collect();
-    let libc = crate::libc_report::compute(
-        &newest.dir,
-        &paths.external,
-        &crate::generate::measured_libraries(&newest.dir),
-        &trees,
-        crate::libc_versions::Versions::load(&pinned.trees, &pinned.bin)?.as_ref(),
-    )?;
+    let changes: Vec<LibraryChanges> = parts.iter().filter_map(|p| p.changes.clone()).collect();
 
     // The FreeBSD pages the manual pages name: none of their text may be copied.
     let referenced: BTreeSet<(&str, &str)> = functions
@@ -813,9 +876,51 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             libraries: changes,
         },
         search,
-        libc,
+        libc: fixed.libc.clone(),
         downloads,
         freebsd_pages: freebsd_pages.into_iter().collect(),
         carried,
     })
+}
+
+/// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
+/// manuals` would refuse.
+pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
+    let fixed = Fixed::load(paths, pinned)?;
+    let names = crate::names_dir::NamesDir::from(&paths.names);
+    let all = crate::manuals::libraries(names, &fixed.newest()?.dir);
+    let named: BTreeSet<String> = crate::generate::libraries(names).into_iter().collect();
+    let reads: Vec<crate::manuals::Read> = all
+        .iter()
+        .map(|l| crate::manuals::read_library(names, &fixed.roots, &paths.external, l))
+        .collect::<Result<_, _>>()
+        .map_err(|r| r.0)?;
+    let declared = crate::manuals::declared_of(&reads).map_err(|r| r.0)?;
+    let include = include_files(&paths.include)?;
+    let pages = crate::manuals::Pages {
+        names,
+        external: &paths.external,
+        docs: &fixed.docs,
+        headers: pinned.headers(),
+        declared: &declared,
+    };
+    let mut parts = Vec::new();
+    for r in &reads {
+        let manuals = crate::manuals::library_manuals(&pages, r).map_err(|r| r.0)?;
+        parts.push(part(
+            &fixed,
+            names,
+            &paths.external,
+            pinned,
+            &r.m.library,
+            manuals,
+        )?);
+    }
+    assemble(
+        &fixed,
+        &named,
+        &declared,
+        include,
+        &parts.iter().collect::<Vec<_>>(),
+    )
 }

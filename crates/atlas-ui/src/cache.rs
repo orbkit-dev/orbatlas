@@ -14,9 +14,10 @@ use atlas_api::{
     Applied, ArgValues, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, CodeLine, Command,
     Configure, Configured, ConstantList, ConstantSet, CustomizeForm, Declaration, EvidenceBlock,
     Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId, FunctionList, FunctionPages,
-    GlobalProposal, HeaderProposal, History, JobId, Layout, Layouts, ListQuery, Listing, LocalId,
-    ManualPage, PageId, Project, Proposals, Range, Refusal, Revision, SourceForm, StartJob,
-    Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
+    GlobalProposal, HeaderPreview, HeaderProposal, History, JobId, Layout, Layouts, ListQuery,
+    Listing, LocalId, ManualPage, PageId, PreviewFile, Project, Proposals, Range, Refusal,
+    Revision, SourceForm, StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk,
+    Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -65,6 +66,9 @@ struct Shared {
     work: Condvar,
     /// What is asked to draw again when an answer arrives.
     wake: Option<egui::Context>,
+    /// The backend's revision, as the last command left it: what an [`Asker`] reads without
+    /// waiting on the worker.
+    revision: Mutex<u64>,
 }
 
 enum Backend {
@@ -118,6 +122,7 @@ impl Cached {
         let revision = atlas.revision();
         let shared = Arc::new(Shared {
             wake,
+            revision: Mutex::new(revision.0),
             ..Shared::default()
         });
         let log = std::env::var_os(LOG_VAR).map(|_| Instant::now());
@@ -218,11 +223,69 @@ impl Cached {
         };
         if revision != self.revision {
             self.revision = revision;
+            *lock(&self.shared.revision) = revision.0;
             lock(&self.shared.slots).clear();
             lock(&self.shared.jobs).queries.clear();
             self.shared.answered.notify_all();
         }
         got
+    }
+}
+
+/// A handle another thread asks the backend through (ATL-17: the preview's server), on the worker
+/// that owns it, each query waited for and nothing kept: it asks for what a view never shows.
+#[derive(Clone)]
+pub struct Asker {
+    shared: Arc<Shared>,
+}
+
+fn stopped() -> Refusal {
+    Refusal::Refused {
+        field: None,
+        why: "the thread that asks the project stopped".into(),
+    }
+}
+
+impl Asker {
+    /// The backend's revision as the last command left it, read without waiting on the worker.
+    pub fn revision(&self) -> Revision {
+        Revision(*lock(&self.shared.revision))
+    }
+
+    /// `query` asked of the backend on its worker, before the queries the views asked, and its
+    /// answer waited for.
+    pub fn ask<T, F>(&self, query: F) -> Result<T, Refusal>
+    where
+        T: Send + 'static,
+        F: FnOnce(&dyn Atlas) -> T + Send + 'static,
+    {
+        let (tx, rx) = mpsc::channel();
+        {
+            let mut jobs = lock(&self.shared.jobs);
+            if jobs.closed {
+                return Err(stopped());
+            }
+            jobs.changes.push_back(Box::new(move |a: &mut dyn Atlas| {
+                let _ = tx.send(query(&*a));
+            }));
+        }
+        self.shared.work.notify_one();
+        rx.recv().map_err(|_| stopped())
+    }
+}
+
+impl Cached {
+    /// A handle another thread asks the backend through, where it is asked on a worker; none
+    /// where it is asked on the caller's thread, which no other thread may reach.
+    pub fn asker(&self) -> Option<Asker> {
+        match &self.backend {
+            Backend::Worker {
+                thread: Some(_), ..
+            } => Some(Asker {
+                shared: self.shared.clone(),
+            }),
+            _ => None,
+        }
     }
 }
 
@@ -246,6 +309,9 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
             let mut jobs = lock(&shared.jobs);
             loop {
                 if jobs.closed {
+                    // What is left is dropped, so whoever waits on it is told the worker stopped.
+                    jobs.changes.clear();
+                    jobs.queries.clear();
                     return;
                 }
                 if let Some(c) = jobs.changes.pop_front() {
@@ -559,6 +625,25 @@ impl Atlas for Cached {
         let t = token.clone();
         self.ask(key!("global_proposal", token), at, move |a| {
             a.global_proposal(at, &t)
+        })
+    }
+
+    fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
+        let l = library.to_string();
+        self.ask(key!("header", library), at, move |a| a.header(at, &l))
+    }
+
+    fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal> {
+        let p = path.to_string();
+        self.ask(key!("preview_page", path), at, move |a| {
+            a.preview_page(at, &p)
+        })
+    }
+
+    fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
+        let f = function.clone();
+        self.ask(key!("preview_url", function), at, move |a| {
+            a.preview_url(at, &f)
         })
     }
 

@@ -56,6 +56,9 @@ impl Atlas for Probe {
         customize_form(at: Revision, l: &LocalId) -> Result<CustomizeForm, Refusal>;
         steps(at: Revision, f: &FunctionId) -> Result<Steps, Refusal>;
         manual(at: Revision, p: &PageId) -> Result<ManualPage, Refusal>;
+        header(at: Revision, l: &str) -> Result<HeaderPreview, Refusal>;
+        preview_page(at: Revision, p: &str) -> Result<PreviewFile, Refusal>;
+        preview_url(at: Revision, f: &FunctionId) -> Result<String, Refusal>;
         versions(at: Revision, l: &str) -> Result<Versions, Refusal>;
         layouts(at: Revision, l: &str) -> Result<Layouts, Refusal>;
         layout(at: Revision, k: &str) -> Result<Layout, Refusal>;

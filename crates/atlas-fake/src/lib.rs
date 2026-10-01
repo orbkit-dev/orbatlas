@@ -62,6 +62,8 @@ mod jobs;
 pub use jobs::{job_gaps, JobRecord};
 mod project;
 pub use project::FakeProjects;
+mod preview;
+pub use preview::Previews;
 mod shapes;
 use serde::{Deserialize, Serialize};
 
@@ -138,6 +140,9 @@ pub struct Recording {
     /// jobs before it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jobs: Vec<(atlas_api::Job, Result<JobRecord, Refusal>)>,
+    /// ATL-17: each library's headers, each page of the site and each function's address in it.
+    #[serde(default)]
+    pub previews: Previews,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -289,6 +294,7 @@ impl Fake {
         r.function_views.gaps(r, &mut gaps);
         gaps.extend(self.constant_gaps());
         r.code_views.gaps(r, &mut gaps);
+        Previews::gaps(r, &mut gaps);
         // Undo and Redo are the fake's own, over its history: serve has none to record.
         for family in Edit::FAMILIES
             .iter()
@@ -803,6 +809,21 @@ impl Atlas for Fake {
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
         self.at(at)?;
         self.recording.code_views.global(token)
+    }
+
+    fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {
+        self.at(at)?;
+        self.recording.previews.header(library)
+    }
+
+    fn preview_page(&self, at: Revision, path: &str) -> Result<atlas_api::PreviewFile, Refusal> {
+        self.at(at)?;
+        self.recording.previews.page(path)
+    }
+
+    fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
+        self.at(at)?;
+        self.recording.previews.url(function)
     }
 
     fn history(&self, at: Revision) -> Result<atlas_api::History, Refusal> {

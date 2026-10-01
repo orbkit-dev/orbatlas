@@ -51,6 +51,10 @@ pub struct Questions {
     pub globals: Vec<TokenAt>,
     /// ATL-12: the jobs, each started of a fresh Atlas after the commands, in order.
     pub jobs: Vec<Job>,
+    /// ATL-17: the libraries whose headers, the site's paths and the functions whose address.
+    pub preview_headers: Vec<String>,
+    pub preview_pages: Vec<String>,
+    pub preview_urls: Vec<FunctionId>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -116,6 +120,9 @@ impl Questions {
             trials: keys(&c.trials),
             globals: keys(&c.globals),
             jobs: keys(&r.jobs),
+            preview_headers: keys(&r.previews.headers),
+            preview_pages: keys(&r.previews.pages),
+            preview_urls: keys(&r.previews.urls),
         }
     }
 }
@@ -352,6 +359,16 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.globals {
         c.globals.push((k.clone(), a.global_proposal(at, k)));
+    }
+    let p = &mut r.previews;
+    for k in &q.preview_headers {
+        p.headers.push((k.clone(), a.header(at, k)));
+    }
+    for k in &q.preview_pages {
+        p.pages.push((k.clone(), a.preview_page(at, k)));
+    }
+    for k in &q.preview_urls {
+        p.urls.push((k.clone(), a.preview_url(at, k)));
     }
     r
 }

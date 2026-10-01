@@ -561,6 +561,35 @@ impl Session {
         self.docs.as_ref().err().map(String::as_str)
     }
 
+    /// Every library open with unsaved edits, by name, as the text its save would write: what the
+    /// preview reads in place of its file on disk (ATL-17).
+    pub fn edited_names(&self) -> std::collections::BTreeMap<String, String> {
+        let mut out = std::collections::BTreeMap::new();
+        if self.lib.dirty {
+            out.insert(self.library().to_string(), self.lib.render());
+        }
+        for (name, lib) in self.others.borrow().iter() {
+            if let Ok(lib) = lib {
+                if lib.dirty {
+                    out.insert(name.clone(), lib.render());
+                }
+            }
+        }
+        out
+    }
+
+    /// The revision of every library open, by name (ATL-17).
+    pub fn open_revisions(&self) -> std::collections::BTreeMap<String, u64> {
+        let mut out = std::collections::BTreeMap::new();
+        out.insert(self.library().to_string(), self.lib.revision);
+        for (name, lib) in self.others.borrow().iter() {
+            if let Ok(lib) = lib {
+                out.insert(name.clone(), lib.revision);
+            }
+        }
+        out
+    }
+
     /// The revision of `library` if it is open, without opening it.
     pub fn revision_of(&self, library: &str) -> Option<u64> {
         if library == self.library() {

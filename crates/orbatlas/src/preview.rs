@@ -1,0 +1,480 @@
+//! View > Preview in browser (ATL-17): a local HTTP server over the project, serving the site as
+//! `atlas-cli site` would write it from the names as they are now, each page asked of the project
+//! through atlas-ui's [`Asker`] and written nowhere. std::net alone: bound to 127.0.0.1 on a port
+//! the system picks, `Host` (and an `Origin` when one is sent) held to that address, GET only. A
+//! page polls `/.preview/revision` and reloads itself when the project's revision moves.
+//! docs/preview.md.
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use atlas_api::{Atlas, FunctionId, PreviewFile, Refusal, Revision};
+use atlas_ui::cache::Asker;
+
+/// The address it binds: the loopback only, on a port the system picks.
+pub const BIND: &str = "127.0.0.1:0";
+/// Where a page asks the project's revision.
+pub const REVISION: &str = "/.preview/revision";
+/// Where the window sends the browser for a function's page: `/.preview/go/<library>/<nid>`.
+pub const GO: &str = "/.preview/go/";
+/// How much of a request is read: a request line and its headers, never a body.
+const MOST: usize = 16 * 1024;
+
+/// What the server asks of the project.
+pub trait Pages: Send + Sync {
+    fn revision(&self) -> Revision;
+    /// The site's file at `path` and the revision it was made at.
+    fn page(&self, path: &str) -> (Revision, Result<PreviewFile, Refusal>);
+    /// Where the site has `function`'s page.
+    fn url(&self, function: &FunctionId) -> Result<String, Refusal>;
+}
+
+/// The project as the window's worker answers it, replaced when the window opens another.
+#[derive(Clone, Default)]
+pub struct Project(Arc<Mutex<Option<Asker>>>);
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Project {
+    pub fn set(&self, asker: Asker) {
+        *lock(&self.0) = Some(asker);
+    }
+
+    fn asker(&self) -> Result<Asker, Refusal> {
+        lock(&self.0).clone().ok_or_else(|| Refusal::Refused {
+            field: None,
+            why: "no project is open".into(),
+        })
+    }
+}
+
+impl Pages for Project {
+    fn revision(&self) -> Revision {
+        self.asker().map_or(Revision(0), |a| a.revision())
+    }
+
+    fn page(&self, path: &str) -> (Revision, Result<PreviewFile, Refusal>) {
+        let path = path.to_string();
+        let asked = self.asker().and_then(|a| {
+            a.ask(move |a: &dyn Atlas| {
+                let at = a.revision();
+                (at, a.preview_page(at, &path))
+            })
+        });
+        match asked {
+            Ok(got) => got,
+            Err(r) => (Revision(0), Err(r)),
+        }
+    }
+
+    fn url(&self, function: &FunctionId) -> Result<String, Refusal> {
+        let f = function.clone();
+        self.asker()?
+            .ask(move |a: &dyn Atlas| a.preview_url(a.revision(), &f))?
+    }
+}
+
+/// A server started: where it listens.
+pub struct Server {
+    pub addr: SocketAddr,
+}
+
+impl Server {
+    /// `http://127.0.0.1:<port>/`.
+    pub fn base(&self) -> String {
+        format!("http://{}/", self.addr)
+    }
+}
+
+/// The server over `pages`, listening on [`BIND`] on a thread of its own until the process ends.
+pub fn start(pages: Arc<dyn Pages>) -> Result<Server, String> {
+    let listener = TcpListener::bind(BIND).map_err(|e| format!("{BIND}: {e}"))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    std::thread::Builder::new()
+        .name("preview".into())
+        .spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let pages = pages.clone();
+                let _ = std::thread::Builder::new()
+                    .name("preview-request".into())
+                    .spawn(move || serve(stream, addr.port(), pages.as_ref()));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(Server { addr })
+}
+
+/// A response: its status, its headers beyond the ones every response has, its body.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        302 => "Found",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        _ => "Internal Server Error",
+    }
+}
+
+impl Response {
+    fn text(status: u16, body: &str) -> Response {
+        Response {
+            status,
+            headers: vec![("Content-Type".into(), "text/plain; charset=utf-8".into())],
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut head = format!(
+            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+             X-Content-Type-Options: nosniff\r\nConnection: close\r\n",
+            self.status,
+            reason(self.status),
+            self.body.len()
+        );
+        for (k, v) in &self.headers {
+            head.push_str(&format!("{k}: {v}\r\n"));
+        }
+        head.push_str("\r\n");
+        let mut out = head.into_bytes();
+        out.extend_from_slice(&self.body);
+        out
+    }
+}
+
+fn serve(mut stream: TcpStream, port: u16, pages: &dyn Pages) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let mut got = Vec::new();
+    let mut buf = [0u8; 2048];
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") && got.len() < MOST {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+        }
+    }
+    let response = answer(&String::from_utf8_lossy(&got), port, pages);
+    let _ = stream.write_all(&response.bytes());
+}
+
+/// Whether `value` names this server: `127.0.0.1:<port>` or `localhost:<port>`, after `scheme`.
+fn ours(value: &str, scheme: &str, port: u16) -> bool {
+    [
+        format!("{scheme}127.0.0.1:{port}"),
+        format!("{scheme}localhost:{port}"),
+    ]
+    .iter()
+    .any(|o| value.eq_ignore_ascii_case(o))
+}
+
+/// `%XX` decoded; `None` where it is not UTF-8 or a `%` is not followed by two hex digits.
+fn decoded(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = path.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// `text` percent-encoded but for the characters a path keeps as they are.
+pub fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// What makes a page reload itself when the project's revision is no longer `at`.
+fn reloader(at: Revision) -> String {
+    format!(
+        "<script>(function(){{var at=\"{}\";setInterval(function(){{fetch(\"{REVISION}\",\
+         {{cache:\"no-store\"}}).then(function(r){{return r.text()}}).then(function(t){{if(t!==at)\
+         location.reload()}}).catch(function(){{}})}},1000)}})();</script>\n",
+        at.0
+    )
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// The answer to `request` (its request line and headers) of a server on `port`.
+pub fn answer(request: &str, port: u16, pages: &dyn Pages) -> Response {
+    let mut lines = request.split("\r\n");
+    let line = lines.next().unwrap_or("");
+    let mut words = line.split(' ');
+    let (Some(method), Some(target), Some(version)) = (words.next(), words.next(), words.next())
+    else {
+        return Response::text(400, "not an HTTP request");
+    };
+    if !version.starts_with("HTTP/1.") {
+        return Response::text(400, "not HTTP/1");
+    }
+    let header = |name: &str| {
+        lines.clone().find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim()
+                .eq_ignore_ascii_case(name)
+                .then(|| v.trim().to_string())
+        })
+    };
+    // DNS rebinding and other sites' pages: only this address, by name, is answered.
+    match header("host") {
+        Some(host) if ours(&host, "", port) => {}
+        _ => return Response::text(403, "the preview answers only 127.0.0.1"),
+    }
+    if let Some(origin) = header("origin") {
+        if !ours(&origin, "http://", port) {
+            return Response::text(403, "the preview answers only its own pages");
+        }
+    }
+    if method != "GET" {
+        let mut r = Response::text(405, "the preview answers GET only");
+        r.headers.push(("Allow".into(), "GET".into()));
+        return r;
+    }
+    let path = target.split(['?', '#']).next().unwrap_or("");
+    let Some(path) = decoded(path) else {
+        return Response::text(400, "the path does not decode");
+    };
+    if path.split('/').any(|s| s == "..") || !path.starts_with('/') {
+        return Response::text(400, "no such path");
+    }
+    if path == "/" {
+        return redirect("/index.html");
+    }
+    if path == REVISION {
+        return Response::text(200, &pages.revision().0.to_string());
+    }
+    if let Some(rest) = path.strip_prefix(GO) {
+        let Some((library, function)) = rest.split_once('/') else {
+            return Response::text(400, "go to /.preview/go/<library>/<nid>");
+        };
+        let f = FunctionId {
+            library: library.into(),
+            function: function.into(),
+        };
+        return match pages.url(&f) {
+            Ok(url) => redirect(&format!(
+                "/{}",
+                url.split('/').map(encoded).collect::<Vec<_>>().join("/")
+            )),
+            Err(r) => refusal(Revision(0), &r),
+        };
+    }
+    let (at, got) = pages.page(&path[1..]);
+    match got {
+        Ok(file) => {
+            let mut body = file.body;
+            if file.content_type.starts_with("text/html") {
+                let script = reloader(at);
+                match body.rfind("</body>") {
+                    Some(i) => body.insert_str(i, &script),
+                    None => body.push_str(&script),
+                }
+            }
+            Response {
+                status: 200,
+                headers: vec![("Content-Type".into(), file.content_type)],
+                body: body.into_bytes(),
+            }
+        }
+        Err(r) => refusal(at, &r),
+    }
+}
+
+fn redirect(to: &str) -> Response {
+    Response {
+        status: 302,
+        headers: vec![("Location".into(), to.into())],
+        body: Vec::new(),
+    }
+}
+
+/// A refusal as a page that reloads itself when the project changes: the generator's own words.
+fn refusal(at: Revision, r: &Refusal) -> Response {
+    let status = if matches!(r, Refusal::NotFound { .. }) {
+        404
+    } else {
+        500
+    };
+    let body = format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>not previewed · \
+         orbatlas</title></head><body>\n<h1>Not previewed</h1>\n<pre>{}</pre>\n{}</body></html>\n",
+        esc(&r.to_string()),
+        reloader(at)
+    );
+    Response {
+        status,
+        headers: vec![("Content-Type".into(), "text/html; charset=utf-8".into())],
+        body: body.into_bytes(),
+    }
+}
+
+/// The window's previewer: the server, started the first time it is asked, over the project the
+/// window asks now, and the browser opened at the function's page.
+#[derive(Default)]
+pub struct Browser {
+    project: Project,
+    server: Option<Server>,
+}
+
+/// `url` opened in the person's browser, by the platform's own opener.
+fn open_in_browser(url: &str) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{opener}: {e}"))
+}
+
+impl atlas_ui::Previewer for Browser {
+    fn open(&mut self, asker: Option<&Asker>, f: Option<&FunctionId>) -> Result<String, String> {
+        let asker = asker.ok_or("the project is asked on the window's own thread")?;
+        self.project.set(asker.clone());
+        if self.server.is_none() {
+            self.server = Some(start(Arc::new(self.project.clone()))?);
+        }
+        let base = self.server.as_ref().map(Server::base).unwrap_or_default();
+        let url = match f {
+            Some(f) => format!(
+                "{base}{}{}/{}",
+                &GO[1..],
+                encoded(&f.library),
+                encoded(&f.function)
+            ),
+            None => format!("{base}index.html"),
+        };
+        open_in_browser(&url)?;
+        Ok(format!("previewing in the browser at {base}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_fake::Fake;
+
+    /// tiny's recording asked through a worker, as the window asks it.
+    fn project() -> (atlas_ui::cache::Cached, Project) {
+        let cached = atlas_ui::cache::Cached::background(
+            Box::new(Fake::tiny()),
+            None,
+            Duration::from_millis(8),
+        );
+        let p = Project::default();
+        p.set(cached.asker().expect("a worker"));
+        (cached, p)
+    }
+
+    fn get(path: &str, host: &str) -> String {
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n")
+    }
+
+    const PAGE: &str = "/libSceTiny/sceTinyTakesPath.html";
+
+    /// A page of the site is served with what reloads it; the control, the same request with
+    /// another Host, is refused and asks nothing.
+    #[test]
+    fn a_request_with_another_host_is_refused() {
+        let (_c, p) = project();
+        let ok = answer(&get(PAGE, "127.0.0.1:7999"), 7999, &p);
+        assert_eq!(ok.status, 200);
+        let body = String::from_utf8(ok.body).expect("text");
+        assert!(body.contains("sceTinyTakesPath"));
+        assert!(body.contains(REVISION), "no reload");
+        assert_eq!(answer(&get(PAGE, "localhost:7999"), 7999, &p).status, 200);
+        for host in ["evil.example:7999", "127.0.0.1:8000", "127.0.0.1"] {
+            assert_eq!(answer(&get(PAGE, host), 7999, &p).status, 403, "{host}");
+        }
+        let none = format!("GET {PAGE} HTTP/1.1\r\n\r\n");
+        assert_eq!(answer(&none, 7999, &p).status, 403);
+    }
+
+    /// GET only, and an Origin of another site is refused; the control, our own Origin, is
+    /// answered.
+    #[test]
+    fn only_get_and_only_our_origin() {
+        let (_c, p) = project();
+        let post = format!("POST {PAGE} HTTP/1.1\r\nHost: 127.0.0.1:7999\r\n\r\n");
+        assert_eq!(answer(&post, 7999, &p).status, 405);
+        let foreign =
+            format!("GET {REVISION} HTTP/1.1\r\nHost: 127.0.0.1:7999\r\nOrigin: http://evil.example\r\n\r\n");
+        assert_eq!(answer(&foreign, 7999, &p).status, 403);
+        let own = format!(
+            "GET {REVISION} HTTP/1.1\r\nHost: 127.0.0.1:7999\r\nOrigin: http://127.0.0.1:7999\r\n\r\n"
+        );
+        let r = answer(&own, 7999, &p);
+        assert_eq!(r.status, 200);
+        assert_eq!(r.body, b"1".to_vec());
+        let up = "GET /../etc/passwd HTTP/1.1\r\nHost: 127.0.0.1:7999\r\n\r\n";
+        assert_eq!(answer(up, 7999, &p).status, 400);
+    }
+
+    /// A function's address leads to its page; a path the site has none at is not found.
+    #[test]
+    fn go_leads_to_the_function_s_page() {
+        let (_c, p) = project();
+        let go = format!("{GO}libSceTiny/MJ0kZzetO8g");
+        let r = answer(&get(&go, "127.0.0.1:1"), 1, &p);
+        assert_eq!(r.status, 302);
+        assert!(r
+            .headers
+            .contains(&("Location".to_string(), PAGE.to_string())));
+        assert_eq!(
+            answer(&get("/nothing.html", "127.0.0.1:1"), 1, &p).status,
+            404
+        );
+    }
+
+    /// Over a socket: the server binds the loopback, answers its own address and refuses
+    /// another Host.
+    #[test]
+    fn the_server_binds_the_loopback_only() {
+        let (_c, p) = project();
+        let s = start(Arc::new(p)).expect("started");
+        assert!(s.addr.ip().is_loopback());
+        assert_ne!(s.addr.port(), 7373);
+        let ask = |host: &str| {
+            let mut c = TcpStream::connect(s.addr).expect("connects");
+            c.write_all(get(REVISION, host).as_bytes()).expect("writes");
+            let mut got = String::new();
+            c.read_to_string(&mut got).expect("reads");
+            got
+        };
+        assert!(ask(&s.addr.to_string()).starts_with("HTTP/1.1 200"));
+        assert!(ask("evil.example").starts_with("HTTP/1.1 403"));
+    }
+}

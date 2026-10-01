@@ -548,6 +548,12 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
             once(&mut q.pages, page);
         }
     }
+    // ATL-17: its address in the site, the page there, and its library's headers.
+    once(&mut q.preview_urls, g.clone());
+    if let Ok(url) = a.preview_url(at, g) {
+        once(&mut q.preview_pages, url);
+    }
+    once(&mut q.preview_headers, g.library.clone());
     Ok(())
 }
 

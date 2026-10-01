@@ -74,10 +74,12 @@ pub enum Tab {
     Constants,
     Freebsd,
     Project,
+    /// The library's headers as generated now (ATL-17).
+    Header,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
@@ -88,6 +90,7 @@ impl Tab {
         Tab::Constants,
         Tab::Freebsd,
         Tab::Project,
+        Tab::Header,
     ];
 
     pub fn title(self) -> &'static str {
@@ -102,6 +105,7 @@ impl Tab {
             Tab::Constants => "Constants",
             Tab::Freebsd => "FreeBSD's page",
             Tab::Project => "Project",
+            Tab::Header => "Header",
         }
     }
 
@@ -118,13 +122,14 @@ impl Tab {
             Tab::Constants => "view.constants",
             Tab::Freebsd => "view.freebsd",
             Tab::Project => "view.project",
+            Tab::Header => "view.header-file",
         }
     }
 }
 
 /// The default layout, a suggestion and not a constraint: the functions over the steps on the
 /// left, the code in the centre with the layouts, the module state, the constants and the project
-/// behind it, the evidence over the manual and FreeBSD's page on the right.
+/// behind it, the evidence over the manual, the header and FreeBSD's page on the right.
 pub fn default_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![
         Tab::Code,
@@ -137,7 +142,7 @@ pub fn default_layout() -> DockState<Tab> {
     let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
     tree.split_below(left, 0.45, vec![Tab::Steps]);
     let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
-    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Freebsd]);
+    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Header, Tab::Freebsd]);
     dock
 }
 
@@ -173,6 +178,16 @@ impl VersionPick {
     }
 }
 
+/// What opens the browser's preview (ATL-17): the desktop's local server, given where to ask the
+/// project and the function whose page to open. Its answer is what the status bar says.
+pub trait Previewer {
+    fn open(
+        &mut self,
+        asker: Option<&cache::Asker>,
+        function: Option<&FunctionId>,
+    ) -> Result<String, String>;
+}
+
 pub struct AtlasUi {
     /// The project, reached through [`cache::Cached`] (ATL-13): every view asks it each frame.
     pub atlas: Box<dyn Atlas>,
@@ -191,6 +206,11 @@ pub struct AtlasUi {
     pub project: ProjectView,
     /// The long jobs' forms and progress (ATL-12).
     pub jobs: JobsView,
+    pub header: views::header::HeaderView,
+    /// What opens the browser's preview, where the window has one (ATL-17).
+    pub previewer: Option<Box<dyn Previewer>>,
+    /// Where another thread asks the project, where it is asked on a worker.
+    asker: Option<cache::Asker>,
     /// What opens and makes projects, where the launcher may (ATL-2.7).
     pub projects: Option<Box<dyn Projects>>,
     /// The projects opened last, the latest first: the viewer's, saved with the layout.
@@ -240,12 +260,14 @@ impl AtlasUi {
     }
 
     fn asking(atlas: Box<dyn Atlas>, asking: Asking) -> AtlasUi {
-        let atlas: Box<dyn Atlas> = Box::new(match &asking {
+        let cached = match &asking {
             Asking::Inline => cache::Cached::inline(atlas),
             Asking::Background(wake, budget) => {
                 cache::Cached::background(atlas, wake.clone(), *budget)
             }
-        });
+        };
+        let asker = cached.asker();
+        let atlas: Box<dyn Atlas> = Box::new(cached);
         let function = atlas.functions().first().map(|(f, _)| f.clone());
         AtlasUi {
             pick_first: function.is_none(),
@@ -282,6 +304,9 @@ impl AtlasUi {
             ),
             project: ProjectView::default(),
             jobs: JobsView::default(),
+            header: views::header::HeaderView::default(),
+            previewer: None,
+            asker,
             projects: None,
             recent: Vec::new(),
             status: None,
@@ -305,6 +330,7 @@ impl AtlasUi {
                 }
             }),
             "edit.copy" => self.code.range.is_some(),
+            "view.preview" => self.previewer.is_some(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
             "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
@@ -437,6 +463,15 @@ impl AtlasUi {
                 }
             }
             "view.reset" => self.dock = default_layout(),
+            "view.preview" => {
+                let function = self.sel.function.clone();
+                if let Some(p) = self.previewer.as_mut() {
+                    self.status = Some(match p.open(self.asker.as_ref(), function.as_ref()) {
+                        Ok(said) => said,
+                        Err(why) => format!("the preview did not open: {why}"),
+                    });
+                }
+            }
             "go.left" => self.code.step(&mut self.sel, -1, 0),
             "go.right" => self.code.step(&mut self.sel, 1, 0),
             "go.up" => self.code.step(&mut self.sel, 0, -1),
@@ -668,6 +703,7 @@ impl AtlasUi {
             values: &mut self.values,
             freebsd: &mut self.freebsd,
             project: &mut self.project,
+            header: &mut self.header,
             recent: &self.recent,
             action: &mut action,
             status: &mut self.status,
@@ -850,6 +886,7 @@ impl AtlasUi {
         next.theme = self.theme.clone();
         next.installed = self.installed;
         next.projects = self.projects.take();
+        next.previewer = self.previewer.take();
         next.recent = std::mem::take(&mut self.recent);
         next.recent.retain(|r| r != root);
         next.recent.insert(0, root.to_string());
@@ -890,6 +927,7 @@ struct Viewer<'a> {
     values: &'a mut ValuesRows,
     freebsd: &'a mut ManualView,
     project: &'a mut ProjectView,
+    header: &'a mut views::header::HeaderView,
     recent: &'a [String],
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
@@ -931,6 +969,7 @@ impl TabViewer for Viewer<'_> {
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
                 Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
+                Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
                 Tab::Project => {
                     *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
                 }
@@ -954,6 +993,11 @@ impl eframe::App for AtlasUi {
 
 /// The desktop window over `atlas`, its layout restored from the last run.
 pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
+    run_with(atlas, None)
+}
+
+/// As [`run`], with what opens the browser's preview (ATL-17).
+pub fn run_with(atlas: Box<dyn Atlas>, previewer: Option<Box<dyn Previewer>>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1440.0, 900.0])
@@ -965,6 +1009,7 @@ pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
         options,
         Box::new(|cc| {
             let mut app = AtlasUi::in_background(atlas, Some(cc.egui_ctx.clone()), cache::BUDGET);
+            app.previewer = previewer;
             match KeyMap::of_viewer() {
                 Ok(keys) => app.keys = keys,
                 Err(e) => app.status = Some(format!("the key map was not read: {e}")),

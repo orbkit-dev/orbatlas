@@ -60,13 +60,32 @@ impl Atlas for App {
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal> {
         self.at(at)?;
         let (mandoc, version) = self.mandoc()?;
-        let file = format!("man/man{}/{}.{}", page.section, page.name, page.section);
-        if let Ok(mdoc) = std::fs::read_to_string(self.root_path().join(&file)) {
-            return Ok(ManualPage {
-                page: page.clone(),
-                from: format!("{file}, mandoc {version} -T markdown"),
-                markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
-            });
+        // ATL-17: a page of section 3 a header declares, as `atlas-cli manuals` would write it
+        // from the names as they are now.
+        if page.section == "3" {
+            let generated = self.with_preview(|p, g| -> Result<Option<String>, String> {
+                let declared = p.declared(g)?;
+                let Some(d) = declared.get(&page.name) else {
+                    return Ok(None);
+                };
+                Ok(p.manuals(g, &d.library)?
+                    .into_iter()
+                    .find(|m| m.name == page.name)
+                    .map(|m| m.text))
+            })?;
+            match generated {
+                Ok(Some(mdoc)) => {
+                    return Ok(ManualPage {
+                        page: page.clone(),
+                        from: format!(
+                        "atlas-cli manuals from names/ as it is now, mandoc {version} -T markdown"
+                    ),
+                        markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+                    })
+                }
+                Ok(None) => {}
+                Err(why) => return Err(refused(format!("atlas-cli manuals refuses: {why}"))),
+            }
         }
         let (label, path, mdoc) = self
             .freebsd_page(page)
@@ -488,13 +507,15 @@ impl Atlas for App {
         self.at(at)?;
         // Its page is written under the name it is shown by, in whichever library it is: names/'s,
         // else ps4libdoc's (ATL-6).
-        let name = self.shown_name(function);
+        // ATL-17: its page as `atlas-cli manuals` would write it now, where its library's headers
+        // declare it.
         let manual = self
-            .root_path()
-            .join(format!("man/man3/{name}.3"))
-            .is_file()
-            .then(|| PageId {
-                name: name.clone(),
+            .with_preview(|p, g| p.declared_in(g, &function.library))?
+            .unwrap_or_default()
+            .into_iter()
+            .find(|(_, nid)| *nid == function.function)
+            .map(|(name, _)| PageId {
+                name,
                 section: "3".into(),
             });
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
@@ -608,6 +629,64 @@ impl Atlas for App {
                 pick,
             });
         Ok(code::global(&g, source))
+    }
+
+    fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
+        self.at(at)?;
+        self.with_preview(|p, g| {
+            let (files, refused) = match p.headers(g, library) {
+                Ok(files) => {
+                    let own = atlas_generate::generate::header_file(library);
+                    let mut out: Vec<GeneratedFile> = files
+                        .into_iter()
+                        .filter(|(name, _)| name != atlas_generate::generate::TYPES_FILE)
+                        .map(|(name, text)| GeneratedFile { name, text })
+                        .collect();
+                    out.sort_by_key(|f| f.name != own);
+                    (out, None)
+                }
+                Err(why) => (Vec::new(), Some(why)),
+            };
+            HeaderPreview {
+                library: library.to_string(),
+                files,
+                refused,
+                asserts: p.asserts(g, library),
+            }
+        })
+    }
+
+    fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal> {
+        self.at(at)?;
+        let mandoc = self.mandoc()?.0;
+        let body = self.with_preview(|p, g| -> Result<Option<Vec<u8>>, String> {
+            let site = p.site(g)?;
+            atlas_generate::site::page(&site, &mandoc, path).transpose()
+        })?;
+        let body = match body {
+            Ok(Some(b)) => b,
+            Ok(None) => return Err(missing(format!("the site has no {path}"))),
+            Err(why) => return Err(refused(format!("atlas-cli site refuses: {why}"))),
+        };
+        Ok(PreviewFile {
+            path: path.to_string(),
+            content_type: crate::preview::content_type(path).to_string(),
+            body: String::from_utf8(body).map_err(|e| unread(format!("{path}: {e}")))?,
+        })
+    }
+
+    fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
+        self.at(at)?;
+        let declared = self
+            .with_preview(|p, g| p.declared_in(g, &function.library))?
+            .map_err(refused)?;
+        Ok(declared
+            .into_iter()
+            .find(|(_, nid)| *nid == function.function)
+            .map_or_else(
+                || atlas_generate::reader::library_url(&function.library),
+                |(name, _)| atlas_generate::reader::function_url(&function.library, &name),
+            ))
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

@@ -17,8 +17,46 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{app, harness, has, press_at, right_click, shot, OUTSIDE};
 
-/// The last line of the C drawn whole at SIZE in the default layout, from 0.
-const LAST_LINE_SHOWN: usize = 26;
+/// The C scrolled by the wheel, as a person scrolls it, until the first token labelled `label`
+/// is drawn whole in the view; whether it is.
+fn into_view(h: &mut Harness<'_, AtlasUi>, label: &str) -> bool {
+    for _ in 0..40 {
+        let shown = visible(h);
+        let whole = h
+            .query_all_by_label(label)
+            .next()
+            .is_some_and(|n| shown.contains_rect(n.rect()));
+        if whole {
+            return true;
+        }
+        h.hover_at(shown.center());
+        h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -40.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    false
+}
+
+/// The part of the code view a token is drawn whole and under the pointer in: the C's tab, inside
+/// its frame and clear of the scroll bar's band along its bottom edge, which takes the pointer
+/// there. Asked of the layout drawn, so a bar over the views (the opening notes) moves it.
+fn visible(h: &Harness<'_, AtlasUi>) -> egui::Rect {
+    let tab = h
+        .state()
+        .tab_rect(atlas_ui::Tab::Code)
+        .expect("the C is in the layout");
+    let s = h.ctx.global_style().spacing.scroll;
+    let band = s.bar_width + s.bar_inner_margin + s.bar_outer_margin;
+    // The tab's frame: 8 points above and below (Viewer's inner margin).
+    egui::Rect::from_min_max(
+        tab.min + egui::vec2(0.0, 8.0),
+        tab.max - egui::vec2(0.0, 8.0 + band),
+    )
+}
 
 /// What the tests act on, picked from the recording rather than written here: the recording's
 /// C is Sony's, and no fact of it enters this repository.
@@ -38,6 +76,7 @@ fn picks(h: &Harness<'_, AtlasUi>) -> Picks {
     let a = &app.atlas;
     let rev = a.revision();
     let f = app.sel.function.clone().expect("a function is selected");
+
     let c = a.function_c(rev, &f).expect("the C is recorded");
     let at = |line, token| TokenAt {
         function: f.clone(),
@@ -67,9 +106,7 @@ fn picks(h: &Harness<'_, AtlasUi>) -> Picks {
                         local = Some((t.text.clone(), at(i, j), menu.head));
                     }
                 }
-                Some(Subject::Call { call: k })
-                    if call.is_none() && first && i <= LAST_LINE_SHOWN =>
-                {
+                Some(Subject::Call { call: k }) if call.is_none() && first => {
                     let card = a.call_card(
                         rev,
                         &CallAt {
@@ -185,6 +222,7 @@ fn the_card_opens_after_a_rest_on_a_call_and_closes_on_leave() {
     let mut h = harness();
     let p = picks(&h);
     shot(&mut h, "main");
+    assert!(into_view(&mut h, &p.call), "the call is never drawn whole");
     h.query_all_by_label(&p.call).next().expect("drawn").hover();
     h.step();
     // Control of the delay: at once, nothing.
@@ -202,6 +240,30 @@ fn the_card_opens_after_a_rest_on_a_call_and_closes_on_leave() {
     h.hover_at(OUTSIDE);
     h.run_steps(2);
     assert!(!has(&h, &p.doc), "the card stayed after the pointer left");
+}
+
+/// Control of [`visible`]: it is asked of the layout drawn, not fixed. Opening notes planted over
+/// the views take room from the C, and the call is still scrolled into view whole.
+#[test]
+fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
+    let with_notes = |notes: Vec<String>| {
+        let mut r = support::fake().recording().clone();
+        if let Some(project) = r.project.as_mut() {
+            project.notes = notes;
+        }
+        let mut h = support::harness_of(AtlasUi::new(Box::new(atlas_fake::Fake::new(r))));
+        h.run_steps(3);
+        h
+    };
+    let plain = with_notes(Vec::new());
+    let mut noted = with_notes(vec!["a note planted by the test".into()]);
+    assert!(has(&noted, "note: a note planted by the test"));
+    assert!(
+        visible(&noted).height() < visible(&plain).height(),
+        "the notes took no room from the C"
+    );
+    let p = picks(&noted);
+    assert!(into_view(&mut noted, &p.call));
 }
 
 #[test]
@@ -245,6 +307,7 @@ fn customize_variable_is_a_modal_with_the_form() {
 fn control_a_menu_with_no_customize_opens_no_dialog() {
     let mut h = harness();
     let p = picks(&h);
+    assert!(into_view(&mut h, &p.call), "the call is never drawn whole");
     right_click(&mut h, &p.call);
     assert!(h
         .query_by_role_and_label(Role::Button, "Customize variable…")

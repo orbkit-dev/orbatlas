@@ -743,26 +743,58 @@ pub struct Declared {
     pub nid: String,
 }
 
-/// One library's inputs, read once.
-struct Read {
-    m: crate::generate::Measured,
-    n: crate::generate::Named,
-    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+/// One library's inputs, read once: its measurement as laid over (no names in it), its names, and
+/// ps4libdoc's names of its exports.
+pub struct Read {
+    pub m: crate::generate::Measured,
+    pub n: crate::generate::Named,
+    pub known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
 }
 
-fn read(
-    names_dir: &Path,
+impl Read {
+    /// `m` and `known`, read once, with `library`'s names read again from `names` (ATL-17: what a
+    /// names edit changes, the measurement not read again).
+    pub fn renamed<'n>(
+        m: crate::generate::Measured,
+        known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+        names: impl Into<crate::generate::NamesDir<'n>>,
+        external: &Path,
+    ) -> Result<Read, Refused> {
+        let n = crate::generate::named(names, &m.library, &m.measured, &m.older, Some(external))?;
+        Ok(Read { m, n, known })
+    }
+}
+
+/// `library`'s inputs over `roots`, as [`manual_set`] reads every library's.
+pub fn read_library<'n>(
+    names: impl Into<crate::generate::NamesDir<'n>>,
+    roots: &[crate::roots::Root],
+    external: &Path,
+    library: &str,
+) -> Result<Read, Refused> {
+    let names = names.into();
+    let mut measured =
+        crate::generate::measured_roots(roots, Some(external), &[library.to_string()])?;
+    let m = measured
+        .pop()
+        .ok_or_else(|| Refused(format!("{library}: not measured")))?;
+    let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
+        .map_err(Refused)?;
+    Read::renamed(m, known, names, external)
+}
+
+fn read<'n>(
+    names: impl Into<crate::generate::NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: &Path,
     libraries: &[String],
 ) -> Result<Vec<Read>, Refused> {
+    let names = names.into();
     let mut out = Vec::new();
     for m in crate::generate::measured_roots(roots, Some(external), libraries)? {
-        let n =
-            crate::generate::named(names_dir, &m.library, &m.measured, &m.older, Some(external))?;
         let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
             .map_err(Refused)?;
-        out.push(Read { m, n, known });
+        out.push(Read::renamed(m, known, names, external)?);
     }
     Ok(out)
 }
@@ -770,7 +802,7 @@ fn read(
 /// Every function one library's headers declare, by name, as [`crate::generate::generate_library`]
 /// writes them: its names entries with the sce prefix and those declared from measurement alone in
 /// `<lib>.h`, and its entries without the prefix in `<lib>.unprefixed.h` (ps4-abi decision-19).
-fn declared_in(r: &Read) -> Vec<(String, String)> {
+pub fn declared_in(r: &Read) -> Vec<(String, String)> {
     let alone = crate::generate::measured_alone(&r.m.measured, &r.n.names_doc, &r.n.known);
     let entries: Vec<(String, String)> =
         r.n.names_doc
@@ -789,37 +821,53 @@ fn declared_in(r: &Read) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Every library a page may be written for: each with a names file in `names_dir`, and each the
+/// Every library a page may be written for: each with a names file in `names`, and each the
 /// newest root, `newest`, measured.
-pub fn libraries(names_dir: &Path, newest: &Path) -> Vec<String> {
-    let mut all: BTreeSet<String> = crate::generate::libraries(names_dir).into_iter().collect();
+pub fn libraries<'n>(
+    names: impl Into<crate::generate::NamesDir<'n>>,
+    newest: &Path,
+) -> Vec<String> {
+    let mut all: BTreeSet<String> = crate::generate::libraries(names).into_iter().collect();
     all.extend(crate::generate::measured_libraries(newest));
     all.into_iter().collect()
 }
 
 /// Every function the headers of `libraries` declare, by name. ⚠ A name two libraries declare is
 /// refused: a page is one per name.
-pub fn declared(
-    names_dir: &Path,
+pub fn declared<'n>(
+    names: impl Into<crate::generate::NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: &Path,
     libraries: &[String],
 ) -> Result<BTreeMap<String, Declared>, Refused> {
-    declared_of(&read(names_dir, roots, external, libraries)?)
+    declared_of(&read(names, roots, external, libraries)?)
 }
 
-fn declared_of(read: &[Read]) -> Result<BTreeMap<String, Declared>, Refused> {
+/// [`declared`] over libraries read: each library's [`declared_in`], a name declared twice refused.
+pub fn declared_of<'r>(
+    read: impl IntoIterator<Item = &'r Read>,
+) -> Result<BTreeMap<String, Declared>, Refused> {
+    declared_from(
+        read.into_iter()
+            .map(|r| (r.m.library.clone(), declared_in(r))),
+    )
+}
+
+/// [`declared_of`] from each library's [`declared_in`], as kept (ATL-17).
+pub fn declared_from(
+    each: impl IntoIterator<Item = (String, Vec<(String, String)>)>,
+) -> Result<BTreeMap<String, Declared>, Refused> {
     let mut out: BTreeMap<String, Declared> = BTreeMap::new();
-    for r in read {
-        for (name, nid) in declared_in(r) {
+    for (library, names) in each {
+        for (name, nid) in names {
             let d = Declared {
-                library: r.m.library.clone(),
+                library: library.clone(),
                 nid,
             };
             if let Some(other) = out.insert(name.clone(), d) {
                 return Err(Refused(format!(
-                    "{name} is declared by both {} and {}: a manual page is one per name",
-                    other.library, r.m.library
+                    "{name} is declared by both {} and {library}: a manual page is one per name",
+                    other.library
                 )));
             }
         }
@@ -833,23 +881,24 @@ use atlas_choices::see_also::see_also_faults;
 /// root of the platform whose reference root is `measured_dir`, but `except`: what a `see_also` may
 /// name in section 3 (ps4-abi decision-33). `check` reads it with no exception; abi-session leaves out the
 /// library it holds, whose names it has as edited.
-pub fn declared_beside(
-    names_dir: &Path,
+pub fn declared_beside<'n>(
+    names_dir: impl Into<crate::generate::NamesDir<'n>>,
     measured_dir: &Path,
     external: &Path,
     except: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
+    let names = names_dir.into();
     let roots = crate::roots::of_platform(measured_dir, atlas_format::conventions::REFERENCE)?;
     let newest = roots
         .last()
         .map_or_else(|| measured_dir.to_path_buf(), |r| r.dir.clone());
-    let mut all: BTreeSet<String> = crate::generate::libraries(names_dir).into_iter().collect();
+    let mut all: BTreeSet<String> = crate::generate::libraries(names).into_iter().collect();
     all.extend(crate::generate::measured_libraries(&newest));
     if let Some(except) = except {
         all.remove(except);
     }
     let all: Vec<String> = all.into_iter().collect();
-    Ok(declared(names_dir, &roots, external, &all)
+    Ok(declared(names, &roots, external, &all)
         .map_err(|e| e.0)?
         .into_keys()
         .collect())
@@ -858,8 +907,8 @@ pub fn declared_beside(
 /// Every page for the libraries `wanted`, as its path under [`DIR`] → text. `all` is every library,
 /// the declared functions a `see_also` may name. Refused where the headers would be, or where a
 /// `see_also` names nothing declared or pinned. Nothing is written.
-pub fn manuals(
-    names_dir: &Path,
+pub fn manuals<'n>(
+    names_dir: impl Into<crate::generate::NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: &Path,
     docs: &atlas_external::freebsd_doc::Docs,
@@ -886,17 +935,18 @@ pub fn manuals(
 /// transposed file ([`Match::file`]), with the match and the paragraphs chosen of each section; and
 /// every page a person matched: what `ps4-abi external-freebsd-man` transposes. Only a library
 /// whose names match or carry something is read.
-pub fn carried_pages(
-    names_dir: &Path,
+pub fn carried_pages<'n>(
+    names_dir: impl Into<crate::generate::NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: &Path,
     docs: &atlas_external::freebsd_doc::Docs,
     libraries: &[String],
 ) -> Result<atlas_external::freebsd_carry::Wanted, Refused> {
+    let names = names_dir.into();
     let carrying: Vec<String> = libraries
         .iter()
         .filter(|l| {
-            crate::progress::names_of(names_dir, l)
+            crate::progress::names_of(names, l)
                 .ok()
                 .is_some_and(|n| atlas_choices::carry::has_carry(&n))
         })
@@ -906,17 +956,8 @@ pub fn carried_pages(
     if carrying.is_empty() {
         return Ok(out);
     }
-    for r in read(names_dir, roots, external, &carrying)? {
-        let lib = Library {
-            library: &r.m.library,
-            measured: &r.m.measured,
-            names_doc: &r.n.names_doc,
-            names: &r.n.known,
-            known: &r.known,
-            names_path: &r.n.shown,
-            measured_path: &r.m.shown,
-            docs: Some(docs),
-        };
+    for r in read(names, roots, external, &carrying)? {
+        let lib = r.library(Some(docs));
         for entry in r.n.names_doc["functions"].as_array().into_iter().flatten() {
             let Some(nid) = entry["function"].as_str().map(atlas_shared::nid) else {
                 continue;
@@ -951,6 +992,25 @@ pub fn carried_pages(
     Ok(out)
 }
 
+impl Read {
+    /// The library as its pages are written from it.
+    pub fn library<'a>(
+        &'a self,
+        docs: Option<&'a atlas_external::freebsd_doc::Docs>,
+    ) -> Library<'a> {
+        Library {
+            library: &self.m.library,
+            measured: &self.m.measured,
+            names_doc: &self.n.names_doc,
+            names: &self.n.known,
+            known: &self.known,
+            names_path: &self.n.shown,
+            measured_path: &self.m.shown,
+            docs,
+        }
+    }
+}
+
 /// One page as [`manual_set`] writes it, with what a reader of it needs beside the text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manual {
@@ -971,8 +1031,8 @@ pub struct Manual {
 
 /// Every page [`manuals`] writes, each with its library, NID, header and SEE ALSO, in name order
 /// within each library.
-pub fn manual_set(
-    names_dir: &Path,
+pub fn manual_set<'n>(
+    names_dir: impl Into<crate::generate::NamesDir<'n>>,
     roots: &[crate::roots::Root],
     external: &Path,
     docs: &atlas_external::freebsd_doc::Docs,
@@ -980,64 +1040,87 @@ pub fn manual_set(
     all: &[String],
     wanted: &[String],
 ) -> Result<Vec<Manual>, Refused> {
-    let read = read(names_dir, roots, external, all)?;
+    let names = names_dir.into();
+    let read = read(names, roots, external, all)?;
     let declared = declared_of(&read)?;
     let mut out = Vec::new();
+    let pages = Pages {
+        names,
+        external,
+        docs,
+        headers,
+        declared: &declared,
+    };
     for r in read.iter().filter(|r| wanted.contains(&r.m.library)) {
-        // The same refusals as the headers'.
-        let tree = crate::generate::Tree {
-            names_dir,
-            external: Some(external),
-            docs: Some(docs),
-            headers,
-        };
-        crate::generate::generate_library(
-            &mut BTreeMap::new(),
-            &tree,
-            &r.m.library,
+        out.extend(library_manuals(&pages, r)?);
+    }
+    Ok(out)
+}
+
+/// What one library's pages are written with beside its own inputs: names/ (the headers' refusals
+/// read it), ps4libdoc, the docs, the pinned headers and every function declared.
+pub struct Pages<'a> {
+    pub names: crate::generate::NamesDir<'a>,
+    pub external: &'a Path,
+    pub docs: &'a atlas_external::freebsd_doc::Docs,
+    pub headers: &'a dyn names::HeaderMembers,
+    pub declared: &'a BTreeMap<String, Declared>,
+}
+
+/// One library's pages as [`manual_set`] writes them (ATL-17: one library written again alone).
+pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
+    let Pages {
+        names,
+        external,
+        docs,
+        headers,
+        declared,
+    } = *p;
+    // The same refusals as the headers'.
+    let tree = crate::generate::Tree {
+        names,
+        external: Some(external),
+        docs: Some(docs),
+        headers,
+    };
+    crate::generate::generate_library(
+        &mut BTreeMap::new(),
+        &tree,
+        &r.m.library,
+        &r.m.measured,
+        &r.m.shown,
+        &r.m.older,
+    )?;
+    let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
+    // ps4-abi decision-40: what check refuses of a carry, the manual pages refuse too.
+    if atlas_choices::carry::has_carry(&r.n.names_doc) {
+        faults.extend(atlas_choices::carry::faults(
+            &r.n.names_doc,
             &r.m.measured,
-            &r.m.shown,
-            &r.m.older,
-        )?;
-        let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
-        // ps4-abi decision-40: what check refuses of a carry, the manual pages refuse too.
-        if atlas_choices::carry::has_carry(&r.n.names_doc) {
-            faults.extend(atlas_choices::carry::faults(
-                &r.n.names_doc,
-                &r.m.measured,
-                &|n| r.n.known.get(n).cloned(),
-                docs,
-            ));
-        }
-        if !faults.is_empty() {
-            let detail: Vec<String> = faults
-                .iter()
-                .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
-                .collect();
-            return Err(Refused(format!("{}:\n{}", r.n.shown, detail.join("\n"))));
-        }
-        let lib = Library {
-            library: &r.m.library,
-            measured: &r.m.measured,
-            names_doc: &r.n.names_doc,
-            names: &r.n.known,
-            known: &r.known,
-            names_path: &r.n.shown,
-            measured_path: &r.m.shown,
-            docs: Some(docs),
-        };
-        for (name, nid) in declared_in(r) {
-            out.push(Manual {
-                library: r.m.library.clone(),
-                header: header_of(&r.m.measured, &r.m.library, &nid, &name),
-                see_also: see_also(&lib, &nid),
-                text: page(&lib, &nid).map_err(Refused)?,
-                evidence: evidence(&lib, &nid).map_err(Refused)?,
-                carried: carried(&lib, &nid).map_err(Refused)?,
-                nid,
-                name,
-            });
-        }
+            &|n| r.n.known.get(n).cloned(),
+            docs,
+        ));
+    }
+    if !faults.is_empty() {
+        let detail: Vec<String> = faults
+            .iter()
+            .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
+            .collect();
+        return Err(Refused(format!("{}:\n{}", r.n.shown, detail.join("\n"))));
+    }
+    let lib = r.library(Some(docs));
+    let mut out = Vec::new();
+    for (name, nid) in declared_in(r) {
+        out.push(Manual {
+            library: r.m.library.clone(),
+            header: header_of(&r.m.measured, &r.m.library, &nid, &name),
+            see_also: see_also(&lib, &nid),
+            text: page(&lib, &nid).map_err(Refused)?,
+            evidence: evidence(&lib, &nid).map_err(Refused)?,
+            carried: carried(&lib, &nid).map_err(Refused)?,
+            nid,
+            name,
+        });
     }
     Ok(out)
 }

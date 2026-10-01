@@ -574,13 +574,13 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     // The measurement is read by atlas_generate::generate::measured_for, as the generator reads it
     // (ps4-abi ABI-64), and the image's as read by generate::image_for (ps4-abi ABI-111), so neither is among these.
     // ps4-abi ABI-136.19: and the file of a pinned tree a source form offers and quotes, a page or
-    // syscalls.master. ATL-5.10b: and the manual view's page (api/), a FreeBSD page the session
-    // lists by name and the project's man/ page, each by the path the page names.
+    // syscalls.master. ATL-5.10b: and the manual view's FreeBSD page (api/), which the session
+    // lists by name, by the path the page names; ATL-17: its own pages are generated, not read.
     assert_eq!(
-        7,
+        6,
         count("read_to_string("),
         "the names file, the hints file, syscalls.master, a FreeBSD page and a pinned tree's file \
-         a source cites, and the manual view's two pages, nothing else"
+         a source cites, and the manual view's FreeBSD page, nothing else"
     );
     assert_eq!(1, count("generate::measured_for("), "the measurement");
 }

@@ -4,6 +4,8 @@
 //! (`ORBATLAS_STORE`, else that file's `store`) and shows it in a window.
 #![forbid(unsafe_code)]
 
+mod preview;
+
 use std::path::PathBuf;
 
 use atlas_api::Atlas;
@@ -142,7 +144,9 @@ fn main() {
             }
         }
     }
-    if let Err(e) = atlas_ui::run(Box::new(opened.app)) {
+    // ATL-17: View > Preview in browser starts the local server over the window's project.
+    let browser: Box<dyn atlas_ui::Previewer> = Box::new(preview::Browser::default());
+    if let Err(e) = atlas_ui::run_with(Box::new(opened.app), Some(browser)) {
         eprintln!("FAILED  {e}");
         std::process::exit(1)
     }

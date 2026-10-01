@@ -10,11 +10,7 @@ pub(super) const SECTION: &str = "/* === ";
 
 /// `text` as the file `name`, a system image's header or names.h; where another library began it,
 /// `text`'s includes and its section added to that file, before its closing lines (ps4-abi ABI-154).
-pub(super) fn put(
-    out: &mut BTreeMap<String, String>,
-    name: String,
-    text: String,
-) -> Result<(), Refused> {
+pub fn put(out: &mut BTreeMap<String, String>, name: String, text: String) -> Result<(), Refused> {
     let Some(existing) = out.get(&name) else {
         out.insert(name, text);
         return Ok(());

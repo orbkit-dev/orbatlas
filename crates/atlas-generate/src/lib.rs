@@ -11,6 +11,7 @@
 //!   FreeBSD's pages (ps4-abi decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
 //! - [`reader`], [`site`]: the public site, which never carries Sony's code (ps4-abi decision-34).
+//! - [`names_dir`]: names/ with the files a session holds edited read in place of the disk's (ATL-17).
 //! - [`roots`], [`inputs`]: measured/ as the generator reads it (the firmware table, the other
 //!   images and the runs are atlas-shared's, decision-3).
 //!
@@ -21,12 +22,14 @@
 pub mod ascii;
 pub mod availability;
 pub mod candidates;
+pub mod compile;
 pub mod flows;
 pub mod generate;
 pub mod inputs;
 pub mod libc_report;
 pub mod libc_versions;
 pub mod manuals;
+pub mod names_dir;
 pub mod outputs;
 pub mod progress;
 pub mod reader;

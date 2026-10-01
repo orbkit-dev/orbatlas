@@ -19,6 +19,8 @@ mod code;
 pub use code::*;
 mod jobs;
 pub use jobs::*;
+mod preview;
+pub use preview::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -958,6 +960,13 @@ pub trait Atlas: Send {
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
     /// What a global token proposes: its range and its field.
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal>;
+    // ATL-17, the live preview.
+    /// A library's headers generated from the names as they are now, unsaved edits included.
+    fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;
+    /// The site's file at `path` generated from the names as they are now.
+    fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal>;
+    /// Where the site has `function`'s page: its own, else its library's.
+    fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
     // ATL-12, the long jobs.

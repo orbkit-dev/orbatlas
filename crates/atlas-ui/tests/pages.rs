@@ -42,10 +42,11 @@ fn page(name: &str, section: &str) -> PageId {
     }
 }
 
-/// The tiny recording with a manual page for sceTinyTakesPath planted by the test (serve's
-/// fixtures render it as text only): its SEE ALSO links FreeBSD's page, inside a blockquote.
+/// The tiny recording with the manual page of sceTinyTakesPath replaced by one the test plants:
+/// its SEE ALSO links FreeBSD's page, inside a blockquote.
 fn with_manual() -> Recording {
     let mut r = tiny();
+    r.pages.retain(|p| p.page != page("sceTinyTakesPath", "3"));
     r.pages.push(ManualPage {
         page: page("sceTinyTakesPath", "3"),
         from: "planted by the test".into(),
@@ -103,7 +104,10 @@ fn the_manual_view_follows_the_function_and_its_links_lead_in_the_view_and_back(
     click(&mut h, "← back");
     assert_eq!(h.state().manual.page, page("sceTinyTakesPath", "3"));
     // Control: a function no manual page is written for says so and goes to none.
-    let h = open(tiny(), Tab::Manual);
+    let mut r = tiny();
+    let i = paged(&r);
+    r.function_pages[i].manual = None;
+    let h = open(r, Tab::Manual);
     assert!(has(&h, "no manual page is written for this function yet"));
     assert_eq!(h.state().manual.page, page("unlink", "2"));
 }

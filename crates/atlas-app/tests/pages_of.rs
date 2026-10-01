@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-6 (ATL-5.11's finding): a function's manual page is found under the name it is shown by,
-//! names/'s else ps4libdoc's, in whichever library it is, not only the one open: the page of
-//! sceKernelGetCompiledSdkVersion, called from libSceRandom, is libkernel's. Over a project of
-//! atlas_app::tiny of this test's own, open on libSceTinyCaller, a page written for libSceTiny's
-//! sceTinyPassesSecond, which ps4libdoc names and names/ does not. Every check with its control.
+//! ATL-6 (ATL-5.11's finding): a function's manual page is found in whichever library it is, not
+//! only the one open: the page of sceKernelGetCompiledSdkVersion, called from libSceRandom, is
+//! libkernel's. Since ATL-17 a page is the one `atlas-cli manuals` would write now, under the name
+//! the headers declare it by, and man/ on disk is not read. Over a project of atlas_app::tiny of
+//! this test's own, open on libSceTinyCaller. Every check with its control.
 
 mod support;
 
@@ -50,9 +50,10 @@ fn nid(name: &str) -> FunctionId {
 }
 
 #[test]
-fn a_function_s_page_is_found_by_its_shown_name_in_another_library() {
+fn a_function_s_page_is_found_in_another_library_as_the_generator_writes_it() {
     let dir = project();
     let repo = dir.join(tiny::REPO);
+    // A page on disk for a function no header declares: never read.
     let page = repo.join(format!("man/man3/{}.3", tiny::TINY_FUNCTION));
     std::fs::create_dir_all(page.parent().expect("man/man3")).expect("man/man3");
     std::fs::write(&page, ".Dd x\n.Dt X 3\n.Os\n.Sh NAME\n").expect("the page");
@@ -70,24 +71,23 @@ fn a_function_s_page_is_found_by_its_shown_name_in_another_library() {
         .iter()
         .all(|(f, _)| f.library == tiny::TINY_CALLER));
     let at = app.revision();
-    let passes = nid(tiny::TINY_FUNCTION);
-    let pages = app.pages_of(at, &passes).expect("its pages");
+    let pages = app.pages_of(at, &nid(tiny::TINY_PAGE)).expect("its pages");
     assert_eq!(
         pages.manual,
         Some(PageId {
-            name: tiny::TINY_FUNCTION.into(),
+            name: tiny::TINY_PAGE.into(),
             section: "3".into(),
         })
     );
-    // Control: a function ps4libdoc names no more than names/ is shown by its NID, and no page is
-    // written under that.
+    // Control: a function ps4libdoc names but no header declares has no page, though man/ on
+    // disk holds one under its name.
+    let passes = nid(tiny::TINY_FUNCTION);
+    assert_eq!(app.pages_of(at, &passes).expect("its pages").manual, None);
+    // Control: a function nothing names has none.
     let unnamed = FunctionId {
         library: tiny::TINY.into(),
         function: "daSK3+x2RDQ".into(),
     };
     assert_eq!(app.pages_of(at, &unnamed).expect("its pages").manual, None);
-    // Control: without the page, none is found.
-    std::fs::remove_file(&page).expect("the page removed");
-    assert_eq!(app.pages_of(at, &passes).expect("its pages").manual, None);
     std::fs::remove_dir_all(&dir).ok();
 }

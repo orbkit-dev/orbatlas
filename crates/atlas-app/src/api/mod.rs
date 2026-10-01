@@ -21,11 +21,11 @@ use atlas_api::{
     Applied, ArgValues, Atlas, BindTarget, CallAt, CallCard, CarryView, CheckAsk, Checked,
     CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
     Declaration, Edit, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
-    FunctionList, FunctionPages, GlobalProposal, HeaderProposal, History, Job, JobId, Layout,
-    Layouts, ListGroup, ListQuery, ListRow, ListView, Listing, LocalId, ManualPage, NoteAction,
-    PageId, Part, Project, ProjectChange, Proposals, Range, Refusal, Revision, SetKind, Source,
-    SourceForm, SourceLine, StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu,
-    TrialAsk, Versions, View,
+    FunctionList, FunctionPages, GeneratedFile, GlobalProposal, HeaderPreview, HeaderProposal,
+    History, Job, JobId, Layout, Layouts, ListGroup, ListQuery, ListRow, ListView, Listing,
+    LocalId, ManualPage, NoteAction, PageId, Part, PreviewFile, Project, ProjectChange, Proposals,
+    Range, Refusal, Revision, SetKind, Source, SourceForm, SourceLine, StartJob, Started, StepAt,
+    StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
 use atlas_choices::entries::Entry;
 use serde_json::{Map, Value};
@@ -70,6 +70,8 @@ pub struct App {
     digest_note: Option<usize>,
     /// The long jobs started (ATL-12).
     jobs: jobs::Jobs,
+    /// The live preview's outputs, each library's kept by its revision (ATL-17).
+    preview: RefCell<crate::preview::Preview>,
 }
 
 /// What the query names does not exist.
@@ -387,6 +389,7 @@ impl App {
             notes: Vec::new(),
             digest_note: None,
             jobs: jobs::Jobs::default(),
+            preview: RefCell::default(),
         })
     }
 
@@ -757,23 +760,6 @@ impl App {
             Ok((layout, findings))
         })
     }
-
-    /// The name function `f` is shown by: names/'s, else ps4libdoc's, else its NID; of its own
-    /// library, open or not.
-    fn shown_name(&self, f: &FunctionId) -> String {
-        self.on(&f.library, |wb| {
-            Ok(wb
-                .marks()
-                .rows
-                .iter()
-                .find(|r| r.nid == f.function)
-                .map(|r| r.shown().to_string()))
-        })
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| f.function.clone())
-    }
-
     fn name_of(&self, f: &FunctionId) -> String {
         self.rows(&f.library)
             .into_iter()
@@ -789,6 +775,45 @@ impl App {
     }
 
     /// The pinned mandoc, and its version as its path names it.
+    /// `f` over the live preview, given the session's names as they are now (ATL-17). Nothing
+    /// is written.
+    fn with_preview<T>(
+        &self,
+        f: impl FnOnce(&mut crate::preview::Preview, &crate::preview::Given) -> T,
+    ) -> Result<T, Refusal> {
+        let mut held = self.held.borrow_mut();
+        let paths = atlas_generate::reader::Paths {
+            measured: held.path("measured"),
+            names: held.path("names"),
+            external: held.path("external/ps4libdoc"),
+            freebsd_man: held.path(atlas_external::freebsd_doc::DIR),
+            include: held.path("include"),
+        };
+        if held.workbench.is_none() {
+            held.workbench(&self.library)?;
+        }
+        let wb = held
+            .workbench
+            .as_ref()
+            .ok_or_else(|| refused("no workbench"))?;
+        let edited = wb.session.edited_names();
+        let revisions = wb.session.open_revisions();
+        let pinned = wb.session.tools().pinned().map_err(refused)?;
+        let given = crate::preview::Given {
+            paths: &paths,
+            pinned,
+            edited: &edited,
+            revisions: &revisions,
+        };
+        let mut preview = self.preview.borrow_mut();
+        Ok(f(&mut preview, &given))
+    }
+
+    /// Each library read again by the preview, in order (ATL-17): what a test counts.
+    pub fn previews_generated(&self) -> Vec<String> {
+        self.preview.borrow().generated.clone()
+    }
+
     fn mandoc(&self) -> Result<(PathBuf, String), Refusal> {
         let mandoc = self.held.borrow().inputs.settings.mandoc.clone();
         let version = mandoc

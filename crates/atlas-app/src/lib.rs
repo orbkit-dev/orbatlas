@@ -31,6 +31,7 @@ pub mod history;
 pub mod launch;
 pub mod layouts;
 pub mod marks;
+pub mod preview;
 mod session;
 pub mod sets;
 pub mod settings;

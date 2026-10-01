@@ -704,26 +704,70 @@ fn libc_report(site: &Site) -> Result<String, String> {
     )
 }
 
+/// Every path the site renders a page at, but its downloads: the index, each library's page and
+/// each function's, the changelog, the libc report, the search index and the assets.
+fn rendered_paths(site: &Site) -> Vec<String> {
+    let mut out = vec![reader::INDEX.to_string()];
+    out.extend(
+        site.libraries
+            .iter()
+            .map(|l| reader::library_url(&l.summary.library)),
+    );
+    out.extend(site.functions.iter().map(|f| f.url.clone()));
+    out.extend(
+        [
+            reader::CHANGELOG,
+            reader::LIBC_REPORT,
+            reader::SEARCH,
+            STYLE,
+            SCRIPT,
+        ]
+        .map(String::from),
+    );
+    out
+}
+
+/// The file of the site at `path`, as [`render`] renders it, or `None` where the site has none
+/// (ATL-17: one page rendered, the preview's).
+pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, String>> {
+    let text = |r: Result<String, String>| Some(r.map(String::into_bytes));
+    match path {
+        reader::INDEX => return text(index(site)),
+        reader::CHANGELOG => return text(changelog(site)),
+        reader::LIBC_REPORT => return text(libc_report(site)),
+        reader::SEARCH => {
+            return text(
+                serde_json::to_string(&site.search)
+                    .map(|s| s + "\n")
+                    .map_err(|e| e.to_string()),
+            )
+        }
+        STYLE => return Some(Ok(STYLE_CSS.as_bytes().to_vec())),
+        SCRIPT => return Some(Ok(SEARCH_JS.as_bytes().to_vec())),
+        _ => {}
+    }
+    if let Some(l) = site
+        .libraries
+        .iter()
+        .find(|l| reader::library_url(&l.summary.library) == path)
+    {
+        return text(library(site, l));
+    }
+    if let Some(f) = site.functions.iter().find(|f| f.url == path) {
+        return text(function(site, f, mandoc));
+    }
+    site.downloads.get(path).map(|b| Ok(b.clone()))
+}
+
 /// Every file of the site, by its path under the output directory, rendered from `site` with the
 /// pinned `mandoc`. ⚠ Unfiltered: [`build`] is what gives files out.
 pub fn render(site: &Site, mandoc: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    out.insert(reader::INDEX.into(), index(site)?.into_bytes());
-    for l in &site.libraries {
-        out.insert(
-            reader::library_url(&l.summary.library),
-            library(site, l)?.into_bytes(),
-        );
+    for path in rendered_paths(site) {
+        if let Some(bytes) = page(site, mandoc, &path) {
+            out.insert(path, bytes?);
+        }
     }
-    for f in &site.functions {
-        out.insert(f.url.clone(), function(site, f, mandoc)?.into_bytes());
-    }
-    out.insert(reader::CHANGELOG.into(), changelog(site)?.into_bytes());
-    out.insert(reader::LIBC_REPORT.into(), libc_report(site)?.into_bytes());
-    let search = serde_json::to_string(&site.search).map_err(|e| e.to_string())? + "\n";
-    out.insert(reader::SEARCH.into(), search.into_bytes());
-    out.insert(STYLE.into(), STYLE_CSS.as_bytes().to_vec());
-    out.insert(SCRIPT.into(), SEARCH_JS.as_bytes().to_vec());
     for (url, bytes) in &site.downloads {
         if out.insert(url.clone(), bytes.clone()).is_some() {
             return Err(format!("{url}: written twice"));

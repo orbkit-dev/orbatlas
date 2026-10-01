@@ -67,6 +67,11 @@ dump or a title to the store, Library > Measure… measures a library of the sto
 measured/ was made with another measuring digest offers Regenerate, each with its progress and
 Cancel ([docs/measure.md](docs/measure.md)). Each runs in the project as atlas-cli runs it.
 
+The Header and Manual views show the outputs generated from the names as they are now, unsaved
+edits included, and **View > Preview in browser** serves the site the same way from
+`http://127.0.0.1:<port>/` (a port the system picks; GET only, loopback only), reloading each page
+when the names change. Nothing is written. [docs/preview.md](docs/preview.md).
+
 ## atlas-cli
 
 The command line runs in the project's directory, over the same store:
