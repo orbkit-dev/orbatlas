@@ -187,7 +187,57 @@ impl Workbench {
                 t.text
             )
         })?;
-        self.session.global_proposal(address).map_err(|e| e.0)
+        // ATL-16: an object the image exports or imports, named in names/ by its NID.
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let object = match shown {
+            Shown::Unmeasured(u) => code.object_at(&self.session, &u.image, address)?,
+            _ => code.object_at(&self.session, self.session.shown_measured()?, address)?,
+        };
+        match object {
+            Some(o) => self
+                .session
+                .object_proposal(address, crate::globals::ObjectInfo::of(&o))
+                .map_err(|e| e.0),
+            None => self.session.global_proposal(address).map_err(|e| e.0),
+        }
+    }
+
+    /// A person's name and type (none: no type) for the data object `nid` the code shown exports
+    /// (`library` `None`) or imports from `library` (ATL-16), in names/ by its NID, each with the
+    /// source `pick` writes, checked before anything is written. One edit: the name first, a type
+    /// is given to a named object. The message.
+    pub fn name_object(
+        &mut self,
+        shown: &Shown,
+        object: (&str, Option<&str>),
+        name: &str,
+        ty: Option<&str>,
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<String, crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        if let Shown::Unmeasured(_) = shown {
+            return Err(FieldRefusal::whole(
+                "a library nothing measures is read-only: its names/ is not this session's",
+            ));
+        }
+        let (source, _) = self
+            .session
+            .source_of("name", &[], pick, &self.quote_address(shown))?;
+        let (nid, library) = object;
+        let ty = ty.map(str::trim).filter(|t| !t.is_empty());
+        let stands = self
+            .session
+            .set_object(nid, library, name, ty, source)
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        let what = match library {
+            Some(l) => format!("the object {nid} imported from {l}"),
+            None => format!("the object {nid}"),
+        };
+        Ok(match (stands, ty) {
+            (false, _) => format!("{what} named no more in names/"),
+            (true, Some(t)) => format!("{what} named {} ({t}) in names/", name.trim()),
+            (true, None) => format!("{what} named {} in names/", name.trim()),
+        })
     }
 
     pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {

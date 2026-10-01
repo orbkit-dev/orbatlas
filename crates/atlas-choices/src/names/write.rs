@@ -159,6 +159,7 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
             "labels",
             "constants",
             "bindings",
+            "objects",
         ]
         .contains(&key.as_str())
         {
@@ -249,7 +250,11 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
         }
     }
     // A label on one line, as a parameter is (ps4-abi ABI-76), and a binding (ps4-abi decision-41).
-    for (section, order) in [("bindings", BINDING_ORDER), ("labels", LABEL_ORDER)] {
+    for (section, order) in [
+        ("bindings", BINDING_ORDER),
+        ("labels", LABEL_ORDER),
+        ("objects", OBJECT_ORDER),
+    ] {
         let list = items(doc, section);
         if list.is_empty() {
             continue;

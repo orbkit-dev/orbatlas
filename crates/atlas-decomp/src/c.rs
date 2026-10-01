@@ -23,6 +23,7 @@ use atlas_shared::ioccom;
 use crate::decomp::{Annotated, Decompiled, Laid, Rename, TokenKind};
 use crate::ghidra_facts::{self, Facts, From as FactFrom, Function, Prototype};
 use crate::listing::{self, Line};
+use crate::objects::{NameFrom, Object};
 
 /// Whether following `line` leads somewhere: a branch, an export, an import, or a function start.
 pub fn followable(line: &Line) -> bool {
@@ -85,6 +86,9 @@ pub enum Said {
     LibcUnchecked(String),
     /// Ghidra's guess, and why we told it nothing.
     Guess(String),
+    /// A data object's name (ATL-16): whether a name was found for its NID (a person's in names/,
+    /// or ps4libdoc's), and where from.
+    Object { named: bool, words: String },
 }
 
 impl Said {
@@ -96,7 +100,8 @@ impl Said {
             Said::Measured => '◐',
             Said::Uncorroborated(_) => '◌',
             Said::LibcUnchecked(_) => '◑',
-            Said::Guess(_) => '○',
+            Said::Guess(_) | Said::Object { named: false, .. } => '○',
+            Said::Object { named: true, .. } => '●',
         }
     }
 
@@ -109,7 +114,9 @@ impl Said {
                 "FreeBSD's {from}, for a number no export of this image corroborates: Sony may \
                  have reused it (decision-28)"
             ),
-            Said::Libc(words) | Said::LibcUnchecked(words) => words.clone(),
+            Said::Libc(words) | Said::LibcUnchecked(words) | Said::Object { words, .. } => {
+                words.clone()
+            }
             Said::Guess(why) => format!("Ghidra's guess ({why})"),
         }
     }
@@ -128,6 +135,7 @@ impl Said {
             Said::Libc(_) => "libc",
             Said::LibcUnchecked(_) => "libc_unchecked",
             Said::Guess(_) => "guess",
+            Said::Object { .. } => "object",
         }
     }
 
@@ -524,15 +532,32 @@ fn mark_path(path: &str) -> String {
 /// each global the address of the data it names: a person's structure where decomp printed its
 /// name (what stands is read from the C, never assumed from what decomp was told), and a field of
 /// it after its `.`.
-fn mark_persons(p: &mut Pseudo, d: &Decompiled, labels: &BTreeSet<String>, globals: &[Global]) {
+fn mark_persons(
+    p: &mut Pseudo,
+    d: &Decompiled,
+    labels: &BTreeSet<String>,
+    globals: &[Global],
+    objects: &[Object],
+) {
     for line in &mut p.lines {
         let mut after: Option<&Global> = None;
         for t in &mut line.tokens {
             match t.kind {
                 TokenKind::Global => {
                     let laid = globals.iter().find(|g| g.structure == t.text);
-                    t.global = laid.map(|g| g.at).or_else(|| ram_address(&t.text));
-                    t.person = laid.is_some();
+                    // ATL-16: an object exported or imported, named for decomp by its NID.
+                    let object = objects.iter().find(|o| o.name == t.text);
+                    t.global = laid
+                        .map(|g| g.at)
+                        .or_else(|| object.map(|o| o.address))
+                        .or_else(|| ram_address(&t.text));
+                    t.person = laid.is_some()
+                        || object.is_some_and(|o| matches!(o.from, NameFrom::Names(_)));
+                    if laid.is_none() {
+                        if let Some(o) = object {
+                            t.said = Some(o.said());
+                        }
+                    }
                     after = laid;
                 }
                 TokenKind::Operator if t.text.trim() == "." => {}
@@ -929,7 +954,7 @@ pub fn c_of(
     let mut p = pseudo(d, facts, &corroborated, destination);
     annotate_gates(&mut p, measured);
     annotate_ioctls(&mut p);
-    mark_persons(&mut p, d, &given.labels, &given.globals);
+    mark_persons(&mut p, d, &given.labels, &given.globals, &facts.objects);
     p.annotations = given.notes.clone();
     p.annotations
         .extend(d.unapplied.iter().map(|u| format!("not applied: {u}")));

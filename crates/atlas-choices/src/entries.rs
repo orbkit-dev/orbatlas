@@ -57,6 +57,26 @@ impl Names {
     pub fn structures_of(doc: &Map<String, Value>) -> Vec<StructureEntry> {
         typed_list(doc, "structures")
     }
+
+    /// The objects of `doc` that type (ATL-16), as [`Names::functions_of`].
+    pub fn objects_of(doc: &Map<String, Value>) -> Vec<ObjectEntry> {
+        typed_list(doc, "objects")
+    }
+}
+
+/// A person's name for a data object an image exports or imports (ATL-16), keyed by its NID and,
+/// for an object of another library, that library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObjectEntry {
+    pub nid: String,
+    /// The library that exports it, where it is not the file's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    pub name: String,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
 }
 
 /// The entries of `section` of `doc` that read as `T`.

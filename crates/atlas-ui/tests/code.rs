@@ -1,7 +1,7 @@
 //! ATL-2.4: the code view over atlas-fake, by accessibility label: the C and the listing, a call
 //! followed and the way back, a library nothing measures read-only, the token menu closed by a
 //! scroll, Customize variable made whole (a structure of the image, the source form in the
-//! dialog, the C after), one value of a merged variable, a global's structure and field, and
+//! dialog, the C after), one value of a merged variable, and
 //! text selected across tokens and lines and copied. Every check is paired with a control.
 
 mod support;
@@ -14,7 +14,7 @@ use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{app, harness, harness_of, has, press_at, right_click, shot};
+use support::{harness, has, press_at, right_click, shot};
 
 fn memcpy() -> FunctionId {
     FunctionId {
@@ -172,7 +172,8 @@ fn a_call_followed_leads_to_its_function_and_back_returns() {
     button(&mut h, "Follow it");
     assert_eq!(h.state().sel.function, Some(sdk_version()));
     assert!(
-        has(&h, "iRam0000000000061410"),
+        // ATL-16: its canary reads libkernel's exported __stack_chk_guard, by its name.
+        has(&h, "__stack_chk_guard"),
         "the callee's C is not drawn"
     );
     shot(&mut h, "followed");
@@ -424,41 +425,6 @@ fn one_value_of_a_merged_variable_is_named_alone() {
     assert_eq!(c.lines[value.0].tokens[value.1].text, typed::value(1));
     // Control: another value of the same variable keeps its name.
     assert_ne!(c.lines[other.0].tokens[other.1].text, typed::value(1));
-}
-
-#[test]
-fn a_global_is_given_its_structure_and_field() {
-    let mut a = app();
-    a.sel.function = Some(sdk_version());
-    let mut h = harness_of(a);
-    right_click(&mut h, "iRam0000000000061410");
-    button(&mut h, "Its structure or range");
-    assert!(has(&h, "A global's structure"));
-    type_into(&mut h, "structure", typed::GLOBAL);
-    type_into(&mut h, "field", typed::GLOBAL_FIELD);
-    shot(&mut h, "global");
-    let before = h.state().atlas.revision();
-    button(&mut h, "Apply");
-    assert!(!h.state().code.customize_open());
-    assert_eq!(
-        h.state().atlas.revision().0,
-        before.0 + 2,
-        "not both written"
-    );
-    // Control: a structure name nothing records an answer to is refused, and nothing written.
-    let mut a = app();
-    a.sel.function = Some(sdk_version());
-    let mut h = harness_of(a);
-    right_click(&mut h, "iRam0000000000061410");
-    button(&mut h, "Its structure or range");
-    type_into(&mut h, "structure", "atlas_other");
-    let before = h.state().atlas.revision();
-    button(&mut h, "Apply");
-    assert!(
-        h.state().code.customize_open(),
-        "a refusal closed the dialog"
-    );
-    assert_eq!(h.state().atlas.revision(), before);
 }
 
 #[test]

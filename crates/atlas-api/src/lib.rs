@@ -610,6 +610,17 @@ pub enum Edit {
         text: String,
         source: Source,
     },
+    /// A data object the image exports (`library` `None`) or imports from `library`, by its NID:
+    /// its name and its type (none: no type), in names/ (ATL-16), both backed by `source`. An
+    /// empty name removes it.
+    Object {
+        function: FunctionId,
+        nid: String,
+        library: Option<String>,
+        name: String,
+        ty: Option<String>,
+        source: Source,
+    },
     /// A field of the structure laid at `at`: its name or its type, `offset` bytes in.
     GlobalField {
         function: FunctionId,
@@ -742,7 +753,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 45] = [
+    pub const FAMILIES: [&'static str; 46] = [
         "function_name",
         "param",
         "returns",
@@ -763,6 +774,7 @@ impl Edit {
         "global",
         "global_scalar",
         "global_field",
+        "object",
         "constant_value",
         "constant_new",
         "constant_kind",
@@ -813,6 +825,7 @@ impl Edit {
             Edit::Global { .. } => "global",
             Edit::GlobalScalar { .. } => "global_scalar",
             Edit::GlobalField { .. } => "global_field",
+            Edit::Object { .. } => "object",
             Edit::ConstantValue { .. } => "constant_value",
             Edit::ConstantNew { .. } => "constant_new",
             Edit::ConstantKind { .. } => "constant_kind",

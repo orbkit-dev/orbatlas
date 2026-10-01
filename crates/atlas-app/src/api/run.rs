@@ -83,6 +83,21 @@ impl App {
                     .map(|c| c.committed.message)
                     .map_err(field_refused)
             }),
+            Req::Object {
+                lib,
+                nid,
+                object,
+                name,
+                ty,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let SourceWith::Pick(pick) = with else {
+                    return Err(refused("an object's name is written with its source"));
+                };
+                let object = (object.0.as_str(), object.1.as_deref());
+                wb.name_object(shown, object, name, ty.as_deref(), pick)
+                    .map_err(field_refused)
+            }),
             Req::MergeRanges {
                 lib,
                 nid,

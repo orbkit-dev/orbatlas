@@ -95,4 +95,42 @@ pub struct GlobalProposal {
     pub accesses: Vec<Access>,
     /// The source a structure over it is written with, as one line.
     pub source: Option<SourceLine>,
+    /// The measured candidate range that holds the address, `[start, end)`, inferred from the
+    /// accesses around it (ATL-16); `None` where none does.
+    #[serde(default)]
+    pub candidate: Option<(u64, u64)>,
+    /// The single variable a person laid at the address, in annotations/ (ATL-16).
+    #[serde(default)]
+    pub variable: Option<Variable>,
+    /// The data object exported or imported there (ATL-16), named in names/ by its NID.
+    #[serde(default)]
+    pub object: Option<DataObject>,
+}
+
+/// A single variable at an address of the image's data: its name, and its type where given.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Variable {
+    pub name: String,
+    pub ty: Option<String>,
+}
+
+/// A data object an image exports, or imports from another library (ATL-16): a person names it in
+/// names/ by its NID ([`crate::Edit::Object`]), and that name wins over ps4libdoc's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataObject {
+    pub nid: String,
+    /// An import of another library's, not an export of the image shown, and that library where
+    /// the image names it: [`crate::Edit::Object`]'s `library`.
+    pub imported: bool,
+    pub imported_from: Option<String>,
+    /// In bytes, where the export's table says.
+    pub size: Option<u64>,
+    /// As the C prints it, and its type where a person gave one.
+    pub name: String,
+    pub ty: Option<String>,
+    /// Whether the name is a person's, in names/, and where it comes from, in words.
+    pub person: bool,
+    pub from: String,
+    /// The address a reading of it cites.
+    pub reading_at: u64,
 }

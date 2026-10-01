@@ -825,3 +825,40 @@ fn libkernels_flexible_memory_size_is_declared_from_the_measurement_alone() {
         c2[flexible]
     );
 }
+
+/// ATL-16 on the console's own libkernel: sceKernelGetProcessTime's canary reads libkernel's
+/// exported object __stack_chk_guard (NID f7uOxY9mM1U), named by ps4libdoc and marked a global of
+/// its address, where it read `iRam0000000000061410` before. The control: a person's name for the
+/// NID in names/ wins over ps4libdoc's.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernels_canary_reads_stack_chk_guard() {
+    let s = Scratch::new("canary");
+    let mut wb = libkernel(&s, ghidra());
+    let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
+    let guard = |wb: &Workbench, name: &str| {
+        let c = wb.decompile(&at).expect("the C");
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .find(|t| t.text == name)
+            .map(|t| (t.global, t.said.as_ref().map(|s| s.words())))
+    };
+    let (global, said) = guard(&wb, "__stack_chk_guard")
+        .unwrap_or_else(|| panic!("no __stack_chk_guard in {}", shown(&wb, &at, 0)));
+    assert_eq!(Some(0x61410), global);
+    assert!(said.is_some_and(|w| w.contains("ps4libdoc")));
+    assert!(guard(&wb, "iRam0000000000061410").is_none());
+
+    // The control: a person's name in names/ wins.
+    let mut pick = serde_json::Map::new();
+    pick.insert("kind".into(), "reading".into());
+    pick.insert("image".into(), "libkernel.sprx".into());
+    pick.insert("at".into(), "0x61410".into());
+    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, &pick)
+        .expect("named");
+    let (global, said) = guard(&wb, "atlas_guard").expect("the person's name");
+    assert_eq!(Some(0x61410), global);
+    assert!(said.is_some_and(|w| w.contains("by a person")));
+    assert!(guard(&wb, "__stack_chk_guard").is_none());
+}

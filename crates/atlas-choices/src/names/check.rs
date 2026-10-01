@@ -227,6 +227,7 @@ pub fn report_plain(
         f.add(at, code, why);
     }
     check_labels(&mut f, names);
+    check_objects(&mut f, names);
     check_provenance(&mut f, names);
     let mut report = f.report();
     check_ready(&mut report, names, measured, corpora, hardware, readiness);

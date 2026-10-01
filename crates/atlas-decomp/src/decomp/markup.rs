@@ -7,7 +7,7 @@ use super::*;
 
 /// `name` as a C identifier, which `map addr` parses it as: an unnamed import's NID holds `-` and
 /// `+`, each written `_` (ps4-abi ABI-82).
-pub(super) fn identifier(name: &str) -> String {
+pub fn identifier(name: &str) -> String {
     let mut out: String = name
         .chars()
         .map(|c| {

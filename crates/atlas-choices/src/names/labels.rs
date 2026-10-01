@@ -16,6 +16,7 @@ pub use atlas_format::conventions::address as parse_address;
 pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
     let mut f = Faults::default();
     check_labels(&mut f, names);
+    check_objects(&mut f, names);
     check_provenance(&mut f, names);
     f.0
 }

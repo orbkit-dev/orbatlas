@@ -32,6 +32,11 @@ pub const TINY_PAGE: &str = "sceTinyTakesPath";
 pub const TINY_LAYOUT_FUNCTION: &str = "sceTinyPassesField";
 /// The function whose C holds a variable decomp merged from two values (ps4-abi ABI-156).
 pub const TINY_MERGED: &str = "sceTinyMergedValues";
+/// The function whose C reads a data object tiny exports, and the object (ATL-16).
+pub const TINY_OBJECT_READER: &str = "fnBumps";
+pub const TINY_OBJECT: &str = "gTinyCounter";
+/// The function whose C reads a datum tiny imports through its GOT slot (ATL-16).
+pub const TINY_IMPORT_READER: &str = "fnReadsExternal";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -86,7 +91,7 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             sym("B", TINY_FUNCTION),
             sym("C", "fnSixArgs"),
         ],
-        vec![TINY_MERGED, TINY_CLOCK],
+        vec![TINY_MERGED, TINY_CLOCK, TINY_OBJECT],
     )
 }
 

@@ -30,7 +30,7 @@ pub struct Code {
     home: Option<PathBuf>,
     /// Per library, its image or ps4-abi doc-5 §4's message saying why there is none, opened when first
     /// shown: a session holds several libraries (ps4-abi ABI-64).
-    images: RefCell<BTreeMap<String, Result<Image, String>>>,
+    images: RefCell<BTreeMap<String, Result<Opened, String>>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
     names: BTreeMap<String, String>,
@@ -52,6 +52,29 @@ pub struct Code {
     facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
 }
 
+/// An image read for its code, and the data objects it exports (ATL-16), which the image's own
+/// reading leaves out and the measuring digest does not hash.
+struct Opened {
+    image: Image,
+    objects: Vec<atlas_decomp::objects::Exported>,
+}
+
+/// The image `measured` was measured from, from `cache` ([`atlas_measure::module_cache::find`]),
+/// with the data objects it exports.
+fn open_from(
+    cache: &Path,
+    home: Option<&Path>,
+    measured: &serde_json::Value,
+) -> Result<Opened, String> {
+    let raw = atlas_measure::module_cache::find(cache, home, measured)?;
+    let path = atlas_measure::module_cache::Wanted::of(cache, home, measured)?.path;
+    let at = |e: String| format!("{}: {e}", path.display());
+    let elf = atlas_image::sce::unwrap_self(raw).map_err(at)?;
+    let image = Image::read(elf.clone()).map_err(at)?;
+    let objects = atlas_decomp::objects::exported(&elf, &image);
+    Ok(Opened { image, objects })
+}
+
 /// The image of a library nothing measures, as the store holds it, and ps4libdoc's names for what
 /// it exports, each hashed to its NID (ps4-abi decision-8).
 #[derive(Debug, Clone)]
@@ -64,7 +87,7 @@ impl Code {
     /// The image `measured` was measured from, looked up in `cache`
     /// (`<store>/ps4/firmware`, ps4-abi decision-32).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
-        let image = atlas_measure::module_cache::open(cache, None, measured);
+        let image = open_from(cache, None, measured);
         Code {
             cache: cache.to_path_buf(),
             home: None,
@@ -292,12 +315,21 @@ impl Code {
         args: Vec<Option<String>>,
         f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
     ) -> Result<R, String> {
+        self.with_opened_of(session, measured, args, |o, naming| f(&o.image, naming))
+    }
+
+    /// As [`Self::with_image_of`], with the data objects the image exports beside it.
+    fn with_opened_of<R>(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        args: Vec<Option<String>>,
+        f: impl FnOnce(&Opened, &Naming) -> Result<R, String>,
+    ) -> Result<R, String> {
         let mut images = self.images.borrow_mut();
         let image = images
             .entry(image_key(measured))
-            .or_insert_with(|| {
-                atlas_measure::module_cache::open(&self.cache, self.home.as_deref(), measured)
-            })
+            .or_insert_with(|| open_from(&self.cache, self.home.as_deref(), measured))
             .as_ref()
             .map_err(Clone::clone)?;
         // A library nothing measures: ps4libdoc's names for its exports (ps4-abi ABI-136.22).
@@ -547,11 +579,12 @@ impl Code {
                         let path = session
                             .annotations_path(measured)
                             .map(|p| p.display().to_string());
-                        let a = atlas_decomp::c::given(
+                        let mut a = atlas_decomp::c::given(
                             session.annotations_for(measured),
                             path.as_deref(),
                             &facts,
                         );
+                        a.notes.extend(facts.object_notes.iter().cloned());
                         // ps4-abi ABI-131: decomp recovers the parameters of each callee we give no prototype.
                         decompiler.open_annotated(
                             sha256,
@@ -588,8 +621,9 @@ impl Code {
                 ghidra.binary.display()
             ));
         }
-        self.with_image_of(session, measured, Vec::new(), |image, naming| {
-            let written = ghidra_image::binary_image(image, naming);
+        self.with_opened_of(session, measured, Vec::new(), |opened, naming| {
+            let image = &opened.image;
+            let mut written = ghidra_image::binary_image(image, naming);
             // The image's own library: the current one, or one nothing measures (ps4-abi ABI-136.22),
             // whose names/ holds nothing.
             let own = measured["library"].as_str().unwrap_or("");
@@ -622,7 +656,7 @@ impl Code {
                 },
                 families: &families,
             };
-            let facts = ghidra_facts::facts_with(
+            let mut facts = ghidra_facts::facts_with(
                 image,
                 naming,
                 &libraries,
@@ -630,8 +664,47 @@ impl Code {
                 &crate::generator::Generated,
                 &libc,
             );
+            // ATL-16: the data objects it exports and imports, named by their NIDs.
+            let objects = data_objects(session, opened, naming, &written, &parts);
+            for o in objects.iter().filter(|o| o.imported) {
+                written.data_imports.insert(o.address, o.name.clone());
+            }
+            let person = match session.annotations_for(measured) {
+                Some(Ok(a)) => a.globals,
+                _ => Vec::new(),
+            };
+            let (commands, notes) = atlas_decomp::objects::commands(&objects, &person, &facts);
+            // Before any function is loaded: mapped after them, decomp printed the datum by its
+            // address still (ATL-16's trace).
+            facts.commands.splice(0..0, commands);
+            facts.object_notes = notes;
+            facts.objects = objects;
             Ok((written, facts, imports))
         })
+    }
+
+    /// The data object of the image `measured` names at `address` (an export's, or an import's
+    /// synthetic address in decomp's image), as decomp is told of it (ATL-16); `None` where there
+    /// is none. Nothing is decompiled.
+    pub fn object_at(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Option<atlas_decomp::objects::Object>, String> {
+        let library = image_key(measured);
+        if let Some((key, Ok(open))) = self.reader.borrow().open.get(&library) {
+            if Self::is_current(session, measured, key) {
+                return Ok(open
+                    .facts
+                    .objects
+                    .iter()
+                    .find(|o| o.address == address)
+                    .cloned());
+            }
+        }
+        let (_, facts, _) = self.facts_for(session, measured)?;
+        Ok(facts.objects.into_iter().find(|o| o.address == address))
     }
 
     /// decomp's C of `address`, each of its names and types told what it rests on.
@@ -666,6 +739,113 @@ impl Code {
             Ok(Arc::new(p))
         })
     }
+}
+
+/// The data objects of `opened` decomp is told of (ATL-16), each named by its NID: an export of the
+/// image by a person's name in this library's names/, else ps4libdoc's, else its NID; an import
+/// that only data words refer to (what decomp reads through a GOT slot) by a person's name in this
+/// library's names/ for the exporting library, else in that library's own names/, else
+/// ps4libdoc's, else its NID. `parts` are the names files of this library and those it imports
+/// from, as decomp's facts read them.
+fn data_objects(
+    session: &Session,
+    opened: &Opened,
+    naming: &Naming,
+    written: &BinaryImage,
+    parts: &[(
+        serde_json::Value,
+        serde_json::Map<String, serde_json::Value>,
+    )],
+) -> Vec<atlas_decomp::objects::Object> {
+    use atlas_decomp::objects::{identifier, NameFrom, Object};
+    let own = parts.first().map(|(_, n)| n);
+    let own_lib = parts
+        .first()
+        .and_then(|(m, _)| m["library"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let person = |names: Option<&serde_json::Map<String, serde_json::Value>>,
+                  nid: &str,
+                  library: Option<&str>| {
+        names.and_then(|n| {
+            atlas_choices::entries::Names::objects_of(n)
+                .into_iter()
+                .find(|o| o.nid == nid && o.library.as_deref() == library)
+        })
+    };
+    let known = |nid: &str| {
+        naming
+            .image
+            .name(nid)
+            .or_else(|| session.known_name(nid).map(|k| k.name.clone()))
+    };
+    let mut out = Vec::new();
+    for e in &opened.objects {
+        let mine = e.nids.iter().find_map(|n| Some((n, person(own, n, None)?)));
+        let (nid, name, ty, from) = match mine {
+            Some((n, o)) => (
+                n.clone(),
+                o.name,
+                o.ty,
+                NameFrom::Names(format!("names/{own_lib}.yaml")),
+            ),
+            None => match e.nids.iter().find_map(|n| Some((n, known(n)?))) {
+                Some((n, k)) => (n.clone(), k, None, NameFrom::Known),
+                None => {
+                    let n = e.nids.first().cloned().unwrap_or_default();
+                    (n.clone(), n, None, NameFrom::Nid)
+                }
+            },
+        };
+        out.push(Object {
+            address: e.address,
+            size: Some(e.size).filter(|s| *s > 0),
+            nid,
+            imported: false,
+            imported_from: None,
+            words: Vec::new(),
+            name: identifier(&name),
+            ty,
+            from,
+        });
+    }
+    for (i, import) in opened.image.imports().iter().enumerate() {
+        if !import.slots.is_empty() || import.data.is_empty() {
+            continue;
+        }
+        let at = written.extern_base + 8 * i as u64;
+        let library = import.library.clone();
+        let theirs = parts
+            .iter()
+            .skip(1)
+            .find(|(m, _)| m["library"].as_str() == library.as_deref())
+            .map(|(_, n)| n);
+        let chosen = person(own, &import.nid, library.as_deref())
+            .map(|o| (o, format!("names/{own_lib}.yaml")))
+            .or_else(|| {
+                let l = library.as_deref()?;
+                person(theirs, &import.nid, None).map(|o| (o, format!("names/{l}.yaml")))
+            });
+        let (name, ty, from) = match chosen {
+            Some((o, path)) => (o.name, o.ty, NameFrom::Names(path)),
+            None => match known(&import.nid) {
+                Some(k) => (k, None, NameFrom::Known),
+                None => (import.nid.clone(), None, NameFrom::Nid),
+            },
+        };
+        out.push(Object {
+            address: at,
+            size: None,
+            nid: import.nid.clone(),
+            imported: true,
+            imported_from: library,
+            words: import.data.clone(),
+            name: identifier(&name),
+            ty,
+            from,
+        });
+    }
+    out
 }
 
 /// Which image a measurement was taken from: its library and its sha256, so two firmwares' images

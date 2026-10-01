@@ -102,7 +102,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("token.follow", "Follow it", Menu::Token),
     def("token.uses", "Show every use", Menu::Token),
     def("token.value", "Name this value only", Menu::Token),
-    def("token.global", "Its structure or range…", Menu::Token),
+    def("token.global", "Name the global…", Menu::Token),
     def("store.add-firmware", "Add firmware…", Menu::Store),
     def("store.add-title", "Add title…", Menu::Store),
     def("library.measure", "Measure…", Menu::Library),

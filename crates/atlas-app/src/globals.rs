@@ -47,6 +47,51 @@ pub struct Proposal {
     pub field: Option<String>,
     pub field_type: Option<String>,
     pub accesses: Vec<Access>,
+    /// The measured candidate range that holds the address (ps4-abi ABI-152), inferred from the
+    /// accesses around it, where one does.
+    pub candidate: Option<(u64, u64)>,
+    /// The plain variable a person laid at the address in annotations/: its name and its type.
+    pub scalar: Option<(String, Option<String>)>,
+    /// The data object exported or imported there (ATL-16), which is named in names/ by its NID.
+    pub object: Option<ObjectInfo>,
+}
+
+/// A data object an image exports or imports (ATL-16), as a person names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ObjectInfo {
+    pub nid: String,
+    /// An import, not an export of the image shown, and the library it comes from where the
+    /// image names one.
+    pub imported: bool,
+    pub imported_from: Option<String>,
+    /// In bytes, where the export's table says.
+    pub size: Option<u64>,
+    /// Its name as the C prints it, and its type, where a person gave one.
+    pub name: String,
+    pub ty: Option<String>,
+    /// Whether the name is a person's, from names/, and where it comes from, in words.
+    pub person: bool,
+    pub from: String,
+    /// The address a reading of it cites: the export's, or the first data word an import's
+    /// relocation fills.
+    pub reading_at: u64,
+}
+
+impl ObjectInfo {
+    /// What [`atlas_decomp::objects::Object`] says of an object, for a person.
+    pub fn of(o: &atlas_decomp::objects::Object) -> ObjectInfo {
+        ObjectInfo {
+            nid: o.nid.clone(),
+            imported: o.imported,
+            imported_from: o.imported_from.clone(),
+            size: o.size,
+            name: o.name.clone(),
+            ty: o.ty.clone(),
+            person: matches!(o.from, atlas_decomp::objects::NameFrom::Names(_)),
+            from: o.said().words(),
+            reading_at: o.words.first().copied().unwrap_or(o.address),
+        }
+    }
 }
 
 /// One candidate range of module state (ps4-abi ABI-152), as the MODULE STATE list shows it: the range,
@@ -252,12 +297,88 @@ impl Session {
             start,
             size: end - start,
             from,
-            structure: laid.map(|g| g.structure),
+            structure: laid
+                .as_ref()
+                .filter(|g| !g.scalar)
+                .map(|g| g.structure.clone()),
             offset,
             width,
             field_type: field.as_ref().and_then(|f| f.ty.clone()),
             field: field.map(|f| f.name),
             accesses,
+            candidate: candidate(globals, address),
+            scalar: laid
+                .filter(|g| g.scalar && g.at == address)
+                .map(|g| (g.structure, g.ty)),
+            object: None,
+        })
+    }
+
+    /// What selecting a data object exported or imported at `address` proposes (ATL-16): its
+    /// width, the measured range around an export as [`Self::global_proposal`] gives it where the
+    /// measurement records an access, and for an import, the accesses to the words its relocations
+    /// fill, which is where the code reads it from.
+    pub fn object_proposal(&self, address: u64, object: ObjectInfo) -> Result<Proposal, Refusal> {
+        let width = object.size.unwrap_or(8);
+        if !object.imported {
+            if let Ok(mut p) = self.global_proposal(address) {
+                p.width = object.size.unwrap_or(p.width);
+                p.object = Some(object);
+                return Ok(p);
+            }
+        }
+        let measured = self.shown_measured().map_err(Refusal)?;
+        let accesses = if object.imported {
+            self.accesses_in(measured, object.reading_at, object.reading_at + 8)
+        } else {
+            self.accesses_in(measured, address, address + width)
+        };
+        let from = match (object.imported, &object.imported_from) {
+            (true, Some(l)) => {
+                format!("an import from {l}: it lies in that library, not in this image")
+            }
+            (true, None) => "an import: it lies in another library, not in this image".into(),
+            (false, _) => "the object alone: no measured access touches it".to_string(),
+        };
+        Ok(Proposal {
+            address,
+            start: address,
+            size: width,
+            from,
+            structure: None,
+            offset: 0,
+            width,
+            field: None,
+            field_type: None,
+            accesses,
+            candidate: None,
+            scalar: None,
+            object: Some(object),
+        })
+    }
+
+    /// A person's name and type (`None`: no type) for the data object `nid` (ATL-16): exported
+    /// by the image shown where `library` is `None`, else imported from `library`, each backed by
+    /// `source`. Written to this library's names/, keyed by its NID, and held to check's rules as
+    /// it is typed, as one edit. An empty name removes it. Whether one stands now.
+    pub fn set_object(
+        &mut self,
+        nid: &str,
+        library: Option<&str>,
+        name: &str,
+        ty: Option<&str>,
+        source: Value,
+    ) -> Result<bool, Refusal> {
+        self.checked(|s| {
+            let names = &mut s.lib.names;
+            let stands = names::set_object(names, nid, library, "name", name, source.clone())
+                .map_err(Refusal)?;
+            if stands {
+                names::set_object(names, nid, library, "type", ty.unwrap_or(""), source)
+                    .map_err(Refusal)?;
+            }
+            s.lib.touch();
+            Ok(stands)
         })
     }
 

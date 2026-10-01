@@ -439,7 +439,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351976
+          "bytes": 352024
         }
       ]
     },
@@ -485,7 +485,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351976
+          "bytes": 352024
         }
       ]
     }
@@ -581,7 +581,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 351976 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/firmware/9.00: 4 file(s), 352024 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 4,
             "total": 4,
@@ -601,12 +601,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 }
               ]
             },
@@ -737,12 +737,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 }
               ]
             },
@@ -859,12 +859,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 }
               ]
             },
@@ -951,12 +951,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351976
+                  "bytes": 352024
                 }
               ]
             },

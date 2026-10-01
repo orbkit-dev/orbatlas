@@ -489,6 +489,8 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         .lines
         .iter()
         .flat_map(|l| &l.tokens)
+        // A datum of the image's own: an object exported or imported is named in names/ (ATL-16).
+        .filter(|t| t.said.as_ref().is_none_or(|s| s.kind != "object"))
         .find_map(|t| match t.subject {
             Some(Subject::Global { address }) => Some(address),
             _ => None,
@@ -517,6 +519,19 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         part: Part::Name,
         text: "atlas_member".into(),
         source: read.clone(),
+    }));
+    // ATL-16: libkernel's exported __stack_chk_guard, which sceKernelGetCompiledSdkVersion's
+    // canary reads, named in names/ by its NID.
+    plans.push(plan(Edit::Object {
+        function: f("libkernel", "WB66evu8bsU"),
+        nid: "f7uOxY9mM1U".into(),
+        library: None,
+        name: typed::OBJECT.into(),
+        ty: None,
+        source: Source::Reading {
+            image: "libkernel.sprx".into(),
+            at: "0x61410".into(),
+        },
     }));
 
     plans
@@ -849,7 +864,8 @@ fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Ve
         .code_views
         .globals
         .iter()
-        .find_map(|(at, g)| Some((at, g.as_ref().ok()?)));
+        // A datum of the image's own: an object exported or imported is named in names/ (ATL-16).
+        .find_map(|(at, g)| Some((at, g.as_ref().ok().filter(|g| g.object.is_none())?)));
     if let Some((at, g)) = global {
         if let Some(src) = &g.source {
             let structure = Edit::Global {

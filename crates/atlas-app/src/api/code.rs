@@ -407,5 +407,21 @@ pub fn global(g: &crate::globals::Proposal, source: Option<SourceLine>) -> Globa
             })
             .collect(),
         source,
+        candidate: g.candidate,
+        variable: g.scalar.as_ref().map(|(name, ty)| atlas_api::Variable {
+            name: name.clone(),
+            ty: ty.clone(),
+        }),
+        object: g.object.as_ref().map(|o| atlas_api::DataObject {
+            nid: o.nid.clone(),
+            imported: o.imported,
+            imported_from: o.imported_from.clone(),
+            size: o.size,
+            name: o.name.clone(),
+            ty: o.ty.clone(),
+            person: o.person,
+            from: o.from.clone(),
+            reading_at: o.reading_at,
+        }),
     }
 }

@@ -30,6 +30,10 @@ pub mod typed {
     pub const IMAGE_STRUCTURE_SIZE: u64 = 16;
     pub const GLOBAL: &str = "atlas_global";
     pub const GLOBAL_FIELD: &str = "atlas_field";
+    /// ATL-16: a global named a single variable, and its type; a data object named by its NID.
+    pub const VARIABLE: &str = "atlas_variable";
+    pub const VARIABLE_TYPE: &str = "uint32_t";
+    pub const OBJECT: &str = "atlas_object";
     /// ATL-5.10b: a name typed for an unexported function start.
     pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.

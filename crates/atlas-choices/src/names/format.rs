@@ -85,6 +85,7 @@ pub fn read_commented(text: &str) -> Result<(Map<String, Value>, Comments), Form
             "labels:" => Some("labels"),
             "constants:" => Some("constants"),
             "bindings:" => Some("bindings"),
+            "objects:" => Some("objects"),
             _ => None,
         } {
             doc.entry(section)
@@ -93,7 +94,7 @@ pub fn read_commented(text: &str) -> Result<(Map<String, Value>, Comments), Form
                 section: Some(section),
                 ..Cursor::default()
             };
-        } else if let (Some(section @ ("labels" | "bindings")), Some(body)) =
+        } else if let (Some(section @ ("labels" | "bindings" | "objects")), Some(body)) =
             (at.section, line.strip_prefix("- "))
         {
             // A label is one JSON object on one line, as a parameter is (ps4-abi ABI-76); so is a binding
@@ -180,7 +181,7 @@ pub(super) fn anchor_after(doc: &Map<String, Value>, at: &Cursor, line: &str) ->
     }
     let list = items(doc, section);
     let (item, index) = match (section, at.item) {
-        ("labels" | "bindings", _) => match list.last() {
+        ("labels" | "bindings" | "objects", _) => match list.last() {
             Some(label) => (identity(section, label), None),
             None => return Anchor::End,
         },
@@ -223,6 +224,7 @@ pub(super) fn primary_key(section: &str) -> &'static str {
         "functions" => "function",
         "structures" => "structure",
         "constants" | "bindings" => "set",
+        "objects" => "nid",
         _ => "address",
     }
 }

@@ -10,6 +10,7 @@
 //! - [`listing`]: one function's disassembly as lines of spans, named and marked.
 //! - [`c`]: the C as lines, each name and type told what it rests on.
 //! - [`compare`]: two listings or two readings of C of one function aligned.
+//! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
 //!
 //! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
 //! are built from the user's image at run time and dropped. decomp's path is the caller's
@@ -21,3 +22,4 @@ pub mod compare;
 pub mod decomp;
 pub mod ghidra_facts;
 pub mod listing;
+pub mod objects;

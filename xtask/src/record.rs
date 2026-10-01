@@ -166,6 +166,8 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_LAYOUT_FUNCTION,
         tiny::TINY_MERGED,
         "sceTinyTakesMode",
+        tiny::TINY_OBJECT_READER,
+        tiny::TINY_IMPORT_READER,
     ]
     .iter()
     .map(|n| f(n))
@@ -415,6 +417,18 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                 Some(Subject::Global { .. }) => {
                     q.globals.push(token.clone());
                     if let Ok(p) = a.global_proposal(at, &token) {
+                        // ATL-16: an object's source cites its reading address.
+                        if let Some(o) = &p.object {
+                            form(
+                                a,
+                                q,
+                                FormFor::Global {
+                                    function: g.clone(),
+                                    at: o.reading_at,
+                                    part: Part::Name,
+                                },
+                            );
+                        }
                         form(
                             a,
                             q,
@@ -920,7 +934,7 @@ fn annotation_commands(
         .code_views
         .globals
         .iter()
-        .find_map(|(t, g)| Some((t, g.as_ref().ok()?)))
+        .find_map(|(t, g)| Some((t, g.as_ref().ok().filter(|g| g.object.is_none())?)))
     {
         let source = g
             .source
@@ -941,8 +955,41 @@ fn annotation_commands(
             size: g.width.unwrap_or(8),
             part: Part::Name,
             text: typed::GLOBAL_FIELD.into(),
-            source,
+            source: source.clone(),
         });
+        // ATL-16: the same datum named a single variable.
+        add(Edit::GlobalScalar {
+            function: token.function.clone(),
+            at: g.address,
+            size: g.width.unwrap_or(8),
+            part: Part::Name,
+            text: typed::VARIABLE.into(),
+            source: source.clone(),
+        });
+    }
+    // ATL-16: each data object exported or imported, named in names/ by its NID, then typed.
+    for (token, g) in r
+        .code_views
+        .globals
+        .iter()
+        .filter_map(|(t, g)| Some((t, g.as_ref().ok()?)))
+    {
+        let Some(o) = &g.object else { continue };
+        let source = g
+            .source
+            .as_ref()
+            .map(|s| s.pick.clone())
+            .unwrap_or_else(|| c_of(&token.function).map_or(read.clone(), reading_of));
+        for ty in [None, Some(typed::VARIABLE_TYPE.to_string())] {
+            add(Edit::Object {
+                function: token.function.clone(),
+                nid: o.nid.clone(),
+                library: o.imported_from.clone(),
+                name: typed::OBJECT.into(),
+                ty,
+                source: source.clone(),
+            });
+        }
     }
     // The fixtures' edits of the image's data (ATL-2.5), which the layouts view types.
     let image = r

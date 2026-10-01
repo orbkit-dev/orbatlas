@@ -646,7 +646,12 @@ impl Atlas for App {
                 .map_err(refused)
         })?;
         let source = self
-            .reading_pick(f, &Target::GlobalSource { at: g.start })
+            .reading_pick(
+                f,
+                &Target::GlobalSource {
+                    at: g.object.as_ref().map_or(g.start, |o| o.reading_at),
+                },
+            )
             .ok()
             .map(|pick| SourceLine {
                 label: pick.words(),

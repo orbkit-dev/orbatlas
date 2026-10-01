@@ -30,6 +30,7 @@ const TOP_KEYS: &[&str] = &[
     "labels",
     "constants",
     "bindings",
+    "objects",
 ];
 const FUNCTION_KEYS: &[&str] = &[
     "function",
@@ -97,6 +98,7 @@ mod format;
 mod functions;
 mod labels;
 mod layouts;
+mod objects;
 mod sources;
 mod structures;
 mod types;
@@ -106,6 +108,7 @@ pub use format::*;
 pub use functions::*;
 pub use labels::*;
 pub use layouts::*;
+pub use objects::*;
 pub use sources::*;
 use structures::*;
 pub use types::*;

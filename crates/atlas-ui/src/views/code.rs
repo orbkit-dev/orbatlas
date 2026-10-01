@@ -11,8 +11,9 @@ use atlas_api::{
     MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, View,
 };
 
-use super::annotate::{unexported, GlobalDialog, LabelDialog, ValueDialog};
+use super::annotate::{unexported, LabelDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
+use super::global::GlobalDialog;
 use crate::components::{call_card, code_line, token_menu, TokenLook};
 use crate::keys::KeyMap;
 use crate::shell::action_command;

@@ -142,6 +142,15 @@ pub(crate) enum Req {
         lib: String,
         key: String,
     },
+    /// A data object's name or type, in names/ by its NID (ATL-16).
+    Object {
+        lib: String,
+        nid: String,
+        object: (String, Option<String>),
+        name: String,
+        ty: Option<String>,
+        source: Source,
+    },
     /// Two adjacent candidate ranges `(start, middle, end)` merged into one structure.
     MergeRanges {
         lib: String,
@@ -190,6 +199,7 @@ impl Req {
             Req::Split { .. } => Some("at"),
             Req::Merge { .. } => Some("index"),
             Req::MergeRanges { .. } => Some("name"),
+            Req::Object { .. } => Some("name"),
             _ => None,
         }
     }
@@ -219,6 +229,7 @@ impl Req {
             | Req::StructureUnsure { lib, .. }
             | Req::RemoveField { lib, .. }
             | Req::TakeFreebsd { lib, .. }
+            | Req::Object { lib, .. }
             | Req::MergeRanges { lib, .. } => lib,
         }
     }
@@ -273,6 +284,7 @@ impl App {
             | Edit::Global { .. }
             | Edit::GlobalScalar { .. }
             | Edit::GlobalField { .. }
+            | Edit::Object { .. }
             | Edit::MergeRanges { .. } => self.code_requests(edit),
             Edit::ConstantValue { .. }
             | Edit::ConstantNew { .. }
@@ -834,6 +846,21 @@ impl App {
                 source,
                 words(*part),
             )],
+            Edit::Object {
+                function,
+                nid,
+                library,
+                name,
+                ty,
+                source,
+            } => vec![Req::Object {
+                lib: function.library.clone(),
+                nid: function.function.clone(),
+                object: (nid.clone(), library.clone()),
+                name: name.clone(),
+                ty: ty.clone(),
+                source: source.clone(),
+            }],
             Edit::MergeRanges {
                 function,
                 start,

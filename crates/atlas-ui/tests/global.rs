@@ -1,0 +1,209 @@
+//! ATL-16: Name it, the dialog of a global of the C, over atlas-fake's committed recording of the
+//! synthetic project: it asks first what the datum is, a single variable or a field of a structure
+//! over the range the accesses around it give; an object tiny exports is named in names/ by its
+//! NID, any other datum in annotations/; the accesses are folded with their count. Every check is
+//! paired with a control.
+
+mod support;
+
+use atlas_api::FunctionId;
+use atlas_fake::{typed, Fake};
+use atlas_ui::AtlasUi;
+use egui::accesskit::Role;
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::{harness_of, has, right_click, shot};
+
+/// tiny's fnBumps, whose C reads gTinyCounter, an object tiny exports (by its NID: the project
+/// knows no name for it).
+fn bumps() -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: "-rgrC7sMLYM".into(),
+    }
+}
+const OBJECT: &str = "NssxzaJ25go";
+
+/// The export whose C writes iRam0000000000010030, a datum of tiny's own in a candidate range.
+fn state_set() -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: "daSK3+x2RDQ".into(),
+    }
+}
+const STATE: &str = "iRam0000000000010030";
+
+/// tiny's fnReadsExternal, whose C reads gTinyExternal through its GOT slot.
+fn reads_external() -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: "PrU+N+Xx37k".into(),
+    }
+}
+
+fn harness(f: FunctionId) -> Harness<'static, AtlasUi> {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.sel.function = Some(f);
+    harness_of(app)
+}
+
+fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_role_and_label(Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .click();
+    h.run_steps(3);
+}
+
+fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("no {label:?} drawn"))
+        .click();
+    h.run_steps(3);
+}
+
+fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.key_press(Key::Backspace);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field)
+        .type_text(text);
+    h.run_steps(3);
+}
+
+fn field_drawn(h: &Harness<'_, AtlasUi>, field: &str) -> bool {
+    h.query_all_by_role_and_label(Role::TextInput, field)
+        .next()
+        .is_some()
+}
+
+fn label_containing(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Name it, from the token's menu.
+fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str) {
+    right_click(h, token);
+    button(h, "Name it…");
+    assert!(has(h, "Name it"), "the dialog is open");
+}
+
+/// AC #5, #6: an exported object asks first, a single variable by default (its size given by the
+/// export), takes a name and a type only, and is written to names/ by its NID. The controls: no
+/// structure is asked of a variable, and a name nothing records an answer to is refused, nothing
+/// written.
+#[test]
+fn an_exported_object_is_named_by_its_nid_as_a_single_variable() {
+    let mut h = harness(bumps());
+    name_it(&mut h, OBJECT);
+    assert!(label_containing(&h, "names/, by its NID"));
+    assert!(label_containing(&h, &format!("NID {OBJECT}")));
+    assert!(
+        label_containing(&h, "4 bytes at 0x10018"),
+        "the export's size"
+    );
+    assert!(field_drawn(&h, "name") && field_drawn(&h, "type"));
+    assert!(
+        !field_drawn(&h, "structure"),
+        "a variable takes a name and a type only"
+    );
+    type_into(&mut h, "name", typed::OBJECT);
+    type_into(&mut h, "type", typed::VARIABLE_TYPE);
+    shot(&mut h, "global-object");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(!has(&h, "Name it"), "the dialog closed");
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
+
+    // The control: a name nothing records an answer to is refused, the dialog kept.
+    let mut h = harness(bumps());
+    name_it(&mut h, OBJECT);
+    type_into(&mut h, "name", "atlas_other");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(has(&h, "Name it"), "a refusal closed the dialog");
+    assert_eq!(before, h.state().atlas.revision());
+}
+
+/// AC #6: a datum of the image's own in a candidate range asks first too, a field by default: the
+/// range said inferred and editable, the field read `+0 = 0x10030 (4 bytes)`, the accesses folded
+/// with their count. The structure is written to annotations/. The controls: the
+/// accesses are drawn only once unfolded; a single variable asks no structure; a structure name
+/// nothing records an answer to is refused, nothing written.
+#[test]
+fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    assert!(label_containing(&h, "annotations/, this image only"));
+    assert!(label_containing(&h, "inferred from the accesses around it"));
+    assert!(field_drawn(&h, "start") && field_drawn(&h, "size"));
+    assert!(label_containing(&h, "field +0 = 0x10030 (4 bytes)"));
+    assert!(label_containing(&h, "4 measured accesses"));
+    assert!(!label_containing(&h, "write +0"), "folded");
+    click(&mut h, "4 measured accesses");
+    assert!(label_containing(&h, "write +0"), "unfolded");
+    // A single variable: a name and a type, no structure.
+    click(&mut h, "a single variable");
+    assert!(field_drawn(&h, "name") && !field_drawn(&h, "structure"));
+    click(&mut h, "a field of a structure");
+    type_into(&mut h, "structure", typed::GLOBAL);
+    shot(&mut h, "global-field");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(!has(&h, "Name it"));
+    // The recording asks each command of a fresh project, so the field a structure would hold is
+    // left to atlas-app's test; the structure over the range is written.
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0);
+
+    // The control: a structure name nothing records an answer to is refused, nothing written.
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    type_into(&mut h, "structure", "atlas_other");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(has(&h, "Name it"));
+    assert_eq!(before, h.state().atlas.revision());
+}
+
+/// AC #5: an unexported datum named a single variable is written to annotations/. The control: a
+/// range that does not hold the address is refused before anything is sent.
+#[test]
+fn an_unexported_datum_is_named_a_single_variable() {
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    click(&mut h, "a single variable");
+    type_into(&mut h, "name", typed::VARIABLE);
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(!has(&h, "Name it"));
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0);
+
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    type_into(&mut h, "start", "0x20000");
+    type_into(&mut h, "structure", typed::GLOBAL);
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(label_containing(&h, "does not hold 0x10030"));
+    assert_eq!(before, h.state().atlas.revision());
+}
+
+/// An imported datum is a single variable only: it lies in another library. The control: a field
+/// of a structure cannot be chosen for it.
+#[test]
+fn an_imported_datum_is_no_field_of_this_images_structure() {
+    let mut h = harness(reads_external());
+    name_it(&mut h, "gTinyExternal");
+    assert!(label_containing(&h, "an imported object"));
+    assert!(field_drawn(&h, "name"));
+    click(&mut h, "a field of a structure");
+    assert!(
+        !field_drawn(&h, "structure"),
+        "an import was laid as a field"
+    );
+}

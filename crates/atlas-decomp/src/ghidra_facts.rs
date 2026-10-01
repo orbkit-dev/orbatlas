@@ -459,6 +459,11 @@ pub struct Facts {
     /// Each constant set bound in names/, as the enum decomp is given (ps4-abi decision-41): its name in
     /// decomp, and what it rests on in words.
     pub enums: BTreeMap<String, String>,
+    /// The data objects the image exports and imports, each as the C prints it (ATL-16): the
+    /// caller's, from [`crate::objects`]; their commands are in `commands`.
+    pub objects: Vec<crate::objects::Object>,
+    /// What of them decomp is not told, and why.
+    pub object_notes: Vec<String>,
 }
 
 // --- the parts, a module each --------------------------------------------------------------------

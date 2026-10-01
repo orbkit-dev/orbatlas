@@ -7,6 +7,7 @@ pub mod customize;
 pub mod evidence;
 pub mod function;
 pub mod functions;
+pub mod global;
 pub mod header;
 pub mod jobs;
 pub mod layouts;

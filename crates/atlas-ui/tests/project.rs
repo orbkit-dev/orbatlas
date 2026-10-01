@@ -64,7 +64,7 @@ fn the_launcher_shows_the_project_its_store_firmware_libraries_and_sets() {
     let mut h = launcher(tiny(), vec![]);
     assert!(has(&h, "project tiny"));
     assert!(has(&h, "../store"));
-    assert!(has(&h, "ps4/firmware/11.00 · 4 file(s) · 351976 bytes"));
+    assert!(has(&h, "ps4/firmware/11.00 · 4 file(s) · 352024 bytes"));
     assert_eq!(
         h.get_by_role_and_label(Role::ComboBox, "project firmware")
             .value()

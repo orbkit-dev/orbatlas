@@ -553,11 +553,23 @@ impl Workbench {
                     ));
                 }
                 if t.global.is_some() {
+                    // ATL-16: an object exported or imported is named by its NID in names/; any
+                    // other datum in annotations/, this image only (decision-38).
+                    let (head, detail) = match &t.said {
+                        Some(atlas_decomp::c::Said::Object { .. }) => (
+                            format!("{} · a data object", t.text),
+                            "a variable or a field of a structure: an exported or imported                              object by its NID in names/",
+                        ),
+                        _ => (
+                            format!("{} · a global", t.text),
+                            "a variable or a field of a structure, in annotations/ (this image                              only)",
+                        ),
+                    };
                     return Ok(menu(
                         "global",
-                        format!("{} · a global", t.text),
+                        head,
                         vec![
-                            item("global", "Its structure or range", "as G does".into(), "G"),
+                            item("global", "Name it…", detail.into(), "G"),
                             copy(&t.text),
                         ],
                         None,

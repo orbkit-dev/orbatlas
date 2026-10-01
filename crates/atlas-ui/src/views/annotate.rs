@@ -1,14 +1,14 @@
-//! Three dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
-//! (ps4-abi ABI-156), a global's structure and field (ps4-abi ABI-153), and a name for an unexported function
-//! start a call leads to (`fn_<address>`, ATL-5.10.2). Each writes annotations/ with the
+//! Two dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
+//! (ps4-abi ABI-156), and a name for an unexported function start a call leads to
+//! (`fn_<address>`, ATL-5.10.2); a global's is [`super::global`]'s (ATL-16). Each writes annotations/ with the
 //! source it is offered as one line, "change" opening the one source form for its subject
 //! (ATL-2.9), and keeps a refusal beside the field it is about.
 
 use egui::{Id, RichText, Ui};
 
 use atlas_api::{
-    Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, GlobalProposal, LocalId, MergedValue,
-    Part, Refusal, Revision,
+    Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, LocalId, MergedValue, Part, Refusal,
+    Revision,
 };
 
 use super::customize::Outcome;
@@ -174,197 +174,6 @@ impl ValueDialog {
                 self.refusal = Some(r);
                 Outcome::Open
             }
-        }
-    }
-}
-
-/// A global's structure and field: the range a structure over it covers (the person's, else the
-/// measured candidate range, else the address alone) and the field the widest access there gives.
-pub struct GlobalDialog {
-    pub function: FunctionId,
-    pub proposal: GlobalProposal,
-    pub against: Revision,
-    pub structure: String,
-    pub field: String,
-    /// The source of both, asked for the structure over the range.
-    pub source: SourceChoice,
-    pub refusal: Option<Refusal>,
-}
-
-impl GlobalDialog {
-    pub fn new(function: FunctionId, proposal: GlobalProposal, against: Revision) -> GlobalDialog {
-        let source = SourceChoice::new(
-            FormFor::Global {
-                function: function.clone(),
-                at: proposal.start,
-                part: Part::Name,
-            },
-            proposal.source.clone(),
-        );
-        GlobalDialog {
-            source,
-            function,
-            structure: proposal.structure.clone().unwrap_or_default(),
-            field: proposal.field.clone().unwrap_or_default(),
-            proposal,
-            against,
-            refusal: None,
-        }
-    }
-
-    pub fn ui(
-        &mut self,
-        ctx: &egui::Context,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        line: Option<&LineAt>,
-    ) -> Outcome {
-        let p = self.proposal.clone();
-        let about = format!("{:#x} · annotations/, this image only", p.address);
-        let r = dialog(
-            ctx,
-            t,
-            Id::new("global-structure"),
-            "A global's structure",
-            &about,
-            560.0,
-            |ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "range [{:#x}, {:#x}), {} bytes · {}",
-                        p.start,
-                        p.start + p.size,
-                        p.size,
-                        p.from
-                    ))
-                    .size(t.small)
-                    .color(t.soft),
-                );
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("structure").color(t.muted));
-                    field(
-                        ui,
-                        "structure",
-                        &mut self.structure,
-                        "global-structure-name",
-                    );
-                });
-                refused(ui, t, &self.refusal, Some("structure"));
-                let width = p
-                    .width
-                    .map_or_else(|| "no width measured".to_string(), |w| format!("{w} bytes"));
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("field +{} ({width})", p.offset)).color(t.muted),
-                    );
-                    field(ui, "field", &mut self.field, "global-field-name");
-                });
-                refused(ui, t, &self.refusal, Some("name"));
-                ui.label(
-                    RichText::new(format!(
-                        "{} measured accesses to the range; the first:",
-                        p.access_count
-                    ))
-                    .size(t.small)
-                    .color(t.dim),
-                );
-                for a in p.accesses.iter().take(6) {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} +{} {} in {} at {:#x}",
-                            a.access,
-                            a.offset,
-                            a.width.map_or("—".into(), |w| format!("{w}B")),
-                            a.function,
-                            a.at
-                        ))
-                        .font(t.mono(t.small))
-                        .color(t.muted),
-                    );
-                }
-                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
-                refused(ui, t, &self.refusal, None);
-                let mut out = Outcome::Open;
-                ui.horizontal(|ui| {
-                    let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
-                        .fill(t.green);
-                    if ui.add(apply).clicked() {
-                        out = self.apply(atlas);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        out = Outcome::Close;
-                    }
-                });
-                out
-            },
-        );
-        if r.should_close {
-            Outcome::Close
-        } else {
-            r.inner
-        }
-    }
-
-    /// The structure named first, then its field: a field is laid in a structure.
-    fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
-        let p = &self.proposal;
-        let source = match self.source.source() {
-            Ok((s, _)) => s,
-            Err(r) => {
-                self.refusal = Some(r);
-                return Outcome::Open;
-            }
-        };
-        let mut messages = Vec::new();
-        let structure = self.structure.trim().to_string();
-        if !structure.is_empty() && Some(&structure) != p.structure.as_ref() {
-            let edit = Edit::Global {
-                function: self.function.clone(),
-                at: p.start,
-                size: p.size,
-                name: structure,
-                source: source.clone(),
-            };
-            match run(atlas, self.against, edit) {
-                Ok(m) => {
-                    messages.push(m);
-                    self.against = atlas.revision();
-                }
-                Err(r) => {
-                    self.refusal = Some(match r {
-                        Refusal::Refused { why, .. } => Refusal::Refused {
-                            field: Some("structure".into()),
-                            why,
-                        },
-                        other => other,
-                    });
-                    return Outcome::Open;
-                }
-            }
-        }
-        let field = self.field.trim().to_string();
-        if !field.is_empty() && Some(&field) != p.field.as_ref() {
-            let edit = Edit::GlobalField {
-                function: self.function.clone(),
-                at: p.start,
-                offset: p.offset,
-                size: p.width.unwrap_or(8),
-                part: Part::Name,
-                text: field,
-                source,
-            };
-            match run(atlas, self.against, edit) {
-                Ok(m) => messages.push(m),
-                Err(r) => {
-                    self.refusal = Some(r);
-                    return Outcome::Open;
-                }
-            }
-        }
-        if messages.is_empty() {
-            Outcome::Close
-        } else {
-            Outcome::Applied(messages.join(" · "))
         }
     }
 }
