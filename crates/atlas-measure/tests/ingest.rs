@@ -710,8 +710,12 @@ fn test_the_file_says_how_to_reproduce_it_and_names_the_tools() {
     let Some(f) = fixture() else { return };
     let tools = f.first.doc["tools"].as_array().expect("tools");
     let named = |name: &str| tools.iter().find(|t| t["name"] == name);
-    let ours = named("ps4-abi").expect("ps4-abi is named");
-    assert_eq!("ps4-abi-probe/23", ours["report_schema"]);
+    let ours = named("orbatlas").expect("orbatlas is named");
+    assert_eq!("orbatlas-probe/1", ours["report_schema"]);
+    assert!(
+        named("ps4-abi").is_none(),
+        "decision-11: ps4-abi's name left the file"
+    );
     assert!(named("x86jit").is_some());
     assert!(tools
         .iter()
@@ -730,7 +734,8 @@ fn test_platform_knowledge_reaches_sigprobe_as_an_argument() {
         .filter_map(|s| s["command"].as_str())
         .collect();
     let joined = commands.join(" ");
-    assert!(joined.contains("--sce"));
+    assert!(joined.contains("loaded by atlas_image::sce::load_spec"));
+    assert!(joined.contains("atlas-cli measure --image <image>"));
     assert!(joined.contains("--import-return"));
 }
 
@@ -1507,7 +1512,9 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
     };
     let mut docs = Vec::new();
     for (firmware, flags, also, text) in recorded {
-        let want: Value = serde_json::from_str(text).expect("recorded JSON");
+        // Recorded by ps4-abi's ingest: as orbatlas writes it (decision-11).
+        let want: Value =
+            serde_json::from_str(&atlas_testkit::rename::renamed(text)).expect("recorded JSON");
         let doc = measure(firmware, flags, also);
         assert!(
             cut(doc.clone(), &want) == want,

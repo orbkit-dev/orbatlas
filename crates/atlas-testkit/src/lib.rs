@@ -21,6 +21,7 @@ pub use atlas_shared::git;
 // at run time; the inputs as a test finds them on this machine are here.
 pub mod pins;
 pub mod reference;
+pub mod rename;
 pub mod sce;
 
 // decision-3: the NID and sha256 are atlas-shared's, the one copy every layer uses.

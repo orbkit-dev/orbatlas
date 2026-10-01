@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What the front ends run over the domain (ATL-5.11): atlas-cli's commands (`measure`, `check`,
-//! `generate`, `manuals`, `libc-report`, `site`, `store`, `validate`), carried from ps4-abi's
+//! `generate`, `manuals`, `libc-report`, `site`, `store`, `validate`, and since ATL-7.9
+//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog`, `hints`), carried from ps4-abi's
 //! probe-cli at f6c51e4, and the project the desktop opens ([`project`]). A front end reads its
 //! arguments into these types and prints nothing of its own; every line goes through [`Io`].
 
 pub mod check;
+pub mod external;
 pub mod generate;
+pub mod hints;
+pub mod klog;
 pub mod measure;
 pub mod project;
 pub mod store;

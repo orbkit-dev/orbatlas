@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use atlas_image::sce::SceImage;
 
 pub const TASK: &str = "ABI-152";
-const METHOD: &str = "probe-core's globals scan: each function's bytes, from .eh_frame_hdr's \
+const METHOD: &str = "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's \
     table (the exports' addresses and sizes where it has none), decoded linearly, and every memory \
     operand whose address is RIP-relative, or based on a register the function just loaded from a \
     slot the image's relocations fill with an address of its own data, or set by an lea of one, \

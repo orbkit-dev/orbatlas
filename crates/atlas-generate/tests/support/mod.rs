@@ -48,6 +48,15 @@ pub fn committed_under(dir: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// [`committed_under`], every file as orbatlas writes it: decision-11's rename
+/// (atlas_testkit::rename), and nothing else.
+pub fn renamed_under(dir: &str) -> BTreeMap<String, String> {
+    committed_under(dir)
+        .into_iter()
+        .map(|(p, t)| (p, atlas_testkit::rename::renamed_output(&t)))
+        .collect()
+}
+
 /// A scratch directory, removed when dropped.
 pub struct Scratch(pub PathBuf);
 

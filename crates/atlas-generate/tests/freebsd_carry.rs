@@ -339,7 +339,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
 
     // Not transposed yet: refused, naming what writes it; the pages read only what is transposed.
     let err = manuals::page(&lib, &nid()).expect_err("not transposed");
-    assert!(err.contains("run ps4-abi external-freebsd-man"), "{err}");
+    assert!(err.contains("run atlas-cli external-freebsd-man"), "{err}");
 
     let files = transpose_for(&docs, &doc, &i);
     docs.carried = files.clone();

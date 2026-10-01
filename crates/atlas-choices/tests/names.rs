@@ -1227,7 +1227,9 @@ fn test_a_measurement_smuggled_into_a_field_is_refused() {
 #[test]
 fn test_the_real_file_reads_back_with_its_functions_and_structures() {
     let mut doc = real_names();
-    assert_eq!(SCHEMA, doc["schema"]);
+    // Written by ps4-abi: its schema name, which is read as orbatlas's (decision-11).
+    assert_eq!("ps4-abi-names/1", doc["schema"]);
+    assert!(atlas_format::schema::accepts("ps4-abi-names/1", SCHEMA));
     assert_eq!("libSceIme", doc["library"]);
     assert_eq!(4, doc["functions"].as_array().expect("functions").len());
     assert_eq!(1, doc["structures"].as_array().expect("structures").len());

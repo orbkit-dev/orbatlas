@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-5.7's first criterion: measured/ regenerated from the owner's store equals ps4-abi's committed
-//! measured/ at the reference commit (atlas_testkit::reference) byte for byte, but for the
-//! measuring tool's revision (this build's measuring digest where ps4-abi's was 559afa7d). The regeneration is ps4-abi's regen script
+//! measured/ at the reference commit (atlas_testkit::reference) byte for byte, as decision-11 renames
+//! it (atlas_testkit::rename: the schemas, the tool's name, the reproduce commands and the method
+//! strings that named ps4-abi's crates), but for the measuring tool's revision (this build's
+//! measuring digest where ps4-abi's was 559afa7d). The regeneration is ps4-abi's regen script
 //! translated to this crate's API: every library of `measured/*.json` from firmware 11.00's
 //! /system/common/lib with the system modules as callers (libkernel and libkernel_devtoollog with
 //! FreeBSD's table and libkernel_sys.sprx, libSceGnmDriver with its Neo variant), every caller corpus
@@ -18,8 +20,8 @@
 //! ⚠ Ignored: it reads the store (`$ORBATLAS_STORE`, default `~/ps4-abi-store`, read only) and, with a
 //! cold sweep cache (`$ORBATLAS_SWEEP_CACHE`, default `~/.cache/ps4-abi-sweep`, keyed by the
 //! measuring digest), takes about half an hour. Run it after every change to the measuring code:
-//! `cargo test --release -p atlas-measure --test parity -- --ignored --nocapture`. A missing input
-//! fails it.
+//! `cargo test --release -p atlas-measure --test parity -- --ignored --nocapture`, with
+//! `ORBATLAS_PARITY_DIR=<dir>` to keep what it regenerated there. A missing input fails it.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -92,17 +94,20 @@ fn system_ingest(lib: &Path, library: &str, kernel: Option<&KernelTable>) -> Str
     render(&doc)
 }
 
-/// `text` with this build's digest written as ps4-abi's: the one field allowed to differ.
-fn as_theirs(text: &str) -> String {
-    text.replace(
-        &format!("sha256:{}", atlas_measure::ingest::MEASURING_DIGEST),
+/// ps4-abi's file `text` as this build writes it: decision-11's rename, and this build's digest
+/// where ps4-abi's was. Nothing else may differ.
+fn as_ours(text: &str) -> String {
+    atlas_testkit::rename::renamed(text).replace(
         &format!("sha256:{THEIR_DIGEST}"),
+        &format!("sha256:{}", atlas_measure::ingest::MEASURING_DIGEST),
     )
 }
 
 #[test]
 #[ignore = "reads the owner's store and runs the caller sweep; run by hand with --ignored"]
 fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
+    // A directory the caller names is the caller's: the regenerated files are left there.
+    let keep = std::env::var_os("ORBATLAS_PARITY_DIR").is_some();
     let scratch = std::env::var_os("ORBATLAS_PARITY_DIR").map_or_else(
         || std::env::temp_dir().join(format!("atlas-measure-parity-{}", std::process::id())),
         PathBuf::from,
@@ -211,7 +216,8 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
         assert!(faults.is_empty(), "{library}: {faults:?}");
     }
 
-    // Byte for byte, but for the revision. measured/README.md is a person's, not an output.
+    // Byte for byte, renamed, but for the revision. measured/README.md is a person's, not an
+    // output.
     let (mut want, mut got) = (BTreeSet::new(), BTreeSet::new());
     files(
         &theirs.join("measured"),
@@ -228,9 +234,11 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
     for rel in &want {
         let a = std::fs::read_to_string(theirs.join("measured").join(rel)).expect("theirs");
         let b = std::fs::read_to_string(measured.join(rel)).expect("ours");
-        if a != as_theirs(&b) {
+        if as_ours(&a) != b {
             differ.push(rel.clone());
         }
+        // The control: ps4-abi's file as it is names ps4-abi, so it is not ours.
+        assert_ne!(a, b, "{rel}");
     }
     assert!(
         differ.is_empty(),
@@ -238,9 +246,16 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
         scratch.display()
     );
     eprintln!(
-        "parity: {} file(s) identical but for the revision",
+        "parity: {} file(s) identical, renamed, but for the revision",
         want.len()
     );
+    // The control on the comparison: a byte of one file changed outside the rename is caught.
+    let rel = want.iter().next().expect("a file");
+    let a = std::fs::read_to_string(theirs.join("measured").join(rel)).expect("theirs");
+    let b = std::fs::read_to_string(measured.join(rel)).expect("ours");
+    let planted = a.replacen("\"functions\"", "\"function\"", 1);
+    assert_ne!(planted, a, "{rel} has functions");
+    assert!(as_ours(&a) == b && as_ours(&planted) != b, "{rel}");
 
     // The raw captures: ps4-abi's klogs predate the user-id rule, so the cut refuses them; masked by
     // the rule, each is what the cut gives.
@@ -253,7 +268,9 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
     let n = atlas_measure::hardware::verify_raw(&masked, &raw)
         .unwrap_or_else(|e| panic!("the masked klogs: {e}"));
     eprintln!("parity: {n} klog(s) are what their raw capture holds, masked");
-    let _ = std::fs::remove_dir_all(&scratch);
+    if !keep {
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
 }
 
 /// `from` copied to `to`, every klog masked by the user-id rule of its run's record.

@@ -9,60 +9,71 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+use serde_json::{json, Value};
+
+use crate::measured::{FunctionRecord, StructureRecord};
 
 /// What is compared of one function between two versions: each measured fact, without the method and
-/// provenance that travel with it. Only a fact both versions measured can differ, so a class or a
-/// width is keyed by its position: a run that saw fewer positions contradicts nothing.
-pub fn facts(record: &Value) -> BTreeMap<String, String> {
+/// provenance that travel with it, as JSON writes it. Only a fact both versions measured can differ,
+/// so a class or a width is keyed by its position: a run that saw fewer positions contradicts
+/// nothing.
+pub fn facts(record: &impl FunctionRecord) -> BTreeMap<String, String> {
+    let record = record.function();
     let mut out = BTreeMap::new();
-    let mut put = |key: &str, v: &Value| {
+    let mut put = |key: &str, v: Value| {
         if !v.is_null() {
             out.insert(key.to_string(), v.to_string());
         }
     };
-    put("arity floor", &record["arity"]["floor"]["value"]);
-    put("arity ceiling", &record["arity"]["ceiling"]["value"]);
-    put(
-        "float arity floor",
-        &record["float_arity"]["floor"]["value"],
-    );
-    put(
-        "float arity ceiling",
-        &record["float_arity"]["ceiling"]["value"],
-    );
-    put("variadic", &record["variadic"]["value"]);
-    let list = |key: &str, fields: &[&str]| -> Value {
-        match record[key].as_array() {
-            Some(items) => Value::Array(
-                items
-                    .iter()
-                    .map(|i| Value::Array(fields.iter().map(|f| i[*f].clone()).collect()))
-                    .collect(),
-            ),
-            None => Value::Null,
-        }
+    let floor = |b: &Option<crate::measured::Bounds>| {
+        json!(b.as_ref().and_then(|b| b.floor.as_ref()).map(|f| f.value))
     };
-    for (key, field) in [("classes", "class"), ("widths", "bits")] {
-        for item in record[key].as_array().into_iter().flatten() {
-            let at = item["position"].to_string();
-            put(&format!("{key}[{at}]"), &item[field]);
-        }
+    let ceiling = |b: &Option<crate::measured::Bounds>| {
+        json!(b.as_ref().and_then(|b| b.ceiling.as_ref()).map(|c| c.value))
+    };
+    put("arity floor", floor(&record.arity));
+    put("arity ceiling", ceiling(&record.arity));
+    put("float arity floor", floor(&record.float_arity));
+    put("float arity ceiling", ceiling(&record.float_arity));
+    put("variadic", json!(record.variadic.as_ref().map(|v| v.value)));
+    for c in record.classes.iter().flatten() {
+        put(&format!("classes[{}]", c.position), json!(c.class));
     }
-    put("returns", &list("returns", &["bits", "class"]));
-    put("syscalls", &list("syscalls", &["nr"]));
-    let stubs = match record["stub_calls"]["calls"].as_array() {
-        Some(calls) => Value::Array(calls.iter().map(|c| c["nr"].clone()).collect()),
-        None => Value::Null,
-    };
-    put("stub calls", &stubs);
+    for w in record.widths.iter().flatten() {
+        put(&format!("widths[{}]", w.position), json!(w.bits));
+    }
+    // A return's class is no typed field; where a file writes one, it is compared as written.
+    put(
+        "returns",
+        json!(record.returns.as_ref().map(|rs| rs
+            .iter()
+            .map(|r| json!([r.bits, r.rest.get("class")]))
+            .collect::<Vec<_>>())),
+    );
+    put(
+        "syscalls",
+        json!(record
+            .syscalls
+            .as_ref()
+            .map(|ss| ss.iter().map(|s| json!([s.nr])).collect::<Vec<_>>())),
+    );
+    put(
+        "stub calls",
+        json!(record
+            .stub_calls
+            .as_ref()
+            .map(|s| s.calls.iter().map(|c| c.nr).collect::<Vec<_>>())),
+    );
     // The SDK gates on the run, by threshold (ps4-abi ABI-112): whether gates differ between firmwares is
     // open (ps4-abi decision-29 §9), and a difference is recorded, not assumed away.
-    let gates = match record["sdk_gates"]["gates"].as_array() {
-        Some(gates) => Value::Array(gates.iter().map(|g| g["threshold"].clone()).collect()),
-        None => Value::Null,
-    };
-    put("sdk gates", &gates);
+    put(
+        "sdk gates",
+        json!(record.sdk_gates.as_ref().map(|g| g
+            .gates
+            .iter()
+            .map(|g| g.threshold.as_str())
+            .collect::<Vec<_>>())),
+    );
     out
 }
 
@@ -84,25 +95,27 @@ pub fn differences(
 
 /// What is compared of one layout: its two extents (ps4-abi ABI-151), its holes, and the extent of every
 /// access.
-pub fn layout(layout: &Value) -> BTreeMap<String, String> {
+pub fn layout(layout: &impl StructureRecord) -> BTreeMap<String, String> {
+    let layout = layout.structure();
     let mut out = BTreeMap::new();
-    for extent in ["write_extent", "access_extent"] {
-        if !layout[extent]["bytes"].is_null() {
-            out.insert(extent.to_string(), layout[extent]["bytes"].to_string());
+    for (extent, e) in [
+        ("write_extent", &layout.write_extent),
+        ("access_extent", &layout.access_extent),
+    ] {
+        if let Some(e) = e {
+            out.insert(extent.to_string(), e.bytes.to_string());
         }
     }
-    let holes: Vec<String> = layout["holes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|h| format!("+{}..{} bytes", h["offset"], h["bytes"]))
+    let holes: Vec<String> = layout
+        .holes
+        .iter()
+        .map(|h| format!("+{}..{} bytes", h.offset, h.bytes))
         .collect();
     out.insert("holes".to_string(), format!("[{}]", holes.join(", ")));
-    let extents: BTreeSet<String> = layout["accesses"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|x| format!("+{} {} bytes", x["offset"], x["width"]))
+    let extents: BTreeSet<String> = layout
+        .accesses
+        .iter()
+        .map(|x| format!("+{} {} bytes", x.offset, x.width))
         .collect();
     out.insert(
         "extents".to_string(),

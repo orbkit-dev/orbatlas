@@ -266,7 +266,8 @@ pub fn function_differences(
         };
         for fact in &differs {
             let (was, now) = (&facts[fact.as_str()], &declared_facts[fact.as_str()]);
-            if !atlas_format::conventions::measured_differ(was, now) {
+            let present = atlas_format::measured::fact;
+            if !atlas_format::conventions::measured_differ(present(was), present(now)) {
                 continue;
             }
             out.push(Difference {

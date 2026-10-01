@@ -172,7 +172,10 @@ pub fn report_plain(
     let merged = crate::measured::hardware_overlay(measured, hardware);
     let measured = &merged;
     let schema = names.get("schema");
-    if schema.and_then(Value::as_str) != Some(SCHEMA) {
+    if !schema
+        .and_then(Value::as_str)
+        .is_some_and(|s| atlas_format::schema::accepts(s, SCHEMA))
+    {
         f.add(
             "schema",
             "bad-schema-version",

@@ -108,7 +108,7 @@ path = "src/orbis-ports/ps4-abi"
 commit = "b2e04c426651584873d21ef33fa48676371f5191"
 
 # The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
-# store is held to (ATL-5.7's parity with ps4-abi's b2e04c4). A change to that code changes it:
-# regenerate measured/, and pin the new one here.
+# store is held to (ATL-5.7's parity with ps4-abi's b2e04c4, renamed by decision-11 since ATL-7.9). A
+# change to that code changes it: regenerate measured/, and pin the new one here.
 [orbatlas]
-measuring_digest = "ab67f45a33cfa02b41c341a331de06f9db0c748a1049b1f1ed9e2e99f3b5e4e4"
+measuring_digest = "5e65429d24734b484686382d0268ba68247df08dd247835dc88a2c14565a0bb0"

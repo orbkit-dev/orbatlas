@@ -1,7 +1,8 @@
 //! ATL-5.4's first criterion: external/ generated here from the same pins is byte for byte ps4-abi's
 //! committed external/ at the reference commit (atlas_testkit::reference; b2e04c4, whose data is
-//! f6c51e4's, the commit orbatlas's pins were carried from), and every name kept there hashes to its
-//! NID (ps4-abi decision-8). Each check has its control.
+//! f6c51e4's, the commit orbatlas's pins were carried from) as decision-11 renames it
+//! (atlas_testkit::rename), and every name kept there hashes to its NID (ps4-abi decision-8). Each
+//! check has its control.
 
 mod support;
 
@@ -15,6 +16,14 @@ fn committed(dir: &str) -> BTreeMap<String, String> {
     atlas_testkit::reference::under(dir)
         .into_iter()
         .map(|(p, b)| (p, String::from_utf8(b).expect("UTF-8")))
+        .collect()
+}
+
+/// [`committed`], every file as orbatlas writes it: decision-11's rename, and nothing else.
+fn renamed(dir: &str) -> BTreeMap<String, String> {
+    committed(dir)
+        .into_iter()
+        .map(|(p, t)| (p, atlas_testkit::rename::renamed_output(&t)))
         .collect()
 }
 
@@ -96,7 +105,10 @@ fn controls(generated: &BTreeMap<String, String>, committed: &BTreeMap<String, S
 #[test]
 fn external_ps4libdoc_is_ps4_abis_byte_for_byte_and_every_kept_name_hashes_to_its_nid() {
     let generated = ps4libdoc::transpose(&support::ps4libdoc()).expect("transposes");
-    let committed = committed("external/ps4libdoc");
+    let committed = renamed("external/ps4libdoc");
+    // The control on the rename: ps4-abi's files as they are differ, in every file.
+    let theirs = self::committed("external/ps4libdoc");
+    assert_eq!(differences(&generated, &theirs).len(), generated.len());
     assert_eq!(
         generated.keys().collect::<BTreeSet<_>>(),
         committed.keys().collect::<BTreeSet<_>>(),
@@ -151,7 +163,12 @@ fn external_freebsd_man_is_ps4_abis_byte_for_byte() {
         &BTreeSet::new(),
     )
     .expect("every pinned tree is fetched");
-    let committed = committed("external/freebsd-man");
+    let committed = renamed("external/freebsd-man");
+    assert_ne!(
+        differences(&generated, &self::committed("external/freebsd-man")),
+        Vec::<String>::new(),
+        "the control: ps4-abi's README names ps4-abi"
+    );
     assert_eq!(
         generated.keys().collect::<BTreeSet<_>>(),
         committed.keys().collect::<BTreeSet<_>>(),

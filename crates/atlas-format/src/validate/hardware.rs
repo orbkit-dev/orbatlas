@@ -80,7 +80,11 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
     let Some(map) = doc.as_object() else {
         return vec![fault("", "bad-type", "a hardware file is an object")];
     };
-    if map.get("schema").and_then(Value::as_str) != Some(SCHEMA) {
+    if !map
+        .get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| crate::schema::accepts(s, SCHEMA))
+    {
         return vec![fault(
             "schema",
             "bad-schema-version",

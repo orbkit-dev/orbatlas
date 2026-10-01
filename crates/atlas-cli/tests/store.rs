@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-5.11 on the owner's store: atlas-cli's `measure` gives ps4-abi's measured/libSceRandom.json at
-//! b2e04c4 byte for byte but for the measuring tool's revision, and `store verify` and `list` read
+//! b2e04c4 byte for byte, as decision-11 renames it, but for the measuring tool's revision, and `store verify` and `list` read
 //! the store as ps4-abi's did. The store is read only. The whole of measured/ is atlas-measure's
 //! parity test (tests/parity.rs, ignored: half an hour cold).
 //!
@@ -11,6 +11,10 @@
 
 #[path = "../../orbatlas/tests/support/mod.rs"]
 mod support;
+// decision-11's rename (atlas-testkit's, by its path: a front end's tests may not hold atlas-testkit).
+#[path = "../../atlas-testkit/src/rename.rs"]
+#[allow(dead_code)]
+mod rename;
 
 use std::process::{Command, Output};
 
@@ -72,7 +76,7 @@ fn measure_gives_ps4_abis_measured_file_from_the_store() {
         String::from_utf8_lossy(&o.stderr)
     );
     let ours = String::from_utf8(o.stdout).expect("UTF-8");
-    let theirs = support::committed("measured/libSceRandom.json");
+    let theirs = rename::renamed(&support::committed("measured/libSceRandom.json"));
     assert!(
         as_theirs(&ours) == theirs,
         "measured/libSceRandom.json is not ps4-abi's"

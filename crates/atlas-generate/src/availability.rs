@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 
 use crate::roots::{self, Root};
 
-pub const SCHEMA: &str = "ps4-abi-availability/1";
+pub const SCHEMA: &str = "orbatlas-availability/1";
 
 /// Where the file lies beside a platform's headers.
 pub const FILE: &str = "availability.json";
@@ -30,13 +30,14 @@ pub fn gate(sdk_gates: &Gates, g: &Gate) -> Value {
     let above = sdk_gates.arms.iter().find(|a| a.sdk.from == threshold);
     let mut what = Vec::new();
     if let (Some(b), Some(a)) = (below, above) {
-        // Each arm's facts as the file writes them, compared by the one rule for a difference.
-        let (b, a) = (json!(b), json!(a));
+        // Each arm's facts compared by the one rule for a difference, and worded as the file
+        // writes them.
         for key in ARM_FACTS {
-            if atlas_format::conventions::measured_differ(&b[*key], &a[*key]) {
+            if atlas_format::schema::arm_differs(b, a, key) {
+                let (bj, aj) = (json!(b), json!(a));
                 what.push(Value::from(format!(
                     "{key} {} below {}, {} from it",
-                    b[*key], g.threshold, a[*key]
+                    bj[*key], g.threshold, aj[*key]
                 )));
             }
         }
@@ -196,7 +197,7 @@ pub fn availability(
     Ok(json!({
         "schema": SCHEMA,
         "platform": platform,
-        "generated_by": "ps4-abi generate (ABI-118): do not edit",
+        "generated_by": "atlas-cli generate (ABI-118): do not edit",
         "declared": newest.firmware,
         "roots": roots.iter().map(|r| json!({
             "firmware": r.firmware,

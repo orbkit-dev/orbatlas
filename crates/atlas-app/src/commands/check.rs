@@ -51,8 +51,14 @@ fn read_names(path: &str) -> Result<Map<String, Value>, String> {
 pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
     // ps4-abi decision-38: an annotations file is held to the measurement of the image it names.
     if let Some(first) = c.positional.first() {
-        let schema = format!("schema: \"{}\"", atlas_choices::annotations::SCHEMA);
-        if std::fs::read_to_string(first).is_ok_and(|t| t.lines().any(|l| l == schema)) {
+        let annotations = |l: &str| {
+            l.strip_prefix("schema: \"")
+                .and_then(|s| s.strip_suffix('"'))
+                .is_some_and(|s| {
+                    atlas_format::schema::accepts(s, atlas_choices::annotations::SCHEMA)
+                })
+        };
+        if std::fs::read_to_string(first).is_ok_and(|t| t.lines().any(annotations)) {
             return check_annotations(first, c.positional.get(1).map(String::as_str), io);
         }
     }

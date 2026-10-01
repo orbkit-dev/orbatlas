@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use atlas_external::ps4libdoc::ExportIndex;
 use atlas_shared::nid;
 
-pub const SCHEMA: &str = "ps4-abi-set/1";
+pub const SCHEMA: &str = "orbatlas-set/1";
 
 /// Where the sets live, beside `names/`.
 pub const DIR: &str = "sets";
@@ -74,7 +74,11 @@ pub fn read(name: &str, text: &str) -> Result<Set, String> {
             continue;
         }
         if !schema {
-            if t.split_whitespace().collect::<Vec<_>>() == ["schema", SCHEMA] {
+            let words: Vec<&str> = t.split_whitespace().collect();
+            if words.len() == 2
+                && words[0] == "schema"
+                && atlas_format::schema::accepts(words[1], SCHEMA)
+            {
                 schema = true;
             } else {
                 faults.push(format!(":{line}: the first line is `schema {SCHEMA}`"));

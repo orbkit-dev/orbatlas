@@ -217,7 +217,7 @@ pub fn open(
         })?,
     };
     let home = locator.home.as_deref();
-    let hints = home.map(|h| h.join(".cache/ps4-abi-hints"));
+    let hints = home.map(|h| h.join(super::hints::CACHE));
     let inputs = Inputs {
         corpora: Some(store.root.join("ps4").join("callers")),
         xrefs_cache: home.map(atlas_measure::xrefs::cache_dir),

@@ -217,13 +217,15 @@ pub fn version_lines(record: &Value) -> Vec<String> {
 /// differs, absent there, or only there. Empty for a library of one image.
 pub fn image_lines(record: &Value) -> Vec<String> {
     use atlas_format::images::Verdict;
+    use atlas_format::measured::FunctionRecord;
+    let record = record.function();
     let mut out = Vec::new();
-    if let Some(image) = atlas_format::images::only_in(record) {
+    if let Some(image) = &record.only_in {
         out.push(format!(
             "only in {image}: measured there; the library's base image does not export it"
         ));
     }
-    for (image, verdict) in atlas_format::images::verdicts(record) {
+    for (image, verdict) in atlas_format::images::verdicts(record.other_images.as_ref()) {
         match verdict {
             Verdict::Same => out.push(format!(
                 "the same in {image}: every fact both images measured agrees"
@@ -242,9 +244,13 @@ pub fn image_lines(record: &Value) -> Vec<String> {
 /// function resolves only in a process that loads that image, and is declared in its own header,
 /// never in the base image's: the one rule the headers, manuals, site and progress ask.
 pub fn system_image<'m>(measured: &'m Value, nid: &str) -> Option<&'m str> {
-    atlas_format::images::only_in(&measured["functions"][nid]).filter(|image| {
-        atlas_format::images::role(measured, image) == atlas_format::images::Role::System
-    })
+    measured["functions"][nid]["only_in"]
+        .as_str()
+        .filter(|image| {
+            let other =
+                read::<atlas_format::measured::OtherImage>(&measured["other_images"][image]);
+            atlas_format::images::role(other.as_ref()) == atlas_format::images::Role::System
+        })
 }
 
 /// The header that declares a system image's own functions, as `#include` names it:

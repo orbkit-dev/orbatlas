@@ -33,8 +33,20 @@ use atlas_format::images::Role;
 
 /// Lay over `doc`, the base image's measurement, what `there` — another image of the same library,
 /// measured from the callee alone, of role `role` — shows against `here`, the base image measured
-/// the same way.
-pub fn record(doc: &mut Value, here: &Value, there: &Value, role: Role) {
+/// the same way. Refused where a record of either does not read as atlas-format's model, which
+/// the facts compared are read through.
+pub fn record(doc: &mut Value, here: &Value, there: &Value, role: Role) -> Result<(), String> {
+    let unreadable: Vec<String> = [here, there]
+        .iter()
+        .flat_map(|d| atlas_format::measured::unreadable(d))
+        .map(|(at, why)| format!("{at}: {why}"))
+        .collect();
+    if !unreadable.is_empty() {
+        return Err(format!(
+            "a record does not read as the model: {}",
+            unreadable.join("; ")
+        ));
+    }
     let name = there["image"]["name"].as_str().unwrap_or("").to_string();
     let mut counts = BTreeMap::new();
     let nids: BTreeSet<String> = [here, there]
@@ -129,6 +141,7 @@ pub fn record(doc: &mut Value, here: &Value, there: &Value, role: Role) {
     entry.insert("assumes".into(), json!(ASSUMES));
     entry.insert("task".into(), json!(TASK));
     doc["other_images"][&name] = Value::Object(entry);
+    Ok(())
 }
 
 /// ps4-abi ABI-154: `doc` measured, in full, a library the base image does not export from `there`'s image,

@@ -377,7 +377,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         std::fs::create_dir_all(dir).map_err(io(dir))?;
     }
     let known = serde_json::json!({
-        "schema": "ps4-abi-external/1",
+        "schema": atlas_external::ps4libdoc::SCHEMA,
         "source": "none: written for the recording",
         "path": "none",
         "names": {

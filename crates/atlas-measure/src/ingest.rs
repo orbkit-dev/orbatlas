@@ -877,7 +877,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             "revision": format!("{} image(s)", corpus.images.len()),
             "note": format!(
                 "{}. Every caller image is named with its own sha256 in the callers[] of each \
-                 function it calls, and call sites are found by abi-core/src/callsites.rs. \
+                 function it calls, and call sites are found by crates/atlas-image/src/callsites.rs. \
                  Image(s) that could not be read: {}",
                 corpus.name,
                 if problems.is_empty() { "none".to_string() } else { problems.join("; ") }
@@ -904,8 +904,11 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             t.commit, t.commit
         )
     });
+    let probe_budget = options
+        .budget
+        .map_or_else(String::new, |b| format!(", a budget of {b} instructions"));
     let probe_kernel = if options.kernel_table.is_some() {
-        " --kernel-arity <NR=N from syscalls.master>"
+        ", the kernel's arities from FreeBSD's syscalls.master"
     } else {
         ""
     };
@@ -921,18 +924,18 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         },
         "tools": [
             {
-                "name": "ps4-abi",
+                "name": "orbatlas",
                 "revision": format!("sha256:{MEASURING_DIGEST}"),
                 "report_schema": atlas_probe::report::SCHEMA,
-                "note": "every number in this file: probe-core runs each function, abi-core reads \
-                         the SCE tables for the exports and their addresses, loops, aggregates and \
-                         writes. The revision is the digest of those sources (abi-core/build.rs), \
-                         not of a git tree",
+                "note": "every number in this file: atlas-probe runs each function, atlas-image \
+                         reads the SCE tables for the exports and their addresses, atlas-measure \
+                         loops, aggregates and writes. The revision is the digest of those sources \
+                         (crates/atlas-measure/build.rs), not of a git tree",
             },
             {
                 "name": "x86jit",
                 "revision": atlas_probe::report::X86JIT_REVISION,
-                "note": "the executor probe-core runs every function in",
+                "note": "the executor atlas-probe runs every function in",
             },
         ],
         "pins": pins,
@@ -940,19 +943,20 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             {
                 "name": "every arity, width, class, access and return below",
                 "command": format!(
-                    "ps4-abi probe <image> <name>=<address> --sce --json --import-return \
-                     {import_return}{budget}{probe_kernel}"
+                    "atlas_probe::probe of <image> loaded by atlas_image::sce::load_spec, at \
+                     <name>=<address>, import return {import_return}{probe_budget}{probe_kernel}"
                 ),
             },
             {
                 "name": "every variadic verdict below",
-                "command": "ps4-abi disasm <image> <address>, scanned by abi-core/src/variadic.rs \
-                            and bounded by the export's st_size",
+                "command": "atlas_probe::disassemble of <image> at <address>, scanned by \
+                            crates/atlas-measure/src/variadic.rs and bounded by the export's \
+                            st_size",
             },
             {
                 "name": "the whole file",
                 "command": format!(
-                    "ps4-abi ingest --image <image> --library {} --import-return \
+                    "atlas-cli measure --image <image> --library {} --import-return \
                      {import_return}{budget}{kernel}",
                     options.library
                 ),
@@ -988,7 +992,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         let here = callee_only(path, options.source_path.clone())?;
         for (other, role) in &others {
             let there = callee_only(other, None)?;
-            crate::images::record(&mut doc, &here, &there, *role);
+            crate::images::record(&mut doc, &here, &there, *role).or_else(fail)?;
         }
         name_others(&mut doc, &others);
     }
@@ -1601,6 +1605,11 @@ mod tests {
 mod kernel_table_tests {
     use super::*;
 
+    /// The floor `v` as the model reads it, corroborated.
+    fn exact(v: &Value) -> Option<u64> {
+        atlas_format::measured::read(v).map(|f| corroborated_floor(&f))
+    }
+
     /// A run's report: a floor of `floor`, argument 0 used by the function's own code when `own`,
     /// and every argument below `floor` counted at syscall `nr` by the table.
     fn run(floor: u64, own: bool, nr: u64) -> Value {
@@ -1674,14 +1683,14 @@ mod kernel_table_tests {
         let s = &reused["kernel_table"]["syscalls"][0];
         assert_eq!("bindat", s["freebsd_name"]);
         assert_eq!(Value::Null, s["corroborated_by"]);
-        assert_eq!(Some(0), corroborated_floor(reused));
+        assert_eq!(Some(0), exact(reused));
 
         let wrapper = &functions["wrapper"]["arity"]["floor"];
         assert_eq!(
             json!(mkdir),
             wrapper["kernel_table"]["syscalls"][0]["corroborated_by"]
         );
-        assert_eq!(Some(2), corroborated_floor(wrapper));
+        assert_eq!(Some(2), exact(wrapper));
     }
 
     /// A record with no floor, or a floor the table did not raise, is left as it was.
@@ -1710,7 +1719,7 @@ mod kernel_table_tests {
             Value::Null,
             floor["kernel_table"]["syscalls"][0]["corroborated_by"]
         );
-        assert_eq!(Some(0), corroborated_floor(floor));
+        assert_eq!(Some(0), exact(floor));
     }
 }
 

@@ -255,8 +255,10 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     );
     let s = Scratch::new("preview");
     let mut wb = wb(&s);
-    let committed =
-        std::fs::read_to_string(root().join("man/man3/sceKernelUnlink.3")).expect("man/");
+    // The committed page as orbatlas writes it (decision-11).
+    let committed = atlas_testkit::rename::renamed_output(
+        &std::fs::read_to_string(root().join("man/man3/sceKernelUnlink.3")).expect("man/"),
+    );
     assert_eq!(Ok(committed.clone()), wb.session.manual_page(&unlink()));
 
     let shown = wb.manual_page(&unlink(), 78);

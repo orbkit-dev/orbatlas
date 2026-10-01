@@ -30,6 +30,7 @@ pub const MODULES: &[&str] = &[
     "atlas-format/conventions",
     "atlas-format/facts",
     "atlas-format/images",
+    "atlas-format/measured",
     "atlas-format/schema",
     "atlas-measure/ceilings",
     "atlas-measure/ceilings/cache",

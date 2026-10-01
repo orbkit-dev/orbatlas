@@ -6,7 +6,7 @@
 //! is, the one rule for a difference, the raw value's spelling, the floor that rests on the
 //! function's own code, and how strong a caller corpus is.
 
-use serde_json::Value;
+use crate::measured::Floor;
 
 /// The firmware everything in `measured/` itself describes, as `measured/` and the module cache
 /// name it. Another row's facts go to `measured/firmware/<fw>/`.
@@ -28,10 +28,11 @@ pub fn is_firmware(s: &str) -> bool {
 }
 
 /// The one rule for a difference between two versions of a fact (owner, 2026-09-27): both sides
-/// measured a value and the values differ. A null on either side is missing coverage, not a
-/// behaviour difference, and never counts as one.
-pub fn measured_differ(a: &Value, b: &Value) -> bool {
-    !a.is_null() && !b.is_null() && a != b
+/// measured a value and the values differ. A fact one side did not measure (`None`: absent, or
+/// written as null) is missing coverage, not a behaviour difference, and never counts as one. A
+/// reader that holds a fact as JSON passes it through [`crate::measured::fact`].
+pub fn measured_differ<T: PartialEq + ?Sized>(a: Option<&T>, b: Option<&T>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a != b)
 }
 
 /// An address or a value as the files write it, `0x` and hex digits, read; `None` for anything
@@ -51,23 +52,19 @@ pub fn hex32(v: u32) -> String {
 
 /// The floor that rests on nothing but the function's own code and syscall numbers an export
 /// corroborates (ps4-abi ABI-89, decision-28): the floor itself where FreeBSD's table raised none of it.
-pub fn corroborated_floor(floor: &Value) -> Option<u64> {
-    let value = floor["value"].as_u64()?;
-    let Some(table) = floor.get("kernel_table").filter(|t| t.is_object()) else {
-        return Some(value);
+pub fn corroborated_floor(floor: &Floor) -> u64 {
+    let Some(table) = &floor.kernel_table else {
+        return floor.value;
     };
-    let own = table["own_floor"].as_u64().unwrap_or(0);
-    let corroborated = table["syscalls"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|s| s["corroborated_by"].is_string())
-        .flat_map(|s| s["arguments"].as_array().cloned().unwrap_or_default())
-        .filter_map(|a| a.as_u64())
-        .map(|a| a + 1)
+    let own = table.own_floor.flatten().unwrap_or(0);
+    let corroborated = table
+        .syscalls
+        .iter()
+        .filter(|s| matches!(s.corroborated_by, Some(Some(_))))
+        .flat_map(|s| s.arguments.iter().map(|a| a + 1))
         .max()
         .unwrap_or(0);
-    Some(own.max(corroborated).min(value))
+    own.max(corroborated).min(floor.value)
 }
 
 /// Whether a corpus is a retail title's, `cusa-<titleid>` (ps4-abi decision-13).
@@ -84,7 +81,11 @@ pub fn rank(id: &str) -> (u8, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
+
+    fn floor(v: Value) -> Floor {
+        crate::measured::read(&v).expect("a floor")
+    }
 
     #[test]
     fn a_firmware_is_major_dot_two_digits() {
@@ -95,21 +96,28 @@ mod tests {
 
     #[test]
     fn only_two_measured_values_can_differ() {
-        assert!(measured_differ(&json!(1), &json!(2)));
-        assert!(!measured_differ(&json!(1), &json!(1)));
-        assert!(!measured_differ(&Value::Null, &json!(2)));
+        assert!(measured_differ(Some(&1), Some(&2)));
+        assert!(!measured_differ(Some(&1), Some(&1)));
+        assert!(!measured_differ(None, Some(&2)));
+        let fact = crate::measured::fact;
+        assert!(!measured_differ(fact(&Value::Null), fact(&json!(2))));
+        assert!(measured_differ(fact(&json!([1])), fact(&json!([2]))));
     }
 
     #[test]
     fn a_kernel_table_floor_rests_on_what_an_export_corroborates() {
         let floor = json!({"value": 3, "kernel_table": {"own_floor": 1, "syscalls": [
-            {"arguments": [2], "corroborated_by": "x"}, {"arguments": [4]}]}});
-        assert_eq!(corroborated_floor(&floor), Some(3));
+            {"nr": 1, "arguments": [2], "corroborated_by": "x"}, {"nr": 2, "arguments": [4]}]}});
+        assert_eq!(corroborated_floor(&self::floor(floor)), 3);
         // The control: without the corroboration only the function's own floor stands.
         let bare = json!({"value": 3, "kernel_table": {"own_floor": 1, "syscalls": [
-            {"arguments": [2]}]}});
-        assert_eq!(corroborated_floor(&bare), Some(1));
-        assert_eq!(corroborated_floor(&json!({"value": 2})), Some(2));
+            {"nr": 1, "arguments": [2]}]}});
+        assert_eq!(corroborated_floor(&self::floor(bare)), 1);
+        assert_eq!(corroborated_floor(&self::floor(json!({"value": 2}))), 2);
+        // A null own floor is none, and a null corroboration corroborates nothing.
+        let null = json!({"value": 3, "kernel_table": {"own_floor": null, "syscalls": [
+            {"nr": 1, "arguments": [2], "corroborated_by": null}]}});
+        assert_eq!(corroborated_floor(&self::floor(null)), 0);
     }
 
     #[test]

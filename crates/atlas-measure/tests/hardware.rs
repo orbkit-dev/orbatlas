@@ -109,10 +109,16 @@ fn the_committed_files_are_exactly_what_the_klogs_give() {
         .collect();
     assert_eq!(files.len(), on_disk.len(), "{on_disk:?}");
     for (name, text) in &files {
+        // The committed file as orbatlas writes it (decision-11).
+        let committed = std::fs::read_to_string(dir.join(name)).expect("committed");
         assert_eq!(
-            std::fs::read_to_string(dir.join(name)).ok().as_deref(),
-            Some(text.as_str()),
-            "{name} is stale: run `ps4-abi ingest-klog`"
+            atlas_testkit::rename::renamed(&committed),
+            *text,
+            "{name} is stale: run `atlas-cli ingest-klog`"
+        );
+        assert_ne!(
+            committed, *text,
+            "the control: ps4-abi's file names ps4-abi"
         );
     }
 }

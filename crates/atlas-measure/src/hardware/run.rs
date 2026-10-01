@@ -284,7 +284,11 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
         ),
     };
     run(unknown_keys(m, &keys, "the run"))?;
-    if m.get("schema").and_then(Value::as_str) != Some(schema) {
+    if !m
+        .get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| atlas_format::schema::accepts(s, schema))
+    {
         return Err(format!("{shown}: schema is not {schema}"));
     }
     let id = strings(&doc["run"], "run").map_err(|e| format!("{shown}: {e}"))?;

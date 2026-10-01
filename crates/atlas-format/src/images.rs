@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A library shipped as more than one image (ps4-abi ABI-149, ABI-154), as a measured file records
-//! it: what an other image is to a program ([`Role`]) and what it showed of a function or a layout
-//! ([`verdicts`], [`only_in`], [`role`]). atlas-measure records them and atlas-generate declares
+//! it: what an other image is to a program ([`Role`], [`role`]) and what it showed of a function or a
+//! layout ([`verdicts`]). atlas-measure records them and atlas-generate declares
 //! from them (decision-8); measuring and recording is atlas-measure's `images`.
 
-use serde_json::Value;
+use std::collections::BTreeMap;
+
+use crate::measured;
 
 /// What an other image is to a program (ps4-abi ABI-154), which decides where a function only it exports is
 /// declared. Stated by whoever runs the ingest (`--other-image`, `--system-image`), like the
@@ -47,44 +49,33 @@ pub enum Verdict {
     Absent,
 }
 
-/// What each other image shows of `record` (a function's or a layout's), in the order of their
-/// names; empty for a library of one image. A record only another image has is `Differs` nowhere:
-/// [`only_in`] says so.
-pub fn verdicts(record: &Value) -> Vec<(String, Verdict)> {
-    record["other_images"]
-        .as_object()
+/// What each other image shows of a function's or a layout's record, from its `other_images`, in
+/// the order of their names; empty for a library of one image. A record only another image has is
+/// `Differs` nowhere: its `only_in` says so.
+pub fn verdicts(
+    other_images: Option<&BTreeMap<String, measured::Verdict>>,
+) -> Vec<(String, Verdict)> {
+    other_images
         .into_iter()
         .flatten()
         .map(|(image, v)| {
-            let verdict = if v["exported"] == false || v["accessed"] == false {
+            let verdict = if v.exported == Some(false) || v.accessed == Some(false) {
                 Verdict::Absent
-            } else if v["equal"] == true {
+            } else if v.equal == Some(true) {
                 Verdict::Same
             } else {
-                Verdict::Differs(
-                    v["differs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect(),
-                )
+                Verdict::Differs(v.differs.clone().unwrap_or_default())
             };
             (image.clone(), verdict)
         })
         .collect()
 }
 
-/// The image a record comes from when the base image lacks it.
-pub fn only_in(record: &Value) -> Option<&str> {
-    record["only_in"].as_str()
-}
-
-/// The role `measured` records for its other image `image`; a variant where none is recorded.
-pub fn role(measured: &Value, image: &str) -> Role {
-    measured["other_images"][image]["role"]
-        .as_str()
+/// The role a measured file records for an other image; a variant where none is recorded, or the
+/// image is not one of the file's.
+pub fn role(other: Option<&measured::OtherImage>) -> Role {
+    other
+        .and_then(|o| o.role.as_deref())
         .and_then(Role::of)
         .unwrap_or(Role::Variant)
 }

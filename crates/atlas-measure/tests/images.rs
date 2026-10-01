@@ -281,7 +281,10 @@ fn cut_like(mut doc: Value, like: &Value) -> Value {
 /// system image's recording, which differs from it in the role alone.
 #[test]
 fn atlas_generates_recorded_measurements_are_what_this_ingest_gives() {
-    let read = |text: &str| -> Value { serde_json::from_str(text).expect("recorded JSON") };
+    // Recorded by ps4-abi's ingest: as orbatlas writes it (decision-11).
+    let read = |text: &str| -> Value {
+        serde_json::from_str(&atlas_testkit::rename::renamed(text)).expect("recorded JSON")
+    };
     let variant = read(include_str!(
         "../../atlas-generate/tests/recorded/images-variant.json"
     ));

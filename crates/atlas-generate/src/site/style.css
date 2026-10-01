@@ -1,4 +1,4 @@
-/* ps4-abi site (decision-34): one stylesheet, no build step. Written by ps4-abi site. */
+/* orbatlas site (decision-34): one stylesheet, no build step. Written by atlas-cli site. */
 :root {
   --bg: #0d1014; --panel: #12161b; --side: #101419; --line: #252c35; --line-soft: #1c222a;
   --text: #d4dbe3; --strong: #eef2f6; --soft: #c7d0da; --dim: #8a95a3; --faint: #6f7b88;

@@ -150,12 +150,15 @@ impl Checker {
             );
         }
         // A fact that differs between arms is named, never hidden (ps4-abi ABI-112).
-        // Where two arms both measured it (crate::conventions::measured_differ).
-        let differs = crate::schema::arms_differ(arms, crate::schema::ARM_FACTS);
+        // Where two arms both measured it (crate::conventions::measured_differ). An arm that does
+        // not read as the model has a fault above already, and the arms are not compared.
+        let typed: Vec<crate::measured::Arm> =
+            arms.iter().filter_map(crate::measured::read).collect();
+        let differs = crate::schema::arms_differ(&typed, crate::schema::ARM_FACTS);
         let said: Option<Vec<&str>> = g["differs"]
             .as_array()
             .map(|l| l.iter().filter_map(Value::as_str).collect());
-        if said.as_deref() != Some(differs.as_slice()) {
+        if typed.len() == arms.len() && said.as_deref() != Some(differs.as_slice()) {
             self.fault(
                 &join(at, "differs"),
                 "differs-mismatch",

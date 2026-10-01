@@ -176,7 +176,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
             "image_sha256": measured["image"]["sha256"],
             "firmware": measured["image"]["firmware"],
         },
-        "tools": [{"name": "ps4-abi", "revision": format!("sha256:{}", crate::ingest::MEASURING_DIGEST)}],
+        "tools": [{"name": "orbatlas", "revision": format!("sha256:{}", crate::ingest::MEASURING_DIGEST)}],
         "budget": base.budget,
         "functions": kept,
         "structures": structures,

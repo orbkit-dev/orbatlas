@@ -159,7 +159,7 @@ impl Run {
     /// (ps4-abi decision-26), else orbsdk's commit, and the firmware.
     pub fn shown(&self, id: &str) -> String {
         let by = match &self.harness.binary_sha256 {
-            Some(sha) => format!("ps4-abi binary {}", &sha[..sha.len().min(12)]),
+            Some(sha) => format!("console binary {}", &sha[..sha.len().min(12)]),
             None => format!("orbsdk {}", self.harness.commit.as_deref().unwrap_or("?")),
         };
         format!("{id} ({by}, firmware {})", self.firmware)

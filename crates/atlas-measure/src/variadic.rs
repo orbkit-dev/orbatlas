@@ -104,7 +104,7 @@ pub fn measured_record(scan: &Scan) -> (Map<String, Value>, [(&'static str, &'st
         .bytes
         .map_or_else(String::new, |b| format!(" / {b} byte(s)"));
     let method = format!(
-        "prologue read with probe-core's disassembler: `test al,al` present AND all eight of \
+        "prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of \
          xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first {} instruction(s){bytes} \
          of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and \
          nanosleep variadic and is not this rule",

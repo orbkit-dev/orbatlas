@@ -149,7 +149,8 @@ pub fn start(session: &Session, b: Selection, nid: Option<&str>) -> Result<Compa
             .filter_map(|k| {
                 let (x, y) = (fa?.get(*k)?, fb?.get(*k)?);
                 // Only a fact both arms measured can differ.
-                atlas_format::conventions::measured_differ(x, y)
+                let present = atlas_format::measured::fact;
+                atlas_format::conventions::measured_differ(present(x), present(y))
                     .then(|| format!("{k}: {x} at {}, {y} at {}", tag(arm_a), tag(b.arm)))
             })
             .collect();

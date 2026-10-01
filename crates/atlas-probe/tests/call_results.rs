@@ -130,7 +130,7 @@ fn each_first_use_of_a_calls_value_is_what_the_caller_did() {
         &Inputs::default(),
     );
     assert_eq!(json["call_results"][2]["used"]["extend"], "sign");
-    assert_eq!(json["schema"], "ps4-abi-probe/23");
+    assert_eq!(json["schema"], "orbatlas-probe/1");
 }
 
 /// The control for the width: the same use at another width reads as that width.

@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/<lib>.json` (schema `ps4-abi/4`, `docs/measured-schema.md`) as a reader reads it, and the
-//! conventions it is written in.
+//! `measured/<lib>.json` (schema `orbatlas/1`, ps4-abi's `ps4-abi/4` renamed by decision-11; ps4-abi's
+//! `docs/measured-schema.md`) as a reader reads it, and the conventions it is written in. The rules
+//! measuring and reading share (atlas-format's `conventions`, `facts`, `images`, `schema`) read these
+//! models, so this module is hashed into the measuring digest with them.
 //!
 //! ⚠ A floor and a ceiling are different types, each with the basis it rests on ([`Basis`]); nothing
 //! here collapses them into one number. What a model does not type it keeps in `rest`, so nothing is
@@ -35,6 +37,12 @@ pub fn read<'v, T: Deserialize<'v>>(fragment: &'v Value) -> Option<T> {
         return None;
     }
     T::deserialize(fragment).ok()
+}
+
+/// A fact as a document holds it, for [`crate::conventions::measured_differ`]: `None` where it is
+/// absent or written as null, which is missing coverage.
+pub fn fact(v: &Value) -> Option<&Value> {
+    (!v.is_null()).then_some(v)
 }
 
 /// Every function and layout record of a measured document that does not read as its model, as
@@ -175,12 +183,9 @@ pub struct OtherImage {
 }
 
 impl OtherImage {
-    /// What the image is to a program: a variant where none is recorded.
+    /// What the image is to a program: a variant where none is recorded ([`crate::images::role`]).
     pub fn role(&self) -> crate::images::Role {
-        self.role
-            .as_deref()
-            .and_then(crate::images::Role::of)
-            .unwrap_or(crate::images::Role::Variant)
+        crate::images::role(Some(self))
     }
 }
 
@@ -665,6 +670,12 @@ pub struct Verdict {
     pub equal: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub differs: Option<Vec<String>>,
+    /// `false` where the base image exports the function and this one does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exported: Option<bool>,
+    /// `false` where the base image accessed the layout and this one did not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessed: Option<bool>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -1080,6 +1091,9 @@ pub struct Structure {
     /// The other image the layout comes from, when the base image lacks it (ps4-abi ABI-149).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only_in: Option<String>,
+    /// What each other image shows of the layout (ps4-abi ABI-149).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_images: Option<BTreeMap<String, Verdict>>,
     /// ⚠ Laid over from a console's run (atlas-choices' `hardware_overlay`), never in a measured/
     /// file: the image's own write extent, beside the console's exact one in `write_extent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

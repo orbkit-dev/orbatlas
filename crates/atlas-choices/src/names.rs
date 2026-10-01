@@ -19,7 +19,7 @@ use serde_json::{Map, Value};
 
 use crate::entries::ChosenArity;
 
-pub const SCHEMA: &str = "ps4-abi-names/1";
+pub const SCHEMA: &str = "orbatlas-names/1";
 
 const TOP_KEYS: &[&str] = &[
     "schema",

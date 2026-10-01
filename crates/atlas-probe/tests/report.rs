@@ -152,7 +152,7 @@ fn a_permutation_before_a_syscall_is_reported_as_moved_but_counts_for_nothing() 
         (c[2]["arg"].clone(), c[2]["moved"].clone()),
         (0.into(), true.into())
     );
-    assert_eq!(r["schema"], "ps4-abi-probe/23");
+    assert_eq!(r["schema"], "orbatlas-probe/1");
 }
 
 /// The DebugOutText shape: the call snapshot shows arg0 moved to rdx, rdi overwritten, and arg1

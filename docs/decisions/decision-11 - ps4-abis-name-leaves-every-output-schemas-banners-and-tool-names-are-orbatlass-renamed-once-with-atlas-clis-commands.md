@@ -23,3 +23,19 @@ One rename pass, together with atlas-cli's command names (ATL-5.11): schemas bec
 
 - Every output changes once: measured/, include/, man/, the site; one regeneration, one data commit.
 - Reversed only by another rename; nothing depends on the old names once orbdata is migrated.
+
+## Amendment (ATL-7.9, 2026-10-01)
+
+- The one list of old and new schema names is atlas-format's `schema::RENAMED`; a reader takes an
+  old name through `schema::accepts`. ps4-abi/4 → orbatlas/1, -callers/2 → orbatlas-callers/1,
+  -hw/1 → orbatlas-hw/1, -names/1, -annotations/1, -set/1, -external/1, -availability/1 →
+  orbatlas-…/1, -probe/23 → orbatlas-probe/1. The run records' two layouts get a name each:
+  ps4-abi-hw-run/1 → orbatlas-hw-run/1 (flat), ps4-abi-hw-run/2 → orbatlas-hw-run-dir/1 (a directory).
+- Caches keep ps4-abi's names (`~/.cache/ps4-abi-*`, the xrefs and sweep keys), so they are reused.
+- atlas-cli gains `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, so what
+  external/, measured/hardware/ and the hints cache say wrote them is a command that exists. The
+  per-function reproduce lines name the library calls (`atlas_probe::probe`, `atlas_probe::disassemble`)
+  rather than a command atlas-cli does not have; the whole file's names `atlas-cli measure`.
+- The probe report's `tools[].name` stays `sigprobe` (the method's name; this decision does not
+  name it). What a run's record or a names file says, a person's text, is not renamed; a header
+  echoes the schema its inputs name.

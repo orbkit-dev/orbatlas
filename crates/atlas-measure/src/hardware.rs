@@ -86,7 +86,7 @@ const FLOOR_METHOD: &str = "console, page-boundary search: the structure placed 
     first N bytes are readable, a PROT_NONE page after them, every call inside a SIGSEGV handler; the \
     floor is the smallest N at which the call returned instead of faulting";
 /// A ps4-abi run's search made by the runtime's guarded probe (ps4-abi ABI-87), which its first line names.
-const GUARD_FLOOR_METHOD: &str = "console, page-boundary search by the ps4-abi runtime's guarded \
+const GUARD_FLOOR_METHOD: &str = "console, page-boundary search by the runtime's guarded \
     probe (ps4abi_guard_probe): the structure placed so that only its first N bytes are readable, at \
     the end of a page mapped by raw mmap (477) whose next page raw mprotect (74) made PROT_NONE; a \
     SIGSEGV and SIGBUS handler installed through libkernel's sigaction export; a fault there caught \
@@ -94,7 +94,7 @@ const GUARD_FLOOR_METHOD: &str = "console, page-boundary search by the ps4-abi r
     no sigreturn), after which the probe unblocks both signals through libkernel's sigprocmask \
     export; the floor is the smallest N at which the call returned instead of faulting";
 /// A ps4-abi run's search whose probe the experiment supplied: the runtime cannot say what it did.
-const OWN_FLOOR_METHOD: &str = "console, page-boundary search by the ps4-abi runtime with a probe \
+const OWN_FLOOR_METHOD: &str = "console, page-boundary search by the runtime with a probe \
     the experiment supplied: how the readable prefix, the unreadable page and the catch were made is \
     the experiment's source (the run's harness.source), not the runtime's; the floor is the smallest \
     N at which the call returned instead of faulting";

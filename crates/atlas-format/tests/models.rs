@@ -67,7 +67,8 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
     let files = reference();
     let mut seen = BTreeMap::<&str, usize>::new();
     for (path, doc) in &files {
-        let schema = doc["schema"].as_str().unwrap_or("");
+        // ps4-abi's schema names, read as orbatlas's (decision-11).
+        let schema = schema::current(doc["schema"].as_str().unwrap_or(""));
         let back = match schema {
             schema::MEASURED => round_trip::<Measured>(doc),
             schema::CALLERS => round_trip::<Corpus>(doc),
@@ -95,13 +96,14 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
 #[test]
 fn every_reference_file_is_valid() {
     for (path, doc) in reference() {
-        let faults = if doc["schema"] == schema::HARDWARE {
+        let named = schema::current(doc["schema"].as_str().unwrap_or(""));
+        let faults = if named == schema::HARDWARE {
             let firmware = path
                 .strip_prefix("measured/firmware/")
                 .and_then(|p| p.split('/').next())
                 .unwrap_or(atlas_format::conventions::REFERENCE);
             validate::hardware::validate_at(&doc, firmware)
-        } else if doc["schema"] == schema::CALLERS {
+        } else if named == schema::CALLERS {
             validate::check_corpus(&doc)
         } else {
             validate::check_value(&doc, true)

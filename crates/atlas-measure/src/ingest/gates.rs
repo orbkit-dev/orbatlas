@@ -227,7 +227,14 @@ pub(super) fn sdk_gate_facts(
         out.push(entry);
     }
     // A fact differs only where two arms both measured it (atlas_format::conventions::measured_differ).
-    let differs = schema::arms_differ(&out, schema::ARM_FACTS);
+    let typed = out
+        .iter()
+        .map(|a| {
+            atlas_format::measured::read(a)
+                .ok_or_else(|| format!("an arm that does not read as the model: {a}"))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let differs = schema::arms_differ(&typed, schema::ARM_FACTS);
     let newest = arms.last().copied().unwrap_or((None, None));
     Ok((
         json!({

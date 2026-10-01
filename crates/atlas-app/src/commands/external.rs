@@ -1,0 +1,130 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! `external-ps4libdoc` and `external-freebsd-man`: external/, transposed from the pinned clones, as
+//! ps4-abi's commands of those names wrote it (carried from its probe-cli at f6c51e4, ATL-7.9). Each writes into its directory, or with `check` compares what is there with
+//! what it would write. 0 written or current, 1 failed or stale.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use atlas_generate::reader::Paths;
+
+use super::generate::extra_files;
+use super::Io;
+use crate::settings::Settings;
+
+/// What `external-ps4libdoc` was asked.
+#[derive(Debug, Clone)]
+pub struct Ps4libdoc {
+    /// ps4libdoc's bare clone, every branch at its pin.
+    pub repo: PathBuf,
+    /// By default external/ps4libdoc.
+    pub out: Option<PathBuf>,
+    pub check: bool,
+}
+
+/// `external-ps4libdoc`: ps4libdoc's per-firmware tables, transposed into one file per module
+/// (ps4-abi decision-8), every name kept only where it hashes to its NID.
+pub fn ps4libdoc(p: &Ps4libdoc, io: &mut Io<'_>) -> i32 {
+    let out = p.out.clone().unwrap_or_else(|| "external/ps4libdoc".into());
+    match atlas_external::ps4libdoc::transpose(&p.repo) {
+        Ok(files) => written(&out, &files, p.check, false, io),
+        Err(e) => {
+            io.err(&format!("FAILED  {e}"));
+            1
+        }
+    }
+}
+
+/// What `external-freebsd-man` was asked; each path defaults to the data's layout under the
+/// working directory.
+#[derive(Debug, Clone, Default)]
+pub struct FreebsdMan {
+    pub out: Option<PathBuf>,
+    pub names: Option<PathBuf>,
+    pub measured: Option<PathBuf>,
+    pub external: Option<PathBuf>,
+    pub check: bool,
+}
+
+/// `external-freebsd-man`: FreeBSD's one-line descriptions from the pinned trees (ps4-abi
+/// decision-24), the sections names/ carries (ps4-abi decision-40) and the constant families its
+/// sets take (ps4-abi decision-41). A carried section or a family nothing takes any more is removed.
+pub fn freebsd_man(f: &FreebsdMan, settings: &Settings, io: &mut Io<'_>) -> i32 {
+    let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
+    let out = or(&f.out, atlas_external::freebsd_doc::DIR);
+    let paths = Paths {
+        measured: or(&f.measured, "measured"),
+        names: or(&f.names, "names"),
+        external: or(&f.external, "external/ps4libdoc"),
+        freebsd_man: out.clone(),
+        include: "include".into(),
+    };
+    match atlas_generate::outputs::freebsd_man(&paths, &settings.pinned()) {
+        Ok(files) => written(&out, &files, f.check, true, io),
+        Err(e) => {
+            io.err(&format!("FAILED  {e}"));
+            1
+        }
+    }
+}
+
+/// `files` written under `out`, or with `check` held to what is there. A file under `out` that
+/// `files` lacks is stale under `check`; else, with `prune`, a transposed section's or a family's
+/// is removed and any other is left.
+fn written(
+    out: &Path,
+    files: &BTreeMap<String, String>,
+    check: bool,
+    prune: bool,
+    io: &mut Io<'_>,
+) -> i32 {
+    let mut stale = 0;
+    for (name, text) in files {
+        let path = out.join(name);
+        if check {
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                io.err(&format!(
+                    "{}: not what the transposition writes now",
+                    path.display()
+                ));
+                stale += 1;
+            }
+            continue;
+        }
+        let done = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, text));
+        if let Err(e) = done {
+            io.err(&format!("{}: {e}", path.display()));
+            return 1;
+        }
+    }
+    for extra in extra_files(out, files) {
+        if check {
+            io.err(&format!(
+                "{}: the transposition writes no such file",
+                extra.display()
+            ));
+            stale += 1;
+        } else if prune
+            && [
+                atlas_external::freebsd_carry::SUBDIR,
+                atlas_external::constants::SUBDIR,
+            ]
+            .iter()
+            .any(|d| extra.starts_with(out.join(d)))
+        {
+            if let Err(e) = std::fs::remove_file(&extra) {
+                io.err(&format!("{}: {e}", extra.display()));
+                return 1;
+            }
+        }
+    }
+    if !check {
+        io.out(&format!("{}: {} file(s)", out.display(), files.len()));
+    }
+    i32::from(stale > 0)
+}

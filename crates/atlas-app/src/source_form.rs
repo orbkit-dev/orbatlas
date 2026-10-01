@@ -45,7 +45,8 @@ const KINDS: &[(&str, &str, &str)] = &[
 pub const SYSCALLS_MASTER: &str = "sys/kern/syscalls.master";
 
 /// How a console run is made, where none called the function.
-pub const NO_RUN: &str = "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the \
+pub const NO_RUN: &str =
+    "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the \
                           Experiments tab lists what one would measure.";
 
 /// Whether `part` may cite a source of `kind`: check's rule ([`names::check`]), asked before the
@@ -597,7 +598,7 @@ impl Session {
             })
             .collect();
         Level::of("string", choices).none(format!(
-            "{name} references no string the hints read: ps4-abi hints reads them"
+            "{name} references no string the hints read: atlas-cli hints reads them"
         ))
     }
 

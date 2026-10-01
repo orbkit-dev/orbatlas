@@ -16,7 +16,7 @@ use crate::signature::{
 /// Bumped on any change a consumer could notice. A key missing from a report of this version means
 /// nothing was observed; a key missing because an older tool wrote the file shows as an older
 /// version here.
-pub const SCHEMA: &str = "ps4-abi-probe/23";
+pub const SCHEMA: &str = "orbatlas-probe/1";
 
 /// The x86jit revision this crate is built against; a test checks it against Cargo.lock.
 pub const X86JIT_REVISION: &str = "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d";

@@ -54,10 +54,11 @@ pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
         Ok(doc) => doc,
         Err(e) => return vec![fault("", "unreadable", e)],
     };
-    if doc.get("schema").and_then(Value::as_str) == Some(crate::schema::HARDWARE) {
+    let schema = doc.get("schema").and_then(Value::as_str).unwrap_or("");
+    if crate::schema::accepts(schema, crate::schema::HARDWARE) {
         return hardware::validate(&doc);
     }
-    if doc.get("schema").and_then(Value::as_str) == Some(crate::schema::CALLERS) {
+    if crate::schema::accepts(schema, crate::schema::CALLERS) {
         return check_corpus(&doc);
     }
     check_value(&doc, under_measured)
@@ -84,10 +85,11 @@ pub fn check_value(doc: &Value, under_measured: bool) -> Vec<Fault> {
         )];
     };
     let version = map.get("schema");
-    if !version
-        .and_then(Value::as_str)
-        .is_some_and(|v| VERSIONS.contains(&v))
-    {
+    if !version.and_then(Value::as_str).is_some_and(|v| {
+        VERSIONS
+            .iter()
+            .any(|known| crate::schema::accepts(v, known))
+    }) {
         c.fault(
             "schema",
             "bad-schema-version",

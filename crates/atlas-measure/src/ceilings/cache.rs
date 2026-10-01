@@ -45,7 +45,7 @@ pub(super) fn site_to_json(s: &Site) -> serde_json::Value {
 pub fn incomplete_record(incomplete: &[Incomplete]) -> serde_json::Value {
     serde_json::json!({
         "task": "ABI-95",
-        "method": "each caller image's relocations applied as probe-core applies them; a relocation of \
+        "method": "each caller image's relocations applied as atlas-probe applies them; a relocation of \
                    a type it does not apply, or of one it applies that lands nowhere (a symbol past \
                    its import region, or a target nothing maps), leaves the file's bytes where a \
                    loader would have written a word, and every run watches reads of those words",

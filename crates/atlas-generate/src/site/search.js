@@ -1,4 +1,4 @@
-// ps4-abi site (decision-34): the search box. It reads search.json beside index.html once, on first
+// orbatlas site (decision-34): the search box. It reads search.json beside index.html once, on first
 // use, and lists the entries whose name or key holds what was typed. No request leaves the site.
 (function () {
   "use strict";

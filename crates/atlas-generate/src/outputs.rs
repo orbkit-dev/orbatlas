@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Every output over a whole data directory, as `ps4-abi generate`, `manuals`, `libc-report` and
-//! `site` made it: each file by its path, nothing written. Where each goes, and whether a stale file
+//! Every output over a whole data directory, as `ps4-abi generate`, `manuals`, `libc-report`,
+//! `site` and `external-freebsd-man` made it: each file by its path, nothing written. Where each goes, and whether a stale file
 //! beside it is removed or reported, is the caller's (atlas-app).
 
 use std::collections::BTreeMap;
@@ -95,6 +95,37 @@ pub fn manuals(
     };
     let messages = crate::manuals::lint(pinned.mandoc(), &pages, &known)?;
     Ok((pages, messages))
+}
+
+/// `external/freebsd-man`, by path under it (ps4-abi decision-24, -40, -41): FreeBSD's one-line
+/// descriptions from every pinned tree, the sections names/ carries from a page and the pages a person
+/// matched, and the constant families names/' sets take.
+pub fn freebsd_man(
+    paths: &Paths,
+    pinned: &crate::Pinned,
+) -> Result<BTreeMap<String, String>, String> {
+    let (roots, newest) = roots(paths)?;
+    let libraries = crate::manuals::libraries(&paths.names, &newest);
+    let mut families = std::collections::BTreeSet::new();
+    for library in crate::generate::libraries(&paths.names) {
+        let doc = crate::progress::names_of(&paths.names, &library)?;
+        for set in doc
+            .get("constants")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(from) = set.get("from") {
+                let part = |k: &str| from[k].as_str().unwrap_or("").to_string();
+                families.insert((part("tree"), part("header"), part("prefix")));
+            }
+        }
+    }
+    let wanted = |docs: &atlas_external::freebsd_doc::Docs| {
+        crate::manuals::carried_pages(&paths.names, &roots, &paths.external, docs, &libraries)
+            .map_err(|r| r.0)
+    };
+    atlas_external::freebsd_carry::transpose(&pinned.trees, &pinned.bin, &wanted, &families)
 }
 
 /// `include/libc-report.md` (ps4-abi decision-17).

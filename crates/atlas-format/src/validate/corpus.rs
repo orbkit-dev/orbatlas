@@ -78,7 +78,10 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
     ) else {
         return c.faults;
     };
-    if map["schema"].as_str() != Some(crate::schema::CALLERS) {
+    if !map["schema"]
+        .as_str()
+        .is_some_and(|s| crate::schema::accepts(s, crate::schema::CALLERS))
+    {
         c.fault(
             "schema",
             "bad-schema-version",

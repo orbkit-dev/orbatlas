@@ -325,15 +325,14 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
 }
 
 /// The integer floor of `record` as FreeBSD's syscall table corroborates it (ps4-abi ABI-89, decision-28),
-/// by atlas-shared's rule. ⚠ That rule reads the floor as JSON, in a module hashed into the measuring
-/// digest: the typed floor is written back for it, the same fragment, until ATL-7.7 types it.
+/// by atlas-format's rule.
 pub fn corroborated_floor(record: &Function) -> Option<u64> {
     corroborated(record.arity.as_ref()?.floor.as_ref())
 }
 
 /// [`corroborated_floor`] of an integer floor read on its own.
 pub fn corroborated(floor: Option<&Floor>) -> Option<u64> {
-    atlas_format::conventions::corroborated_floor(&serde_json::to_value(floor?).ok()?)
+    Some(atlas_format::conventions::corroborated_floor(floor?))
 }
 
 // --- the return a measurement establishes (ps4-abi ABI-18, ABI-28, ABI-43) ------------------------------

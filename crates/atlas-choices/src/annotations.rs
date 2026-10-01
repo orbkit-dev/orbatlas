@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::names::{self, is_c_identifier, parse_address, Fault, Faults, FormatError};
 
-pub const SCHEMA: &str = "ps4-abi-annotations/1";
+pub const SCHEMA: &str = "orbatlas-annotations/1";
 /// The data directory, at the repository's root.
 pub const DIR: &str = "annotations";
 
@@ -624,7 +624,11 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
             format!("an annotations file has no key {key:?}"),
         );
     }
-    if doc.get("schema").and_then(Value::as_str) != Some(SCHEMA) {
+    if !doc
+        .get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| atlas_format::schema::accepts(s, SCHEMA))
+    {
         f.add("schema", "bad-schema", format!("the schema is {SCHEMA:?}"));
     }
     let library = doc.get("library").and_then(Value::as_str);

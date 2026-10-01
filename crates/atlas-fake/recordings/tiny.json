@@ -21245,7 +21245,7 @@
               " * stack ceiling 0 -- tiny.c, by construction.",
               " * stack ceiling method: written by the test",
               " * variadic: no.",
-              " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+              " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
               " * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the",
               " * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic",
               " * and is not this rule",
@@ -21456,7 +21456,7 @@
               " * of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the",
               " * rest: argument 0 read at 0x604, 64 bits (ABI-130).",
               " * variadic: no.",
-              " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+              " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
               " * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the",
               " * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic",
               " * and is not this rule",
@@ -21644,7 +21644,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 12 instruction(s) / 25 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 12 instruction(s) / 25 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "float",
@@ -22229,7 +22229,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+                  "text": " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
                   "detail": ""
                 },
                 {
@@ -22349,7 +22349,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "float",
@@ -22696,7 +22696,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+                  "text": " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
                   "detail": ""
                 },
                 {
@@ -22886,7 +22886,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 22 instruction(s) / 73 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 22 instruction(s) / 73 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "unknown",
@@ -23249,7 +23249,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 15 instruction(s) / 38 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 15 instruction(s) / 38 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "unknown",
@@ -23531,7 +23531,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+                  "text": " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
                   "detail": ""
                 },
                 {
@@ -23671,7 +23671,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "unknown",
@@ -23966,7 +23966,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * variadic method: prologue read with probe-core's disassembler: `test al,al` present AND all eight of",
+                  "text": " * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of",
                   "detail": ""
                 },
                 {
@@ -24176,7 +24176,7 @@
                 {
                   "label": "variadic",
                   "text": "no (prologue) [ps4 11.00]",
-                  "detail": "variadic\nmethod: prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 8 instruction(s) / 24 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
+                  "detail": "variadic\nmethod: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 8 instruction(s) / 24 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule\nABI-6"
                 },
                 {
                   "label": "unknown",
@@ -24210,7 +24210,7 @@
                 {
                   "label": "global",
                   "text": "[0x10030, 0x10040) candidate · 4 access(es) · also 8IQEsfSk1oo [ps4 11.00]",
-                  "detail": "candidate range [0x10030, 0x10040)\nmethod: accessed spans sorted by address, joined where the gap between two is at most GAP bytes and a function accesses both (probe_core::globals::candidates); a lone address is none\nassumes: ⚠ a proposal for a person, never a structure: two globals the compiler placed side by side that one function uses both look exactly like this, and one structure's fields no function shares look like two\nABI-152\n\nread 4 byte(s) at 0x10030 (+0) by 8IQEsfSk1oo at 0x8ca\nmethod: probe-core's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 4 byte(s) at 0x10030 (+0) by daSK3+x2RDQ at 0x8a4\nmethod: probe-core's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nread 4 byte(s) at 0x10034 (+4) by 8IQEsfSk1oo at 0x8c4\nmethod: probe-core's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 8 byte(s) at 0x10038 (+8) by daSK3+x2RDQ at 0x8ad\nmethod: probe-core's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152"
+                  "detail": "candidate range [0x10030, 0x10040)\nmethod: accessed spans sorted by address, joined where the gap between two is at most GAP bytes and a function accesses both (probe_core::globals::candidates); a lone address is none\nassumes: ⚠ a proposal for a person, never a structure: two globals the compiler placed side by side that one function uses both look exactly like this, and one structure's fields no function shares look like two\nABI-152\n\nread 4 byte(s) at 0x10030 (+0) by 8IQEsfSk1oo at 0x8ca\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 4 byte(s) at 0x10030 (+0) by daSK3+x2RDQ at 0x8a4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nread 4 byte(s) at 0x10034 (+4) by 8IQEsfSk1oo at 0x8c4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 8 byte(s) at 0x10038 (+8) by daSK3+x2RDQ at 0x8ad\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152"
                 }
               ]
             },
@@ -26977,7 +26977,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "1ZoQ5gVVHjk references no string the hints read: ps4-abi hints reads them"
+                  "none": "1ZoQ5gVVHjk references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -27160,7 +27160,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "1ZoQ5gVVHjk references no string the hints read: ps4-abi hints reads them"
+                  "none": "1ZoQ5gVVHjk references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -27343,7 +27343,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "1ZoQ5gVVHjk references no string the hints read: ps4-abi hints reads them"
+                  "none": "1ZoQ5gVVHjk references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -27510,7 +27510,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -27801,7 +27801,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -27968,7 +27968,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -28151,7 +28151,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -28318,7 +28318,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -28473,7 +28473,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -28599,7 +28599,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -28828,7 +28828,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "MJ0kZzetO8g references no string the hints read: ps4-abi hints reads them"
+                  "none": "MJ0kZzetO8g references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -29083,7 +29083,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -29095,7 +29095,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -29378,7 +29378,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -29390,7 +29390,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -29672,7 +29672,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -29684,7 +29684,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -29921,7 +29921,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -29933,7 +29933,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -30154,7 +30154,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -30166,7 +30166,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -30353,7 +30353,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -30517,7 +30517,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -30697,7 +30697,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -30861,7 +30861,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -31025,7 +31025,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -31152,7 +31152,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -31164,7 +31164,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -31295,7 +31295,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               }
             ],
@@ -31406,7 +31406,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -31418,7 +31418,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -31545,7 +31545,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -31557,7 +31557,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -31691,7 +31691,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -31703,7 +31703,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -31808,7 +31808,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -31820,7 +31820,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -31968,7 +31968,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32132,7 +32132,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32296,7 +32296,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32476,7 +32476,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32640,7 +32640,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32804,7 +32804,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -32931,7 +32931,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -32943,7 +32943,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -33074,7 +33074,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               }
             ],
@@ -33176,7 +33176,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -33188,7 +33188,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -33293,7 +33293,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -33305,7 +33305,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VBbg0Nvry6I references no string the hints read: ps4-abi hints reads them"
+                  "none": "VBbg0Nvry6I references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -33456,7 +33456,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Zvyo9tPRsR8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Zvyo9tPRsR8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -33633,7 +33633,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -33645,7 +33645,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesMode references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesMode references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -33819,7 +33819,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               }
             ],
@@ -34005,7 +34005,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -34017,7 +34017,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesMode references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesMode references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -34221,7 +34221,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -34233,7 +34233,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesMode references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesMode references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -34410,7 +34410,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -34422,7 +34422,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesMode references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesMode references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -34583,7 +34583,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -34595,7 +34595,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesMode references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesMode references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -34768,7 +34768,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -34920,7 +34920,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -35072,7 +35072,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -35220,7 +35220,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -35347,7 +35347,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -35359,7 +35359,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -35490,7 +35490,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               }
             ],
@@ -35592,7 +35592,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -35604,7 +35604,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -35709,7 +35709,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -35721,7 +35721,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "daSK3+x2RDQ references no string the hints read: ps4-abi hints reads them"
+                  "none": "daSK3+x2RDQ references no string the hints read: atlas-cli hints reads them"
                 }
               }
             ],
@@ -36430,7 +36430,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -36442,7 +36442,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesPath references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesPath references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -36561,7 +36561,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -36573,7 +36573,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -36696,7 +36696,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -36708,7 +36708,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "pl1SObUN+Jg references no string the hints read: ps4-abi hints reads them"
+                  "none": "pl1SObUN+Jg references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -36827,7 +36827,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -36839,7 +36839,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "6RLHf-iTGKM references no string the hints read: ps4-abi hints reads them"
+                  "none": "6RLHf-iTGKM references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -36958,7 +36958,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -36970,7 +36970,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "6omtaPcmRII references no string the hints read: ps4-abi hints reads them"
+                  "none": "6omtaPcmRII references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37089,7 +37089,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37101,7 +37101,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "A8cHHZjjV1k references no string the hints read: ps4-abi hints reads them"
+                  "none": "A8cHHZjjV1k references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37230,7 +37230,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37242,7 +37242,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Rq1xxsMuDjE references no string the hints read: ps4-abi hints reads them"
+                  "none": "Rq1xxsMuDjE references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37361,7 +37361,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37373,7 +37373,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "TfhEONtxobc references no string the hints read: ps4-abi hints reads them"
+                  "none": "TfhEONtxobc references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37538,7 +37538,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37550,7 +37550,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "WB66evu8bsU references no string the hints read: ps4-abi hints reads them"
+                  "none": "WB66evu8bsU references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37669,7 +37669,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37681,7 +37681,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "1VW3SlNoMFo references no string the hints read: ps4-abi hints reads them"
+                  "none": "1VW3SlNoMFo references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37840,7 +37840,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyPassesSecond references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyPassesSecond references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -37969,7 +37969,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -37981,7 +37981,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "E3Rp6g2v5Mw references no string the hints read: ps4-abi hints reads them"
+                  "none": "E3Rp6g2v5Mw references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38100,7 +38100,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38112,7 +38112,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "N9l1zhDrtjs references no string the hints read: ps4-abi hints reads them"
+                  "none": "N9l1zhDrtjs references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38231,7 +38231,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38243,7 +38243,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "NQu40oVObbY references no string the hints read: ps4-abi hints reads them"
+                  "none": "NQu40oVObbY references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38381,7 +38381,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38393,7 +38393,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "VGUlPSE6xJA references no string the hints read: ps4-abi hints reads them"
+                  "none": "VGUlPSE6xJA references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38512,7 +38512,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38524,7 +38524,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "gQkZ4joSvXk references no string the hints read: ps4-abi hints reads them"
+                  "none": "gQkZ4joSvXk references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38662,7 +38662,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38674,7 +38674,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "lk0q4r+hjVM references no string the hints read: ps4-abi hints reads them"
+                  "none": "lk0q4r+hjVM references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38829,7 +38829,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "none yet. A run is written in hardware/ by ps4-abi ingest-klog; the Experiments tab lists what one would measure."
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
                 }
               },
               {
@@ -38841,7 +38841,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "sceTinyTakesBuffer references no string the hints read: ps4-abi hints reads them"
+                  "none": "sceTinyTakesBuffer references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -38991,7 +38991,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39143,7 +39143,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39295,7 +39295,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39445,7 +39445,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39597,7 +39597,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39749,7 +39749,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {
@@ -39901,7 +39901,7 @@
                   "choices": [],
                   "picked": 0,
                   "typed": null,
-                  "none": "Fy0Ob1yWhY8 references no string the hints read: ps4-abi hints reads them"
+                  "none": "Fy0Ob1yWhY8 references no string the hints read: atlas-cli hints reads them"
                 }
               },
               {

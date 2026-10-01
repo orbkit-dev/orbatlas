@@ -272,7 +272,11 @@ pub(super) fn apply_wrappers(functions: &mut Map<String, Value>) {
                 functions[me.as_str()]["classes"] = Value::Array(all);
             }
             // Of two equal floors, the one that rests less on FreeBSD's table (ps4-abi ABI-89).
-            let rests = |f: &Option<Value>| f.as_ref().and_then(corroborated_floor);
+            let rests = |f: &Option<Value>| {
+                f.as_ref()
+                    .and_then(atlas_format::measured::read)
+                    .map(|f| corroborated_floor(&f))
+            };
             if value(&floors[i]) > value(&floors[1 - i])
                 || (value(&floors[i]) == value(&floors[1 - i])
                     && rests(&floors[i]) > rests(&floors[1 - i]))

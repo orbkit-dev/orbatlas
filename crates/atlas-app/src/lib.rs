@@ -388,7 +388,7 @@ impl Library {
                 let doc = empty_names(&library);
                 let preamble = format!(
                     "# Names and types for {library}. WRITTEN BY A PERSON. ⚠ It holds no \
-                     measurements — those are\n# measured/{library}.json, and `ps4-abi check` \
+                     measurements — those are\n# measured/{library}.json, and `atlas-cli check` \
                      refuses this file the moment it contradicts one.\n"
                 );
                 ((doc, names::Comments::default()), preamble)

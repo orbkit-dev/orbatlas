@@ -1,5 +1,6 @@
 //! The command line over atlas-app (ATL-5.11): ps4-abi's `ingest` (as `measure`), `validate`,
-//! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, read one way ([`args`]) and
+//! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, and (ATL-7.9)
+//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, read one way ([`args`]) and
 //! run by `atlas_app::commands`. Nothing here reads a file of its own.
 #![forbid(unsafe_code)]
 
@@ -9,7 +10,10 @@ use std::path::PathBuf;
 
 use args::{parse, Parsed, Spec};
 use atlas_app::commands::check::Check;
+use atlas_app::commands::external::{FreebsdMan, Ps4libdoc};
 use atlas_app::commands::generate::Generate;
+use atlas_app::commands::hints::Hints;
+use atlas_app::commands::klog::IngestKlog;
 use atlas_app::commands::measure::Measure;
 use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
@@ -38,6 +42,15 @@ const USAGE: &str = "usage:
   atlas-cli libc-report [--out <file>] [--measured <dir>] [--external <dir>] [--check]
   atlas-cli site --out <dir> [--measured <dir>] [--names <dir>] [--external <dir>]
                [--freebsd-man <dir>] [--include <dir>] [--check]
+  atlas-cli external-ps4libdoc [<ps4libdoc's bare clone>] [--out <dir>] [--check]
+                 the clone is the pinned one cargo xtask bootstrap fetched, unless named
+  atlas-cli external-freebsd-man [--out <dir>] [--names <dir>] [--measured <dir>]
+                               [--external <dir>] [--check]
+  atlas-cli ingest-klog [<hardware dir>] [--out <measured/hardware>] [--external <dir>]
+                      [--raw <dir of raw captures>] [--check]
+  atlas-cli hints --library <name> --callers <dir>... [--out <file>] [--measured <dir>]
+                [--external <dir>]
+                 into ~/.cache/ps4-abi-hints/<library>.json unless --out, where the desktop reads them
   atlas-cli store init <dir>
   atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
   atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
@@ -137,6 +150,38 @@ const SITE: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const EXTERNAL_PS4LIBDOC: Spec = Spec {
+    name: "external-ps4libdoc",
+    switches: &["--check"],
+    values: &["--out"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 1),
+};
+const EXTERNAL_FREEBSD_MAN: Spec = Spec {
+    name: "external-freebsd-man",
+    switches: &["--check"],
+    values: &["--out", "--names", "--measured", "--external"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const INGEST_KLOG: Spec = Spec {
+    name: "ingest-klog",
+    switches: &["--check"],
+    values: &["--out", "--external", "--raw"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 1),
+};
+const HINTS: Spec = Spec {
+    name: "hints",
+    switches: &[],
+    values: &["--library", "--out", "--measured", "--external"],
+    repeated: &["--callers"],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const STORE: Spec = Spec {
     name: "store",
     switches: &[],
@@ -155,6 +200,10 @@ const SPECS: &[&Spec] = &[
     &MANUALS,
     &LIBC_REPORT,
     &SITE,
+    &EXTERNAL_PS4LIBDOC,
+    &EXTERNAL_FREEBSD_MAN,
+    &INGEST_KLOG,
+    &HINTS,
     &STORE,
 ];
 
@@ -245,6 +294,63 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                 .collect();
             let code = atlas_app::commands::generate::site(&generate(&p), &s, &stores, io);
             with_usage(io, code)
+        }
+        "external-ps4libdoc" => {
+            let repo = match p.positional.first() {
+                Some(r) => PathBuf::from(r),
+                None => match atlas_app::commands::Cache::from_env() {
+                    Ok(c) => c.ps4libdoc(),
+                    Err(e) => {
+                        io.err(&format!("FAILED  {e}"));
+                        return 1;
+                    }
+                },
+            };
+            let x = Ps4libdoc {
+                repo,
+                out: path(&p, "--out"),
+                check: p.has("--check"),
+            };
+            atlas_app::commands::external::ps4libdoc(&x, io)
+        }
+        "external-freebsd-man" => {
+            let s = located!();
+            let f = FreebsdMan {
+                out: path(&p, "--out"),
+                names: path(&p, "--names"),
+                measured: path(&p, "--measured"),
+                external: path(&p, "--external"),
+                check: p.has("--check"),
+            };
+            atlas_app::commands::external::freebsd_man(&f, &s, io)
+        }
+        "ingest-klog" => {
+            let k = IngestKlog {
+                hardware: p.positional.first().map(PathBuf::from),
+                out: path(&p, "--out"),
+                external: path(&p, "--external"),
+                raw: path(&p, "--raw"),
+                check: p.has("--check"),
+            };
+            atlas_app::commands::klog::ingest_klog(&k, io)
+        }
+        "hints" => {
+            let Some(library) = owned(&p, "--library") else {
+                return usage(io, "hints needs --library");
+            };
+            let callers: Vec<PathBuf> = p.all("--callers").iter().map(PathBuf::from).collect();
+            if callers.is_empty() {
+                return usage(io, "hints needs --callers <dir>");
+            }
+            let h = Hints {
+                library,
+                callers,
+                measured: path(&p, "--measured"),
+                external: path(&p, "--external"),
+                out: path(&p, "--out"),
+            };
+            let home = Locator::from_process().home;
+            atlas_app::commands::hints::hints(&h, home.as_deref(), io)
         }
         "store" => match store(&p) {
             Ok(command) => {
