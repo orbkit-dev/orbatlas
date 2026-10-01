@@ -777,13 +777,10 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// This host's paths: its home, its `stores` (the caller's: the project's store, wherever it is
-/// configured), the directory it runs in and its scratch directory.
+/// This host's paths: the caller's (its home and the project's store, wherever it is configured),
+/// the directory it runs in and its scratch directory.
 pub fn host_paths(stores: &[&std::path::Path]) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") {
-        out.push(home.to_string_lossy().into_owned());
-    }
     for store in stores {
         out.push(store.display().to_string());
     }

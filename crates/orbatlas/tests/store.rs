@@ -168,7 +168,7 @@ fn orbatlas_shows_sce_random_get_random_number_as_the_fake_did() {
         std::path::Path::new("."),
         Some("libSceRandom"),
         &locator,
-        None,
+        atlas_app::settings::Settings::located(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let app = &opened.app;

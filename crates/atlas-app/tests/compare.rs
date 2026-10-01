@@ -116,8 +116,9 @@ fn open(scratch: &Scratch, older: Option<&Build>, ghidra: bool) -> Workbench {
     }
     std::fs::create_dir_all(scratch.join("names")).expect("mkdir");
     let path = NamesPath::new(scratch.join(&format!("names/{LIBRARY}.yaml"))).expect("a path");
-    let session =
-        Session::open(path, &scratch.join(&format!("measured/{LIBRARY}.json"))).expect("opens");
+    let session = Session::open(path, &scratch.join(&format!("measured/{LIBRARY}.json")))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let mut code = Code::open(&cache, session.measured());
     if ghidra {
         let g = support::settings().decomp;

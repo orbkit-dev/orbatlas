@@ -22,6 +22,7 @@ fn every_view_serialises_to_json_with_what_it_holds() {
     let path = NamesPath::new(root().join("names/libSceIme.yaml")).expect("a names path");
     let session = Session::open(path, &root().join("measured/libSceIme.json"))
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     let wb = Workbench::new(session);

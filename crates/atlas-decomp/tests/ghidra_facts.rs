@@ -72,11 +72,8 @@ fn bin() -> &'static PathBuf {
 }
 
 /// Where a constant set's FreeBSD family is read: the pinned trees.
-fn families() -> Pinned<'static> {
-    Pinned {
-        trees: trees(),
-        bin: bin(),
-    }
+fn families() -> Pinned {
+    Pinned::new(trees().clone(), bin().clone())
 }
 
 fn pinned_types() -> PinnedTypes {

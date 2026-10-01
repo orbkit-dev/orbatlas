@@ -15,7 +15,7 @@ pub use atlas_project::PROJECT_FILE;
 
 use crate::api::App;
 use crate::launch::Inputs;
-use crate::settings::Settings;
+use crate::settings::{Settings, Unlocated};
 
 /// A project opened.
 pub struct Opened {
@@ -57,12 +57,11 @@ fn git(checkout: &Path) -> std::process::Command {
     c
 }
 
-/// The reference data's clone and commit, as the pins this orbatlas was built with pin them
-/// (`[reference]`; the clone `$ORBATLAS_REFERENCE`, else under `$HOME`): what
+/// The reference data's clone in `cache` and its commit, as the pins this orbatlas was built with
+/// pin them (`[reference]`; the clone the cache's `reference`, else under its home): what
 /// [`import_ps4_abi`] is handed by `cargo xtask ps4-abi-project` and the front ends' tests.
-pub fn reference() -> Result<(PathBuf, String), String> {
+pub fn reference(cache: &atlas_project::pins::Cache) -> Result<(PathBuf, String), String> {
     let pins = atlas_project::pins::Pins::built()?;
-    let cache = atlas_project::pins::Cache::from_env()?;
     Ok((cache.reference(&pins.reference), pins.reference.commit))
 }
 
@@ -177,12 +176,14 @@ fn named_libraries(root: &Path) -> Vec<String> {
 }
 
 /// The project at `dir`, with `library` open (else the first library it names), over the store
-/// `locator` finds, with `settings` (else the pinned tools located).
+/// `locator` finds, with the pinned tools as the front end located them (`settings`, refused only
+/// once the project and the store are found); the cross-references and the name hints are kept
+/// under `locator`'s home.
 pub fn open(
     dir: &Path,
     library: Option<&str>,
     locator: &Locator,
-    settings: Option<Settings>,
+    settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
     let project = Project::open(dir).map_err(|e| e.to_string())?;
     // The session reads the conventional layout (measured/, names/, external/, annotations/).
@@ -205,10 +206,7 @@ pub fn open(
         .into_iter()
         .map(|f| f.to_string())
         .collect();
-    let settings = match settings {
-        Some(s) => s,
-        None => crate::settings::current()?.clone(),
-    };
+    let settings = settings?;
     let library = match library {
         Some(l) => l.to_string(),
         None => named_libraries(&root).into_iter().next().ok_or_else(|| {
@@ -218,13 +216,14 @@ pub fn open(
             )
         })?,
     };
-    let hints = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/ps4-abi-hints"));
+    let home = locator.home.as_deref();
+    let hints = home.map(|h| h.join(".cache/ps4-abi-hints"));
     let inputs = Inputs {
         corpora: Some(store.root.join("ps4").join("callers")),
-        xrefs_cache: crate::domain::xrefs::cache_dir().ok(),
+        xrefs_cache: home.map(crate::domain::xrefs::cache_dir),
         hints: hints.filter(|h| h.is_dir()),
-        settings: Some(settings),
-        ..Inputs::new(root, store.root.join("ps4").join("firmware"))
+        home: home.map(Path::to_path_buf),
+        ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)
     };
     let shown = canonical.display().to_string();
     let app = App::open(inputs, Some(store.root.clone()), &library, &shown)?;

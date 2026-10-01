@@ -60,7 +60,9 @@ impl Tree {
 
     pub fn wb(&self) -> Workbench {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
-        let session = Session::open(path, &self.0.join("measured/libSceIme.json")).expect("opens");
+        let session = Session::open(path, &self.0.join("measured/libSceIme.json"))
+            .expect("opens")
+            .with_tools(super::support::tools().clone());
         let wb = Workbench::new(session);
         assert!(
             wb.marks().rows.iter().any(|r| r.nid == nid(RENAME)),

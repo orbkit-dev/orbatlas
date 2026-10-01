@@ -99,6 +99,7 @@ fn tiny(dir: &Path, page: &str) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured, None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&external)
         .expect("external/ps4libdoc")
         .with_freebsd(&pages, &label)

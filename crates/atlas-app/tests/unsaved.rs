@@ -15,6 +15,8 @@ use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::json;
 
+mod support;
+
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -48,7 +50,8 @@ fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
         measured,
         Some(NAMES),
     )
-    .expect("opens");
+    .expect("opens")
+    .with_tools(support::tools().clone());
     let wb = Workbench::new(session);
     let open = nid("sceXOpen");
     assert!(wb.marks().rows.iter().any(|r| r.nid == open), "listed");

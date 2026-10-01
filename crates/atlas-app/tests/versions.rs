@@ -140,6 +140,7 @@ impl Platform {
             &self.scratch.join(&format!("measured/{LIBRARY}.json")),
         )
         .expect("opens")
+        .with_tools(support::tools().clone())
     }
 
     fn wb(&self) -> Workbench {
@@ -428,7 +429,7 @@ fn every_committed_librarys_groups_are_unchanged_with_one_root() {
             &root.join("names"),
             &root.join("external/ps4libdoc"),
             &[],
-            atlas_app::settings::headers(),
+            support::tools().headers(),
             library,
         )
         .expect("loads");
@@ -590,9 +591,9 @@ fn scoping_to_the_selection_makes_a_variant_check_accepts() {
         None,
         &[],
         &older,
-        atlas_app::settings::headers(),
+        support::tools().headers(),
         &atlas_generate::progress::Checklist {
-            families: &atlas_app::settings::families(),
+            families: &support::tools().families(),
         },
     );
     assert!(report.faults.is_empty(), "{:?}", report.faults);

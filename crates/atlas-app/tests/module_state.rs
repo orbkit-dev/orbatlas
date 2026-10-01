@@ -44,6 +44,7 @@ fn session(dir: &Path) -> (Session, Value) {
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured.clone(), None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
     (session, measured)

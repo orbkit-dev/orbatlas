@@ -234,18 +234,15 @@ fn descriptions(settings: &Settings) -> String {
     out
 }
 
-/// What the project reads: the pinned tools but no pinned FreeBSD tree, so no page but the ones
-/// written here is read (the constant families are read from the pinned trees, as they are
-/// everywhere).
+/// What the project reads: the pinned tools but no pinned FreeBSD tree's pages, so no page but
+/// the ones written here is read (the constant families and the check's headers are read from the
+/// pinned trees, as they are everywhere).
 pub fn inputs(settings: &Settings) -> Inputs {
     Inputs {
         xrefs_cache: Some(PathBuf::from(XREFS)),
         freebsd_pages: vec![(PathBuf::from(FREEBSD), TINY_TREE.to_string())],
-        settings: Some(Settings {
-            trees: Vec::new(),
-            ..settings.clone()
-        }),
-        ..Inputs::new(".", format!("{STORE}/ps4/firmware"))
+        pinned_pages: false,
+        ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings.clone())
     }
 }
 

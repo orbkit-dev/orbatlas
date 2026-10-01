@@ -59,7 +59,9 @@ fn ime(dir: &Path) -> Session {
     )
     .expect("copy");
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    Session::open(path, &root().join("measured/libSceIme.json")).expect("opens")
+    Session::open(path, &root().join("measured/libSceIme.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone())
 }
 
 /// libSceIme with SceImeParam bound again from scratch: one run of filler over its 96 bytes.
@@ -76,7 +78,8 @@ fn ime_filler(dir: &Path) -> Session {
         NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path"),
         &root().join("measured/libSceIme.json"),
     )
-    .expect("opens");
+    .expect("opens")
+    .with_tools(support::tools().clone());
     s.name_structure(PARAM, "SceImeParam").expect("named");
     s.type_source(
         PARAM,
@@ -99,6 +102,7 @@ fn kernel(dir: &Path) -> Session {
     let trees = support::settings().trees;
     let mut session = Session::open(path, &root().join("measured/libkernel.json"))
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     let first = trees[0].checkout().expect("HOME");
@@ -127,6 +131,7 @@ fn planted(dir: &Path, structures: Value) -> Session {
         None,
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
 }
 
 /// Refused where `key` is no layout the session lists.
@@ -238,7 +243,8 @@ fn the_grid_has_sce_ime_param_as_bands_and_one_value_store() {
         measured,
         Some(&text_names),
     )
-    .expect("opens");
+    .expect("opens")
+    .with_tools(support::tools().clone());
     let wb = Workbench::new(control);
     listed(&wb, PARAM);
     assert_eq!("W".repeat(16), symbols(&map_row(&wb, PARAM, 32)[0]));
@@ -566,6 +572,7 @@ fn no_freebsd_layout_where_an_access_disagrees() {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(&master, trees[0].short())
     .expect("the pinned tree")
     .with_freebsd_headers(trees, support::settings().bin);
@@ -706,7 +713,8 @@ fn every_bound_key_is_overlaid_and_listed() {
         measured,
         Some(&names),
     )
-    .expect("opens");
+    .expect("opens")
+    .with_tools(support::tools().clone());
     let wb = Workbench::new(s);
     listed(&wb, first);
     let row = &map_row(&wb, first, 0)[0];
@@ -812,6 +820,7 @@ fn with_console(dir: &Path, exact: u64, floor: u64) -> Session {
         None,
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
 }
 
 /// A console's exact size and its read floor are given beside the image's extent, each with how it

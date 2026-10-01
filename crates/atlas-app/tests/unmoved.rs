@@ -8,6 +8,8 @@ use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 use serde_json::{json, Value};
 
+mod support;
+
 /// Two unmoved edges, positions 0 and 1, to parameters 0 and 1 of `pthread_exit`.
 fn edges() -> Value {
     let edge = |i: u64| {
@@ -59,6 +61,7 @@ fn session(dir: &std::path::Path) -> Session {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
 }
 
 /// The chain of the single proposal at `position` of `name`, which must be `expected`.

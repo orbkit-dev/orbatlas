@@ -57,6 +57,7 @@ fn wb(dir: &Path) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
     let session = Session::open(path, &root().join("measured/libSceIme.json"))
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
     Workbench::new(session)
@@ -82,7 +83,7 @@ fn from_disk(names_dir: &Path) -> BTreeMap<String, Group> {
         names_dir,
         &root().join("external/ps4libdoc"),
         &[],
-        atlas_app::settings::headers(),
+        support::tools().headers(),
         "libSceIme",
     )
     .expect("loads")
@@ -181,7 +182,7 @@ fn the_progress_line_is_ready_exhausted_total_and_the_mean() {
         &dir.names(),
         &root().join("external/ps4libdoc"),
         &[],
-        atlas_app::settings::headers(),
+        support::tools().headers(),
         "libSceIme",
     )
     .expect("loads");

@@ -722,7 +722,8 @@ impl Session {
                 .map(|t| (t.dir.clone(), t.label.clone()))
         });
         let pinned = || {
-            crate::settings::current()
+            self.tools()
+                .settings()
                 .ok()?
                 .trees
                 .iter()
@@ -832,7 +833,7 @@ impl Session {
                 label: label.to_string(),
                 says: says.to_string(),
                 level: match *kind {
-                    "freebsd" => constant_freebsd_level(entry),
+                    "freebsd" => constant_freebsd_level(self.tools(), entry),
                     "reading" => self.image_level(),
                     "call-site" => callers_level(&Ok(self.constant_sites(set))),
                     _ => self.all_runs_level(),
@@ -982,8 +983,9 @@ impl Session {
 
 /// The pinned trees, each with the set's own header where it takes a family of that tree, its
 /// #define lines to cite; a header typed otherwise.
-fn constant_freebsd_level(entry: &Value) -> Level {
-    let trees = crate::settings::current()
+fn constant_freebsd_level(tools: &crate::settings::Tools, entry: &Value) -> Level {
+    let trees = tools
+        .settings()
         .map(|s| s.trees.clone())
         .unwrap_or_default();
     let from = &entry["from"];

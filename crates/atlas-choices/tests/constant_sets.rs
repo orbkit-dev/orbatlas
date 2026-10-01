@@ -160,10 +160,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
     let values = |doc: &Map<String, Value>| {
         constant_sets::argument_values(
             doc,
-            &atlas_external::constants::Pinned {
-                trees: &trees,
-                bin: &bin,
-            },
+            &atlas_external::constants::Pinned::new(trees.clone(), bin.clone()),
             "sceTinyClockGet",
             0,
             Some("int32_t"),
@@ -185,10 +182,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
     unbound.insert("bindings".into(), json!([]));
     assert!(constant_sets::argument_values(
         &unbound,
-        &atlas_external::constants::Pinned {
-            trees: &trees,
-            bin: &bin,
-        },
+        &atlas_external::constants::Pinned::new(trees.clone(), bin.clone()),
         "sceTinyClockGet",
         0,
         Some("int32_t"),

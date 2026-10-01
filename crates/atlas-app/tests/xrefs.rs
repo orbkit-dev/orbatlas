@@ -37,7 +37,9 @@ fn wb(dir: &Path) -> Workbench {
         atlas_measure::ingest::ingest(&lib.join("libSceTiny.sprx"), &options).expect("ingests");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    let session = Session::from_parts(path, measured, None).expect("opens");
+    let session = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
     Workbench::new(session).with_xrefs(Xrefs::new(Config {
         modules,
         corpora: Some(dir.join("corpora")),

@@ -44,7 +44,9 @@ fn store(dir: &Path, tiny: bool) -> serde_json::Value {
 fn wb(dir: &Path, measured: serde_json::Value, external: bool) -> Workbench {
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTinyCaller.yaml")).expect("a names path");
-    let mut session = Session::from_parts(path, measured, None).expect("opens");
+    let mut session = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let cache = dir.join("ps4/firmware");
     let mut code = Code::open(&cache, session.measured());
     if external {

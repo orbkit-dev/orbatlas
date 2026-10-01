@@ -45,6 +45,7 @@ fn wb(dir: &Path, from: &str, name: &str) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceLibcCaller.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured, None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_freebsd(&pages, &trees[0].label())
         .expect("the page")
         .with_freebsd_headers(trees, support::settings().bin);

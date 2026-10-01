@@ -65,6 +65,7 @@ fn session_of(dir: &std::path::Path, records: &[serde_json::Value], named: &[&st
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(&master, tree.short())
     .expect("cargo xtask bootstrap fetched the tree")
 }
@@ -188,6 +189,7 @@ fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Valu
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_external(&root().join("external/ps4libdoc"))
     .expect("ps4libdoc")
     .with_freebsd(tree.checkout().expect("HOME"), &tree.label())
@@ -307,9 +309,9 @@ fn f_offers_a_list_the_measurement_does_not_fix_as_pending() {
             Some(s.measured()),
             None,
             &[],
-            atlas_app::settings::headers(),
+            support::tools().headers(),
             &atlas_generate::progress::Checklist {
-                families: &atlas_app::settings::families(),
+                families: &support::tools().families(),
             },
         );
         assert_eq!(waits, !report.pending.is_empty(), "{report:?}");

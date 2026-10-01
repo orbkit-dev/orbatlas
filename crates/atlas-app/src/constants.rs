@@ -18,11 +18,6 @@ use serde_json::{json, Map, Value};
 use crate::steps::{self, Kind, State, Steps};
 use crate::{refuse, Refusal, Session};
 
-/// The families every reader takes: the repository's pinned trees, by the pinned clang.
-fn families() -> &'static dyn Families {
-    crate::settings::pinned_families()
-}
-
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Row {
@@ -140,7 +135,7 @@ fn bound(session: &Session, nid: &str, position: usize) -> Option<sets::Binding>
 
 /// The list of [`List`].
 pub fn list(session: &Session) -> List {
-    let resolved = sets::sets(session.names(), families());
+    let resolved = sets::sets(session.names(), &session.tools().families());
     let all = sets::bindings(session.names());
     let mut groups = vec![
         ("type", "bound to a type"),
@@ -266,7 +261,7 @@ pub struct SetView {
 
 /// The set named `name`, with its values, the gaps, where it is used and its steps.
 pub fn set_view(session: &Session, name: &str) -> Result<SetView, Refusal> {
-    let Some((set, unread)) = sets::sets(session.names(), families())
+    let Some((set, unread)) = sets::sets(session.names(), &session.tools().families())
         .into_iter()
         .find(|(s, _)| s.name == name)
     else {
@@ -523,7 +518,7 @@ pub fn family(
     prefix: &str,
     at: Option<(&str, usize)>,
 ) -> Yield {
-    let (members, none) = match families().family(tree, header, prefix) {
+    let (members, none) = match session.tools().families().family(tree, header, prefix) {
         Ok((_, _, m)) if m.is_empty() => (
             Vec::new(),
             Some(format!(
@@ -570,7 +565,7 @@ pub fn headers(
     position: usize,
     name: Option<&str>,
 ) -> Vec<HeaderProposal> {
-    let Some(t) = crate::settings::tree(tree) else {
+    let Some(t) = session.tools().tree(tree) else {
         return Vec::new();
     };
     let name = name.map(str::to_string).unwrap_or_else(|| {
@@ -615,7 +610,7 @@ pub struct Proposal {
 pub fn arg_values(session: &Session, nid: &str, position: usize) -> Option<ArgValues> {
     let record = &session.measured()["functions"][nid];
     let passed = sets::passed(record, position);
-    let resolved = sets::sets(session.names(), families());
+    let resolved = sets::sets(session.names(), &session.tools().families());
     let binding = bound(session, nid, position);
     if binding.is_none() && passed.is_empty() {
         return None;
@@ -936,24 +931,20 @@ pub fn said(edit: &Edit) -> String {
     }
 }
 
-/// check's words for a set with neither a family nor values.
-const EMPTY_SET: &str = "a set takes a FreeBSD family, values, or both";
-
 impl Session {
     /// `edit`, held to check's rules for sets and bindings ([`sets::check`]) before it is made: a
     /// fault it would add refuses it, and nothing changes (decision-35).
     pub fn edit_constants(&mut self, edit: &Edit) -> Result<(), Refusal> {
         let mut doc = self.names().clone();
         apply(&mut doc, edit)?;
-        let before: BTreeSet<String> = self.constant_faults(self.names()).into_iter().collect();
+        let before: BTreeSet<sets::Found> =
+            self.constant_faults(self.names()).into_iter().collect();
         let after = self.constant_faults(&doc);
         // A set made and not yet given values is the one fault an edit may leave: its values are
         // the next step, and a save refuses it until then.
-        if let Some(f) = after
-            .iter()
-            .find(|f| !before.contains(*f) && !f.contains(EMPTY_SET))
-        {
-            return refuse(f.clone());
+        let empty = |(_, code, why): &sets::Found| *code == "bad-set" && why == sets::EMPTY_SET;
+        if let Some((at, code, why)) = after.iter().find(|f| !before.contains(*f) && !empty(f)) {
+            return refuse(format!("{at}: {code}: {why}"));
         }
         for key in ["constants", "bindings"] {
             match doc.get(key).cloned() {
@@ -969,23 +960,14 @@ impl Session {
         Ok(())
     }
 
-    fn constant_faults(&self, doc: &Map<String, Value>) -> Vec<String> {
-        let trees = self.freebsd_trees().to_vec();
-        let declares = |t: &str| crate::constants::declares_type(&trees, t);
+    fn constant_faults(&self, doc: &Map<String, Value>) -> Vec<sets::Found> {
+        let headers = self.tools().headers();
+        let declares = |t: &str| headers.declares_type(t);
         let pages = self.freebsd_pages();
         let libc_params = |f: &str| {
             let (_, p) = atlas_choices::libc::libc_page(pages.iter().map(|(_, p)| p), f)?;
             Some(p.params.iter().map(|q| q.name.clone()).collect())
         };
-        sets::check(doc, families(), &declares, &libc_params)
-            .into_iter()
-            .map(|(at, code, why)| format!("{at}: {code}: {why}"))
-            .collect()
+        sets::check(doc, &self.tools().families(), &declares, &libc_params)
     }
-}
-
-/// Whether a pinned tree declares the type `name`: as check asks it
-/// ([`atlas_choices::names::HeaderMembers::declares_type`]).
-pub fn declares_type(_trees: &[atlas_external::Tree], name: &str) -> bool {
-    atlas_choices::names::HeaderMembers::declares_type(crate::settings::headers(), name)
 }

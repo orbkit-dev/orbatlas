@@ -212,7 +212,8 @@ pub fn libc_report(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
 }
 
 /// `site`: the public site into `out` (decision-34). Refused, naming each, where a file would
-/// carry what the site may not publish, a path of `stores` among them. Nothing is uploaded.
+/// carry what the site may not publish, a path of `stores` among them: the front end's home
+/// directory and the project's store. Nothing is uploaded.
 pub fn site(g: &Generate, settings: &Settings, stores: &[&Path], io: &mut Io<'_>) -> i32 {
     let Some(out) = g.out.clone() else {
         io.err("site needs --out <dir>");

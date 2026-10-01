@@ -6,17 +6,22 @@
 //! (atlas_testkit::reference, [`root`]). ⚠ A missing input is a failure, never a skip.
 #![allow(dead_code)]
 
-use atlas_app::settings::Settings;
+use atlas_app::settings::{Settings, Tools};
 
 /// The synthetic modules, built by the pinned LLVM (ps4-abi's abi-core/tests/support/sce_module.rs).
 #[allow(unused_imports)]
 pub use atlas_testkit::sce as sce_module;
 
-/// The pinned tools, as the running application locates them (`atlas_app::settings::current`).
+/// The pinned tools, as a front end locates them (`Settings::located`).
 pub fn settings() -> Settings {
-    atlas_app::settings::current()
-        .unwrap_or_else(|e| panic!("{e}"))
-        .clone()
+    tools().settings().unwrap_or_else(|e| panic!("{e}")).clone()
+}
+
+/// The pinned tools a session is given, located once for every test of a binary, so what is read
+/// through them (the headers laid out, the constant families) is read once.
+pub fn tools() -> &'static Tools {
+    static TOOLS: std::sync::OnceLock<Tools> = std::sync::OnceLock::new();
+    TOOLS.get_or_init(|| Tools::new(Settings::located().unwrap_or_else(|e| panic!("{e}"))))
 }
 
 /// The reference data's directories, extracted once (atlas_testkit::reference::root). ⚠ Read

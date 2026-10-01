@@ -1479,11 +1479,22 @@ impl Workbench {
     /// file changed on disk since it was read is overwritten only where `confirmed` names it: the
     /// refusal says so, and [`Saved::changed_on_disk`] lists the files to confirm.
     pub fn save(&mut self, confirmed: &[PathBuf]) -> Saved {
-        let results: Vec<(PathBuf, Result<(), String>)> = self
-            .session
-            .save_all_overwriting(confirmed)
+        let saved = self.session.save_all_overwriting(confirmed);
+        let changed = |r: &Result<(), crate::SaveRefusal>| {
+            matches!(r, Err(crate::SaveRefusal::ChangedOnDisk { .. }))
+        };
+        let own = PathBuf::from(self.session.names_file());
+        let refused = saved
+            .iter()
+            .any(|(p, r)| *p == own && r.is_err() && !changed(r));
+        let changed_on_disk: Vec<PathBuf> = saved
+            .iter()
+            .filter(|(_, r)| changed(r))
+            .map(|(p, _)| p.clone())
+            .collect();
+        let results: Vec<(PathBuf, Result<(), String>)> = saved
             .into_iter()
-            .map(|(p, r)| (p, r.map_err(|e| e.0)))
+            .map(|(p, r)| (p, r.map_err(|e| e.to_string())))
             .collect();
         if results.is_empty() {
             return Saved {
@@ -1493,25 +1504,11 @@ impl Workbench {
                 faults: Vec::new(),
             };
         }
-        let own = PathBuf::from(self.session.names_file());
-        let refused = results.iter().any(|(p, r)| {
-            *p == own
-                && r.as_ref()
-                    .is_err_and(|e| !e.contains(crate::CHANGED_ON_DISK))
-        });
         let faults = if refused {
             self.save_faults()
         } else {
             Vec::new()
         };
-        let changed_on_disk = results
-            .iter()
-            .filter(|(_, r)| {
-                r.as_ref()
-                    .is_err_and(|e| e.contains(crate::CHANGED_ON_DISK))
-            })
-            .map(|(p, _)| p.clone())
-            .collect();
         let message = results
             .iter()
             .map(|(path, r)| match r {
@@ -1981,7 +1978,7 @@ impl Workbench {
     pub fn render_mdoc(&self, page: &str, width: usize) -> Result<Vec<String>, String> {
         let mandoc = match &self.mandoc {
             Some(m) => m.clone(),
-            None => crate::settings::current()?.mandoc.clone(),
+            None => self.session.tools().settings()?.mandoc.clone(),
         };
         atlas_generate::manuals::render(&mandoc, page, width)
     }
@@ -2999,7 +2996,7 @@ impl Workbench {
         if let Some(p) = self.proposals.borrow().get(&at) {
             return Arc::clone(p);
         }
-        let p = Arc::new(self.session.freebsd_layout_proposal(key).map_err(|r| r.0));
+        let p = Arc::new(self.session.freebsd_layout_proposal(key));
         self.proposals.borrow_mut().insert(at, Arc::clone(&p));
         p
     }

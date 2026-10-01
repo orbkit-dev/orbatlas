@@ -485,6 +485,10 @@ pub fn value_words(v: i64) -> String {
 /// A contradiction check finds in a names file's constant sets and bindings.
 pub type Found = (String, &'static str, String);
 
+/// What [`check`] says, as a `bad-set`, of a set with neither a family nor values: the one fault a
+/// set just made may have, until it is given its values.
+pub const EMPTY_SET: &str = "a set takes a FreeBSD family, values, or both";
+
 /// What `ps4-abi check` refuses of `names`' constant sets and bindings (docs/names-schema.md,
 /// "Constant sets"): a key the schema lacks, a kind other than enum or flags, a set twice, a family
 /// of no pinned tree or matching nothing, a value or a name twice, a value without a source, a
@@ -625,11 +629,7 @@ pub fn check(
             members.push((value, n.to_string(), vat));
         }
         if o.get("from").is_none() && members.is_empty() {
-            add(
-                at.clone(),
-                "bad-set",
-                "a set takes a FreeBSD family, values, or both".into(),
-            );
+            add(at.clone(), "bad-set", EMPTY_SET.into());
         }
         let mut by_value: BTreeMap<i64, &str> = BTreeMap::new();
         let mut by_name: BTreeMap<&str, i64> = BTreeMap::new();

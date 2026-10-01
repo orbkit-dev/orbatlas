@@ -60,7 +60,9 @@ fn ime(dir: &Path, external: bool) -> Session {
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
     // Bounds a test plants, so the document's fixed lists are exact (ABI-97).
     let measured = bounds::exact_measured(&root(), dir);
-    let session = Session::open(path, &measured.join("libSceIme.json")).expect("opens");
+    let session = Session::open(path, &measured.join("libSceIme.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     if external {
         session
             .with_external(&root().join("external/ps4libdoc"))
@@ -262,7 +264,9 @@ fn tiny(dir: &Path) -> Workbench {
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    let session = Session::from_parts(path, measured, None).expect("opens");
+    let session = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let code = Code::open(&cache, session.measured());
     Workbench::new(session).with_code(code)
 }
@@ -412,6 +416,7 @@ fn every_status_has_a_mark() {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(
         &tree
             .checkout()

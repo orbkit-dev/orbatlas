@@ -19,8 +19,9 @@ pub mod elf;
 // The one GIT_* clearing helper, atlas-project's.
 pub use atlas_project::git;
 pub mod imports;
-// decision-2 amended (ATL-5.10): pins.toml and the cache are atlas-project's, which atlas-app reads at run time.
-pub use atlas_project::pins;
+// decision-2 amended (ATL-5.10): pins.toml and the cache are atlas-project's, which atlas-app reads
+// at run time; the inputs as a test finds them on this machine are here.
+pub mod pins;
 pub mod reference;
 pub mod sce;
 

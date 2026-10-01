@@ -218,7 +218,8 @@ pub fn function_name(session: &Session, nid: &str) -> String {
 }
 
 /// A FreeBSD header's layout for a measured layout, or why there is none (decision-20).
-pub type Proposal = Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), String>;
+pub type Proposal =
+    Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), crate::LayoutRefusal>;
 
 /// Where going from a line of a layout leads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1228,7 +1229,7 @@ fn freebsd_items(m: &Model, proposal: &Proposal) -> Vec<Item> {
                 ));
             }
         }
-        Err(why) if why.contains("no FreeBSD prototype") || why.contains("no pinned FreeBSD") => {}
+        Err(crate::LayoutRefusal::NoPrototype | crate::LayoutRefusal::NotPinned) => {}
         Err(why) => {
             out.push(heading("FreeBSD proposes nothing"));
             out.push(item(format!("  {why}"), Tone::Dim));

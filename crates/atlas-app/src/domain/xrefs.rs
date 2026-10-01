@@ -23,18 +23,9 @@ pub const SCHEMA: &str = "ps4-abi-xrefs/1";
 /// The corpus id of the system modules; every other id is a directory of the corpora.
 pub const SYSTEM: &str = "system";
 
-/// `~/.cache/ps4-abi-xrefs`, where each image's sites are kept.
-pub fn cache_dir() -> Result<PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|e| format!("HOME: {e}"))?;
-    Ok(Path::new(&home).join(".cache/ps4-abi-xrefs"))
-}
-
-/// `<store>/ps4/callers`, one directory per corpus id, as the store lays it out (decision-32).
-pub fn corpora_dir() -> Result<PathBuf, String> {
-    let store = atlas_project::Locator::from_process()
-        .locate()
-        .map_err(|e| e.to_string())?;
-    Ok(store.root.join("ps4").join("callers"))
+/// `<home>/.cache/ps4-abi-xrefs`, where each image's sites are kept.
+pub fn cache_dir(home: &Path) -> PathBuf {
+    home.join(".cache/ps4-abi-xrefs")
 }
 
 /// The digest of the code that decides an entry: a change to it is a different key.

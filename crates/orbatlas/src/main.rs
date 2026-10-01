@@ -65,11 +65,12 @@ fn main() {
         eprintln!("REFUSED  {}: {e}", a.project.display());
         std::process::exit(1)
     }
+    let settings = atlas_app::settings::Settings::located();
     let opened = match atlas_app::commands::project::open(
         std::path::Path::new("."),
         a.library.as_deref(),
         &locator,
-        None,
+        settings,
     ) {
         Ok(o) => o,
         Err(e) => {

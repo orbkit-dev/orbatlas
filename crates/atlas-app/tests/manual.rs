@@ -78,6 +78,7 @@ fn wb(s: &Scratch) -> Workbench {
         &root().join("measured/libkernel.json"),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_external(&root().join("external/ps4libdoc"))
     .expect("external/ps4libdoc reads")
     .with_docs(Ok(docs()));

@@ -95,6 +95,7 @@ fn kernel_session(s: &Scratch) -> Session {
     Session::open(path, &root().join("measured/libkernel.json"))
         .and_then(|s2| s2.with_annotations(&s.0.join("annotations")))
         .expect("opens")
+        .with_tools(support::tools().clone())
 }
 
 // --- code.rs ------------------------------------------------------------------------------------
@@ -109,7 +110,9 @@ fn the_code_follows_the_current_library() {
     let ime = s.names("libSceIme");
     s.names("libkernel");
     let path = NamesPath::new(ime).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json")).expect("opens");
+    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
     let first = wb.marks().rows[0].nid.clone();
@@ -233,7 +236,9 @@ fn an_access_leads_to_the_code_at_its_instruction() {
     )
     .expect("copy");
     let path = NamesPath::new(s.0.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json")).expect("opens");
+    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let code = Code::open(&modules(), session.measured());
     let mut wb = Workbench::new(session).with_code(code);
     assert!(
@@ -300,6 +305,7 @@ fn libkernel(s: &Scratch, g: Ghidra) -> Workbench {
     let path = NamesPath::new(s.names("libkernel")).expect("a names path");
     let session = Session::open(path, &root().join("measured/libkernel.json"))
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads")
         .with_annotations(&s.0.join("annotations"))
@@ -431,10 +437,7 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
 /// and Ghidra's decompiler. Its names file is a scratch copy of the committed one.
 fn open(s: &Scratch) -> Workbench {
     let names = s.names("libkernel");
-    let inputs = Inputs {
-        settings: Some(support::settings()),
-        ..Inputs::new(root(), modules())
-    };
+    let inputs = Inputs::new(root(), modules(), support::settings());
     launch::open(&names, &root().join("measured/libkernel.json"), &inputs)
         .expect("opens with every input")
 }

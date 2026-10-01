@@ -61,10 +61,7 @@ fn a_family_is_transposed_and_an_edited_value_is_caught() {
         trees: &trees,
         dir: &s.0,
     };
-    let pinned = constants::Pinned {
-        trees: &trees,
-        bin: &bin,
-    };
+    let pinned = constants::Pinned::new(trees.clone(), bin.clone());
     let read = |f: &dyn Families| f.family("11", "sys/sys/time.h", "CLOCK_").expect("read");
     assert_eq!(read(&pinned), read(&transposed));
     // Control: a value edited by hand is not what the transposition writes.

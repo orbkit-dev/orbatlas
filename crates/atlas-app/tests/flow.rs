@@ -30,7 +30,9 @@ fn session(dir: &std::path::Path) -> Session {
     );
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    Session::from_parts(path, measured, Some(&names)).expect("opens")
+    Session::from_parts(path, measured, Some(&names))
+        .expect("opens")
+        .with_tools(support::tools().clone())
 }
 
 /// sceTinyPassesSecond's second argument reaches sceTinyTakesPath's `path`: the name is proposed

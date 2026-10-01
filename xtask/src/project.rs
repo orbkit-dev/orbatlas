@@ -21,7 +21,8 @@ pub const STORE_TESTS: &[&str] = &[
 ];
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let (reference, commit) = atlas_app::commands::project::reference()?;
+    let (reference, commit) =
+        atlas_app::commands::project::reference(&atlas_testkit::pins::Cache::from_env()?)?;
     let out = match args {
         [] => std::env::temp_dir().join(format!(
             "orbatlas-ps4-abi-{}",

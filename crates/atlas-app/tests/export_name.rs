@@ -61,6 +61,7 @@ fn session(dir: &std::path::Path) -> Session {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_external(&root().join("external/ps4libdoc"))
     .expect("external/ps4libdoc reads");
     for tree in support::settings().trees {

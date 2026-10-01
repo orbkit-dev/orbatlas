@@ -38,17 +38,15 @@ pub struct Measure {
     pub stdout: bool,
 }
 
-/// `$ORBATLAS_SWEEP_CACHE`, by default `~/.cache/ps4-abi-sweep` (ps4-abi's, keyed by the measuring
-/// digest, so the two never read each other's entries).
-pub fn sweep_cache() -> PathBuf {
-    std::env::var_os("ORBATLAS_SWEEP_CACHE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_default()
-                .join(".cache/ps4-abi-sweep")
-        })
+/// The sweep's cache: `given` (a front end's `$ORBATLAS_SWEEP_CACHE`), by default
+/// `<home>/.cache/ps4-abi-sweep` (ps4-abi's, keyed by the measuring digest, so the two never read
+/// each other's entries).
+pub fn sweep_cache(given: Option<PathBuf>, home: Option<&Path>) -> PathBuf {
+    given.unwrap_or_else(|| {
+        home.map(Path::to_path_buf)
+            .unwrap_or_default()
+            .join(".cache/ps4-abi-sweep")
+    })
 }
 
 /// What a call through an import leaves in rax, by its name on the command line.

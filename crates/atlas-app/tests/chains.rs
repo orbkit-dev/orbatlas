@@ -10,6 +10,8 @@ use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 use serde_json::{json, Value};
 
+mod support;
+
 fn bound(value: u64) -> Value {
     json!({"value": value, "source": "a test", "assumes": "a test", "method": "a test",
            "task": "ABI-143"})
@@ -110,6 +112,7 @@ fn session(dir: &std::path::Path) -> Session {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {

@@ -13,23 +13,6 @@ use atlas_generate::generate::{self, Status};
 use atlas_generate::libc_report::{self, LIBC_LIBRARIES};
 use serde_json::Value;
 
-/// No constant family can be read: the pinned tools were not located.
-pub struct NoFamilies;
-
-impl atlas_external::constants::Families for NoFamilies {
-    fn family(
-        &self,
-        tree: &str,
-        header: &str,
-        prefix: &str,
-    ) -> Result<atlas_external::constants::Family, String> {
-        let why = crate::settings::current().err().unwrap_or_default();
-        Err(format!(
-            "FreeBSD {tree}'s {header} ({prefix}*) is not read: {why}"
-        ))
-    }
-}
-
 /// Where the errno template's failure path reads errno, for the listing: the measurement's rule
 /// (atlas-measure's `wrappers::recognise`, ps4-abi ABI-43).
 pub fn errno_of(image: &atlas_image::image::Image, address: u64) -> Option<u64> {

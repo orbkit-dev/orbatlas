@@ -64,7 +64,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let store = std::env::var_os("ORBATLAS_STORE")
         .filter(|s| !s.is_empty())
         .ok_or("record-spike reads the store: set ORBATLAS_STORE to it (read only)")?;
-    let (reference, commit) = atlas_app::commands::project::reference()?;
+    let (reference, commit) =
+        atlas_app::commands::project::reference(&atlas_testkit::pins::Cache::from_env()?)?;
     let scratch = Scratch(std::env::temp_dir().join(format!(
         "orbatlas-spike-{}-{}",
         commit.get(..7).unwrap_or(&commit),
@@ -117,7 +118,12 @@ impl Drop for Scratch {
 
 /// atlas-app over the project in the working directory, `LIBRARY` open.
 fn open(locator: &atlas_app::commands::Locator) -> Result<Box<dyn Atlas>, String> {
-    let opened = atlas_app::commands::project::open(Path::new("."), Some(LIBRARY), locator, None)?;
+    let opened = atlas_app::commands::project::open(
+        Path::new("."),
+        Some(LIBRARY),
+        locator,
+        atlas_app::settings::Settings::located(),
+    )?;
     Ok(Box::new(opened.app))
 }
 

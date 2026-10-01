@@ -88,7 +88,7 @@ fn open_refuses_what_is_not_a_project_and_a_layout_it_does_not_read() {
         home: Some(s.0.clone()),
         store_var: None,
     };
-    let why = open(&s.0, None, &locator, Some(support::settings()))
+    let why = open(&s.0, None, &locator, Ok(support::settings()))
         .err()
         .expect("no orbatlas.toml");
     assert!(why.contains("is not a project"), "{why}");
@@ -107,14 +107,14 @@ fn open_refuses_what_is_not_a_project_and_a_layout_it_does_not_read() {
         text.replace("measured = \"measured\"", "measured = \"data/measured\""),
     )
     .expect("written");
-    let why = open(&p.0, None, &locator, Some(support::settings()))
+    let why = open(&p.0, None, &locator, Ok(support::settings()))
         .err()
         .expect("another layout");
     assert!(why.contains("measured is data/measured"), "{why}");
     // The control: the conventional layout passes, and is refused only for the store, which this
     // home does not name.
     std::fs::write(&file, text).expect("restored");
-    let why = open(&p.0, None, &locator, Some(support::settings()))
+    let why = open(&p.0, None, &locator, Ok(support::settings()))
         .err()
         .expect("no store");
     assert!(why.contains("no store configured"), "{why}");

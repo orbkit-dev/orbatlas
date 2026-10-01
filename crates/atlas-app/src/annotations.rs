@@ -648,7 +648,7 @@ impl File {
 
     /// Written where check accepts it and over the file this session read, unless `overwrite`
     /// confirms the change a refusal reported (as names/ is, ABI-98, ABI-111).
-    pub fn save_checked(&mut self, overwrite: bool) -> Result<(), Refusal> {
+    pub fn save_checked(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
         if let Some(first) = self.faults().first() {
             return Err(Refusal(format!(
@@ -657,16 +657,14 @@ impl File {
                 first.at,
                 first.code,
                 first.message
-            )));
+            ))
+            .into());
         }
         let text = self.render();
         let now = crate::on_disk_at(self.path.as_path()).map_err(Refusal)?;
         if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
             self.reported = Some(now);
-            return Err(Refusal(format!(
-                "not saved {shown}: {}",
-                crate::CHANGED_ON_DISK
-            )));
+            return Err(crate::SaveRefusal::ChangedOnDisk { shown });
         }
         if let Some(dir) = self.path.as_path().parent() {
             std::fs::create_dir_all(dir)

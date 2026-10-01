@@ -113,7 +113,7 @@ fn a_library_opened_in_a_relative_repository_shows_no_host_path() {
         out.extend(wb.header_block(&nid));
         out.join("\n")
     };
-    let relative = shown(&launch::Inputs::new(&rel, "no-store"));
+    let relative = shown(&launch::Inputs::new(&rel, "no-store", support::settings()));
     assert!(
         relative.contains(&format!("{rel}/names/libSceIme.yaml")),
         "{relative}"
@@ -122,9 +122,17 @@ fn a_library_opened_in_a_relative_repository_shows_no_host_path() {
         !relative.replace(&rel, "<given>").contains(&absolute),
         "{relative}"
     );
-    let named = shown(&launch::Inputs::new(&absolute, "no-store"));
+    let named = shown(&launch::Inputs::new(
+        &absolute,
+        "no-store",
+        support::settings(),
+    ));
     assert!(named.contains(&absolute), "{named}");
-    assert!(launch::open_library("libSceNothing", &launch::Inputs::new(&rel, "no-store")).is_err());
+    assert!(launch::open_library(
+        "libSceNothing",
+        &launch::Inputs::new(&rel, "no-store", support::settings())
+    )
+    .is_err());
     assert_eq!(
         Path::new("names/x.yaml"),
         launch::under(Path::new("."), "names/x.yaml")

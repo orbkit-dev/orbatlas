@@ -63,12 +63,10 @@ impl Pinned {
         &self.headers
     }
 
-    /// The constant families, read from the trees themselves by the pinned clang.
-    pub fn families(&self) -> atlas_external::constants::Pinned<'_> {
-        atlas_external::constants::Pinned {
-            trees: &self.trees,
-            bin: &self.bin,
-        }
+    /// The constant families, read from the trees themselves by the pinned clang, each once: the
+    /// lookup the check reads them by ([`Self::headers`]).
+    pub fn families(&self) -> atlas_choices::names::FamiliesOf<'_> {
+        atlas_choices::names::FamiliesOf(&self.headers)
     }
 
     /// The pinned mandoc.

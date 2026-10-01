@@ -47,6 +47,8 @@ use std::path::{Component, Path, PathBuf};
 use atlas_choices::names::{self, Fault};
 use serde_json::{json, Map, Value};
 
+use crate::settings::Tools;
+
 /// A path this crate may write: a `.yaml` file directly inside a directory called `names`, or inside
 /// another platform's directory in it (`names/ps5/`, decision-29 §2b), with no `measured` anywhere
 /// in it. The only way to reach [`Session::save`]'s write.
@@ -95,6 +97,81 @@ impl fmt::Display for Refusal {
 
 fn refuse<T>(msg: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal(msg.into()))
+}
+
+/// Why a file was not saved: changed on disk since it was read, which the person may confirm
+/// overwriting (ABI-98), or refused for any other reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveRefusal {
+    /// `shown` changed on disk since it was read ([`CHANGED_ON_DISK`]).
+    ChangedOnDisk {
+        shown: String,
+    },
+    Refused(Refusal),
+}
+
+impl fmt::Display for SaveRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveRefusal::ChangedOnDisk { shown } => {
+                write!(f, "not saved {shown}: {CHANGED_ON_DISK}")
+            }
+            SaveRefusal::Refused(r) => r.fmt(f),
+        }
+    }
+}
+
+impl From<Refusal> for SaveRefusal {
+    fn from(r: Refusal) -> SaveRefusal {
+        SaveRefusal::Refused(r)
+    }
+}
+
+impl From<SaveRefusal> for Refusal {
+    fn from(r: SaveRefusal) -> Refusal {
+        match r {
+            SaveRefusal::Refused(r) => r,
+            changed => Refusal(changed.to_string()),
+        }
+    }
+}
+
+/// Why FreeBSD proposes no layout for a measured key (decision-20).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayoutRefusal {
+    /// The key is no measured layout of an argument.
+    NotAnArgument(String),
+    /// No FreeBSD prototype that agrees with the measurement types the argument.
+    NoPrototype,
+    /// The session was given no pinned FreeBSD headers.
+    NotPinned,
+    /// Every pinned tree's structure disagrees with the measurement, each way listed.
+    Disagrees(Vec<String>),
+}
+
+impl fmt::Display for LayoutRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LayoutRefusal::NotAnArgument(key) => {
+                write!(f, "{key} is no measured layout of an argument")
+            }
+            LayoutRefusal::NoPrototype => f.write_str(
+                "no FreeBSD prototype that agrees with the measurement gives this argument a type",
+            ),
+            LayoutRefusal::NotPinned => f.write_str("no pinned FreeBSD headers loaded"),
+            LayoutRefusal::Disagrees(why) => write!(
+                f,
+                "no FreeBSD structure agrees with the measurement: {}",
+                why.join("; ")
+            ),
+        }
+    }
+}
+
+impl From<LayoutRefusal> for Refusal {
+    fn from(r: LayoutRefusal) -> Refusal {
+        Refusal(r.to_string())
+    }
 }
 
 /// One exported function of the measured library, named or not.
@@ -456,22 +533,22 @@ impl Library {
     /// Over every version (decision-29 §2, ABI-117): the declared one, each older root and every
     /// SDK arm, each entry as it applies there; what an older version contradicts of an unscoped
     /// entry is pending, in `differs`.
-    fn report(&self) -> names::Report {
+    fn report(&self, tools: &Tools) -> names::Report {
         atlas_choices::scopes::report_versions(
             &self.names,
             Some(&self.image),
             self.hardware.as_ref(),
             &self.corpora,
             &self.older,
-            crate::settings::headers(),
+            tools.headers(),
             &atlas_generate::progress::Checklist {
-                families: &crate::settings::families(),
+                families: &tools.families(),
             },
         )
     }
 
-    fn faults(&self) -> Vec<Fault> {
-        self.report().faults
+    fn faults(&self, tools: &Tools) -> Vec<Fault> {
+        self.report(tools).faults
     }
 
     fn render(&self) -> String {
@@ -488,19 +565,20 @@ impl Library {
         &mut self,
         overwrite: bool,
         faults: Result<Vec<Fault>, String>,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), SaveRefusal> {
         let shown = self.path.as_path().display().to_string();
         // ABI-111: the rename would put a regular file where the link was, so a link is refused.
         if std::fs::symlink_metadata(self.path.as_path()).is_ok_and(|m| m.file_type().is_symlink())
         {
-            return refuse(format!(
+            return Err(Refusal(format!(
                 "not saved {shown}: it is a symbolic link, and a save would replace the link with \
                  a file. Open the file it points at instead"
-            ));
+            ))
+            .into());
         }
         let faults = faults.map_err(|why| Refusal(format!("not saved {shown}: {why}")))?;
         if let Some(first) = faults.first() {
-            return refuse(format!(
+            return Err(Refusal(format!(
                 "not saved {}: {} contradiction(s) with the declared version {}, first {}: {}: {}",
                 self.path.as_path().display(),
                 faults.len(),
@@ -508,7 +586,8 @@ impl Library {
                 first.at,
                 first.code,
                 first.message
-            ));
+            ))
+            .into());
         }
         let text = self.render();
         // The disk is read once, after the check and the render and right before the write, so
@@ -518,7 +597,7 @@ impl Library {
         let now = on_disk(&self.path).map_err(Refusal)?;
         if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
             self.reported = Some(now);
-            return refuse(format!("not saved {shown}: {CHANGED_ON_DISK}"));
+            return Err(SaveRefusal::ChangedOnDisk { shown });
         }
         write_atomically(self.path.as_path(), &text)
             .map_err(|e| Refusal(format!("not saved {shown}: {e}")))?;
@@ -529,7 +608,7 @@ impl Library {
     }
 }
 
-/// What a save refused over a file changed since it was read says, and what the app looks for.
+/// What a save refused over a file changed since it was read says ([`SaveRefusal::ChangedOnDisk`]).
 pub const CHANGED_ON_DISK: &str = "the file changed on disk since it was read, and saving would \
      overwrite that change";
 
@@ -760,6 +839,8 @@ pub struct Session {
     /// The pinned FreeBSD trees whose headers propose a layout's fields, in pins.toml's order, and
     /// the pinned LLVM's bin directory that lays them out (decision-20).
     headers: Option<(Vec<atlas_external::Tree>, PathBuf)>,
+    /// The same trees as the decompiler's libc prototypes resolve their types, each read once.
+    types: Option<atlas_external::freebsd_layout::PinnedTypes>,
     /// FreeBSD's one-line descriptions as the generator reads them (decision-24), or why they were
     /// not loaded, which `b` says rather than showing a block the header does not carry.
     docs: Result<atlas_external::freebsd_doc::Docs, String>,
@@ -771,6 +852,8 @@ pub struct Session {
     selection: atlas_generate::versions::Selection,
     /// annotations/ (decision-38): every library opened reads its images' files from there.
     annotations_root: Option<PathBuf>,
+    /// The pinned tools: the headers and constant families check holds the names to.
+    tools: Tools,
 }
 
 const NO_DOCS: &str =
@@ -939,10 +1022,12 @@ impl Session {
             external: None,
             unmeasured_known: Default::default(),
             headers: None,
+            types: None,
             docs: Err(NO_DOCS.into()),
             runs: Default::default(),
             selection,
             annotations_root: None,
+            tools: Tools::none(),
         })
     }
 
@@ -963,10 +1048,12 @@ impl Session {
             external: None,
             unmeasured_known: Default::default(),
             headers: None,
+            types: None,
             docs: Err(NO_DOCS.into()),
             runs: Default::default(),
             selection: atlas_generate::versions::Selection::reference(),
             annotations_root: None,
+            tools: Tools::none(),
         })
     }
 
@@ -979,6 +1066,19 @@ impl Session {
         }
         self.annotations_root = Some(root.to_path_buf());
         Ok(self)
+    }
+
+    /// The pinned tools the names are checked with: the headers a `freebsd` source is looked up in
+    /// and the constant families a set is held to. A session given none checks with lookups that
+    /// each say so ([`settings::NOT_GIVEN`]).
+    pub fn with_tools(mut self, tools: Tools) -> Session {
+        self.tools = tools;
+        self
+    }
+
+    /// The pinned tools this session was given ([`Self::with_tools`]).
+    pub fn tools(&self) -> &Tools {
+        &self.tools
     }
 
     /// The directory `ps4-abi hints` writes (`~/.cache/ps4-abi-hints`): every library opened later
@@ -1095,9 +1195,10 @@ impl Session {
     /// Save every library with a change, each only if `check` accepts it against its own
     /// measurement: the current first, then the others by name. One result per file.
     ///
-    /// ⚠ A file changed on disk since it was read is refused with [`CHANGED_ON_DISK`] (ABI-98);
+    /// ⚠ A file changed on disk since it was read is refused as [`SaveRefusal::ChangedOnDisk`]
+    /// (ABI-98);
     /// [`Self::save_all_overwriting`] overwrites the ones the person confirmed.
-    pub fn save_all(&mut self) -> Vec<(PathBuf, Result<(), Refusal>)> {
+    pub fn save_all(&mut self) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
         self.save_all_overwriting(&[])
     }
 
@@ -1106,7 +1207,7 @@ impl Session {
     pub fn save_all_overwriting(
         &mut self,
         confirmed: &[PathBuf],
-    ) -> Vec<(PathBuf, Result<(), Refusal>)> {
+    ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
         // What check says of each changed library first, since saying it reads the others.
         let mut faults: std::collections::BTreeMap<String, Result<Vec<Fault>, String>> =
             Default::default();
@@ -1210,7 +1311,7 @@ impl Session {
     }
 
     fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
-        let mut faults = lib.faults();
+        let mut faults = lib.faults(&self.tools);
         if atlas_choices::see_also::has_see_also(&lib.names) {
             let docs = self
                 .docs
@@ -1246,6 +1347,10 @@ impl Session {
         trees: Vec<atlas_external::Tree>,
         llvm: PathBuf,
     ) -> Session {
+        self.types = Some(atlas_external::freebsd_layout::PinnedTypes::new(
+            trees.clone(),
+            llvm.clone(),
+        ));
         self.headers = Some((trees, llvm));
         self
     }
@@ -1258,10 +1363,8 @@ impl Session {
 
     /// The pinned trees' headers as the decompiler's libc prototypes resolve their types (ABI-159);
     /// `None` where the session was given none.
-    pub fn header_types(&self) -> Option<atlas_external::freebsd_layout::PinnedTypes> {
-        self.headers.as_ref().map(|(t, llvm)| {
-            atlas_external::freebsd_layout::PinnedTypes::new(t.clone(), llvm.clone())
-        })
+    pub fn header_types(&self) -> Option<&atlas_external::freebsd_layout::PinnedTypes> {
+        self.types.as_ref()
     }
 
     /// Function names from `external` (`external/ps4libdoc`). ⚠ Only function names: the hash leaves
@@ -2501,7 +2604,7 @@ impl Session {
 
     /// Every contradiction the names document has with the measurement, now.
     pub fn faults(&self) -> Vec<Fault> {
-        self.lib.faults()
+        self.lib.faults(&self.tools)
     }
 
     /// How complete each function and layout of the current library is, over the names as edited
@@ -2523,7 +2626,7 @@ impl Session {
                 known: &known,
                 pages: &self.freebsd,
                 others: self,
-                families: &crate::settings::families(),
+                families: &self.tools.families(),
             },
             &names::Report {
                 faults: faults.to_vec(),
@@ -2534,8 +2637,10 @@ impl Session {
         // here, as `ps4-abi progress` lays them (`atlas_generate::progress::load_roots`), with check's
         // own pending differences over every version (ABI-117).
         if !self.lib.older.is_empty() {
-            let pending =
-                atlas_generate::versions::pending(&self.lib.report().differs, &self.lib.platform);
+            let pending = atlas_generate::versions::pending(
+                &self.lib.report(&self.tools).differs,
+                &self.lib.platform,
+            );
             let functions = atlas_generate::versions::differences(
                 &self.lib.names,
                 &self.lib.measured,
@@ -2563,7 +2668,7 @@ impl Session {
     /// ([`Self::save_all`] writes every library's).
     pub fn save(&mut self) -> Result<(), Refusal> {
         let faults = self.check_faults();
-        self.lib.save_checked(false, faults)
+        self.lib.save_checked(false, faults).map_err(Refusal::from)
     }
 
     // --- rows ---------------------------------------------------------------------------------------
@@ -4172,21 +4277,19 @@ impl Session {
     pub fn freebsd_layout_proposals(
         &self,
         key: &str,
-    ) -> Result<Vec<(String, LayoutProposal)>, Refusal> {
+    ) -> Result<Vec<(String, LayoutProposal)>, LayoutRefusal> {
         let record = &self.lib.measured["structures"][key];
         let (Some(nid), Some(arg)) = (
             record["from"]["function_nid"].as_str(),
             record["from"]["arg"].as_u64(),
         ) else {
-            return refuse(format!("{key} is no measured layout of an argument"));
+            return Err(LayoutRefusal::NotAnArgument(key.to_string()));
         };
         let Some((ty, from)) = self.freebsd_param_type(nid, arg as usize) else {
-            return refuse(
-                "no FreeBSD prototype that agrees with the measurement gives this argument a type",
-            );
+            return Err(LayoutRefusal::NoPrototype);
         };
         let Some((trees, llvm)) = &self.headers else {
-            return refuse("no pinned FreeBSD headers loaded");
+            return Err(LayoutRefusal::NotPinned);
         };
         let mut out = Vec::new();
         for tree in trees {
@@ -4212,7 +4315,7 @@ impl Session {
     pub fn freebsd_layout_proposal(
         &self,
         key: &str,
-    ) -> Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), Refusal> {
+    ) -> Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), LayoutRefusal> {
         let mut why = Vec::new();
         for (label, proposal) in self.freebsd_layout_proposals(key)? {
             match proposal {
@@ -4220,10 +4323,7 @@ impl Session {
                 Err(wrong) => why.extend(wrong.into_iter().map(|w| format!("{label}: {w}"))),
             }
         }
-        refuse(format!(
-            "no FreeBSD structure agrees with the measurement: {}",
-            why.join("; ")
-        ))
+        Err(LayoutRefusal::Disagrees(why))
     }
 
     /// Write [`Self::freebsd_layout_proposal`]'s fields over the structure bound to `key`, each with
@@ -4439,7 +4539,7 @@ impl Session {
             Some(&self.lib.measured),
             None,
             &[],
-            crate::settings::headers(),
+            self.tools.headers(),
         ));
         let mut doc = self.lib.names.clone();
         if let Some(entry) = doc
@@ -4454,7 +4554,7 @@ impl Session {
             Some(&self.lib.measured),
             None,
             &[],
-            crate::settings::headers(),
+            self.tools.headers(),
         ))
         .into_iter()
         .filter(|f| !before.contains(f))
@@ -5070,14 +5170,14 @@ impl Session {
         let dirty = self.lib.dirty;
         let had: std::collections::BTreeSet<(String, &'static str)> = self
             .lib
-            .faults()
+            .faults(&self.tools)
             .into_iter()
             .map(|f| (f.at, f.code))
             .collect();
         self.list_mut(section)?.push(copy);
         let new: Vec<Fault> = self
             .lib
-            .faults()
+            .faults(&self.tools)
             .into_iter()
             .filter(|f| !had.contains(&(f.at.clone(), f.code)))
             .collect();

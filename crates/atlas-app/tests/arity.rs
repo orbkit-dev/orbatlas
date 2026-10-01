@@ -74,7 +74,7 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
         &tree.0.join("names"),
         &tree.0.join("measured"),
         &["libSceIme".to_string()],
-        atlas_app::settings::headers(),
+        support::tools().headers(),
     )
     .expect("generates")["libSceIme.h"]
         .replace("\n * ", " ");

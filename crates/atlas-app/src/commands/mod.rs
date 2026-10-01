@@ -17,6 +17,10 @@ use std::io::Write;
 /// Where the store is: `ORBATLAS_STORE`, else the configuration file (atlas-project's).
 pub use atlas_project::Locator;
 
+/// Where the pinned inputs and the reference data's clone are: under the home directory a front
+/// end reads (atlas-project's).
+pub use atlas_project::pins::Cache;
+
 /// The exit code of a usage error: the front end prints its usage after the reason.
 pub const USAGE: i32 = 2;
 

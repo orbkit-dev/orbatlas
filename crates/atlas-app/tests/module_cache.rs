@@ -91,7 +91,7 @@ fn the_image_is_found_where_the_measurement_says_and_its_sha256_checked() {
     assert_eq!(CONSOLE_PATH, f.measured["image"]["source_path"]);
     assert_eq!(
         f.raw,
-        module_cache::find(&f.cache, &f.measured).expect("found")
+        module_cache::find(&f.cache, None, &f.measured).expect("found")
     );
 }
 
@@ -100,7 +100,7 @@ fn a_missing_image_gives_the_message_naming_firmware_path_and_hash() {
     let f = fixture();
     let cache = copy_cache("missing");
     std::fs::remove_file(placed(&cache)).expect("removed");
-    let why = module_cache::find(&cache, &f.measured).expect_err("missing");
+    let why = module_cache::find(&cache, None, &f.measured).expect_err("missing");
     let sha = f.measured["image"]["sha256"].as_str().expect("a sha256");
     for part in [
         "No libSceTiny.sprx for firmware 1.00",
@@ -111,7 +111,7 @@ fn a_missing_image_gives_the_message_naming_firmware_path_and_hash() {
     ] {
         assert!(why.contains(part), "{part:?} in {why}");
     }
-    assert!(module_cache::open(&cache, &f.measured).is_err());
+    assert!(module_cache::open(&cache, None, &f.measured).is_err());
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn an_image_with_another_sha256_gives_the_message_naming_both_hashes() {
     let last = changed.len() - 1;
     changed[last] ^= 0xff;
     std::fs::write(placed(&cache), &changed).expect("written");
-    let why = module_cache::find(&cache, &f.measured).expect_err("refused");
+    let why = module_cache::find(&cache, None, &f.measured).expect_err("refused");
     let sha = f.measured["image"]["sha256"].as_str().expect("a sha256");
     let other = atlas_testkit::sha256(&changed);
     assert_ne!(sha, other);
@@ -176,14 +176,14 @@ fn wrap_in_self(elf: &[u8]) -> Vec<u8> {
 fn a_self_container_is_read_through_unwrap_self() {
     let f = fixture();
     let passes = nid("sceTinyPassesSecond");
-    let plain = module_cache::open(&f.cache, &f.measured).expect("the ELF opens");
+    let plain = module_cache::open(&f.cache, None, &f.measured).expect("the ELF opens");
     let from_elf = listing::list(&plain, &passes, &f.measured, &naming()).expect("lists");
     let wrapped = wrap_in_self(&f.raw);
     let cache = copy_cache("self");
     std::fs::write(placed(&cache), &wrapped).expect("written");
     let mut measured = f.measured.clone();
     measured["image"]["sha256"] = Value::String(atlas_testkit::sha256(&wrapped));
-    let image = module_cache::open(&cache, &measured).expect("the SELF opens");
+    let image = module_cache::open(&cache, None, &measured).expect("the SELF opens");
     let listed = listing::list(&image, &passes, &measured, &naming()).expect("lists");
     assert!(!from_elf.is_empty());
     assert_eq!(show(&from_elf), show(&listed));
@@ -193,7 +193,7 @@ fn a_self_container_is_read_through_unwrap_self() {
     garbled[base] = 0;
     std::fs::write(placed(&cache), &garbled).expect("written");
     measured["image"]["sha256"] = Value::String(atlas_testkit::sha256(&garbled));
-    let why = module_cache::open(&cache, &measured)
+    let why = module_cache::open(&cache, None, &measured)
         .err()
         .expect("refused");
     assert!(why.contains("decrypt"), "{why}");

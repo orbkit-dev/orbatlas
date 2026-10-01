@@ -58,6 +58,7 @@ fn wb_with(dir: &Path, flags: &[&str]) -> Workbench {
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let session = Session::from_parts(path, measured, None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
     let code = Code::open(&cache, session.measured());

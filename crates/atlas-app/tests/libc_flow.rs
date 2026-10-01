@@ -53,6 +53,7 @@ fn session(dir: &Path, from: &str) -> Session {
     let path = NamesPath::new(dir.join("names/libSceLibcCaller.yaml")).expect("a names path");
     Session::from_parts(path, measured, None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&external)
         .expect("external/")
         .with_freebsd(&pages, &trees[0].label())

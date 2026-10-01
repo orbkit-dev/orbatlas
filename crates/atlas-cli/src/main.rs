@@ -233,10 +233,16 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         }
         "site" => {
             let s = located!();
-            // decision-34: the store's path is never published; where none is located, none is
-            // named.
-            let store = atlas_app::commands::store::located(&Locator::from_process()).ok();
-            let stores: Vec<&std::path::Path> = store.iter().map(|s| s.root.as_path()).collect();
+            // decision-34: the home's and the store's paths are never published; where no store
+            // is located, none is named.
+            let locator = Locator::from_process();
+            let store = atlas_app::commands::store::located(&locator).ok();
+            let stores: Vec<&std::path::Path> = locator
+                .home
+                .iter()
+                .map(PathBuf::as_path)
+                .chain(store.iter().map(|s| s.root.as_path()))
+                .collect();
             let code = atlas_app::commands::generate::site(&generate(&p), &s, &stores, io);
             with_usage(io, code)
         }
@@ -280,7 +286,12 @@ fn measure(p: &Parsed, io: &mut Io<'_>) -> i32 {
         callers_name: owned(p, "--callers-name"),
         other_images: p.all("--other-image").iter().map(PathBuf::from).collect(),
         system_images: p.all("--system-image").iter().map(PathBuf::from).collect(),
-        sweep_cache: (!p.has("--no-cache")).then(atlas_app::commands::measure::sweep_cache),
+        sweep_cache: (!p.has("--no-cache")).then(|| {
+            atlas_app::commands::measure::sweep_cache(
+                std::env::var_os("ORBATLAS_SWEEP_CACHE").map(PathBuf::from),
+                Locator::from_process().home.as_deref(),
+            )
+        }),
         out: path(p, "--out"),
         stdout: p.has("--stdout"),
     };

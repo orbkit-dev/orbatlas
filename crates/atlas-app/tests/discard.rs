@@ -13,6 +13,8 @@ use atlas_app::{NamesPath, Part, Session, Sourced};
 use atlas_shared::nid;
 use serde_json::json;
 
+mod support;
+
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -43,7 +45,8 @@ fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
         measured,
         Some(NAMES),
     )
-    .expect("opens");
+    .expect("opens")
+    .with_tools(support::tools().clone());
     let wb = Workbench::new(session);
     (Scratch(dir), file, wb)
 }

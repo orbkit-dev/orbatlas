@@ -26,6 +26,8 @@ use atlas_image::image::Image;
 pub struct Code {
     /// The module cache the images are looked up in.
     cache: PathBuf,
+    /// The home directory, where an image the cache lacks is shown as `~/…`.
+    home: Option<PathBuf>,
     /// Per library, its image or doc-5 §4's message saying why there is none, opened when first
     /// shown: a session holds several libraries (ABI-64).
     images: RefCell<BTreeMap<String, Result<Image, String>>>,
@@ -62,9 +64,10 @@ impl Code {
     /// The image `measured` was measured from, looked up in `cache`
     /// (`<store>/ps4/firmware`, decision-32).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
-        let image = crate::domain::module_cache::open(cache, measured);
+        let image = crate::domain::module_cache::open(cache, None, measured);
         Code {
             cache: cache.to_path_buf(),
+            home: None,
             images: RefCell::new(BTreeMap::from([(image_key(measured), image)])),
             syscalls: Vec::new(),
             names: BTreeMap::new(),
@@ -90,7 +93,12 @@ impl Code {
         let key = (library.to_string(), firmware.to_string());
         let mut all = self.unmeasured.borrow_mut();
         let found = all.entry(key).or_insert_with(|| {
-            let image = crate::domain::module_cache::unmeasured(&self.cache, library, firmware)?;
+            let image = crate::domain::module_cache::unmeasured(
+                &self.cache,
+                self.home.as_deref(),
+                library,
+                firmware,
+            )?;
             let source = image["image"]["source_path"].as_str().unwrap_or("");
             let names = session
                 .known_names_in(library, source)?
@@ -164,6 +172,14 @@ impl Code {
     /// marks it.
     pub fn with_syscalls(mut self, label: &str, table: BTreeMap<u64, Syscall>) -> Code {
         self.syscalls.push((label.to_string(), table));
+        self
+    }
+
+    /// The home directory, written `~` where a missing image's directory is under it; the images
+    /// are looked up again with it.
+    pub fn with_home(mut self, home: Option<PathBuf>) -> Code {
+        self.home = home;
+        self.images.get_mut().clear();
         self
     }
 
@@ -286,7 +302,9 @@ impl Code {
         let mut images = self.images.borrow_mut();
         let image = images
             .entry(image_key(measured))
-            .or_insert_with(|| crate::domain::module_cache::open(&self.cache, measured))
+            .or_insert_with(|| {
+                crate::domain::module_cache::open(&self.cache, self.home.as_deref(), measured)
+            })
             .as_ref()
             .map_err(Clone::clone)?;
         // A library nothing measures: ps4libdoc's names for its exports (ABI-136.22).
@@ -608,14 +626,14 @@ impl Code {
             let report = crate::generator::LibcReport {
                 pages: session.freebsd_pages(),
             };
-            let families = crate::settings::pinned_families();
+            let families = session.tools().families();
             let libc = ghidra_facts::Libc {
                 pages: Some(&report),
-                types: match &types {
+                types: match types {
                     Some(t) => t,
                     None => &ghidra_facts::NoHeaders,
                 },
-                families,
+                families: &families,
             };
             let facts = ghidra_facts::facts_with(
                 image,

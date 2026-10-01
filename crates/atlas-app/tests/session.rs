@@ -9,7 +9,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use atlas_app::{NamesPath, Session, CHANGED_ON_DISK};
+use atlas_app::{NamesPath, SaveRefusal, Session, CHANGED_ON_DISK};
 use atlas_choices::names;
 use atlas_shared::nid;
 
@@ -49,7 +49,9 @@ impl Tree {
 
     fn session(&self) -> Session {
         let path = NamesPath::new(self.names()).expect("a names path");
-        Session::open(path, &self.dir.join("measured/libSceIme.json")).expect("opens")
+        Session::open(path, &self.dir.join("measured/libSceIme.json"))
+            .expect("opens")
+            .with_tools(support::tools().clone())
     }
 }
 
@@ -81,6 +83,15 @@ fn a_save_over_a_file_changed_since_it_was_read_is_a_conflict() {
     std::fs::write(tree.names(), &theirs).expect("their change");
     let refused = session.save().expect_err("a conflict");
     assert!(refused.0.contains(CHANGED_ON_DISK), "{refused}");
+    // Typed: what a caller tells apart from any other refusal.
+    let saved = session.save_all();
+    assert!(
+        matches!(
+            saved.as_slice(),
+            [(_, Err(SaveRefusal::ChangedOnDisk { .. }))]
+        ),
+        "{saved:?}"
+    );
     assert_eq!(theirs, std::fs::read_to_string(tree.names()).expect("read"));
 
     let control = Tree::new("unchanged");

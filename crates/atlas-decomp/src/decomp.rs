@@ -39,6 +39,12 @@ const PROMPT: &[u8] = b"[decomp]> ";
 pub struct Decomp {
     pub binary: PathBuf,
     pub sleighhome: PathBuf,
+    /// A debug aid (ABI-155): a file every command and its answer are appended to, to replay
+    /// decomp by hand. The front end sets it (`ATLAS_DECOMP_TRACE`).
+    pub trace: Option<PathBuf>,
+    /// A debug aid: where the scratch XML of each image is copied before it is loaded. The front
+    /// end sets it (`ATLAS_DECOMP_KEEP_XML`).
+    pub keep_xml: Option<PathBuf>,
 }
 
 impl Decomp {
@@ -48,6 +54,8 @@ impl Decomp {
         Decomp {
             binary: root.join("bin/decomp"),
             sleighhome: root.join("sleighhome"),
+            trace: None,
+            keep_xml: None,
         }
     }
 }
@@ -323,6 +331,8 @@ struct Process {
     out: Receiver<Vec<u8>>,
     pending: Vec<u8>,
     stderr: Arc<Mutex<Vec<u8>>>,
+    /// [`Decomp::trace`].
+    trace: Option<PathBuf>,
 }
 
 impl Process {
@@ -369,6 +379,7 @@ impl Process {
             out,
             pending: Vec::new(),
             stderr,
+            trace: decomp.trace.clone(),
         };
         p.answer("(start)", deadline)?;
         Ok(p)
@@ -443,7 +454,7 @@ impl Process {
         }
         let text = self.answer(command, deadline)?;
         // A debug aid (ABI-155): every command and its answer, to replay decomp by hand.
-        if let Some(path) = std::env::var_os("ATLAS_DECOMP_TRACE") {
+        if let Some(path) = &self.trace {
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -614,7 +625,7 @@ impl Session {
                 )));
             }
             let mut p = Process::spawn(decomp, deadline)?;
-            if let Some(keep) = std::env::var_os("ATLAS_DECOMP_KEEP_XML") {
+            if let Some(keep) = &decomp.keep_xml {
                 let _ = std::fs::copy(&file, keep);
             }
             let load = format!("load file {path}");

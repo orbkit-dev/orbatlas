@@ -711,38 +711,44 @@ pub fn canonical_types(
     Ok(out)
 }
 
+/// What [`PinnedTypes`] has laid out: each structure by the tree's commit and its tag.
+type Laid = std::collections::BTreeMap<(String, String), Result<Layout, String>>;
+
+/// What [`PinnedTypes`] has resolved: each type name by the tree's commit and the name.
+type Resolved = std::collections::BTreeMap<(String, String), Result<String, String>>;
+
 /// The pinned trees' headers as the decompiler reads their types: each structure laid out and each
-/// name resolved once per tree in this process, and remembered.
+/// name resolved once per tree by this instance, and remembered.
 pub struct PinnedTypes {
     trees: Vec<Tree>,
     bin: PathBuf,
+    laid: std::sync::Mutex<Laid>,
+    seen: std::sync::Mutex<Resolved>,
 }
 
 impl PinnedTypes {
     pub fn new(trees: Vec<Tree>, bin: PathBuf) -> PinnedTypes {
-        PinnedTypes { trees, bin }
+        PinnedTypes {
+            trees,
+            bin,
+            laid: Default::default(),
+            seen: Default::default(),
+        }
     }
-}
 
-type Resolved = std::collections::BTreeMap<(String, String), Result<String, String>>;
-
-impl PinnedTypes {
     /// `struct <tag>` of the tree labelled `tree` ([`Tree::label`]).
     pub fn layout(&self, tree: &str, tag: &str) -> Result<Layout, String> {
-        type Laid = std::collections::BTreeMap<(String, String), Result<Layout, String>>;
-        static LAID: std::sync::OnceLock<std::sync::Mutex<Laid>> = std::sync::OnceLock::new();
-        let laid = LAID.get_or_init(Default::default);
         let t = self
             .trees
             .iter()
             .find(|t| t.label() == tree)
             .ok_or_else(|| format!("no pinned tree is {tree}"))?;
         let key = (t.commit.clone(), tag.to_string());
-        if let Some(done) = laid.lock().ok().and_then(|m| m.get(&key).cloned()) {
+        if let Some(done) = self.laid.lock().ok().and_then(|m| m.get(&key).cloned()) {
             return done;
         }
         let done = read(t, &self.bin, &format!("struct {tag} *"));
-        if let Ok(mut m) = laid.lock() {
+        if let Ok(mut m) = self.laid.lock() {
             m.insert(key, done.clone());
         }
         done
@@ -754,8 +760,6 @@ impl PinnedTypes {
         tree: &str,
         names: &[String],
     ) -> std::collections::BTreeMap<String, Result<String, String>> {
-        static SEEN: std::sync::OnceLock<std::sync::Mutex<Resolved>> = std::sync::OnceLock::new();
-        let seen = SEEN.get_or_init(Default::default);
         let Some(t) = self.trees.iter().find(|t| t.label() == tree) else {
             return names
                 .iter()
@@ -763,7 +767,7 @@ impl PinnedTypes {
                 .collect();
         };
         let key = |n: &str| (t.commit.clone(), n.to_string());
-        let known = seen.lock().map(|m| m.clone()).unwrap_or_default();
+        let known = self.seen.lock().map(|m| m.clone()).unwrap_or_default();
         let missing: Vec<String> = names
             .iter()
             .filter(|n| !known.contains_key(&key(n)))
@@ -777,7 +781,7 @@ impl PinnedTypes {
                     .map(|n| (n.clone(), Err(why.clone())))
                     .collect()
             });
-            if let Ok(mut m) = seen.lock() {
+            if let Ok(mut m) = self.seen.lock() {
                 for (n, r) in &fresh {
                     m.insert(key(n), r.clone());
                 }
@@ -804,15 +808,21 @@ impl PinnedTypes {
 pub struct PinnedHeaders {
     trees: Vec<Tree>,
     bin: PathBuf,
-    laid: std::sync::Mutex<std::collections::BTreeMap<(String, String), Result<Layout, String>>>,
+    laid: std::sync::Mutex<Laid>,
+    /// Whether some tree declares a type, by its name.
+    declared: std::sync::Mutex<std::collections::BTreeMap<String, bool>>,
+    /// The constant families, each read once.
+    families: crate::constants::Pinned,
 }
 
 impl PinnedHeaders {
     pub fn new(trees: Vec<Tree>, bin: PathBuf) -> PinnedHeaders {
         PinnedHeaders {
+            families: crate::constants::Pinned::new(trees.clone(), bin.clone()),
             trees,
             bin,
             laid: Default::default(),
+            declared: Default::default(),
         }
     }
 
@@ -831,18 +841,14 @@ impl PinnedHeaders {
 
     /// Whether some pinned tree declares the type `name`, as [`canonical_types`] resolves it.
     pub fn declares_type(&self, name: &str) -> bool {
-        static SEEN: std::sync::OnceLock<
-            std::sync::Mutex<std::collections::BTreeMap<String, bool>>,
-        > = std::sync::OnceLock::new();
-        let seen = SEEN.get_or_init(Default::default);
-        if let Some(known) = seen.lock().ok().and_then(|m| m.get(name).copied()) {
+        if let Some(known) = self.declared.lock().ok().and_then(|m| m.get(name).copied()) {
             return known;
         }
         let found = self.trees.iter().any(|t| {
             canonical_types(t, &self.bin, &[name.to_string()])
                 .is_ok_and(|m| m.get(name).is_some_and(Result::is_ok))
         });
-        if let Ok(mut m) = seen.lock() {
+        if let Ok(mut m) = self.declared.lock() {
             m.insert(name.to_string(), found);
         }
         found
@@ -856,15 +862,7 @@ impl PinnedHeaders {
         header: &str,
         prefix: &str,
     ) -> Result<crate::constants::Family, String> {
-        crate::constants::Families::family(
-            &crate::constants::Pinned {
-                trees: &self.trees,
-                bin: &self.bin,
-            },
-            tree,
-            header,
-            prefix,
-        )
+        crate::constants::Families::family(&self.families, tree, header, prefix)
     }
 
     /// The member a `freebsd` header source cites: `at` is `<path>.h:<line>` in the tree pinned at

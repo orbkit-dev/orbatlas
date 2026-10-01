@@ -93,7 +93,9 @@ fn tiny(dir: &Path, g: Ghidra) -> Workbench {
     r["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
     let text = tiny_names();
-    let session = Session::from_parts(path, measured, Some(&text)).expect("opens");
+    let session = Session::from_parts(path, measured, Some(&text))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let code = Code::open(&cache, session.measured()).with_ghidra(g);
     Workbench::new(session).with_code(code)
 }

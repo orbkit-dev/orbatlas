@@ -37,7 +37,9 @@ impl Tree {
 
     fn session(&self) -> Session {
         let path = NamesPath::new(self.0.join("names/libSceIme.yaml")).expect("a names path");
-        Session::open(path, &self.0.join("measured/libSceIme.json")).expect("opens")
+        Session::open(path, &self.0.join("measured/libSceIme.json"))
+            .expect("opens")
+            .with_tools(support::tools().clone())
     }
 
     fn header(&self) -> String {
@@ -45,7 +47,7 @@ impl Tree {
             &self.0.join("names"),
             &self.0.join("measured"),
             &["libSceIme".to_string()],
-            atlas_app::settings::headers(),
+            support::tools().headers(),
         )
         .expect("generates");
         files["libSceIme.h"].clone()

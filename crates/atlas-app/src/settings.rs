@@ -3,10 +3,14 @@
 
 //! Where the pinned tools are when orbatlas runs (decision-2 amended): every FreeBSD tree, the
 //! pinned LLVM's `bin`, mandoc and Ghidra's decomp, as pins.toml pins them and `cargo xtask
-//! bootstrap` puts them. The domain crates are handed these and never look anything up.
+//! bootstrap` puts them. A front end locates them ([`Settings::located`]) and hands them to the
+//! session ([`Tools`]); nothing below it looks them up.
 
+use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use atlas_choices::names::{FamiliesOf, HeaderMember, HeaderMembers};
 use atlas_decomp::decomp::Decomp;
 use atlas_external::Tree;
 use atlas_generate::Pinned;
@@ -26,14 +30,41 @@ pub struct Settings {
     pub ps4libdoc: PathBuf,
 }
 
+/// Why the pinned tools are not located.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unlocated {
+    /// A tool or a tree is not where bootstrap puts it.
+    MissingTool(PathBuf),
+    /// pins.toml, the host or the cache could not say where they are.
+    Pins(String),
+}
+
+impl fmt::Display for Unlocated {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unlocated::MissingTool(path) => {
+                write!(f, "no {}: run `cargo xtask bootstrap`", path.display())
+            }
+            Unlocated::Pins(why) => f.write_str(why),
+        }
+    }
+}
+
+impl From<Unlocated> for String {
+    fn from(u: Unlocated) -> String {
+        u.to_string()
+    }
+}
+
 impl Settings {
-    /// `pins` located in `cache`. A tool that is not where bootstrap puts it is an error naming it.
-    pub fn from_pins(pins: &Pins, cache: &Cache) -> Result<Settings, String> {
+    /// `pins` located in `cache`. A tool that is not where bootstrap puts it is
+    /// [`Unlocated::MissingTool`].
+    pub fn from_pins(pins: &Pins, cache: &Cache) -> Result<Settings, Unlocated> {
         let mut trees = Vec::new();
         for t in &pins.freebsd {
             let dir = cache.freebsd(t);
             if !dir.join(".git").exists() {
-                return Err(format!("no {}: run `cargo xtask bootstrap`", dir.display()));
+                return Err(Unlocated::MissingTool(dir));
             }
             trees.push(Tree {
                 name: t.name.clone(),
@@ -41,15 +72,15 @@ impl Settings {
                 dir,
             });
         }
-        let bin = pins::llvm_bin_in(pins, cache)?;
+        let host = pins::host()
+            .ok_or_else(|| Unlocated::Pins("no LLVM is pinned for this host".into()))?;
+        let bin = pins::llvm_bin_in(pins, cache)
+            .map_err(|_| Unlocated::MissingTool(cache.llvm(&pins.llvm, host).join("bin/clang")))?;
         let mandoc = cache.mandoc(&pins.mandoc).join("bin/mandoc");
         let decomp = Decomp::at(&cache.ghidra(&pins.ghidra));
         for tool in [&mandoc, &decomp.binary] {
             if !tool.is_file() {
-                return Err(format!(
-                    "no {}: run `cargo xtask bootstrap`",
-                    tool.display()
-                ));
+                return Err(Unlocated::MissingTool(tool.clone()));
             }
         }
         Ok(Settings {
@@ -61,9 +92,16 @@ impl Settings {
         })
     }
 
-    /// The pins this orbatlas was built with, in the cache under `$HOME`.
-    pub fn located() -> Result<Settings, String> {
-        Settings::from_pins(&Pins::built()?, &Cache::from_env()?)
+    /// For a front end only: the pins this orbatlas was built with, in the cache under `$HOME`,
+    /// with decomp's debug aids where this process names them (`ATLAS_DECOMP_TRACE`,
+    /// `ATLAS_DECOMP_KEEP_XML`).
+    pub fn located() -> Result<Settings, Unlocated> {
+        let pins = Pins::built().map_err(Unlocated::Pins)?;
+        let cache = Cache::from_env().map_err(Unlocated::Pins)?;
+        let mut settings = Settings::from_pins(&pins, &cache)?;
+        settings.decomp.trace = std::env::var_os("ATLAS_DECOMP_TRACE").map(PathBuf::from);
+        settings.decomp.keep_xml = std::env::var_os("ATLAS_DECOMP_KEEP_XML").map(PathBuf::from);
+        Ok(settings)
     }
 
     /// What the generator is handed: the trees, clang and mandoc.
@@ -72,62 +110,92 @@ impl Settings {
     }
 }
 
-/// The settings this process runs with, located once ([`Settings::located`]): what every reader of
-/// a pinned tool in the session takes, as ps4-abi's did the repository's pins.toml.
-pub fn current() -> Result<&'static Settings, String> {
-    static CURRENT: std::sync::OnceLock<Result<Settings, String>> = std::sync::OnceLock::new();
-    CURRENT
-        .get_or_init(Settings::located)
-        .as_ref()
-        .map_err(Clone::clone)
+/// What a session given no pinned tools says, where it would read one.
+pub const NOT_GIVEN: &str = "the session was given no pinned tools";
+
+/// The pinned tools a session reads, with what is read through them (the headers laid out, the
+/// constant families) kept once for every library and workbench sharing them; or none, where a
+/// session was built without them and every lookup says so ([`NOT_GIVEN`]).
+#[derive(Clone, Default)]
+pub struct Tools(Option<Arc<Located>>);
+
+struct Located {
+    settings: Settings,
+    pinned: Pinned,
 }
 
-/// The generator's pinned inputs from [`current`], made once: the constant families and the
-/// headers read through it are each read once per process.
-pub fn pinned() -> Result<&'static Pinned, String> {
-    static PINNED: std::sync::OnceLock<Result<Pinned, String>> = std::sync::OnceLock::new();
-    PINNED
-        .get_or_init(|| current().map(Settings::pinned))
-        .as_ref()
-        .map_err(Clone::clone)
-}
-
-/// The pinned trees' headers, as check looks a `freebsd` source up in them: [`pinned`]'s, or, where
-/// the tools are not located, lookups that each say so.
-pub fn headers() -> &'static dyn atlas_choices::names::HeaderMembers {
-    match pinned() {
-        Ok(p) => p.headers(),
-        Err(_) => &Unlocated,
+impl fmt::Debug for Tools {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Tools")
+            .field(&self.0.as_ref().map(|l| &l.settings))
+            .finish()
     }
 }
 
-/// The constant families as check reads them, through [`headers`].
-pub fn families() -> atlas_choices::names::FamiliesOf<'static> {
-    atlas_choices::names::FamiliesOf(headers())
-}
+impl Tools {
+    pub fn new(settings: Settings) -> Tools {
+        let pinned = settings.pinned();
+        Tools(Some(Arc::new(Located { settings, pinned })))
+    }
 
-/// No pinned header can be read: the tools are not where bootstrap puts them.
-struct Unlocated;
+    /// No pinned tools: every lookup says [`NOT_GIVEN`].
+    pub fn none() -> Tools {
+        Tools(None)
+    }
 
-impl atlas_choices::names::HeaderMembers for Unlocated {
-    fn member(&self, _: &str, _: &str) -> Result<atlas_choices::names::HeaderMember, String> {
-        Err(current().err().unwrap_or_default())
+    pub fn settings(&self) -> Result<&Settings, String> {
+        self.0
+            .as_ref()
+            .map(|l| &l.settings)
+            .ok_or_else(|| NOT_GIVEN.to_string())
+    }
+
+    /// What the generator reads, made once for these tools.
+    pub fn pinned(&self) -> Result<&Pinned, String> {
+        self.0
+            .as_ref()
+            .map(|l| &l.pinned)
+            .ok_or_else(|| NOT_GIVEN.to_string())
+    }
+
+    /// The pinned trees' headers, as check looks a `freebsd` source up in them; with no tools,
+    /// lookups that each say so.
+    pub fn headers(&self) -> &dyn HeaderMembers {
+        match &self.0 {
+            Some(l) => l.pinned.headers(),
+            None => &NoTools,
+        }
+    }
+
+    /// The constant families, read from the pinned trees by the pinned clang through
+    /// [`Self::headers`]: what check holds a set to, and what the Constants view and the
+    /// decompiler read.
+    pub fn families(&self) -> FamiliesOf<'_> {
+        FamiliesOf(self.headers())
+    }
+
+    /// The pinned tree named `name` (`11`).
+    pub fn tree(&self, name: &str) -> Option<&Tree> {
+        self.settings().ok()?.trees.iter().find(|t| t.name == name)
     }
 }
 
-/// The constant families read from the pinned trees by the pinned clang ([`Pinned::families`]):
-/// what the Constants view and the decompiler read, as check holds a set to them; where the tools
-/// are not located, reads that each say so.
-pub fn pinned_families() -> &'static dyn atlas_external::constants::Families {
-    static FAMILIES: std::sync::OnceLock<Option<atlas_external::constants::Pinned<'static>>> =
-        std::sync::OnceLock::new();
-    match FAMILIES.get_or_init(|| pinned().ok().map(Pinned::families)) {
-        Some(f) => f,
-        None => &crate::generator::NoFamilies,
-    }
-}
+/// No pinned header can be read: the session was given no tools.
+struct NoTools;
 
-/// The pinned tree named `name` (`11`), where the settings are located.
-pub fn tree(name: &str) -> Option<&'static Tree> {
-    current().ok()?.trees.iter().find(|t| t.name == name)
+impl HeaderMembers for NoTools {
+    fn member(&self, _: &str, _: &str) -> Result<HeaderMember, String> {
+        Err(NOT_GIVEN.into())
+    }
+
+    fn family(
+        &self,
+        tree: &str,
+        header: &str,
+        prefix: &str,
+    ) -> Result<atlas_external::constants::Family, String> {
+        Err(format!(
+            "FreeBSD {tree}'s {header} ({prefix}*) is not read: {NOT_GIVEN}"
+        ))
+    }
 }

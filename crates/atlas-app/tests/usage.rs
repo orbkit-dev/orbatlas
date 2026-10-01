@@ -50,7 +50,9 @@ fn wb(dir: &Path, reversed: bool) -> Workbench {
         atlas_measure::ingest::ingest(&lib.join("libSceTiny.sprx"), &options).expect("ingests");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    let session = Session::from_parts(path, measured, None).expect("opens");
+    let session = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
     Workbench::new(session).with_xrefs(Xrefs::new(Config {
         modules,
         corpora: None,
@@ -164,7 +166,11 @@ fn another_corpus_is_listed_under_its_own_id() {
     let dir = std::env::temp_dir();
     let open = |doc| {
         let path = NamesPath::new(dir.join("names/libSceX.yaml")).expect("a names path");
-        let wb = Workbench::new(Session::from_parts(path, doc, None).expect("opens"));
+        let wb = Workbench::new(
+            Session::from_parts(path, doc, None)
+                .expect("opens")
+                .with_tools(support::tools().clone()),
+        );
         usage_lines(&wb, "F")
     };
     let lines = open(with);

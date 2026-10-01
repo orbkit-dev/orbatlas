@@ -41,7 +41,7 @@ fn cli_groups(
         names,
         known: &BTreeMap::new(),
         pages: &[],
-        headers: atlas_app::settings::headers(),
+        headers: support::tools().headers(),
         others: &atlas_generate::flows::Nothing,
     })
     .entries
@@ -65,9 +65,9 @@ fn cli_report(names: &serde_json::Map<String, Value>) -> names::Report {
         Some(&measured),
         hardware.as_ref(),
         &corpora,
-        atlas_app::settings::headers(),
+        support::tools().headers(),
         &progress::Checklist {
-            families: &atlas_app::settings::families(),
+            families: &support::tools().families(),
         },
     )
 }
@@ -75,7 +75,9 @@ fn cli_report(names: &serde_json::Map<String, Value>) -> names::Report {
 #[test]
 fn the_session_groups_and_refuses_as_the_cli_does() {
     let path = NamesPath::new(root().join("names/libkernel.yaml")).expect("a names path");
-    let mut session = Session::open(path, &root().join("measured/libkernel.json")).expect("opens");
+    let mut session = Session::open(path, &root().join("measured/libkernel.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     // An entry marked ready: something for check and the groups to judge.
     session
         .toggle_function_flag(&nid("sceKernelStat"), "ready")

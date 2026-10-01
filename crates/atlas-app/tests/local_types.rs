@@ -67,6 +67,7 @@ fn c_of(dir: &Path, measured: &serde_json::Value, function: &str, options: bool)
     std::fs::write(pages.join(page), text).expect("write");
     let session = Session::from_parts(path, measured.clone(), None)
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/")
         .with_freebsd(&pages, &trees[0].label())

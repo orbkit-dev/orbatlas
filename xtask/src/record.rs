@@ -59,7 +59,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 pub fn settings() -> Result<atlas_app::settings::Settings, String> {
     let pins = atlas_testkit::pins::Pins::workspace()?;
     let cache = atlas_testkit::pins::Cache::from_env()?;
-    atlas_app::settings::Settings::from_pins(&pins, &cache)
+    atlas_app::settings::Settings::from_pins(&pins, &cache).map_err(String::from)
 }
 
 /// tiny.c's modules, built into `out` by the pinned LLVM.

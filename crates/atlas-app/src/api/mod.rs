@@ -281,15 +281,14 @@ impl Held {
                 include: self.path("include"),
             };
             // The check the summary runs holds a set's FreeBSD family to the pinned trees,
-            // whatever trees the session reads pages from.
+            // whatever trees the session reads pages from: the session's own, read once.
             let own;
-            let pinned = match (crate::settings::pinned(), &self.inputs.settings) {
-                (Ok(p), _) => p,
-                (Err(_), Some(s)) => {
-                    own = s.pinned();
+            let pinned = match &self.workbench {
+                Some(wb) => wb.session.tools().pinned().map_err(refused)?,
+                None => {
+                    own = self.inputs.settings.pinned();
                     &own
                 }
-                (Err(why), None) => return Err(refused(why)),
             };
             self.site = Some(atlas_generate::reader::site(&paths, pinned).map_err(refused)?);
         }
@@ -907,19 +906,14 @@ impl App {
 
     /// The pinned mandoc, and its version as its path names it.
     fn mandoc(&self) -> Result<(PathBuf, String), Refusal> {
-        let held = self.held.borrow();
-        let settings = match &held.inputs.settings {
-            Some(s) => s.clone(),
-            None => crate::settings::current().map_err(missing)?.clone(),
-        };
-        let version = settings
-            .mandoc
+        let mandoc = self.held.borrow().inputs.settings.mandoc.clone();
+        let version = mandoc
             .parent()
             .and_then(Path::parent)
             .and_then(Path::file_name)
             .map(|v| v.to_string_lossy().into_owned())
             .unwrap_or_default();
-        Ok((settings.mandoc, version))
+        Ok((mandoc, version))
     }
 
     /// The FreeBSD page `page` of the trees the session reads, where one is: its tree's label,

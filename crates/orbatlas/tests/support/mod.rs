@@ -12,8 +12,10 @@ use std::sync::OnceLock;
 pub fn reference() -> &'static (PathBuf, String) {
     static REFERENCE: OnceLock<(PathBuf, String)> = OnceLock::new();
     REFERENCE.get_or_init(|| {
-        let (dir, commit) =
-            atlas_app::commands::project::reference().unwrap_or_else(|e| panic!("{e}"));
+        let (dir, commit) = atlas_app::commands::project::reference(
+            &atlas_app::commands::Cache::from_env().unwrap_or_else(|e| panic!("{e}")),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         assert!(
             dir.join(".git").exists(),
             "{}: no clone of the reference data; set ORBATLAS_REFERENCE to one holding {commit}",

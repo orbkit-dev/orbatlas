@@ -10,6 +10,8 @@ use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 use serde_json::{json, Value};
 
+mod support;
+
 const RETAIL: &str = "1 call site(s) in 1 caller image(s) of retail title CUSA00001 \
     (measured/callers/cusa-00001/libkernel.json)";
 
@@ -53,6 +55,7 @@ fn session(dir: &std::path::Path, functions: Value) -> Session {
         None,
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(&master, "abc123")
     .expect("the table reads")
 }
@@ -213,6 +216,7 @@ fn a_page_s_parameters_map_to_positions_by_class() {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_freebsd(&dir.0.join("tree"), "FreeBSD test @ abc123")
     .expect("the page reads");
     assert!(s.freebsd_proposal(&f).is_some(), "the page agrees");

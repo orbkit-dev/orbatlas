@@ -68,6 +68,7 @@ fn session(dir: &std::path::Path) -> Session {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(&master, trees[0].short())
     .expect("cargo xtask bootstrap fetched the tree");
     s.name_structure(&key("sceKernelFstat"), "SceKernelStat")

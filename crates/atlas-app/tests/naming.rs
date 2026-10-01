@@ -65,7 +65,9 @@ impl Tree {
 
     fn session(&self) -> Session {
         let path = NamesPath::new(self.names()).expect("a names path");
-        Session::open(path, &self.measured()).expect("opens")
+        Session::open(path, &self.measured())
+            .expect("opens")
+            .with_tools(support::tools().clone())
     }
 
     fn wb(&self) -> Workbench {
@@ -131,7 +133,7 @@ fn generate_header(tree: &Tree) -> String {
         &tree.dir.join("names"),
         &tree.dir.join("measured"),
         &["libSceIme".to_string()],
-        atlas_app::settings::headers(),
+        support::tools().headers(),
     )
     .expect("the saved names file generates");
     files["libSceIme.h"].clone()
@@ -170,14 +172,9 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
     let doc = names::read(&text).expect("reads");
     let measured: Value =
         serde_json::from_slice(&std::fs::read(tree.measured()).expect("read")).expect("JSON");
-    assert!(names::check_all(
-        &doc,
-        Some(&measured),
-        None,
-        &[],
-        atlas_app::settings::headers()
-    )
-    .is_empty());
+    assert!(
+        names::check_all(&doc, Some(&measured), None, &[], support::tools().headers()).is_empty()
+    );
     // Its floor of 2 has no ceiling measured, so the list is pending (ABI-97, option D): the header
     // declares it () and names the list the file proposes.
     let header = generate_header(&tree);

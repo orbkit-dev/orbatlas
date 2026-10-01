@@ -56,7 +56,9 @@ fn ime(dir: &Path, external: bool) -> Session {
     )
     .expect("copy");
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libSceIme.json")).expect("opens");
+    let session = Session::open(path, &root().join("measured/libSceIme.json"))
+        .expect("opens")
+        .with_tools(support::tools().clone());
     if external {
         session
             .with_external(&root().join("external/ps4libdoc"))
@@ -91,7 +93,7 @@ fn header(dir: &Path, library: &str) -> String {
         &root().join("measured"),
         Some(&ps4libdoc),
         Some(&docs()),
-        atlas_app::settings::headers(),
+        support::tools().headers(),
         &[library.to_string()],
     )
     .expect("generates");
@@ -180,6 +182,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
             &root().join("measured/libkernel.json"),
         )
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads");
         let wb = Workbench::new(if with_docs {
@@ -219,6 +222,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
             &root().join("measured/libSceKeyboard.json"),
         )
         .expect("opens")
+        .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads")
         .with_docs(Ok(docs())),
@@ -331,7 +335,9 @@ fn tiny(dir: &Path) -> Workbench {
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    let session = Session::from_parts(path, measured, None).expect("opens");
+    let session = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
     let code = Code::open(&cache, session.measured());
     Workbench::new(session).with_code(code)
 }

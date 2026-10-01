@@ -68,6 +68,7 @@ fn session(dir: &std::path::Path) -> Session {
         Some(&names),
     )
     .expect("opens")
+    .with_tools(support::tools().clone())
     .with_syscalls(&master, trees[0].short())
     .expect("cargo xtask bootstrap fetched the tree")
     .with_freebsd_headers(trees, support::settings().bin)
@@ -132,7 +133,11 @@ fn a_structure_is_proposed_where_every_access_agrees_and_accepted_with_its_sourc
     let why = s
         .freebsd_layout_proposal(STRADDLES)
         .expect_err("a store across st_dev's end");
-    assert!(why.0.contains("straddles the end of st_dev"), "{}", why.0);
+    assert!(
+        matches!(&why, atlas_app::LayoutRefusal::Disagrees(w)
+            if w.iter().any(|w| w.contains("straddles the end of st_dev"))),
+        "{why}"
+    );
     let before = s.names().clone();
     s.name_structure(STRADDLES, "SceKernelStat2")
         .expect("named");
@@ -177,6 +182,10 @@ fn a_wide_clear_across_timespec_is_proposed_and_accepted() {
     let why = s
         .freebsd_layout_proposal(RMTP_STORED)
         .expect_err("a non-zero store across tv_sec's end");
-    assert!(why.0.contains("straddles the end of tv_sec"), "{}", why.0);
+    assert!(
+        matches!(&why, atlas_app::LayoutRefusal::Disagrees(w)
+            if w.iter().any(|w| w.contains("straddles the end of tv_sec"))),
+        "{why}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }

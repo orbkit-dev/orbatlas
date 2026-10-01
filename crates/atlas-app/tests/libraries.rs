@@ -68,6 +68,7 @@ impl Tree {
         let path = NamesPath::new(self.names("libSceIme")).expect("a names path");
         let session = Session::open(path, &self.dir.join("measured/libSceIme.json"))
             .expect("opens")
+            .with_tools(support::tools().clone())
             .with_external(&root().join("external/ps4libdoc"))
             .expect("external/ps4libdoc reads");
         Workbench::new(session)
@@ -135,7 +136,7 @@ fn a_library_opened_on_demand_is_held_to_its_measurement_as_the_generator_reads_
             Some(&overlaid),
             None,
             &[],
-            atlas_app::settings::headers(),
+            support::tools().headers(),
         )
     );
 

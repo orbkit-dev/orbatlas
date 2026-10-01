@@ -121,11 +121,8 @@ fn bin() -> &'static PathBuf {
     B.get_or_init(|| atlas_testkit::pins::llvm_bin().unwrap_or_else(|e| panic!("{e}")))
 }
 
-fn families() -> Pinned<'static> {
-    Pinned {
-        trees: trees(),
-        bin: bin(),
-    }
+fn families() -> Pinned {
+    Pinned::new(trees().clone(), bin().clone())
 }
 
 type Tables = Vec<(String, BTreeMap<u64, Syscall>)>;

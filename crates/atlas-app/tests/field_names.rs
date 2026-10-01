@@ -74,7 +74,9 @@ fn session(dir: &std::path::Path, measured: Value) -> Session {
         entry("sceTinyPassesField", "object", "SceTinyObject *"),
     );
     let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
-    Session::from_parts(path, measured, Some(&names)).expect("opens")
+    Session::from_parts(path, measured, Some(&names))
+        .expect("opens")
+        .with_tools(support::tools().clone())
 }
 
 /// Refused where `key` is no layout the session lists.

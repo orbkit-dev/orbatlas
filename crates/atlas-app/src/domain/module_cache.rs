@@ -12,14 +12,6 @@ use serde_json::Value;
 
 use atlas_image::image::Image;
 
-/// `<store>/ps4/firmware`, where `ps4-abi store add-firmware` puts a dump.
-pub fn cache_dir() -> Result<PathBuf, String> {
-    let store = atlas_project::Locator::from_process()
-        .locate()
-        .map_err(|e| e.to_string())?;
-    Ok(store.root.join("ps4").join("firmware"))
-}
-
 /// The image `measured` names, and where it has to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
@@ -30,10 +22,12 @@ pub struct Wanted {
     pub sha256: String,
     /// `<cache>/<firmware>/<console path>`.
     pub path: PathBuf,
+    /// The home directory, written `~` where the path is under it.
+    pub home: Option<PathBuf>,
 }
 
 impl Wanted {
-    pub fn of(cache: &Path, measured: &Value) -> Result<Wanted, String> {
+    pub fn of(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Wanted, String> {
         let library = measured["library"].as_str().unwrap_or("?").to_string();
         let field = |key: &str| {
             measured["image"][key]
@@ -57,6 +51,7 @@ impl Wanted {
             source_path,
             sha256,
             path,
+            home: home.map(Path::to_path_buf),
         })
     }
 
@@ -69,8 +64,7 @@ impl Wanted {
     /// The directory, with the home directory written `~` as a person types it.
     fn shown_dir(&self) -> String {
         let dir = self.path.parent().unwrap_or(Path::new("/"));
-        let home = std::env::var("HOME").ok().map(PathBuf::from);
-        match home.as_deref().and_then(|h| dir.strip_prefix(h).ok()) {
+        match self.home.as_deref().and_then(|h| dir.strip_prefix(h).ok()) {
             Some(rest) => format!("~/{}/", rest.display()),
             None => format!("{}/", dir.display()),
         }
@@ -120,9 +114,9 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// The bytes of the image `measured` was measured from, as they lie in `cache`, or doc-5 §4's
-/// message saying why not.
-pub fn find(cache: &Path, measured: &Value) -> Result<Vec<u8>, String> {
-    let wanted = Wanted::of(cache, measured)?;
+/// message saying why not, with `home` written `~`.
+pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u8>, String> {
+    let wanted = Wanted::of(cache, home, measured)?;
     let raw = match std::fs::read(&wanted.path) {
         Ok(raw) => raw,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(wanted.missing()),
@@ -136,9 +130,9 @@ pub fn find(cache: &Path, measured: &Value) -> Result<Vec<u8>, String> {
 }
 
 /// The image `measured` was measured from, read for listing; a SELF is unwrapped first.
-pub fn open(cache: &Path, measured: &Value) -> Result<Image, String> {
-    let raw = find(cache, measured)?;
-    let path = Wanted::of(cache, measured)?.path;
+pub fn open(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Image, String> {
+    let raw = find(cache, home, measured)?;
+    let path = Wanted::of(cache, home, measured)?.path;
     Image::read(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -151,7 +145,12 @@ pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system/priv/lib"];
 /// "unmeasured": true}`, in the shape [`open`] and the code read, its sha256 the file's own, since
 /// no measurement records one; or why the store holds none. It holds no measurement and is never
 /// written anywhere.
-pub fn unmeasured(cache: &Path, library: &str, firmware: &str) -> Result<Value, String> {
+pub fn unmeasured(
+    cache: &Path,
+    home: Option<&Path>,
+    library: &str,
+    firmware: &str,
+) -> Result<Value, String> {
     let file = format!("{library}.sprx");
     for dir in LIBRARY_DIRS {
         let path = cache.join(firmware).join(dir).join(&file);
@@ -177,6 +176,7 @@ pub fn unmeasured(cache: &Path, library: &str, firmware: &str) -> Result<Value, 
         source_path: format!("/{}/{file}", LIBRARY_DIRS[0]),
         sha256: String::new(),
         path: cache.join(firmware).join(LIBRARY_DIRS[0]).join(&file),
+        home: home.map(Path::to_path_buf),
     };
     Err(format!(
         "No {file} for firmware {firmware} in {} or its system/priv/lib/.\n{library} is not \

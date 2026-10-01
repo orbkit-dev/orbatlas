@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::code::Code;
-use crate::settings::Settings;
+use crate::settings::{Settings, Tools};
 use crate::workbench::Workbench;
 use crate::xrefs::{Config, Xrefs};
 use crate::{NamesPath, Session};
@@ -106,15 +106,24 @@ pub struct Inputs {
     /// How long Ghidra's decomp may take to start, or to read one function, before it is killed
     /// and the C says why (ABI-136.5).
     pub decomp_timeout: std::time::Duration,
-    /// The pinned tools; `None` takes the settings this process runs with
-    /// ([`crate::settings::current`]).
-    pub settings: Option<Settings>,
+    /// The pinned tools, as the front end located them ([`Settings::located`]).
+    pub settings: Settings,
+    /// Whether the pinned trees' pages, syscalls, headers and descriptions are read; a project
+    /// that brings its own page ([`Self::freebsd_pages`], the synthetic one) reads none of them,
+    /// and is still checked against the pinned trees' headers and constant families.
+    pub pinned_pages: bool,
+    /// The home directory, where an image the store lacks is shown as `~/…`.
+    pub home: Option<PathBuf>,
 }
 
 impl Inputs {
-    /// What a workbench over the repository at `root` reads: the pinned inputs, the modules in
-    /// `modules`, and nothing else.
-    pub fn new(root: impl Into<PathBuf>, modules: impl Into<PathBuf>) -> Inputs {
+    /// What a workbench over the repository at `root` reads: the pinned tools `settings` locates,
+    /// the modules in `modules`, and nothing else.
+    pub fn new(
+        root: impl Into<PathBuf>,
+        modules: impl Into<PathBuf>,
+        settings: Settings,
+    ) -> Inputs {
         Inputs {
             root: root.into(),
             modules: modules.into(),
@@ -125,7 +134,9 @@ impl Inputs {
             firmware: None,
             freebsd_pages: Vec::new(),
             decomp_timeout: atlas_decomp::decomp::DEFAULT_TIMEOUT,
-            settings: None,
+            settings,
+            pinned_pages: true,
+            home: None,
         }
     }
 }
@@ -159,12 +170,9 @@ pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String>
 /// version asked for, else the reference.
 pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench, String> {
     let root = &inputs.root;
-    let settings = match &inputs.settings {
-        Some(s) => s.clone(),
-        None => crate::settings::current()?.clone(),
-    };
+    let settings = &inputs.settings;
     let path = NamesPath::new(names)?;
-    let mut session = Session::open(path, measured)?;
+    let mut session = Session::open(path, measured)?.with_tools(Tools::new(settings.clone()));
     // decision-38: a person's names for the code of each image, beside names/.
     session = session.with_annotations(&under(root, atlas_choices::annotations::DIR))?;
     let external = under(root, "external/ps4libdoc");
@@ -172,7 +180,11 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         session = session.with_external(&external)?;
     }
     // decision-15, ABI-49: FreeBSD's manual pages from every tree pins.toml pins, in its order.
-    let trees = settings.trees.clone();
+    let trees = if inputs.pinned_pages {
+        settings.trees.clone()
+    } else {
+        Vec::new()
+    };
     // ABI-53: the syscall table of the first tree, for the names an argument's flow proposes.
     if let Some(tree) = trees.first() {
         let master = tree.checkout()?.join("sys/kern/syscalls.master");
@@ -181,7 +193,7 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     // decision-20: every tree's headers, laid out by the pinned LLVM, propose a layout's fields.
     let llvm = settings.bin.clone();
     session = session.with_freebsd_headers(trees.clone(), llvm);
-    let mut code = Code::open(&inputs.modules, session.measured());
+    let mut code = Code::open(&inputs.modules, session.measured()).with_home(inputs.home.clone());
     for tree in &trees {
         let dir = tree.checkout()?.to_path_buf();
         session = session.with_freebsd(&dir, &tree.label())?;

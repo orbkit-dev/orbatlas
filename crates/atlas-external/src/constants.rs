@@ -8,7 +8,7 @@
 //! (atlas-choices); what callers pass is measured (`call_constants`, ABI-160).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::Tree;
 
@@ -262,29 +262,40 @@ impl Families for Transposed<'_> {
     }
 }
 
+/// What [`Pinned`] has read: each family by the tree's commit, the header and the prefix.
+type Read = BTreeMap<(String, String, String), Result<Vec<(String, i64, usize)>, String>>;
+
 /// The families read from the pinned trees themselves, by the pinned clang in `bin`: what `ps4-abi
-/// check` holds a set's family to. Each is read once per process.
-pub struct Pinned<'p> {
-    pub trees: &'p [Tree],
-    pub bin: &'p Path,
+/// check` holds a set's family to. Each is read once by this instance.
+pub struct Pinned {
+    pub trees: Vec<Tree>,
+    pub bin: PathBuf,
+    read: std::sync::Mutex<Read>,
 }
 
-impl Families for Pinned<'_> {
+impl Pinned {
+    pub fn new(trees: Vec<Tree>, bin: PathBuf) -> Pinned {
+        Pinned {
+            trees,
+            bin,
+            read: Default::default(),
+        }
+    }
+}
+
+impl Families for Pinned {
     fn family(&self, tree: &str, header: &str, prefix: &str) -> Result<Family, String> {
-        type Read = BTreeMap<(String, String, String), Result<Vec<(String, i64, usize)>, String>>;
-        static READ: std::sync::OnceLock<std::sync::Mutex<Read>> = std::sync::OnceLock::new();
         let t = self
             .trees
             .iter()
             .find(|t| t.name == tree)
             .ok_or_else(|| format!("no FreeBSD tree {tree:?} is pinned"))?;
         let key = (t.commit.clone(), header.to_string(), prefix.to_string());
-        let cache = READ.get_or_init(Default::default);
-        if let Some(done) = cache.lock().ok().and_then(|m| m.get(&key).cloned()) {
+        if let Some(done) = self.read.lock().ok().and_then(|m| m.get(&key).cloned()) {
             return done.map(|m| (t.label(), t.commit.clone(), m));
         }
-        let done = read_family(t, self.bin, header, prefix);
-        if let Ok(mut m) = cache.lock() {
+        let done = read_family(t, &self.bin, header, prefix);
+        if let Ok(mut m) = self.read.lock() {
             m.insert(key, done.clone());
         }
         done.map(|m| (t.label(), t.commit.clone(), m))
