@@ -62,7 +62,10 @@ cargo run --release -p orbatlas -- <orbdata> --library libkernel
 ```
 
 `--library <name>` chooses the library open first (else the first one `names/` names);
-`--no-window` prints what the window would show first and exits.
+`--no-window` prints what the window would show first and exits. The Store menu adds a firmware's
+dump or a title to the store, Library > Measure… measures a library of the store, and a note that
+measured/ was made with another measuring digest offers Regenerate, each with its progress and
+Cancel ([docs/measure.md](docs/measure.md)). Each runs in the project as atlas-cli runs it.
 
 ## atlas-cli
 

@@ -105,6 +105,12 @@ impl<S: Clone> History<S> {
         self.bump()
     }
 
+    /// The project changed under the session without an edit of it (a job finished, ATL-12): a
+    /// new revision, the edits since the last save kept.
+    pub fn changed(&mut self) -> Revision {
+        self.bump()
+    }
+
     pub fn summary(&self) -> atlas_api::History {
         atlas_api::History {
             undo: self.done.iter().rev().map(|e| e.message.clone()).collect(),

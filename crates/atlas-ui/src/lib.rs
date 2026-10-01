@@ -21,6 +21,7 @@ use views::code::CodeView;
 use views::constants::{ConstantsView, ValuesRows};
 use views::function::FunctionView;
 use views::functions::FunctionsView;
+use views::jobs::{Form, JobsView};
 use views::layouts::{LayoutsView, RangesView};
 use views::manual::ManualView;
 use views::project::{ProjectAction, ProjectView};
@@ -188,6 +189,8 @@ pub struct AtlasUi {
     pub values: ValuesRows,
     pub freebsd: ManualView,
     pub project: ProjectView,
+    /// The long jobs' forms and progress (ATL-12).
+    pub jobs: JobsView,
     /// What opens and makes projects, where the launcher may (ATL-2.7).
     pub projects: Option<Box<dyn Projects>>,
     /// The projects opened last, the latest first: the viewer's, saved with the layout.
@@ -205,6 +208,8 @@ pub struct AtlasUi {
     pub opening: Option<String>,
     /// The opening notes, as the project last answered them, and whether the person put them away.
     notes: Vec<String>,
+    /// What the notes offer (ATL-12): the digest note's Regenerate.
+    note_actions: Vec<atlas_api::NoteAction>,
     pub notes_hidden: bool,
     /// Whether a frame was drawn yet ([`cache::LOG_VAR`] logs the first).
     drawn: bool,
@@ -247,6 +252,7 @@ impl AtlasUi {
             opening: None,
             asking,
             notes: Vec::new(),
+            note_actions: Vec::new(),
             notes_hidden: false,
             drawn: false,
             atlas,
@@ -275,6 +281,7 @@ impl AtlasUi {
                 },
             ),
             project: ProjectView::default(),
+            jobs: JobsView::default(),
             projects: None,
             recent: Vec::new(),
             status: None,
@@ -369,6 +376,17 @@ impl AtlasUi {
                 self.code.open_find();
             }
             "view.palette" => self.palette.show(),
+            "store.add-firmware" => self.jobs.ask(Form::add_firmware()),
+            "store.add-title" => self.jobs.ask(Form::add_title()),
+            "library.measure" => {
+                let library = self
+                    .sel
+                    .function
+                    .as_ref()
+                    .map(|f| f.library.clone())
+                    .unwrap_or_default();
+                self.jobs.ask(Form::measure(&library));
+            }
             "file.open-project" | "file.new-project" => {
                 self.project.focus = Some(if id == "file.open-project" {
                     "project directory"
@@ -446,7 +464,7 @@ impl AtlasUi {
     /// only where no field takes text and no popup or dialog is open; while one is, it is theirs.
     fn pressed(&mut self, ctx: &egui::Context) -> Vec<&'static str> {
         let typing = ctx.egui_wants_keyboard_input();
-        let modal = self.palette.open || self.code.customize_open();
+        let modal = self.palette.open || self.code.customize_open() || self.jobs.open();
         let popup = modal || self.code.popup_open();
         let mut run = Vec::new();
         for (id, s) in self.keys.binds().to_vec() {
@@ -679,6 +697,11 @@ impl AtlasUi {
                 self.functions.set = Some(set);
                 self.show_tab(Tab::Functions);
             }
+            Some(ProjectAction::Measure(library)) => {
+                self.jobs.ask(Form::measure(&library));
+                let job = Form::measure(&library).job();
+                self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+            }
             None => {}
         }
         if let Some(library) = self.functions.open.take() {
@@ -701,6 +724,8 @@ impl AtlasUi {
         for id in run {
             self.run(id, &ctx);
         }
+        self.jobs
+            .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status);
     }
 }
 
@@ -734,12 +759,13 @@ impl AtlasUi {
     /// The opening notes as the project answers them, asked after the views so that the summary
     /// the project reads is asked after what they show; a change is drawn on the next frame.
     fn read_notes(&mut self, ctx: &egui::Context) {
-        let notes = match self.atlas.project(self.atlas.revision()) {
-            Ok(p) => p.notes,
+        let (notes, actions) = match self.atlas.project(self.atlas.revision()) {
+            Ok(p) => (p.notes, p.actions),
             Err(_) => return,
         };
-        if notes != self.notes {
+        if notes != self.notes || actions != self.note_actions {
             self.notes = notes;
+            self.note_actions = actions;
             ctx.request_repaint();
         }
     }
@@ -750,6 +776,8 @@ impl AtlasUi {
             return;
         }
         let notes = self.notes.clone();
+        let actions = self.note_actions.clone();
+        let mut start = None;
         egui::Panel::top("notes-bar")
             .frame(
                 egui::Frame::new()
@@ -759,12 +787,20 @@ impl AtlasUi {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        for n in &notes {
-                            ui.label(
-                                RichText::new(format!("note: {n}"))
-                                    .size(t.small)
-                                    .color(t.amber),
-                            );
+                        for (i, n) in notes.iter().enumerate() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(format!("note: {n}"))
+                                        .size(t.small)
+                                        .color(t.amber),
+                                );
+                                // ATL-12: what sets the note right, as a button beside it.
+                                for a in actions.iter().filter(|a| a.note == i) {
+                                    if ui.button(&a.title).clicked() {
+                                        start = Some(a.job.clone());
+                                    }
+                                }
+                            });
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -774,6 +810,9 @@ impl AtlasUi {
                     });
                 });
             });
+        if let Some(job) = start {
+            self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+        }
     }
 }
 

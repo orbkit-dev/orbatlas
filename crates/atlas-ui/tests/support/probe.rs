@@ -93,4 +93,12 @@ impl Atlas for Probe {
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.inner.command(command)
     }
+
+    fn start_job(&mut self, start: atlas_api::StartJob) -> Result<atlas_api::Started, Refusal> {
+        self.inner.start_job(start)
+    }
+
+    fn finish_job(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {
+        self.inner.finish_job(id)
+    }
 }

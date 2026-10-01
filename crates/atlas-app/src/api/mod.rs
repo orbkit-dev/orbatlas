@@ -8,6 +8,7 @@ mod atlas;
 pub mod code;
 pub mod constants;
 pub mod function;
+use crate::commands::jobs;
 pub mod layouts;
 pub mod project;
 mod requests;
@@ -20,10 +21,11 @@ use atlas_api::{
     Applied, ArgValues, Atlas, BindTarget, CallAt, CallCard, CarryView, CheckAsk, Checked,
     CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
     Declaration, Edit, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
-    FunctionList, FunctionPages, GlobalProposal, HeaderProposal, History, Layout, Layouts,
-    ListGroup, ListQuery, ListRow, ListView, Listing, LocalId, ManualPage, PageId, Part, Project,
-    ProjectChange, Proposals, Range, Refusal, Revision, SetKind, Source, SourceForm, SourceLine,
-    StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
+    FunctionList, FunctionPages, GlobalProposal, HeaderProposal, History, Job, JobId, Layout,
+    Layouts, ListGroup, ListQuery, ListRow, ListView, Listing, LocalId, ManualPage, NoteAction,
+    PageId, Part, Project, ProjectChange, Proposals, Range, Refusal, Revision, SetKind, Source,
+    SourceForm, SourceLine, StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu,
+    TrialAsk, Versions, View,
 };
 use atlas_choices::entries::Entry;
 use serde_json::{Map, Value};
@@ -46,6 +48,9 @@ struct Held {
     site: Option<Result<atlas_generate::reader::Site, Refusal>>,
     /// How many times the summary was read.
     site_read: usize,
+    /// The libraries the store's images export at the reference firmware, read once and again
+    /// after a job changed the store or measured/ (ATL-12).
+    store_libraries: Option<Vec<String>>,
 }
 
 /// The application: one project's session behind the Atlas trait.
@@ -60,6 +65,11 @@ pub struct App {
     firmware: Option<String>,
     /// What opening the project noticed ([`crate::commands::project::Opened::findings`]).
     notes: Vec<String>,
+    /// The note that says measured/ was made with another measuring digest, which Regenerate
+    /// sets right (ATL-12).
+    digest_note: Option<usize>,
+    /// The long jobs started (ATL-12).
+    jobs: jobs::Jobs,
 }
 
 /// What the query names does not exist.
@@ -241,6 +251,36 @@ fn annotates(target: &Target) -> bool {
 }
 
 impl Held {
+    /// Where a job runs (ATL-12).
+    fn place(&self) -> jobs::Place {
+        let home = self.inputs.home.as_deref();
+        jobs::Place::new(
+            &self.inputs.root,
+            self.store.as_deref(),
+            home,
+            self.inputs.sweep_cache.as_deref(),
+        )
+    }
+
+    /// The libraries of the store at the reference firmware with no measured/ file (ATL-12); none
+    /// where the project file or the store cannot say.
+    fn unmeasured(&mut self) -> Vec<String> {
+        if self.store_libraries.is_none() {
+            let reference = atlas_format::conventions::REFERENCE;
+            let libraries = self
+                .place()
+                .context()
+                .and_then(|mut ctx| ctx.libraries(reference))
+                .map(|l| l.into_iter().collect())
+                .unwrap_or_default();
+            self.store_libraries = Some(libraries);
+        }
+        let all = self.store_libraries.clone().unwrap_or_default();
+        all.into_iter()
+            .filter(|l| !self.path(&format!("measured/{l}.json")).is_file())
+            .collect()
+    }
+
     /// `relative` in the project.
     fn path(&self, relative: &str) -> PathBuf {
         crate::launch::under(&self.inputs.root, relative)
@@ -332,6 +372,7 @@ impl App {
             workbench: None,
             site: None,
             site_read: 0,
+            store_libraries: None,
         };
         held.workbench(library).map_err(|r| match r {
             Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
@@ -344,7 +385,15 @@ impl App {
             root: root.to_string(),
             firmware: None,
             notes: Vec::new(),
+            digest_note: None,
+            jobs: jobs::Jobs::default(),
         })
+    }
+
+    /// The same application, `note` of its notes the one Regenerate sets right (ATL-12).
+    pub fn regenerable(mut self, note: Option<usize>) -> App {
+        self.digest_note = note;
+        self
     }
 
     /// How many times the reader's summary of the project was read: once, and again after a save.

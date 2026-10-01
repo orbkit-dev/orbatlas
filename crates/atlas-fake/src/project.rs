@@ -113,6 +113,8 @@ impl Projects for FakeProjects {
                 libraries: vec![],
                 sets: vec![],
                 notes: vec![],
+                actions: vec![],
+                unmeasured: vec![],
             }),
             ..Recording::default()
         };

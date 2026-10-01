@@ -14,9 +14,9 @@ use atlas_api::{
     Applied, ArgValues, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, CodeLine, Command,
     Configure, Configured, ConstantList, ConstantSet, CustomizeForm, Declaration, EvidenceBlock,
     Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId, FunctionList, FunctionPages,
-    GlobalProposal, HeaderProposal, History, Layout, Layouts, ListQuery, Listing, LocalId,
-    ManualPage, PageId, Project, Proposals, Range, Refusal, Revision, SourceForm, StepAt, StepList,
-    Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
+    GlobalProposal, HeaderProposal, History, JobId, Layout, Layouts, ListQuery, Listing, LocalId,
+    ManualPage, PageId, Project, Proposals, Range, Refusal, Revision, SourceForm, StartJob,
+    Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -191,9 +191,10 @@ impl Cached {
     }
 
     /// `change` applied to the backend, waited for; a new revision drops every answer kept.
-    fn change<F>(&mut self, change: F) -> Result<Applied, Refusal>
+    fn change<T, F>(&mut self, change: F) -> Result<T, Refusal>
     where
-        F: FnOnce(&mut dyn Atlas) -> Result<Applied, Refusal> + Send + 'static,
+        T: Send + 'static,
+        F: FnOnce(&mut dyn Atlas) -> Result<T, Refusal> + Send + 'static,
     {
         let (got, revision) = match &mut self.backend {
             Backend::Inline(atlas) => {
@@ -563,5 +564,14 @@ impl Atlas for Cached {
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.change(move |a| a.command(command))
+    }
+
+    /// Started on the worker, as a command is; its watch is then read without it (ATL-12).
+    fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
+        self.change(move |a| a.start_job(start))
+    }
+
+    fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal> {
+        self.change(move |a| a.finish_job(id))
     }
 }

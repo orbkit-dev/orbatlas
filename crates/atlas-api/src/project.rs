@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Applied, Atlas, Choice, FunctionId, PageId, Refusal, Revision};
+use crate::{Applied, Atlas, Choice, FunctionId, NoteAction, PageId, Refusal, Revision};
 
 /// A group of the store: a firmware's modules, a caller corpus, the captures.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +63,13 @@ pub struct Project {
     /// with the project file. Shown in the window, never a refusal.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// What a note offers to set it right (ATL-12): the digest note's Regenerate.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<NoteAction>,
+    /// The libraries the store's images export at the project's reference firmware that have no
+    /// measured/ file yet: each can be measured (ATL-12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmeasured: Vec<String>,
 }
 
 /// A change of the project's settings: where its store is, which firmware it reads.

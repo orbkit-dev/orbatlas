@@ -65,6 +65,8 @@ pub fn project(
         sets: choices.sets.clone(),
         store,
         notes: Vec::new(),
+        actions: Vec::new(),
+        unmeasured: Vec::new(),
     }
 }
 

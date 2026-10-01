@@ -17,6 +17,8 @@ pub enum ProjectAction {
     Create(String),
     Library(String),
     Set(String),
+    /// A library of the store with no measured/ file, measured (ATL-12).
+    Measure(String),
 }
 
 #[derive(Default)]
@@ -202,6 +204,17 @@ impl ProjectView {
                             );
                             if ui.button(format!("Open {}", l.library)).clicked() {
                                 action = Some(ProjectAction::Library(l.library.clone()));
+                            }
+                            ui.end_row();
+                        }
+                        // ATL-12: a library the store's images export with no measured/ file yet:
+                        // it is measured before it opens.
+                        for library in &p.unmeasured {
+                            ui.label(RichText::new(library).color(t.muted));
+                            ui.label(RichText::new("in the store").size(t.small).color(t.dim));
+                            ui.label(RichText::new("not measured").color(t.amber));
+                            if ui.button(format!("Measure {library}")).clicked() {
+                                action = Some(ProjectAction::Measure(library.clone()));
                             }
                             ui.end_row();
                         }

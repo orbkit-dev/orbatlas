@@ -1,0 +1,444 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-12 over a synthetic project and a store of the test's own: the long jobs of atlas-api,
+//! answered by atlas-app over atlas-cli's own paths. Regenerate swaps measured/ in only when the
+//! whole run succeeded, records this orbatlas's digest and takes the note away, and a failed run
+//! leaves measured/ and orbatlas.toml as they were; Measure writes the file `measure --library`
+//! writes; the store's adds add; each refusal names its field. Every check with its control.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use atlas_api::{Atlas, Job, JobProgress, JobState, Refusal, StartJob};
+use atlas_app::api::App;
+use atlas_app::commands::in_project::{all_into, in_project, Context, InProject, Ran, SYSTEM_LIB};
+use atlas_app::commands::{Cache, Io, Locator};
+use atlas_project::{Project, Store, Tool};
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// A project over a store of its own: firmware 11.00's system/common/lib holds tiny's module and
+/// its caller; a dump of both and a title (the caller) lie beside it, to be added.
+struct World {
+    s: Scratch,
+    project: PathBuf,
+    store: PathBuf,
+}
+
+impl World {
+    fn new(name: &str) -> World {
+        let dir =
+            std::env::temp_dir().join(format!("atlas-app-jobs-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let build = s.0.join("build");
+        let tiny = atlas_testkit::sce::build(&build.join("tiny"), &[]).expect("tiny.c builds");
+        let caller = atlas_testkit::sce::build_caller(&build.join("caller")).expect("caller");
+        let lib = s.0.join("dump").join(SYSTEM_LIB);
+        std::fs::create_dir_all(&lib).expect("mkdir");
+        std::fs::copy(&tiny, lib.join("libSceTiny.sprx")).expect("copy");
+        std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).expect("copy");
+        let apps = s.0.join("apps");
+        std::fs::create_dir_all(&apps).expect("mkdir");
+        std::fs::copy(&caller, apps.join("app.sprx")).expect("copy");
+        let store = s.0.join("store");
+        Store::init(&store)
+            .and_then(|st| st.add_firmware(&s.0.join("dump"), "ps4", "11.00"))
+            .expect("a store");
+        let project = s.0.join("project");
+        std::fs::create_dir_all(&project).expect("mkdir");
+        let mut p = Project::create(
+            &project,
+            Tool {
+                commit: "0".repeat(40),
+                measuring_digest: atlas_app::commands::project::running().measuring_digest,
+            },
+        )
+        .expect("a project");
+        p.file.store.needs = vec!["ps4/firmware/11.00".into()];
+        p.save().expect("saved");
+        let w = World { s, project, store };
+        let (code, _, err) = w.cli(InProject {
+            library: Some("libSceTiny".into()),
+            ..InProject::default()
+        });
+        assert_eq!(code, 0, "{err}");
+        w
+    }
+
+    fn locator(&self) -> Locator {
+        Locator {
+            home: Some(self.s.0.join("home")),
+            store_var: Some(self.store.clone().into_os_string()),
+        }
+    }
+
+    fn measured(&self) -> PathBuf {
+        self.project.join("measured")
+    }
+
+    /// atlas-cli's `measure` in the project.
+    fn cli(&self, m: InProject) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = in_project(
+            &InProject {
+                root: self.project.clone(),
+                ..m
+            },
+            &self.locator(),
+            Cache::at(&self.s.0.join("home")),
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        (
+            code,
+            String::from_utf8_lossy(&out).into_owned(),
+            String::from_utf8_lossy(&err).into_owned(),
+        )
+    }
+
+    /// The project opened as the desktop opens it.
+    fn open(&self) -> App {
+        atlas_app::commands::project::open(
+            &self.project,
+            Some("libSceTiny"),
+            &self.locator(),
+            Ok(support::settings()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .app
+    }
+
+    fn digest(&self, digest: &str) {
+        let mut p = Project::open(&self.project).expect("open");
+        p.file.orbatlas.measuring_digest = digest.into();
+        p.save().expect("saved");
+    }
+
+    fn project_file(&self) -> String {
+        std::fs::read_to_string(self.project.join("orbatlas.toml")).expect("orbatlas.toml")
+    }
+
+    /// Whatever a job left beside the data.
+    fn leftovers(&self) -> Vec<String> {
+        std::fs::read_dir(&self.project)
+            .expect("the project")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(".orbatlas-job"))
+            .collect()
+    }
+}
+
+/// Every file below `dir`, relative, with its bytes.
+fn tree(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    fn go(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        for e in std::fs::read_dir(dir).expect("read").flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                go(root, &p, out);
+            } else {
+                let rel = p.strip_prefix(root).expect("below").display().to_string();
+                out.push((rel, std::fs::read(&p).expect("read")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(dir, dir, &mut out);
+    out.sort();
+    out
+}
+
+/// `job` started and run to its end.
+fn run(app: &mut App, job: Job) -> Result<(atlas_api::JobId, JobProgress), Refusal> {
+    let against = app.revision();
+    let started = app.start_job(StartJob { against, job })?;
+    let since = std::time::Instant::now();
+    loop {
+        let p = started.watch.progress();
+        if p.state.ended() {
+            return Ok((started.id, p));
+        }
+        assert!(since.elapsed().as_secs() < 600, "the job ran on: {p:?}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn field(r: Refusal) -> Option<String> {
+    match r {
+        Refusal::Refused { field, .. } => field,
+        other => panic!("not a refusal of a field: {other}"),
+    }
+}
+
+#[test]
+fn regenerate_swaps_measured_in_only_when_the_run_succeeds_and_records_the_digest() {
+    let w = World::new("regenerate");
+    w.digest(&"0".repeat(64));
+    let mut app = w.open();
+    let p = app.project(app.revision()).expect("the project");
+    let action = p
+        .actions
+        .first()
+        .expect("the digest note offers Regenerate");
+    assert_eq!(action.job, Job::Regenerate);
+    assert!(
+        p.notes[action.note].contains("measuring digest"),
+        "{:?}",
+        p.notes
+    );
+
+    // Control first: a file of measured/ that nothing regenerates fails the run, and measured/
+    // and orbatlas.toml are left as they were, the note with them.
+    std::fs::write(w.measured().join("libSceStray.json"), "{}").expect("planted");
+    let (before, file) = (tree(&w.measured()), w.project_file());
+    let (id, p) = run(&mut app, Job::Regenerate).expect("started");
+    assert!(matches!(p.state, JobState::Failed { .. }), "{p:?}");
+    assert!(
+        p.lines
+            .iter()
+            .any(|l| l.contains("measured/libSceStray.json")),
+        "{:?}",
+        p.lines
+    );
+    let at = app.revision();
+    assert!(app.finish_job(id).is_err());
+    assert_eq!(app.revision(), at, "a failed run bumped the revision");
+    assert_eq!(
+        tree(&w.measured()),
+        before,
+        "a failed run changed measured/"
+    );
+    assert_eq!(w.project_file(), file, "a failed run changed orbatlas.toml");
+    assert_eq!(w.leftovers(), Vec::<String>::new());
+    let p = app.project(app.revision()).expect("the project");
+    assert_eq!(p.actions.len(), 1, "the note went with a failed run");
+
+    // The run that succeeds: measured/ and orbatlas.toml are the old ones until it is finished.
+    std::fs::remove_file(w.measured().join("libSceStray.json")).expect("removed");
+    let (before, file) = (tree(&w.measured()), w.project_file());
+    let (id, p) = run(&mut app, Job::Regenerate).expect("started");
+    assert!(matches!(p.state, JobState::Succeeded { .. }), "{p:?}");
+    assert_eq!((p.done, p.total), (1, Some(1)));
+    assert_eq!(
+        tree(&w.measured()),
+        before,
+        "measured/ changed before the finish"
+    );
+    assert_eq!(w.project_file(), file);
+    let at = app.revision();
+    let applied = app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
+    assert!(applied.revision.0 > at.0);
+    assert!(
+        applied.message.contains("measured/ regenerated"),
+        "{}",
+        applied.message
+    );
+    assert_eq!(
+        Project::open(&w.project)
+            .expect("open")
+            .file
+            .orbatlas
+            .measuring_digest,
+        atlas_app::commands::project::running().measuring_digest
+    );
+    let p = app.project(app.revision()).expect("the project");
+    assert!(p.actions.is_empty(), "{:?}", p.actions);
+    assert!(
+        !p.notes.iter().any(|n| n.contains("measuring digest")),
+        "{:?}",
+        p.notes
+    );
+    assert_eq!(w.leftovers(), Vec::<String>::new());
+    // What it wrote is what atlas-cli's measure --all writes.
+    let (code, _, err) = w.cli(InProject {
+        check: true,
+        ..InProject::default()
+    });
+    assert_eq!(code, 0, "{err}");
+    // A finished job is finished once.
+    assert!(app.finish_job(id).is_err());
+}
+
+#[test]
+fn measure_writes_what_measure_library_writes_and_each_refusal_names_its_field() {
+    let w = World::new("measure");
+    let mut app = w.open();
+    let p = app.project(app.revision()).expect("the project");
+    assert_eq!(p.unmeasured, vec!["libSceTinyCaller".to_string()]);
+    let at = app.revision();
+    for (job, f) in [
+        (
+            Job::Measure {
+                library: "libSceTinyNothing".into(),
+                firmware: None,
+            },
+            "library",
+        ),
+        (
+            Job::Measure {
+                library: "libSceTinyCaller".into(),
+                firmware: Some("9.00".into()),
+            },
+            "firmware",
+        ),
+        (
+            Job::Measure {
+                library: " ".into(),
+                firmware: None,
+            },
+            "library",
+        ),
+    ] {
+        let r = run(&mut app, job).expect_err("refused");
+        assert_eq!(field(r).as_deref(), Some(f));
+    }
+    assert_eq!(app.revision(), at, "a refusal bumped the revision");
+    let (id, p) = run(
+        &mut app,
+        Job::Measure {
+            library: "libSceTinyCaller".into(),
+            firmware: None,
+        },
+    )
+    .expect("started");
+    assert!(matches!(p.state, JobState::Succeeded { .. }), "{p:?}");
+    assert!(p
+        .lines
+        .iter()
+        .any(|l| l.starts_with("inputs: measure --image <store>/")));
+    let file = w.measured().join("libSceTinyCaller.json");
+    assert!(!file.exists(), "written before the finish");
+    app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
+    let out = w.s.0.join("cli.json");
+    let (code, _, err) = w.cli(InProject {
+        library: Some("libSceTinyCaller".into()),
+        out: Some(out.clone()),
+        ..InProject::default()
+    });
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        std::fs::read(&file).expect("written"),
+        std::fs::read(&out).expect("the cli's")
+    );
+    let p = app.project(app.revision()).expect("the project");
+    assert!(p.unmeasured.is_empty(), "{:?}", p.unmeasured);
+    assert!(p.libraries.iter().any(|l| l.library == "libSceTinyCaller"));
+    assert_eq!(w.leftovers(), Vec::<String>::new());
+}
+
+#[test]
+fn the_store_s_adds_add_and_each_refusal_names_its_field() {
+    let w = World::new("store");
+    let mut app = w.open();
+    let dump = w.s.0.join("dump").display().to_string();
+    let apps = w.s.0.join("apps").display().to_string();
+    let firmware = |dump: &str, platform: &str, fw: &str| Job::AddFirmware {
+        dump: dump.into(),
+        platform: platform.into(),
+        firmware: fw.into(),
+    };
+    for (job, f) in [
+        (firmware("/nonexistent", "ps4", "9.00"), "dump"),
+        (firmware(&dump, "ps3", "9.00"), "platform"),
+        (firmware(&dump, "ps4", "9"), "firmware"),
+        (firmware(&dump, "ps4", "11.00"), "firmware"),
+        (
+            Job::AddTitle {
+                dir: apps.clone(),
+                id: Some("NOT AN ID".into()),
+            },
+            "id",
+        ),
+        (
+            Job::AddTitle {
+                dir: apps.clone(),
+                id: None,
+            },
+            "id",
+        ),
+        (
+            Job::AddTitle {
+                dir: "/nonexistent".into(),
+                id: Some("tinyapps".into()),
+            },
+            "dir",
+        ),
+    ] {
+        let r = run(&mut app, job).expect_err("refused");
+        assert_eq!(field(r).as_deref(), Some(f));
+    }
+    let groups = |app: &App| -> Vec<String> {
+        let p = app.project(app.revision()).expect("the project");
+        p.store
+            .expect("a store")
+            .groups
+            .into_iter()
+            .map(|g| g.group)
+            .collect()
+    };
+    assert_eq!(groups(&app), vec!["ps4/firmware/11.00".to_string()]);
+    for job in [
+        firmware(&dump, "ps4", "9.00"),
+        Job::AddTitle {
+            dir: apps.clone(),
+            id: Some("tinyapps".into()),
+        },
+    ] {
+        let (id, p) = run(&mut app, job).expect("started");
+        assert!(matches!(p.state, JobState::Succeeded { .. }), "{p:?}");
+        let at = app.revision();
+        app.finish_job(id).unwrap_or_else(|r| panic!("{r}"));
+        assert!(app.revision().0 > at.0);
+    }
+    assert_eq!(
+        groups(&app),
+        vec![
+            "ps4/callers/tinyapps".to_string(),
+            "ps4/firmware/11.00".into(),
+            "ps4/firmware/9.00".into()
+        ]
+    );
+    assert_eq!(
+        Store::open(&w.store).and_then(|s| s.verify()).map(|v| v.1),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
+    let w = World::new("cancel");
+    let mut ctx = Context::open(
+        &w.project,
+        &w.locator(),
+        Cache::at(&w.s.0.join("home")),
+        None,
+    )
+    .expect("the project");
+    let to = w.s.0.join("made");
+    std::fs::create_dir_all(&to).expect("mkdir");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        out: &mut out,
+        err: &mut err,
+    };
+    let measured = w.measured();
+    let ran = all_into(&mut ctx, &to, &measured, false, &|| true, &mut io);
+    assert_eq!(ran, Ran::Cancelled);
+    assert_eq!(tree(&to), vec![], "a cancelled run wrote a file");
+    // Control: not asked to stop, it writes every file.
+    let ran = all_into(&mut ctx, &to, &measured, false, &|| false, &mut io);
+    assert_eq!(ran, Ran::Done(0));
+    assert_eq!(tree(&to).len(), 1);
+}

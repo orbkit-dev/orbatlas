@@ -206,6 +206,9 @@ fn firmware(fw: &str) -> Result<&str> {
     }
 }
 
+/// What an add is told before each file it copies, `(copied, of)`; false cancels it (ATL-12).
+pub type Watch<'a> = &'a dyn Fn(usize, usize) -> bool;
+
 /// Whether `group` names what a store can hold: `<platform>/firmware/<fw>`,
 /// `<platform>/callers/<id>` or `hardware`.
 pub fn is_group(group: &str) -> bool {
@@ -359,8 +362,16 @@ impl Store {
     }
 
     /// Copy `files` (relative to `src`) to `dest` (relative to the store), hash each copy, and
-    /// record it. No destination may exist yet.
-    fn copy_in(&self, src: &Path, files: &[PathBuf], dest: &str) -> Result<Vec<Row>> {
+    /// record it. No destination may exist yet. `watch` is told how many of how many are copied
+    /// before each file; answered false, the files copied are removed with `dest`, the manifest is
+    /// put back as it was, and the add is refused as cancelled (ATL-12).
+    fn copy_in(
+        &self,
+        src: &Path,
+        files: &[PathBuf],
+        dest: &str,
+        watch: Watch<'_>,
+    ) -> Result<Vec<Row>> {
         let known: BTreeSet<String> = self.manifest()?.into_iter().map(|r| r.path).collect();
         for rel in files {
             let path = format!("{dest}/{}", slashed(rel));
@@ -375,8 +386,26 @@ impl Store {
                 return Err(Error(format!("{path} is in the store already")));
             }
         }
-        let mut rows = Vec::new();
-        for rel in files {
+        let manifest = self.root.join(MANIFEST);
+        let before = std::fs::read(&manifest).map_err(io(&manifest))?;
+        let dir = self.root.join(dest);
+        let new_dir = !dir.exists();
+        let mut rows: Vec<Row> = Vec::new();
+        for (i, rel) in files.iter().enumerate() {
+            if !watch(i, files.len()) {
+                for r in &rows {
+                    let path = self.root.join(&r.path);
+                    std::fs::remove_file(&path).map_err(io(&path))?;
+                }
+                if new_dir && dir.exists() {
+                    std::fs::remove_dir_all(&dir).map_err(io(&dir))?;
+                }
+                std::fs::write(&manifest, &before).map_err(io(&manifest))?;
+                return Err(Error(format!(
+                    "cancelled after {i} of {} file(s): nothing of {dest} is kept",
+                    files.len()
+                )));
+            }
             let from = src.join(rel);
             let path = format!("{dest}/{}", slashed(rel));
             let to = self.root.join(&path);
@@ -432,6 +461,17 @@ impl Store {
     /// `add-firmware`: a dump of a console's modules, laid out as on the console (it holds
     /// `system/`), into `<platform>/firmware/<fw>/`: every ELF and SELF in it, by magic.
     pub fn add_firmware(&self, dump: &Path, platform_: &str, fw: &str) -> Result<Added> {
+        self.add_firmware_watched(dump, platform_, fw, &|_, _| true)
+    }
+
+    /// [`Self::add_firmware`], `watch` told how far the copy is and asked whether to go on.
+    pub fn add_firmware_watched(
+        &self,
+        dump: &Path,
+        platform_: &str,
+        fw: &str,
+        watch: Watch<'_>,
+    ) -> Result<Added> {
         let (platform_, fw) = (platform(platform_)?, firmware(fw)?);
         if !dump.join("system").is_dir() {
             return Err(Error(format!(
@@ -447,7 +487,7 @@ impl Store {
         if keep.is_empty() {
             return Err(Error(format!("{}: no ELF or SELF in it", dump.display())));
         }
-        let copied = self.copy_in(dump, &keep, &dest)?;
+        let copied = self.copy_in(dump, &keep, &dest, watch)?;
         Ok(Added {
             copied,
             skipped,
@@ -464,6 +504,17 @@ impl Store {
         dir: &Path,
         id: Option<&str>,
         platform_: Option<&str>,
+    ) -> Result<Added> {
+        self.add_callers_watched(dir, id, platform_, &|_, _| true)
+    }
+
+    /// [`Self::add_callers`], `watch` told how far the copy is and asked whether to go on.
+    pub fn add_callers_watched(
+        &self,
+        dir: &Path,
+        id: Option<&str>,
+        platform_: Option<&str>,
+        watch: Watch<'_>,
     ) -> Result<Added> {
         let dir = std::fs::canonicalize(dir).map_err(io(dir))?;
         let sfo = dir.join("sce_sys/param.sfo");
@@ -503,7 +554,7 @@ impl Store {
         if !keep.iter().any(|p| p != Path::new("sce_sys/param.sfo")) {
             return Err(Error(format!("{}: no ELF or SELF in it", dir.display())));
         }
-        let copied = self.copy_in(&dir, &keep, &dest)?;
+        let copied = self.copy_in(&dir, &keep, &dest, watch)?;
         Ok(Added {
             copied,
             skipped,
@@ -534,7 +585,7 @@ impl Store {
             )));
         }
         let parent = log.parent().unwrap_or(Path::new("."));
-        let copied = self.copy_in(parent, &[PathBuf::from(name)], HARDWARE)?;
+        let copied = self.copy_in(parent, &[PathBuf::from(name)], HARDWARE, &|_, _| true)?;
         Ok(Added {
             copied,
             skipped: Vec::new(),

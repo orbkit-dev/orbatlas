@@ -73756,5 +73756,42 @@
         }
       ]
     ]
-  }
+  },
+  "jobs": [
+    [
+      {
+        "job": "regenerate"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "regenerate"
+            },
+            "lines": [
+              "measure: measured/libSceTiny.json",
+              "measure: measured/libSceTinyCaller.json",
+              "measured/libSceTinyOuter.json: libSceTinyOuter: no image of the store's ps4/firmware/11.00/system/common/lib exports it (the store is <store>)",
+              "FAILED  hardware/2026-09-28-tiny.json: context is a list of tags",
+              "2 difference(s) or failure(s)"
+            ],
+            "done": 2,
+            "total": 3,
+            "state": {
+              "state": "failed",
+              "why": "the run failed: measured/ and orbatlas.toml are kept as they were"
+            }
+          },
+          "finished": {
+            "Err": {
+              "refused": {
+                "field": null,
+                "why": "regenerating measured/ failed: the run failed: measured/ and orbatlas.toml are kept as they were"
+              }
+            }
+          }
+        }
+      }
+    ]
+  ]
 }

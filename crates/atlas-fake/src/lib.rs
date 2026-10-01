@@ -58,6 +58,8 @@ use atlas_api::{
 use atlas_api::{CodeLine, Followed, GlobalProposal, Listing, TrialAsk, View};
 
 mod constants;
+mod jobs;
+pub use jobs::{job_gaps, JobRecord};
 mod project;
 pub use project::FakeProjects;
 mod shapes;
@@ -132,6 +134,10 @@ pub struct Recording {
     /// The code view's answers (ATL-2.4).
     #[serde(default)]
     pub code_views: CodeViews,
+    /// ATL-12: the answer to each job recorded, each started of the project as it was left by the
+    /// jobs before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<(atlas_api::Job, Result<JobRecord, Refusal>)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -157,6 +163,10 @@ pub const HOW_TO_RECORD: &str =
 /// recordings/tiny.json, as committed.
 pub const TINY: &str = include_str!("../recordings/tiny.json");
 
+/// recordings/stale.json, as committed (ATL-12): tiny's project with measured/ made with another
+/// measuring digest and a library of the store not measured, and the jobs that set it right.
+pub const STALE: &str = include_str!("../recordings/stale.json");
+
 pub struct Fake {
     /// The recording as it was read: what Discard goes back to.
     base: Recording,
@@ -168,6 +178,7 @@ pub struct Fake {
     done: Vec<(Recording, Edit, String)>,
     undone: Vec<(Edit, String)>,
     saved: bool,
+    jobs: jobs::Jobs,
 }
 
 impl Fake {
@@ -180,6 +191,7 @@ impl Fake {
             done: Vec::new(),
             undone: Vec::new(),
             saved: false,
+            jobs: jobs::Jobs::default(),
         }
     }
 
@@ -202,6 +214,15 @@ impl Fake {
         match serde_json::from_str::<Recording>(TINY) {
             Ok(r) => Fake::new(r),
             Err(e) => panic!("recordings/tiny.json does not read as atlas-api's types: {e}"),
+        }
+    }
+
+    /// tiny's project with measured/ stale (ATL-12), committed as recordings/stale.json and made
+    /// by `cargo xtask record`.
+    pub fn stale() -> Fake {
+        match serde_json::from_str::<Recording>(STALE) {
+            Ok(r) => Fake::new(r),
+            Err(e) => panic!("recordings/stale.json does not read as atlas-api's types: {e}"),
         }
     }
 
@@ -867,6 +888,14 @@ impl Atlas for Fake {
             revision: self.revision,
             message,
         })
+    }
+
+    fn start_job(&mut self, start: atlas_api::StartJob) -> Result<atlas_api::Started, Refusal> {
+        self.start(start)
+    }
+
+    fn finish_job(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {
+        self.finish(id)
     }
 }
 

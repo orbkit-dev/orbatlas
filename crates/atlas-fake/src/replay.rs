@@ -4,12 +4,12 @@
 //! so no answer rests on another's edit.
 
 use atlas_api::{
-    Atlas, CallAt, CheckAsk, Command, Edit, FormFor, FunctionId, ListQuery, LocalId, PageId,
-    StepAt, TokenAt, TrialAsk, View,
+    Atlas, CallAt, CheckAsk, Command, Edit, FormFor, FunctionId, Job, ListQuery, LocalId, PageId,
+    StartJob, StepAt, TokenAt, TrialAsk, View,
 };
 use serde_json::Value;
 
-use crate::{FamilyAsked, HeadersAsked, Recording};
+use crate::{FamilyAsked, HeadersAsked, JobRecord, Recording};
 
 /// Every question a recording answers, without the answers.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,6 +49,8 @@ pub struct Questions {
     pub follows: Vec<(View, CallAt)>,
     pub trials: Vec<TrialAsk>,
     pub globals: Vec<TokenAt>,
+    /// ATL-12: the jobs, each started of a fresh Atlas after the commands, in order.
+    pub jobs: Vec<Job>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -113,12 +115,16 @@ impl Questions {
             follows: keys(&c.follows),
             trials: keys(&c.trials),
             globals: keys(&c.globals),
+            jobs: keys(&r.jobs),
         }
     }
 }
 
 /// A command, and its message or its refusal.
 pub type Answered = (Edit, Result<String, atlas_api::Refusal>);
+
+/// A job, and its record or its refusal (ATL-12).
+pub type JobAnswered = (Job, Result<JobRecord, atlas_api::Refusal>);
 
 /// What opens the Atlas asked: once for the queries, and again for each command.
 pub type Open<'a> = &'a mut dyn FnMut() -> Result<Box<dyn Atlas>, String>;
@@ -130,7 +136,57 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     let mut r = ask_queries(q, a.as_ref());
     drop(a);
     r.commands = ask_commands(q, open)?;
+    r.jobs = ask_jobs(q, open)?;
     Ok(r)
+}
+
+/// How long a job asked of a recording may run.
+const JOB_LIMIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// Each job of `q`, started of a fresh Atlas of `open`'s and waited for: its refusal, or its end,
+/// the answer to finishing it and the project after that.
+pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
+    let mut out = Vec::new();
+    for job in &q.jobs {
+        let mut b = open()?;
+        let against = b.revision();
+        let started = match b.start_job(StartJob {
+            against,
+            job: job.clone(),
+        }) {
+            Ok(s) => s,
+            Err(r) => {
+                out.push((job.clone(), Err(r)));
+                continue;
+            }
+        };
+        let since = std::time::Instant::now();
+        let progress = loop {
+            let p = started.watch.progress();
+            if p.state.ended() {
+                break p;
+            }
+            if since.elapsed() > JOB_LIMIT {
+                started.watch.cancel();
+                return Err(format!("{} ran past {JOB_LIMIT:?}", job.words()));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let finished = b.finish_job(started.id).map(|a| a.message);
+        let project = match &finished {
+            Ok(_) => b.project(b.revision()).ok(),
+            Err(_) => None,
+        };
+        out.push((
+            job.clone(),
+            Ok(JobRecord {
+                progress,
+                finished,
+                project,
+            }),
+        ));
+    }
+    Ok(out)
 }
 
 /// Each command of `q`, asked of a fresh Atlas of `open`'s: its message, or its refusal.

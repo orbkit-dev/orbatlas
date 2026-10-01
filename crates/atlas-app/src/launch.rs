@@ -116,6 +116,8 @@ pub struct Inputs {
     pub pinned_pages: bool,
     /// The home directory, where an image the store lacks is shown as `~/…`.
     pub home: Option<PathBuf>,
+    /// Where a measuring job keeps each caller image's sweep (ATL-12); `None` recomputes every one.
+    pub sweep_cache: Option<PathBuf>,
 }
 
 impl Inputs {
@@ -139,6 +141,7 @@ impl Inputs {
             settings,
             pinned_pages: true,
             home: None,
+            sweep_cache: None,
         }
     }
 }

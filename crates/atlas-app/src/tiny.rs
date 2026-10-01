@@ -389,7 +389,146 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         "external/ps4libdoc/known-names.json",
         &serde_json::to_string_pretty(&known).map_err(|e| e.to_string())?,
     )?;
+    // ATL-12: a project file, so the jobs find the store and the firmware it measures at.
+    write(
+        atlas_project::PROJECT_FILE,
+        &project_file(&crate::commands::project::running().measuring_digest)?,
+    )?;
     constants(scratch, settings)
+}
+
+/// tiny's orbatlas.toml: made with `digest`, needing firmware 11.00 of the store.
+fn project_file(digest: &str) -> Result<String, String> {
+    let mut file = atlas_project::ProjectFile::new(atlas_project::Tool {
+        commit: "0".repeat(40),
+        measuring_digest: digest.into(),
+    });
+    file.store.needs = vec!["ps4/firmware/11.00".into()];
+    file.to_toml().map_err(|e| e.to_string())
+}
+
+/// The directory of tiny's stale project below the scratch directory (ATL-12).
+pub const STALE: &str = "stale";
+
+/// What tiny's stale project is shown as.
+pub const STALE_ROOT: &str = "tiny-stale";
+
+/// A copy of each file below `from` at the same place below `to`.
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(io(to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(io(from.display()))? {
+        let path = entry.map_err(io(from.display()))?.path();
+        let dest = to.join(path.file_name().unwrap_or_default());
+        if path.is_dir() {
+            copy_tree(&path, &dest)?;
+        } else {
+            std::fs::copy(&path, &dest).map_err(io(path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// tiny's project made again at `<scratch>/stale` from the one [`build`] made there (ATL-12):
+/// its measured/ made with another measuring digest (orbatlas.toml records zeros), and with
+/// neither libSceTinyCaller's file, so a library of the store is not measured, nor
+/// libSceTinyOuter's, which no image of the store's system/common/lib exports, nor tiny's console
+/// run, which is no record `measure --all` reads; beside it the
+/// store, the dump and a title (`apps/`, the caller) to add. Made afresh each time.
+pub fn stale(scratch: &Path) -> Result<PathBuf, String> {
+    let to = scratch.join(STALE);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
+    }
+    for dir in [REPO, "store", "freebsd", "dump"] {
+        copy_tree(&scratch.join(dir), &to.join(dir))?;
+    }
+    let apps = to.join("apps");
+    std::fs::create_dir_all(&apps).map_err(io(apps.display()))?;
+    std::fs::copy(
+        scratch.join(format!("dump/system/common/lib/{TINY_CALLER}.sprx")),
+        apps.join("caller.sprx"),
+    )
+    .map_err(io("the title"))?;
+    let repo = to.join(REPO);
+    for lib in [TINY_CALLER, TINY_OUTER] {
+        let path = repo.join(format!("measured/{lib}.json"));
+        std::fs::remove_file(&path).map_err(io(path.display()))?;
+    }
+    // No console run: tiny's run is no record measure --all regenerates hardware/ from.
+    let hardware = repo.join("hardware");
+    std::fs::remove_dir_all(&hardware).map_err(io(hardware.display()))?;
+    std::fs::create_dir_all(&hardware).map_err(io(hardware.display()))?;
+    let file = repo.join(atlas_project::PROJECT_FILE);
+    std::fs::write(&file, project_file(&"0".repeat(64))?).map_err(io(file.display()))?;
+    Ok(to)
+}
+
+/// tiny's stale project opened as the desktop opens a project: with what opening it noticed
+/// (`Project::check`), the digest's note the one Regenerate sets right.
+pub fn open_stale(stale: &Path, settings: &Settings) -> Result<App, String> {
+    let repo = stale.join(REPO);
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    let project = atlas_project::Project::open(Path::new(".")).map_err(|e| e.to_string())?;
+    let locator = atlas_project::Locator {
+        home: None,
+        store_var: Some(STORE.into()),
+    };
+    let found = project.check(&crate::commands::project::running(), &locator);
+    let note = found
+        .iter()
+        .position(|f| matches!(f, atlas_project::Finding::Digest { .. }));
+    let notes = found.iter().map(|f| f.to_string()).collect();
+    Ok(App::open(
+        inputs(settings),
+        Some(PathBuf::from(STORE)),
+        TINY,
+        STALE_ROOT,
+    )?
+    .noted(notes)
+    .regenerable(note))
+}
+
+/// The jobs recorded of tiny's stale project, in order, each of the project the ones before it
+/// left: refusals naming each field, a firmware and a title added, the library the store holds
+/// unmeasured measured, and measured/ regenerated.
+pub fn stale_jobs() -> Vec<atlas_api::Job> {
+    use atlas_api::Job;
+    let firmware = |dump: &str, platform: &str, firmware: &str| Job::AddFirmware {
+        dump: dump.into(),
+        platform: platform.into(),
+        firmware: firmware.into(),
+    };
+    let measure = |library: &str, firmware: Option<&str>| Job::Measure {
+        library: library.into(),
+        firmware: firmware.map(str::to_string),
+    };
+    vec![
+        firmware("../nowhere", "ps4", "9.00"),
+        firmware("../dump", "ps3", "9.00"),
+        firmware("../dump", "ps4", "9"),
+        firmware("../dump", "ps4", "11.00"),
+        firmware("../dump", "ps4", "9.00"),
+        Job::AddTitle {
+            dir: "../nowhere".into(),
+            id: Some("tinyapps".into()),
+        },
+        Job::AddTitle {
+            dir: "../apps".into(),
+            id: Some("NOT AN ID".into()),
+        },
+        Job::AddTitle {
+            dir: "../apps".into(),
+            id: None,
+        },
+        Job::AddTitle {
+            dir: "../apps".into(),
+            id: Some("tinyapps".into()),
+        },
+        measure("libSceTinyNothing", None),
+        measure(TINY_CALLER, Some("8.00")),
+        measure(TINY_CALLER, None),
+        Job::Regenerate,
+    ]
 }
 
 /// The set of constants [`CONSTANTS`], made through the application and saved as a person makes

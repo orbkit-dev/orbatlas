@@ -24,6 +24,11 @@ pub fn recording_file() -> PathBuf {
     crate::tools::root().join("crates/atlas-fake/recordings/tiny.json")
 }
 
+/// The stale project's recording (ATL-12).
+pub fn stale_file() -> PathBuf {
+    crate::tools::root().join("crates/atlas-fake/recordings/stale.json")
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let check = match args {
         [] => false,
@@ -34,21 +39,27 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&scratch);
     let made = render(&scratch);
     let _ = std::fs::remove_dir_all(&scratch);
-    let (text, gaps) = made?;
-    let path = recording_file();
+    let (text, stale, gaps) = made?;
+    let files = [(recording_file(), text), (stale_file(), stale)];
     if check {
-        let was = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if was != text {
-            return Err(format!(
-                "{} differs from what atlas-app answers: run `cargo xtask record`",
-                path.display()
-            ));
+        for (path, text) in &files {
+            let was =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if was != *text {
+                return Err(format!(
+                    "{} differs from what atlas-app answers: run `cargo xtask record`",
+                    path.display()
+                ));
+            }
+            println!("record: {} is what atlas-app answers", path.display());
         }
-        println!("record: {} is what atlas-app answers", path.display());
         return Ok(());
     }
-    std::fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("record: {}; {} gaps", path.display(), gaps.len());
+    for (path, text) in &files {
+        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("record: {}", path.display());
+    }
+    println!("record: {} gaps", gaps.len());
     for g in gaps {
         println!("  {g}");
     }
@@ -89,18 +100,47 @@ pub fn project(scratch: &Path) -> Result<impl FnMut() -> Result<Box<dyn Atlas>, 
     )
 }
 
-/// The recording's text, as committed, and the fake's gaps in it.
-pub fn render(scratch: &Path) -> Result<(String, Vec<String>), String> {
+/// The recordings' texts, as committed (tiny's and the stale project's), and the fake's gaps in
+/// them.
+pub fn render(scratch: &Path) -> Result<(String, String, Vec<String>), String> {
     let mut open = project(scratch)?;
     let q = {
         let a = open()?;
         questions(a.as_ref())?
     };
     let r = replay::ask(&q, &mut open)?;
-    let gaps = atlas_fake::Fake::new(r.clone()).gaps();
-    let mut text = serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?;
-    text.push('\n');
-    Ok((text, gaps))
+    let s = stale(scratch)?;
+    let mut gaps = atlas_fake::Fake::new(r.clone()).gaps();
+    gaps.extend(atlas_fake::job_gaps(&[&r, &s]));
+    let text = |r: &Recording| -> Result<String, String> {
+        let mut text = serde_json::to_string_pretty(r).map_err(|e| e.to_string())?;
+        text.push('\n');
+        Ok(text)
+    };
+    Ok((text(&r)?, text(&s)?, gaps))
+}
+
+/// The stale project's questions (ATL-12): the project, as opening it noticed its measured/ was
+/// made with another digest, and each job of `tiny::stale_jobs`.
+pub fn stale_questions() -> Questions {
+    Questions {
+        recorded_from: "atlas-app over tiny's project made stale (atlas_app::tiny::stale), \
+                        built from tiny.c by atlas-testkit (`cargo xtask record`)"
+            .into(),
+        project: true,
+        jobs: tiny::stale_jobs(),
+        ..Questions::default()
+    }
+}
+
+/// The stale project's recording, of a stale project made afresh from the one in `scratch`.
+pub fn stale(scratch: &Path) -> Result<Recording, String> {
+    let settings = settings()?;
+    let dir = tiny::stale(scratch)?;
+    let mut open = move || -> Result<Box<dyn Atlas>, String> {
+        Ok(Box::new(tiny::open_stale(&dir, &settings)?))
+    };
+    replay::ask(&stale_questions(), &mut open)
 }
 
 fn once<T: PartialEq>(v: &mut Vec<T>, x: T) {
@@ -181,6 +221,9 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
+    // ATL-12: Regenerate, which fails here (no image of the store's system/common/lib exports
+    // libSceTinyOuter) and leaves measured/ as it was.
+    q.jobs = vec![atlas_api::Job::Regenerate];
     Ok(q)
 }
 

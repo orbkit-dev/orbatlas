@@ -17,6 +17,8 @@ mod function;
 pub use function::*;
 mod code;
 pub use code::*;
+mod jobs;
+pub use jobs::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -958,6 +960,15 @@ pub trait Atlas: Send {
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
+    // ATL-12, the long jobs.
+    /// A job started against a revision, or refused naming the field of its form (`dump`,
+    /// `platform`, `firmware`, `dir`, `id`, `library`). Starting one changes nothing: the revision
+    /// stays.
+    fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal>;
+    /// A job that has ended, finished: one that succeeded applied, the revision bumped and its
+    /// message the answer; one that failed or was cancelled refused, nothing changed. A job still
+    /// running is refused.
+    fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal>;
 }
 
 #[cfg(test)]

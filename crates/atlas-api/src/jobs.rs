@@ -1,0 +1,189 @@
+//! ATL-12: the long jobs a front end starts and watches: a firmware's dump or a title added to the
+//! store, a library measured into measured/, and measured/ regenerated whole. A job is started
+//! against a revision ([`StartJob`]), watched through its [`JobWatch`] without asking the project
+//! (so a front end that asks the project on a worker thread reads its progress every frame without
+//! waiting behind a query), cancelled through it, and finished by [`crate::Atlas::finish_job`]: a
+//! job that succeeded is then applied and bumps the revision; one that failed or was cancelled
+//! changes nothing. A person picks a job's inputs, never a number (measured/ is the tool's).
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Revision;
+
+/// What a job does.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "job", rename_all = "snake_case")]
+pub enum Job {
+    /// Store > Add firmware…: a dump of a console's modules, laid out as on the console, as
+    /// `store add-firmware <dump> --platform <platform> --firmware <firmware>`.
+    AddFirmware {
+        dump: String,
+        platform: String,
+        firmware: String,
+    },
+    /// Store > Add title…: a caller corpus (a title, or Sony's applications with an id given), as
+    /// `store add-callers <dir> [--id <id>]`.
+    AddTitle { dir: String, id: Option<String> },
+    /// Library > Measure…: one library of the store into measured/, as `measure --library
+    /// <library> [--firmware <firmware>]` (the reference firmware unless given).
+    Measure {
+        library: String,
+        firmware: Option<String>,
+    },
+    /// The digest note's Regenerate: `measure --all` into a directory beside measured/, swapped in
+    /// only when the whole run succeeds, and this orbatlas's measuring digest recorded in
+    /// orbatlas.toml.
+    Regenerate,
+}
+
+impl Job {
+    /// Every kind of job, by [`Job::kind`]: what a recording answers one of each.
+    pub const KINDS: [&'static str; 4] = ["add_firmware", "add_title", "measure", "regenerate"];
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Job::AddFirmware { .. } => "add_firmware",
+            Job::AddTitle { .. } => "add_title",
+            Job::Measure { .. } => "measure",
+            Job::Regenerate => "regenerate",
+        }
+    }
+
+    /// In words, as a progress dialog heads it.
+    pub fn words(&self) -> String {
+        match self {
+            Job::AddFirmware {
+                dump,
+                platform,
+                firmware,
+            } => format!("adding {platform} {firmware} from {dump} to the store"),
+            Job::AddTitle { dir, id: Some(id) } => format!("adding {dir} to the store as {id}"),
+            Job::AddTitle { dir, id: None } => format!("adding {dir} to the store"),
+            Job::Measure {
+                library,
+                firmware: Some(fw),
+            } => format!("measuring {library} at firmware {fw}"),
+            Job::Measure { library, .. } => format!("measuring {library}"),
+            Job::Regenerate => "regenerating measured/".into(),
+        }
+    }
+}
+
+/// A job asked for, against the revision it was made at, as a command is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartJob {
+    pub against: Revision,
+    pub job: Job,
+}
+
+/// A job started, by its number in the project open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct JobId(pub u64);
+
+/// Where a job is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum JobState {
+    Running,
+    /// Done: what finishing it applies.
+    Succeeded {
+        message: String,
+    },
+    /// Stopped by what it ran into; finishing it changes nothing.
+    Failed {
+        why: String,
+    },
+    /// Cancelled; finishing it changes nothing.
+    Cancelled,
+}
+
+impl JobState {
+    pub fn ended(&self) -> bool {
+        !matches!(self, JobState::Running)
+    }
+}
+
+/// What a job has done so far: its lines, as atlas-cli prints them, and how far it is where that
+/// is known (`done` of `total` files).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobProgress {
+    pub job: Job,
+    pub lines: Vec<String>,
+    pub done: u32,
+    pub total: Option<u32>,
+    pub state: JobState,
+}
+
+/// A running job, as its starter watches it: read without asking the project, so it never waits
+/// behind a query.
+pub trait JobWatch: Send + Sync {
+    fn progress(&self) -> JobProgress;
+    /// Ask it to stop. It is [`JobState::Cancelled`] from then on, and what it made is never
+    /// applied; the work it is in the middle of may run on until its next step, unseen.
+    fn cancel(&self);
+}
+
+/// A job started: its number, and its watch.
+#[derive(Clone)]
+pub struct Started {
+    pub id: JobId,
+    pub watch: Arc<dyn JobWatch>,
+}
+
+impl std::fmt::Debug for Started {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Started").field("id", &self.id).finish()
+    }
+}
+
+/// An action a note of the project offers: the note it is beside (its index in
+/// [`crate::Project::notes`]), its button's title and the job it starts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteAction {
+    pub note: usize,
+    pub title: String,
+    pub job: Job,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_serialises_by_its_kind_and_every_kind_is_listed() {
+        let jobs = [
+            Job::AddFirmware {
+                dump: "d".into(),
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+            },
+            Job::AddTitle {
+                dir: "t".into(),
+                id: None,
+            },
+            Job::Measure {
+                library: "libSceTiny".into(),
+                firmware: None,
+            },
+            Job::Regenerate,
+        ];
+        for j in &jobs {
+            let v = serde_json::to_value(j).expect("serialises");
+            assert_eq!(v["job"], j.kind());
+            assert!(Job::KINDS.contains(&j.kind()));
+        }
+        assert_eq!(jobs.len(), Job::KINDS.len());
+        // Control: a job of a kind atlas-api does not know is refused.
+        assert!(serde_json::from_value::<Job>(serde_json::json!({"job": "format_disk"})).is_err());
+    }
+
+    #[test]
+    fn only_a_running_job_has_not_ended() {
+        assert!(!JobState::Running.ended());
+        assert!(JobState::Cancelled.ended());
+        // Control: a failure has ended too.
+        assert!(JobState::Failed { why: "x".into() }.ended());
+    }
+}

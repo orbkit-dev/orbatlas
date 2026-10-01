@@ -436,6 +436,18 @@ impl Atlas for App {
             p.firmware = Some(fw.clone());
         }
         p.notes = notes;
+        // ATL-12: the digest note sets itself right with Regenerate.
+        p.actions = self
+            .digest_note
+            .filter(|i| *i < p.notes.len())
+            .map(|note| NoteAction {
+                note,
+                title: "Regenerate".into(),
+                job: Job::Regenerate,
+            })
+            .into_iter()
+            .collect();
+        p.unmeasured = self.held.borrow_mut().unmeasured();
         Ok(p)
     }
 
@@ -449,7 +461,10 @@ impl Atlas for App {
                         why,
                     })?;
                 let n = store.groups.len();
-                self.held.borrow_mut().store = Some(PathBuf::from(path));
+                let mut held = self.held.borrow_mut();
+                held.store = Some(PathBuf::from(path));
+                held.store_libraries = None;
+                drop(held);
                 format!("the store at {path}: {n} group(s)")
             }
             ProjectChange::Firmware { platform, firmware } => {
@@ -659,6 +674,47 @@ impl Atlas for App {
         let after = self.edits_of(&library)?;
         let message = messages.join(" · ");
         self.history.edited(before, after, message.clone());
+        self.applied(message)
+    }
+
+    fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
+        self.at(start.against)?;
+        let unsaved = !self.history.summary().undo.is_empty();
+        let place = self.held.borrow().place();
+        jobs::start(&mut self.jobs, &start.job, &place, unsaved)
+    }
+
+    fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal> {
+        if self.jobs.measuring(id) && !self.history.summary().undo.is_empty() {
+            return Err(refused(
+                "the session has unsaved edits: save or discard them, then finish the job",
+            ));
+        }
+        let (staged, message, staging) = self.jobs.take(id)?;
+        jobs::apply(&staged, staging.as_deref())
+            .map_err(|e| refused(format!("{message}: not applied ({e}); nothing changed")))?;
+        let mut held = self.held.borrow_mut();
+        held.store_libraries = None;
+        match staged {
+            jobs::Staged::Store => {
+                drop(held);
+                self.history.changed();
+            }
+            jobs::Staged::File { .. } | jobs::Staged::Measured { .. } => {
+                // measured/ changed under the session: it is read again on the next query.
+                held.workbench = None;
+                held.site = None;
+                drop(held);
+                if matches!(staged, jobs::Staged::Measured { .. }) {
+                    if let Some(i) = self.digest_note.take() {
+                        if i < self.notes.len() {
+                            self.notes.remove(i);
+                        }
+                    }
+                }
+                self.history.discarded();
+            }
+        }
         self.applied(message)
     }
 }

@@ -16,10 +16,22 @@ pub enum Menu {
     View,
     Go,
     Token,
+    /// ATL-12: what the store holds.
+    Store,
+    /// ATL-12: a library measured.
+    Library,
 }
 
 impl Menu {
-    pub const ALL: [Menu; 5] = [Menu::File, Menu::Edit, Menu::View, Menu::Go, Menu::Token];
+    pub const ALL: [Menu; 7] = [
+        Menu::File,
+        Menu::Edit,
+        Menu::View,
+        Menu::Go,
+        Menu::Token,
+        Menu::Store,
+        Menu::Library,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -28,6 +40,8 @@ impl Menu {
             Menu::View => "View",
             Menu::Go => "Go",
             Menu::Token => "Token",
+            Menu::Store => "Store",
+            Menu::Library => "Library",
         }
     }
 }
@@ -87,6 +101,9 @@ pub const COMMANDS: &[CommandDef] = &[
     def("token.uses", "Show every use", Menu::Token),
     def("token.value", "Name this value only", Menu::Token),
     def("token.global", "Its structure or range…", Menu::Token),
+    def("store.add-firmware", "Add firmware…", Menu::Store),
+    def("store.add-title", "Add title…", Menu::Store),
+    def("library.measure", "Measure…", Menu::Library),
 ];
 
 pub fn command(id: &str) -> Option<&'static CommandDef> {

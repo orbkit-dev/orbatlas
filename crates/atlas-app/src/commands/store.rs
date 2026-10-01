@@ -113,7 +113,7 @@ pub fn store(command: &StoreCommand, locator: &Locator, io: &mut Io<'_>) -> i32 
 }
 
 /// What an `add-*` copied and skipped.
-fn report(a: &Added, io: &mut Io<'_>) {
+pub fn report(a: &Added, io: &mut Io<'_>) {
     let bytes: u64 = a.copied.iter().map(|r| r.bytes).sum();
     io.out(&format!(
         "{}: {} file(s), {bytes} bytes copied and recorded in {MANIFEST}",

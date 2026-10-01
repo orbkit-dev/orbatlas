@@ -209,6 +209,17 @@ impl Context {
         Ok(self.images.get(firmware).map_or(&[], Vec::as_slice))
     }
 
+    /// The libraries the images of `firmware`'s system modules export, every one: what can be
+    /// measured there (ATL-12).
+    pub fn libraries(&mut self, firmware: &str) -> Result<BTreeSet<String>, String> {
+        let dir = self.system_lib(firmware)?;
+        Ok(self
+            .images(firmware, &dir)?
+            .iter()
+            .flat_map(|i| i.libraries.iter().cloned())
+            .collect())
+    }
+
     /// FreeBSD 11's syscalls.master at the project's pin, and the commit it is recorded by.
     fn kernel_table(&self, library: &str) -> Result<(PathBuf, String), String> {
         let pin = self.project.file.pins.get(FREEBSD_PIN).ok_or_else(|| {
@@ -357,7 +368,7 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
 }
 
 /// Where a library of `firmware` lies below measured/.
-fn rel_of(library: &str, firmware: &str) -> String {
+pub fn rel_of(library: &str, firmware: &str) -> String {
     if firmware == atlas_format::conventions::REFERENCE {
         format!("{library}.json")
     } else {
@@ -377,22 +388,17 @@ fn one(ctx: &mut Context, library: &str, m: &InProject, io: &mut Io<'_>) -> i32 
             return 1;
         }
     };
-    for note in &found.notes {
-        io.err(&format!("note: {note}"));
-    }
-    io.err(&format!("inputs: {}", found.command_line()));
     let out = m
         .out
         .clone()
         .unwrap_or_else(|| ctx.measured().join(rel_of(library, &firmware)));
     if !m.check {
-        let per_image = Measure {
-            out: Some(out),
-            stdout: m.stdout,
-            ..found.measure
-        };
-        return super::measure::measure(&per_image, io);
+        return measure_found(found, &out, m.stdout, io);
     }
+    for note in &found.notes {
+        io.err(&format!("note: {note}"));
+    }
+    io.err(&format!("inputs: {}", found.command_line()));
     let text = match measured_text(&found.measure) {
         Ok((text, _)) => text,
         Err(e) => {
@@ -407,6 +413,22 @@ fn one(ctx: &mut Context, library: &str, m: &InProject, io: &mut Io<'_>) -> i32 
         io.err(&format!("{}: not what its inputs give now", out.display()));
         1
     }
+}
+
+/// `found` measured into `out` (or to `io`'s out with `stdout`) by the per-image form's path, its
+/// notes and its per-image command line printed first: `measure --library`, and the desktop's
+/// Library > Measure (ATL-12), which gives a file beside measured/ that it moves into place.
+pub fn measure_found(found: Found, out: &Path, stdout: bool, io: &mut Io<'_>) -> i32 {
+    for note in &found.notes {
+        io.err(&format!("note: {note}"));
+    }
+    io.err(&format!("inputs: {}", found.command_line()));
+    let per_image = Measure {
+        out: Some(out.to_path_buf()),
+        stdout,
+        ..found.measure
+    };
+    super::measure::measure(&per_image, io)
 }
 
 /// The measured file `m` gives, rendered, and its document: the per-image form's path.
@@ -524,10 +546,48 @@ impl Sink<'_, '_> {
 /// gives it. Written into `out` (by default the project's measured/), or with `check` compared
 /// with it, writing nothing. A file there that nothing gives is reported, never removed.
 fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i32 {
+    let to = out.map_or_else(|| ctx.measured(), Path::to_path_buf);
+    match all_into(ctx, &to, &to, check, &|| false, io) {
+        Ran::Done(code) => code,
+        Ran::Cancelled => 1,
+    }
+}
+
+/// How [`all_into`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ran {
+    /// 0 every file given (and, with `check`, current), 1 a difference or a failure.
+    Done(i32),
+    /// `cancelled` answered true between two files: what was written so far is not every file.
+    Cancelled,
+}
+
+/// The files measured/ holds that `measure --all` regenerates, README.md aside: how many it
+/// writes when it succeeds.
+pub fn regenerated(ctx: &Context) -> usize {
+    let measured = ctx.measured();
+    let mut there = BTreeSet::new();
+    files(&measured, &measured, &mut there);
+    there.remove("README.md");
+    there.len()
+}
+
+/// `measure --all` written into (or, with `check`, compared with) `to`, every file of the
+/// project's measured/ regenerated; a file of `there` that nothing gives is a failure (`there` is
+/// `to` for atlas-cli, the project's measured/ for the desktop's Regenerate, which writes into a
+/// directory beside it, ATL-12). `cancelled` is asked before each file.
+pub fn all_into(
+    ctx: &mut Context,
+    to: &Path,
+    there: &Path,
+    check: bool,
+    cancelled: &dyn Fn() -> bool,
+    io: &mut Io<'_>,
+) -> Ran {
     let measured = ctx.measured();
     let reference = atlas_format::conventions::REFERENCE;
     let mut sink = Sink {
-        to: out.map_or_else(|| measured.clone(), Path::to_path_buf),
+        to: to.to_path_buf(),
         check,
         given: BTreeSet::new(),
         bad: 0,
@@ -554,6 +614,9 @@ fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i
     }
     for (firmware, dir) in &roots {
         for library in json_stems(dir) {
+            if cancelled() {
+                return Ran::Cancelled;
+            }
             let rel = rel_of(&library, firmware);
             let made = ctx
                 .find(&library, firmware)
@@ -591,6 +654,9 @@ fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i
                 continue;
             }
             for spec in by_library.remove(&library).unwrap_or_default() {
+                if cancelled() {
+                    return Ran::Cancelled;
+                }
                 match corpus(ctx, &doc, &spec) {
                     Ok(text) => sink.emit(&spec.rel, &text),
                     Err(e) => {
@@ -619,6 +685,9 @@ fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i
         .dir("external")
         .unwrap_or_else(|| ctx.project.root.join("external"))
         .join("ps4libdoc");
+    if cancelled() {
+        return Ran::Cancelled;
+    }
     match super::klog::given(&hardware, &external) {
         Ok(given) => {
             for g in given {
@@ -631,14 +700,14 @@ fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i
         Err(e) => sink.fail(&format!("FAILED  {e}")),
     }
     // measured/README.md is a person's, not an output.
-    let mut there = BTreeSet::new();
-    files(&sink.to, &sink.to, &mut there);
-    there.remove("README.md");
-    let stale: Vec<String> = there.difference(&sink.given).cloned().collect();
+    let mut held = BTreeSet::new();
+    files(there, there, &mut held);
+    held.remove("README.md");
+    let stale: Vec<String> = held.difference(&sink.given).cloned().collect();
     for rel in stale {
         sink.fail(&format!(
             "{}: nothing measure --all regenerates gives this file",
-            sink.to.join(&rel).display()
+            there.join(&rel).display()
         ));
     }
     let (n, bad) = (sink.given.len(), sink.bad);
@@ -656,7 +725,7 @@ fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i
             sink.written
         ));
     }
-    i32::from(bad > 0)
+    Ran::Done(i32::from(bad > 0))
 }
 
 /// `callers/<id>/<lib>.json` for the callee `doc`, from the store's corpus `<id>`.

@@ -201,11 +201,11 @@ pub fn open(
     let canonical = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let root = dir.to_path_buf();
     let store = locator.locate().map_err(|e| e.to_string())?;
-    let findings: Vec<String> = project
-        .check(&running(), locator)
-        .into_iter()
-        .map(|f| f.to_string())
-        .collect();
+    let found = project.check(&running(), locator);
+    let digest_note = found
+        .iter()
+        .position(|f| matches!(f, atlas_project::Finding::Digest { .. }));
+    let findings: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     let settings = settings?;
     let library = match library {
         Some(l) => l.to_string(),
@@ -223,11 +223,13 @@ pub fn open(
         xrefs_cache: home.map(atlas_measure::xrefs::cache_dir),
         hints: hints.filter(|h| h.is_dir()),
         home: home.map(Path::to_path_buf),
+        sweep_cache: Some(super::measure::sweep_cache(None, home)),
         ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)
     };
     let shown = canonical.display().to_string();
-    let app =
-        App::open(inputs, Some(store.root.clone()), &library, &shown)?.noted(findings.clone());
+    let app = App::open(inputs, Some(store.root.clone()), &library, &shown)?
+        .noted(findings.clone())
+        .regenerable(digest_note);
     Ok(Opened {
         app,
         library,

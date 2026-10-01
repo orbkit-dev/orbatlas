@@ -145,6 +145,68 @@ fn add_firmware_copies_every_elf_and_self_by_magic_and_the_controls_are_refused(
 }
 
 #[test]
+fn a_cancelled_add_takes_back_every_file_it_copied_and_the_manifest_is_as_it_was() {
+    let s = Scratch::new("cancelled");
+    let store = Store::init(&s.store()).expect("made");
+    let dump = s.0.join("dump");
+    for name in ["a", "b", "c"] {
+        write(
+            &dump.join(format!("system/common/lib/{name}.sprx")),
+            &elf(name.as_bytes()),
+        );
+    }
+    let title = s.0.join("title");
+    write(&title.join("eboot.bin"), &elf(b"eboot"));
+    write(&title.join("lib.sprx"), &elf(b"lib"));
+    // Something in the store already, which a cancelled add must leave as it is.
+    store
+        .add_hardware(&{
+            let log = s.0.join("run.klog");
+            write(&log, b"a line\n");
+            log
+        })
+        .expect("a log");
+    let manifest = std::fs::read(s.store().join("MANIFEST.tsv")).expect("the manifest");
+    let seen = std::sync::Mutex::new(Vec::new());
+    let stop_at = |n: usize| {
+        let seen = &seen;
+        move |i: usize, of: usize| {
+            seen.lock().expect("lock").push((i, of));
+            i < n
+        }
+    };
+    let e = store
+        .add_firmware_watched(&dump, "ps4", "1.00", &stop_at(2))
+        .expect_err("cancelled");
+    assert!(e.0.contains("cancelled after 2 of 3"), "{}", e.0);
+    assert_eq!(
+        *seen.lock().expect("lock"),
+        vec![(0, 3), (1, 3), (2, 3)],
+        "the watch is told before each file"
+    );
+    assert!(!s.store().join("ps4/firmware/1.00").exists());
+    let e = store
+        .add_callers_watched(&title, Some("tinyapps"), None, &stop_at(1))
+        .expect_err("cancelled");
+    assert!(e.0.contains("cancelled after 1 of 2"), "{}", e.0);
+    assert!(!s.store().join("ps4/callers/tinyapps").exists());
+    assert_eq!(
+        manifest,
+        std::fs::read(s.store().join("MANIFEST.tsv")).expect("the manifest")
+    );
+    assert_eq!(Ok((1, vec![])), store.verify());
+    // Control: watched to the end, both are added and recorded, and can be no more added again.
+    store
+        .add_firmware_watched(&dump, "ps4", "1.00", &stop_at(usize::MAX))
+        .expect("added");
+    store
+        .add_callers_watched(&title, Some("tinyapps"), None, &stop_at(usize::MAX))
+        .expect("added");
+    assert_eq!(Ok((6, vec![])), store.verify());
+    assert!(store.add_firmware(&dump, "ps4", "1.00").is_err());
+}
+
+#[test]
 fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_what_it_skipped() {
     let s = Scratch::new("callers");
     let store = Store::init(&s.store()).expect("made");

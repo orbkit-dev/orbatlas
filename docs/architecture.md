@@ -64,6 +64,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   A mismatch is refused as `Stale`, and the front end reads again.
 - **Answers** are typed. `Refused { field, why }` says which field of a form it is about, so the
   UI puts it there.
+- **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
+  regenerated. A job is started against a revision (`start_job`), watched through its `JobWatch`
+  without asking the project, so a front end reads its progress every frame and can cancel it, and
+  then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
+  or was cancelled changes nothing. atlas-fake replays recorded jobs line by line
+  (docs/measure.md).
 - Every choice carries its source in the same command. A command that would leave a name
   unsourced does not exist.
 

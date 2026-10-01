@@ -115,6 +115,10 @@ The commands, each a function of `Store`:
   not listed.
 - **list**: one line per firmware, corpus and the captures, with files and bytes.
 
+`add_firmware_watched` and `add_callers_watched` tell a watch how far the copy is before each file;
+answered false, they remove what they copied and put the manifest back as it was (the desktop's
+Cancel, ATL-12).
+
 A firmware or corpus is added once. To replace one, remove its directory and its rows from the
 manifest by hand, then add it again.
 

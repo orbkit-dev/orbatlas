@@ -1,0 +1,989 @@
+{
+  "recorded_from": "atlas-app over tiny's project made stale (atlas_app::tiny::stale), built from tiny.c by atlas-testkit (`cargo xtask record`)",
+  "revision": 1,
+  "functions": [
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Fy0Ob1yWhY8"
+      },
+      "Fy0Ob1yWhY8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gV8jh3eD1Zc"
+      },
+      "gV8jh3eD1Zc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ioQkKnMURgo"
+      },
+      "ioQkKnMURgo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NHwl+Alc8ng"
+      },
+      "NHwl+Alc8ng"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WYdwP6ksrn0"
+      },
+      "WYdwP6ksrn0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WB66evu8bsU"
+      },
+      "WB66evu8bsU"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "E3Rp6g2v5Mw"
+      },
+      "E3Rp6g2v5Mw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gQkZ4joSvXk"
+      },
+      "gQkZ4joSvXk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "--W0hmlwKvk"
+      },
+      "--W0hmlwKvk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PRTApTB7ZDA"
+      },
+      "PRTApTB7ZDA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "HT-9CWIJCDE"
+      },
+      "HT-9CWIJCDE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lk0q4r+hjVM"
+      },
+      "lk0q4r+hjVM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "N9l1zhDrtjs"
+      },
+      "N9l1zhDrtjs"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kdQEGUT7pfk"
+      },
+      "kdQEGUT7pfk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9BcDykPmo1I"
+      },
+      "9BcDykPmo1I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Rq1xxsMuDjE"
+      },
+      "Rq1xxsMuDjE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A8cHHZjjV1k"
+      },
+      "A8cHHZjjV1k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6RLHf-iTGKM"
+      },
+      "6RLHf-iTGKM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A0cpItARoDw"
+      },
+      "A0cpItARoDw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "-rgrC7sMLYM"
+      },
+      "-rgrC7sMLYM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PrU+N+Xx37k"
+      },
+      "PrU+N+Xx37k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lostWKnVOd0"
+      },
+      "lostWKnVOd0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "sEpKCG269lY"
+      },
+      "sEpKCG269lY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kAasipRXjIc"
+      },
+      "kAasipRXjIc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "TfhEONtxobc"
+      },
+      "TfhEONtxobc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6omtaPcmRII"
+      },
+      "6omtaPcmRII"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "zuAzpFFZhr8"
+      },
+      "zuAzpFFZhr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VmpZCMZVuEA"
+      },
+      "VmpZCMZVuEA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QvUA3xYh1PI"
+      },
+      "QvUA3xYh1PI"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "MJ0kZzetO8g"
+      },
+      "sceTinyTakesPath"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1ZoQ5gVVHjk"
+      },
+      "1ZoQ5gVVHjk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "JC2T1OVVGgc"
+      },
+      "JC2T1OVVGgc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QHb0dComj3M"
+      },
+      "QHb0dComj3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Affj1gsWKws"
+      },
+      "Affj1gsWKws"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      "sceTinyTakesMode"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "y8KQ-PJxzxI"
+      },
+      "sceTinyTakesBuffer"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "pl1SObUN+Jg"
+      },
+      "pl1SObUN+Jg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1VW3SlNoMFo"
+      },
+      "1VW3SlNoMFo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "fRXxGGDh09A"
+      },
+      "fRXxGGDh09A"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ch1BiGvCRMk"
+      },
+      "ch1BiGvCRMk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9uNm2j+b8xg"
+      },
+      "9uNm2j+b8xg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "nHh3N+W1C0Q"
+      },
+      "nHh3N+W1C0Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Sz2uzBwbJ3M"
+      },
+      "Sz2uzBwbJ3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VBbg0Nvry6I"
+      },
+      "VBbg0Nvry6I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NQu40oVObbY"
+      },
+      "NQu40oVObbY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "daSK3+x2RDQ"
+      },
+      "daSK3+x2RDQ"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "8IQEsfSk1oo"
+      },
+      "8IQEsfSk1oo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "InSuHaB0TEk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "4Bw8Q5-glr8"
+      },
+      "4Bw8Q5-glr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VGUlPSE6xJA"
+      },
+      "VGUlPSE6xJA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "LbMJYKtd3G4"
+      },
+      "LbMJYKtd3G4"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p4JK3wsKnQE"
+      },
+      "p4JK3wsKnQE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "t+UTkaNne-k"
+      },
+      "t+UTkaNne-k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p+6sGA-BYaY"
+      },
+      "p+6sGA-BYaY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "KusDFYx375Q"
+      },
+      "KusDFYx375Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "0s75ZeJXMU0"
+      },
+      "0s75ZeJXMU0"
+    ]
+  ],
+  "c": [],
+  "cards": [],
+  "menus": [],
+  "forms": [],
+  "steps": [],
+  "pages": [],
+  "versions": [],
+  "commands": [],
+  "layouts": [],
+  "layout": [],
+  "layout_steps": [],
+  "proposals": [],
+  "module_state": [],
+  "range_steps": [],
+  "function_views": {
+    "lists": [],
+    "declarations": [],
+    "evidence": [],
+    "fill_ins": [],
+    "carries": [],
+    "source_forms": [],
+    "checks": []
+  },
+  "constants": [],
+  "constant_sets": [],
+  "families": [],
+  "headers": [],
+  "arg_values": [],
+  "project": {
+    "root": "tiny-stale",
+    "store": {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 351888
+        }
+      ]
+    },
+    "platform": "ps4",
+    "firmware": "11.00",
+    "firmwares": [
+      {
+        "id": "11.00",
+        "text": "11.00"
+      }
+    ],
+    "libraries": [
+      {
+        "library": "libSceTiny",
+        "named": true,
+        "entries": 73,
+        "mean_percent": 19.730282
+      }
+    ],
+    "sets": [
+      "tiny"
+    ],
+    "notes": [
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c: use that orbatlas, or regenerate measured/ and record this one"
+    ],
+    "actions": [
+      {
+        "note": 0,
+        "title": "Regenerate",
+        "job": {
+          "job": "regenerate"
+        }
+      }
+    ],
+    "unmeasured": [
+      "libSceTinyCaller"
+    ]
+  },
+  "stores": [
+    {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 351888
+        }
+      ]
+    }
+  ],
+  "function_pages": [],
+  "code_views": {
+    "listings": [],
+    "listing_cards": [],
+    "listing_menus": [],
+    "follows": [],
+    "trials": [],
+    "globals": []
+  },
+  "jobs": [
+    [
+      {
+        "job": "add_firmware",
+        "dump": "../nowhere",
+        "platform": "ps4",
+        "firmware": "9.00"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "dump",
+            "why": "../nowhere: no system/ directory; the dump is laid out as on the console"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_firmware",
+        "dump": "../dump",
+        "platform": "ps3",
+        "firmware": "9.00"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "platform",
+            "why": "\"ps3\" is not a platform: ps4 or ps5"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_firmware",
+        "dump": "../dump",
+        "platform": "ps4",
+        "firmware": "9"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "firmware",
+            "why": "\"9\" is not a firmware version: digits.digits, e.g. 11.00"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_firmware",
+        "dump": "../dump",
+        "platform": "ps4",
+        "firmware": "11.00"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "firmware",
+            "why": "ps4/firmware/11.00 is in the store already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_firmware",
+        "dump": "../dump",
+        "platform": "ps4",
+        "firmware": "9.00"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "add_firmware",
+              "dump": "../dump",
+              "platform": "ps4",
+              "firmware": "9.00"
+            },
+            "lines": [
+              "<store>/ps4/firmware/9.00: 4 file(s), 351888 bytes copied and recorded in MANIFEST.tsv"
+            ],
+            "done": 4,
+            "total": 4,
+            "state": {
+              "state": "succeeded",
+              "message": "ps4/firmware/9.00: 4 file(s) added to the store"
+            }
+          },
+          "finished": {
+            "Ok": "ps4/firmware/9.00: 4 file(s) added to the store"
+          },
+          "project": {
+            "root": "tiny-stale",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 351888
+                },
+                {
+                  "group": "ps4/firmware/9.00",
+                  "files": 4,
+                  "bytes": 351888
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              },
+              {
+                "id": "9.00",
+                "text": "9.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true,
+                "entries": 73,
+                "mean_percent": 19.730282
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "notes": [
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c: use that orbatlas, or regenerate measured/ and record this one"
+            ],
+            "actions": [
+              {
+                "note": 0,
+                "title": "Regenerate",
+                "job": {
+                  "job": "regenerate"
+                }
+              }
+            ],
+            "unmeasured": [
+              "libSceTinyCaller"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_title",
+        "dir": "../nowhere",
+        "id": "tinyapps"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "dir",
+            "why": "\"../nowhere\" is not a directory: the title's, or Sony's applications'"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_title",
+        "dir": "../apps",
+        "id": "NOT AN ID"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "id",
+            "why": "\"NOT AN ID\" is not a corpus id: a title id (CUSA03173) or lower-case letters, digits and -"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_title",
+        "dir": "../apps",
+        "id": null
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "id",
+            "why": "../apps: no sce_sys/param.sfo, so no title id; give the corpus an id"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "add_title",
+        "dir": "../apps",
+        "id": "tinyapps"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "add_title",
+              "dir": "../apps",
+              "id": "tinyapps"
+            },
+            "lines": [
+              "<store>/ps4/callers/tinyapps: 1 file(s), 85288 bytes copied and recorded in MANIFEST.tsv"
+            ],
+            "done": 1,
+            "total": 1,
+            "state": {
+              "state": "succeeded",
+              "message": "ps4/callers/tinyapps: 1 file(s) added to the store"
+            }
+          },
+          "finished": {
+            "Ok": "ps4/callers/tinyapps: 1 file(s) added to the store"
+          },
+          "project": {
+            "root": "tiny-stale",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/tinyapps",
+                  "files": 1,
+                  "bytes": 85288
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 351888
+                },
+                {
+                  "group": "ps4/firmware/9.00",
+                  "files": 4,
+                  "bytes": 351888
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              },
+              {
+                "id": "9.00",
+                "text": "9.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true,
+                "entries": 73,
+                "mean_percent": 19.730282
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "notes": [
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c: use that orbatlas, or regenerate measured/ and record this one"
+            ],
+            "actions": [
+              {
+                "note": 0,
+                "title": "Regenerate",
+                "job": {
+                  "job": "regenerate"
+                }
+              }
+            ],
+            "unmeasured": [
+              "libSceTinyCaller"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "measure",
+        "library": "libSceTinyNothing",
+        "firmware": null
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "library",
+            "why": "libSceTinyNothing: no image of the store's ps4/firmware/11.00/system/common/lib exports it (the store is <store>)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "measure",
+        "library": "libSceTinyCaller",
+        "firmware": "8.00"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "firmware",
+            "why": "orbatlas.toml: store.needs has no ps4/firmware/8.00, so the project measures nothing of firmware 8.00"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "measure",
+        "library": "libSceTinyCaller",
+        "firmware": null
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "measure",
+              "library": "libSceTinyCaller",
+              "firmware": null
+            },
+            "lines": [
+              "inputs: measure --image <store>/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx --library libSceTinyCaller --callers <store>/ps4/firmware/11.00/system/common/lib --callers-name 'system modules, /system/common/lib, firmware 11.00'",
+              "measured/libSceTinyCaller.json: 3 function(s), 0 structure(s), orbatlas/1"
+            ],
+            "done": 0,
+            "total": null,
+            "state": {
+              "state": "succeeded",
+              "message": "measured/libSceTinyCaller.json written"
+            }
+          },
+          "finished": {
+            "Ok": "measured/libSceTinyCaller.json written"
+          },
+          "project": {
+            "root": "tiny-stale",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/tinyapps",
+                  "files": 1,
+                  "bytes": 85288
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 351888
+                },
+                {
+                  "group": "ps4/firmware/9.00",
+                  "files": 4,
+                  "bytes": 351888
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              },
+              {
+                "id": "9.00",
+                "text": "9.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true,
+                "entries": 73,
+                "mean_percent": 19.730282
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false,
+                "entries": 3,
+                "mean_percent": 13.893079
+              }
+            ],
+            "sets": [
+              "tiny"
+            ],
+            "notes": [
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c: use that orbatlas, or regenerate measured/ and record this one"
+            ],
+            "actions": [
+              {
+                "note": 0,
+                "title": "Regenerate",
+                "job": {
+                  "job": "regenerate"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "regenerate"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "regenerate"
+            },
+            "lines": [
+              "measure: measured/libSceTiny.json",
+              "measure: measured/libSceTinyCaller.json",
+              "measured: 2 file(s) written"
+            ],
+            "done": 2,
+            "total": 2,
+            "state": {
+              "state": "succeeded",
+              "message": "measured/ regenerated: 2 file(s), made with measuring digest 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c"
+            }
+          },
+          "finished": {
+            "Ok": "measured/ regenerated: 2 file(s), made with measuring digest 828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c"
+          },
+          "project": {
+            "root": "tiny-stale",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/callers/tinyapps",
+                  "files": 1,
+                  "bytes": 85288
+                },
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 351888
+                },
+                {
+                  "group": "ps4/firmware/9.00",
+                  "files": 4,
+                  "bytes": 351888
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              },
+              {
+                "id": "9.00",
+                "text": "9.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true,
+                "entries": 73,
+                "mean_percent": 19.828129
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false,
+                "entries": 3,
+                "mean_percent": 13.893079
+              }
+            ],
+            "sets": [
+              "tiny"
+            ]
+          }
+        }
+      }
+    ]
+  ]
+}
