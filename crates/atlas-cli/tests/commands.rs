@@ -549,3 +549,99 @@ fn cut_from_writes_and_so_refuses_check() {
     );
     assert_eq!(Some(2), o.status.code(), "{}", err(&o));
 }
+
+/// ATL-9.4: an outputs tree laid out as orbabi's (include/orbis, include/libc-report.md, man/,
+/// site/) written from a project with `--out` is what the four `--check` lines, pointed at that
+/// tree, call current; nothing is written into the project. The controls: a perturbed header, a
+/// changed report, a changed page and a planted site file are each stale.
+#[test]
+fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
+    let p = support::project();
+    let s = support::Scratch::new("orbabi");
+    let tree = s.join("orbabi");
+    let at = |rel: &str| tree.join(rel).to_str().expect("utf-8").to_owned();
+    let include = at("include");
+    let lines = |check: bool| {
+        let mut lines: Vec<Vec<String>> = vec![
+            vec!["generate".into(), "--out".into(), at("include/orbis")],
+            vec![
+                "libc-report".into(),
+                "--out".into(),
+                at("include/libc-report.md"),
+            ],
+            vec!["manuals".into(), "--out".into(), at("man")],
+            vec![
+                "site".into(),
+                "--out".into(),
+                at("site"),
+                "--include".into(),
+                include.clone(),
+            ],
+        ];
+        if check {
+            for l in &mut lines {
+                l.push("--check".into());
+            }
+        }
+        lines
+    };
+    let run = |line: &[String]| {
+        let args: Vec<&str> = line.iter().map(String::as_str).collect();
+        cli(p, &args)
+    };
+    // Before anything is written, every check fails: a check that cannot fail is no check.
+    for line in lines(true) {
+        let o = run(&line);
+        assert_eq!(Some(1), o.status.code(), "{line:?} on nothing: {}", err(&o));
+    }
+    for line in lines(false) {
+        let o = run(&line);
+        assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
+    }
+    assert!(!p.join("site").exists(), "site written into the project");
+    for line in lines(true) {
+        let o = run(&line);
+        assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
+    }
+    let stale = |line: &[String], why: &str| {
+        let o = run(line);
+        assert_eq!(Some(1), o.status.code(), "{line:?}: {}", err(&o));
+        assert!(err(&o).contains(why), "{line:?}: {}", err(&o));
+    };
+    let checks = lines(true);
+    // A header perturbed by one byte.
+    let header = tree.join("include/orbis/libSceRandom.h");
+    let text = std::fs::read_to_string(&header).expect("a header");
+    std::fs::write(
+        &header,
+        text.replacen("_Static_assert", "_Static_assert ", 1),
+    )
+    .expect("w");
+    stale(
+        &checks[0],
+        "libSceRandom.h: not what generate would write now",
+    );
+    std::fs::write(&header, &text).expect("restored");
+    // The report changed.
+    let report = tree.join("include/libc-report.md");
+    let saved = std::fs::read(&report).expect("the report");
+    std::fs::write(&report, b"changed\n").expect("w");
+    stale(&checks[1], "not what libc-report would write now");
+    std::fs::write(&report, &saved).expect("restored");
+    // A manual page changed.
+    let page = tree.join("man/man3/sceRandomGetRandomNumber.3");
+    let saved = std::fs::read(&page).expect("a page");
+    std::fs::write(&page, b"changed\n").expect("w");
+    stale(&checks[2], "not what manuals would write now");
+    std::fs::write(&page, &saved).expect("restored");
+    // A file the site never writes.
+    let planted = tree.join("site/planted.html");
+    std::fs::write(&planted, b"x").expect("planted");
+    stale(&checks[3], "planted.html: site writes no such file");
+    std::fs::remove_file(&planted).expect("removed");
+    // Restored, the tree is current again.
+    for line in checks {
+        let o = run(&line);
+        assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
+    }
+}
