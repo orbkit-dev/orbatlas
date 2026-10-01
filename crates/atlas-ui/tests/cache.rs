@@ -132,3 +132,37 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
     assert!(start.elapsed() >= SLOW * 3, "{:?}", start.elapsed());
     assert!(!has(&h, "Loading…"));
 }
+
+/// ATL-14: a library opened from the project over a slow project is opened once its list has
+/// answered in the background: until then the window says so and shows the library it showed;
+/// opening is no edit, so the revision stays.
+#[test]
+fn a_library_opened_over_a_slow_project_is_shown_once_its_list_answers() {
+    let (probe, _) = Probe::new(Fake::tiny(), Duration::from_millis(50));
+    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    app.dock = egui_dock::DockState::new(vec![atlas_ui::Tab::Project]);
+    let mut h = harness_of(app);
+    assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
+    let library =
+        |h: &Harness<'_, AtlasUi>| h.state().sel.function.as_ref().map(|f| f.library.clone());
+    assert_eq!(library(&h).as_deref(), Some("libSceTiny"));
+    let before = h.state().atlas.revision();
+    use egui_kittest::kittest::Queryable;
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Open libSceTinyCaller")
+        .click();
+    h.run_steps(1);
+    // Asked, not yet answered: said so, and the library shown is the one before.
+    assert_eq!(
+        h.state().status.as_deref(),
+        Some("opening libSceTinyCaller…")
+    );
+    assert_eq!(library(&h).as_deref(), Some("libSceTiny"));
+    let start = Instant::now();
+    while h.state().opening.is_some() && start.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(20));
+        h.run_steps(1);
+    }
+    assert_eq!(library(&h).as_deref(), Some("libSceTinyCaller"));
+    assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
+    assert_eq!(h.state().atlas.revision(), before, "opening is no edit");
+}

@@ -174,6 +174,8 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 set: Some(tiny::SET.into()),
                 ..ListQuery::of(&lib)
             },
+            // ATL-14: a library opened beside the first, one with no names file yet.
+            ListQuery::of(tiny::TINY_CALLER),
         ],
     };
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;

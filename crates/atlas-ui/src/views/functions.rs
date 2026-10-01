@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, FunctionList, ListQuery, ListView, Refusal, Revision};
+use atlas_api::{Atlas, FunctionId, FunctionList, ListQuery, ListView, Refusal, Revision};
 
 use crate::theme::Theme;
 use crate::Selection;
@@ -19,6 +19,9 @@ pub struct FunctionsView {
     pub closed: BTreeSet<String>,
     /// A name is drawn whole, however long; a test turns it off as its control.
     pub names_whole: bool,
+    /// A library picked in the list's own picker, for the shell to open (ATL-14), as the project
+    /// view's Open does.
+    pub open: Option<String>,
     list: Option<(Revision, ListQuery, Result<FunctionList, Refusal>)>,
 }
 
@@ -30,6 +33,7 @@ impl Default for FunctionsView {
             search: String::new(),
             closed: BTreeSet::new(),
             names_whole: true,
+            open: None,
             list: None,
         }
     }
@@ -61,25 +65,31 @@ impl FunctionsView {
     }
 
     pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
-        let mut libraries: Vec<String> = atlas
-            .functions()
-            .into_iter()
-            .map(|(f, _)| f.library)
-            .collect();
-        libraries.dedup();
+        let launched = libraries_of(&atlas.functions());
         let Some(mut library) = sel
             .function
             .as_ref()
             .map(|f| f.library.clone())
-            .or_else(|| libraries.first().cloned())
+            .or_else(|| launched.first().cloned())
         else {
             ui.label(RichText::new("no library").color(t.dim));
             return;
         };
+        // Every library the project measures, and those the functions listed name.
+        let mut libraries: Vec<String> = match atlas.project(atlas.revision()) {
+            Ok(p) => p.libraries.into_iter().map(|l| l.library).collect(),
+            Err(_) => Vec::new(),
+        };
+        for l in launched {
+            if !libraries.contains(&l) {
+                libraries.push(l);
+            }
+        }
         let sets = match self.list(atlas, &library) {
             Ok(l) => l.sets.clone(),
             Err(_) => Vec::new(),
         };
+        let shown = library.clone();
         ui.spacing_mut().combo_width = 110.0;
         ui.horizontal(|ui| {
             egui::ComboBox::from_label("library")
@@ -90,6 +100,12 @@ impl FunctionsView {
                     }
                 });
         });
+        if library != shown {
+            // Another library picked: the shell opens it at its first function (ATL-14); until
+            // it has, the list stays the one shown.
+            self.open = Some(library.clone());
+            library = shown;
+        }
         ui.horizontal(|ui| {
             ui.spacing_mut().combo_width = 80.0;
             egui::ComboBox::from_label("view")
@@ -108,16 +124,6 @@ impl FunctionsView {
                     }
                 });
         });
-        if sel.function.as_ref().map(|f| &f.library) != Some(&library) {
-            // Another library chosen: its first function recorded becomes the subject.
-            sel.function = atlas
-                .functions()
-                .into_iter()
-                .find(|(f, _)| f.library == library)
-                .map(|(f, _)| f);
-            sel.token = None;
-            sel.step = None;
-        }
         let r = ui.add(
             egui::TextEdit::singleline(&mut self.search)
                 .hint_text("a name or a NID")
@@ -135,13 +141,22 @@ impl FunctionsView {
             }
         };
         ui.label(RichText::new(&list.progress).size(t.small).color(t.dim));
-        if let Some(set) = &self.set {
+        if let Some(set) = self.set.clone() {
             let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
-            ui.label(
-                RichText::new(format!("set {set} · {n} here"))
-                    .size(t.small)
-                    .color(t.teal),
-            );
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("set {set} · {n} here"))
+                        .size(t.small)
+                        .color(t.teal),
+                );
+                if ui
+                    .small_button("clear the set")
+                    .on_hover_text("list every function again")
+                    .clicked()
+                {
+                    self.set = None;
+                }
+            });
         }
         let mut fold = None;
         egui::ScrollArea::both()
@@ -222,4 +237,30 @@ impl FunctionsView {
             }
         }
     }
+}
+
+/// The libraries `functions` name, in their order, once each.
+fn libraries_of(functions: &[(FunctionId, String)]) -> Vec<String> {
+    let mut libraries: Vec<String> = Vec::new();
+    for (f, _) in functions {
+        if !libraries.contains(&f.library) {
+            libraries.push(f.library.clone());
+        }
+    }
+    libraries
+}
+
+/// The first function of `library` as its list shows it (ATL-14): what opening a library shows,
+/// asked as every query is, so [`Refusal::Loading`] until it has answered; a library that lists
+/// none is refused.
+pub fn first_of(atlas: &dyn Atlas, library: &str) -> Result<FunctionId, Refusal> {
+    let list = atlas.function_list(atlas.revision(), &ListQuery::of(library))?;
+    list.groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .map(|r| r.function.clone())
+        .next()
+        .ok_or_else(|| Refusal::NotFound {
+            why: format!("{library} lists no function"),
+        })
 }

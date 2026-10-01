@@ -224,3 +224,157 @@ fn the_notes_of_opening_are_shown_in_the_window() {
     assert!(!h.query_all_by_label_contains("note: ").any(|_| true));
     assert!(!has(&h, "hide the notes"));
 }
+
+/// ATL-14: the project view beside the functions list, over the tiny recording.
+fn beside(r: Recording) -> Harness<'static, AtlasUi> {
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    let mut dock = egui_dock::DockState::new(vec![Tab::Project]);
+    dock.main_surface_mut()
+        .split_left(egui_dock::NodeIndex::root(), 0.3, vec![Tab::Functions]);
+    app.dock = dock;
+    let mut h = harness_of(app);
+    h.run_steps(2);
+    h
+}
+
+/// The rows of the functions list drawn: every row is a button with its NID as its hover text,
+/// so they are counted from the list asked as the view asks it.
+fn rows(h: &Harness<'_, AtlasUi>) -> usize {
+    let app = h.state();
+    let library = app
+        .sel
+        .function
+        .as_ref()
+        .map(|f| f.library.clone())
+        .unwrap_or_default();
+    let q = app.functions.query(&library);
+    app.atlas
+        .function_list(app.atlas.revision(), &q)
+        .map(|l| {
+            l.groups
+                .iter()
+                .flat_map(|g| &g.rows)
+                .filter(|r| h.query_all_by_label(&r.name).next().is_some())
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+fn library_shown(h: &Harness<'_, AtlasUi>) -> Option<String> {
+    h.state().sel.function.as_ref().map(|f| f.library.clone())
+}
+
+#[test]
+fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function() {
+    let mut h = beside(tiny());
+    assert_eq!(library_shown(&h).as_deref(), Some("libSceTiny"));
+    // Every library measured has Open, the two with no names file included.
+    for l in ["libSceTiny", "libSceTinyCaller", "libSceTinyOuter"] {
+        assert!(
+            h.query_by_role_and_label(Role::Button, &format!("Open {l}"))
+                .is_some(),
+            "no Open {l}"
+        );
+    }
+    let first = {
+        let a = &h.state().atlas;
+        let l = a
+            .function_list(a.revision(), &atlas_api::ListQuery::of("libSceTinyCaller"))
+            .expect("the caller's list");
+        l.groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .next()
+            .expect("a row")
+            .clone()
+    };
+    let before = h.state().atlas.revision();
+    button(&mut h, "Open libSceTinyCaller");
+    assert_eq!(h.state().sel.function.as_ref(), Some(&first.function));
+    assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
+    // Opening is no edit.
+    assert_eq!(h.state().atlas.revision(), before);
+    h.state_mut().show_tab(Tab::Functions);
+    h.run_steps(3);
+    assert_eq!(
+        h.get_by_role_and_label(Role::ComboBox, "library")
+            .value()
+            .as_deref(),
+        Some("libSceTinyCaller")
+    );
+    assert!(
+        has(&h, &first.name),
+        "the list shows the caller's functions"
+    );
+    shot(&mut h, "project-opened-library");
+    // Control: a library whose list is not recorded does not open, and the one shown stays.
+    let mut r = tiny();
+    r.project
+        .as_mut()
+        .expect("a project")
+        .libraries
+        .push(atlas_api::ProjectLibrary {
+            library: "libSceNowhere".into(),
+            named: false,
+            entries: 1,
+            mean_percent: None,
+        });
+    let mut h = beside(r);
+    button(&mut h, "Open libSceNowhere");
+    assert_eq!(library_shown(&h).as_deref(), Some("libSceTiny"));
+    let status = h.state().status.clone().unwrap_or_default();
+    assert!(
+        status.starts_with("libSceNowhere did not open: "),
+        "{status}"
+    );
+}
+
+#[test]
+fn the_functions_list_opens_a_library_by_its_own_picker() {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.dock = egui_dock::DockState::new(vec![Tab::Functions]);
+    let mut h = harness_of(app);
+    h.get_by_role_and_label(Role::ComboBox, "library").click();
+    h.run_steps(2);
+    // The picker lists every library the project measures, not only the one opened first.
+    assert!(has(&h, "libSceTinyOuter"));
+    h.get_by_label("libSceTinyCaller").click();
+    h.run_steps(3);
+    assert_eq!(library_shown(&h).as_deref(), Some("libSceTinyCaller"));
+    // Control: a library whose list the recording lacks is not opened, and says why.
+    h.get_by_role_and_label(Role::ComboBox, "library").click();
+    h.run_steps(2);
+    let shown = h.state().sel.function.clone();
+    h.get_by_label("libSceTinyOuter").click();
+    h.run_steps(3);
+    assert_eq!(h.state().sel.function, shown);
+    let status = h.state().status.clone().unwrap_or_default();
+    assert!(
+        status.starts_with("libSceTinyOuter did not open: "),
+        "{status}"
+    );
+}
+
+#[test]
+fn a_set_picked_in_the_project_filters_the_list_and_is_cleared_there() {
+    let mut h = beside(tiny());
+    let all = rows(&h);
+    assert!(all > 2, "{all} rows");
+    assert!(!has(&h, "set tiny · 2 here"));
+    assert!(h
+        .query_by_role_and_label(Role::Button, "clear the set")
+        .is_none());
+    button(&mut h, "tiny");
+    assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
+    assert!(
+        has(&h, "set tiny · 2 here"),
+        "the list's header names the set"
+    );
+    assert_eq!(rows(&h), 2, "the set did not narrow the list");
+    shot(&mut h, "project-set-filter");
+    // Control: cleared in the list's header, every function is listed again.
+    button(&mut h, "clear the set");
+    assert_eq!(h.state().functions.set, None);
+    assert!(!has(&h, "set tiny · 2 here"));
+    assert_eq!(rows(&h), all);
+}

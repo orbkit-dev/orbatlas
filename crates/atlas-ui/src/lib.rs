@@ -12,7 +12,7 @@ use egui::{RichText, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 use serde::{Deserialize, Serialize};
 
-use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, Projects, TokenAt, Versions};
+use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, Projects, Refusal, TokenAt, Versions};
 
 use keys::KeyMap;
 use shell::{command_action, plain_key, Palette};
@@ -200,6 +200,9 @@ pub struct AtlasUi {
     asking: Asking,
     /// No function was listed yet when the window opened: the first listed is selected once it is.
     pick_first: bool,
+    /// A library asked to open (ATL-14), from the project view or the functions list: its first
+    /// function is selected once its list has answered.
+    pub opening: Option<String>,
     /// The opening notes, as the project last answered them, and whether the person put them away.
     notes: Vec<String>,
     pub notes_hidden: bool,
@@ -241,6 +244,7 @@ impl AtlasUi {
         let function = atlas.functions().first().map(|(f, _)| f.clone());
         AtlasUi {
             pick_first: function.is_none(),
+            opening: None,
             asking,
             notes: Vec::new(),
             notes_hidden: false,
@@ -599,6 +603,7 @@ impl AtlasUi {
                 self.pick_first = false;
             }
         }
+        self.open_library();
         let mut run = self.pressed(&ctx);
         egui::Panel::top("menu-bar")
             .frame(
@@ -666,15 +671,22 @@ impl AtlasUi {
         match action {
             Some(ProjectAction::Open(root)) => self.open_project(&root, false),
             Some(ProjectAction::Create(root)) => self.open_project(&root, true),
-            Some(ProjectAction::Show(f)) => {
-                self.sel = Selection {
-                    function: Some(f),
-                    ..Selection::default()
-                };
+            Some(ProjectAction::Library(library)) => {
+                self.opening = Some(library);
                 self.show_tab(Tab::Steps);
+            }
+            Some(ProjectAction::Set(set)) => {
+                self.functions.set = Some(set);
+                self.show_tab(Tab::Functions);
             }
             None => {}
         }
+        if let Some(library) = self.functions.open.take() {
+            self.opening = Some(library);
+        }
+        // Asked now, so an answer kept shows this frame; one still loading repaints the window
+        // when it arrives.
+        self.open_library();
         if let Some(set) = self.values.open.take() {
             self.constants.open(&mut self.sel, &set);
             self.show_tab(Tab::Constants);
@@ -693,6 +705,32 @@ impl AtlasUi {
 }
 
 impl AtlasUi {
+    /// The library asked to open made current (ATL-14): its first function selected, once its
+    /// list has answered. Opening one is no edit and bumps no revision: every query names the
+    /// library it is about, so the cache keeps each library's answers apart and none is stale.
+    fn open_library(&mut self) {
+        let Some(library) = self.opening.clone() else {
+            return;
+        };
+        match views::functions::first_of(self.atlas.as_ref(), &library) {
+            Err(Refusal::Loading) => {
+                self.status = Some(format!("opening {library}…"));
+            }
+            Ok(f) => {
+                self.opening = None;
+                self.sel = Selection {
+                    function: Some(f),
+                    ..Selection::default()
+                };
+                self.status = Some(format!("{library} opened"));
+            }
+            Err(r) => {
+                self.opening = None;
+                self.status = Some(format!("{library} did not open: {r}"));
+            }
+        }
+    }
+
     /// The opening notes as the project answers them, asked after the views so that the summary
     /// the project reads is asked after what they show; a change is drawn on the next frame.
     fn read_notes(&mut self, ctx: &egui::Context) {

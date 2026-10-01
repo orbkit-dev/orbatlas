@@ -4,17 +4,19 @@
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, Configure, FunctionId, ProjectChange, Refusal};
+use atlas_api::{Atlas, Configure, ProjectChange, Refusal};
 
 use crate::theme::Theme;
 use crate::views::step_panel;
 
-/// What the project view asks of the shell: a project opened or made, or a library shown.
+/// What the project view asks of the shell: a project opened or made, a library opened (its first
+/// function shown), or a set applied as the functions list's filter (ATL-14).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectAction {
     Open(String),
     Create(String),
-    Show(FunctionId),
+    Library(String),
+    Set(String),
 }
 
 #[derive(Default)]
@@ -174,7 +176,6 @@ impl ProjectView {
                 self.refusal_of(ui, t, "firmware");
                 ui.separator();
                 ui.label(RichText::new("Libraries").color(t.bright));
-                let functions = atlas.functions();
                 egui::Grid::new("project-libraries")
                     .num_columns(4)
                     .spacing([14.0, 4.0])
@@ -183,6 +184,8 @@ impl ProjectView {
                             ui.label(RichText::new(h).size(t.small).color(t.muted));
                         }
                         ui.end_row();
+                        // Every library listed has a measured/ file: each opens, named or not
+                        // (its names file is made on the first save).
                         for l in &p.libraries {
                             let colour = if l.named { t.fg } else { t.muted };
                             ui.label(RichText::new(&l.library).color(colour));
@@ -197,15 +200,8 @@ impl ProjectView {
                                     .size(t.small)
                                     .color(t.dim),
                             );
-                            match functions.iter().find(|(f, _)| f.library == l.library) {
-                                Some((f, _)) => {
-                                    if ui.button(format!("Open {}", l.library)).clicked() {
-                                        action = Some(ProjectAction::Show(f.clone()));
-                                    }
-                                }
-                                None => {
-                                    ui.label(RichText::new("—").color(t.dim));
-                                }
+                            if ui.button(format!("Open {}", l.library)).clicked() {
+                                action = Some(ProjectAction::Library(l.library.clone()));
                             }
                             ui.end_row();
                         }
@@ -213,9 +209,22 @@ impl ProjectView {
                 if !p.sets.is_empty() {
                     ui.separator();
                     ui.label(RichText::new("Sets").color(t.bright));
-                    for s in &p.sets {
-                        ui.label(RichText::new(s).color(t.fg));
-                    }
+                    ui.label(
+                        RichText::new("a set picked here narrows the functions list to it")
+                            .size(t.small)
+                            .color(t.muted),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        for s in &p.sets {
+                            if ui
+                                .button(RichText::new(s).color(t.fg))
+                                .on_hover_text("list only its functions")
+                                .clicked()
+                            {
+                                action = Some(ProjectAction::Set(s.clone()));
+                            }
+                        }
+                    });
                 }
             });
         action
