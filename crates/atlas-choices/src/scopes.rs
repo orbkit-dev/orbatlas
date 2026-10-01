@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atlas_format::measured::{self as model, Gates, Image, Sdk};
 use serde_json::{json, Map, Value};
 
 use crate::measured::DIFFERS;
@@ -121,9 +122,23 @@ fn hex(v: &Value) -> Result<Option<u32>, String> {
     }
 }
 
-/// An arm as a measured file writes it, `{from, below}`.
+/// An arm as a measured file writes it, `{from, below}`; `None` where it is not one.
 pub fn arm_of(v: &Value) -> Option<Arm> {
-    Some((hex(&v["from"]).ok()?, hex(&v["below"]).ok()?))
+    sdk_arm(&model::read::<Sdk>(v)?)
+}
+
+/// An SDK range of a measured file as an arm; `None` where a bound is not a raw SDK value.
+pub fn sdk_arm(sdk: &Sdk) -> Option<Arm> {
+    let bound = |b: &model::Nullable<String>| match b.as_ref().and_then(Option::as_deref) {
+        None => Some(None),
+        Some(s) => hex(&Value::from(s)).ok(),
+    };
+    Some((bound(&sdk.from)?, bound(&sdk.below)?))
+}
+
+/// The SDK gates of the function `nid` in `measured`, where it has some.
+fn gates_of(measured: &Value, nid: &str) -> Option<Gates> {
+    model::read(&measured["functions"][nid]["sdk_gates"])
 }
 
 /// The `when` of an entry, read and held to its shape: `{"firmware": [...]}` of distinct firmwares,
@@ -216,21 +231,20 @@ fn gated_nid(section: &str, entry: &Value) -> Option<String> {
 pub fn declared_arm(measured: Option<&Value>, nid: Option<&str>) -> Arm {
     measured
         .zip(nid)
-        .and_then(|(m, n)| arm_of(&m["functions"][n]["sdk_gates"]["declared"]))
+        .and_then(|(m, n)| sdk_arm(gates_of(m, n)?.declared.as_ref()?))
         .unwrap_or(EVERY_SDK)
 }
 
 /// Every arm of the function `nid` in `measured`, with the arm's own entry (`sdk_gates.arms[]`)
 /// where it has gates; one [`EVERY_SDK`] with no entry where it has none.
-fn arms_in<'m>(measured: &'m Value, nid: &str) -> Vec<(Arm, Option<&'m Value>)> {
-    let arms = measured["functions"][nid]["sdk_gates"]["arms"].as_array();
-    match arms {
-        Some(list) if !list.is_empty() => list
-            .iter()
-            .filter_map(|a| Some((arm_of(&a["sdk"])?, Some(a))))
-            .collect(),
-        _ => vec![(EVERY_SDK, None)],
+fn arms_in(measured: &Value, nid: &str) -> Vec<(Arm, Option<model::Arm>)> {
+    let arms = gates_of(measured, nid).map(|g| g.arms).unwrap_or_default();
+    if arms.is_empty() {
+        return vec![(EVERY_SDK, None)];
     }
+    arms.into_iter()
+        .filter_map(|a| Some((sdk_arm(&a.sdk)?, Some(a))))
+        .collect()
 }
 
 /// `names` as it applies at `firmware`, each entry's arm chosen by `arm`: for every thing, the
@@ -301,23 +315,28 @@ pub fn resolve_declared(
 
 /// The firmware a measurement is of.
 pub fn firmware_of(measured: &Value) -> String {
-    measured["image"]["firmware"]
-        .as_str()
-        .unwrap_or(atlas_shared::measured::REFERENCE)
-        .to_string()
+    model::read::<Image>(&measured["image"])
+        .and_then(|i| i.firmware)
+        .unwrap_or_else(|| atlas_shared::measured::REFERENCE.to_string())
 }
 
 // --- the facts a version shows ------------------------------------------------------------------------
 
 /// A function's facts at one version: [`atlas_shared::facts::facts`] of the record, and the arm's own
 /// facts where the function has gates.
-fn function_facts(record: &Value, arm: Option<&Value>) -> BTreeMap<String, String> {
+fn function_facts(record: &Value, arm: Option<&model::Arm>) -> BTreeMap<String, String> {
     let mut out = atlas_shared::facts::facts(record);
     if let Some(a) = arm {
         // A null is not measured, and leaves the fact out (crate::measured::measured_differ).
-        for key in ["floor", "syscalls", "stub_calls", "end"] {
-            if !a[key].is_null() {
-                out.insert(format!("sdk arm {key}"), a[key].to_string());
+        let facts = [
+            ("floor", a.floor.flatten().map(|f| json!(f))),
+            ("syscalls", a.syscalls.as_ref().map(|s| json!(s))),
+            ("stub_calls", a.stub_calls.as_ref().map(|s| json!(s))),
+            ("end", a.end.as_ref().map(|e| json!(e))),
+        ];
+        for (key, fact) in facts {
+            if let Some(fact) = fact {
+                out.insert(format!("sdk arm {key}"), fact.to_string());
             }
         }
     }
@@ -360,7 +379,10 @@ fn versions_of(
                 continue;
             };
             for (arm, entry) in arms_in(doc, n) {
-                out.push((scope.covers(fw, arm), function_facts(record, entry)));
+                out.push((
+                    scope.covers(fw, arm),
+                    function_facts(record, entry.as_ref()),
+                ));
             }
         } else {
             let keys = names::bound_keys(entry);
@@ -470,10 +492,11 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
                     .iter()
                     .flat_map(|(_, doc)| {
                         nid.as_deref()
-                            .and_then(|n| doc["functions"][n]["sdk_gates"]["gates"].as_array())
+                            .and_then(|n| gates_of(doc, n))
+                            .map(|g| g.gates)
                             .into_iter()
                             .flatten()
-                            .filter_map(|g| hex(&g["threshold"]).ok().flatten())
+                            .filter_map(|g| hex(&Value::from(g.threshold)).ok().flatten())
                             .collect::<Vec<_>>()
                     })
                     .collect();
@@ -575,7 +598,7 @@ fn thing_of<'t>(at: &str, things: &'t BTreeSet<String>) -> Option<&'t String> {
 
 /// The function's record at `arm`, a run of which only the arm's own facts are known: its floor. The
 /// record's other run facts are the declared arm's and are taken off, so nothing is held to them.
-fn arm_record(record: &Value, arm: &Value) -> Value {
+fn arm_record(record: &Value, arm: &model::Arm) -> Value {
     let mut r = record.clone();
     if let Some(obj) = r.as_object_mut() {
         for key in [
@@ -594,7 +617,7 @@ fn arm_record(record: &Value, arm: &Value) -> Value {
         ] {
             obj.remove(key);
         }
-        if let Some(floor) = arm["floor"].as_u64() {
+        if let Some(floor) = arm.floor.flatten() {
             obj.insert(
                 "arity".into(),
                 json!({"floor": {"value": floor, "method": "the arm's own run (sdk_gates.arms)"}}),
@@ -701,7 +724,7 @@ pub fn report_versions(
                 let mut at_arm = (*doc).clone();
                 at_arm["functions"] = Value::Object(Map::from_iter([(
                     nid.clone(),
-                    arm_record(record, arm_entry),
+                    arm_record(record, &arm_entry),
                 )]));
                 let arm_report =
                     names::report_plain(&r, Some(&at_arm), None, &[], headers, &NotAssessed);

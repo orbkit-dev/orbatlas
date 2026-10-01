@@ -2183,7 +2183,8 @@ fn a_page_that_disagrees_with_the_measurement_describes_nothing() {
 
 fn gated(differs: Value, lower_floor: Value) -> Value {
     json!({"sdk_gates": {
-        "gates": [{"in": "0x14aa0", "at": "0x14ac8", "condition": "jbe", "constant": "0x07ffffff"}],
+        "gates": [{"in": "0x14aa0", "at": "0x14ac8", "condition": "jbe", "constant": "0x07ffffff",
+                   "threshold": "0x08000000"}],
         "arms": [
             {"sdk": {"from": null, "below": "0x08000000"}, "planted": "0x07ffffff",
              "floor": lower_floor, "syscalls": [240], "stub_calls": [], "end": "returned"},

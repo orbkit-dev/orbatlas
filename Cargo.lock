@@ -187,6 +187,7 @@ version = "0.1.0"
 dependencies = [
  "atlas-choices",
  "atlas-external",
+ "atlas-format",
  "atlas-image",
  "atlas-shared",
  "atlas-testkit",

@@ -11,7 +11,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use atlas_format::measured as model;
+use atlas_format::measured::{self as model, FunctionRecord};
 
 use atlas_external::freebsd_compare::disagreements;
 use atlas_external::freebsd_man::Prototype;
@@ -72,26 +72,29 @@ fn prototype_text(p: &Prototype) -> String {
 
 /// What was measured of a function that a prototype could contradict, as one line.
 fn measured_text(record: &Value) -> String {
-    let value = |v: &Value| v["value"].as_u64().map(|n| n.to_string());
+    let record = record.function();
+    let shown = |n: Option<u64>| n.map_or_else(|| "-".to_string(), |n| n.to_string());
     let mut parts = Vec::new();
-    let arity = &record["arity"];
+    let arity = record.arity.as_ref();
     parts.push(format!(
         "integer floor {}, ceiling {}",
-        value(&arity["floor"]).unwrap_or_else(|| "-".into()),
-        value(&arity["ceiling"]).unwrap_or_else(|| "-".into())
+        shown(arity.and_then(|a| a.floor.as_ref()).map(|f| f.value)),
+        shown(arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value))
     ));
-    if let Some(c) = value(&record["float_arity"]["ceiling"]) {
-        parts.push(format!("float ceiling {c}"));
+    let floats = record.float_arity.as_ref().and_then(|a| a.ceiling.as_ref());
+    if let Some(c) = floats {
+        parts.push(format!("float ceiling {}", c.value));
     }
-    match record["variadic"]["value"].as_bool() {
+    match record.variadic.as_ref().map(|v| v.value) {
         Some(true) => parts.push("variadic".into()),
         Some(false) => parts.push("not variadic".into()),
         None => {}
     }
-    let classes = ["classes", "caller_classes"]
-        .iter()
-        .flat_map(|k| record[*k].as_array().into_iter().flatten())
-        .filter(|c| matches!(c["class"].as_str(), Some("pointer" | "int")))
+    let classes = [&record.classes, &record.caller_classes]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|c| matches!(c.class.as_str(), "pointer" | "int"))
         .count();
     parts.push(format!("{classes} parameter class(es) shown by a use"));
     parts.join("; ")

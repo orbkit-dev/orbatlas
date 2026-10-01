@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atlas_format::measured::{self as model, Argument, Extent, StructureRecord, Wrapper};
 use serde_json::Value;
 
 use crate::libc_report::{TreeVerdict, Verdict};
@@ -268,7 +269,14 @@ fn layout(record: &Value, laid: &Laid, ty: &str) -> Decided {
         Laid::Failed(e) => return Decided::Undecided(e.clone()),
     };
     let at = format!("struct {} ({})", l.tag, l.at(l.line));
-    if record["size"]["bytes"].is_u64() || record["kind"] == "below_pointer" {
+    let structure = record.structure();
+    // A size a reader laid over the layout, or an access below the pointer, decides it whole.
+    let sized = structure
+        .rest
+        .get("size")
+        .and_then(model::read::<Extent>)
+        .is_some();
+    if sized || structure.kind.as_deref() == Some("below_pointer") {
         let wrong = atlas_choices::layout::disagreements(l, record);
         return if wrong.is_empty() {
             Decided::Same(format!(
@@ -320,12 +328,12 @@ pub fn against(
     })];
     // A thin wrapper is proven one of FreeBSD's syscalls only where a tree names a syscall for its
     // export name (decision-28): pthread_sigmask issuing sigprocmask's number is no renumbering.
-    let wrapper = &record["wrapper"];
+    let wrapped = model::read::<Wrapper>(&record["wrapper"]).and_then(|w| w.wrapped());
     let named = |t: &BTreeMap<u64, Syscall>| {
         t.values()
             .any(|s| s.export_names().iter().any(|n| n == name))
     };
-    if let (true, Some(nr)) = (wrapper["value"] == true, wrapper["syscall"].as_u64()) {
+    if let Some(nr) = wrapped {
         if versions.syscalls.iter().any(named) {
             facts.push(fact(format!("syscall {nr}"), &|i| {
                 if named(&versions.syscalls[i]) {
@@ -341,8 +349,9 @@ pub fn against(
         .as_object()
         .into_iter()
         .flatten()
-        .filter(|(_, s)| s["from"]["function_nid"] == nid)
-        .filter_map(|(_, s)| Some((s["from"]["arg"].as_u64()?, s)))
+        .filter_map(|(_, s)| Some((model::read::<Argument>(&s["from"])?, s)))
+        .filter(|(from, _)| from.function_nid == nid)
+        .map(|(from, s)| (from.arg, s))
         .collect();
     layouts.sort_by_key(|(arg, _)| *arg);
     for (arg, s) in layouts {

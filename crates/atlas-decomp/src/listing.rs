@@ -20,6 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_external::freebsd::Syscall;
+use atlas_format::measured::{self as model, Argument, FunctionRecord, Gate, Gates, Structure};
 pub use atlas_image::image::Jump;
 use atlas_image::image::{self, Image};
 use iced_x86::{
@@ -219,10 +220,15 @@ impl FormatterOutput for Output {
     }
 }
 
-fn hex(v: &Value) -> Option<u64> {
-    v.as_str()
-        .and_then(|s| s.strip_prefix("0x"))
+/// An address as measured/ writes it, `0x<hex>`.
+fn address(s: &str) -> Option<u64> {
+    s.strip_prefix("0x")
         .and_then(|h| u64::from_str_radix(h, 16).ok())
+}
+
+/// [`address`] of an optional one.
+fn at(s: &Option<String>) -> Option<u64> {
+    s.as_deref().and_then(address)
 }
 
 /// The direct target of a branch or call, if it has one.
@@ -310,10 +316,10 @@ pub fn sdk_display(raw: &str) -> Option<String> {
 }
 
 /// A gate's condition in words: the arm its branch takes, by the raw threshold.
-pub fn gate_words(gate: &Value) -> Option<String> {
-    let t = gate["threshold"].as_str()?;
+pub fn gate_words(gate: &Gate) -> Option<String> {
+    let t = gate.threshold.as_str();
     let shown = sdk_display(t).map_or_else(String::new, |s| format!(" (SDK {s}, display only)"));
-    let taken = match gate["condition"].as_str()? {
+    let taken = match gate.condition.as_deref()? {
         "jae" | "ja" => ">=",
         _ => "<",
     };
@@ -327,20 +333,16 @@ pub fn gate_words(gate: &Value) -> Option<String> {
 /// record, since a gate in a callee is recorded on its caller.
 fn gate_notes(measured: &Value, address: u64) -> BTreeMap<u64, String> {
     let mut out = BTreeMap::new();
-    for record in measured["functions"].as_object().into_iter().flatten() {
-        for g in record.1["sdk_gates"]["gates"]
-            .as_array()
-            .into_iter()
-            .flatten()
+    for g in gates(measured) {
         {
-            if hex(&g["in"]) != Some(address) {
+            if self::address(&g.within) != Some(address) {
                 continue;
             }
-            let (Some(call), Some(at), Some(branch), Some(words)) = (
-                hex(&g["call"]),
-                hex(&g["at"]),
-                hex(&g["branch"]),
-                gate_words(g),
+            let (Some(call), Some(at_), Some(branch), Some(words)) = (
+                at(&g.call),
+                self::address(&g.at),
+                at(&g.branch),
+                gate_words(&g),
             ) else {
                 continue;
             };
@@ -349,16 +351,27 @@ fn gate_notes(measured: &Value, address: u64) -> BTreeMap<u64, String> {
                 "SDK gate: the calling process's compiled SDK".to_string(),
             );
             out.insert(
-                at,
+                at_,
                 format!(
                     "SDK gate: compared with {}",
-                    g["constant"].as_str().unwrap_or("?")
+                    g.constant.as_deref().unwrap_or("?")
                 ),
             );
             out.insert(branch, words);
         }
     }
     out
+}
+
+/// Every SDK gate any function of `measured` records: a gate in a callee is recorded on its caller.
+pub fn gates(measured: &Value) -> Vec<Gate> {
+    measured["functions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, r)| model::read::<Gates>(&r["sdk_gates"]))
+        .flat_map(|g| g.gates)
+        .collect()
 }
 
 /// The listing of the function `nid` of `measured` (a whole `measured/<lib>.json`) from `image`.
@@ -423,8 +436,8 @@ fn list_to(
     naming: &Naming,
     end: Option<u64>,
 ) -> Result<Vec<Line>, String> {
-    let record = &measured["functions"][nid];
-    let address = hex(&record["address"]).ok_or_else(|| format!("{nid}: no measured address"))?;
+    let record = measured["functions"][nid].function();
+    let address = at(&record.address).ok_or_else(|| format!("{nid}: no measured address"))?;
     let insns = match end {
         Some(end) => decode_range(image, address, end)?,
         None => image
@@ -492,10 +505,8 @@ fn list_to(
 
     // What the measurement says about each instruction.
     let mut marks: BTreeMap<u64, BTreeSet<Mark>> = BTreeMap::new();
-    for s in record["uses"]["sites"].as_array().into_iter().flatten() {
-        if let (Some(at), Some(register), Some(how)) =
-            (hex(&s["at"]), s["register"].as_str(), s["how"].as_str())
-        {
+    for s in record.uses.iter().flat_map(|u| &u.sites) {
+        if let (Some(at), Some(register), Some(how)) = (at(&s.at), &s.register, &s.how) {
             marks.entry(at).or_default().insert(Mark::Use {
                 register: register.to_string(),
                 how: how.to_string(),
@@ -503,20 +514,18 @@ fn list_to(
         }
     }
     // The layouts carry the same accesses, for a file measured before `uses` existed.
-    for layout in measured["structures"].as_object().into_iter().flatten() {
-        let layout = layout.1;
-        if layout["from"]["function_nid"] != nid {
-            continue;
-        }
-        let Some(register) = layout["from"]["arg"]
-            .as_u64()
-            .and_then(|a| INT_REGS.get(a as usize))
+    for (_, layout) in measured["structures"].as_object().into_iter().flatten() {
+        let Some(from) = model::read::<Argument>(&layout["from"]).filter(|f| f.function_nid == nid)
         else {
             continue;
         };
-        for a in layout["accesses"].as_array().into_iter().flatten() {
-            if let Some(at) = hex(&a["at"]) {
-                let how = if a["access"] == "write" {
+        let Some(register) = INT_REGS.get(from.arg as usize) else {
+            continue;
+        };
+        let layout = model::read::<Structure>(layout).unwrap_or_default();
+        for a in &layout.accesses {
+            if let Some(at) = at(&a.at) {
+                let how = if a.access == "write" {
                     "written through"
                 } else {
                     "read through"
@@ -528,23 +537,23 @@ fn list_to(
             }
         }
     }
-    for r in record["returns"].as_array().into_iter().flatten() {
-        if r["by"] == "instruction" {
-            if let Some(at) = hex(&r["at"]) {
+    for r in record.returns.iter().flatten() {
+        if r.by == "instruction" {
+            if let Some(at) = at(&r.at) {
                 marks.entry(at).or_default().insert(Mark::ReturnWritten);
             }
         }
     }
-    let measured_nr: BTreeMap<u64, u64> = record["syscalls"]
-        .as_array()
-        .into_iter()
+    let measured_nr: BTreeMap<u64, u64> = record
+        .syscalls
+        .iter()
         .flatten()
-        .filter_map(|s| Some((hex(&s["at"])?, s["nr"].as_u64()?)))
+        .filter_map(|s| Some((at(&s.at)?, s.nr)))
         .collect();
     let gate_notes = gate_notes(measured, address);
-    let mut flows: BTreeMap<u64, Vec<&Value>> = BTreeMap::new();
-    for e in record["flows"]["edges"].as_array().into_iter().flatten() {
-        if let Some(at) = hex(&e["at"]) {
+    let mut flows: BTreeMap<u64, Vec<&model::Edge>> = BTreeMap::new();
+    for e in record.flows.iter().flat_map(|f| &f.edges) {
+        if let Some(at) = at(&e.at) {
             flows.entry(at).or_default().push(e);
         }
     }
@@ -560,9 +569,10 @@ fn list_to(
         None,
         vec![span(SpanKind::Label, format!("{own}:"))],
     ));
+    let arity = record.arity.as_ref();
     let positions = [
-        record["arity"]["floor"]["value"].as_u64(),
-        record["arity"]["ceiling"]["value"].as_u64(),
+        arity.and_then(|a| a.floor.as_ref()).map(|f| f.value),
+        arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value),
         Some(naming.args.len() as u64),
     ]
     .into_iter()
@@ -716,37 +726,36 @@ fn list_to(
             let parts: Vec<String> = edges
                 .iter()
                 .filter(|e| {
-                    e["moved"] == true
-                        || e["position"]
-                            .as_u64()
-                            .is_some_and(|p| (p as usize) < positions)
+                    e.moved == Some(true) || e.position.is_some_and(|p| (p as usize) < positions)
                 })
                 .map(|e| {
-                    let from = naming.arg(e["position"].as_u64().unwrap_or(0) as usize);
-                    let at = e["callee_position"].as_u64().unwrap_or(0);
-                    let callee = match e["to"].as_str() {
+                    let from = naming.arg(e.position.unwrap_or(0) as usize);
+                    let at_ = e.callee_position.unwrap_or(0);
+                    let callee = match e.to.as_deref() {
                         Some("syscall") => {
-                            let nr = e["nr"].as_u64().unwrap_or(0);
+                            let nr = e.nr.unwrap_or(0);
                             naming
                                 .syscall(nr)
                                 .0
                                 .unwrap_or_else(|| format!("syscall {nr}"))
                         }
-                        Some("import") => naming.function(e["nid"].as_str().unwrap_or("?")),
-                        _ => e["nids"]
-                            .as_array()
+                        Some("import") => naming.function(e.nid.as_deref().unwrap_or("?")),
+                        _ => e
+                            .nids
+                            .as_ref()
                             .and_then(|n| n.first())
-                            .and_then(Value::as_str)
                             .map(|n| naming.function(n))
-                            .or_else(|| {
-                                hex(&e["target"]).and_then(|t| naming.labels.get(&t).cloned())
-                            })
+                            .or_else(|| at(&e.target).and_then(|t| naming.labels.get(&t).cloned()))
                             .unwrap_or_else(|| {
-                                e["target"].as_str().unwrap_or("an address").to_string()
+                                e.target.as_deref().unwrap_or("an address").to_string()
                             }),
                     };
-                    let unmoved = if e["moved"] == true { "" } else { " (unmoved)" };
-                    format!("{from} → {callee}#{at}{unmoved}")
+                    let unmoved = if e.moved == Some(true) {
+                        ""
+                    } else {
+                        " (unmoved)"
+                    };
+                    format!("{from} → {callee}#{at_}{unmoved}")
                 })
                 .collect();
             if !parts.is_empty() {

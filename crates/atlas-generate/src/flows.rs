@@ -17,6 +17,9 @@ use atlas_choices::names;
 use atlas_external::freebsd::Syscall;
 use atlas_external::freebsd_compare;
 use atlas_external::freebsd_man::Prototype;
+use atlas_format::measured::{
+    self as model, Bounds, CallConstants, Edge, Flows, IoctlFields, Wrapper,
+};
 
 /// How many hops a chain may have.
 pub const DEPTH: usize = 8;
@@ -103,27 +106,27 @@ pub enum Target {
 /// The targets of a `flows` edge (ABI-53) or a `field_flows` edge (ABI-77) of a function of
 /// `library`: a syscall, an import, or each export at an internal call's target.
 pub fn targets(edge: &Value, library: &str) -> Vec<Target> {
-    match edge["to"].as_str() {
-        Some("syscall") => edge["nr"]
-            .as_u64()
-            .map(Target::Syscall)
-            .into_iter()
-            .collect(),
-        Some("import") => match (edge["nid"].as_str(), edge["library"].as_str()) {
+    model::read::<Edge>(edge).map_or_else(Vec::new, |e| edge_targets(&e, library))
+}
+
+/// [`targets`] of an edge read into its model.
+pub fn edge_targets(edge: &Edge, library: &str) -> Vec<Target> {
+    match edge.to.as_deref() {
+        Some("syscall") => edge.nr.map(Target::Syscall).into_iter().collect(),
+        Some("import") => match (&edge.nid, &edge.library) {
             (Some(nid), Some(lib)) => vec![Target::Function {
-                library: lib.to_string(),
-                nid: nid.to_string(),
+                library: lib.clone(),
+                nid: nid.clone(),
             }],
             _ => Vec::new(),
         },
-        Some("internal") => edge["nids"]
-            .as_array()
-            .into_iter()
+        Some("internal") => edge
+            .nids
+            .iter()
             .flatten()
-            .filter_map(Value::as_str)
             .map(|n| Target::Function {
                 library: library.to_string(),
-                nid: n.to_string(),
+                nid: n.clone(),
             })
             .collect(),
         _ => Vec::new(),
@@ -224,13 +227,16 @@ pub fn shown(view: &View, nid: &str) -> String {
 /// Why an unmoved value at `position` of `record` is an argument (ABI-72): below the floor the
 /// generator treats as exact (ABI-98, decision-28) or below the callers' ceiling. `None` where it
 /// is neither, and so not an argument; empty for a moved value, which the function passed.
-pub fn argument(record: &Value, position: usize, moved: bool) -> Option<String> {
+pub fn argument(arity: Option<&Bounds>, position: usize, moved: bool) -> Option<String> {
     if moved {
         return Some(String::new());
     }
-    let floor =
-        atlas_shared::measured::corroborated_floor(&record["arity"]["floor"]).unwrap_or(0) as usize;
-    let ceiling = record["arity"]["ceiling"]["value"].as_u64().unwrap_or(0) as usize;
+    let floor = atlas_choices::measured::corroborated(arity.and_then(|a| a.floor.as_ref()))
+        .unwrap_or(0) as usize;
+    let ceiling = arity.and_then(|a| a.ceiling.as_ref());
+    let callers = ceiling.map_or(0, |c| c.callers.len());
+    let source = ceiling.and_then(|c| c.basis.source.as_deref());
+    let ceiling = ceiling.map_or(0, |c| c.value) as usize;
     if position < floor {
         return Some(format!(
             ", unmoved, an argument because it is below the measured floor {floor}"
@@ -239,11 +245,7 @@ pub fn argument(record: &Value, position: usize, moved: bool) -> Option<String> 
     if position >= ceiling {
         return None;
     }
-    let callers = record["arity"]["ceiling"]["callers"]
-        .as_array()
-        .map_or(0, Vec::len);
-    let corpus = record["arity"]["ceiling"]["source"]
-        .as_str()
+    let corpus = source
         .and_then(|s| s.find("measured/callers/").map(|at| &s[at..]))
         .map_or(String::new(), |f| {
             format!(", from {}", f.trim_end_matches(')'))
@@ -257,17 +259,19 @@ pub fn argument(record: &Value, position: usize, moved: bool) -> Option<String> 
 /// The hops leaving argument `position` of `nid` in `view`, without the callee's name.
 fn hops_of(view: &View, nid: &str, position: usize) -> Vec<Hop> {
     let record = &view.measured["functions"][nid];
+    let flows = model::read::<Flows>(&record["flows"]).unwrap_or_default();
+    let arity = model::read::<Bounds>(&record["arity"]);
     let this = shown(view, nid);
     let mut out = Vec::new();
-    for edge in record["flows"]["edges"].as_array().into_iter().flatten() {
-        if edge["position"].as_u64() != Some(position as u64) {
+    for edge in &flows.edges {
+        if edge.position != Some(position as u64) {
             continue;
         }
-        let moved = edge["moved"] == true;
-        let Some(why) = argument(record, position, moved) else {
+        let moved = edge.moved == Some(true);
+        let Some(why) = argument(arity.as_ref(), position, moved) else {
             continue;
         };
-        for to in targets(edge, view.library) {
+        for to in edge_targets(edge, view.library) {
             out.push(Hop {
                 library: view.library.to_string(),
                 nid: nid.to_string(),
@@ -278,9 +282,9 @@ fn hops_of(view: &View, nid: &str, position: usize) -> Vec<Hop> {
                     Target::Function { nid, .. } => nid.clone(),
                 },
                 to,
-                callee_position: edge["callee_position"].as_u64().unwrap_or(0) as usize,
-                at: edge["at"].as_str().unwrap_or("").to_string(),
-                bits: edge["bits"].as_u64(),
+                callee_position: edge.callee_position.unwrap_or(0) as usize,
+                at: edge.at.clone().unwrap_or_default(),
+                bits: edge.bits,
                 moved,
                 argument: why.clone(),
             });
@@ -543,22 +547,20 @@ fn ioctl_data(libs: &dyn Libraries, sources: &Sources, hop: &Hop) -> Vec<Named> 
     }
     let site = format!(":{}", hop.at);
     let commands: Vec<u64> = read(libs, library, |v| {
-        let record = &v.measured["functions"][nid.as_str()];
-        record["call_constants"]["arguments"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|a| a["position"] == 1)
-            .flat_map(|a| a["values"].as_array().into_iter().flatten())
+        let constants =
+            model::read::<CallConstants>(&v.measured["functions"][nid.as_str()]["call_constants"])
+                .unwrap_or_default();
+        constants
+            .arguments
+            .iter()
+            .filter(|a| a.position == 1)
+            .flat_map(|a| &a.values)
             .filter(|value| {
-                value["sites"].as_array().into_iter().flatten().any(|s| {
-                    s["internal"] == true && s["id"].as_str().is_some_and(|id| id.ends_with(&site))
+                value.sites.iter().any(|s| {
+                    s.internal == Some(true) && s.id.as_ref().is_some_and(|id| id.ends_with(&site))
                 })
             })
-            .filter_map(|value| {
-                let text = value["value"].as_str()?;
-                u64::from_str_radix(text.trim_start_matches("0x"), 16).ok()
-            })
+            .filter_map(|value| u64::from_str_radix(value.value.trim_start_matches("0x"), 16).ok())
             .collect()
     })
     .unwrap_or_default();
@@ -636,25 +638,23 @@ pub fn proposals(
 /// give (ABI-142): the function is a proven thin wrapper (ABI-5) and the argument reaches its
 /// syscall unmoved, as one the kernel reads; only the kernel uses it.
 pub fn wrapper_not_applicable(record: &Value, position: usize) -> Option<String> {
-    let wrapper = &record["wrapper"];
-    if wrapper["value"] != true {
-        return None;
-    }
-    let nr = wrapper["syscall"].as_u64()?;
-    let arity = record["syscalls"]
-        .as_array()?
+    let nr = model::read::<Wrapper>(&record["wrapper"])?.wrapped()?;
+    let syscalls: Vec<model::Syscall> = model::read(&record["syscalls"])?;
+    let arity = syscalls
         .iter()
-        .find(|s| s["nr"].as_u64() == Some(nr))?["kernel_arity"]
-        .as_u64()?;
+        .find(|s| s.nr == nr)?
+        .kernel_arity
+        .flatten()?;
     if position as u64 >= arity {
         return None;
     }
-    let unmoved = record["flows"]["edges"].as_array()?.iter().any(|e| {
-        e["to"] == "syscall"
-            && e["nr"].as_u64() == Some(nr)
-            && e["position"].as_u64() == Some(position as u64)
-            && e["callee_position"].as_u64() == Some(position as u64)
-            && e["moved"] == false
+    let flows = model::read::<Flows>(&record["flows"])?;
+    let unmoved = flows.edges.iter().any(|e| {
+        e.to.as_deref() == Some("syscall")
+            && e.nr == Some(nr)
+            && e.position == Some(position as u64)
+            && e.callee_position == Some(position as u64)
+            && e.moved == Some(false)
     });
     unmoved.then(|| format!("passed unmoved to syscall {nr}"))
 }
@@ -706,32 +706,18 @@ pub fn derived(
     position: usize,
 ) -> Vec<String> {
     let Some(edges) = read(libs, library, |v| {
-        v.measured["functions"][nid]["derived_flows"]["edges"]
-            .as_array()
-            .cloned()
+        model::read::<Flows>(&v.measured["functions"][nid]["derived_flows"])
+            .map(|f| f.edges)
             .unwrap_or_default()
     }) else {
         return Vec::new();
     };
     let mut out: Vec<String> = Vec::new();
-    for edge in edges
-        .iter()
-        .filter(|e| e["position"].as_u64() == Some(position as u64))
-    {
-        let j = edge["callee_position"].as_u64().unwrap_or(0) as usize;
-        let via: Vec<&str> = edge["via"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
-        let args: Vec<String> = edge["args"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|a| a.to_string())
-            .collect();
-        for to in targets(edge, library) {
+    for edge in edges.iter().filter(|e| e.position == Some(position as u64)) {
+        let j = edge.callee_position.unwrap_or(0) as usize;
+        let via: Vec<&str> = edge.via.iter().flatten().map(String::as_str).collect();
+        let args: Vec<String> = edge.args.iter().flatten().map(u64::to_string).collect();
+        for to in edge_targets(edge, library) {
             let callee = match &to {
                 Target::Syscall(nr) => format!("syscall {nr}"),
                 Target::Function {
@@ -750,10 +736,10 @@ pub fn derived(
                 "reaches {callee} parameter {j}{named} after arithmetic at {}, derived from \
                  argument(s) {} by {}{} (measured/{library}.json derived_flows, ABI-144; weaker \
                  than an unmoved flow)",
-                edge["at"].as_str().unwrap_or("?"),
+                edge.at.as_deref().unwrap_or("?"),
                 args.join(", "),
                 via.join(", "),
-                if edge["more"] == true {
+                if edge.more == Some(true) {
                     " and more"
                 } else {
                     ""
@@ -777,20 +763,21 @@ pub fn ioctl_fields(
     position: usize,
 ) -> Vec<String> {
     let Some(fields) = read(libs, library, |v| {
-        v.measured["functions"][nid]["ioctl_fields"]["fields"]
-            .as_array()
-            .cloned()
+        model::read::<IoctlFields>(&v.measured["functions"][nid]["ioctl_fields"])
+            .map(|f| f.fields)
             .unwrap_or_default()
     }) else {
         return Vec::new();
     };
+    let number = |n: Option<u64>| n.map_or_else(|| "null".to_string(), |n| n.to_string());
     let mut out: Vec<String> = Vec::new();
     for f in fields
         .iter()
-        .filter(|f| f["position"].as_u64() == Some(position as u64))
+        .filter(|f| f.position == Some(position as u64))
     {
-        let Some(command) = f["command"]
-            .as_str()
+        let Some(command) = f
+            .command
+            .as_deref()
             .and_then(|c| u64::from_str_radix(c.trim_start_matches("0x"), 16).ok())
             .and_then(atlas_shared::ioccom::decode)
         else {
@@ -800,12 +787,12 @@ pub fn ioctl_fields(
             "a field at offset {} ({} bits) of the {}-byte structure ioctl command {} = {} passes at \
              {}; {} (measured/{library}.json ioctl_fields, ABI-144; a field of that structure, not a \
              name)",
-            f["offset"],
-            f["bits"],
+            number(f.offset),
+            number(f.bits),
             command.length,
-            f["command"].as_str().unwrap_or("?"),
+            f.command.as_deref().unwrap_or("?"),
             command.text(),
-            f["call"].as_str().unwrap_or("?"),
+            f.call.as_deref().unwrap_or("?"),
             command.words(),
         );
         if !out.contains(&line) {

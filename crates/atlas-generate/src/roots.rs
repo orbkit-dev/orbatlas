@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use atlas_format::measured::{read, Image};
+use atlas_format::measured::{read, Image, Versions};
 
 // The platforms a file may name, firmwares compared and the other firmwares' roots, and what a
 // firmware looks like: atlas-shared's (decision-3), which atlas-measure routes a console's run by.
@@ -189,20 +189,20 @@ pub fn overlay_versions(
 /// The comment lines a declaration carries for what `versions` records (decision-29 §3): none when
 /// every version agrees.
 pub fn version_lines(record: &Value) -> Vec<String> {
-    let v = &record["versions"];
+    let v = read::<Versions>(&record["versions"]).unwrap_or_default();
     let mut out = Vec::new();
-    if let Some(since) = v["since"].as_str() {
-        let libdoc = match v["ps4libdoc"].as_str() {
+    if let Some(since) = &v.since {
+        let libdoc = match &v.ps4libdoc {
             Some(r) => format!("; ps4libdoc: {r}"),
             None => String::new(),
         };
         out.push(format!("/* available since {since} (measured){libdoc} */"));
     }
-    for d in v["differs"].as_array().into_iter().flatten() {
+    for d in &v.differs {
         out.push(format!(
             "/* differs in firmware {}: {} */",
-            d["firmware"].as_str().unwrap_or("?"),
-            d["what"].as_str().unwrap_or("?")
+            d.firmware.as_deref().unwrap_or("?"),
+            d.what.as_deref().unwrap_or("?")
         ));
     }
     out.extend(

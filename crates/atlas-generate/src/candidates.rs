@@ -22,6 +22,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use atlas_format::hardware::{self, ReadFloor, Void};
+use atlas_format::measured::{
+    self as model, Argument, Flows, Image, Structure, StructureRecord, Usage,
+};
 use serde_json::Value;
 
 /// How a layout shows itself to be an out-buffer.
@@ -127,33 +131,34 @@ fn is_zero_hex(s: &str) -> bool {
 }
 
 /// The highest end of an observed write through the layout, and how many there were.
-fn write_extent(record: &Value) -> Option<(u64, usize)> {
-    let writes: Vec<u64> = record["accesses"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|a| a["access"] == "write" && a["evidence"] == "observed")
-        .filter_map(|a| Some(a["offset"].as_i64()?.max(0) as u64 + a["width"].as_u64()?))
+fn write_extent(record: &Structure) -> Option<(u64, usize)> {
+    let writes: Vec<u64> = record
+        .accesses
+        .iter()
+        .filter(|a| a.access == "write" && a.evidence.as_deref() == Some("observed"))
+        .map(|a| a.offset.max(0) as u64 + a.width)
         .collect();
     Some((writes.iter().copied().max()?, writes.len()))
 }
 
 /// Every caller write that is the caller's own value (not an import's placeholder, not left by a
 /// callee it called): `(end, all zero)`, over one `caller_writes`.
-fn own_caller_writes(record: &Value) -> Vec<(u64, bool)> {
-    record["caller_writes"]["writes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|w| w["import_value"] != true && w["by_callee"] != true)
-        .filter_map(|w| {
-            let end = w["offset"].as_u64()? + w["width"].as_u64()?;
-            let zero = w["values"].as_array().is_some_and(|v| {
-                !v.is_empty() && v.iter().all(|x| x.as_str().is_some_and(is_zero_hex))
-            });
-            Some((end, zero))
+fn own_caller_writes(record: &Structure) -> Vec<(u64, bool)> {
+    record
+        .caller_writes
+        .iter()
+        .flat_map(|c| &c.writes)
+        .filter(|w| w.import_value != Some(true) && w.by_callee != Some(true))
+        .map(|w| {
+            let zero = !w.values.is_empty() && w.values.iter().all(|x| is_zero_hex(x));
+            (w.offset + w.width, zero)
         })
         .collect()
+}
+
+/// The argument a layout's record is of, where it names one.
+fn argument_of(record: &Value) -> Option<Argument> {
+    model::read(&record["from"])
 }
 
 fn names_of(external: &Path, library: &str, source: &str) -> BTreeMap<String, String> {
@@ -229,24 +234,24 @@ pub fn console_notes(doc: &Value, out: &mut BTreeMap<String, Option<String>>) {
         }
     };
     for (key, record) in doc["structures"].as_object().into_iter().flatten() {
-        if record["size"]["bytes"].is_u64() {
+        if model::read::<hardware::Sized>(record).is_some_and(|s| s.size.is_some()) {
             out.insert(key.clone(), None);
         } else {
             note(out, key, "a console run observed it without a size".into());
         }
     }
     for (key, record) in doc["read_floors"].as_object().into_iter().flatten() {
-        let floor = record["floor"]["bytes"]
-            .as_u64()
-            .map_or("?".into(), |b| b.to_string());
+        let floor = model::read::<ReadFloor>(record)
+            .and_then(|r| r.floor)
+            .map_or("?".into(), |b| b.bytes.to_string());
         note(out, key, format!("read floor {floor} B only, never a size"));
     }
     for (key, record) in doc["void"].as_object().into_iter().flatten() {
-        let runs: Vec<&str> = record["runs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|r| r["run"].as_str())
+        let void = model::read::<Void>(record);
+        let runs: Vec<&str> = void
+            .iter()
+            .flat_map(|v| &v.runs)
+            .filter_map(|r| r.run.as_deref())
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
@@ -275,19 +280,23 @@ pub enum Layout {
 /// The rule [`collect`] ranks by: what the layout of `records` (the callee's file first) is, given
 /// `console`, the key's entry in [`console_notes`].
 pub fn classify(records: &[&Value], console: Option<&Option<String>>) -> Layout {
-    if records.iter().any(|r| r["kind"] == "below_pointer") {
+    let records: Vec<Structure> = records.iter().map(|r| r.structure().into_owned()).collect();
+    if records
+        .iter()
+        .any(|r| r.kind.as_deref() == Some("below_pointer"))
+    {
         return Layout::BelowPointer;
     }
-    let basis = if let Some((extent, writes)) = records.iter().find_map(|r| write_extent(r)) {
+    let basis = if let Some((extent, writes)) = records.iter().find_map(write_extent) {
         Basis::CalleeWrote { extent, writes }
     } else {
-        let writes: Vec<(u64, bool)> = records.iter().flat_map(|r| own_caller_writes(r)).collect();
+        let writes: Vec<(u64, bool)> = records.iter().flat_map(own_caller_writes).collect();
         if writes.is_empty() || !writes.iter().all(|(_, zero)| *zero) {
             return Layout::NotOut;
         }
         let sites = records
             .iter()
-            .filter_map(|r| r["caller_writes"]["sites"].as_u64())
+            .filter_map(|r| r.caller_writes.as_ref()?.sites)
             .sum();
         let bytes = writes.iter().map(|(end, _)| *end).max().unwrap_or(0);
         Basis::CallersCleared { bytes, sites }
@@ -314,8 +323,12 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
     let mut found = Vec::new();
     for library in crate::generate::measured_libraries(measured) {
         let callee = read_json(&measured.join(format!("{library}.json")))?;
-        let source = callee["image"]["source_path"].as_str().unwrap_or("");
-        let own = names_of(external, &library, source);
+        let image = model::read::<Image>(&callee["image"]).unwrap_or_default();
+        let own = names_of(
+            external,
+            &library,
+            image.source_path.as_deref().unwrap_or(""),
+        );
         for (nid, name) in &own {
             global.entry(nid.clone()).or_insert_with(|| name.clone());
         }
@@ -355,42 +368,35 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
                     continue;
                 }
                 Layout::Sized => {
-                    if records.first().is_some_and(|r| {
-                        r["from"]["function_nid"].is_string() && r["from"]["arg"].is_u64()
-                    }) {
+                    if records.first().is_some_and(|r| argument_of(r).is_some()) {
                         report.sized.push(key);
                     }
                     continue;
                 }
                 Layout::Candidate { basis, console } => (basis, console),
             };
-            let Some(record) = records.first() else {
-                continue;
-            };
-            let (Some(nid), Some(arg)) = (
-                record["from"]["function_nid"].as_str().map(str::to_string),
-                record["from"]["arg"].as_u64(),
-            ) else {
+            let Some(Argument {
+                function_nid: nid,
+                arg,
+                ..
+            }) = records.first().and_then(|r| argument_of(r))
+            else {
                 continue;
             };
             let callers: Vec<(String, usize)> = files
                 .iter()
                 .map(|(id, doc)| {
-                    let n = doc["functions"][&nid]["callers"]
-                        .as_array()
-                        .map_or(0, Vec::len);
+                    let n = model::read::<Vec<Value>>(&doc["functions"][&nid]["callers"])
+                        .map_or(0, |c| c.len());
                     (id.clone(), n)
                 })
                 .filter(|(_, n)| *n > 0)
                 .collect();
             let setup = files.iter().find_map(|(id, doc)| {
-                let usage = &doc["functions"][&nid]["usage"];
-                let sites = usage["sites"].as_u64().filter(|s| *s > 0)?;
-                let before: Vec<(String, u64)> = usage["before"]
-                    .as_array()?
-                    .iter()
-                    .filter_map(|b| Some((b["nid"].as_str()?.to_string(), b["count"].as_u64()?)))
-                    .collect();
+                let usage = model::read::<Usage>(&doc["functions"][&nid]["usage"])?;
+                let sites = usage.sites.filter(|s| *s > 0)?;
+                let before: Vec<(String, u64)> =
+                    usage.before.into_iter().map(|b| (b.nid, b.count)).collect();
                 (!before.is_empty()).then(|| Setup {
                     corpus: id.clone(),
                     sites,
@@ -398,17 +404,18 @@ pub fn collect(measured: &Path, names_dir: &Path, external: &Path) -> Result<Rep
                 })
             });
             let function = &files[0].1["functions"][&nid];
-            let mut syscalls: BTreeSet<u64> = function["syscalls"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|s| s["nr"].as_u64())
-                .collect();
+            let mut syscalls: BTreeSet<u64> =
+                model::read::<Vec<model::Syscall>>(&function["syscalls"])
+                    .into_iter()
+                    .flatten()
+                    .map(|s| s.nr)
+                    .collect();
             let mut imports = BTreeSet::new();
-            for edge in function["flows"]["edges"].as_array().into_iter().flatten() {
-                match edge["to"].as_str() {
-                    Some("syscall") => syscalls.extend(edge["nr"].as_u64()),
-                    Some("import") => imports.extend(edge["nid"].as_str().map(str::to_string)),
+            let flows = model::read::<Flows>(&function["flows"]).unwrap_or_default();
+            for edge in flows.edges {
+                match edge.to.as_deref() {
+                    Some("syscall") => syscalls.extend(edge.nr),
+                    Some("import") => imports.extend(edge.nid),
                     _ => {}
                 }
             }

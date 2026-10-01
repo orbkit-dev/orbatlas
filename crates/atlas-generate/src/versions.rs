@@ -15,6 +15,7 @@
 
 use std::collections::BTreeMap;
 
+use atlas_format::measured::{self as model, Gates};
 use serde_json::{json, Map, Value};
 
 use crate::progress::Method;
@@ -69,9 +70,12 @@ pub fn display(value: u32) -> String {
 
 /// `{from, below}` as an arm; `None` where it is not one.
 pub fn parse_arm(sdk: &Value) -> Option<Arm> {
-    sdk.is_object()
-        .then(|| atlas_choices::scopes::arm_of(sdk))
-        .flatten()
+    atlas_choices::scopes::arm_of(sdk)
+}
+
+/// The SDK gates of a function's record, where it has some.
+fn gates(record: &Value) -> Option<Gates> {
+    model::read(&record["sdk_gates"])
 }
 
 /// An arm as the files write it.
@@ -82,17 +86,16 @@ pub fn arm_json(arm: Arm) -> Value {
 
 /// The arms of a function's gates, lowest first; empty for a function with none.
 pub fn arms(record: &Value) -> Vec<Arm> {
-    record["sdk_gates"]["arms"]
-        .as_array()
+    gates(record)
         .into_iter()
-        .flatten()
-        .filter_map(|a| parse_arm(&a["sdk"]))
+        .flat_map(|g| g.arms)
+        .filter_map(|a| atlas_choices::scopes::sdk_arm(&a.sdk))
         .collect()
 }
 
 /// The arm the record's own facts are, the newest (decision-29 §5); `None` for no gate.
 pub fn declared_arm(record: &Value) -> Option<Arm> {
-    parse_arm(&record["sdk_gates"]["declared"])
+    atlas_choices::scopes::sdk_arm(gates(record)?.declared.as_ref()?)
 }
 
 /// The measured facts of one arm: `{sdk, planted, floor, syscalls, stub_calls, end}`.
@@ -255,18 +258,13 @@ pub fn function_differences(
     ) else {
         return out;
     };
-    let differs: Vec<&str> = record["sdk_gates"]["differs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
+    let differs: Vec<String> = gates(record).and_then(|g| g.differs).unwrap_or_default();
     for arm in arms(record).into_iter().filter(|a| *a != decl) {
         let Some(facts) = arm_record(record, arm) else {
             continue;
         };
         for fact in &differs {
-            let (was, now) = (&facts[*fact], &declared_facts[*fact]);
+            let (was, now) = (&facts[fact.as_str()], &declared_facts[fact.as_str()]);
             if !atlas_shared::measured::measured_differ(was, now) {
                 continue;
             }

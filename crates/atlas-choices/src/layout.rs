@@ -7,16 +7,19 @@
 use serde_json::{json, Value};
 
 use atlas_external::freebsd_layout::Layout;
+use atlas_format::measured::{Structure, StructureRecord};
 
 /// Every way the measured layout `record` (one of `measured/<lib>.json`'s structures) disagrees with
 /// `layout`; empty when it agrees. It agrees when its extent is within the structure and ends
 /// where a member ends or between members, and every access lies within one member: none runs past
 /// the structure, lands between members, or straddles a member's boundary. A wide clear
 /// ([`crate::names::is_wide_clear`]) is held only to the structure's end (decision-21's amendment).
-pub fn disagreements(layout: &Layout, record: &Value) -> Vec<String> {
+pub fn disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
+    let record = record.structure();
+    let record = record.as_ref();
     let tag = &layout.tag;
     let mut out = Vec::new();
-    if record["kind"] == "below_pointer" {
+    if record.kind.as_deref() == Some("below_pointer") {
         out.push("the argument was accessed below the pointer: no structure begins there".into());
         return out;
     }
@@ -48,17 +51,14 @@ pub fn disagreements(layout: &Layout, record: &Value) -> Vec<String> {
 /// The part of [`disagreements`] that needs no extent: every access of the measured layout
 /// `record` that runs past `layout`, lands between its members or straddles a member's end. What
 /// holds a layout measured without an extent to FreeBSD's structure as far as it goes (ABI-146).
-pub fn access_disagreements(layout: &Layout, record: &Value) -> Vec<String> {
+pub fn access_disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
     let tag = &layout.tag;
     let mut out = Vec::new();
-    for a in record["accesses"].as_array().into_iter().flatten() {
-        let (Some(o), Some(w)) = (a["offset"].as_u64(), a["width"].as_u64()) else {
+    for a in &record.structure().accesses {
+        let (Ok(o), w) = (u64::try_from(a.offset), a.width) else {
             continue;
         };
-        let what = format!(
-            "the {w}-byte {} at +{o}",
-            a["access"].as_str().unwrap_or("access")
-        );
+        let what = format!("the {w}-byte {} at +{o}", a.access);
         if o + w > layout.size {
             out.push(format!(
                 "{what} runs past struct {tag}'s {} bytes",
@@ -68,7 +68,7 @@ pub fn access_disagreements(layout: &Layout, record: &Value) -> Vec<String> {
         }
         // A store of zero wider than 8 bytes is a clear: it may cross members and padding alike
         // (decision-21's amendment).
-        if crate::names::is_wide_clear(a) {
+        if a.is_wide_clear() {
             continue;
         }
         match layout
@@ -88,7 +88,7 @@ pub fn access_disagreements(layout: &Layout, record: &Value) -> Vec<String> {
 }
 
 /// The bytes of `record` some access or a console run reached, as `names::check` counts them.
-fn touched(record: &Value, extent: u64) -> Vec<bool> {
+fn touched(record: &Structure, extent: u64) -> Vec<bool> {
     let mut out = vec![false; usize::try_from(extent).unwrap_or(0)];
     let mut mark = |from: u64, to: u64| {
         for b in from..to.min(extent) {
@@ -97,15 +97,13 @@ fn touched(record: &Value, extent: u64) -> Vec<bool> {
             }
         }
     };
-    for a in record["accesses"].as_array().into_iter().flatten() {
-        if let (Some(o), Some(w)) = (a["offset"].as_u64(), a["width"].as_u64()) {
-            mark(o, o.saturating_add(w));
+    for a in &record.accesses {
+        if let Ok(o) = u64::try_from(a.offset) {
+            mark(o, o.saturating_add(a.width));
         }
     }
-    for r in record["console_written"].as_array().into_iter().flatten() {
-        if let (Some(from), Some(to)) = (r[0].as_u64(), r[1].as_u64()) {
-            mark(from, to);
-        }
+    for &[from, to] in record.console_written.iter().flatten() {
+        mark(from, to);
     }
     out
 }
@@ -115,9 +113,10 @@ fn touched(record: &Value, extent: u64) -> Vec<bool> {
 /// member covers. ⚠ A member some byte of which no access reached keeps FreeBSD's name, and its type
 /// is `uint8_t[N]` of its size: a type nothing measured is the one mistake `check` refuses. Held to
 /// [`disagreements`] first.
-pub fn fields(layout: &Layout, record: &Value) -> Vec<Value> {
-    let extent = crate::names::sizing_extent(record).unwrap_or(0);
-    let reached = touched(record, extent);
+pub fn fields(layout: &Layout, record: &impl StructureRecord) -> Vec<Value> {
+    let record = record.structure();
+    let extent = crate::names::sizing_extent(record.as_ref()).unwrap_or(0);
+    let reached = touched(&record, extent);
     let source = |line: usize| {
         json!([{"for": ["name", "type"], "kind": "freebsd", "commit": layout.commit,
                 "at": layout.at(line)}])

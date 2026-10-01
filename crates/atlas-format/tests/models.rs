@@ -37,6 +37,31 @@ fn round_trip<T: DeserializeOwned + Serialize>(doc: &Value) -> Result<Value, Str
     serde_json::to_value(&typed).map_err(|e| e.to_string())
 }
 
+/// Where `b` first differs from `a`, as a path of keys and indices.
+fn first_difference(a: &Value, b: &Value, at: String) -> String {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for k in x.keys().chain(y.keys()) {
+                match (x.get(k), y.get(k)) {
+                    (Some(p), Some(q)) if p == q => {}
+                    (Some(p), Some(q)) => return first_difference(p, q, format!("{at}.{k}")),
+                    (p, q) => return format!("{at}.{k}: {p:?} / {q:?}"),
+                }
+            }
+            at
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find(|(_, (p, q))| p != q)
+            .map_or(at.clone(), |(i, (p, q))| {
+                first_difference(p, q, format!("{at}[{i}]"))
+            }),
+        _ => format!("{at}: {a} / {b}"),
+    }
+}
+
 #[test]
 fn every_reference_file_reads_into_its_model_and_back_unchanged() {
     let files = reference();
@@ -50,7 +75,11 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
             other => panic!("{path}: a schema no model reads: {other:?}"),
         };
         let back = back.unwrap_or_else(|e| panic!("{path}: {e}"));
-        assert!(back == *doc, "{path}: the model lost or changed something");
+        assert!(
+            back == *doc,
+            "{path}: the model lost or changed something, first at {}",
+            first_difference(doc, &back, String::new())
+        );
         *seen.entry(schema).or_default() += 1;
     }
     // Every kind of file is there, so the loop above cannot pass by reading none of one.
@@ -146,4 +175,46 @@ fn a_fragment_reads_or_is_none() {
     assert_eq!(measured::read::<Bounds>(&doc["missing"]), None);
     // The control: a floor whose value is not a number is not read as one.
     assert_eq!(measured::read::<Bounds>(&doc["bad"]), None);
+}
+
+/// A record a reader still holds as a `Value` reads as the model ([`FunctionRecord`],
+/// [`StructureRecord`]): the classes, the wrapper and the layout's accesses are typed, not kept
+/// among the rest. The control: a record with one ill-typed fact establishes nothing, rather than
+/// some of its facts, and a null wrapper syscall stays a null.
+#[test]
+fn a_record_held_as_a_value_reads_as_the_model() {
+    use atlas_format::measured::{FunctionRecord, StructureRecord, Wrapper};
+    let record = json!({
+        "classes": [{"position": 0, "class": "pointer", "method": "m", "task": "t"}],
+        "caller_classes": [{"position": 1, "class": "int", "method": "m", "task": "t"}],
+        "wrapper": {"value": true, "syscall": 73, "method": "m", "assumes": "a", "task": "t"},
+    });
+    let f = record.function();
+    assert_eq!(f.class_of(0), Some("pointer"));
+    assert_eq!(
+        f.class_of(1),
+        Some("int"),
+        "the callers' class where the callee showed none"
+    );
+    assert_eq!(f.wrapper.as_ref().and_then(Wrapper::wrapped), Some(73));
+    assert!(!f.rest.contains_key("classes") && !f.rest.contains_key("wrapper"));
+    let layout = json!({"from": {"function_nid": "x", "arg": 1},
+                        "accesses": [{"offset": 0, "width": 16, "access": "write", "zero": true}]});
+    assert!(layout.structure().accesses[0].is_wide_clear());
+    // The controls.
+    let mut bad = record.clone();
+    bad["classes"][0]["position"] = json!("zero");
+    assert_eq!(
+        bad.function().class_of(1),
+        None,
+        "nothing of an ill-typed record is read"
+    );
+    let mut narrow = layout.clone();
+    narrow["accesses"][0]["width"] = json!(8);
+    assert!(!narrow.structure().accesses[0].is_wide_clear());
+    let mut null = record["wrapper"].clone();
+    null["syscall"] = Value::Null;
+    let read: Wrapper = serde_json::from_value(null.clone()).expect("a wrapper");
+    assert_eq!((read.syscall, read.wrapped()), (Some(None), None));
+    assert_eq!(round_trip::<Wrapper>(&null), Ok(null));
 }

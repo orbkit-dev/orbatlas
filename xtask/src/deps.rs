@@ -568,9 +568,10 @@ mod tests {
         }
     }
 
-    /// ATL-5.8: atlas-decomp holds atlas-image, atlas-choices, atlas-external and atlas-shared, and
-    /// atlas-testkit for its tests, and nothing else of ours: what the generator declares reaches
-    /// it through a trait atlas-app implements, never through atlas-generate.
+    /// ATL-5.8: atlas-decomp holds atlas-image, atlas-choices, atlas-external, atlas-shared and
+    /// atlas-format (decision-8), and atlas-testkit for its tests, and nothing else of ours: what
+    /// the generator declares reaches it through a trait atlas-app implements, never through
+    /// atlas-generate.
     #[test]
     fn atlas_decomp_holds_the_image_the_choices_the_external_and_the_shared() {
         let metadata = workspace();
@@ -585,6 +586,7 @@ mod tests {
             vec![
                 ("atlas-choices", "normal"),
                 ("atlas-external", "normal"),
+                ("atlas-format", "normal"),
                 ("atlas-image", "normal"),
                 ("atlas-shared", "normal"),
                 ("atlas-testkit", "dev")
@@ -924,7 +926,8 @@ mod tests {
     }
 
     /// decision-8: atlas-format holds atlas-shared, and atlas-testkit for its tests, and nothing
-    /// else of ours; atlas-measure, atlas-choices, atlas-generate and atlas-app hold it.
+    /// else of ours; atlas-measure, atlas-choices, atlas-generate, atlas-decomp and atlas-app hold
+    /// it.
     #[test]
     fn atlas_format_sits_on_atlas_shared_below_its_readers_and_its_writer() {
         let metadata = workspace();
@@ -950,6 +953,7 @@ mod tests {
             [
                 "atlas-app",
                 "atlas-choices",
+                "atlas-decomp",
                 "atlas-generate",
                 "atlas-measure"
             ]

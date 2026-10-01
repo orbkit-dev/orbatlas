@@ -12,7 +12,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atlas_format::measured::{self as model, Ceiling, Extent, Floor, Variadic};
+use atlas_format::measured::{
+    self as model, Access, Bounds, Function, FunctionRecord, Structure, StructureRecord,
+};
 use serde_json::{Map, Value};
 
 use crate::entries::ChosenArity;
@@ -541,18 +543,20 @@ pub fn integer_index<'t>(
 
 /// A pending code of [`not_exact`] as a few words naming the bound it waits for, with the numbers
 /// `record` holds: `no float ceiling`, `integer floor 2 ≠ ceiling 3`.
-pub fn pending_phrase(code: &str, record: &Value) -> String {
+pub fn pending_phrase(code: &str, record: &impl FunctionRecord) -> String {
+    let record = record.function();
+    let record = record.as_ref();
     let value = |key: &str, bound: &str| {
         let v = match bound {
-            "floor" => floor_of(record, key).map(|f| f.value),
-            _ => ceiling_of(record, key).map(|c| c.value),
+            "floor" => floor_of(record, key),
+            _ => ceiling_of(record, key),
         };
         v.map_or_else(|| "none".to_string(), |v| v.to_string())
     };
     let open = |key: &str, what: &str| {
-        let floor = floor_of(record, key).map(|f| f.value);
+        let floor = floor_of(record, key);
         let corroborated = if key == "arity" {
-            atlas_shared::measured::corroborated_floor(&record[key]["floor"])
+            crate::measured::corroborated_floor(record)
         } else {
             floor
         };
@@ -604,32 +608,42 @@ pub fn chosen_arity(entry: &Value) -> Option<u64> {
     model::read::<ChosenArity>(&entry["arity"]).map(|a| a.value)
 }
 
-/// The floor `record` measures of `key` (`arity`, `float_arity`, `stack_arity`), as atlas-format
-/// reads it (decision-8).
-fn floor_of(record: &Value, key: &str) -> Option<Floor> {
-    model::read(&record[key]["floor"])
+/// The bounds `record` measures of `key`: `arity`, `float_arity` or `stack_arity`.
+pub fn bounds_of<'r>(record: &'r Function, key: &str) -> Option<&'r Bounds> {
+    match key {
+        "arity" => record.arity.as_ref(),
+        "float_arity" => record.float_arity.as_ref(),
+        "stack_arity" => record.stack_arity.as_ref(),
+        _ => None,
+    }
+}
+
+/// The floor `record` measures of `key` (decision-8).
+fn floor_of(record: &Function, key: &str) -> Option<u64> {
+    bounds_of(record, key)?.floor.as_ref().map(|f| f.value)
 }
 
 /// The ceiling `record` measures of `key`, as [`floor_of`] reads a floor: a separate fact, on its
 /// own basis, never folded into the floor.
-fn ceiling_of(record: &Value, key: &str) -> Option<Ceiling> {
-    model::read(&record[key]["ceiling"])
+fn ceiling_of(record: &Function, key: &str) -> Option<u64> {
+    bounds_of(record, key)?.ceiling.as_ref().map(|c| c.value)
 }
 
 /// The integer arities a person may choose for the function `record` measures (decision-39): its
 /// floor to its ceiling, 0 where no floor was measured and [`MAX_INTEGER_ARITY`] where no ceiling
 /// was. The raw floor, as `fewer-than-the-floor` reads it: the function was seen using that many.
-pub fn arity_choices(record: &Value) -> std::ops::RangeInclusive<u64> {
-    let floor = floor_of(record, "arity").map_or(0, |f| f.value);
-    let ceiling = ceiling_of(record, "arity")
-        .map_or(MAX_INTEGER_ARITY, |c| c.value)
+pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u64> {
+    let record = record.function();
+    let floor = floor_of(&record, "arity").unwrap_or(0);
+    let ceiling = ceiling_of(&record, "arity")
+        .unwrap_or(MAX_INTEGER_ARITY)
         .min(MAX_INTEGER_ARITY);
     floor..=ceiling
 }
 
 /// The arity `entry` chose where it settles the list (decision-39): within [`arity_choices`] and
 /// backed by a source of [`ARITY_KINDS`]. What progress counts as settled by a person.
-pub fn settled_arity(entry: &Value, record: &Value) -> Option<u64> {
+pub fn settled_arity(entry: &Value, record: &impl FunctionRecord) -> Option<u64> {
     let n = chosen_arity(entry)?;
     (arity_choices(record).contains(&n) && backed_parts("arity", &entry["arity"]).contains("arity"))
         .then_some(n)
@@ -637,11 +651,12 @@ pub fn settled_arity(entry: &Value, record: &Value) -> Option<u64> {
 
 /// `floor 2 .. ceiling 3`, `no floor .. ceiling 3`: the integer bounds `record` measures, as the
 /// header and a refusal say them.
-pub fn bounds_phrase(record: &Value) -> String {
+pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
+    let record = record.function();
     let bound = |b: &str| {
         let v = match b {
-            "floor" => floor_of(record, "arity").map(|f| f.value),
-            _ => ceiling_of(record, "arity").map(|c| c.value),
+            "floor" => floor_of(&record, "arity"),
+            _ => ceiling_of(&record, "arity"),
         };
         v.map_or_else(|| format!("no {b}"), |v| format!("{b} {v}"))
     };
@@ -680,9 +695,11 @@ pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -
 pub fn not_exact(
     params: &[Value],
     chosen: Option<u64>,
-    record: &Value,
+    record: &impl FunctionRecord,
     structures: &BTreeMap<String, u64>,
 ) -> Vec<(&'static str, String)> {
+    let record = record.function();
+    let record = record.as_ref();
     let mut out = Vec::new();
     let (mut ints, mut vectors) = (0u64, 0u64);
     for (i, p) in params.iter().enumerate() {
@@ -705,7 +722,7 @@ pub fn not_exact(
             )),
         }
     }
-    if model::read::<Variadic>(&record["variadic"]).is_none() {
+    if record.variadic.is_none() {
         out.push((
             "variadic-not-measured",
             "nothing measured whether this function is variadic, so a fixed parameter list is a \
@@ -729,9 +746,9 @@ pub fn not_exact(
         ("stack_arity", "stack", stack, false),
     ];
     for (key, what, count, integer) in kinds {
-        let floor = floor_of(record, key).map(|f| f.value);
+        let floor = floor_of(record, key);
         let exact_floor = if integer {
-            atlas_shared::measured::corroborated_floor(&record[key]["floor"])
+            crate::measured::corroborated_floor(record)
         } else {
             floor
         };
@@ -751,7 +768,7 @@ pub fn not_exact(
         }
         // decision-39: a chosen arity settles what the integer bounds leave open, never more.
         let settled = integer && chosen.is_some();
-        let Some(ceiling) = ceiling_of(record, key).map(|c| c.value) else {
+        let Some(ceiling) = ceiling_of(record, key) else {
             if settled {
                 continue;
             }
@@ -819,7 +836,7 @@ pub enum MeasuredReturn {
 /// nothing establishes one (ABI-97).
 pub fn return_disagreement(
     spelling: &str,
-    record: &Value,
+    record: &impl FunctionRecord,
     structures: &BTreeMap<String, u64>,
 ) -> Option<String> {
     let (measured, basis) = crate::measured::measured_return(record)?;
@@ -872,9 +889,7 @@ pub fn is_filler(spelling: &str) -> bool {
 /// A measured access that is a clear: a store of zero wider than 8 bytes. It is the evidence of an
 /// extent, and a named field may not begin at it on its account alone (decision-21).
 pub fn is_wide_clear(access: &Value) -> bool {
-    access["access"] == "write"
-        && access["zero"] == Value::Bool(true)
-        && access["width"].as_u64().is_some_and(|w| w > 8)
+    model::read::<Access>(access).is_some_and(|a| a.is_wide_clear())
 }
 
 /// A `freebsd` source that cites a pinned header: its `at` is `<path>.h:<line>`, as ABI-61's layout
@@ -993,18 +1008,19 @@ fn keys_of(measured: Option<&Value>) -> Vec<&str> {
 /// one (decision-9), or the image's where the function wrote as far as any access reached. A read
 /// past the writes leaves the write extent an output's reach, not the object's, and the access
 /// extent only a lower bound, which is never the size.
-pub fn sizing_extent(record: &Value) -> Option<u64> {
-    let write = model::read::<Extent>(&record["write_extent"])?.bytes;
-    let console = record["write_extent"]["console"].is_string();
-    match access_extent(record) {
+pub fn sizing_extent(record: &impl StructureRecord) -> Option<u64> {
+    let record = record.structure();
+    let write = record.write_extent.as_ref()?;
+    let (write, console) = (write.bytes, write.console.is_some());
+    match access_extent(record.as_ref()) {
         Some(reach) if reach > write && !console => None,
         _ => Some(write),
     }
 }
 
 /// How far any access through a layout reached, reads included (ABI-151): a lower bound of the size.
-pub fn access_extent(record: &Value) -> Option<u64> {
-    model::read::<Extent>(&record["access_extent"]).map(|e| e.bytes)
+pub fn access_extent(record: &impl StructureRecord) -> Option<u64> {
+    record.structure().access_extent.as_ref().map(|e| e.bytes)
 }
 
 /// The size of a structure bound to `records` (decision-22), with the key that gives it, or `None`
@@ -1012,12 +1028,13 @@ pub fn access_extent(record: &Value) -> Option<u64> {
 /// writes is a lower bound, so the size is the largest; a console's exact size (decision-9), where
 /// one is measured, is the size. Every other write extent must fit inside it: each that does not is
 /// returned as a contradiction.
-pub fn bound_size(records: &[(&str, &Value)]) -> Result<Option<(u64, String)>, Vec<String>> {
+pub fn bound_size(records: &[(&str, &Structure)]) -> Result<Option<(u64, String)>, Vec<String>> {
+    let console = |r: &Structure| r.write_extent.as_ref().is_some_and(|e| e.console.is_some());
     let extents: Vec<(&str, u64, bool)> = records
         .iter()
         .filter_map(|(key, r)| {
-            let bytes = sizing_extent(r)?;
-            Some((*key, bytes, r["write_extent"]["console"].is_string()))
+            let bytes = sizing_extent(*r)?;
+            Some((*key, bytes, console(r)))
         })
         .collect();
     let consoles: Vec<&(&str, u64, bool)> = extents.iter().filter(|e| e.2).collect();
@@ -1055,7 +1072,7 @@ pub fn bound_size(records: &[(&str, &Value)]) -> Result<Option<(u64, String)>, V
     // names check's own refusal, access by access (`access-past-the-size`).
     let past: Vec<String> = records
         .iter()
-        .filter_map(|(k, r)| Some((*k, r["write_extent"]["bytes"].as_u64()?)))
+        .filter_map(|(k, r)| Some((*k, r.write_extent.as_ref()?.bytes)))
         .filter(|e| e.1 > size)
         .map(|e| {
             format!(
@@ -1077,10 +1094,11 @@ pub fn bound_size(records: &[(&str, &Value)]) -> Result<Option<(u64, String)>, V
 /// The size of the structure `entry` declares over `measured`, by [`bound_size`]'s rule, when every
 /// key it binds is measured and the extents agree.
 pub fn structure_size(entry: &Value, measured: &Value) -> Option<u64> {
-    let records: Vec<(&str, &Value)> = bound_keys(entry)
+    let records: Vec<(&str, Structure)> = bound_keys(entry)
         .into_iter()
-        .map(|k| Some((k, measured["structures"].get(k)?)))
+        .map(|k| Some((k, measured["structures"].get(k)?.structure().into_owned())))
         .collect::<Option<_>>()?;
+    let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
     bound_size(&records).ok()?.map(|(size, _)| size)
 }
 
@@ -1598,19 +1616,22 @@ pub fn not_at_an_access_start(offset: u64) -> String {
 
 /// The offset and width of `access` where it crosses a boundary of the field `[start, end)`: it
 /// overlaps the field and does not lie inside it. A wide clear crosses none (decision-21).
-pub fn crosses_field(start: u64, end: u64, access: &Value) -> Option<(u64, u64)> {
-    let (o, w) = (access["offset"].as_u64()?, access["width"].as_u64()?);
+pub fn crosses_field(start: u64, end: u64, access: &Access) -> Option<(u64, u64)> {
+    let (o, w) = (u64::try_from(access.offset).ok()?, access.width);
     let overlaps = o < end && start < o.saturating_add(w);
     let inside = start <= o && o.saturating_add(w) <= end;
-    (overlaps && !inside && !is_wide_clear(access)).then_some((o, w))
+    (overlaps && !inside && !access.is_wide_clear()).then_some((o, w))
 }
 
-/// Every offset of `record`, a measured layout, where an access began, with the first access that
-/// began there: the offsets a field may begin at (decision-21). A wide clear begins none.
-pub fn access_starts(record: &Value) -> Vec<(u64, &Value)> {
-    let mut out: Vec<(u64, &Value)> = Vec::new();
-    for access in record["accesses"].as_array().into_iter().flatten() {
-        if let Some(offset) = access["offset"].as_u64().filter(|_| !is_wide_clear(access)) {
+/// Every offset of `accesses`, a measured layout's, where an access began, with the first access
+/// that began there: the offsets a field may begin at (decision-21). A wide clear begins none.
+pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
+    let mut out: Vec<(u64, &Access)> = Vec::new();
+    for access in accesses {
+        if let Some(offset) = u64::try_from(access.offset)
+            .ok()
+            .filter(|_| !access.is_wide_clear())
+        {
             if !out.iter().any(|(o, _)| *o == offset) {
                 out.push((offset, access));
             }
@@ -2191,7 +2212,8 @@ fn check_functions(
         let record = nid
             .as_deref()
             .and_then(|n| measured["functions"].get(n))
-            .filter(|r| r.is_object());
+            .filter(|r| r.is_object())
+            .map(|r| r.function().into_owned());
         let shown = nid.as_deref().unwrap_or("no NID");
         if entry.get("unmeasured") == Some(&Value::Bool(true)) {
             if record.is_some() {
@@ -2233,7 +2255,7 @@ fn check_functions(
             .and_then(Value::as_str)
             .filter(|r| !r.trim().is_empty())
         {
-            if let Some(why) = return_disagreement(r, record, sizes) {
+            if let Some(why) = return_disagreement(r, &record, sizes) {
                 f.add(
                     format!("{at}.returns"),
                     "returns-not-the-measured-width",
@@ -2244,14 +2266,14 @@ fn check_functions(
                 );
             }
         }
-        check_arity(f, &at, entry, Some(record));
-        check_params(f, &at, entry, record, sizes);
+        check_arity(f, &at, entry, Some(&record));
+        check_params(f, &at, entry, &record, sizes);
     }
 }
 
 /// A chosen arity (decision-39): `{value, sources}`, the value within what `record` measures, on a
 /// fixed list. Its sources are [`check_provenance`]'s, and the list's length [`not_exact`]'s.
-fn check_arity(f: &mut Faults, at: &str, entry: &Map<String, Value>, record: Option<&Value>) {
+fn check_arity(f: &mut Faults, at: &str, entry: &Map<String, Value>, record: Option<&Function>) {
     let Some(arity) = entry.get("arity") else {
         return;
     };
@@ -2320,10 +2342,10 @@ fn check_params(
     f: &mut Faults,
     at: &str,
     entry: &Map<String, Value>,
-    record: &Value,
+    record: &Function,
     sizes: &BTreeMap<String, u64>,
 ) {
-    let measured_variadic = record["variadic"]["value"].as_bool();
+    let measured_variadic = record.variadic.as_ref().map(|v| v.value);
     let declared_variadic = entry.get("variadic") == Some(&Value::Bool(true));
     let has_params = entry.contains_key("params");
     // ⚠ A variadic function declared as fixed, or the reverse, is an ABI mismatch no compiler
@@ -2361,8 +2383,8 @@ fn check_params(
              claim nothing supports. ABI-6 reads the prologue",
         );
     }
-    let floor = floor_of(record, "arity").map(|f| f.value);
-    let ceiling = ceiling_of(record, "arity").map(|c| c.value);
+    let floor = floor_of(record, "arity");
+    let ceiling = ceiling_of(record, "arity");
     let Some(params) = entry.get("params") else {
         return;
     };
@@ -2416,16 +2438,18 @@ fn check_params(
             }
         }
     }
-    let by_position = |key: &str, value: &str| -> BTreeMap<u64, Value> {
-        record[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| Some((w["position"].as_u64()?, w[value].clone())))
-            .collect()
-    };
-    let widths = by_position("widths", "bits");
-    let classes = by_position("classes", "class");
+    let widths: BTreeMap<u64, u64> = record
+        .widths
+        .iter()
+        .flatten()
+        .map(|w| (w.position, w.bits))
+        .collect();
+    let classes: BTreeMap<u64, &str> = record
+        .classes
+        .iter()
+        .flatten()
+        .map(|c| (c.position, c.class.as_str()))
+        .collect();
     // `position` in widths[] and classes[] is the integer register, which a float parameter before
     // it does not take (ABI-97).
     let registers = integer_positions(params, sizes);
@@ -2471,7 +2495,7 @@ fn check_params(
         let Some(register) = registers.get(position).copied().flatten() else {
             continue;
         };
-        if let Some(bits) = widths.get(&register).and_then(Value::as_u64) {
+        if let Some(&bits) = widths.get(&register) {
             if size.saturating_mul(8) < bits {
                 f.add(
                     format!("{here}.type"),
@@ -2483,7 +2507,7 @@ fn check_params(
                 );
             }
         }
-        match classes.get(&register).and_then(Value::as_str) {
+        match classes.get(&register).copied() {
             Some("pointer") if !is_pointer(spelling) => f.add(
                 format!("{here}.type"),
                 "type-not-a-pointer",
@@ -2594,7 +2618,11 @@ fn check_structures(
         }
         let mut records = Vec::new();
         for key in keys {
-            let Some(record) = measured["structures"].get(key).filter(|r| r.is_object()) else {
+            let Some(record) = measured["structures"]
+                .get(key)
+                .filter(|r| r.is_object())
+                .map(|r| r.structure().into_owned())
+            else {
                 f.add(
                     format!("{at}.measured"),
                     "unknown-measured-key",
@@ -2607,7 +2635,7 @@ fn check_structures(
             };
             // ABI-17: what a pointer accessed below itself points to does not begin at the
             // pointer. A layout declared over it compiles and means nothing.
-            if record["kind"] == "below_pointer" {
+            if record.kind.as_deref() == Some("below_pointer") {
                 f.add(
                     format!("{at}.measured"),
                     "below-pointer-record",
@@ -2622,6 +2650,7 @@ fn check_structures(
             records.push((key, record));
         }
         if records.len() == keys_of(entry.get("measured")).len() {
+            let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
             check_fields(f, &at, entry, &records, headers);
         }
     }
@@ -2631,7 +2660,7 @@ fn check_fields(
     f: &mut Faults,
     at: &str,
     entry: &Map<String, Value>,
-    records: &[(&str, &Value)],
+    records: &[(&str, &Structure)],
     headers: &dyn HeaderMembers,
 ) {
     let Some(fields) = entry
@@ -2676,22 +2705,15 @@ fn check_fields(
     // zero wider than 8 bytes, which is a clear and the evidence of an extent only. Every bound
     // layout's accesses count, and every one is held to the fields (decision-22).
     let mut starts = BTreeSet::new();
-    let accesses: Vec<(&str, &Value)> = records
+    let accesses: Vec<(&str, &Access)> = records
         .iter()
-        .flat_map(|(key, r)| {
-            r["accesses"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(move |a| (*key, a))
-        })
+        .flat_map(|(key, r)| r.accesses.iter().map(move |a| (*key, a)))
         .collect();
     for (key, access) in &accesses {
-        let (Some(offset), Some(width)) = (access["offset"].as_u64(), access["width"].as_u64())
-        else {
+        let (Ok(offset), width) = (u64::try_from(access.offset), access.width) else {
             continue;
         };
-        if !is_wide_clear(access) {
+        if !access.is_wide_clear() {
             starts.insert(offset);
         }
         if offset.checked_add(width).is_none_or(|e| e > measured_size) {
@@ -2701,7 +2723,7 @@ fn check_fields(
                 format!(
                     "the {width}-byte {} at +{offset} of {key} ends past the structure's \
                      {measured_size} bytes: that layout is not this structure (decision-22)",
-                    access["access"].as_str().unwrap_or("access")
+                    access.access
                 ),
             );
         }
@@ -2714,10 +2736,7 @@ fn check_fields(
     // A byte a console run saw written is touched too (decision-9), and a written run begins where
     // a write began. Its values are the call's, not a width, so it is never taken for a clear.
     for (_, record) in records {
-        for range in record["console_written"].as_array().into_iter().flatten() {
-            let (Some(start), Some(end)) = (range[0].as_u64(), range[1].as_u64()) else {
-                continue;
-            };
+        for &[start, end] in record.console_written.iter().flatten() {
             starts.insert(start);
             for byte in start..end.min(measured_size) {
                 if let Some(t) = touched.get_mut(byte as usize) {
@@ -2872,7 +2891,7 @@ fn check_fields(
                                  which begins at {offset} and ends at {end}. A field named from a \
                                  FreeBSD header may begin where no access began, but only a store \
                                  of zero wider than 8 bytes may cross it (decision-21)",
-                                access["access"].as_str().unwrap_or("access")
+                                access.access
                             ),
                         );
                     }

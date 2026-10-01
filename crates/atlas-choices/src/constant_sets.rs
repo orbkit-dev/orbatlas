@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atlas_format::measured::FunctionRecord;
 use serde_json::{Map, Value};
 
 use atlas_external::constants::Families;
@@ -372,29 +373,21 @@ pub fn bound_to_field<'b>(
 /// The values measured at call sites of argument `position` (`call_constants`, ABI-160), each with
 /// how many sites passed it, as the value the parameter's C type reads: a 32-bit load's value
 /// sign-extended, so `mov $-1, %edi` is -1.
-pub fn passed(record: &Value, position: usize) -> Vec<(i64, usize)> {
+pub fn passed(record: &impl FunctionRecord, position: usize) -> Vec<(i64, usize)> {
     let mut out = Vec::new();
-    for a in record["call_constants"]["arguments"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if a["position"].as_u64() != Some(position as u64) {
-            continue;
-        }
-        for v in a["values"].as_array().into_iter().flatten() {
-            let Some(raw) = v["value"]
-                .as_str()
-                .and_then(|s| u64::from_str_radix(s.strip_prefix("0x")?, 16).ok())
+    let record = record.function();
+    let arguments = record.call_constants.iter().flat_map(|c| &c.arguments);
+    for a in arguments.filter(|a| a.position == position as u64) {
+        for v in &a.values {
+            let Some(raw) = v
+                .value
+                .strip_prefix("0x")
+                .and_then(|h| u64::from_str_radix(h, 16).ok())
             else {
                 continue;
             };
-            let sites = v["sites"].as_array().map_or(0, Vec::len);
-            let narrow = v["sites"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .all(|s| s["bits"].as_u64() == Some(32));
+            let sites = v.sites.len();
+            let narrow = v.sites.iter().all(|s| s.bits == Some(32));
             let value = if narrow {
                 i64::from(raw as u32 as i32)
             } else {
@@ -453,7 +446,7 @@ pub fn argument_values(
     function: &str,
     param: usize,
     ty: Option<&str>,
-    record: &Value,
+    record: &impl FunctionRecord,
 ) -> Option<ArgValues> {
     let all = bindings(names);
     let binding = bound_to_param(&all, function, param, ty)?.clone();

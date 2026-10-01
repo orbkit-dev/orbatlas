@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::measured::{Bounds, ReturnUse, SharedObjects};
+use crate::measured::{Bounds, CallerWrites, Class, ReturnUse, SharedObjects, Usage};
 
 /// One corpus's file for one library.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,6 +65,12 @@ pub struct Callers {
     pub stack_arity: Option<Bounds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_use: Option<ReturnUse>,
+    /// What the callers passed each argument as (ABI-41).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_classes: Option<Vec<Class>>,
+    /// The usage protocol in this corpus (ABI-54).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -74,6 +80,9 @@ pub struct Callers {
 pub struct CallerStructure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_objects: Option<SharedObjects>,
+    /// What the corpus's callers wrote into the object before the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_writes: Option<CallerWrites>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

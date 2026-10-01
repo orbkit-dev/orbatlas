@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use atlas_format::measured::{self as model, Access, GlobalAccess, Image};
 use serde_json::{Map, Value};
 
 use crate::names::{self, is_c_identifier, parse_address, Fault, Faults, FormatError};
@@ -667,10 +668,8 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
                         ),
                     );
                 }
-                let (msha, mpath) = (
-                    m["image"]["sha256"].as_str(),
-                    m["image"]["source_path"].as_str(),
-                );
+                let image = model::read::<Image>(&m["image"]).unwrap_or_default();
+                let (msha, mpath) = (image.sha256.as_deref(), image.source_path.as_deref());
                 if sha.is_some() && msha != sha {
                     f.add(
                         "image.sha256",
@@ -1082,10 +1081,14 @@ pub fn check_global_against(
         .get(if scalar { "name" } else { "structure" })
         .and_then(Value::as_str)
         .unwrap_or("this structure");
-    // The accesses as a layout's are: offsets from the structure's first byte.
+    // The accesses as a layout's are: offsets from the structure's first byte. One whose width is
+    // unknown (an address taken) is of width 0, which begins where it is and crosses nothing.
     let mut inside = Vec::new();
     for (address, access) in accesses_touching(globals, start, end) {
-        let width = access["width"].as_u64();
+        let Some(access) = model::read::<GlobalAccess>(access) else {
+            continue;
+        };
+        let width = access.width.flatten();
         let last = address.saturating_add(width.unwrap_or(0));
         if address < start || last > end {
             f.add(
@@ -1095,18 +1098,19 @@ pub fn check_global_against(
                     "the {}-byte {} at {address:#x} (instruction {}) runs across an edge of \
                      [{start:#x}, {end:#x}): a structure's range holds each access to it whole",
                     width.unwrap_or(0),
-                    access["access"].as_str().unwrap_or("access"),
-                    access["at"].as_str().unwrap_or("?"),
+                    access.access,
+                    access.at,
                 ),
             );
             continue;
         }
-        inside.push(serde_json::json!({
-            "offset": address - start,
-            "width": access["width"],
-            "access": access["access"],
-            "at": access["at"],
-        }));
+        inside.push(Access {
+            access: access.access,
+            offset: i64::try_from(address - start).unwrap_or(i64::MAX),
+            width: width.unwrap_or(0),
+            at: Some(access.at),
+            ..Access::default()
+        });
     }
     if inside.is_empty() && f.0.is_empty() {
         f.add(
@@ -1118,14 +1122,14 @@ pub fn check_global_against(
             ),
         );
     }
-    let record = serde_json::json!({ "accesses": inside });
-    let starts: BTreeSet<u64> = names::access_starts(&record)
+    let starts: BTreeSet<u64> = names::access_starts(&inside)
         .into_iter()
         .map(|(o, _)| o)
         .collect();
+    let shown = |a: &Access| a.at.clone().unwrap_or_else(|| "?".into());
     // A scalar is one value: it begins where an access began, and every access to it begins there
     // too; an access inside it makes it a structure (ABI-136.9).
-    if scalar && f.0.is_empty() && !record["accesses"].as_array().is_none_or(Vec::is_empty) {
+    if scalar && f.0.is_empty() && !inside.is_empty() {
         if !starts.contains(&0) {
             f.add(
                 at,
@@ -1136,8 +1140,8 @@ pub fn check_global_against(
                 ),
             );
         }
-        for access in record["accesses"].as_array().into_iter().flatten() {
-            let offset = access["offset"].as_u64().unwrap_or(0);
+        for access in &inside {
+            let offset = access.offset;
             if offset != 0 {
                 f.add(
                     at,
@@ -1146,8 +1150,8 @@ pub fn check_global_against(
                         "the {} at +{offset} (instruction {}) begins inside the scalar \
                          {structure}: a scalar is one value, and a range accessed inside is a \
                          structure",
-                        access["access"].as_str().unwrap_or("access"),
-                        access["at"].as_str().unwrap_or("?"),
+                        access.access,
+                        shown(access),
                     ),
                 );
             }
@@ -1173,7 +1177,7 @@ pub fn check_global_against(
                 ),
             );
         }
-        for access in record["accesses"].as_array().into_iter().flatten() {
+        for access in &inside {
             if let Some((o, w)) = names::crosses_field(offset, offset + width, access) {
                 f.add(
                     &fat,
@@ -1182,8 +1186,8 @@ pub fn check_global_against(
                         "the {w}-byte {} at +{o} (instruction {}) crosses a boundary of {name}, \
                          [{offset}, {}): a field holds each access to it whole, as a layout's \
                          does",
-                        access["access"].as_str().unwrap_or("access"),
-                        access["at"].as_str().unwrap_or("?"),
+                        access.access,
+                        shown(access),
                         offset + width
                     ),
                 );

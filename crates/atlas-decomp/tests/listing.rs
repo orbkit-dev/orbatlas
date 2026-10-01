@@ -427,7 +427,8 @@ fn argument_registers_flows_and_uses_are_laid_over_the_code() {
         .map(|i| i.ip())
         .expect("the store through the third argument");
     measured["structures"] = json!({"fnThreeArgs.2": {"from": {"function_nid": nid("fnThreeArgs"),
-        "arg": 2}, "accesses": [{"at": format!("{store:#x}"), "access": "write"}]}});
+        "arg": 2}, "accesses": [{"at": format!("{store:#x}"), "access": "write", "offset": 0,
+                                 "width": 4}]}});
     let no_args = address(&image, "fnNoArgs");
     let ret_write = image
         .decode(no_args, 64)

@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atlas_format::measured::{read, Image};
+use atlas_format::measured::{read, Gate, Gates, Image};
 use serde_json::{json, Map, Value};
 
 use crate::roots::{self, Root};
@@ -25,28 +25,27 @@ const ARM_FACTS: &[&str] = &["floor", "syscalls", "stub_calls", "end"];
 
 /// One gate of a record's `sdk_gates`, as the file writes it: its threshold, where, and whether the
 /// arms on either side of the threshold differ in any of [`ARM_FACTS`], with what differs.
-pub fn gate(sdk_gates: &Value, g: &Value) -> Value {
-    let threshold = g["threshold"].clone();
-    let arms = sdk_gates["arms"].as_array().map_or(&[][..], Vec::as_slice);
-    let below = arms.iter().find(|a| a["sdk"]["below"] == threshold);
-    let above = arms.iter().find(|a| a["sdk"]["from"] == threshold);
+pub fn gate(sdk_gates: &Gates, g: &Gate) -> Value {
+    let threshold = Some(Some(g.threshold.clone()));
+    let below = sdk_gates.arms.iter().find(|a| a.sdk.below == threshold);
+    let above = sdk_gates.arms.iter().find(|a| a.sdk.from == threshold);
     let mut what = Vec::new();
     if let (Some(b), Some(a)) = (below, above) {
+        // Each arm's facts as the file writes them, compared by the one rule for a difference.
+        let (b, a) = (json!(b), json!(a));
         for key in ARM_FACTS {
             if atlas_shared::measured::measured_differ(&b[*key], &a[*key]) {
                 what.push(Value::from(format!(
                     "{key} {} below {}, {} from it",
-                    b[*key],
-                    threshold.as_str().unwrap_or("?"),
-                    a[*key]
+                    b[*key], g.threshold, a[*key]
                 )));
             }
         }
     }
     let mut out = Map::new();
-    out.insert("threshold".into(), threshold);
-    out.insert("at".into(), g["at"].clone());
-    out.insert("in".into(), g["in"].clone());
+    out.insert("threshold".into(), Value::from(g.threshold.as_str()));
+    out.insert("at".into(), Value::from(g.at.as_str()));
+    out.insert("in".into(), Value::from(g.within.as_str()));
     out.insert("arms_differ".into(), Value::Bool(!what.is_empty()));
     if !what.is_empty() {
         out.insert("what".into(), Value::Array(what));
@@ -109,11 +108,10 @@ fn export(
         .map_or(Value::Null, |v| {
             Value::from(atlas_shared::measured::hex32(v))
         });
-    let gates: Vec<Value> = declared["sdk_gates"]["gates"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|g| gate(&declared["sdk_gates"], g))
+    let sdk_gates = read::<Gates>(&declared["sdk_gates"]);
+    let gates: Vec<Value> = sdk_gates
+        .iter()
+        .flat_map(|s| s.gates.iter().map(move |g| gate(s, g)))
         .collect();
     let ps4libdoc = known.get(nid).map_or(
         Value::Null,

@@ -26,6 +26,7 @@ use atlas_external::constants::Families;
 use atlas_external::freebsd::Syscall;
 use atlas_external::freebsd_layout::{Layout, PinnedTypes};
 use atlas_external::freebsd_man::split_param;
+use atlas_format::measured::{self as model, Floor, Forwarder, Wrapper};
 use atlas_image::ghidra_image::{self, BinaryImage};
 use atlas_image::image::Image;
 use serde_json::{Map, Value};
@@ -1549,8 +1550,12 @@ fn structure_commands(
 // --- the facts ------------------------------------------------------------------------------------
 
 fn hex(v: &Value) -> Option<u64> {
-    v.as_str()
-        .and_then(|s| s.strip_prefix("0x"))
+    v.as_str().and_then(address)
+}
+
+/// An address as measured/ writes it, `0x<hex>`.
+fn address(s: &str) -> Option<u64> {
+    s.strip_prefix("0x")
         .and_then(|h| u64::from_str_radix(h, 16).ok())
 }
 
@@ -1648,15 +1653,14 @@ fn wrapper(
     name: &str,
     carrier: &mut Carrier,
 ) -> Option<Result<(Prototype, Vec<String>), String>> {
-    let (nid, record) = nids.iter().find_map(|nid| {
+    let (nid, record, verdict) = nids.iter().find_map(|nid| {
         libraries.iter().find_map(|lib| {
-            lib.measured["functions"]
-                .get(nid)
-                .filter(|r| r["wrapper"]["value"] == true)
-                .map(|r| (nid, r))
+            let record = lib.measured["functions"].get(nid)?;
+            let verdict = model::read::<Wrapper>(&record["wrapper"])?;
+            (verdict.value == Some(true)).then_some((nid, record, verdict))
         })
     })?;
-    let Some(nr) = record["wrapper"]["syscall"].as_u64() else {
+    let Some(nr) = verdict.syscall.flatten() else {
         return Some(Err(format!(
             "{nid} is a thin wrapper whose verdict names no syscall"
         )));
@@ -1681,13 +1685,14 @@ fn wrapper(
         Ok(done) => done,
         Err(why) => return Some(Err(why)),
     };
-    let corroborated_by = record["arity"]["floor"]["kernel_table"]["syscalls"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|s| s["nr"].as_u64() == Some(nr))
-        .and_then(|s| s["corroborated_by"].as_str())
-        .map(|by| naming.function(by));
+    let floor = model::read::<Floor>(&record["arity"]["floor"]);
+    let corroborated_by = floor
+        .iter()
+        .flat_map(|f| &f.kernel_table)
+        .flat_map(|t| &t.syscalls)
+        .find(|s| s.nr == nr)
+        .and_then(|s| s.corroborated_by.clone().flatten())
+        .map(|by| naming.function(&by));
     Some(Ok((
         Prototype::Wrapper {
             nr,
@@ -2077,9 +2082,8 @@ fn syscalls(
             if !here {
                 continue;
             }
-            for s in record["syscalls"].as_array().into_iter().flatten() {
-                numbers.extend(s["nr"].as_u64());
-            }
+            let issued = model::read::<Vec<model::Syscall>>(&record["syscalls"]);
+            numbers.extend(issued.into_iter().flatten().map(|s| s.nr));
         }
     }
     let end = written.extern_base + 8 * image.imports().len() as u64;
@@ -2195,10 +2199,11 @@ fn noreturn(
     let mut marks: BTreeMap<u64, String> = BTreeMap::new();
     for lib in libraries {
         for (nid, record) in lib.measured["functions"].as_object().into_iter().flatten() {
-            let f = &record["forwarder"];
-            if f["shape"] != "call-ud2" {
+            let Some(f) = model::read::<Forwarder>(&record["forwarder"])
+                .filter(|f| f.shape.as_deref() == Some("call-ud2"))
+            else {
                 continue;
-            }
+            };
             let at = hex(&record["address"]);
             let here = at
                 .and_then(|a| image.exports().get(&a))
@@ -2210,7 +2215,7 @@ fn noreturn(
                 if let Some(a) = at {
                     marks.entry(a).or_insert_with(|| why.clone());
                 }
-                if let Some(callee) = hex(&f["callee"]) {
+                if let Some(callee) = f.callee.as_deref().and_then(address) {
                     marks.entry(callee).or_insert_with(|| {
                         format!(
                             "measured: the callee of {nid}, a forwarder of shape call-ud2 (ABI-71)"

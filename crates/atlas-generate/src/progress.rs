@@ -17,7 +17,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use atlas_format::measured as model;
+use atlas_format::measured::{self as model, Argument, FunctionRecord, StructureRecord};
 
 use crate::candidates::{self, Layout};
 use crate::flows;
@@ -415,8 +415,13 @@ fn layout_records<'f>(facts: &Facts<'f>, key: &str) -> Vec<&'f Value> {
 }
 
 /// The NID of the function layout `key` is an argument or the return of: its first record's.
-pub fn reached_from<'f>(facts: &Facts<'f>, key: &str) -> Option<&'f str> {
-    layout_records(facts, key).first()?["from"]["function_nid"].as_str()
+pub fn reached_from(facts: &Facts, key: &str) -> Option<String> {
+    Some(argument_of(layout_records(facts, key).first()?)?.function_nid)
+}
+
+/// The argument a layout's record is of.
+fn argument_of(record: &Value) -> Option<Argument> {
+    model::read(&record["from"])
 }
 
 /// Whether anything in the system modules or a corpus calls `nid`.
@@ -424,8 +429,7 @@ fn has_callers(facts: &Facts, nid: &str) -> bool {
     std::iter::once(facts.measured)
         .chain(facts.corpora.iter())
         .any(|doc| {
-            doc["functions"][nid]["callers"]
-                .as_array()
+            model::read::<Vec<Value>>(&doc["functions"][nid]["callers"])
                 .is_some_and(|c| !c.is_empty())
         })
 }
@@ -472,8 +476,8 @@ pub fn is_const_c_string(ty: &str) -> bool {
 /// `const char *` ([`is_const_c_string`]). Nothing in `measured/` records a NUL-terminated read, so
 /// the page is the only evidence asked. docs/progress.md.
 pub fn string_argument(facts: &Facts, record: &Value) -> Option<String> {
-    let nid = record["from"]["function_nid"].as_str()?;
-    let arg = usize::try_from(record["from"]["arg"].as_u64()?).ok()?;
+    let from = argument_of(record)?;
+    let (nid, arg) = (from.function_nid.as_str(), usize::try_from(from.arg).ok()?);
     let function = facts.measured["functions"]
         .get(nid)
         .filter(|r| r.is_object())?;
@@ -541,7 +545,7 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
         ));
     }
     let entry = structure_entry(facts.names, key);
-    let mut starts: Vec<u64> = names::access_starts(record)
+    let mut starts: Vec<u64> = names::access_starts(&record.structure().accesses)
         .into_iter()
         .map(|(o, _)| o)
         .collect();
@@ -573,7 +577,7 @@ fn function_not_applicable(facts: &Facts, nid: &str) -> Vec<String> {
     let keys = layout_keys(facts);
     let reached = keys
         .iter()
-        .filter(|key| reached_from(facts, key) == Some(nid));
+        .filter(|key| reached_from(facts, key).as_deref() == Some(nid));
     let mut out: Vec<String> = reached
         .clone()
         .filter(|key| !past_the_arguments(facts, nid, key))
@@ -598,16 +602,19 @@ fn function_not_applicable(facts: &Facts, nid: &str) -> Vec<String> {
 pub fn past_the_arguments(facts: &Facts, nid: &str, key: &str) -> bool {
     let Some(arg) = layout_records(facts, key)
         .first()
-        .and_then(|r| r["from"]["arg"].as_u64())
+        .and_then(|r| argument_of(r))
+        .map(|from| from.arg)
     else {
         return false;
     };
-    let record = &facts.measured["functions"][nid];
+    let record = facts.measured["functions"][nid].function();
+    let record = record.as_ref();
     let settled = function_entry(facts.names, nid).and_then(|e| names::settled_arity(e, record));
+    let ceiling = record.arity.as_ref().and_then(|a| a.ceiling.as_ref());
     generate::exact_integer_arity(record)
         .ok()
         .or(settled)
-        .or(record["arity"]["ceiling"]["value"].as_u64())
+        .or(ceiling.map(|c| c.value))
         .is_some_and(|bound| arg >= bound)
 }
 
@@ -677,6 +684,8 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
     };
     let known = facts.known.get(nid).map(String::as_str);
     let callers = has_callers(facts, nid);
+    let function = record.function();
+    let function = function.as_ref();
     let bound = || {
         if callers {
             Method::NoneKnown(
@@ -699,13 +708,19 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             "a function name that hashes to its NID".into(),
         )],
     )];
-    let value = |key: &str, bound: &str| record[key][bound]["value"].as_u64();
+    let value = |key: &str, bound: &str| {
+        let bounds = names::bounds_of(function, key)?;
+        match bound {
+            "floor" => bounds.floor.as_ref().map(|f| f.value),
+            _ => bounds.ceiling.as_ref().map(|c| c.value),
+        }
+    };
     out.push(Element::measured(
         "integer ceiling",
         value("arity", "ceiling").is_some(),
         vec![bound()],
     ));
-    let exact = generate::exact_integer_arity(record);
+    let exact = generate::exact_integer_arity(function);
     let measuring = match exact {
         Err("no arity ceiling") => Method::Follows("integer ceiling".into()),
         Err(why) => Method::NoneKnown(why.into()),
@@ -713,7 +728,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
     };
     // decision-39: where the measurement leaves the number open, a person may choose it within the
     // bounds, with a source; a sourced choice settles it as a person's part, not a measurement.
-    let settled = entry.and_then(|e| names::settled_arity(e, record));
+    let settled = entry.and_then(|e| names::settled_arity(e, function));
     out.push(if exact.is_ok() || !ours {
         Element::measured("exact integer arity", exact.is_ok(), vec![measuring])
     } else {
@@ -723,12 +738,12 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             vec![
                 measuring,
                 Method::Person({
-                    let r = names::arity_choices(record);
+                    let r = names::arity_choices(function);
                     format!(
                         "an arity of {}..{} ({}), with its source (decision-39)",
                         r.start(),
                         r.end(),
-                        names::bounds_phrase(record)
+                        names::bounds_phrase(function)
                     )
                 }),
             ],
@@ -746,7 +761,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
     ));
     out.push(Element::measured(
         "variadic verdict",
-        record["variadic"]["value"].is_boolean(),
+        function.variadic.is_some(),
         vec![Method::NoneKnown(
             "the prologue read gave no verdict (ABI-6)".into(),
         )],
@@ -789,20 +804,20 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
         .map(|e| e.what.clone())
         .collect();
     for i in 0..count as usize {
-        let class =
-            generate::param_class(record, i).is_some() && !generate::classes_disagree(record, i);
-        let class_method = if generate::classes_disagree(record, i) {
+        let class = generate::param_class(function, i).is_some()
+            && !generate::classes_disagree(function, i);
+        let class_method = if generate::classes_disagree(function, i) {
             Method::NoneKnown("the callee's use and its callers' disagree (ABI-100)".into())
         } else if callers {
             Method::NoneKnown("no use in the callee or its callers showed it".into())
         } else {
             Method::CorpusOrConsole
         };
-        let width = record["widths"]
-            .as_array()
-            .into_iter()
+        let width = function
+            .widths
+            .iter()
             .flatten()
-            .any(|w| w["position"].as_u64() == Some(i as u64) && w["bits"].is_u64());
+            .any(|w| w.position == i as u64);
         let param = params
             .iter()
             .zip(&positions)
@@ -877,7 +892,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
                 f,
                 i,
                 param.and_then(|p| p["type"].as_str()),
-                record,
+                function,
             )
         }) {
             let gaps: Vec<String> = v
@@ -920,7 +935,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             type_methods,
         ));
     }
-    let width = atlas_choices::measured::measured_return(record).is_some();
+    let width = atlas_choices::measured::measured_return(function).is_some();
     if !width {
         own_missing.push("return width".into());
     }
@@ -968,7 +983,9 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
     }
     // Every layout reached through one of its parameters.
     for key in layout_keys(facts) {
-        if reached_from(facts, &key) == Some(nid) && !past_the_arguments(facts, nid, &key) {
+        if reached_from(facts, &key).as_deref() == Some(nid)
+            && !past_the_arguments(facts, nid, &key)
+        {
             for mut e in layout_elements(facts, &key) {
                 e.what = format!("{key}: {}", e.what);
                 out.push(e);
@@ -1029,10 +1046,10 @@ fn layout_row(facts: &Facts, key: &str) -> Row {
             .and_then(|e| e["structure"].as_str())
             .map(str::to_string),
         ready: entry.is_some_and(|e| e["ready"] == true),
-        reached_from: reached_from(facts, key).map(str::to_string),
+        reached_from: reached_from(facts, key),
         libc: None,
         system: reached_from(facts, key)
-            .and_then(|nid| crate::roots::system_image(facts.measured, nid))
+            .and_then(|nid| crate::roots::system_image(facts.measured, &nid))
             .map(str::to_string),
         progress: Progress {
             elements: layout_elements(facts, key),
@@ -1231,25 +1248,24 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
         })
         .collect();
     let mut lib = Library {
-        library: facts.measured["library"].as_str().unwrap_or("").to_string(),
+        library: model::read(&facts.measured["library"]).unwrap_or_default(),
         entries,
     };
     // decision-29 §7: a gated function's other arms are versions of the range too.
-    let image = &facts.measured["image"];
+    let image = model::read::<model::Image>(&facts.measured["image"]).unwrap_or_default();
+    let platform = image
+        .platform
+        .as_deref()
+        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
     let differences = crate::versions::differences(
         facts.names,
         facts.measured,
-        image["platform"]
-            .as_str()
-            .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM),
-        image["firmware"].as_str().unwrap_or("?"),
+        platform,
+        image.firmware.as_deref().unwrap_or("?"),
         &[],
         true,
     );
     // ABI-117's pending `differs-in-older-version`: what an arm contradicts of an unscoped entry.
-    let platform = image["platform"]
-        .as_str()
-        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
     let pending = crate::versions::pending(&report.differs, platform);
     over_range(&mut lib, facts.names, &differences, &pending);
     lib

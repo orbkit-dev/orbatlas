@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atlas_format::measured::{self as model, ErrnoWrapper, Forwarder, Image, OtherImage, Versions};
 use serde_json::{Map, Value};
 
 use crate::generate::{Declaration, Refused};
@@ -468,11 +469,15 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.push(format!(".Nd {}", arg(nd)));
 
     // LIBRARY: the library, its module, the NID.
-    let image = &lib.measured["image"];
+    let image = model::read::<Image>(&lib.measured["image"]).unwrap_or_default();
     // ABI-154: a function only a system image exports is that image's.
     let module = match system {
-        Some(other) => &lib.measured["other_images"][other],
-        None => image,
+        Some(other) => {
+            model::read::<OtherImage>(&lib.measured["other_images"][other])
+                .unwrap_or_default()
+                .image
+        }
+        None => image.clone(),
     };
     out.push(".Sh LIBRARY".into());
     out.push("Library".into());
@@ -480,7 +485,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.push("module".into());
     out.push(format!(
         ".Pa {} ,",
-        arg(module["source_path"].as_str().unwrap_or("?"))
+        arg(module.source_path.as_deref().unwrap_or("?"))
     ));
     out.push("NID".into());
     out.push(format!(".Sy {} .", arg(nid)));
@@ -600,7 +605,8 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
 
     // HISTORY: the firmware the export is known in.
     out.push(".Sh HISTORY".into());
-    if let Some(since) = record.and_then(|r| r["versions"]["since"].as_str()) {
+    let versions = record.and_then(|r| model::read::<Versions>(&r["versions"]));
+    if let Some(since) = versions.and_then(|v| v.since) {
         out.extend(text_lines(&format!(
             "The export is measured in firmware {since} and every newer root measured."
         )));
@@ -634,7 +640,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.extend(text_lines(&history));
     out.extend(text_lines(&format!(
         "This page describes firmware {}, the image measured.",
-        image["firmware"].as_str().unwrap_or("?")
+        image.firmware.as_deref().unwrap_or("?")
     )));
 
     // PROVENANCE: where the evidence is; the page states facts, not how they were learned.
@@ -684,9 +690,11 @@ fn errno_evidence(record: &Value) -> Option<String> {
     if !atlas_external::freebsd_man::converts_errno(record) {
         return None;
     }
-    let how = if !record["errno_wrapper"].is_null() {
+    let how = if model::read::<ErrnoWrapper>(&record["errno_wrapper"]).is_some() {
         "its errno-wrapper template, ABI-43"
-    } else if record["forwarder"]["shape"] == "errno-return" {
+    } else if model::read::<Forwarder>(&record["forwarder"])
+        .is_some_and(|f| f.shape.as_deref() == Some("errno-return"))
+    {
         "its errno-return forwarder, ABI-71"
     } else {
         "the conversion read in its code, ABI-130"

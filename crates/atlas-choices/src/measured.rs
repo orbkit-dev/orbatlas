@@ -11,9 +11,9 @@
 
 use std::collections::BTreeSet;
 
-use atlas_format::callers::Callers;
-use atlas_format::hardware::Size;
-use atlas_format::measured::{read, Access, ErrnoWrapper, Extent, Floor, Return, ReturnUse};
+use atlas_format::callers::{CallerStructure, Callers};
+use atlas_format::hardware::{self, Run, Size};
+use atlas_format::measured::{read, Floor, Function, FunctionRecord, Return, Structure};
 use serde_json::{json, Value};
 
 use crate::names;
@@ -113,40 +113,44 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
             corpus["corpus"]["id"].as_str().unwrap_or(""),
             corpus["library"].as_str().unwrap_or("")
         );
+        // A source as the overlaid document gives it: the corpus's, naming its file.
+        let sourced = |source: Option<&String>| {
+            Some(format!("{} ({file})", source.map_or("", String::as_str)))
+        };
         for (nid, record) in corpus["functions"].as_object().into_iter().flatten() {
             let target = &mut doc["functions"][nid];
-            if !target.is_object() {
+            let Some(record) = read::<Callers>(record).filter(|_| target.is_object()) else {
                 continue;
-            }
+            };
             // Each fact the callee's file lacks, from the strongest corpus that has it (ABI-38 and
             // ABI-39 added the float ceiling and the callers' use of the return value).
-            for key in ["arity", "float_arity", "stack_arity"] {
-                let Some(ceiling) = record[key].get("ceiling") else {
+            for (key, bounds) in [
+                ("arity", &record.arity),
+                ("float_arity", &record.float_arity),
+                ("stack_arity", &record.stack_arity),
+            ] {
+                let Some(ceiling) = bounds.as_ref().and_then(|b| b.ceiling.as_ref()) else {
                     continue;
                 };
                 if !target[key]["ceiling"].is_null() {
                     continue;
                 }
                 let mut ceiling = ceiling.clone();
-                ceiling["source"] = json!(format!(
-                    "{} ({file})",
-                    ceiling["source"].as_str().unwrap_or("")
-                ));
-                target[key]["ceiling"] = ceiling;
+                ceiling.basis.source = sourced(ceiling.basis.source.as_ref());
+                target[key]["ceiling"] = json!(ceiling);
             }
-            if let Some(classes) = record.get("caller_classes") {
+            if let Some(classes) = &record.caller_classes {
                 if target["caller_classes"].is_null() {
                     let mut classes = classes.clone();
-                    for c in classes.as_array_mut().into_iter().flatten() {
-                        c["source"] =
-                            json!(format!("{} ({file})", c["source"].as_str().unwrap_or("")));
+                    for c in &mut classes {
+                        c.basis.source = sourced(c.basis.source.as_ref());
                     }
-                    target["caller_classes"] = classes;
+                    target["caller_classes"] = json!(classes);
                 }
             }
             // ABI-54: the usage protocol is kept per corpus, never merged into the callee's: each
             // corpus's is listed beside it, strongest first, naming its file.
-            if let Some(usage) = record.get("usage") {
+            if let Some(usage) = &record.usage {
                 if !target["usage_by_corpus"].is_array() {
                     target["usage_by_corpus"] = json!([]);
                 }
@@ -158,21 +162,19 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
                     }));
                 }
             }
-            if let Some(uses) = record.get("return_use") {
+            if let Some(uses) = &record.return_use {
                 if target["return_use"].is_null() {
                     let mut uses = uses.clone();
-                    uses["source"] = json!(format!(
-                        "{} ({file})",
-                        uses["source"].as_str().unwrap_or("")
-                    ));
-                    target["return_use"] = uses;
+                    uses.source = sourced(uses.source.as_ref());
+                    target["return_use"] = json!(uses);
                 }
             }
         }
         // ABI-48: a pair of layouts one object was passed to, which the callee's file lacks, from
         // the strongest corpus that shows it, naming its file.
         for (key, record) in corpus["structures"].as_object().into_iter().flatten() {
-            let Some(shared) = record.get("shared_objects") else {
+            let Some(shared) = read::<CallerStructure>(record).and_then(|r| r.shared_objects)
+            else {
                 continue;
             };
             if !doc["structures"].is_object() {
@@ -185,19 +187,20 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
                                                               was seen in the callee"}});
             }
             if !target["shared_objects"].is_object() {
-                target["shared_objects"] = json!({"with": [], "method": shared["method"],
-                                                  "assumes": shared["assumes"],
-                                                  "task": shared["task"]});
+                let basis = |k: &str| shared.rest.get(k).cloned().unwrap_or(Value::Null);
+                target["shared_objects"] = json!({"with": [], "method": basis("method"),
+                                                  "assumes": basis("assumes"),
+                                                  "task": basis("task")});
             }
-            for w in shared["with"].as_array().into_iter().flatten() {
+            for w in &shared.with {
                 let list = &mut target["shared_objects"]["with"];
                 let known = list
                     .as_array()
-                    .is_some_and(|l| l.iter().any(|x| x["key"] == w["key"]));
+                    .is_some_and(|l| l.iter().any(|x| x["key"] == w.key.as_str()));
                 if let (false, Some(list)) = (known, list.as_array_mut()) {
                     let mut w = w.clone();
-                    w["corpus"] = json!(file);
-                    list.push(w);
+                    w.corpus = Some(file.clone());
+                    list.push(json!(w));
                 }
             }
         }
@@ -213,15 +216,14 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
 pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
-        let (Some(rec), Some(size)) = (measured["structures"].get(key), read::<Size>(&hw["size"]))
-        else {
+        let (Some(rec), Some(size)) = (
+            measured["structures"].get(key).and_then(read::<Structure>),
+            read::<Size>(&hw["size"]),
+        ) else {
             continue;
         };
         let size = size.bytes;
-        if let Some(extent) = read::<Extent>(&rec["write_extent"])
-            .map(|e| e.bytes)
-            .filter(|e| *e > size)
-        {
+        if let Some(extent) = rec.write_extent.map(|e| e.bytes).filter(|e| *e > size) {
             out.push((
                 key.clone(),
                 format!(
@@ -230,8 +232,7 @@ pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(Strin
                 ),
             ));
         }
-        let accesses = rec["accesses"].as_array().into_iter().flatten();
-        for a in accesses.filter_map(read::<Access>) {
+        for a in rec.accesses {
             if a.access != "write" {
                 continue;
             }
@@ -243,7 +244,7 @@ pub fn hardware_contradictions(measured: &Value, hardware: &Value) -> Vec<(Strin
                     key.clone(),
                     format!(
                         "the image wrote bytes up to {end} at {} and the console wrote {size}",
-                        Value::from(a.at)
+                        a.at.map_or(Value::Null, Value::from)
                     ),
                 ));
             }
@@ -267,10 +268,13 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
         return doc;
     };
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
-        let Some(size) = hw.get("size") else {
+        let Some(sized) = read::<hardware::Sized>(hw) else {
             continue;
         };
-        let from = &hw["from"];
+        let Some(size) = &sized.size else {
+            continue;
+        };
+        let from = &sized.from;
         if !doc["structures"][key].is_object() {
             doc["structures"][key] = json!({
                 "from": {"function_nid": from["function_nid"], "arg": from["arg"]},
@@ -278,26 +282,16 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
                 "holes": [],
             });
         }
-        let runs: Vec<String> = size["runs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|r| {
-                let run = &hardware["runs"][r];
-                let harness = &run["harness"];
-                // A run ps4-abi recorded is known by its binary's sha256 (decision-26).
-                let by = match harness["binary_sha256"].as_str() {
-                    Some(sha) => format!("ps4-abi binary {}", &sha[..sha.len().min(12)]),
-                    None => format!("orbsdk {}", harness["commit"].as_str().unwrap_or("?")),
-                };
-                format!(
-                    "{r} ({by}, firmware {})",
-                    run["firmware"].as_str().unwrap_or("?")
-                )
+        // A run ps4-abi recorded is known by its binary's sha256 (decision-26).
+        let runs: Vec<String> = size
+            .runs
+            .iter()
+            .map(|r| match read::<Run>(&hardware["runs"][r]) {
+                Some(run) => run.shown(r),
+                None => format!("{r} (orbsdk ?, firmware ?)"),
             })
             .collect();
-        let mut size = size.clone();
+        let mut size = json!(size);
         size["console"] = json!(format!(
             "measured/hardware/{}.json, console run(s) {}",
             hardware["library"].as_str().unwrap_or(""),
@@ -310,9 +304,9 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
             rec["image_write_extent"] = rec["write_extent"].clone();
         }
         rec["write_extent"] = size;
-        rec["console_written"] = hw.get("written").cloned().unwrap_or(json!([]));
-        if let Some(c) = hw.get("corroboration") {
-            rec["corroboration"] = c.clone();
+        rec["console_written"] = json!(sized.written.unwrap_or_default());
+        if let Some(c) = &sized.corroboration {
+            rec["corroboration"] = json!(c);
         }
     }
     // A console's read floor, beside the layout the image measured: a floor on what the call reads,
@@ -322,22 +316,35 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
             .get_mut(key)
             .and_then(Value::as_object_mut)
         {
-            if let Some(floor) = hw.get("floor") {
-                rec.insert("console_read_floor".into(), floor.clone());
+            if let Some(floor) = read::<hardware::ReadFloor>(hw).and_then(|r| r.floor) {
+                rec.insert("console_read_floor".into(), json!(floor));
             }
         }
     }
     doc
 }
 
+/// The integer floor of `record` as FreeBSD's syscall table corroborates it (ABI-89, decision-28),
+/// by atlas-shared's rule. ⚠ That rule reads the floor as JSON, in a module hashed into the measuring
+/// digest: the typed floor is written back for it, the same fragment, until ATL-7.7 types it.
+pub fn corroborated_floor(record: &Function) -> Option<u64> {
+    corroborated(record.arity.as_ref()?.floor.as_ref())
+}
+
+/// [`corroborated_floor`] of an integer floor read on its own.
+pub fn corroborated(floor: Option<&Floor>) -> Option<u64> {
+    atlas_shared::measured::corroborated_floor(&serde_json::to_value(floor?).ok()?)
+}
+
 // --- the return a measurement establishes (ABI-18, ABI-28, ABI-43) ------------------------------
 
 /// The return the generator declares (atlas-generate), as a width or an address, and what it rests
 /// on: the rule a names entry's return type is held to as well (ABI-97).
-pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)> {
+pub fn measured_return(record: &impl FunctionRecord) -> Option<(names::MeasuredReturn, String)> {
     use names::MeasuredReturn::{Address, Bits};
+    let record = record.function();
     // The errno-wrapper template returns eax: its callee's result, or 0x80020000 | errno (ABI-43).
-    if let Some(w) = read::<ErrnoWrapper>(&record["errno_wrapper"]) {
+    if let Some(w) = record.errno_wrapper.clone() {
         let shown = |s: Option<String>| s.unwrap_or_else(|| "null".to_string());
         return Some((
             Bits(32),
@@ -351,7 +358,7 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
             ),
         ));
     }
-    let uses = read::<ReturnUse>(&record["return_use"]);
+    let uses = record.return_use.as_ref();
     let reads: Vec<(u64, u64)> = uses
         .iter()
         .flat_map(|u| &u.reads)
@@ -365,10 +372,9 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
         .collect();
     let total = reads.iter().fold(0u64, |t, r| t.saturating_add(r.1));
     let source = uses
-        .as_ref()
         .and_then(|u| u.source.clone())
         .unwrap_or_else(|| "null".to_string());
-    let returns = read::<Vec<Return>>(&record["returns"]);
+    let returns = record.returns.as_ref();
     let written: Option<BTreeSet<u64>> = returns.as_ref().and_then(|rs| {
         rs.iter()
             .filter(|r| r.by_own_instruction())
@@ -385,10 +391,7 @@ pub fn measured_return(record: &Value) -> Option<(names::MeasuredReturn, String)
     let only_instructions = returns
         .as_ref()
         .is_some_and(|rs| !rs.is_empty() && rs.iter().all(Return::by_own_instruction));
-    if uses
-        .as_ref()
-        .is_some_and(|u| u.address.saturating_mul(2) > total)
-    {
+    if uses.is_some_and(|u| u.address.saturating_mul(2) > total) {
         return Some((
             Address,
             format!("most callers used the value as an address ({source}, ABI-28)"),

@@ -13,6 +13,8 @@ use serde_json::{json, Map, Value};
 
 pub use crate::schema::HARDWARE as SCHEMA;
 
+use crate::measured::{Corroboration, Extent};
+
 /// A word as the klog spells it: eight hex digits.
 pub fn hex32(s: &str) -> Option<u32> {
     let s = s.trim();
@@ -136,6 +138,9 @@ pub struct Hardware {
     /// The read floors, by the same key: never a size.
     #[serde(default)]
     pub read_floors: BTreeMap<String, ReadFloor>,
+    /// The calls whose result was void, by the same key: a reason, never a number.
+    #[serde(default)]
+    pub void: BTreeMap<String, Void>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -175,6 +180,7 @@ pub struct Harness {
 /// A structure the console sized, or saw written.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sized {
+    #[serde(default)]
     pub from: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
@@ -182,7 +188,7 @@ pub struct Sized {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written: Option<Vec<[u64; 2]>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub corroboration: Option<Vec<Value>>,
+    pub corroboration: Option<Vec<Corroboration>>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -201,7 +207,25 @@ pub struct Size {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReadFloor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub floor: Option<Value>,
+    pub floor: Option<Extent>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// A call whose result a run judged void: its reason and where it is in the log, never a number.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Void {
+    #[serde(default)]
+    pub runs: Vec<VoidRun>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// One run that judged a call void.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VoidRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

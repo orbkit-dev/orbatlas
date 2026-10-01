@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use atlas_choices::annotations::{Annotations, Global, Storage};
+use atlas_format::measured as model;
 use atlas_image::image::Jump;
 use atlas_shared::ioccom;
 
@@ -667,33 +668,28 @@ fn constant_value(text: &str) -> Option<u64> {
 /// Ghidra's and the comment ours: it says what `measured/` read, not what the C means.
 fn annotate_gates(p: &mut Pseudo, measured: &serde_json::Value) {
     let mut notes = Vec::new();
-    for record in measured["functions"].as_object().into_iter().flatten() {
-        for g in record.1["sdk_gates"]["gates"]
-            .as_array()
-            .into_iter()
-            .flatten()
+    for g in listing::gates(measured) {
         {
-            let at = g["in"]
-                .as_str()
-                .and_then(|s| s.strip_prefix("0x"))
+            let at = g
+                .within
+                .strip_prefix("0x")
                 .and_then(|h| u64::from_str_radix(h, 16).ok());
             if at != Some(p.address) {
                 continue;
             }
-            let Some(words) = listing::gate_words(g) else {
+            let Some(words) = listing::gate_words(&g) else {
                 continue;
             };
-            let raw = |k: &str| {
-                g[k].as_str()
-                    .and_then(|s| s.strip_prefix("0x"))
+            let raw = |k: Option<&str>| {
+                k.and_then(|s| s.strip_prefix("0x"))
                     .and_then(|h| u32::from_str_radix(h, 16).ok())
             };
-            let shown: Vec<String> = [raw("constant"), raw("threshold")]
+            let shown: Vec<String> = [raw(g.constant.as_deref()), raw(Some(&g.threshold))]
                 .into_iter()
                 .flatten()
                 .flat_map(|v| [format!("{v:#x}"), v.to_string()])
                 .collect();
-            let note = format!("{words}, at {}", g["at"].as_str().unwrap_or("?"));
+            let note = format!("{words}, at {}", g.at);
             notes.push((shown, note));
         }
     }
@@ -726,12 +722,12 @@ fn annotate_gates(p: &mut Pseudo, measured: &serde_json::Value) {
 fn corroborations(facts: &Facts, measured: &serde_json::Value) -> BTreeMap<u64, String> {
     let functions = measured["functions"].as_object();
     let issued = |record: &serde_json::Value| -> BTreeSet<u64> {
-        let run = record["syscalls"].as_array().into_iter().flatten();
-        let read = record["stub_calls"]["calls"]
-            .as_array()
-            .into_iter()
-            .flatten();
-        run.chain(read).filter_map(|s| s["nr"].as_u64()).collect()
+        let run = model::read::<Vec<model::Syscall>>(&record["syscalls"]).unwrap_or_default();
+        let read = model::read::<model::StubCalls>(&record["stub_calls"]).unwrap_or_default();
+        run.iter()
+            .map(|s| s.nr)
+            .chain(read.calls.iter().filter_map(|c| c.nr))
+            .collect()
     };
     let mut out = BTreeMap::new();
     for (nr, s) in &facts.syscalls {

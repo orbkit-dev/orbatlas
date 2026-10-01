@@ -7,12 +7,15 @@ rust-version.workspace = true
 publish = false
 description = "Ghidra's native decompiler as a reading aid: what is known told as its commands, its C token by token and line by line, and the listing"
 
-# atlas-image, atlas-choices, atlas-external and atlas-shared only (xtask check-deps, deny.toml).
+# atlas-image, atlas-choices, atlas-external, atlas-shared and atlas-format only (xtask check-deps,
+# deny.toml).
 [dependencies]
 atlas-image = { path = "../atlas-image" }
 atlas-choices = { path = "../atlas-choices" }
 atlas-external = { path = "../atlas-external" }
 atlas-shared = { path = "../atlas-shared" }
+# decision-8: measured/ as typed read models.
+atlas-format = { path = "../atlas-format" }
 iced-x86 = "1"
 serde.workspace = true
 serde_json.workspace = true
