@@ -19,6 +19,19 @@ impl Session {
         Some((p.ty.clone(), format!("{} ({})", proto.name, proto.page)))
     }
 
+    /// The name and the type FreeBSD's prototype gives argument `arg` of `nid`, as
+    /// [`Self::freebsd_param_type`] finds it (ATL-15: what the constants view proposes from).
+    pub(crate) fn freebsd_param(&self, nid: &str, arg: usize) -> Option<(Option<String>, String)> {
+        if let Ok((whole, _)) = self.freebsd_prototype(nid) {
+            if let Some((name, ty, _)) = whole_param(&whole, arg) {
+                return Some((name.clone(), ty.clone()));
+            }
+        }
+        let (proto, _) = self.freebsd_proposal(nid)?;
+        let p = page_param(&proto.params, arg)?;
+        Some((p.name.clone(), p.ty.clone()))
+    }
+
     /// For the layout measured at `key`: the structure FreeBSD's prototype says the argument points
     /// to, from each pinned tree's headers, with the fields it proposes where every measured access
     /// and the extent agree with it, else every way they disagree.

@@ -1,18 +1,22 @@
-//! ATL-2.6: the constants view (ps4-abi decision-41 of ps4-abi): the library's sets — bound to a type,
-//! bound to a parameter, a field or a return, bound to nothing yet — and the arguments callers
-//! pass constants to with no set; the set's values in the middle, each with its origin's chip and
-//! what callers pass, the gaps, the C as it reads with the set and where it is used; its steps
-//! with the step's Fill in and Evidence. And an argument's values row in the function view.
+//! ATL-2.6, rebuilt by ATL-15: the constants view (ps4-abi decision-41). On the left every argument
+//! callers pass constants to, one compact row each (the function, the argument, its parameter, a
+//! badge with its set or its best proposal, and Bind to set… where none is bound), filtered and
+//! searched, grouped by library; below them the sets, A new set… at their top. An argument selected
+//! shows at once what callers pass and the FreeBSD families proposed for it, each with what it
+//! covers and its gaps; a set selected shows its values, each with its origin's chip, its gaps, the
+//! C as it reads with it, and its steps. A set is made and bound in one dialog ([`MakeSet`]). And an
+//! argument's values row in the function view.
 
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    ArgValues, Atlas, BindTarget, ConstantList, ConstantRow, ConstantSet, Edit, Family,
-    FamilyYield, FormFor, FunctionId, HeaderProposal, Refusal, SetKind, Source, SourceLine,
+    ArgValues, ArgumentDetails, ArgumentRow, Atlas, BindTarget, ConstantList, ConstantSet, Edit,
+    Family, FamilyYield, FormFor, FunctionId, HeaderProposal, Refusal, SetKind, Source, SourceLine,
     StepKind,
 };
 
 use super::layouts::{library, send};
+use super::make_set::MakeSet;
 use super::step_panel::{self, StepPanel};
 use crate::components::{chip, dialog, SourceChoice, Tone};
 use crate::theme::Theme;
@@ -49,22 +53,83 @@ struct Draft {
     refusal: Option<String>,
 }
 
+/// Which arguments the list shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    #[default]
+    All,
+    /// No set bound.
+    NoSet,
+    /// No set bound, and something proposed.
+    Proposed,
+}
+
+/// The dialog asked for an argument whose details have not answered yet: opened once they have.
+#[derive(Clone)]
+struct Opening {
+    argument: (FunctionId, usize),
+    family: Option<Family>,
+    existing: Option<String>,
+}
+
 #[derive(Default)]
 pub struct ConstantsView {
     steps: StepPanel,
     draft: Draft,
-    /// The proposed argument selected, where one is rather than a set.
-    proposed: Option<ConstantRow>,
-    new_set: String,
-    new_open: bool,
+    /// The argument selected, where one is rather than a set.
+    argument: Option<(FunctionId, usize)>,
+    /// Whether anything was selected yet: the first argument is, when the view first draws.
+    chosen: bool,
+    pub filter: Filter,
+    search: String,
+    dialog: MakeSet,
+    opening: Option<Opening>,
     removing: bool,
+}
+
+/// Whether `row` passes the filter and the search (its function, parameter, type, set or
+/// proposal, ignoring case).
+fn shown(row: &ArgumentRow, filter: Filter, search: &str) -> bool {
+    let pass = match filter {
+        Filter::All => true,
+        Filter::NoSet => row.set.is_none(),
+        Filter::Proposed => row.set.is_none() && row.proposal.is_some(),
+    };
+    let needle = search.trim().to_lowercase();
+    let found = needle.is_empty()
+        || [
+            Some(&row.function),
+            row.param.as_ref(),
+            row.ty.as_ref(),
+            row.set.as_ref(),
+            row.proposal.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|w| w.to_lowercase().contains(&needle));
+    pass && found
+}
+
+/// An argument's label in the list and its details: `clock_gettime · arg 0`.
+fn label(row: &ArgumentRow) -> String {
+    format!("{} · arg {}", row.function, row.argument.1)
+}
+
+/// What the list and the details do, picked while they draw.
+enum Pick {
+    Set(String),
+    Argument((FunctionId, usize)),
+    /// The dialog for an argument: a family asked for, or a set that exists to bind.
+    Dialog(Opening),
+    NewSet,
 }
 
 impl ConstantsView {
     /// Show `set`: from a link elsewhere (an argument's values row).
     pub fn open(&mut self, sel: &mut Selection, set: &str) {
         sel.set = Some(set.into());
-        self.proposed = None;
+        self.argument = None;
+        self.chosen = true;
         self.steps = StepPanel::default();
         self.draft = Draft::default();
     }
@@ -135,21 +200,41 @@ impl ConstantsView {
         };
         let rev = atlas.revision();
         let list = atlas.constants(rev, &library);
-        if sel.set.is_none() && self.proposed.is_none() {
-            sel.set = list.as_ref().ok().and_then(|l| {
-                l.groups
-                    .iter()
-                    .filter(|g| g.id != "proposed")
-                    .flat_map(|g| &g.rows)
-                    .next()
-                    .map(|r| r.name.clone())
-            });
+        // The argument selected must be of the library shown.
+        if self
+            .argument
+            .as_ref()
+            .is_some_and(|(f, _)| f.library != library)
+        {
+            self.argument = None;
+            self.chosen = false;
+        }
+        if !self.chosen {
+            if let Ok(l) = &list {
+                self.chosen = true;
+                if sel.set.is_none() {
+                    self.argument = l.arguments.first().map(|r| r.argument.clone());
+                }
+                if self.argument.is_none() && sel.set.is_none() {
+                    sel.set = l
+                        .groups
+                        .iter()
+                        .filter(|g| g.id != "proposed")
+                        .flat_map(|g| &g.rows)
+                        .next()
+                        .map(|r| r.name.clone());
+                }
+            }
         }
         let set = sel
             .set
             .clone()
-            .filter(|_| self.proposed.is_none())
+            .filter(|_| self.argument.is_none())
             .map(|s| atlas.constant_set(rev, &library, &s));
+        let details = self
+            .argument
+            .clone()
+            .map(|a| atlas.constant_argument(rev, &a));
         if self.draft.set != sel.set {
             self.draft = Draft {
                 set: sel.set.clone(),
@@ -165,57 +250,47 @@ impl ConstantsView {
                 }
             }
         }
-        let mut pick: Option<Result<String, ConstantRow>> = None;
-        let mut make = false;
+        let (mut pick, mut pick_steps, mut pick_middle): (
+            Option<Pick>,
+            Option<Pick>,
+            Option<Pick>,
+        ) = (None, None, None);
+        let (filter, search, argument) = (&mut self.filter, &mut self.search, &self.argument);
+        let (steps_panel, draft, removing) = (&mut self.steps, &mut self.draft, &mut self.removing);
+        let shown_sel = &*sel;
         super::layouts::columns(
             ui,
             "constants",
             |ui| {
-                set_list(
+                list_ui(
                     ui,
                     t,
-                    &library,
-                    &list,
-                    sel,
-                    self.proposed.as_ref(),
-                    (&mut self.new_open, &mut self.new_set),
+                    (&library, &list, shown_sel),
+                    argument.as_ref(),
+                    (filter, search),
                     &mut pick,
-                    &mut make,
                 )
             },
-            |ui| match &set {
-                None => match &self.proposed {
-                    Some(_) => {
-                        ui.label(RichText::new("no set: no steps").color(t.dim));
-                    }
-                    None => {
-                        ui.label(RichText::new("select a set").color(t.dim));
-                    }
-                },
-                Some(Err(r)) => {
+            |ui| match (&set, &details) {
+                (_, Some(d)) => argument_steps(ui, t, d, &mut pick_steps),
+                (None, None) => {
+                    ui.label(RichText::new("select a set or an argument").color(t.dim));
+                }
+                (Some(Err(r)), None) => {
                     ui.label(RichText::new(r.to_string()).color(t.red));
                 }
-                Some(Ok(s)) => {
-                    if self.steps.list(ui, t, &s.steps) {
-                        self.draft.refusal = None;
+                (Some(Ok(s)), None) => {
+                    if steps_panel.list(ui, t, &s.steps) {
+                        draft.refusal = None;
                     }
                     ui.separator();
-                    if let Some(i) = self.steps.shown(&s.steps) {
+                    if let Some(i) = steps_panel.shown(&s.steps) {
                         let step = &s.steps.steps[i];
-                        if self.steps.tabs(ui, t, step) {
-                            self.draft.line = sel.line.clone();
-                            let jump = fill(
-                                ui,
-                                t,
-                                atlas,
-                                s,
-                                step.kind,
-                                &mut self.draft,
-                                status,
-                                &mut self.removing,
-                            );
+                        if steps_panel.tabs(ui, t, step) {
+                            draft.line = shown_sel.line.clone();
+                            let jump = fill(ui, t, atlas, s, step.kind, draft, status, removing);
                             if let Some(kind) = jump {
-                                self.steps.picked =
+                                steps_panel.picked =
                                     s.steps.steps.iter().position(|x| x.kind == kind);
                             }
                         } else {
@@ -224,18 +299,8 @@ impl ConstantsView {
                     }
                 }
             },
-            |ui| match (&set, &self.proposed) {
-                (_, Some(r)) => {
-                    ui.label(RichText::new(&r.name).color(t.bright).strong());
-                    ui.label(RichText::new(&r.sub).color(t.soft));
-                    ui.label(
-                        RichText::new(
-                            "Make a set for it, then bind it here — or bind one from its \
-                             argument's values row in the function view.",
-                        )
-                        .color(t.dim),
-                    );
-                }
+            |ui| match (&set, &details) {
+                (_, Some(d)) => argument_details(ui, t, d, &mut pick_middle),
                 (Some(Ok(s)), None) => middle(ui, t, s),
                 (Some(Err(r)), None) => {
                     ui.label(RichText::new(r.to_string()).color(t.red));
@@ -251,109 +316,370 @@ impl ConstantsView {
         if self.removing {
             self.remove_dialog(ui, t, atlas, sel, &library, set.as_ref(), status);
         }
-        if make {
-            let name = self.new_set.trim().to_string();
-            let e = Edit::ConstantNew {
-                library: library.clone(),
-                set: name.clone(),
-                kind: SetKind::Enum,
-            };
-            match send(atlas, e) {
-                Ok(a) => {
-                    *status = Some(a.message);
-                    self.new_open = false;
-                    self.open(sel, &name);
-                }
-                Err(r) => *status = Some(r.to_string()),
-            }
-        }
-        match pick {
-            Some(Ok(name)) => self.open(sel, &name),
-            Some(Err(row)) => {
-                self.proposed = Some(row);
+        match pick.or(pick_steps).or(pick_middle) {
+            Some(Pick::Set(name)) => self.open(sel, &name),
+            Some(Pick::Argument(a)) => {
+                self.argument = Some(a);
+                self.chosen = true;
                 self.steps = StepPanel::default();
             }
+            Some(Pick::Dialog(o)) => self.opening = Some(o),
+            Some(Pick::NewSet) => self.dialog.open_new(&library),
             None => {}
+        }
+        // The dialog asked for an argument opens once its details have answered.
+        if let Some(o) = self.opening.clone() {
+            match atlas.constant_argument(atlas.revision(), &o.argument) {
+                Err(Refusal::Loading) => {}
+                Err(r) => {
+                    *status = Some(r.to_string());
+                    self.opening = None;
+                }
+                Ok(d) => {
+                    self.dialog
+                        .open_for(&d, o.family.as_ref(), o.existing.as_deref());
+                    self.opening = None;
+                }
+            }
+        }
+        let line = sel.line.clone();
+        if let Some(made) = self.dialog.ui(ui.ctx(), t, atlas, status, line.as_ref()) {
+            // A set made for no argument is shown; one made for an argument leaves it shown, bound.
+            if self.argument.is_none() || !made.bound {
+                self.open(sel, &made.set);
+            }
         }
     }
 }
 
-/// The library's sets, by group, each with its badge; a set picked (`Ok`) or a proposed one
-/// (`Err`) into `pick`; a new set asked for, named in the form `new_open` shows, into `make`.
-#[allow(clippy::too_many_arguments)]
-fn set_list(
+/// The list: the arguments, filtered and searched, grouped by library; then the sets, A new set…
+/// at their top.
+fn list_ui(
     ui: &mut Ui,
     t: &Theme,
-    library: &str,
-    list: &Result<ConstantList, Refusal>,
-    sel: &Selection,
-    proposed: Option<&ConstantRow>,
-    (new_open, new_set): (&mut bool, &mut String),
-    pick: &mut Option<Result<String, ConstantRow>>,
-    make: &mut bool,
+    (library, list, sel): (&str, &Result<ConstantList, Refusal>, &Selection),
+    argument: Option<&(FunctionId, usize)>,
+    (filter, search): (&mut Filter, &mut String),
+    pick: &mut Option<Pick>,
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(library).color(t.bright).strong());
-        ui.label(RichText::new("· constant sets").size(t.small).color(t.dim));
+        ui.label(RichText::new("· constants").size(t.small).color(t.dim));
     });
-    ui.label(
-        RichText::new("a set names the values of a type or a parameter")
-            .size(t.small)
-            .color(t.faint),
-    );
-    match list {
+    let l = match list {
         Err(r) => {
             ui.label(RichText::new(r.to_string()).color(t.red));
+            return;
         }
-        Ok(l) => {
-            for g in &l.groups {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(g.label.to_uppercase()).color(t.muted));
-                    ui.label(
-                        RichText::new(g.rows.len().to_string())
-                            .size(t.small)
-                            .color(t.dim),
-                    );
-                });
-                if g.rows.is_empty() {
-                    ui.label(RichText::new("none").size(t.small).color(t.dim));
-                }
-                for r in &g.rows {
-                    let on = if g.id == "proposed" {
-                        proposed.is_some_and(|p| p.name == r.name)
-                    } else {
-                        proposed.is_none() && sel.set.as_deref() == Some(r.name.as_str())
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .selectable_label(on, &r.name)
-                            .on_hover_text(&r.sub)
-                            .clicked()
-                        {
-                            *pick = Some(if g.id == "proposed" {
-                                Err(r.clone())
-                            } else {
-                                Ok(r.name.clone())
-                            });
-                        }
-                        chip(ui, t, &r.badge, badge_tone(&r.badge), None);
-                    });
-                    ui.add(
-                        egui::Label::new(RichText::new(&r.sub).size(t.small).color(t.dim)).wrap(),
-                    );
-                }
+        Ok(l) => l,
+    };
+    ui.add(
+        egui::TextEdit::singleline(search)
+            .hint_text("search: a function, a type, a set")
+            .desired_width(f32::INFINITY)
+            .id_salt("constants-search"),
+    )
+    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "search"));
+    ui.horizontal_wrapped(|ui| {
+        for (f, words) in [
+            (Filter::All, "all"),
+            (Filter::NoSet, "no set"),
+            (Filter::Proposed, "with a proposal"),
+        ] {
+            if ui.selectable_label(*filter == f, words).clicked() {
+                *filter = f;
             }
+        }
+    });
+    let rows: Vec<&ArgumentRow> = l
+        .arguments
+        .iter()
+        .filter(|r| shown(r, *filter, search))
+        .collect();
+    egui::CollapsingHeader::new(
+        RichText::new(format!("ARGUMENTS · {} · {}", l.library, rows.len())).color(t.muted),
+    )
+    .id_salt(("constants-arguments", &l.library))
+    .default_open(true)
+    .show(ui, |ui| {
+        if rows.is_empty() {
+            ui.label(RichText::new("none").size(t.small).color(t.dim));
+        }
+        for r in rows {
+            let on = argument == Some(&r.argument);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(on, label(r))
+                    .on_hover_text(format!("callers pass {} value(s)", r.passed))
+                    .clicked()
+                {
+                    *pick = Some(Pick::Argument(r.argument.clone()));
+                }
+                match (&r.set, &r.proposal) {
+                    (Some(s), _) => {
+                        chip(ui, t, s, Tone::Teal, Some("the set bound to it"));
+                    }
+                    (None, Some(p)) => {
+                        chip(ui, t, &format!("{p}?"), Tone::Neutral, Some("proposed"));
+                    }
+                    (None, None) => {
+                        chip(ui, t, "no set", Tone::Neutral, None);
+                    }
+                }
+                if r.set.is_none() && ui.small_button("Bind to set…").clicked() {
+                    *pick = Some(Pick::Dialog(Opening {
+                        argument: r.argument.clone(),
+                        family: None,
+                        existing: None,
+                    }));
+                }
+            });
+            let param = [r.ty.as_deref(), r.param.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !param.is_empty() {
+                ui.label(RichText::new(param).monospace().size(t.small).color(t.dim));
+            }
+        }
+    });
+    ui.add_space(8.0);
+    ui.label(RichText::new("SETS").color(t.muted));
+    if ui.button("A new set…").clicked() {
+        *pick = Some(Pick::NewSet);
+    }
+    for g in l.groups.iter().filter(|g| g.id != "proposed") {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(g.label.to_uppercase())
+                    .size(t.small)
+                    .color(t.muted),
+            );
+            ui.label(
+                RichText::new(g.rows.len().to_string())
+                    .size(t.small)
+                    .color(t.dim),
+            );
+        });
+        if g.rows.is_empty() {
+            ui.label(RichText::new("none").size(t.small).color(t.dim));
+        }
+        for r in &g.rows {
+            let on = argument.is_none() && sel.set.as_deref() == Some(r.name.as_str());
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(on, &r.name)
+                    .on_hover_text(&r.sub)
+                    .clicked()
+                {
+                    *pick = Some(Pick::Set(r.name.clone()));
+                }
+                chip(ui, t, &r.badge, badge_tone(&r.badge), Some(&r.sub));
+            });
+        }
+    }
+}
+
+/// The dialog for `d`'s argument, filled with what is proposed.
+fn bind_to_set(d: &ArgumentDetails) -> Opening {
+    Opening {
+        argument: d.row.argument.clone(),
+        family: None,
+        existing: None,
+    }
+}
+
+/// An argument's steps: its set's, where one is bound; else the one thing to do, and what the
+/// dialog will be filled with.
+fn argument_steps(
+    ui: &mut Ui,
+    t: &Theme,
+    d: &Result<ArgumentDetails, Refusal>,
+    pick: &mut Option<Pick>,
+) {
+    let d = match d {
+        Ok(d) => d,
+        Err(r) => {
+            ui.label(RichText::new(r.to_string()).color(t.dim));
+            return;
+        }
+    };
+    if let Some(set) = &d.row.set {
+        ui.label(RichText::new(format!("bound to {set}: its steps are the set's")).color(t.soft));
+        if ui.button(format!("Open the set {set}")).clicked() {
+            *pick = Some(Pick::Set(set.clone()));
+        }
+        return;
+    }
+    ui.label(RichText::new("next: a set that names these values").color(t.bright));
+    let m = &d.make;
+    let mut words = match (&m.existing, &m.from) {
+        (Some(s), _) => format!("proposed: bind {s}, which names every value passed"),
+        (None, Some(f)) => format!(
+            "proposed: a new set {} of FreeBSD {} {} {}*",
+            m.name, f.tree, f.header, f.prefix
+        ),
+        (None, None) => format!("proposed: a new set {} of your own values", m.name),
+    };
+    if m.existing.is_none() {
+        if let Some((_, w)) = m.targets.first() {
+            words.push_str(&format!(", bound to {w}"));
+        }
+    }
+    ui.add(egui::Label::new(RichText::new(words).color(t.fg)).wrap());
+    if ui.button("Bind to set…").clicked() {
+        *pick = Some(Pick::Dialog(bind_to_set(d)));
+    }
+}
+
+/// An argument whole: what callers pass and the names its set gives them, the FreeBSD families its
+/// parameter proposes with what each covers, and the sets that exist.
+fn argument_details(
+    ui: &mut Ui,
+    t: &Theme,
+    d: &Result<ArgumentDetails, Refusal>,
+    pick: &mut Option<Pick>,
+) {
+    let d = match d {
+        Ok(d) => d,
+        Err(r) => {
+            ui.label(RichText::new(r.to_string()).color(t.red));
+            return;
+        }
+    };
+    let r = &d.row;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(label(r)).color(t.bright).strong());
+        let param = [r.ty.as_deref(), r.param.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !param.is_empty() {
+            ui.label(RichText::new(param).monospace().color(t.soft));
+        }
+    });
+    match &r.set {
+        Some(set) => {
+            let via = if r.via.as_deref() == Some("type") {
+                "through its type"
+            } else {
+                "its own"
+            };
+            ui.label(RichText::new(format!("{set} · {via}")).color(t.fg));
+            if !d.gaps.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "not named: {} — each stays a number in the C",
+                        d.gaps.join(", ")
+                    ))
+                    .color(t.red),
+                );
+            }
+        }
+        None => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("no set names them").color(t.dim));
+                if ui.button("Make a set…").clicked() {
+                    *pick = Some(Pick::Dialog(bind_to_set(d)));
+                }
+            });
         }
     }
     ui.add_space(6.0);
-    if ui.button("A new set…").clicked() {
-        *new_open = !*new_open;
+    ui.label(RichText::new("what callers pass").color(t.bright));
+    egui::Grid::new("argument-passed")
+        .num_columns(3)
+        .spacing([12.0, 2.0])
+        .show(ui, |ui| {
+            for h in ["value", "sites", "name"] {
+                ui.label(RichText::new(h).size(t.small).color(t.muted));
+            }
+            ui.end_row();
+            for p in &d.passed {
+                ui.label(RichText::new(&p.words).monospace().color(t.purple));
+                ui.label(
+                    RichText::new(p.sites.to_string())
+                        .size(t.small)
+                        .color(t.dim),
+                );
+                match &p.name {
+                    Some(n) => ui.label(RichText::new(n).monospace().color(t.fg)),
+                    None => ui.label(RichText::new("—").color(t.dim)),
+                };
+                ui.end_row();
+            }
+        });
+    ui.add_space(6.0);
+    ui.label(RichText::new("FreeBSD families proposed").color(t.bright));
+    if d.families.is_empty() {
+        ui.label(
+            RichText::new("none: the parameter's type and name propose no header's #defines")
+                .size(t.small)
+                .color(t.dim),
+        );
     }
-    if *new_open {
-        step_panel::field(ui, "the set's name", new_set, "a C identifier");
-        if ui.button("Make the set").clicked() {
-            *make = true;
+    for f in &d.families {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("{} {}*", f.family.header, f.family.prefix))
+                    .monospace()
+                    .color(t.fg),
+            );
+            match &f.none {
+                Some(none) => {
+                    ui.label(RichText::new(none).size(t.small).color(t.red));
+                }
+                None => {
+                    let mut words = format!("{} #defines", f.defines);
+                    if !f.covers.is_empty() {
+                        words.push_str(&format!(" · covers {}", f.covers.join(", ")));
+                    }
+                    if !f.misses.is_empty() {
+                        words.push_str(&format!(" · gaps {}", f.misses.join(", ")));
+                    }
+                    ui.label(RichText::new(words).size(t.small).color(t.soft));
+                    if r.set.is_none() && ui.small_button("Make a set from it…").clicked() {
+                        *pick = Some(Pick::Dialog(Opening {
+                            argument: r.argument.clone(),
+                            family: Some(f.family.clone()),
+                            existing: None,
+                        }));
+                    }
+                }
+            }
+        });
+        ui.label(
+            RichText::new(format!("from {}", f.why))
+                .size(t.tiny)
+                .color(t.faint),
+        );
+    }
+    let covering: Vec<_> = d.sets.iter().filter(|s| s.covers > 0).collect();
+    if !covering.is_empty() {
+        ui.add_space(6.0);
+        ui.label(RichText::new("sets that exist").color(t.bright));
+        for s in covering {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · names {} of {}",
+                        s.set,
+                        s.covers,
+                        d.passed.len()
+                    ))
+                    .color(t.fg),
+                );
+                if r.set.is_none() && ui.small_button(format!("Bind {}…", s.set)).clicked() {
+                    *pick = Some(Pick::Dialog(Opening {
+                        argument: r.argument.clone(),
+                        family: None,
+                        existing: Some(s.set.clone()),
+                    }));
+                }
+            });
         }
     }
 }
@@ -940,6 +1266,10 @@ pub struct ValuesRows {
     refusal: Option<String>,
     /// A set a link asked to open, taken by the shell.
     pub open: Option<String>,
+    /// The dialog that makes a set for the argument (ATL-15), and the argument it is asked for
+    /// while its details have not answered.
+    dialog: MakeSet,
+    opening: Option<(FunctionId, usize)>,
 }
 
 impl ValuesRows {
@@ -960,6 +1290,28 @@ impl ValuesRows {
         };
         for v in values.iter().filter(|v| v.position == position) {
             self.row(ui, t, atlas, v, status, line);
+        }
+        if let Some(a) = self.opening.clone() {
+            match atlas.constant_argument(atlas.revision(), &a) {
+                Err(Refusal::Loading) => {}
+                Err(r) => {
+                    self.refusal = Some(r.to_string());
+                    self.opening = None;
+                }
+                Ok(d) => {
+                    self.dialog.open_for(&d, None, None);
+                    self.opening = None;
+                }
+            }
+        }
+        self.dialog.ui(ui.ctx(), t, atlas, status, line);
+    }
+
+    /// The button that opens the dialog making a set for `v`'s argument.
+    fn make_button(&mut self, ui: &mut Ui, v: &ArgValues) {
+        if ui.button("Make a set…").clicked() {
+            self.opening = Some((v.function.clone(), v.position));
+            self.refusal = None;
         }
     }
 
@@ -1004,12 +1356,17 @@ impl ValuesRows {
         ui.label(RichText::new(format!("none{passed}")).color(t.fg));
         if v.proposals.is_empty() {
             ui.label(
-                RichText::new("no set yet: make one in the Constants view")
+                RichText::new("no set yet: make one for it")
                     .size(t.small)
                     .color(t.faint),
             );
+            self.make_button(ui, v);
+            if let Some(r) = &self.refusal {
+                ui.label(RichText::new(r).color(t.red));
+            }
             return;
         }
+        self.make_button(ui, v);
         ui.label(
             RichText::new("bind a set… (those covering what callers pass first)")
                 .size(t.small)

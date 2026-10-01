@@ -2,10 +2,11 @@
 //! by its name is given by identity here, through `nid_of`.
 
 use atlas_api::{
-    ArgValues, BindTarget, Binding, ConstantGroup, ConstantList, ConstantRow, ConstantSet,
-    ConstantValue, Family, FamilyYield, FunctionId, Gap, HeaderProposal, SetKind, Source,
-    SourceLine, UsedBy,
+    ArgValues, ArgumentDetails, ArgumentRow, BindTarget, Binding, ConstantGroup, ConstantList,
+    ConstantRow, ConstantSet, ConstantValue, Family, FamilyProposal, FamilyYield, FunctionId, Gap,
+    HeaderProposal, MakeProposal, PassedValue, SetKind, SetProposal, Source, SourceLine, UsedBy,
 };
+use atlas_choices::constant_sets::Target;
 use serde_json::Value;
 
 pub type NidOf<'a> = &'a dyn Fn(&str) -> Option<FunctionId>;
@@ -113,6 +114,128 @@ pub fn list(l: &crate::constants::List) -> ConstantList {
                     .collect(),
             })
             .collect(),
+        arguments: l
+            .arguments
+            .iter()
+            .map(|r| argument_row(&l.library, r))
+            .collect(),
+    }
+}
+
+fn argument_row(library: &str, r: &crate::constants::ArgumentRow) -> ArgumentRow {
+    ArgumentRow {
+        argument: (
+            FunctionId {
+                library: library.into(),
+                function: r.nid.clone(),
+            },
+            r.position,
+        ),
+        function: r.function.clone(),
+        param: r.param.clone(),
+        ty: r.ty.clone(),
+        passed: r.passed as u32,
+        set: r.set.clone(),
+        via: r.via.clone(),
+        proposal: r.proposal.clone(),
+    }
+}
+
+/// A family's first `#define`, as the source a binding made from it cites.
+fn first_source(first: &Option<(String, String, usize)>) -> Option<Source> {
+    first.as_ref().map(|(commit, file, line)| Source::Freebsd {
+        commit: commit.clone(),
+        file: file.clone(),
+        line: *line as u64,
+    })
+}
+
+fn family_of((tree, header, prefix): &crate::constants::Family3) -> Family {
+    Family {
+        tree: tree.clone(),
+        header: header.clone(),
+        prefix: prefix.clone(),
+    }
+}
+
+/// What a binding of the argument `function` names in atlas-api's words: its own function by
+/// identity.
+fn bind_target(function: &FunctionId, t: &Target) -> Option<BindTarget> {
+    Some(match t {
+        Target::Type(ty) => BindTarget::Type { ty: ty.clone() },
+        Target::Param { param, .. } => BindTarget::Param {
+            function: function.clone(),
+            param: *param,
+        },
+        Target::LibcParam { function, param } => BindTarget::LibcParam {
+            function: function.clone(),
+            param: param.clone(),
+        },
+        Target::Returns { .. } => BindTarget::Returns {
+            function: function.clone(),
+        },
+        Target::Field { .. } => return None,
+    })
+}
+
+/// An argument whole; `source_of` gives the source each proposed set's binding is offered first.
+pub fn details(
+    library: &str,
+    a: &crate::constants::Argument,
+    source_of: &dyn Fn(&str) -> Option<Source>,
+) -> ArgumentDetails {
+    let row = argument_row(library, &a.row);
+    let function = row.argument.0.clone();
+    let targets: Vec<(BindTarget, String)> = a
+        .make
+        .targets
+        .iter()
+        .filter_map(|t| Some((bind_target(&function, t)?, t.words())))
+        .collect();
+    ArgumentDetails {
+        passed: a
+            .passed
+            .iter()
+            .map(|p| PassedValue {
+                value: p.value,
+                words: p.words.clone(),
+                sites: p.sites as u32,
+                name: p.name.clone(),
+            })
+            .collect(),
+        gaps: a.gaps.clone(),
+        sets: a
+            .sets
+            .iter()
+            .map(|(set, covers)| SetProposal {
+                set: set.clone(),
+                covers: *covers as u32,
+                source: source_of(set),
+            })
+            .collect(),
+        families: a
+            .families
+            .iter()
+            .map(|f| FamilyProposal {
+                family: family_of(&f.family),
+                why: f.why.clone(),
+                defines: f.defines as u32,
+                covers: f.covers.clone(),
+                misses: f.misses.clone(),
+                source: first_source(&f.first),
+                none: f.none.clone(),
+            })
+            .collect(),
+        make: MakeProposal {
+            existing: a.make.existing.clone(),
+            name: a.make.name.clone(),
+            kind: SetKind::Enum,
+            from: a.make.from.as_ref().map(family_of),
+            source: first_source(&a.make.first),
+            target: targets.first().map(|(t, _)| t.clone()),
+            targets,
+        },
+        row,
     }
 }
 
@@ -212,6 +335,7 @@ pub fn yields(y: &crate::constants::Yield) -> FamilyYield {
         covers: y.covers.clone(),
         misses: y.misses.clone(),
         none: y.none.clone(),
+        source: first_source(&y.first),
     }
 }
 

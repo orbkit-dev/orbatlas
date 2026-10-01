@@ -313,6 +313,13 @@
     [
       {
         "library": "libSceTiny",
+        "function": "lLMT9vJAck0"
+      },
+      "lLMT9vJAck0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
         "function": "NQu40oVObbY"
       },
       "NQu40oVObbY"
@@ -1739,7 +1746,7 @@
               "subject": null
             },
             {
-              "text": "0x1b26",
+              "text": "0x1b7e",
               "kind": "constant",
               "said": null,
               "subject": null
@@ -4178,7 +4185,7 @@
         "function": "daSK3+x2RDQ"
       },
       "name": "daSK3+x2RDQ",
-      "address": 2208,
+      "address": 2240,
       "said": {
         "kind": "guess",
         "mark": "○",
@@ -7364,12 +7371,12 @@
       {
         "Ok": {
           "kind": "constant",
-          "head": "0x1b26 · a constant",
+          "head": "0x1b7e · a constant",
           "items": [
             {
               "action": "copy",
               "label": "Copy",
-              "detail": "0x1b26"
+              "detail": "0x1b7e"
             }
           ]
         }
@@ -15877,7 +15884,7 @@
         "Err": {
           "refused": {
             "field": null,
-            "why": "bindings[2]: binding-to-nothing: no parameter or field of this file has the type atlas_t, and no pinned FreeBSD tree declares it"
+            "why": "bindings[1]: binding-to-nothing: no parameter or field of this file has the type atlas_t, and no pinned FreeBSD tree declares it"
           }
         }
       }
@@ -15912,6 +15919,100 @@
     ],
     [
       {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "clockid_t",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "bind": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      },
+      {
+        "Ok": "a new set clockid_t (enum) · clockid_t takes CLOCK_* from FreeBSD 11 sys/sys/time.h · clockid_t bound to the type clockid_t"
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "atlas_set",
+        "kind": "enum",
+        "from": null,
+        "bind": null,
+        "source": null
+      },
+      {
+        "Ok": "a new set atlas_set (enum)"
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "clockid_t",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "bind": null,
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      },
+      {
+        "Ok": "a new set clockid_t (enum) · clockid_t takes CLOCK_* from FreeBSD 11 sys/sys/time.h"
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "bind": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "name",
+            "why": "a set is named \"clockid\" already"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "save",
         "confirmed": []
       },
@@ -15931,7 +16032,7 @@
   "layouts": [
     {
       "library": "libSceTiny",
-      "progress": "ready 0 / exhausted 3 / 72 · mean 21.1% · linked by libc 1",
+      "progress": "ready 0 / exhausted 3 / 73 · mean 21.2% · linked by libc 2",
       "rows": [
         {
           "key": "libSceTiny:MJ0kZzetO8g:arg0",
@@ -15987,6 +16088,13 @@
           "name": null,
           "group": "untouched",
           "percent": 33.3,
+          "contradiction": false
+        },
+        {
+          "key": "libSceTiny:lLMT9vJAck0:arg1",
+          "name": null,
+          "group": "untouched",
+          "percent": 25.0,
           "contradiction": false
         },
         {
@@ -16150,7 +16258,7 @@
         " * assumes: the object begins at the pointer the function was given, and the call wrote every field it had a",
         " * value for. A field this call had no value for is not written and does not extend the extent, so this",
         " * bounds the structure from below",
-        " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1.",
+        " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1.",
         " * WARNING: Every field name and every type below is a choice from names/libSceTiny.yaml, not a measurement.",
         " * A field spelled uint8_t[N] is a run of bytes nobody has measured a type for.",
         " * source of the structure: reading libSceTiny.sprx 0x0",
@@ -17002,6 +17110,90 @@
             },
             {
               "symbol": " ",
+              "boundary": false
+            }
+          ]
+        }
+      ],
+      "fields": [],
+      "opaque": false,
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
+    },
+    {
+      "key": "libSceTiny:lLMT9vJAck0:arg1",
+      "name": null,
+      "block": [
+        "○ the header carries no block for libSceTiny:lLMT9vJAck0:arg1: no structure is bound to this layout"
+      ],
+      "grid": [
+        {
+          "base": 0,
+          "cells": [
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "W",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
+              "boundary": false
+            },
+            {
+              "symbol": "0",
               "boundary": false
             }
           ]
@@ -18105,7 +18297,7 @@
               },
               {
                 "kind": "finding",
-                "text": "  arg2 → 0xa80 #2 at 0x35d (import) · still in its register, not proved passed"
+                "text": "  arg2 → 0xaa0 #2 at 0x35d (import) · still in its register, not proved passed"
               }
             ],
             "open": [],
@@ -18711,6 +18903,112 @@
       }
     ],
     [
+      "libSceTiny:lLMT9vJAck0:arg1",
+      {
+        "name": "libSceTiny:lLMT9vJAck0:arg1",
+        "group": "untouched",
+        "done": 0,
+        "total": 3,
+        "current": 0,
+        "steps": [
+          {
+            "kind": "structure",
+            "label": "structure",
+            "text": "a name for it",
+            "state": "current",
+            "why": "no structure is bound to this layout: every field hangs on its name, written into names/ with its source",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "── same layout — each goes to its function "
+              },
+              {
+                "kind": "finding",
+                "text": "  (none found)"
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "size",
+            "label": "size",
+            "text": "16 B (measured)",
+            "state": "waiting",
+            "why": "waiting on a measurement: console size — console two-fills run (an out-buffer console-candidates lists)",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "extent   16 B · write extent of the accesses above (ABI-1)"
+              },
+              {
+                "kind": "finding",
+                "text": "accessed 16 B · access extent of the accesses above (ABI-151): a lower bound, never the size"
+              },
+              {
+                "kind": "finding",
+                "text": "console  — no console run measured this layout"
+              }
+            ],
+            "open": [
+              {
+                "what": "console size",
+                "methods": "console two-fills run (an out-buffer console-candidates lists)",
+                "person": false
+              }
+            ],
+            "form": false,
+            "offset": null,
+            "size": null
+          },
+          {
+            "kind": "ready",
+            "label": "ready",
+            "text": "when the rest is done",
+            "state": "todo",
+            "why": "still open: console size, field name at +0x0, field name at +0x8",
+            "cited": [],
+            "evidence": [
+              {
+                "kind": "finding",
+                "text": "── progress — 25% · untouched · 1/4 established · next: console size — console two-fills run (an out-buffer console-candidates lists) "
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ console size — console two-fills run (an out-buffer console-candidates lists)"
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ field name at +0x0 — a person: a field name, with its source"
+              },
+              {
+                "kind": "finding",
+                "text": "  ○ field name at +0x8 — a person: a field name, with its source"
+              }
+            ],
+            "open": [],
+            "form": true,
+            "offset": null,
+            "size": null
+          }
+        ],
+        "sources": [
+          {
+            "label": "reading libSceTiny.sprx 0x880",
+            "pick": {
+              "kind": "reading",
+              "image": "libSceTiny.sprx",
+              "at": "0x880"
+            }
+          }
+        ]
+      }
+    ],
+    [
       "libSceTiny:1VW3SlNoMFo:arg0",
       {
         "name": "libSceTiny:1VW3SlNoMFo:arg0",
@@ -19259,11 +19557,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x880",
+            "label": "reading libSceTiny.sprx 0x8a0",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x880"
+              "at": "0x8a0"
             }
           }
         ]
@@ -19365,11 +19663,11 @@
         ],
         "sources": [
           {
-            "label": "reading libSceTiny.sprx 0x930",
+            "label": "reading libSceTiny.sprx 0x950",
             "pick": {
               "kind": "reading",
               "image": "libSceTiny.sprx",
-              "at": "0x930"
+              "at": "0x950"
             }
           }
         ]
@@ -19814,6 +20112,16 @@
     [
       [
         "libSceTiny:WB66evu8bsU:arg0",
+        null
+      ],
+      {
+        "names": [],
+        "types": []
+      }
+    ],
+    [
+      [
+        "libSceTiny:lLMT9vJAck0:arg1",
         null
       ],
       {
@@ -20292,7 +20600,7 @@
         {
           "Ok": {
             "library": "libSceTiny",
-            "progress": "ready 0 / exhausted 3 / 72 · mean 21.1% · linked by libc 1",
+            "progress": "ready 0 / exhausted 3 / 73 · mean 21.2% · linked by libc 2",
             "sets": [
               "tiny"
             ],
@@ -20944,6 +21252,17 @@
                     "tag": null,
                     "permille": 429,
                     "contradiction": false
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "lLMT9vJAck0"
+                    },
+                    "name": "clock_gettime",
+                    "named": false,
+                    "tag": "[FreeBSD]",
+                    "permille": 533,
+                    "contradiction": false
                   }
                 ]
               },
@@ -20966,7 +21285,7 @@
         {
           "Ok": {
             "library": "libSceTiny",
-            "progress": "ready 0 / exhausted 3 / 72 · mean 21.1% · linked by libc 1",
+            "progress": "ready 0 / exhausted 3 / 73 · mean 21.2% · linked by libc 2",
             "sets": [
               "tiny"
             ],
@@ -21055,7 +21374,7 @@
         {
           "Ok": {
             "library": "libSceTiny",
-            "progress": "ready 0 / exhausted 3 / 72 · mean 21.1% · linked by libc 1",
+            "progress": "ready 0 / exhausted 3 / 73 · mean 21.2% · linked by libc 2",
             "sets": [
               "tiny"
             ],
@@ -21355,7 +21674,7 @@
               " * and is not this rule",
               " * return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every",
               " * ret the run reached follows a 32-bit write by the function's own code (ABI-18).",
-              " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-6, ABI-97.",
+              " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-6, ABI-97.",
               " * WARNING: Every parameter name and type below, and the return type, are choices from",
               " * names/libSceTiny.yaml. Nothing here measures a name or a return type.",
               " * source of the returns: measurement the synthetic module's own source",
@@ -21568,7 +21887,7 @@
               " * function's own code (ABI-18).",
               " * not established -- ceiling: no call site in the caller corpus (test system): nothing bounds the arity",
               " * from above",
-              " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-130, ABI-6.",
+              " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-130, ABI-6.",
               " * WARNING: Every parameter name and type below, and the return type, are choices from",
               " * names/libSceTiny.yaml. Nothing here measures a name or a return type.",
               " * source of the returns: measurement the synthetic module's own source",
@@ -21647,7 +21966,7 @@
             "status": [
               "libSceTiny",
               "daSK3+x2RDQ",
-              "0x8a0",
+              "0x8c0",
               "unnamed"
             ],
             "sources": []
@@ -22363,7 +22682,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-6, ABI-97.",
+                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-6, ABI-97.",
                   "detail": ""
                 },
                 {
@@ -22830,7 +23149,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-6, ABI-97.",
+                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-6, ABI-97.",
                   "detail": ""
                 },
                 {
@@ -23675,7 +23994,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-130, ABI-6.",
+                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-130, ABI-6.",
                   "detail": ""
                 },
                 {
@@ -24110,7 +24429,7 @@
                 },
                 {
                   "label": "",
-                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-130, ABI-6.",
+                  "text": " * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-130, ABI-6.",
                   "detail": ""
                 },
                 {
@@ -24229,7 +24548,7 @@
                 {
                   "label": "returns",
                   "text": "rax last written by instruction 32 bits [ps4 11.00]",
-                  "detail": "rax last written by instruction at 0x8b4\nmethod: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\nassumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\nABI-18"
+                  "detail": "rax last written by instruction at 0x8d4\nmethod: sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])\nassumes: the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it\nABI-18"
                 }
               ]
             },
@@ -24314,7 +24633,7 @@
                 {
                   "label": "global",
                   "text": "[0x10030, 0x10040) candidate · 4 access(es) · also 8IQEsfSk1oo [ps4 11.00]",
-                  "detail": "candidate range [0x10030, 0x10040)\nmethod: accessed spans sorted by address, joined where the gap between two is at most GAP bytes and a function accesses both (probe_core::globals::candidates); a lone address is none\nassumes: ⚠ a proposal for a person, never a structure: two globals the compiler placed side by side that one function uses both look exactly like this, and one structure's fields no function shares look like two\nABI-152\n\nread 4 byte(s) at 0x10030 (+0) by 8IQEsfSk1oo at 0x8ca\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 4 byte(s) at 0x10030 (+0) by daSK3+x2RDQ at 0x8a4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nread 4 byte(s) at 0x10034 (+4) by 8IQEsfSk1oo at 0x8c4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 8 byte(s) at 0x10038 (+8) by daSK3+x2RDQ at 0x8ad\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152"
+                  "detail": "candidate range [0x10030, 0x10040)\nmethod: accessed spans sorted by address, joined where the gap between two is at most GAP bytes and a function accesses both (probe_core::globals::candidates); a lone address is none\nassumes: ⚠ a proposal for a person, never a structure: two globals the compiler placed side by side that one function uses both look exactly like this, and one structure's fields no function shares look like two\nABI-152\n\nread 4 byte(s) at 0x10030 (+0) by 8IQEsfSk1oo at 0x8ea\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 4 byte(s) at 0x10030 (+0) by daSK3+x2RDQ at 0x8c4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nread 4 byte(s) at 0x10034 (+4) by 8IQEsfSk1oo at 0x8e4\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152\n\nwrite 8 byte(s) at 0x10038 (+8) by daSK3+x2RDQ at 0x8cd\nmethod: atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run\nassumes: the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it\nABI-152"
                 }
               ]
             },
@@ -35207,7 +35526,7 @@
             "library": "libSceTiny",
             "function": "daSK3+x2RDQ"
           },
-          "address": 2208
+          "address": 2240
         },
         {
           "Ok": {
@@ -35217,9 +35536,9 @@
                 "library": "libSceTiny",
                 "function": "daSK3+x2RDQ"
               },
-              "address": 2208
+              "address": 2240
             },
-            "title": "the name of fn_8a0",
+            "title": "the name of fn_8c0",
             "text": null,
             "reuse": [],
             "kinds": [
@@ -35259,9 +35578,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
-                      "detail": "0x8a0, where this line is read",
+                      "detail": "0x8c0, where this line is read",
                       "set": {
-                        "at": "0x8a0",
+                        "at": "0x8c0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -35407,9 +35726,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x8a0",
+                      "detail": "the function's entry is 0x8c0",
                       "set": {
-                        "at": "0x8a0",
+                        "at": "0x8c0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -35562,9 +35881,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x8a0",
+                      "detail": "the function's entry is 0x8c0",
                       "set": {
-                        "at": "0x8a0",
+                        "at": "0x8c0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -35664,9 +35983,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x8a0",
+                      "detail": "the function's entry is 0x8c0",
                       "set": {
-                        "at": "0x8a0",
+                        "at": "0x8c0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -35781,9 +36100,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x8a0",
+                      "detail": "the function's entry is 0x8c0",
                       "set": {
-                        "at": "0x8a0",
+                        "at": "0x8c0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -37681,6 +38000,189 @@
       [
         {
           "for": "structure",
+          "layout": "libSceTiny:lLMT9vJAck0:arg1"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "structure",
+              "layout": "libSceTiny:lLMT9vJAck0:arg1"
+            },
+            "title": "the structure libSceTiny:lLMT9vJAck0:arg1",
+            "text": null,
+            "reuse": [],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [
+                          {
+                            "label": "clock_gettime(2)",
+                            "detail": "matched: its export name",
+                            "set": {
+                              "file": "lib/libc/sys/clock_gettime.2"
+                            },
+                            "next": {
+                              "label": "where",
+                              "choices": [
+                                {
+                                  "label": "NAME",
+                                  "detail": "clock_gettime.2:5  .Sh NAME — clock_gettime a synthetic clock of the fixtures' test module",
+                                  "set": {
+                                    "line": "5"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "LIBRARY",
+                                  "detail": "clock_gettime.2:8  .Sh LIBRARY — libc",
+                                  "set": {
+                                    "line": "8"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "SYNOPSIS",
+                                  "detail": "clock_gettime.2:10  .Sh SYNOPSIS — int clock_gettime \"clockid_t clock_id\" \"struct timespec *tp\"",
+                                  "set": {
+                                    "line": "10"
+                                  },
+                                  "next": null
+                                },
+                                {
+                                  "label": "DESCRIPTION",
+                                  "detail": "clock_gettime.2:13  .Sh DESCRIPTION — The clock_gettime function of the synthetic test module stores clock_id in the first word of tp .",
+                                  "set": {
+                                    "line": "13"
+                                  },
+                                  "next": null
+                                }
+                              ],
+                              "picked": 0,
+                              "typed": {
+                                "key": "line",
+                                "label": "or a line of clock_gettime.2 (1–19)",
+                                "cursor": false
+                              },
+                              "none": null
+                            }
+                          }
+                        ],
+                        "picked": 0,
+                        "typed": null,
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (this function's)",
+                      "detail": "the function's entry is 0x880",
+                      "set": {
+                        "at": "0x880",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "none yet. A run is recorded in hardware/ and read by atlas-cli ingest-klog; the Experiments tab lists what one would measure."
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "clock_gettime references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "structure",
           "layout": "libSceTiny:1VW3SlNoMFo:arg0"
         },
         {
@@ -38291,9 +38793,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x880",
+                      "detail": "the function's entry is 0x8a0",
                       "set": {
-                        "at": "0x880",
+                        "at": "0x8a0",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -38422,9 +38924,9 @@
                   "choices": [
                     {
                       "label": "libSceTiny.sprx · 11.00 (this function's)",
-                      "detail": "the function's entry is 0x930",
+                      "detail": "the function's entry is 0x950",
                       "set": {
-                        "at": "0x930",
+                        "at": "0x950",
                         "image": "libSceTiny.sprx"
                       },
                       "next": {
@@ -38453,19 +38955,19 @@
                   "label": "caller",
                   "choices": [
                     {
-                      "label": "○     system     libSceTiny.sprx fn_970 0x992 call (own image)",
+                      "label": "○     system     libSceTiny.sprx fn_990 0x9b2 call (own image)",
                       "detail": null,
                       "set": {
-                        "at": "0x992",
+                        "at": "0x9b2",
                         "image": "libSceTiny.sprx"
                       },
                       "next": null
                     },
                     {
-                      "label": "○     system     libSceTiny.sprx fn_a20 0xa34 call (own image)",
+                      "label": "○     system     libSceTiny.sprx fn_a40 0xa54 call (own image)",
                       "detail": null,
                       "set": {
-                        "at": "0xa34",
+                        "at": "0xa54",
                         "image": "libSceTiny.sprx"
                       },
                       "next": null
@@ -40053,7 +40555,6 @@
                 },
                 "backs": [
                   "SCE_CLOCK_EXAMPLE",
-                  "a binding",
                   "a binding"
                 ],
                 "pick": {
@@ -40366,7 +40867,6 @@
                 },
                 "backs": [
                   "SCE_CLOCK_EXAMPLE",
-                  "a binding",
                   "a binding"
                 ],
                 "pick": {
@@ -51171,7 +51671,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "commit": "000000000000",
@@ -51199,10 +51699,10 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
-            "at": "0x8a0",
+            "at": "0x8c0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -51212,11 +51712,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8a0",
-              "text": "name: reading libSceTiny.sprx 0x8a0"
+              "label": "reading libSceTiny.sprx 0x8c0",
+              "text": "name: reading libSceTiny.sprx 0x8c0"
             },
-            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
-            "quote": "0x8a0  8a0  push   rbp",
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8c0\"}",
+            "quote": "0x8c0  8c0  push   rbp",
             "refused": null
           }
         }
@@ -51229,7 +51729,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "kind": "call-site"
@@ -51256,7 +51756,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "kind": "console-run",
@@ -51285,7 +51785,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "kind": "sony-string"
@@ -51312,7 +51812,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "kind": "argument-flow"
@@ -51339,7 +51839,7 @@
               "library": "libSceTiny",
               "function": "daSK3+x2RDQ"
             },
-            "address": 2208
+            "address": 2240
           },
           "pick": {
             "at": "zz",
@@ -51399,7 +51899,7 @@
             "part": "returns"
           },
           "pick": {
-            "at": "0x8a0",
+            "at": "0x8c0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -51409,11 +51909,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8a0",
-              "text": "returns: reading libSceTiny.sprx 0x8a0"
+              "label": "reading libSceTiny.sprx 0x8c0",
+              "text": "returns: reading libSceTiny.sprx 0x8c0"
             },
-            "line": "{\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
-            "quote": "0x8a0  8a0  push   rbp",
+            "line": "{\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8c0\"}",
+            "quote": "0x8c0  8c0  push   rbp",
             "refused": null
           }
         }
@@ -51621,7 +52121,7 @@
             "part": "arity"
           },
           "pick": {
-            "at": "0x8a0",
+            "at": "0x8c0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -51631,11 +52131,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8a0",
-              "text": "arity: reading libSceTiny.sprx 0x8a0"
+              "label": "reading libSceTiny.sprx 0x8c0",
+              "text": "arity: reading libSceTiny.sprx 0x8c0"
             },
-            "line": "{\"for\": [\"arity\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
-            "quote": "0x8a0  8a0  push   rbp",
+            "line": "{\"for\": [\"arity\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8c0\"}",
+            "quote": "0x8c0  8c0  push   rbp",
             "refused": null
           }
         }
@@ -51735,7 +52235,7 @@
             "part": "doc"
           },
           "pick": {
-            "at": "0x8a0",
+            "at": "0x8c0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -51745,11 +52245,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8a0",
-              "text": "doc: reading libSceTiny.sprx 0x8a0"
+              "label": "reading libSceTiny.sprx 0x8c0",
+              "text": "doc: reading libSceTiny.sprx 0x8c0"
             },
-            "line": "{\"for\": [\"doc\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
-            "quote": "0x8a0  8a0  push   rbp",
+            "line": "{\"for\": [\"doc\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8c0\"}",
+            "quote": "0x8c0  8c0  push   rbp",
             "refused": null
           }
         }
@@ -51876,7 +52376,7 @@
             "part": "errors"
           },
           "pick": {
-            "at": "0x8a0",
+            "at": "0x8c0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -51886,11 +52386,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x8a0",
-              "text": "errors: reading libSceTiny.sprx 0x8a0"
+              "label": "reading libSceTiny.sprx 0x8c0",
+              "text": "errors: reading libSceTiny.sprx 0x8c0"
             },
-            "line": "{\"for\": [\"errors\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
-            "quote": "0x8a0  8a0  push   rbp",
+            "line": "{\"for\": [\"errors\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8c0\"}",
+            "quote": "0x8c0  8c0  push   rbp",
             "refused": null
           }
         }
@@ -54275,6 +54775,176 @@
         {
           "of": {
             "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "file": "lib/libc/sys/clock_gettime.2",
+            "kind": "freebsd",
+            "line": "5"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "freebsd",
+              "label": "FreeBSD 000000000000 clock_gettime(2)",
+              "text": "structure: freebsd 000000000000 lib/libc/sys/clock_gettime.2:5"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"freebsd\", \"commit\": \"000000000000\", \"at\": \"lib/libc/sys/clock_gettime.2:5\"}",
+            "quote": "clock_gettime.2:5  .Sh NAME — clock_gettime a synthetic clock of the fixtures' test module",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "at": "0x880",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x880",
+              "text": "structure: reading libSceTiny.sprx 0x880"
+            },
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x880\"}",
+            "quote": "0x880  880  push   rbp",
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "kind": "console-run"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "run",
+              "message": "pick a run"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
+            "layout": "libSceTiny:lLMT9vJAck0:arg1"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "structure",
             "layout": "libSceTiny:1VW3SlNoMFo:arg0"
           },
           "pick": {
@@ -54978,7 +55648,7 @@
             "layout": "libSceTiny:NQu40oVObbY:arg0"
           },
           "pick": {
-            "at": "0x880",
+            "at": "0x8a0",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -54988,11 +55658,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x880",
-              "text": "structure: reading libSceTiny.sprx 0x880"
+              "label": "reading libSceTiny.sprx 0x8a0",
+              "text": "structure: reading libSceTiny.sprx 0x8a0"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x880\"}",
-            "quote": "0x880  880  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x8a0\"}",
+            "quote": "0x8a0  8a0  push   rbp",
             "refused": null
           }
         }
@@ -55145,7 +55815,7 @@
             "layout": "libSceTiny:VGUlPSE6xJA:arg0"
           },
           "pick": {
-            "at": "0x930",
+            "at": "0x950",
             "image": "libSceTiny.sprx",
             "kind": "reading"
           },
@@ -55155,11 +55825,11 @@
           "Ok": {
             "cited": {
               "kind": "reading",
-              "label": "reading libSceTiny.sprx 0x930",
-              "text": "structure: reading libSceTiny.sprx 0x930"
+              "label": "reading libSceTiny.sprx 0x950",
+              "text": "structure: reading libSceTiny.sprx 0x950"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x930\"}",
-            "quote": "0x930  930  push   rbp",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x950\"}",
+            "quote": "0x950  950  push   rbp",
             "refused": null
           }
         }
@@ -55171,7 +55841,7 @@
             "layout": "libSceTiny:VGUlPSE6xJA:arg0"
           },
           "pick": {
-            "at": "0x992",
+            "at": "0x9b2",
             "image": "libSceTiny.sprx",
             "kind": "call-site"
           },
@@ -55181,10 +55851,10 @@
           "Ok": {
             "cited": {
               "kind": "call-site",
-              "label": "call site libSceTiny.sprx 0x992",
-              "text": "structure: call-site libSceTiny.sprx 0x992"
+              "label": "call site libSceTiny.sprx 0x9b2",
+              "text": "structure: call-site libSceTiny.sprx 0x9b2"
             },
-            "line": "{\"for\": [\"structure\"], \"kind\": \"call-site\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x992\"}",
+            "line": "{\"for\": [\"structure\"], \"kind\": \"call-site\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x9b2\"}",
             "quote": null,
             "refused": null
           }
@@ -57662,10 +58332,15 @@
         {
           "id": "type",
           "label": "bound to a type",
+          "rows": []
+        },
+        {
+          "id": "param",
+          "label": "bound to a parameter or a field",
           "rows": [
             {
               "name": "clockid",
-              "sub": "the type clockid_t, sceTinyTakesMode argument 0",
+              "sub": "sceTinyTakesMode argument 0",
               "badge": "FreeBSD + yours",
               "values": 15,
               "argument": null
@@ -57673,19 +58348,43 @@
           ]
         },
         {
-          "id": "param",
-          "label": "bound to a parameter or a field",
-          "rows": []
-        },
-        {
           "id": "unbound",
           "label": "bound to nothing yet",
           "rows": []
+        }
+      ],
+      "arguments": [
+        {
+          "argument": [
+            {
+              "library": "libSceTiny",
+              "function": "lLMT9vJAck0"
+            },
+            0
+          ],
+          "function": "clock_gettime",
+          "param": "clock_id",
+          "ty": "clockid_t",
+          "passed": 4,
+          "set": null,
+          "via": null,
+          "proposal": "CLOCK_*"
         },
         {
-          "id": "proposed",
-          "label": "proposed",
-          "rows": []
+          "argument": [
+            {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            0
+          ],
+          "function": "sceTinyTakesMode",
+          "param": "mode",
+          "ty": "int32_t",
+          "passed": 2,
+          "set": "clockid",
+          "via": "own",
+          "proposal": null
         }
       ]
     }
@@ -57703,20 +58402,6 @@
       "unread": null,
       "source": "CLOCK_* from FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h, and 1 value(s) a person named",
       "bindings": [
-        {
-          "target": {
-            "target": "type",
-            "ty": "clockid_t"
-          },
-          "label": "the type clockid_t",
-          "sources": [
-            {
-              "kind": "reading",
-              "image": "libSceTiny.sprx",
-              "at": "0x0"
-            }
-          ]
-        },
         {
           "target": {
             "target": "param",
@@ -57896,11 +58581,6 @@
             },
             0
           ]
-        },
-        {
-          "label": "every parameter and field of the type clockid_t",
-          "via": "type",
-          "argument": null
         }
       ],
       "preview": [
@@ -57956,7 +58636,7 @@
           {
             "kind": "bind",
             "label": "bind",
-            "text": "the type clockid_t, sceTinyTakesMode argument 0",
+            "text": "sceTinyTakesMode argument 0",
             "state": "done",
             "why": "",
             "cited": [],
@@ -58015,6 +58695,262 @@
     }
   ],
   "families": [
+    [
+      [
+        "libSceTiny",
+        {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        [
+          {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          0
+        ]
+      ],
+      {
+        "family": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "members": [
+          [
+            0,
+            "CLOCK_REALTIME",
+            384
+          ],
+          [
+            1,
+            "CLOCK_VIRTUAL",
+            387
+          ],
+          [
+            2,
+            "CLOCK_PROF",
+            388
+          ],
+          [
+            4,
+            "CLOCK_MONOTONIC",
+            391
+          ],
+          [
+            5,
+            "CLOCK_UPTIME",
+            392
+          ],
+          [
+            7,
+            "CLOCK_UPTIME_PRECISE",
+            393
+          ],
+          [
+            8,
+            "CLOCK_UPTIME_FAST",
+            394
+          ],
+          [
+            9,
+            "CLOCK_REALTIME_PRECISE",
+            395
+          ],
+          [
+            10,
+            "CLOCK_REALTIME_FAST",
+            396
+          ],
+          [
+            11,
+            "CLOCK_MONOTONIC_PRECISE",
+            397
+          ],
+          [
+            12,
+            "CLOCK_MONOTONIC_FAST",
+            398
+          ],
+          [
+            13,
+            "CLOCK_SECOND",
+            399
+          ],
+          [
+            14,
+            "CLOCK_THREAD_CPUTIME_ID",
+            400
+          ],
+          [
+            15,
+            "CLOCK_PROCESS_CPUTIME_ID",
+            401
+          ]
+        ],
+        "covers": [
+          "0",
+          "4",
+          "12"
+        ],
+        "misses": [
+          "19"
+        ],
+        "none": null,
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      }
+    ],
+    [
+      [
+        "libSceTiny",
+        {
+          "tree": "11",
+          "header": "include/time.h",
+          "prefix": "CLOCK_"
+        },
+        [
+          {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          0
+        ]
+      ],
+      {
+        "family": {
+          "tree": "11",
+          "header": "include/time.h",
+          "prefix": "CLOCK_"
+        },
+        "members": [
+          [
+            0,
+            "CLOCK_REALTIME",
+            100
+          ],
+          [
+            1,
+            "CLOCK_VIRTUAL",
+            103
+          ],
+          [
+            2,
+            "CLOCK_PROF",
+            104
+          ],
+          [
+            4,
+            "CLOCK_MONOTONIC",
+            107
+          ],
+          [
+            5,
+            "CLOCK_UPTIME",
+            108
+          ],
+          [
+            7,
+            "CLOCK_UPTIME_PRECISE",
+            109
+          ],
+          [
+            8,
+            "CLOCK_UPTIME_FAST",
+            110
+          ],
+          [
+            9,
+            "CLOCK_REALTIME_PRECISE",
+            111
+          ],
+          [
+            10,
+            "CLOCK_REALTIME_FAST",
+            112
+          ],
+          [
+            11,
+            "CLOCK_MONOTONIC_PRECISE",
+            113
+          ],
+          [
+            12,
+            "CLOCK_MONOTONIC_FAST",
+            114
+          ],
+          [
+            13,
+            "CLOCK_SECOND",
+            115
+          ],
+          [
+            14,
+            "CLOCK_THREAD_CPUTIME_ID",
+            116
+          ],
+          [
+            15,
+            "CLOCK_PROCESS_CPUTIME_ID",
+            117
+          ]
+        ],
+        "covers": [
+          "0",
+          "4",
+          "12"
+        ],
+        "misses": [
+          "19"
+        ],
+        "none": null,
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "include/time.h",
+          "line": 100
+        }
+      }
+    ],
+    [
+      [
+        "libSceTiny",
+        {
+          "tree": "11",
+          "header": "sys/sys/clock.h",
+          "prefix": "CLOCK_"
+        },
+        [
+          {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          0
+        ]
+      ],
+      {
+        "family": {
+          "tree": "11",
+          "header": "sys/sys/clock.h",
+          "prefix": "CLOCK_"
+        },
+        "members": [],
+        "covers": [],
+        "misses": [
+          "0",
+          "4",
+          "12",
+          "19"
+        ],
+        "none": "sys/sys/clock.h defines no integer constant named CLOCK_*",
+        "source": null
+      }
+    ],
     [
       [
         "libSceTiny",
@@ -58115,7 +59051,13 @@
         "misses": [
           "99"
         ],
-        "none": null
+        "none": null,
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
       }
     ]
   ],
@@ -58160,6 +59102,244 @@
       ]
     }
   ],
+  "constant_arguments": [
+    {
+      "row": {
+        "argument": [
+          {
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0"
+          },
+          0
+        ],
+        "function": "clock_gettime",
+        "param": "clock_id",
+        "ty": "clockid_t",
+        "passed": 4,
+        "set": null,
+        "via": null,
+        "proposal": "CLOCK_*"
+      },
+      "passed": [
+        {
+          "value": 0,
+          "words": "0",
+          "sites": 2,
+          "name": null
+        },
+        {
+          "value": 4,
+          "words": "4",
+          "sites": 1,
+          "name": null
+        },
+        {
+          "value": 12,
+          "words": "12",
+          "sites": 1,
+          "name": null
+        },
+        {
+          "value": 19,
+          "words": "19",
+          "sites": 1,
+          "name": null
+        }
+      ],
+      "gaps": [],
+      "sets": [
+        {
+          "set": "clockid",
+          "covers": 3,
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x0"
+          }
+        }
+      ],
+      "families": [
+        {
+          "family": {
+            "tree": "11",
+            "header": "sys/sys/time.h",
+            "prefix": "CLOCK_"
+          },
+          "why": "the parameter's type clockid_t",
+          "defines": 14,
+          "covers": [
+            "0",
+            "4",
+            "12"
+          ],
+          "misses": [
+            "19"
+          ],
+          "source": {
+            "kind": "freebsd",
+            "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+            "file": "sys/sys/time.h",
+            "line": 384
+          },
+          "none": null
+        },
+        {
+          "family": {
+            "tree": "11",
+            "header": "include/time.h",
+            "prefix": "CLOCK_"
+          },
+          "why": "the parameter's type clockid_t",
+          "defines": 14,
+          "covers": [
+            "0",
+            "4",
+            "12"
+          ],
+          "misses": [
+            "19"
+          ],
+          "source": {
+            "kind": "freebsd",
+            "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+            "file": "include/time.h",
+            "line": 100
+          },
+          "none": null
+        },
+        {
+          "family": {
+            "tree": "11",
+            "header": "sys/sys/clock.h",
+            "prefix": "CLOCK_"
+          },
+          "why": "the parameter's type clockid_t",
+          "defines": 2,
+          "covers": [],
+          "misses": [
+            "0",
+            "4",
+            "12",
+            "19"
+          ],
+          "source": null,
+          "none": null
+        }
+      ],
+      "make": {
+        "existing": null,
+        "name": "clockid_t",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        },
+        "target": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "targets": [
+          [
+            {
+              "target": "type",
+              "ty": "clockid_t"
+            },
+            "the type clockid_t"
+          ],
+          [
+            {
+              "target": "libc_param",
+              "function": "clock_gettime",
+              "param": "clock_id"
+            },
+            "clock_gettime's clock_id"
+          ]
+        ]
+      }
+    },
+    {
+      "row": {
+        "argument": [
+          {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          0
+        ],
+        "function": "sceTinyTakesMode",
+        "param": "mode",
+        "ty": "int32_t",
+        "passed": 2,
+        "set": "clockid",
+        "via": "own",
+        "proposal": null
+      },
+      "passed": [
+        {
+          "value": 15,
+          "words": "15",
+          "sites": 2,
+          "name": "CLOCK_PROCESS_CPUTIME_ID"
+        },
+        {
+          "value": 99,
+          "words": "99",
+          "sites": 1,
+          "name": null
+        }
+      ],
+      "gaps": [
+        "99"
+      ],
+      "sets": [
+        {
+          "set": "clockid",
+          "covers": 1,
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x0"
+          }
+        }
+      ],
+      "families": [],
+      "make": {
+        "existing": null,
+        "name": "sceTinyTakesMode_mode",
+        "kind": "enum",
+        "from": null,
+        "source": null,
+        "target": {
+          "target": "param",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "param": 0
+        },
+        "targets": [
+          [
+            {
+              "target": "param",
+              "function": {
+                "library": "libSceTiny",
+                "function": "Zvyo9tPRsR8"
+              },
+              "param": 0
+            },
+            "sceTinyTakesMode argument 0"
+          ]
+        ]
+      }
+    }
+  ],
   "project": {
     "root": "tiny",
     "store": {
@@ -58168,7 +59348,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351888
+          "bytes": 351976
         }
       ]
     },
@@ -58184,8 +59364,8 @@
       {
         "library": "libSceTiny",
         "named": true,
-        "entries": 73,
-        "mean_percent": 19.730282
+        "entries": 74,
+        "mean_percent": 19.801495
       },
       {
         "library": "libSceTinyCaller",
@@ -58211,7 +59391,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351888
+          "bytes": 351976
         }
       ]
     }
@@ -59369,7 +60549,7 @@
                       "subject": null
                     },
                     {
-                      "text": "0x1b26",
+                      "text": "0x1b7e",
                       "kind": "constant",
                       "said": null,
                       "subject": null
@@ -61018,11 +62198,11 @@
                 }
               },
               {
-                "address": 2208,
+                "address": 2240,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8a0  ",
+                      "text": "     8c0  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61050,11 +62230,11 @@
                 }
               },
               {
-                "address": 2209,
+                "address": 2241,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8a1  ",
+                      "text": "     8c1  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61094,11 +62274,11 @@
                 }
               },
               {
-                "address": 2212,
+                "address": 2244,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8a4  ",
+                      "text": "     8c4  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61138,11 +62318,11 @@
                 }
               },
               {
-                "address": 2218,
+                "address": 2250,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8aa  ",
+                      "text": "     8ca  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61182,11 +62362,11 @@
                 }
               },
               {
-                "address": 2221,
+                "address": 2253,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8ad  ",
+                      "text": "     8cd  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61226,11 +62406,11 @@
                 }
               },
               {
-                "address": 2228,
+                "address": 2260,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8b4  ",
+                      "text": "     8d4  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61270,11 +62450,11 @@
                 }
               },
               {
-                "address": 2230,
+                "address": 2262,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8b6  ",
+                      "text": "     8d6  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -61302,11 +62482,11 @@
                 }
               },
               {
-                "address": 2231,
+                "address": 2263,
                 "line": {
                   "tokens": [
                     {
-                      "text": "     8b7  ",
+                      "text": "     8d7  ",
                       "kind": "comment",
                       "said": null,
                       "subject": null
@@ -63715,12 +64895,12 @@
         {
           "Ok": {
             "kind": "constant",
-            "head": "0x1b26 · a constant",
+            "head": "0x1b7e · a constant",
             "items": [
               {
                 "action": "copy",
                 "label": "Copy",
-                "detail": "0x1b26"
+                "detail": "0x1b7e"
               }
             ]
           }
@@ -66698,7 +67878,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8a0  ",
+            "head": "     8c0  ",
             "items": []
           }
         }
@@ -66749,7 +67929,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8a1  ",
+            "head": "     8c1  ",
             "items": []
           }
         }
@@ -66834,7 +68014,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8a4  ",
+            "head": "     8c4  ",
             "items": []
           }
         }
@@ -66942,7 +68122,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8aa  ",
+            "head": "     8ca  ",
             "items": []
           }
         }
@@ -67027,7 +68207,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8ad  ",
+            "head": "     8cd  ",
             "items": []
           }
         }
@@ -67135,7 +68315,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8b4  ",
+            "head": "     8d4  ",
             "items": []
           }
         }
@@ -67220,7 +68400,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8b6  ",
+            "head": "     8d6  ",
             "items": []
           }
         }
@@ -67271,7 +68451,7 @@
         {
           "Ok": {
             "kind": "none",
-            "head": "     8b7  ",
+            "head": "     8d7  ",
             "items": []
           }
         }
@@ -69195,7 +70375,7 @@
                   "subject": null
                 },
                 {
-                  "text": "0x1b26",
+                  "text": "0x1b7e",
                   "kind": "constant",
                   "said": null,
                   "subject": null
@@ -70316,7 +71496,7 @@
                   "subject": null
                 },
                 {
-                  "text": "0x1b26",
+                  "text": "0x1b7e",
                   "kind": "constant",
                   "said": null,
                   "subject": null
@@ -73673,7 +74853,7 @@
                 "width": 4,
                 "access": "read",
                 "function": "8IQEsfSk1oo",
-                "at": 2250
+                "at": 2282
               },
               {
                 "address": 65584,
@@ -73681,7 +74861,7 @@
                 "width": 4,
                 "access": "write",
                 "function": "daSK3+x2RDQ",
-                "at": 2212
+                "at": 2244
               },
               {
                 "address": 65588,
@@ -73689,7 +74869,7 @@
                 "width": 4,
                 "access": "read",
                 "function": "8IQEsfSk1oo",
-                "at": 2244
+                "at": 2276
               },
               {
                 "address": 65592,
@@ -73697,7 +74877,7 @@
                 "width": 8,
                 "access": "write",
                 "function": "daSK3+x2RDQ",
-                "at": 2221
+                "at": 2253
               }
             ],
             "source": {
@@ -73739,7 +74919,7 @@
                 "width": 4,
                 "access": "read",
                 "function": "8IQEsfSk1oo",
-                "at": 2250
+                "at": 2282
               },
               {
                 "address": 65584,
@@ -73747,7 +74927,7 @@
                 "width": 4,
                 "access": "write",
                 "function": "daSK3+x2RDQ",
-                "at": 2212
+                "at": 2244
               },
               {
                 "address": 65588,
@@ -73755,7 +74935,7 @@
                 "width": 4,
                 "access": "read",
                 "function": "8IQEsfSk1oo",
-                "at": 2244
+                "at": 2276
               },
               {
                 "address": 65592,
@@ -73763,7 +74943,7 @@
                 "width": 8,
                 "access": "write",
                 "function": "daSK3+x2RDQ",
-                "at": 2221
+                "at": 2253
               }
             ],
             "source": {
@@ -73826,11 +75006,11 @@
             "files": [
               {
                 "name": "libSceTiny.h",
-                "text": "/* include/orbis/libSceTiny.h -- GENERATED by atlas-cli generate. Do not edit.\n *\n * Declarations for libSceTiny, measured from the image below and named by hand. Every count,\n * width, offset and size here comes from a measurement; every name and type comes from a file\n * a person wrote, and the two are kept apart (decision-1). Regenerate with:\n *\n *     atlas-cli generate --library libSceTiny\n *\n * measurements  measured/libSceTiny.json, schema orbatlas/1\n * names         names/libSceTiny.yaml, schema orbatlas-names/1\n * image         libSceTiny.sprx from /system/common/lib/libSceTiny.sprx\n * firmware      11.00\n * sha256        28ed91475db3e44626323f9cb2fcbf8d0f84fd47a47df8d5a3d28bbab51b080c\n * measured by   orbatlas sha256:828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c\n * measured by   x86jit 96fd5c6d53ad401eaecfc94c8748378d52bcbd1d\n *\n * WARNING: Every _Static_assert below compares the compiler's own layout against a measured number.\n * A wrong regeneration fails the build here rather than corrupting memory in a consumer.\n */\n#ifndef ORBIS_LIBSCETINY_H\n#define ORBIS_LIBSCETINY_H\n\n#include <orbis/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- structures -------------------------------------------------------------- */\n\n/* Forward declarations first, so a field or a parameter may name any of these whatever the order below. */\nstruct TinyObject;\n\n/* TinyObject: 24 bytes, from libSceTiny:pl1SObUN+Jg:arg0.\n * method: write extent of the accesses above: the highest offset written plus the width of that write. An\n * extent, not a sizeof\n * assumes: the object begins at the pointer the function was given, and the call wrote every field it had a\n * value for. A field this call had no value for is not written and does not extend the extent, so this\n * bounds the structure from below\n * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1.\n * WARNING: Every field name and every type below is a choice from names/libSceTiny.yaml, not a measurement.\n * A field spelled uint8_t[N] is a run of bytes nobody has measured a type for.\n * source of the structure: reading libSceTiny.sprx 0x0\n */\nstruct TinyObject {\n\tuint8_t unmeasured0[4];  /* +0x00: no measured type; filler; source of the name and type: measurement bytes 0 to 4 reached by no access this layout names */\n\tint32_t mode;  /* +0x04: source of the name and type: reading libSceTiny.sprx 0x0 */\n\tuint8_t unmeasured8[16];  /* +0x08: no measured type; filler; source of the name and type: measurement bytes 8 to 24 reached by no access this layout names */\n};\ntypedef struct TinyObject TinyObject;\n\n/* The measurements, as assertions. WARNING: These are the whole reason a generated header is worth more\n * than a hand-written one: a wrong number stops the build at the line that names it. */\n_Static_assert(sizeof(TinyObject) == 24,\n               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"\n               \"that write. An extent, not a sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured0) == 0,\n               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, mode) == 4,\n               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"\n               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured8) == 8,\n               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* sceTinyTakesBuffer -- NID y8KQ-PJxzxI.\n * arity floor 1 -- the callee itself at 0x610.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 10 instruction(s) / 21 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the\n * function's own code (ABI-18).\n * not established -- ceiling: no call site in the caller corpus (test system): nothing bounds the arity\n * from above\n * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-6.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x0\n * WARNING: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesBuffer(const char\n * *buffer), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list.\n * Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly\n * with no edit to names/libSceTiny.yaml.\n */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);  /* unspecified: in C++, sceTinyTakesBuffer() would mean (void) */\n#else\nint32_t sceTinyTakesBuffer();     /* unspecified arguments: NOT (void), which would claim none */\n#endif\n\n/* sceTinyTakesMode -- NID Zvyo9tPRsR8.\n * arity floor 1 -- the callee itself at 0x600.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the\n * rest: argument 0 read at 0x604, 64 bits (ABI-130).\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the\n * function's own code (ABI-18).\n * not established -- ceiling: no call site in the caller corpus (test system): nothing bounds the arity\n * from above\n * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-130, ABI-6.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0\n * WARNING: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode),\n * and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no\n * integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit\n * to names/libSceTiny.yaml.\n */\n#ifdef __cplusplus\nint32_t sceTinyTakesMode(...);  /* unspecified: in C++, sceTinyTakesMode() would mean (void) */\n#else\nint32_t sceTinyTakesMode();     /* unspecified arguments: NOT (void), which would claim none */\n#endif\n\n/* sceTinyTakesPath -- NID MJ0kZzetO8g.\n * arity floor 1 -- the callee itself at 0x530.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * arity ceiling 1 -- tiny.c, by construction, from 1 call site(s): tiny.c.\n * ceiling method: written by the test\n * ceiling assumes: tiny.c declares it\n * float ceiling 0 -- tiny.c, by construction.\n * float ceiling method: written by the test\n * stack ceiling 0 -- tiny.c, by construction.\n * stack ceiling method: written by the test\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every\n * ret the run reached follows a 32-bit write by the function's own code (ABI-18).\n * image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3.... ABI-1, ABI-6, ABI-97.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0\n */\nint32_t sceTinyTakesPath(const char *path);\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 1 no arity ceiling. 1\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* ORBIS_LIBSCETINY_H */\n"
+                "text": "/* include/orbis/libSceTiny.h -- GENERATED by atlas-cli generate. Do not edit.\n *\n * Declarations for libSceTiny, measured from the image below and named by hand. Every count,\n * width, offset and size here comes from a measurement; every name and type comes from a file\n * a person wrote, and the two are kept apart (decision-1). Regenerate with:\n *\n *     atlas-cli generate --library libSceTiny\n *\n * measurements  measured/libSceTiny.json, schema orbatlas/1\n * names         names/libSceTiny.yaml, schema orbatlas-names/1\n * image         libSceTiny.sprx from /system/common/lib/libSceTiny.sprx\n * firmware      11.00\n * sha256        7f8d2dd743079187012b7a84125a0ffc8831b5ab754fe1833ca7b24d3843a9df\n * measured by   orbatlas sha256:828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c\n * measured by   x86jit 96fd5c6d53ad401eaecfc94c8748378d52bcbd1d\n *\n * WARNING: Every _Static_assert below compares the compiler's own layout against a measured number.\n * A wrong regeneration fails the build here rather than corrupting memory in a consumer.\n */\n#ifndef ORBIS_LIBSCETINY_H\n#define ORBIS_LIBSCETINY_H\n\n#include <orbis/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- structures -------------------------------------------------------------- */\n\n/* Forward declarations first, so a field or a parameter may name any of these whatever the order below. */\nstruct TinyObject;\n\n/* TinyObject: 24 bytes, from libSceTiny:pl1SObUN+Jg:arg0.\n * method: write extent of the accesses above: the highest offset written plus the width of that write. An\n * extent, not a sizeof\n * assumes: the object begins at the pointer the function was given, and the call wrote every field it had a\n * value for. A field this call had no value for is not written and does not extend the extent, so this\n * bounds the structure from below\n * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1.\n * WARNING: Every field name and every type below is a choice from names/libSceTiny.yaml, not a measurement.\n * A field spelled uint8_t[N] is a run of bytes nobody has measured a type for.\n * source of the structure: reading libSceTiny.sprx 0x0\n */\nstruct TinyObject {\n\tuint8_t unmeasured0[4];  /* +0x00: no measured type; filler; source of the name and type: measurement bytes 0 to 4 reached by no access this layout names */\n\tint32_t mode;  /* +0x04: source of the name and type: reading libSceTiny.sprx 0x0 */\n\tuint8_t unmeasured8[16];  /* +0x08: no measured type; filler; source of the name and type: measurement bytes 8 to 24 reached by no access this layout names */\n};\ntypedef struct TinyObject TinyObject;\n\n/* The measurements, as assertions. WARNING: These are the whole reason a generated header is worth more\n * than a hand-written one: a wrong number stops the build at the line that names it. */\n_Static_assert(sizeof(TinyObject) == 24,\n               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"\n               \"that write. An extent, not a sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured0) == 0,\n               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, mode) == 4,\n               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"\n               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured8) == 8,\n               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* sceTinyTakesBuffer -- NID y8KQ-PJxzxI.\n * arity floor 1 -- the callee itself at 0x610.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 10 instruction(s) / 21 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the\n * function's own code (ABI-18).\n * not established -- ceiling: no call site in the caller corpus (test system): nothing bounds the arity\n * from above\n * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-6.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x0\n * WARNING: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesBuffer(const char\n * *buffer), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list.\n * Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly\n * with no edit to names/libSceTiny.yaml.\n */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);  /* unspecified: in C++, sceTinyTakesBuffer() would mean (void) */\n#else\nint32_t sceTinyTakesBuffer();     /* unspecified arguments: NOT (void), which would claim none */\n#endif\n\n/* sceTinyTakesMode -- NID Zvyo9tPRsR8.\n * arity floor 1 -- the callee itself at 0x600.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the\n * rest: argument 0 read at 0x604, 64 bits (ABI-130).\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the\n * function's own code (ABI-18).\n * not established -- ceiling: no call site in the caller corpus (test system): nothing bounds the arity\n * from above\n * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-130, ABI-6.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0\n * WARNING: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode),\n * and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no\n * integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit\n * to names/libSceTiny.yaml.\n */\n#ifdef __cplusplus\nint32_t sceTinyTakesMode(...);  /* unspecified: in C++, sceTinyTakesMode() would mean (void) */\n#else\nint32_t sceTinyTakesMode();     /* unspecified arguments: NOT (void), which would claim none */\n#endif\n\n/* sceTinyTakesPath -- NID MJ0kZzetO8g.\n * arity floor 1 -- the callee itself at 0x530.\n * floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one\n * (see reproduce[])\n * floor assumes: the run followed one path through the function, so a register it never reached is silence\n * and not absence. Nothing about a kernel or a caller is assumed\n * arity ceiling 1 -- tiny.c, by construction, from 1 call site(s): tiny.c.\n * ceiling method: written by the test\n * ceiling assumes: tiny.c declares it\n * float ceiling 0 -- tiny.c, by construction.\n * float ceiling method: written by the test\n * stack ceiling 0 -- tiny.c, by construction.\n * stack ceiling method: written by the test\n * variadic: no.\n * variadic method: prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of\n * xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the\n * function. WARNING: The naive form -- an %al test plus any movaps -- calls creat and nanosleep variadic\n * and is not this rule\n * return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every\n * ret the run reached follows a 32-bit write by the function's own code (ABI-18).\n * image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307.... ABI-1, ABI-6, ABI-97.\n * WARNING: Every parameter name and type below, and the return type, are choices from\n * names/libSceTiny.yaml. Nothing here measures a name or a return type.\n * source of the returns: measurement the synthetic module's own source\n * param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0\n */\nint32_t sceTinyTakesPath(const char *path);\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 1 no arity ceiling. 2\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* ORBIS_LIBSCETINY_H */\n"
               },
               {
                 "name": "libSceTiny.names.h",
-                "text": "/* include/orbis/libSceTiny.names.h -- GENERATED by atlas-cli generate. Do not edit.\n *\n * The name of every function libSceTiny exports whose name is known: 2 of the 56 measured in\n * measured/libSceTiny.json (libSceTiny.sprx from /system/common/lib/libSceTiny.sprx, firmware 11.00).\n *\n * Names from ps4libdoc (https://github.com/idc/ps4libdoc), transposed into external/ps4libdoc --\n * thank you, idc and its contributors. Every name here hashes to the NID beside it, which is how\n * it is checked against the image: the name is the export's own, not somebody's choice.\n *\n * WARNING: No prototype. Nothing here knows a function's return type, and a guessed one compiles. A\n * function with a declaration has it in <orbis/libSceTiny.h>; the rest are names and nothing more.\n *\n * \"since\" is the first of ps4libdoc's firmware dumps (1.05 to 9.00) that lists the export. The\n * dumps have gaps, so it bounds when the export appeared from above; it does not date it. \"not\n * in the dumps\" is an export ps4libdoc names but never lists for this module: newer than 9.00,\n * or not dumped.\n * Known names that are not C identifiers, and so cannot be a macro's name: 0.\n */\n#ifndef ORBIS_LIBSCETINY_NAMES_H\n#define ORBIS_LIBSCETINY_NAMES_H\n\n#define ORBIS_NID___error             \"9BcDykPmo1I\"  /* not in the dumps */\n#define ORBIS_NID_sceTinyPassesSecond \"1ZoQ5gVVHjk\"  /* not in the dumps */\n\n#endif /* ORBIS_LIBSCETINY_NAMES_H */\n"
+                "text": "/* include/orbis/libSceTiny.names.h -- GENERATED by atlas-cli generate. Do not edit.\n *\n * The name of every function libSceTiny exports whose name is known: 3 of the 57 measured in\n * measured/libSceTiny.json (libSceTiny.sprx from /system/common/lib/libSceTiny.sprx, firmware 11.00).\n *\n * Names from ps4libdoc (https://github.com/idc/ps4libdoc), transposed into external/ps4libdoc --\n * thank you, idc and its contributors. Every name here hashes to the NID beside it, which is how\n * it is checked against the image: the name is the export's own, not somebody's choice.\n *\n * WARNING: No prototype. Nothing here knows a function's return type, and a guessed one compiles. A\n * function with a declaration has it in <orbis/libSceTiny.h>; the rest are names and nothing more.\n *\n * \"since\" is the first of ps4libdoc's firmware dumps (1.05 to 9.00) that lists the export. The\n * dumps have gaps, so it bounds when the export appeared from above; it does not date it. \"not\n * in the dumps\" is an export ps4libdoc names but never lists for this module: newer than 9.00,\n * or not dumped.\n * Known names that are not C identifiers, and so cannot be a macro's name: 0.\n */\n#ifndef ORBIS_LIBSCETINY_NAMES_H\n#define ORBIS_LIBSCETINY_NAMES_H\n\n#define ORBIS_NID___error             \"9BcDykPmo1I\"  /* not in the dumps */\n#define ORBIS_NID_clock_gettime       \"lLMT9vJAck0\"  /* not in the dumps */\n#define ORBIS_NID_sceTinyPassesSecond \"1ZoQ5gVVHjk\"  /* not in the dumps */\n\n#endif /* ORBIS_LIBSCETINY_NAMES_H */\n"
               }
             ],
             "refused": null,
@@ -73851,7 +75031,7 @@
           "Ok": {
             "path": "libSceTiny/index.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>libSceTiny · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../include/orbis/libSceTiny.names.h\" download>↓ libSceTiny.names.h</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a class=\"here\" href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span>libSceTiny</div>\n<h1>libSceTiny</h1>\n<div class=\"chips\"><span class=\"chip\">module /system/common/lib/libSceTiny.sprx</span><span class=\"chip\">firmware 11.00</span><span class=\"chip\" title=\"28ed91475db3e44626323f9cb2fcbf8d0f84fd47a47df8d5a3d28bbab51b080c\">sha256 28ed91475db3</span><span class=\"chip\">names file</span><span class=\"chip\">73 entries · mean 20%</span></div>\n<div class=\"counts\"><span><i class=\"dot g-ready\"></i>ready 0</span><span><i class=\"dot g-exhausted\"></i>exhausted 1</span><span><i class=\"dot g-in-progress\"></i>in progress 5</span><span><i class=\"dot g-untouched\"></i>untouched 67</span><span><i class=\"dot g-contradicts\"></i>contradicts 0</span><span><i class=\"dot g-linked-by-libc\"></i>linked by libc 0</span><span><i class=\"dot g-system-processes-only\"></i>system processes only 0</span></div>\n\n<h2 id=\"g-ready\"><i class=\"dot g-ready\"></i>ready (0)</h2>\n<p class=\"faint\">none</p>\n<h2 id=\"g-exhausted\"><i class=\"dot g-exhausted\"></i>exhausted (1)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"QvUA3xYh1PI\"><td class=\"name\">QvUA3xYh1PI</td><td>function</td><td class=\"num\">9%</td><td class=\"num\">3/33</td><td class=\"next\">next: name — a person: a function name that hashes to its NID</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-in-progress\"><i class=\"dot g-in-progress\"></i>in progress (5)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"MJ0kZzetO8g\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesPath.html\">sceTinyTakesPath</a></td><td>function</td><td class=\"num\">87%</td><td class=\"num\">13/15</td><td class=\"next\">next: libSceTiny:MJ0kZzetO8g:arg0: size — console read-extent run</td></tr>\n<tr id=\"y8KQ-PJxzxI\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesBuffer.html\">sceTinyTakesBuffer</a></td><td>function</td><td class=\"num\">53%</td><td class=\"num\">8/15</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Zvyo9tPRsR8\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesMode.html\">sceTinyTakesMode</a></td><td>function</td><td class=\"num\">43%</td><td class=\"num\">6/14</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"libSceTiny:pl1SObUN+Jg:arg0\"><td class=\"name\">TinyObject (libSceTiny:pl1SObUN+Jg:arg0)</td><td>structure</td><td class=\"num\">40%</td><td class=\"num\">2/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"pl1SObUN+Jg\"><td class=\"name\">pl1SObUN+Jg</td><td>function</td><td class=\"num\">33%</td><td class=\"num\">6/18</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-untouched\"><i class=\"dot g-untouched\"></i>untouched (67)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"Fy0Ob1yWhY8\"><td class=\"name\">Fy0Ob1yWhY8</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"gV8jh3eD1Zc\"><td class=\"name\">gV8jh3eD1Zc</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"ioQkKnMURgo\"><td class=\"name\">ioQkKnMURgo</td><td>function</td><td class=\"num\">5%</td><td class=\"num\">1/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"NHwl+Alc8ng\"><td class=\"name\">NHwl+Alc8ng</td><td>function</td><td class=\"num\">5%</td><td class=\"num\">1/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"WYdwP6ksrn0\"><td class=\"name\">WYdwP6ksrn0</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"WB66evu8bsU\"><td class=\"name\">WB66evu8bsU</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">5/16</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"E3Rp6g2v5Mw\"><td class=\"name\">E3Rp6g2v5Mw</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"gQkZ4joSvXk\"><td class=\"name\">gQkZ4joSvXk</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"--W0hmlwKvk\"><td class=\"name\">--W0hmlwKvk</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"PRTApTB7ZDA\"><td class=\"name\">PRTApTB7ZDA</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"HT-9CWIJCDE\"><td class=\"name\">HT-9CWIJCDE</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"lk0q4r+hjVM\"><td class=\"name\">lk0q4r+hjVM</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"N9l1zhDrtjs\"><td class=\"name\">N9l1zhDrtjs</td><td>function</td><td class=\"num\">15%</td><td class=\"num\">3/20</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"kdQEGUT7pfk\"><td class=\"name\">kdQEGUT7pfk</td><td>function</td><td class=\"num\">8%</td><td class=\"num\">1/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"9BcDykPmo1I\"><td class=\"name\">__error</td><td>function</td><td class=\"num\">33%</td><td class=\"num\">3/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Rq1xxsMuDjE\"><td class=\"name\">Rq1xxsMuDjE</td><td>function</td><td class=\"num\">27%</td><td class=\"num\">6/22</td><td class=\"next\">next: libSceTiny:Rq1xxsMuDjE:arg1: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"A8cHHZjjV1k\"><td class=\"name\">A8cHHZjjV1k</td><td>function</td><td class=\"num\">28%</td><td class=\"num\">5/18</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"6RLHf-iTGKM\"><td class=\"name\">6RLHf-iTGKM</td><td>function</td><td class=\"num\">29%</td><td class=\"num\">7/24</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"A0cpItARoDw\"><td class=\"name\">A0cpItARoDw</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"-rgrC7sMLYM\"><td class=\"name\">-rgrC7sMLYM</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"PrU+N+Xx37k\"><td class=\"name\">PrU+N+Xx37k</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"lostWKnVOd0\"><td class=\"name\">lostWKnVOd0</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"sEpKCG269lY\"><td class=\"name\">sEpKCG269lY</td><td>function</td><td class=\"num\">35%</td><td class=\"num\">6/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"kAasipRXjIc\"><td class=\"name\">kAasipRXjIc</td><td>function</td><td class=\"num\">19%</td><td class=\"num\">4/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"TfhEONtxobc\"><td class=\"name\">TfhEONtxobc</td><td>function</td><td class=\"num\">35%</td><td class=\"num\">7/20</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"6omtaPcmRII\"><td class=\"name\">6omtaPcmRII</td><td>function</td><td class=\"num\">21%</td><td class=\"num\">5/24</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"zuAzpFFZhr8\"><td class=\"name\">zuAzpFFZhr8</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">2/33</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VmpZCMZVuEA\"><td class=\"name\">VmpZCMZVuEA</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">2/33</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"1ZoQ5gVVHjk\"><td class=\"name\">sceTinyPassesSecond</td><td>function</td><td class=\"num\">47%</td><td class=\"num\">9/19</td><td class=\"next\">next: libSceTiny:1ZoQ5gVVHjk:arg1: size — console read-extent run</td></tr>\n<tr id=\"JC2T1OVVGgc\"><td class=\"name\">JC2T1OVVGgc</td><td>function</td><td class=\"num\">18%</td><td class=\"num\">3/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"QHb0dComj3M\"><td class=\"name\">QHb0dComj3M</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Affj1gsWKws\"><td class=\"name\">Affj1gsWKws</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"1VW3SlNoMFo\"><td class=\"name\">1VW3SlNoMFo</td><td>function</td><td class=\"num\">18%</td><td class=\"num\">3/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"fRXxGGDh09A\"><td class=\"name\">fRXxGGDh09A</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"ch1BiGvCRMk\"><td class=\"name\">ch1BiGvCRMk</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"9uNm2j+b8xg\"><td class=\"name\">9uNm2j+b8xg</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"nHh3N+W1C0Q\"><td class=\"name\">nHh3N+W1C0Q</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Sz2uzBwbJ3M\"><td class=\"name\">Sz2uzBwbJ3M</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VBbg0Nvry6I\"><td class=\"name\">VBbg0Nvry6I</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"NQu40oVObbY\"><td class=\"name\">NQu40oVObbY</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"daSK3+x2RDQ\"><td class=\"name\">daSK3+x2RDQ</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"8IQEsfSk1oo\"><td class=\"name\">8IQEsfSk1oo</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"InSuHaB0TEk\"><td class=\"name\">InSuHaB0TEk</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"4Bw8Q5-glr8\"><td class=\"name\">4Bw8Q5-glr8</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VGUlPSE6xJA\"><td class=\"name\">VGUlPSE6xJA</td><td>function</td><td class=\"num\">25%</td><td class=\"num\">4/16</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"LbMJYKtd3G4\"><td class=\"name\">LbMJYKtd3G4</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"p4JK3wsKnQE\"><td class=\"name\">p4JK3wsKnQE</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">1/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"t+UTkaNne-k\"><td class=\"name\">t+UTkaNne-k</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"p+6sGA-BYaY\"><td class=\"name\">p+6sGA-BYaY</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"KusDFYx375Q\"><td class=\"name\">KusDFYx375Q</td><td>function</td><td class=\"num\">12%</td><td class=\"num\">2/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"0s75ZeJXMU0\"><td class=\"name\">0s75ZeJXMU0</td><td>function</td><td class=\"num\">12%</td><td class=\"num\">2/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"libSceTiny:1VW3SlNoMFo:arg0\"><td class=\"name\">libSceTiny:1VW3SlNoMFo:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/4</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:1ZoQ5gVVHjk:arg1\"><td class=\"name\">libSceTiny:1ZoQ5gVVHjk:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:6RLHf-iTGKM:arg2\"><td class=\"name\">libSceTiny:6RLHf-iTGKM:arg2</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:6omtaPcmRII:arg2\"><td class=\"name\">libSceTiny:6omtaPcmRII:arg2</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:A8cHHZjjV1k:arg0\"><td class=\"name\">libSceTiny:A8cHHZjjV1k:arg0</td><td>structure</td><td class=\"num\">20%</td><td class=\"num\">1/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:E3Rp6g2v5Mw:arg1\"><td class=\"name\">libSceTiny:E3Rp6g2v5Mw:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:MJ0kZzetO8g:arg0\"><td class=\"name\">libSceTiny:MJ0kZzetO8g:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:N9l1zhDrtjs:arg1\"><td class=\"name\">libSceTiny:N9l1zhDrtjs:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:NQu40oVObbY:arg0\"><td class=\"name\">libSceTiny:NQu40oVObbY:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/4</td><td class=\"next\">next: size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:Rq1xxsMuDjE:arg1\"><td class=\"name\">libSceTiny:Rq1xxsMuDjE:arg1</td><td>structure</td><td class=\"num\">20%</td><td class=\"num\">1/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:TfhEONtxobc:arg1\"><td class=\"name\">libSceTiny:TfhEONtxobc:arg1</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:VGUlPSE6xJA:arg0\"><td class=\"name\">libSceTiny:VGUlPSE6xJA:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/3</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:WB66evu8bsU:arg0\"><td class=\"name\">libSceTiny:WB66evu8bsU:arg0</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:gQkZ4joSvXk:arg1\"><td class=\"name\">libSceTiny:gQkZ4joSvXk:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:lk0q4r+hjVM:arg1\"><td class=\"name\">libSceTiny:lk0q4r+hjVM:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:y8KQ-PJxzxI:arg0\"><td class=\"name\">libSceTiny:y8KQ-PJxzxI:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-contradicts\"><i class=\"dot g-contradicts\"></i>contradicts (0)</h2>\n<p class=\"faint\">none</p>\n<h2 id=\"g-linked-by-libc\"><i class=\"dot g-linked-by-libc\"></i>linked by libc (0)</h2>\n<p class=\"faint\">none</p>\n<h2 id=\"g-system-processes-only\"><i class=\"dot g-system-processes-only\"></i>system processes only (0)</h2>\n<p class=\"faint\">none</p>\n\n\n</main>\n\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>libSceTiny · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../include/orbis/libSceTiny.names.h\" download>↓ libSceTiny.names.h</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a class=\"here\" href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span>libSceTiny</div>\n<h1>libSceTiny</h1>\n<div class=\"chips\"><span class=\"chip\">module /system/common/lib/libSceTiny.sprx</span><span class=\"chip\">firmware 11.00</span><span class=\"chip\" title=\"7f8d2dd743079187012b7a84125a0ffc8831b5ab754fe1833ca7b24d3843a9df\">sha256 7f8d2dd74307</span><span class=\"chip\">names file</span><span class=\"chip\">74 entries · mean 20%</span></div>\n<div class=\"counts\"><span><i class=\"dot g-ready\"></i>ready 0</span><span><i class=\"dot g-exhausted\"></i>exhausted 1</span><span><i class=\"dot g-in-progress\"></i>in progress 5</span><span><i class=\"dot g-untouched\"></i>untouched 68</span><span><i class=\"dot g-contradicts\"></i>contradicts 0</span><span><i class=\"dot g-linked-by-libc\"></i>linked by libc 1</span><span><i class=\"dot g-system-processes-only\"></i>system processes only 0</span></div>\n\n<h2 id=\"g-ready\"><i class=\"dot g-ready\"></i>ready (0)</h2>\n<p class=\"faint\">none</p>\n<h2 id=\"g-exhausted\"><i class=\"dot g-exhausted\"></i>exhausted (1)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"QvUA3xYh1PI\"><td class=\"name\">QvUA3xYh1PI</td><td>function</td><td class=\"num\">9%</td><td class=\"num\">3/33</td><td class=\"next\">next: name — a person: a function name that hashes to its NID</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-in-progress\"><i class=\"dot g-in-progress\"></i>in progress (5)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"MJ0kZzetO8g\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesPath.html\">sceTinyTakesPath</a></td><td>function</td><td class=\"num\">87%</td><td class=\"num\">13/15</td><td class=\"next\">next: libSceTiny:MJ0kZzetO8g:arg0: size — console read-extent run</td></tr>\n<tr id=\"y8KQ-PJxzxI\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesBuffer.html\">sceTinyTakesBuffer</a></td><td>function</td><td class=\"num\">53%</td><td class=\"num\">8/15</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Zvyo9tPRsR8\"><td class=\"name\"><a href=\"../libSceTiny/sceTinyTakesMode.html\">sceTinyTakesMode</a></td><td>function</td><td class=\"num\">43%</td><td class=\"num\">6/14</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"libSceTiny:pl1SObUN+Jg:arg0\"><td class=\"name\">TinyObject (libSceTiny:pl1SObUN+Jg:arg0)</td><td>structure</td><td class=\"num\">40%</td><td class=\"num\">2/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"pl1SObUN+Jg\"><td class=\"name\">pl1SObUN+Jg</td><td>function</td><td class=\"num\">33%</td><td class=\"num\">6/18</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-untouched\"><i class=\"dot g-untouched\"></i>untouched (68)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"Fy0Ob1yWhY8\"><td class=\"name\">Fy0Ob1yWhY8</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"gV8jh3eD1Zc\"><td class=\"name\">gV8jh3eD1Zc</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"ioQkKnMURgo\"><td class=\"name\">ioQkKnMURgo</td><td>function</td><td class=\"num\">5%</td><td class=\"num\">1/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"NHwl+Alc8ng\"><td class=\"name\">NHwl+Alc8ng</td><td>function</td><td class=\"num\">5%</td><td class=\"num\">1/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"WYdwP6ksrn0\"><td class=\"name\">WYdwP6ksrn0</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"WB66evu8bsU\"><td class=\"name\">WB66evu8bsU</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">5/16</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"E3Rp6g2v5Mw\"><td class=\"name\">E3Rp6g2v5Mw</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"gQkZ4joSvXk\"><td class=\"name\">gQkZ4joSvXk</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"--W0hmlwKvk\"><td class=\"name\">--W0hmlwKvk</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"PRTApTB7ZDA\"><td class=\"name\">PRTApTB7ZDA</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"HT-9CWIJCDE\"><td class=\"name\">HT-9CWIJCDE</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"lk0q4r+hjVM\"><td class=\"name\">lk0q4r+hjVM</td><td>function</td><td class=\"num\">14%</td><td class=\"num\">3/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"N9l1zhDrtjs\"><td class=\"name\">N9l1zhDrtjs</td><td>function</td><td class=\"num\">15%</td><td class=\"num\">3/20</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"kdQEGUT7pfk\"><td class=\"name\">kdQEGUT7pfk</td><td>function</td><td class=\"num\">8%</td><td class=\"num\">1/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"9BcDykPmo1I\"><td class=\"name\">__error</td><td>function</td><td class=\"num\">33%</td><td class=\"num\">3/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Rq1xxsMuDjE\"><td class=\"name\">Rq1xxsMuDjE</td><td>function</td><td class=\"num\">27%</td><td class=\"num\">6/22</td><td class=\"next\">next: libSceTiny:Rq1xxsMuDjE:arg1: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"A8cHHZjjV1k\"><td class=\"name\">A8cHHZjjV1k</td><td>function</td><td class=\"num\">28%</td><td class=\"num\">5/18</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"6RLHf-iTGKM\"><td class=\"name\">6RLHf-iTGKM</td><td>function</td><td class=\"num\">29%</td><td class=\"num\">7/24</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"A0cpItARoDw\"><td class=\"name\">A0cpItARoDw</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"-rgrC7sMLYM\"><td class=\"name\">-rgrC7sMLYM</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"PrU+N+Xx37k\"><td class=\"name\">PrU+N+Xx37k</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"lostWKnVOd0\"><td class=\"name\">lostWKnVOd0</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"sEpKCG269lY\"><td class=\"name\">sEpKCG269lY</td><td>function</td><td class=\"num\">35%</td><td class=\"num\">6/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"kAasipRXjIc\"><td class=\"name\">kAasipRXjIc</td><td>function</td><td class=\"num\">19%</td><td class=\"num\">4/21</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"TfhEONtxobc\"><td class=\"name\">TfhEONtxobc</td><td>function</td><td class=\"num\">35%</td><td class=\"num\">7/20</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"6omtaPcmRII\"><td class=\"name\">6omtaPcmRII</td><td>function</td><td class=\"num\">21%</td><td class=\"num\">5/24</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"zuAzpFFZhr8\"><td class=\"name\">zuAzpFFZhr8</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">2/33</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VmpZCMZVuEA\"><td class=\"name\">VmpZCMZVuEA</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">2/33</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"1ZoQ5gVVHjk\"><td class=\"name\">sceTinyPassesSecond</td><td>function</td><td class=\"num\">47%</td><td class=\"num\">9/19</td><td class=\"next\">next: libSceTiny:1ZoQ5gVVHjk:arg1: size — console read-extent run</td></tr>\n<tr id=\"JC2T1OVVGgc\"><td class=\"name\">JC2T1OVVGgc</td><td>function</td><td class=\"num\">18%</td><td class=\"num\">3/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"QHb0dComj3M\"><td class=\"name\">QHb0dComj3M</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Affj1gsWKws\"><td class=\"name\">Affj1gsWKws</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"1VW3SlNoMFo\"><td class=\"name\">1VW3SlNoMFo</td><td>function</td><td class=\"num\">18%</td><td class=\"num\">3/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"fRXxGGDh09A\"><td class=\"name\">fRXxGGDh09A</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"ch1BiGvCRMk\"><td class=\"name\">ch1BiGvCRMk</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"9uNm2j+b8xg\"><td class=\"name\">9uNm2j+b8xg</td><td>function</td><td class=\"num\">31%</td><td class=\"num\">4/13</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"nHh3N+W1C0Q\"><td class=\"name\">nHh3N+W1C0Q</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"Sz2uzBwbJ3M\"><td class=\"name\">Sz2uzBwbJ3M</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VBbg0Nvry6I\"><td class=\"name\">VBbg0Nvry6I</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"NQu40oVObbY\"><td class=\"name\">NQu40oVObbY</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"daSK3+x2RDQ\"><td class=\"name\">daSK3+x2RDQ</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"8IQEsfSk1oo\"><td class=\"name\">8IQEsfSk1oo</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"InSuHaB0TEk\"><td class=\"name\">InSuHaB0TEk</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"4Bw8Q5-glr8\"><td class=\"name\">4Bw8Q5-glr8</td><td>function</td><td class=\"num\">22%</td><td class=\"num\">2/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"VGUlPSE6xJA\"><td class=\"name\">VGUlPSE6xJA</td><td>function</td><td class=\"num\">25%</td><td class=\"num\">4/16</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"LbMJYKtd3G4\"><td class=\"name\">LbMJYKtd3G4</td><td>function</td><td class=\"num\">24%</td><td class=\"num\">4/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"p4JK3wsKnQE\"><td class=\"name\">p4JK3wsKnQE</td><td>function</td><td class=\"num\">6%</td><td class=\"num\">1/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"t+UTkaNne-k\"><td class=\"name\">t+UTkaNne-k</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"p+6sGA-BYaY\"><td class=\"name\">p+6sGA-BYaY</td><td>function</td><td class=\"num\">11%</td><td class=\"num\">1/9</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"KusDFYx375Q\"><td class=\"name\">KusDFYx375Q</td><td>function</td><td class=\"num\">12%</td><td class=\"num\">2/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"0s75ZeJXMU0\"><td class=\"name\">0s75ZeJXMU0</td><td>function</td><td class=\"num\">12%</td><td class=\"num\">2/17</td><td class=\"next\">next: integer ceiling — no callers in any corpus: only from a console run or a new corpus</td></tr>\n<tr id=\"libSceTiny:1VW3SlNoMFo:arg0\"><td class=\"name\">libSceTiny:1VW3SlNoMFo:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/4</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:1ZoQ5gVVHjk:arg1\"><td class=\"name\">libSceTiny:1ZoQ5gVVHjk:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:6RLHf-iTGKM:arg2\"><td class=\"name\">libSceTiny:6RLHf-iTGKM:arg2</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:6omtaPcmRII:arg2\"><td class=\"name\">libSceTiny:6omtaPcmRII:arg2</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:A8cHHZjjV1k:arg0\"><td class=\"name\">libSceTiny:A8cHHZjjV1k:arg0</td><td>structure</td><td class=\"num\">20%</td><td class=\"num\">1/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:E3Rp6g2v5Mw:arg1\"><td class=\"name\">libSceTiny:E3Rp6g2v5Mw:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:MJ0kZzetO8g:arg0\"><td class=\"name\">libSceTiny:MJ0kZzetO8g:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:N9l1zhDrtjs:arg1\"><td class=\"name\">libSceTiny:N9l1zhDrtjs:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:NQu40oVObbY:arg0\"><td class=\"name\">libSceTiny:NQu40oVObbY:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/4</td><td class=\"next\">next: size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:Rq1xxsMuDjE:arg1\"><td class=\"name\">libSceTiny:Rq1xxsMuDjE:arg1</td><td>structure</td><td class=\"num\">20%</td><td class=\"num\">1/5</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:TfhEONtxobc:arg1\"><td class=\"name\">libSceTiny:TfhEONtxobc:arg1</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:VGUlPSE6xJA:arg0\"><td class=\"name\">libSceTiny:VGUlPSE6xJA:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/3</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:WB66evu8bsU:arg0\"><td class=\"name\">libSceTiny:WB66evu8bsU:arg0</td><td>structure</td><td class=\"num\">33%</td><td class=\"num\">1/3</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:gQkZ4joSvXk:arg1\"><td class=\"name\">libSceTiny:gQkZ4joSvXk:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:lLMT9vJAck0:arg1\"><td class=\"name\">libSceTiny:lLMT9vJAck0:arg1</td><td>structure</td><td class=\"num\">25%</td><td class=\"num\">1/4</td><td class=\"next\">next: console size — console two-fills run (an out-buffer console-candidates lists)</td></tr>\n<tr id=\"libSceTiny:lk0q4r+hjVM:arg1\"><td class=\"name\">libSceTiny:lk0q4r+hjVM:arg1</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n<tr id=\"libSceTiny:y8KQ-PJxzxI:arg0\"><td class=\"name\">libSceTiny:y8KQ-PJxzxI:arg0</td><td>structure</td><td class=\"num\">0%</td><td class=\"num\">0/2</td><td class=\"next\">next: size — console read-extent run</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-contradicts\"><i class=\"dot g-contradicts\"></i>contradicts (0)</h2>\n<p class=\"faint\">none</p>\n<h2 id=\"g-linked-by-libc\"><i class=\"dot g-linked-by-libc\"></i>linked by libc (1)</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n<tr id=\"lLMT9vJAck0\"><td class=\"name\"><a href=\"../libc-report.html#libSceTiny-clock_gettime\">clock_gettime</a></td><td>function</td><td class=\"num\">53%</td><td class=\"num\">8/15</td><td class=\"next\">linked by libc: FreeBSD 11 @ 5ed7eb0d97ba agrees; FreeBSD 9 @ 4e26149e5c0c agrees</td></tr>\n</tbody>\n</table></div>\n<h2 id=\"g-system-processes-only\"><i class=\"dot g-system-processes-only\"></i>system processes only (0)</h2>\n<p class=\"faint\">none</p>\n\n\n</main>\n\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ],
@@ -73861,7 +75041,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyTakesPath.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesPath · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesPath.3\" download>↓ sceTinyTakesPath.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesPath(3)</div>\n<h1>sceTinyTakesPath<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">87% established · in progress</span><span class=\"chip\">NID MJ0kZzetO8g</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesPath.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesPath</code> shows. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence, below it, says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESPATH(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESPATH(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesPath</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#MJ0kZzetO8g\"><b class=\"Sy\" id=\"MJ0kZzetO8g\">MJ0kZzetO8g</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\">int32_t</var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesPath</code>(<var class=\"Fa\" style=\"white-space: nowrap;\">const\n    char *path</var>);</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"PROVENANCE\"><a class=\"permalink\" href=\"#PROVENANCE\">PROVENANCE</a></h1>\n<p class=\"Pp\">The evidence for each fact is in the comment above the declaration\n    in orbis/libSceTiny.h, and on the function's page of the site,\n    libSceTiny/sceTinyTakesPath.html.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task, as the comment above the declaration in <code>orbis/libSceTiny.h</code> has them.</p>\n<ul>\n<li>sceTinyTakesPath — NID MJ0kZzetO8g.</li>\n<li>arity floor 1 — the callee itself at 0x530.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>arity ceiling 1 — tiny.c, by construction, from 1 call site(s): tiny.c.</li>\n<li>ceiling method: written by the test</li>\n<li>ceiling assumes: tiny.c declares it</li>\n<li>float ceiling 0 — tiny.c, by construction.</li>\n<li>float ceiling method: written by the test</li>\n<li>stack ceiling 0 — tiny.c, by construction.</li>\n<li>stack ceiling method: written by the test</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3…. ABI-1, ABI-6, ABI-97.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">87%</span> <span class=\"dim\">13 of 15</span></div><div class=\"bar\"><i style=\"width: 87%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 4</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>libSceTiny:MJ0kZzetO8g:arg0: size</span> <span class=\"dim\">— console read-extent run</span></li><li><span class=\"faint\">libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0</span> <span class=\"dim\">— a person: a field name, with its source</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesPath.3\">sceTinyTakesPath.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesPath · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesPath.3\" download>↓ sceTinyTakesPath.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesPath(3)</div>\n<h1>sceTinyTakesPath<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">87% established · in progress</span><span class=\"chip\">NID MJ0kZzetO8g</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesPath.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesPath</code> shows. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence, below it, says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESPATH(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESPATH(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesPath</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#MJ0kZzetO8g\"><b class=\"Sy\" id=\"MJ0kZzetO8g\">MJ0kZzetO8g</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\">int32_t</var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesPath</code>(<var class=\"Fa\" style=\"white-space: nowrap;\">const\n    char *path</var>);</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"PROVENANCE\"><a class=\"permalink\" href=\"#PROVENANCE\">PROVENANCE</a></h1>\n<p class=\"Pp\">The evidence for each fact is in the comment above the declaration\n    in orbis/libSceTiny.h, and on the function's page of the site,\n    libSceTiny/sceTinyTakesPath.html.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task, as the comment above the declaration in <code>orbis/libSceTiny.h</code> has them.</p>\n<ul>\n<li>sceTinyTakesPath — NID MJ0kZzetO8g.</li>\n<li>arity floor 1 — the callee itself at 0x530.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>arity ceiling 1 — tiny.c, by construction, from 1 call site(s): tiny.c.</li>\n<li>ceiling method: written by the test</li>\n<li>ceiling assumes: tiny.c declares it</li>\n<li>float ceiling 0 — tiny.c, by construction.</li>\n<li>float ceiling method: written by the test</li>\n<li>stack ceiling 0 — tiny.c, by construction.</li>\n<li>stack ceiling method: written by the test</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: most callers read rax at 32 bits (2 call site(s) of test system, ABI-28), and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307…. ABI-1, ABI-6, ABI-97.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">87%</span> <span class=\"dim\">13 of 15</span></div><div class=\"bar\"><i style=\"width: 87%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 4</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>libSceTiny:MJ0kZzetO8g:arg0: size</span> <span class=\"dim\">— console read-extent run</span></li><li><span class=\"faint\">libSceTiny:MJ0kZzetO8g:arg0: field name at +0x0</span> <span class=\"dim\">— a person: a field name, with its source</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesPath.3\">sceTinyTakesPath.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ],
@@ -73871,7 +75051,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyTakesMode.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence, below it, says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\">int32_t</var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"PROVENANCE\"><a class=\"permalink\" href=\"#PROVENANCE\">PROVENANCE</a></h1>\n<p class=\"Pp\">The evidence for each fact is in the comment above the declaration\n    in orbis/libSceTiny.h, and on the function's page of the site,\n    libSceTiny/sceTinyTakesMode.html.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task, as the comment above the declaration in <code>orbis/libSceTiny.h</code> has them.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x600.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x604, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 28ed91475db3…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 5</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span>float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"14\" height=\"14\" rx=\"2\"></rect><path d=\"M5 7l2.5 2L5 11M9 12h4\"></path></svg><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"badge\" title=\"Built only from the manual pages, the headers and the measured facts: no code of Sony's\">READ-ONLY</span>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">20%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence, below it, says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\">int32_t</var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"PROVENANCE\"><a class=\"permalink\" href=\"#PROVENANCE\">PROVENANCE</a></h1>\n<p class=\"Pp\">The evidence for each fact is in the comment above the declaration\n    in orbis/libSceTiny.h, and on the function's page of the site,\n    libSceTiny/sceTinyTakesMode.html.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task, as the comment above the declaration in <code>orbis/libSceTiny.h</code> has them.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x600.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x604, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 7f8d2dd74307…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 5</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span>float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ]

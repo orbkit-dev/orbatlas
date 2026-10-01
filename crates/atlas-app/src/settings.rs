@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use atlas_choices::names::{FamiliesOf, HeaderMember, HeaderMembers};
 use atlas_decomp::decomp::Decomp;
+use atlas_external::constants::Defines;
 use atlas_external::Tree;
 use atlas_generate::Pinned;
 use atlas_project::pins::{self, Cache, Pins};
@@ -122,6 +123,8 @@ pub struct Tools(Option<Arc<Located>>);
 struct Located {
     settings: Settings,
     pinned: Pinned,
+    /// Each tree's `#define`s, read once as text, by the tree's name (ATL-15).
+    defines: std::sync::Mutex<std::collections::BTreeMap<String, Arc<Defines>>>,
 }
 
 impl fmt::Debug for Tools {
@@ -135,7 +138,11 @@ impl fmt::Debug for Tools {
 impl Tools {
     pub fn new(settings: Settings) -> Tools {
         let pinned = settings.pinned();
-        Tools(Some(Arc::new(Located { settings, pinned })))
+        Tools(Some(Arc::new(Located {
+            settings,
+            pinned,
+            defines: Default::default(),
+        })))
     }
 
     /// No pinned tools: every lookup says [`NOT_GIVEN`].
@@ -177,6 +184,18 @@ impl Tools {
     /// The pinned tree named `name` (`11`).
     pub fn tree(&self, name: &str) -> Option<&Tree> {
         self.settings().ok()?.trees.iter().find(|t| t.name == name)
+    }
+
+    /// The `#define`s of the pinned tree named `name`, read once for these tools.
+    pub fn defines(&self, name: &str) -> Option<Arc<Defines>> {
+        let located = self.0.as_ref()?;
+        let tree = self.tree(name)?;
+        let mut held = located.defines.lock().unwrap_or_else(|e| e.into_inner());
+        Some(
+            held.entry(name.to_string())
+                .or_insert_with(|| Arc::new(Defines::of(tree)))
+                .clone(),
+        )
     }
 }
 

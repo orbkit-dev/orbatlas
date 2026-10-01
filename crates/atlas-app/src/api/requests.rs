@@ -281,7 +281,8 @@ impl App {
             | Edit::ConstantRemoveValue { .. }
             | Edit::ConstantBind { .. }
             | Edit::ConstantUnbind { .. }
-            | Edit::ConstantRemove { .. } => self.constant_requests(edit),
+            | Edit::ConstantRemove { .. }
+            | Edit::ConstantMake { .. } => self.constant_requests(edit),
             // Save, undo, redo and discard are the history's, not the workbench's.
             Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Ok(Vec::new()),
         }
@@ -1018,6 +1019,70 @@ impl App {
             )],
             Edit::ConstantRemove { library, set } => {
                 vec![self.constant(library, set, ConstantAsk::Remove, None)]
+            }
+            // ATL-15: a set made whole, one edit: made, its family, each value, the binding.
+            Edit::ConstantMake {
+                library,
+                set,
+                kind,
+                from,
+                values,
+                bind,
+                source,
+            } => {
+                let mut out = vec![self.constant(
+                    library,
+                    set,
+                    ConstantAsk::New(set_kind(*kind).into()),
+                    Some("name"),
+                )];
+                if let Some(f) = from {
+                    out.push(self.constant(
+                        library,
+                        set,
+                        ConstantAsk::From(Some((
+                            f.tree.clone(),
+                            f.header.clone(),
+                            f.prefix.clone(),
+                        ))),
+                        Some("prefix"),
+                    ));
+                }
+                let needs = !values.is_empty() || bind.is_some();
+                let source = match source {
+                    Some(s) => s.clone(),
+                    None if needs => {
+                        return Err(Refusal::Refused {
+                            field: Some("source".into()),
+                            why: "a value or a binding needs a source: pick one".into(),
+                        })
+                    }
+                    None => return Ok(out),
+                };
+                for v in values {
+                    out.push(self.constant(
+                        library,
+                        set,
+                        ConstantAsk::Value {
+                            value: v.value,
+                            name: v.name.clone(),
+                            source: source.clone(),
+                        },
+                        Some("values"),
+                    ));
+                }
+                if let Some(target) = bind {
+                    out.push(self.constant(
+                        library,
+                        set,
+                        ConstantAsk::Bind {
+                            target: self.bind_target(target),
+                            source,
+                        },
+                        Some("bind"),
+                    ));
+                }
+                out
             }
             _ => return Err(refused("not a constant set's edit")),
         })

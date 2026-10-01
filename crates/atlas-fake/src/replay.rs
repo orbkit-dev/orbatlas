@@ -41,6 +41,7 @@ pub struct Questions {
     pub families: Vec<FamilyAsked>,
     pub headers: Vec<HeadersAsked>,
     pub arg_values: Vec<FunctionId>,
+    pub constant_arguments: Vec<crate::Argument>,
     pub project: bool,
     pub function_pages: Vec<FunctionId>,
     pub listings: Vec<FunctionId>,
@@ -107,6 +108,11 @@ impl Questions {
             families: keys(&r.families),
             headers: keys(&r.headers),
             arg_values,
+            constant_arguments: r
+                .constant_arguments
+                .iter()
+                .map(|d| d.row.argument.clone())
+                .collect(),
             project: r.project.is_some(),
             function_pages: r
                 .function_pages
@@ -330,6 +336,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for k in &q.arg_values {
         if let Ok(values) = a.arg_values(at, k) {
             r.arg_values.extend(values);
+        }
+    }
+    for k in &q.constant_arguments {
+        if let Ok(d) = a.constant_argument(at, k) {
+            r.constant_arguments.push(d);
         }
     }
     if q.project {

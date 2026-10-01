@@ -731,6 +731,23 @@ int32_t sceTinyMergedValues(int32_t x)
 }
 #endif
 
+#ifdef TINY_CLOCK_GETTIME
+/* ATL-15: an export under a libc name whose page's first parameter is a typedef, clockid_t, the
+ * constants view's own case: callers pass it constants a FreeBSD family names in part. Built only
+ * with -DTINY_CLOCK_GETTIME, which exports it; what it is declared with comes from a page. */
+struct tiny_timespec {
+	int64_t sec;
+	int64_t nsec;
+};
+
+int32_t clock_gettime(int32_t clock_id, struct tiny_timespec *tp)
+{
+	tp->sec = clock_id;
+	tp->nsec = 0;
+	return 0;
+}
+#endif
+
 /* ps4-abi ABI-151: writes 8 bytes at +0 and then reads 8 at +8, as libSceCommonDialog's +UyKxWAnqIU does:
  * the write extent is 8 and the access extent 16, recorded apart. */
 struct ReadsPast {

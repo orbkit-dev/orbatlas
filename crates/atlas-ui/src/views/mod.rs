@@ -10,6 +10,7 @@ pub mod functions;
 pub mod header;
 pub mod jobs;
 pub mod layouts;
+pub mod make_set;
 pub mod manual;
 pub mod project;
 pub mod step_panel;

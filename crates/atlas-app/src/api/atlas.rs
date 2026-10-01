@@ -398,6 +398,30 @@ impl Atlas for App {
         })
     }
 
+    fn constant_argument(
+        &self,
+        at: Revision,
+        argument: &(FunctionId, usize),
+    ) -> Result<ArgumentDetails, Refusal> {
+        self.at(at)?;
+        let (function, position) = argument;
+        let library = function.library.as_str();
+        let a = self.on(library, |wb| {
+            crate::constants::argument(&wb.session, &function.function, *position)
+                .map_err(|r| missing(r.0))
+        })?;
+        let source_of = |set: &str| {
+            self.offered_for(FormFor::Binding {
+                library: library.into(),
+                set: set.into(),
+            })
+            .into_iter()
+            .next()
+            .map(|l| l.pick)
+        };
+        Ok(constants::details(library, &a, &source_of))
+    }
+
     fn constant_headers(
         &self,
         at: Revision,

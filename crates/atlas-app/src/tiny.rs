@@ -39,6 +39,9 @@ pub const TINY_UNMEASURED: &str = "libSceTinyUnmeasured";
 pub const TINY_OUTER: &str = "libSceTinyOuter";
 /// An export of tiny.c without the sce prefix: a function linked by libc (ps4-abi decision-17).
 pub const TINY_LIBC: &str = "__error";
+/// Another, whose page declares its first parameter `clockid_t clock_id`, and callers pass it
+/// constants no set names yet: the constants view's own case (ATL-15).
+pub const TINY_CLOCK: &str = "clock_gettime";
 /// The set of functions written for it, and the console run.
 pub const SET: &str = "tiny";
 pub const RUN: &str = "2026-09-28-tiny";
@@ -75,13 +78,15 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_ORDER_CALLER".to_string(),
             // ps4-abi ABI-156: a variable decomp merges from two values, which "name this value" splits.
             "-DTINY_MERGED_VALUES".into(),
+            // ATL-15: clock_gettime, declared by a page as clockid_t's.
+            "-DTINY_CLOCK_GETTIME".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),
             sym("B", TINY_FUNCTION),
             sym("C", "fnSixArgs"),
         ],
-        vec![TINY_MERGED],
+        vec![TINY_MERGED, TINY_CLOCK],
     )
 }
 
@@ -189,6 +194,29 @@ The
 function of the synthetic test module returns where its error number is kept.
 "#;
 
+/// The page written for [`TINY_CLOCK`], ours as [`TINY_PAGE_TEXT`] is: its first parameter a
+/// typedef the pinned headers declare.
+pub const TINY_CLOCK_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-15); no text of FreeBSD's.
+.Dd October 1, 2026
+.Dt CLOCK_GETTIME 2
+.Os
+.Sh NAME
+.Nm clock_gettime
+.Nd a synthetic clock of the fixtures' test module
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.Ft int
+.Fn clock_gettime "clockid_t clock_id" "struct timespec *tp"
+.Sh DESCRIPTION
+The
+.Fn clock_gettime
+function of the synthetic test module stores
+.Fa clock_id
+in the first word of
+.Fa tp .
+"#;
+
 /// A console run that called `sceTinyPassesSecond`, as the harness records one: its summary line
 /// only.
 fn run() -> (String, String) {
@@ -281,6 +309,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     std::fs::create_dir_all(pages).map_err(io(pages.display()))?;
     std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(pages.join("__error.2"), TINY_LIBC_PAGE_TEXT).map_err(io("a page"))?;
+    std::fs::write(pages.join("clock_gettime.2"), TINY_CLOCK_PAGE_TEXT).map_err(io("a page"))?;
 
     std::fs::create_dir_all(REPO).map_err(io(REPO))?;
     std::env::set_current_dir(REPO).map_err(io(REPO))?;
@@ -318,6 +347,18 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         ]}],
         "method": "written by the test", "assumes": "tiny.c's calls, by construction",
         "task": "ABI-136.21",
+    });
+    // What callers pass clock_gettime's clock_id (ATL-15): 0, 4 and 12, which FreeBSD's CLOCK_*
+    // names, and 19, which no name covers, as libkernel's callers pass it 0, 4 and 12 to 19.
+    measured["functions"][nid(TINY_CLOCK)]["call_constants"] = serde_json::json!({
+        "arguments": [{"position": 0, "values": [
+            {"value": "0x0", "sites": [site("0x40"), site("0x50")]},
+            {"value": "0x4", "sites": [site("0x60")]},
+            {"value": "0xc", "sites": [site("0x70")]},
+            {"value": "0x13", "sites": [site("0x80")]},
+        ]}],
+        "method": "written by the test", "assumes": "tiny.c's calls, by construction",
+        "task": "ATL-15",
     });
     write(
         &format!("measured/{TINY}.json"),
@@ -383,6 +424,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         "names": {
             nid(TINY_FUNCTION): TINY_FUNCTION,
             nid(TINY_LIBC): TINY_LIBC,
+            nid(TINY_CLOCK): TINY_CLOCK,
         },
     });
     write(
@@ -532,8 +574,9 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
 }
 
 /// The set of constants [`CONSTANTS`], made through the application and saved as a person makes
-/// it: FreeBSD 11's `CLOCK_*` taken, a value of the person's on top, bound to `clockid_t` and to
-/// `sceTinyTakesMode`'s mode, each by a reading of the image.
+/// it: FreeBSD 11's `CLOCK_*` taken, a value of the person's on top, bound to `sceTinyTakesMode`'s
+/// mode by a reading of the image. Not to the type `clockid_t`, so [`TINY_CLOCK`]'s clock_id is
+/// an argument no set names yet (ATL-15).
 fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
     let mut app = open(scratch, settings)?;
     let reading = Source::Reading {
@@ -561,15 +604,6 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
             set: name.clone(),
             value: 16,
             name: "SCE_CLOCK_EXAMPLE".into(),
-            source: reading.clone(),
-        },
-        Edit::ConstantBind {
-            library: library.clone(),
-            set: name.clone(),
-            target: BindTarget::Type {
-                ty: "clockid_t".into(),
-            },
-            // A reading, not FreeBSD's header: the project reads no pinned tree's pages.
             source: reading.clone(),
         },
         Edit::ConstantBind {

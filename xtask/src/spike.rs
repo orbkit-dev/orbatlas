@@ -567,7 +567,7 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
         },
         Edit::ConstantRemove {
             library: LIBRARY.into(),
-            set,
+            set: set.clone(),
         },
     ] {
         plans.push(Plan {
@@ -575,6 +575,22 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
             edit,
         });
     }
+    // ATL-15: a set made whole, from CLOCK_* and bound to a type, by the reading.
+    plans.push(plan(Edit::ConstantMake {
+        library: LIBRARY.into(),
+        set: format!("{set}_made"),
+        kind: SetKind::Enum,
+        from: Some(atlas_api::Family {
+            tree: "11".into(),
+            header: "sys/sys/time.h".into(),
+            prefix: "CLOCK_".into(),
+        }),
+        values: vec![],
+        bind: Some(BindTarget::Type {
+            ty: "clockid_t".into(),
+        }),
+        source: Some(read.clone()),
+    }));
     plans
 }
 

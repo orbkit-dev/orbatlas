@@ -61,10 +61,100 @@ pub struct ConstantGroup {
     pub rows: Vec<ConstantRow>,
 }
 
+/// The library's constant sets, by what they are bound to, and every argument callers pass
+/// constants to or a set is bound to, one row each (ATL-15).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConstantList {
     pub library: String,
     pub groups: Vec<ConstantGroup>,
+    #[serde(default)]
+    pub arguments: Vec<ArgumentRow>,
+}
+
+/// One argument of the list: the function, the argument, its parameter, and the set bound to it or
+/// the best proposal for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArgumentRow {
+    pub argument: (FunctionId, usize),
+    /// The function's name.
+    pub function: String,
+    /// The parameter's name and type, where names/ or the libc page gives them.
+    pub param: Option<String>,
+    pub ty: Option<String>,
+    /// How many distinct values callers pass it.
+    pub passed: u32,
+    /// The set bound to it, and `type` or `own`.
+    pub set: Option<String>,
+    pub via: Option<String>,
+    /// What is proposed where no set is: an existing set's name, or a FreeBSD family (`CLOCK_*`).
+    pub proposal: Option<String>,
+}
+
+/// A value callers pass an argument: how many sites, and the name the bound set gives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassedValue {
+    pub value: i64,
+    pub words: String,
+    pub sites: u32,
+    pub name: Option<String>,
+}
+
+/// A FreeBSD family proposed for an argument: what proposed it, what it covers of the values
+/// callers pass, and the source a binding made from it cites (its first `#define`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FamilyProposal {
+    pub family: Family,
+    /// `the parameter's type clockid_t`, `the parameter's name clock_id`.
+    pub why: String,
+    pub defines: u32,
+    pub covers: Vec<String>,
+    pub misses: Vec<String>,
+    pub source: Option<Source>,
+    /// Why nothing was read, where nothing was.
+    pub none: Option<String>,
+}
+
+/// A set that exists, proposed for an argument: how many of the values passed it names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetProposal {
+    pub set: String,
+    pub covers: u32,
+    /// The source a binding of it is offered first.
+    pub source: Option<Source>,
+}
+
+/// What a dialog that makes a set for an argument is filled with: an existing set that names
+/// every value passed, else the best FreeBSD family; the name from the parameter's type; the
+/// binding to the type where the parameter has one, else to the parameter.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MakeProposal {
+    pub existing: Option<String>,
+    pub name: String,
+    pub kind: SetKind,
+    pub from: Option<Family>,
+    pub source: Option<Source>,
+    pub target: Option<BindTarget>,
+    /// What it may be bound to, `(target, in words)`, the proposed first.
+    pub targets: Vec<(BindTarget, String)>,
+}
+
+/// One argument, whole: what callers pass, the set bound and its gaps, the sets and the FreeBSD
+/// families proposed, and what a new set is filled with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArgumentDetails {
+    pub row: ArgumentRow,
+    pub passed: Vec<PassedValue>,
+    pub gaps: Vec<String>,
+    pub sets: Vec<SetProposal>,
+    pub families: Vec<FamilyProposal>,
+    pub make: MakeProposal,
+}
+
+/// A value a new set names, the person's.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NamedValue {
+    pub value: i64,
+    pub name: String,
 }
 
 /// A value of a set: its name, where it comes from and who passes it.
@@ -138,6 +228,9 @@ pub struct FamilyYield {
     pub covers: Vec<String>,
     pub misses: Vec<String>,
     pub none: Option<String>,
+    /// The source a binding made from the family cites: its first `#define`'s line (ATL-15).
+    #[serde(default)]
+    pub source: Option<Source>,
 }
 
 /// A header proposed for a parameter: it `#define`s names beginning with a word of its name.

@@ -76,6 +76,7 @@ impl Atlas for Probe {
         constants(at: Revision, l: &str) -> Result<ConstantList, Refusal>;
         constant_set(at: Revision, l: &str, s: &str) -> Result<ConstantSet, Refusal>;
         constant_family(at: Revision, l: &str, f: &Family, a: Option<&(FunctionId, usize)>) -> Result<FamilyYield, Refusal>;
+        constant_argument(at: Revision, a: &(FunctionId, usize)) -> Result<atlas_api::ArgumentDetails, Refusal>;
         constant_headers(at: Revision, l: &str, t: &str, a: &(FunctionId, usize)) -> Result<Vec<HeaderProposal>, Refusal>;
         arg_values(at: Revision, f: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
         project(at: Revision) -> Result<Project, Refusal>;

@@ -125,6 +125,9 @@ pub struct Recording {
     pub headers: Vec<(HeadersAsked, Vec<HeaderProposal>)>,
     #[serde(default)]
     pub arg_values: Vec<ArgValues>,
+    /// ATL-15: each argument of the constants list, whole.
+    #[serde(default)]
+    pub constant_arguments: Vec<atlas_api::ArgumentDetails>,
     /// ATL-2.7: the project as the launcher shows it, the stores it may be pointed at, and each
     /// function's pages.
     #[serde(default)]
@@ -712,6 +715,21 @@ impl Atlas for Fake {
                 .find(|((l, f, a), _)| l == library && f == family && a.as_ref() == argument)
                 .map(|(_, y)| y),
             || format!("what {}{}* yields", family.header, family.prefix),
+        )
+    }
+
+    fn constant_argument(
+        &self,
+        at: Revision,
+        argument: &(FunctionId, usize),
+    ) -> Result<atlas_api::ArgumentDetails, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .constant_arguments
+                .iter()
+                .find(|d| d.row.argument == *argument),
+            || format!("arg {} of {}", argument.1, argument.0.function),
         )
     }
 

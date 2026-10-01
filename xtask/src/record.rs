@@ -351,6 +351,18 @@ pub fn found(
                 q.constant_sets.push((lib.clone(), row.name.clone()));
             }
         }
+        // ATL-15: each argument whole, and what each family it proposes yields for it.
+        for row in &list.arguments {
+            once(&mut q.constant_arguments, row.argument.clone());
+            if let Ok(d) = a.constant_argument(at, &row.argument) {
+                for f in d.families.iter().filter(|f| f.none.is_none()) {
+                    once(
+                        &mut q.families,
+                        (lib.clone(), f.family.clone(), Some(row.argument.clone())),
+                    );
+                }
+            }
+        }
     }
     after_constants(a, &mut q);
     // ATL-2.9: the form of every subject the views name with a source.
@@ -563,6 +575,16 @@ fn freebsd_401() -> Source {
         commit: "5ed7eb0d97ba4436218e810f61bd059acba984c2".into(),
         file: "sys/sys/time.h".into(),
         line: 401,
+    }
+}
+
+/// The first `#define` of FreeBSD 11's sys/sys/time.h CLOCK_*, which a set made from the family
+/// cites for its binding.
+fn freebsd_384() -> Source {
+    Source::Freebsd {
+        commit: "5ed7eb0d97ba4436218e810f61bd059acba984c2".into(),
+        file: "sys/sys/time.h".into(),
+        line: 384,
     }
 }
 
@@ -1068,10 +1090,69 @@ fn set_commands(read: &Source, add: &mut dyn FnMut(Edit)) {
         },
         Edit::ConstantRemove {
             library: lib.clone(),
-            set,
+            set: set.clone(),
         },
     ] {
         add(edit);
+    }
+    // ATL-15: a set made whole for clock_gettime's clock_id as the dialog fills it in, made and
+    // bound to its type, made alone, and refused at its name (a set of that name is made).
+    let make = Edit::ConstantMake {
+        library: lib.clone(),
+        set: "clockid_t".into(),
+        kind: atlas_api::SetKind::Enum,
+        from: Some(Family {
+            tree: "11".into(),
+            header: "sys/sys/time.h".into(),
+            prefix: "CLOCK_".into(),
+        }),
+        values: vec![],
+        bind: Some(BindTarget::Type {
+            ty: "clockid_t".into(),
+        }),
+        source: Some(freebsd_384()),
+    };
+    add(make.clone());
+    // A set made by A new set…, named, its values the person's to come, bound to nothing.
+    add(Edit::ConstantMake {
+        library: lib.clone(),
+        set: "atlas_set".into(),
+        kind: atlas_api::SetKind::Enum,
+        from: None,
+        values: vec![],
+        bind: None,
+        source: None,
+    });
+    if let Edit::ConstantMake {
+        library,
+        set: made,
+        kind,
+        from,
+        values,
+        source,
+        ..
+    } = make
+    {
+        add(Edit::ConstantMake {
+            library: library.clone(),
+            set: made,
+            kind,
+            from: from.clone(),
+            values: values.clone(),
+            bind: None,
+            source: source.clone(),
+        });
+        add(Edit::ConstantMake {
+            library,
+            set,
+            kind,
+            from,
+            values,
+            bind: Some(BindTarget::Type {
+                ty: "clockid_t".into(),
+            }),
+            source,
+        });
     }
     add(Edit::Save { confirmed: vec![] });
     add(Edit::Discard);

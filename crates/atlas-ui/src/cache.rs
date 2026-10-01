@@ -11,13 +11,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atlas_api::{
-    Applied, ArgValues, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, CodeLine, Command,
-    Configure, Configured, ConstantList, ConstantSet, CustomizeForm, Declaration, EvidenceBlock,
-    Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId, FunctionList, FunctionPages,
-    GlobalProposal, HeaderPreview, HeaderProposal, History, JobId, Layout, Layouts, ListQuery,
-    Listing, LocalId, ManualPage, PageId, PreviewFile, Project, Proposals, Range, Refusal,
-    Revision, SourceForm, StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk,
-    Versions, View,
+    Applied, ArgValues, ArgumentDetails, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked,
+    CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
+    Declaration, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
+    FunctionList, FunctionPages, GlobalProposal, HeaderPreview, HeaderProposal, History, JobId,
+    Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId, PreviewFile, Project,
+    Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt, StepList, Steps,
+    TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -544,6 +544,17 @@ impl Atlas for Cached {
             at,
             move |a| a.constant_family(at, &l, &f, g.as_ref()),
         )
+    }
+
+    fn constant_argument(
+        &self,
+        at: Revision,
+        argument: &(FunctionId, usize),
+    ) -> Result<ArgumentDetails, Refusal> {
+        let g = argument.clone();
+        self.ask(key!("constant_argument", argument), at, move |a| {
+            a.constant_argument(at, &g)
+        })
     }
 
     fn constant_headers(

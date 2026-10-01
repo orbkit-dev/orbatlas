@@ -26,11 +26,12 @@ impl Session {
             ));
         }
         let names = self.names();
+        // A set not made yet has a form too: the one a dialog that makes it asks (ATL-15).
         let entry = names
             .get("constants")
             .and_then(Value::as_array)
             .and_then(|l| l.iter().find(|e| e["set"] == set))
-            .ok_or_else(|| format!("no set is named {set:?}"))?;
+            .unwrap_or(&Value::Null);
         let kinds = KINDS
             .iter()
             .filter(|(k, _, _)| CONSTANT_KINDS.contains(k) && accepts(part, k))

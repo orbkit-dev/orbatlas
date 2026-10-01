@@ -667,6 +667,18 @@ pub enum Edit {
     },
     /// The set removed, with its bindings.
     ConstantRemove { library: String, set: String },
+    /// A set made whole in one edit (ATL-15): its kind, its family, the person's values, and the
+    /// binding, each value and the binding resting on `source`.
+    ConstantMake {
+        library: String,
+        set: String,
+        kind: SetKind,
+        from: Option<Family>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        values: Vec<NamedValue>,
+        bind: Option<BindTarget>,
+        source: Option<Source>,
+    },
     /// A page listed under SEE ALSO of the function's manual page, or no longer (ATL-2.9). A
     /// reference between pages: it takes no source.
     SeeAlso {
@@ -730,7 +742,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 44] = [
+    pub const FAMILIES: [&'static str; 45] = [
         "function_name",
         "param",
         "returns",
@@ -759,6 +771,7 @@ impl Edit {
         "constant_bind",
         "constant_unbind",
         "constant_remove",
+        "constant_make",
         "see_also",
         "ready",
         "take_suggestion",
@@ -808,6 +821,7 @@ impl Edit {
             Edit::ConstantBind { .. } => "constant_bind",
             Edit::ConstantUnbind { .. } => "constant_unbind",
             Edit::ConstantRemove { .. } => "constant_remove",
+            Edit::ConstantMake { .. } => "constant_make",
             Edit::SeeAlso { .. } => "see_also",
             Edit::Ready { .. } => "ready",
             Edit::TakeSuggestion { .. } => "take_suggestion",
@@ -929,6 +943,13 @@ pub trait Atlas: Send {
         family: &Family,
         argument: Option<&(FunctionId, usize)>,
     ) -> Result<FamilyYield, Refusal>;
+    /// One argument whole: what callers pass, the set bound, the sets and the FreeBSD families
+    /// proposed, and what a new set for it is filled with (ATL-15).
+    fn constant_argument(
+        &self,
+        at: Revision,
+        argument: &(FunctionId, usize),
+    ) -> Result<ArgumentDetails, Refusal>;
     /// The headers of `tree` a parameter's name proposes.
     fn constant_headers(
         &self,

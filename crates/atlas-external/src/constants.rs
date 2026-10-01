@@ -125,43 +125,82 @@ pub fn read_family(
         .collect())
 }
 
+/// The `#define`d names of every header of a tree's `sys/sys/` and `include/`, read once as text:
+/// what a family is proposed from ([`Defines::propose`]) without reading the headers again.
+#[derive(Debug, Clone, Default)]
+pub struct Defines {
+    /// `(header, names)` per header, in the order of their paths.
+    headers: Vec<(String, Vec<String>)>,
+}
+
+impl Defines {
+    /// The `#define`s of `tree`'s headers, as text; a header that cannot be read is left out.
+    pub fn of(tree: &Tree) -> Defines {
+        let mut headers = Vec::new();
+        for sub in ["sys/sys", "include"] {
+            let Ok(entries) = std::fs::read_dir(tree.dir.join(sub)) else {
+                continue;
+            };
+            let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+            files.sort();
+            for path in files
+                .iter()
+                .filter(|p| p.extension().is_some_and(|e| e == "h"))
+            {
+                let Ok(text) = std::fs::read_to_string(path) else {
+                    continue;
+                };
+                let names: Vec<String> = defines(&text, "").into_iter().map(|(n, _)| n).collect();
+                if names.is_empty() {
+                    continue;
+                }
+                let file = path
+                    .file_name()
+                    .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+                headers.push((format!("{sub}/{file}"), names));
+            }
+        }
+        Defines { headers }
+    }
+
+    /// Headers that `#define` names beginning with one of `prefixes`: `(header, prefix, how
+    /// many)`, most first. A proposal only: what a family is worth is [`read_family`]'s.
+    pub fn propose<'p>(
+        &self,
+        prefixes: impl IntoIterator<Item = &'p str>,
+    ) -> Vec<(String, String, usize)> {
+        let prefixes: BTreeSet<&str> = prefixes.into_iter().collect();
+        let mut out = Vec::new();
+        for (header, names) in &self.headers {
+            for prefix in &prefixes {
+                let n = names
+                    .iter()
+                    .filter(|m| m.starts_with(prefix) && m.len() > prefix.len())
+                    .count();
+                if n > 0 {
+                    out.push((header.clone(), prefix.to_string(), n));
+                }
+            }
+        }
+        out.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+        out
+    }
+}
+
+/// The prefixes the words of `name` propose: `clock_id` proposes `CLOCK_`.
+pub fn name_prefixes(name: &str) -> BTreeSet<String> {
+    name.split('_')
+        .filter(|w| w.len() >= 3)
+        .map(|w| format!("{}_", w.to_uppercase()))
+        .collect()
+}
+
 /// Headers of `tree`'s `sys/sys/` and `include/` that `#define` names beginning with a word of
 /// `name` (`clock_id` proposes `CLOCK_`), read as text: `(header, prefix, how many)`, most first.
 /// A proposal only: what a family is worth is [`read_family`]'s.
 pub fn propose_headers(tree: &Tree, name: &str) -> Vec<(String, String, usize)> {
-    let dir = &tree.dir;
-    let prefixes: BTreeSet<String> = name
-        .split('_')
-        .filter(|w| w.len() >= 3)
-        .map(|w| format!("{}_", w.to_uppercase()))
-        .collect();
-    let mut out = Vec::new();
-    for sub in ["sys/sys", "include"] {
-        let Ok(entries) = std::fs::read_dir(dir.join(sub)) else {
-            continue;
-        };
-        let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
-        files.sort();
-        for path in files
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "h"))
-        {
-            let Ok(text) = std::fs::read_to_string(path) else {
-                continue;
-            };
-            for prefix in &prefixes {
-                let n = defines(&text, prefix).len();
-                if n > 0 {
-                    let file = path
-                        .file_name()
-                        .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
-                    out.push((format!("{sub}/{file}"), prefix.clone(), n));
-                }
-            }
-        }
-    }
-    out.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
-    out
+    let prefixes = name_prefixes(name);
+    Defines::of(tree).propose(prefixes.iter().map(String::as_str))
 }
 
 /// The file a family is transposed into, below external/freebsd-man.
@@ -303,5 +342,56 @@ impl Families for Pinned {
             m.insert(key, done.clone());
         }
         done.map(|m| (t.label(), t.commit.clone(), m))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tree of two headers written by the test, removed when dropped.
+    struct Written(PathBuf);
+
+    impl Drop for Written {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn written() -> (Written, Tree) {
+        let dir = std::env::temp_dir().join(format!("atlas-defines-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sys/sys")).expect("mkdir");
+        std::fs::create_dir_all(dir.join("include")).expect("mkdir");
+        std::fs::write(
+            dir.join("sys/sys/time.h"),
+            "#define CLOCK_REALTIME 0\n#define\tCLOCK_MONOTONIC 4\n#define CLOCK_MAC(x) (x)\n",
+        )
+        .expect("write");
+        std::fs::write(dir.join("include/time.h"), "#define CLOCK_REALTIME 0\n").expect("write");
+        let tree = Tree {
+            name: "11".into(),
+            commit: "0".repeat(40),
+            dir: dir.clone(),
+        };
+        (Written(dir), tree)
+    }
+
+    #[test]
+    fn a_tree_s_defines_propose_the_headers_a_prefix_names() {
+        let (_w, tree) = written();
+        let d = Defines::of(&tree);
+        assert_eq!(
+            d.propose(["CLOCK_"]),
+            vec![
+                ("sys/sys/time.h".to_string(), "CLOCK_".to_string(), 2),
+                ("include/time.h".to_string(), "CLOCK_".to_string(), 1),
+            ],
+            "a function-like macro is no constant"
+        );
+        // The same as reading the headers again, by a parameter's name.
+        assert_eq!(propose_headers(&tree, "clock_id"), d.propose(["CLOCK_"]));
+        // Control: a prefix no header defines proposes none.
+        assert!(d.propose(["TIMER_"]).is_empty());
     }
 }

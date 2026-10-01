@@ -1,12 +1,14 @@
-//! ATL-2.6: the constants over atlas-fake's recording of atlas-app over tiny.c (ATL-5.10b), by
-//! accessibility label. Sets listed by what they are bound to; each value with its source, from a
-//! FreeBSD header by prefix or a person's; the gaps from what callers pass; binding and unbinding;
-//! the kind; a set made and removed; and an argument's values row in the function view, its set
-//! opened or a set bound from the ones proposed. Every check is paired with a control.
+//! ATL-2.6 and ATL-15: the constants over atlas-fake's recording of atlas-app over tiny.c (ATL-5.10b),
+//! by accessibility label. One compact row per argument callers pass constants to, filtered and
+//! searched; an argument's details with what callers pass and the FreeBSD families proposed; the
+//! dialog that makes a set and binds it, from a row, the details, A new set… and the function
+//! view's values row; the sets in a section of their own, each value with its source, the gaps,
+//! binding and unbinding, the kind, a set removed; and an argument's values row in the function
+//! view. Every check is paired with a control.
 
 mod support;
 
-use atlas_api::{ConstantRow, FunctionId};
+use atlas_api::{BindTarget, FunctionId};
 use atlas_fake::{Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
@@ -24,8 +26,12 @@ fn takes_mode(r: &Recording) -> FunctionId {
     r.arg_values[0].function.clone()
 }
 
+const CLOCK: &str = "clock_gettime · arg 0";
+const MODE: &str = "sceTinyTakesMode · arg 0";
+const MAKE_AND_BIND: &str = "Make and bind to the type clockid_t";
+
 fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
-    open_sized(r, tab, support::SIZE)
+    open_sized(r, tab, (1440.0, 1200.0))
 }
 
 /// A taller harness draws a step's source form whole.
@@ -47,6 +53,7 @@ fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.run_steps(3);
 }
 
+/// A button, a selectable row or a step by its label: never a chip of the same text.
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_role_and_label(Role::Button, label)
         .next()
@@ -63,6 +70,10 @@ fn has_button(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
 
 fn contains(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
+}
+
+fn count(h: &Harness<'_, AtlasUi>, text: &str) -> usize {
+    h.query_all_by_label_contains(text).count()
 }
 
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
@@ -83,45 +94,245 @@ fn status(h: &Harness<'_, AtlasUi>) -> Option<String> {
     h.state().status.clone()
 }
 
+fn dialog_open(h: &Harness<'_, AtlasUi>) -> bool {
+    has(h, "A new set") || has(h, "Bind a set")
+}
+
+/// The set clockid selected in the sets section.
+fn the_set(r: Recording) -> Harness<'static, AtlasUi> {
+    let mut h = open(r, Tab::Constants);
+    button(&mut h, "clockid");
+    h
+}
+
 #[test]
-fn the_sets_are_listed_by_what_they_are_bound_to() {
+fn the_list_is_one_compact_row_per_argument_filtered_and_searched() {
+    let mut h = open(tiny(), Tab::Constants);
+    assert!(
+        has(&h, "ARGUMENTS · libSceTiny · 2"),
+        "not grouped by library"
+    );
+    assert!(has_button(&h, CLOCK) && has_button(&h, MODE));
+    // Each row: its parameter, and a badge with its set or its best proposal.
+    assert!(has(&h, "clockid_t clock_id") && has(&h, "int32_t mode"));
+    assert!(has(&h, "CLOCK_*?"), "the proposal is not the row's badge");
+    assert!(has(&h, "clockid"), "the set bound is not the row's badge");
+    // What callers pass and 'no set names them' are the details', once, not every row's.
+    assert_eq!(count(&h, "no set names them"), 1);
+    assert_eq!(count(&h, "callers pass"), 1);
+    shot(&mut h, "constants");
+    // Control: with the bound argument shown, nothing says it, so the one before was the details'.
+    button(&mut h, MODE);
+    assert_eq!(count(&h, "no set names them"), 0);
+    assert_eq!(count(&h, "callers pass"), 1, "the details' heading");
+    // The filters: no set, and with a proposal, each leaving out the bound argument.
+    for filter in ["no set", "with a proposal"] {
+        button(&mut h, filter);
+        assert!(has_button(&h, CLOCK), "{filter} leaves out clock_gettime");
+        assert!(!has_button(&h, MODE), "{filter} keeps the bound argument");
+    }
+    button(&mut h, "all");
+    type_into(&mut h, "search", "takesmode");
+    assert!(has_button(&h, MODE) && !has_button(&h, CLOCK));
+    // Control: a search nothing matches shows none.
+    type_into(&mut h, "search", "nothing like it");
+    assert!(!has_button(&h, MODE) && !has_button(&h, CLOCK));
+    assert!(has(&h, "ARGUMENTS · libSceTiny · 0"));
+}
+
+#[test]
+fn an_argument_shows_what_callers_pass_and_the_families_proposed_before_any_set() {
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, CLOCK);
+    assert!(has(&h, "what callers pass"));
+    assert!(has(&h, "19"), "a value passed is not shown");
+    assert!(has(&h, "sys/sys/time.h CLOCK_*"));
+    assert!(has(&h, "14 #defines · covers 0, 4, 12 · gaps 19"));
+    assert!(has(&h, "from the parameter's type clockid_t"));
+    assert!(
+        has(&h, "clockid · names 3 of 4"),
+        "the set that exists is not offered"
+    );
+    assert!(contains(
+        &h,
+        "proposed: a new set clockid_t of FreeBSD 11 sys/sys/time.h CLOCK_*"
+    ));
+    shot(&mut h, "constants-argument");
+    // Control: an int32_t parameter named mode proposes no family.
+    button(&mut h, MODE);
+    assert!(has(
+        &h,
+        "none: the parameter's type and name propose no header's #defines"
+    ));
+    assert!(!has(&h, "sys/sys/time.h CLOCK_*"));
+    assert!(has(&h, "not named: 99 — each stays a number in the C"));
+}
+
+#[test]
+fn clock_gettime_arg_0_is_bound_to_a_set_from_freebsd_by_mouse_alone() {
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, CLOCK);
+    button(&mut h, "Bind to set…");
+    assert!(has(&h, "A new set"), "no dialog");
+    assert!(has(&h, "for clock_gettime arg 0"));
+    // Filled with what can be known: the family's preview, a gap marked, and the source it cites.
+    assert!(has(&h, "CLOCK_REALTIME") && has(&h, "CLOCK_MONOTONIC_FAST"));
+    assert!(has(&h, "19 is a gap"));
+    assert!(contains(
+        &h,
+        "freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/sys/time.h:384"
+    ));
+    shot(&mut h, "constants-make-set");
+    let before = revision(&h);
+    button(&mut h, MAKE_AND_BIND);
+    assert_eq!(revision(&h), before + 1);
+    assert_eq!(
+        status(&h).as_deref(),
+        Some(
+            "a new set clockid_t (enum) · clockid_t takes CLOCK_* from FreeBSD 11 sys/sys/time.h \
+             · clockid_t bound to the type clockid_t"
+        )
+    );
+    assert!(!dialog_open(&h), "the dialog stays open");
+    assert!(
+        has(&h, "clockid_t · through its type"),
+        "the argument is not bound"
+    );
+    assert!(has(&h, "not named: 19 — each stays a number in the C"));
+    assert!(
+        has(&h, "CLOCK_MONOTONIC"),
+        "a value passed is not named by the set"
+    );
+    assert!(
+        !has_button(&h, "Bind to set…"),
+        "a bound row still offers a binding"
+    );
+    // Control: with no answer for the edit the fake refuses it, in the dialog, and binds nothing.
+    let mut r = tiny();
+    r.commands.retain(
+        |(e, _)| !matches!(e, atlas_api::Edit::ConstantMake { set, .. } if set == "clockid_t"),
+    );
+    let mut h = open(r, Tab::Constants);
+    button(&mut h, CLOCK);
+    button(&mut h, "Bind to set…");
+    button(&mut h, MAKE_AND_BIND);
+    assert_eq!(revision(&h), before);
+    assert!(dialog_open(&h));
+    assert!(contains(&h, "was not recorded"));
+    assert!(has(&h, "CLOCK_*?"), "the row lost its proposal");
+}
+
+#[test]
+fn made_alone_the_set_is_bound_to_nothing() {
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, "Bind to set…");
+    let before = revision(&h);
+    button(&mut h, "Make");
+    assert_eq!(revision(&h), before + 1);
+    assert_eq!(
+        status(&h).as_deref(),
+        Some("a new set clockid_t (enum) · clockid_t takes CLOCK_* from FreeBSD 11 sys/sys/time.h")
+    );
+    // Control: the argument stays unbound, its row still offering a binding.
+    assert!(has_button(&h, "Bind to set…"));
+}
+
+#[test]
+fn the_dialog_closes_on_esc_and_cancel_and_says_a_refusal_at_its_field() {
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, "Bind to set…");
+    assert!(dialog_open(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!dialog_open(&h), "Esc leaves it open");
+    button(&mut h, "Bind to set…");
+    button(&mut h, "Cancel");
+    assert!(!dialog_open(&h), "Cancel leaves it open");
+    // A name a set has already: refused under the name, nothing made.
+    button(&mut h, "Bind to set…");
+    type_into(&mut h, "the set's name", "clockid");
+    let before = revision(&h);
+    button(&mut h, MAKE_AND_BIND);
+    assert_eq!(revision(&h), before);
+    let why = "name: a set is named \"clockid\" already";
+    assert!(has(&h, why));
+    // Control: the refusal is under its field, the name, not at the foot of the dialog.
+    let name = h
+        .get_by_role_and_label(Role::TextInput, "the set's name")
+        .rect();
+    let at = h.get_by_label(why).rect();
+    let kind = h.get_by_role_and_label(Role::Button, "flags").rect();
+    assert!(name.max.y <= at.min.y && at.max.y <= kind.min.y);
+}
+
+#[test]
+fn every_unbound_row_opens_the_dialog_filled_with_what_can_be_known() {
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, "Bind to set…");
+    // The name from the type, the binding to the type, the best family taken.
+    assert!(has_button(&h, MAKE_AND_BIND));
+    assert!(has_button(&h, "sys/sys/time.h — CLOCK_* · names 3 of 4"));
+    assert!(
+        has_button(&h, "clock_gettime's clock_id"),
+        "the parameter is no choice"
+    );
+    // Control: where a set that exists names every value passed, the dialog binds it instead.
+    let mut r = tiny();
+    r.constant_arguments[0].make.existing = Some("clockid".into());
+    r.constant_arguments[0].sets[0].covers = 4;
+    let mut h = open(r, Tab::Constants);
+    button(&mut h, "Bind to set…");
+    assert!(has(&h, "Bind a set"));
+    assert!(has_button(&h, "Bind clockid to the type clockid_t"));
+    assert!(!has_button(&h, MAKE_AND_BIND));
+    // And where the parameter has no type to bind, the binding is to the parameter.
+    let mut r = tiny();
+    let m = &mut r.constant_arguments[0].make;
+    m.targets.remove(0);
+    m.target = Some(m.targets[0].0.clone());
+    let mut h = open(r, Tab::Constants);
+    button(&mut h, "Bind to set…");
+    assert!(has_button(&h, "Make and bind to clock_gettime's clock_id"));
+}
+
+#[test]
+fn a_new_set_sits_at_the_top_of_the_sets_and_is_made_in_the_dialog() {
     let mut h = open(tiny(), Tab::Constants);
     for group in [
+        "SETS",
         "BOUND TO A TYPE",
         "BOUND TO A PARAMETER OR A FIELD",
         "BOUND TO NOTHING YET",
-        "PROPOSED",
     ] {
         assert!(has(&h, group), "no group {group}");
     }
-    assert!(has(&h, "clockid"));
-    assert!(has(&h, "FreeBSD + yours"));
-    assert!(!has(&h, "no set"));
-    shot(&mut h, "constants");
-    // Control: an argument callers pass constants to with no set is proposed, and has no steps.
-    let mut r = tiny();
-    let argument = (takes_mode(&r), 0);
-    let proposed = r.constants[0]
-        .groups
-        .iter_mut()
-        .find(|g| g.id == "proposed")
-        .expect("a proposed group");
-    proposed.rows.push(ConstantRow {
-        name: "sceTinyTakesMode · arg 0".into(),
-        sub: "callers pass 15, 99; no set names them".into(),
-        badge: "no set".into(),
-        values: 2,
-        argument: Some(argument),
-    });
-    let mut h = open(r, Tab::Constants);
-    assert!(has(&h, "no set"));
-    click(&mut h, "sceTinyTakesMode · arg 0");
-    assert!(has(&h, "no set: no steps"));
+    let new = h.get_by_role_and_label(Role::Button, "A new set…").rect();
+    let sets = h.get_by_label("SETS").rect();
+    let first = h.get_by_label("BOUND TO A TYPE").rect();
+    assert!(sets.max.y <= new.min.y && new.max.y <= first.min.y);
+    button(&mut h, "A new set…");
+    assert!(has(&h, "in libSceTiny"));
+    type_into(&mut h, "the set's name", "atlas_set");
+    button(&mut h, "My own values");
+    assert!(!has_button(&h, MAKE_AND_BIND), "no argument to bind to");
+    let before = revision(&h);
+    button(&mut h, "Make");
+    assert_eq!(revision(&h), before + 1);
+    assert_eq!(status(&h).as_deref(), Some("a new set atlas_set (enum)"));
+    assert_eq!(h.state().sel.set.as_deref(), Some("atlas_set"));
+    // Control: a name with no recorded answer makes nothing, and says so in the dialog.
+    let mut h = open(tiny(), Tab::Constants);
+    button(&mut h, "A new set…");
+    type_into(&mut h, "the set's name", "other");
+    button(&mut h, "My own values");
+    button(&mut h, "Make");
+    assert_eq!(revision(&h), before);
+    assert!(contains(&h, "was not recorded"));
 }
 
 #[test]
 fn each_value_has_its_source_and_a_gap_is_what_callers_pass_unnamed() {
-    let h = open(tiny(), Tab::Constants);
+    let h = the_set(tiny());
     assert!(has(&h, "CLOCK_REALTIME"));
     assert!(has(&h, "FreeBSD 11 @ 5ed7eb0d97ba sys/sys/time.h:384"));
     assert!(has(&h, "SCE_CLOCK_EXAMPLE"));
@@ -132,7 +343,7 @@ fn each_value_has_its_source_and_a_gap_is_what_callers_pass_unnamed() {
     // Control: a set whose callers pass nothing it lacks shows no gap.
     let mut r = tiny();
     r.constant_sets[0].gaps.clear();
-    let h = open(r, Tab::Constants);
+    let h = the_set(r);
     assert!(has(&h, "CLOCK_REALTIME"));
     assert!(!has(&h, "no name"));
 }
@@ -147,7 +358,7 @@ fn values_come_from_a_freebsd_header_by_prefix() {
         prefix: "CLOCK_".into(),
         defines: 14,
     }];
-    let mut h = open(r, Tab::Constants);
+    let mut h = the_set(r);
     click(&mut h, "values");
     button(&mut h, "What it yields");
     assert!(
@@ -167,7 +378,7 @@ fn values_come_from_a_freebsd_header_by_prefix() {
         Some("clockid takes CLOCK_* from FreeBSD 11 sys/sys/time.h")
     );
     // Control: a prefix that matches nothing is refused under the form and changes nothing.
-    let mut h = open(tiny(), Tab::Constants);
+    let mut h = the_set(tiny());
     click(&mut h, "values");
     type_into(&mut h, "prefix", "CLOCK_NOSUCH_");
     button(&mut h, "Set the values");
@@ -180,7 +391,7 @@ fn values_come_from_a_freebsd_header_by_prefix() {
 
 #[test]
 fn a_person_s_value_is_added_with_its_source_and_removed() {
-    let mut h = open(tiny(), Tab::Constants);
+    let mut h = the_set(tiny());
     click(&mut h, "values");
     click(&mut h, "My own values");
     assert!(has_button(&h, "Remove 16"));
@@ -201,7 +412,7 @@ fn a_person_s_value_is_added_with_its_source_and_removed() {
         "the value removed is still shown"
     );
     // Control: a value that is no number is refused before anything is sent.
-    let mut h = open(tiny(), Tab::Constants);
+    let mut h = the_set(tiny());
     click(&mut h, "values");
     click(&mut h, "My own values");
     type_into(&mut h, "value", "sixteen");
@@ -213,6 +424,7 @@ fn a_person_s_value_is_added_with_its_source_and_removed() {
 #[test]
 fn a_set_is_bound_to_a_type_with_its_source_and_unbound_from_a_parameter() {
     let mut h = open_sized(tiny(), Tab::Constants, (1440.0, 1900.0));
+    button(&mut h, "clockid");
     click(&mut h, "bind");
     let before = revision(&h);
     // Control first: nothing typed binds nothing.
@@ -252,7 +464,7 @@ fn a_set_is_bound_to_a_type_with_its_source_and_unbound_from_a_parameter() {
 
 #[test]
 fn the_kind_is_chosen_and_a_set_removed_only_when_confirmed() {
-    let mut h = open(tiny(), Tab::Constants);
+    let mut h = the_set(tiny());
     click(&mut h, "kind");
     let before = revision(&h);
     click(&mut h, "flags");
@@ -273,24 +485,6 @@ fn the_kind_is_chosen_and_a_set_removed_only_when_confirmed() {
         Some("clockid removed, with its bindings")
     );
     assert!(!has(&h, "clockid"), "the set removed is still listed");
-}
-
-#[test]
-fn a_new_set_is_made_by_its_name() {
-    let mut h = open(tiny(), Tab::Constants);
-    button(&mut h, "A new set…");
-    type_into(&mut h, "the set's name", "atlas_set");
-    let before = revision(&h);
-    button(&mut h, "Make the set");
-    assert_eq!(revision(&h), before + 1);
-    assert_eq!(status(&h).as_deref(), Some("a new set atlas_set (enum)"));
-    // Control: a name with no recorded answer makes nothing.
-    let mut h = open(tiny(), Tab::Constants);
-    button(&mut h, "A new set…");
-    type_into(&mut h, "the set's name", "other");
-    button(&mut h, "Make the set");
-    assert_eq!(revision(&h), before);
-    assert!(status(&h).is_some_and(|s| s.starts_with("not found")));
 }
 
 #[test]
@@ -345,6 +539,34 @@ fn an_argument_with_no_set_binds_one_of_those_proposed() {
     r.arg_values[0].proposals.clear();
     let mut h = open(r, Tab::Steps);
     click(&mut h, "step arg 0");
-    assert!(has(&h, "no set yet: make one in the Constants view"));
+    assert!(has(&h, "no set yet: make one for it"));
     assert!(!has_button(&h, "Bind clockid — covers 1 of 2"));
+}
+
+#[test]
+fn the_function_view_s_values_row_opens_the_dialog_for_its_argument() {
+    let mut r = tiny();
+    r.arg_values[0].set = None;
+    r.arg_values[0].via = None;
+    let mut h = open_sized(r, Tab::Steps, (1440.0, 1900.0));
+    click(&mut h, "step arg 0");
+    // Control first: no dialog until asked.
+    assert!(!dialog_open(&h));
+    button(&mut h, "Make a set…");
+    assert!(has(&h, "A new set"));
+    assert!(has(&h, "for sceTinyTakesMode arg 0"));
+    assert!(has_button(
+        &h,
+        "Make and bind to sceTinyTakesMode argument 0"
+    ));
+    assert!(
+        matches!(
+            &tiny().constant_arguments[1].make.target,
+            Some(BindTarget::Param { param: 0, .. })
+        ),
+        "an int32_t parameter is bound by itself, not by its type"
+    );
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!dialog_open(&h));
 }

@@ -44,12 +44,28 @@ pub struct Group {
     pub rows: Vec<Row>,
 }
 
-/// The list: sets bound to a type, sets bound to a parameter or a field, sets bound to nothing yet,
-/// and the arguments callers pass constants to with no set.
+/// The list: sets bound to a type, sets bound to a parameter or a field, sets bound to nothing yet;
+/// and every argument callers pass constants to, one row each (ATL-15).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct List {
     pub library: String,
     pub groups: Vec<Group>,
+    pub arguments: Vec<ArgumentRow>,
+}
+
+/// One argument of the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArgumentRow {
+    pub nid: String,
+    pub position: usize,
+    pub function: String,
+    pub param: Option<String>,
+    pub ty: Option<String>,
+    pub passed: usize,
+    pub set: Option<String>,
+    /// `type` or `own`.
+    pub via: Option<String>,
+    pub proposal: Option<String>,
 }
 
 fn badge(set: &sets::Set) -> String {
@@ -82,10 +98,8 @@ fn param_of(session: &Session, nid: &str, position: usize) -> Option<Value> {
         .map(|(p, _)| p.clone())
 }
 
-/// The type of argument `position` of `nid` as names/ spells it.
-pub fn param_type(session: &Session, nid: &str, position: usize) -> Option<String> {
-    param_of(session, nid, position).and_then(|p| p["type"].as_str().map(str::to_string))
-}
+/// A family as names/ names it: `(tree, header, prefix)`.
+pub type Family3 = (String, String, String);
 
 /// Every argument callers pass constants to, `(nid, position)`, with what they pass.
 /// `(nid, position, [(value, sites)])`.
@@ -120,17 +134,199 @@ pub fn bound_set(session: &Session, nid: &str, position: usize) -> Option<String
     bound(session, nid, position).map(|b| b.set)
 }
 
-/// The set bound to argument `position` of `nid`, and the binding.
+/// The parameter at `position` of `nid` as the C declares it: names/' entry, else FreeBSD's
+/// prototype (a libc function's page); `libc` where a binding names it by the page's name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ParamInfo {
+    pub name: Option<String>,
+    pub ty: Option<String>,
+    pub libc: bool,
+}
+
+/// The [`ParamInfo`] of argument `position` of `nid`.
+pub fn param_info(session: &Session, nid: &str, position: usize) -> ParamInfo {
+    if session.function_entry(nid).is_some() {
+        let p = param_of(session, nid, position);
+        return ParamInfo {
+            name: p
+                .as_ref()
+                .and_then(|p| p["name"].as_str().map(str::to_string)),
+            ty: p.and_then(|p| p["type"].as_str().map(str::to_string)),
+            libc: false,
+        };
+    }
+    let function = crate::layouts::function_name(session, nid);
+    let pages = session.freebsd_pages();
+    let libc = atlas_choices::libc::libc_page(pages.iter().map(|(_, p)| p), &function).is_some();
+    match session.freebsd_param(nid, position) {
+        Some((name, ty)) => ParamInfo {
+            name,
+            ty: Some(ty),
+            libc,
+        },
+        None => ParamInfo {
+            libc,
+            ..ParamInfo::default()
+        },
+    }
+}
+
+/// The set bound to argument `position` of `nid`, and the binding: its own, a libc page's name
+/// for it, else its type's, as the decompiler reads them.
 fn bound(session: &Session, nid: &str, position: usize) -> Option<sets::Binding> {
     let name = crate::layouts::function_name(session, nid);
-    let ty = param_type(session, nid, position);
-    sets::bound_to_param(
-        &sets::bindings(session.names()),
-        &name,
+    let info = param_info(session, nid, position);
+    let all = sets::bindings(session.names());
+    if info.libc {
+        if let Some(b) = info
+            .name
+            .as_deref()
+            .and_then(|p| sets::bound_to_libc_param(&all, &name, p))
+        {
+            return Some(b.clone());
+        }
+    }
+    sets::bound_to_param(&all, &name, position, info.ty.as_deref()).cloned()
+}
+
+/// A type a set may be bound to: a typedef the C spells, not a standard type a names file sizes
+/// (`int32_t` is every integer's, `clockid_t` a clock's), nor anything through a pointer.
+pub fn bindable_type(ty: &str) -> Option<String> {
+    let t = sets::bare_type(ty)?;
+    let standard = atlas_shared::types::SIZES.iter().any(|(n, _)| *n == t);
+    (!standard && !t.starts_with("struct ") && !t.starts_with("enum ")).then_some(t)
+}
+
+/// The prefixes a type's words propose: `clockid_t` proposes `CLOCKID_` and `CLOCK_`.
+fn type_prefixes(ty: &str) -> BTreeSet<String> {
+    let t = ty.strip_suffix("_t").unwrap_or(ty);
+    let mut out = BTreeSet::new();
+    for w in t.split('_').filter(|w| w.len() >= 3) {
+        out.insert(format!("{}_", w.to_uppercase()));
+        for suffix in ["id", "type", "kind", "mode", "flags", "s"] {
+            if let Some(stem) = w.strip_suffix(suffix).filter(|s| s.len() >= 3) {
+                out.insert(format!("{}_", stem.to_uppercase()));
+            }
+        }
+    }
+    out
+}
+
+/// The tree families are proposed from: `11` where it is pinned, else the first.
+fn proposal_tree(session: &Session) -> Option<String> {
+    let trees = &session.tools().settings().ok()?.trees;
+    trees
+        .iter()
+        .find(|t| t.name == "11")
+        .or(trees.first())
+        .map(|t| t.name.clone())
+}
+
+/// The families the parameter's type and name propose, read as text: `(family, defines, why)`,
+/// the type's first, each most defines first.
+fn text_families(session: &Session, info: &ParamInfo) -> Vec<(Family3, usize, String)> {
+    let Some(tree) = proposal_tree(session) else {
+        return Vec::new();
+    };
+    let Some(defines) = session.tools().defines(&tree) else {
+        return Vec::new();
+    };
+    let mut asked: Vec<(BTreeSet<String>, String)> = Vec::new();
+    if let Some(ty) = info.ty.as_deref().and_then(bindable_type) {
+        asked.push((type_prefixes(&ty), format!("the parameter's type {ty}")));
+    }
+    if let Some(name) = &info.name {
+        asked.push((
+            atlas_external::constants::name_prefixes(name),
+            format!("the parameter's name {name}"),
+        ));
+    }
+    let mut out: Vec<(Family3, usize, String)> = Vec::new();
+    for (prefixes, why) in asked {
+        for (header, prefix, n) in defines.propose(prefixes.iter().map(String::as_str)) {
+            let f = (tree.clone(), header, prefix);
+            if !out.iter().any(|(g, _, _)| *g == f) {
+                out.push((f, n, why.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// `type` where a binding is the type's, else `own`.
+fn via(b: &sets::Binding) -> String {
+    if matches!(b.target, Target::Type(_)) {
+        "type".into()
+    } else {
+        "own".into()
+    }
+}
+
+/// The row of argument `position` of `nid`, which callers pass `passed`; its proposal read as text
+/// alone ([`text_families`]), so the list asks no compiler.
+fn argument_row(
+    session: &Session,
+    resolved: &[(sets::Set, Option<String>)],
+    (nid, position): (&str, usize),
+    passed: &[(i64, usize)],
+) -> ArgumentRow {
+    let info = param_info(session, nid, position);
+    let binding = bound(session, nid, position);
+    let proposal = match &binding {
+        Some(_) => None,
+        None => covering_all(resolved, passed)
+            .or_else(|| {
+                text_families(session, &info)
+                    .first()
+                    .map(|((_, _, prefix), _, _)| format!("{prefix}*"))
+            })
+            .or_else(|| {
+                let (s, n) = best_set(resolved, passed)?;
+                (n > 0).then_some(s)
+            }),
+    };
+    ArgumentRow {
+        nid: nid.to_string(),
         position,
-        ty.as_deref(),
-    )
-    .cloned()
+        function: crate::layouts::function_name(session, nid),
+        param: info.name,
+        ty: info.ty,
+        passed: passed.len(),
+        set: binding.as_ref().map(|b| b.set.clone()),
+        via: binding.as_ref().map(via),
+        proposal,
+    }
+}
+
+/// An existing set naming every value passed, where one does.
+fn covering_all(
+    resolved: &[(sets::Set, Option<String>)],
+    passed: &[(i64, usize)],
+) -> Option<String> {
+    if passed.is_empty() {
+        return None;
+    }
+    resolved
+        .iter()
+        .find(|(s, _)| passed.iter().all(|(v, _)| sets::names_value(s, *v)))
+        .map(|(s, _)| s.name.clone())
+}
+
+/// The set naming most of the values passed, and how many.
+fn best_set(
+    resolved: &[(sets::Set, Option<String>)],
+    passed: &[(i64, usize)],
+) -> Option<(String, usize)> {
+    resolved
+        .iter()
+        .map(|(s, _)| {
+            let n = passed
+                .iter()
+                .filter(|(v, _)| sets::names_value(s, *v))
+                .count();
+            (s.name.clone(), n)
+        })
+        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
 }
 
 /// The list of [`List`].
@@ -141,7 +337,6 @@ pub fn list(session: &Session) -> List {
         ("type", "bound to a type"),
         ("param", "bound to a parameter or a field"),
         ("unbound", "bound to nothing yet"),
-        ("proposed", "proposed"),
     ]
     .into_iter()
     .map(|(id, label)| Group {
@@ -175,31 +370,195 @@ pub fn list(session: &Session) -> List {
             position: None,
         });
     }
-    for (nid, position, passed) in passed_everywhere(session) {
-        if bound(session, &nid, position).is_some() {
-            continue;
-        }
-        let words: Vec<String> = passed.iter().map(|(v, _)| sets::value_words(*v)).collect();
-        groups[3].rows.push(Row {
-            name: format!(
-                "{} · arg {position}",
-                crate::layouts::function_name(session, &nid)
-            ),
-            sub: format!("callers pass {}; no set names them", words.join(", ")),
-            badge: "no set".into(),
-            values: passed.len(),
-            nid: Some(nid),
-            position: Some(position),
-        });
-    }
-    // The arguments with the most values passed first: they gain most from a set.
-    groups[3]
-        .rows
-        .sort_by(|a, b| b.values.cmp(&a.values).then(a.name.cmp(&b.name)));
+    let mut arguments: Vec<ArgumentRow> = passed_everywhere(session)
+        .iter()
+        .map(|(nid, position, passed)| argument_row(session, &resolved, (nid, *position), passed))
+        .collect();
+    arguments.sort_by(|a, b| {
+        a.function
+            .cmp(&b.function)
+            .then(a.position.cmp(&b.position))
+    });
     List {
         library: session.library().to_string(),
         groups,
+        arguments,
     }
+}
+
+/// A value callers pass, and the name the bound set gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PassedValue {
+    pub value: i64,
+    pub words: String,
+    pub sites: usize,
+    pub name: Option<String>,
+}
+
+/// A FreeBSD family proposed for an argument, read: what it covers, and its first `#define`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FamilyProposal {
+    pub family: Family3,
+    pub why: String,
+    pub defines: usize,
+    pub covers: Vec<String>,
+    pub misses: Vec<String>,
+    /// `(commit, header, line)` of its first member: the source a binding made from it cites.
+    pub first: Option<(String, String, usize)>,
+    pub none: Option<String>,
+}
+
+/// What a new set for an argument is filled with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Make {
+    pub existing: Option<String>,
+    pub name: String,
+    pub from: Option<Family3>,
+    pub first: Option<(String, String, usize)>,
+    /// What it may be bound to, the proposed first.
+    pub targets: Vec<Target>,
+}
+
+/// One argument whole ([`argument`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Argument {
+    pub row: ArgumentRow,
+    pub passed: Vec<PassedValue>,
+    pub gaps: Vec<String>,
+    /// The sets that exist, those naming most first: `(set, how many it names)`.
+    pub sets: Vec<(String, usize)>,
+    pub families: Vec<FamilyProposal>,
+    pub make: Make,
+}
+
+/// How many families an argument is shown, each read by the pinned clang.
+const FAMILIES_SHOWN: usize = 6;
+
+/// Argument `position` of `nid` whole: what callers pass and the name the bound set gives each,
+/// the sets that exist, the FreeBSD families its type and name propose read and held to what is
+/// passed, those covering most first, and what a new set for it is filled with.
+pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argument, Refusal> {
+    if session.measured()["functions"].get(nid).is_none() {
+        return refuse(format!("{} measures no function {nid}", session.library()));
+    }
+    let record = &session.measured()["functions"][nid];
+    let passed = sets::passed(record, position);
+    let resolved = sets::sets(session.names(), &session.tools().families());
+    let row = argument_row(session, &resolved, (nid, position), &passed);
+    let set = row
+        .set
+        .as_ref()
+        .and_then(|n| resolved.iter().find(|(s, _)| &s.name == n))
+        .map(|(s, _)| s);
+    let info = param_info(session, nid, position);
+    let mut families: Vec<FamilyProposal> = text_families(session, &info)
+        .into_iter()
+        .take(FAMILIES_SHOWN)
+        .map(|((tree, header, prefix), defines, why)| {
+            let read = session.tools().families().family(&tree, &header, &prefix);
+            let (members, first, none) = match read {
+                Ok((_, commit, m)) => {
+                    let first = m
+                        .first()
+                        .map(|(_, _, l)| (commit.clone(), header.clone(), *l));
+                    (m, first, None)
+                }
+                Err(e) => (Vec::new(), None, Some(e)),
+            };
+            let (covers, misses): (Vec<_>, Vec<_>) = passed
+                .iter()
+                .partition(|(v, _)| members.iter().any(|(_, m, _)| m == v));
+            FamilyProposal {
+                family: (tree, header, prefix),
+                why,
+                defines: if members.is_empty() {
+                    defines
+                } else {
+                    members.len()
+                },
+                covers: covers.iter().map(|(v, _)| sets::value_words(*v)).collect(),
+                misses: misses.iter().map(|(v, _)| sets::value_words(*v)).collect(),
+                first,
+                none,
+            }
+        })
+        .collect();
+    // Those naming most of what is passed first; of two alike, the kernel's header before the
+    // guarded copy libc's headers carry of it.
+    families.sort_by(|a, b| {
+        b.covers
+            .len()
+            .cmp(&a.covers.len())
+            .then(a.none.is_some().cmp(&b.none.is_some()))
+            .then(
+                b.family
+                    .1
+                    .starts_with("sys/")
+                    .cmp(&a.family.1.starts_with("sys/")),
+            )
+    });
+    let mut covering: Vec<(String, usize)> = resolved
+        .iter()
+        .map(|(s, _)| {
+            let n = passed
+                .iter()
+                .filter(|(v, _)| sets::names_value(s, *v))
+                .count();
+            (s.name.clone(), n)
+        })
+        .collect();
+    covering.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let function = row.function.clone();
+    let ty = info.ty.as_deref().and_then(bindable_type);
+    let mut targets = Vec::new();
+    if let Some(t) = &ty {
+        targets.push(Target::Type(t.clone()));
+    }
+    match (&info.name, info.libc) {
+        (Some(p), true) => targets.push(Target::LibcParam {
+            function: function.clone(),
+            param: p.clone(),
+        }),
+        (_, true) => {}
+        (_, false) => targets.push(Target::Param {
+            function: function.clone(),
+            param: position,
+        }),
+    }
+    let best = families
+        .iter()
+        .find(|f| !f.covers.is_empty() && f.none.is_none());
+    let make = Make {
+        existing: covering_all(&resolved, &passed),
+        name: ty.clone().unwrap_or_else(|| match &info.name {
+            Some(p) => format!("{function}_{p}"),
+            None => format!("{function}_arg{position}"),
+        }),
+        from: best.map(|f| f.family.clone()),
+        first: best.and_then(|f| f.first.clone()),
+        targets,
+    };
+    Ok(Argument {
+        passed: passed
+            .iter()
+            .map(|(v, n)| PassedValue {
+                value: *v,
+                words: sets::value_words(*v),
+                sites: *n,
+                name: set.and_then(|s| s.name_of(*v)).map(str::to_string),
+            })
+            .collect(),
+        gaps: set.map_or_else(Vec::new, |s| {
+            sets::gaps(s, &passed)
+                .iter()
+                .map(|(v, _)| sets::value_words(*v))
+                .collect()
+        }),
+        sets: covering,
+        families,
+        make,
+        row,
+    })
 }
 
 /// A value of the set as the middle column shows it.
@@ -507,6 +866,8 @@ pub struct Yield {
     pub misses: Vec<String>,
     /// Why nothing was read.
     pub none: Option<String>,
+    /// `(commit, header, line)` of its first member: what a binding made from it cites.
+    pub first: Option<(String, String, usize)>,
 }
 
 /// What `prefix` in `header` of `tree` yields, held to what callers pass to `nid`'s argument
@@ -518,15 +879,19 @@ pub fn family(
     prefix: &str,
     at: Option<(&str, usize)>,
 ) -> Yield {
-    let (members, none) = match session.tools().families().family(tree, header, prefix) {
+    let (members, none, first) = match session.tools().families().family(tree, header, prefix) {
         Ok((_, _, m)) if m.is_empty() => (
             Vec::new(),
             Some(format!(
                 "{header} defines no integer constant named {prefix}*"
             )),
+            None,
         ),
-        Ok((_, _, m)) => (m, None),
-        Err(e) => (Vec::new(), Some(e)),
+        Ok((_, commit, m)) => {
+            let first = m.first().map(|(_, _, l)| (commit, header.to_string(), *l));
+            (m, None, first)
+        }
+        Err(e) => (Vec::new(), Some(e), None),
     };
     let passed = at
         .map(|(nid, p)| sets::passed(&session.measured()["functions"][nid], p))
@@ -542,6 +907,7 @@ pub fn family(
         covers: covers.iter().map(|(v, _)| sets::value_words(*v)).collect(),
         misses: misses.iter().map(|(v, _)| sets::value_words(*v)).collect(),
         none,
+        first,
     }
 }
 
@@ -887,5 +1253,32 @@ impl Session {
             Some(p.params.iter().map(|q| q.name.clone()).collect())
         };
         sets::check(doc, &self.tools().families(), &declares, &libc_params)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typedef_is_bindable_and_a_standard_type_is_not() {
+        assert_eq!(bindable_type("clockid_t").as_deref(), Some("clockid_t"));
+        assert_eq!(
+            bindable_type("const clockid_t").as_deref(),
+            Some("clockid_t")
+        );
+        // Control: every integer's type, a pointer and a structure name no set.
+        for not in ["int32_t", "int", "clockid_t *", "struct timespec"] {
+            assert_eq!(bindable_type(not), None, "{not}");
+        }
+    }
+
+    #[test]
+    fn a_type_s_words_propose_its_prefix() {
+        let p = type_prefixes("clockid_t");
+        assert!(p.contains("CLOCK_") && p.contains("CLOCKID_"), "{p:?}");
+        assert!(type_prefixes("sce_kernel_mode_t").contains("KERNEL_"));
+        // Control: a short word proposes nothing.
+        assert!(type_prefixes("id_t").is_empty());
     }
 }

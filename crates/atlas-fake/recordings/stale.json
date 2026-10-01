@@ -313,6 +313,13 @@
     [
       {
         "library": "libSceTiny",
+        "function": "lLMT9vJAck0"
+      },
+      "lLMT9vJAck0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
         "function": "NQu40oVObbY"
       },
       "NQu40oVObbY"
@@ -423,6 +430,7 @@
   "families": [],
   "headers": [],
   "arg_values": [],
+  "constant_arguments": [],
   "project": {
     "root": "tiny-stale",
     "store": {
@@ -431,7 +439,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351888
+          "bytes": 351976
         }
       ]
     },
@@ -447,8 +455,8 @@
       {
         "library": "libSceTiny",
         "named": true,
-        "entries": 73,
-        "mean_percent": 19.730282
+        "entries": 74,
+        "mean_percent": 19.801495
       }
     ],
     "sets": [
@@ -477,7 +485,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 351888
+          "bytes": 351976
         }
       ]
     }
@@ -573,7 +581,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 351888 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/firmware/9.00: 4 file(s), 351976 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 4,
             "total": 4,
@@ -593,12 +601,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 }
               ]
             },
@@ -618,8 +626,8 @@
               {
                 "library": "libSceTiny",
                 "named": true,
-                "entries": 73,
-                "mean_percent": 19.730282
+                "entries": 74,
+                "mean_percent": 19.801495
               }
             ],
             "sets": [
@@ -729,12 +737,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 }
               ]
             },
@@ -754,8 +762,8 @@
               {
                 "library": "libSceTiny",
                 "named": true,
-                "entries": 73,
-                "mean_percent": 19.730282
+                "entries": 74,
+                "mean_percent": 19.801495
               }
             ],
             "sets": [
@@ -851,12 +859,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 }
               ]
             },
@@ -876,8 +884,8 @@
               {
                 "library": "libSceTiny",
                 "named": true,
-                "entries": 73,
-                "mean_percent": 19.730282
+                "entries": 74,
+                "mean_percent": 19.801495
               },
               {
                 "library": "libSceTinyCaller",
@@ -943,12 +951,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 351888
+                  "bytes": 351976
                 }
               ]
             },
@@ -968,8 +976,8 @@
               {
                 "library": "libSceTiny",
                 "named": true,
-                "entries": 73,
-                "mean_percent": 19.828129
+                "entries": 74,
+                "mean_percent": 19.89802
               },
               {
                 "library": "libSceTinyCaller",

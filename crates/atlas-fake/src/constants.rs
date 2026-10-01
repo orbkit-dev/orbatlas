@@ -2,7 +2,10 @@
 //! edit's effect on them: a value named or not, a kind, a family, a binding, a set made or
 //! removed. What a family yields is not read again: a set given a family keeps the values it had.
 
-use atlas_api::{Binding, ConstantRow, ConstantSet, ConstantValue, Edit, StepList};
+use atlas_api::{
+    BindTarget, Binding, ConstantRow, ConstantSet, ConstantValue, Edit, Family, NamedValue,
+    SetKind, Source, StepList,
+};
 
 use crate::Fake;
 
@@ -24,7 +27,179 @@ impl Fake {
                 }
             }
         }
+        // ATL-15: every argument listed has its details, and each family they propose what it
+        // yields for the argument, as the dialog that makes a set previews it.
+        for list in &r.constants {
+            for row in &list.arguments {
+                let Some(d) = r
+                    .constant_arguments
+                    .iter()
+                    .find(|d| d.row.argument == row.argument)
+                else {
+                    gaps.push(format!(
+                        "no details of {} arg {}",
+                        row.function, row.argument.1
+                    ));
+                    continue;
+                };
+                for f in d.families.iter().filter(|f| f.none.is_none()) {
+                    let has = r.families.iter().any(|((l, g, a), _)| {
+                        *l == list.library && *g == f.family && a.as_ref() == Some(&row.argument)
+                    });
+                    if !has {
+                        gaps.push(format!(
+                            "no yield of {}{}* for {} arg {}",
+                            f.family.header, f.family.prefix, row.function, row.argument.1
+                        ));
+                    }
+                }
+            }
+        }
         gaps
+    }
+
+    /// A set made whole (ATL-15): listed, its view with the values its family is recorded to yield
+    /// and the person's, bound, and each argument the binding reaches showing it.
+    #[allow(clippy::too_many_arguments)]
+    fn make(
+        &mut self,
+        library: &str,
+        set: &str,
+        kind: SetKind,
+        from: &Option<Family>,
+        values: &[NamedValue],
+        bind: &Option<BindTarget>,
+        source: &Option<Source>,
+    ) {
+        let r = &mut self.recording;
+        if r.constant_sets
+            .iter()
+            .any(|s| s.library == library && s.name == set)
+        {
+            return;
+        }
+        let mut members: Vec<ConstantValue> = Vec::new();
+        if let Some(f) = from {
+            if let Some((_, y)) = r
+                .families
+                .iter()
+                .find(|((l, g, _), _)| l == library && g == f)
+            {
+                for (value, name, line) in &y.members {
+                    members.push(ConstantValue {
+                        value: *value,
+                        words: value.to_string(),
+                        name: name.clone(),
+                        origin: "freebsd".into(),
+                        from: format!("FreeBSD {} {}:{line}", f.tree, f.header),
+                        sites: 0,
+                        passed_to: vec![],
+                    });
+                }
+            }
+        }
+        for v in values {
+            members.retain(|m| m.value != v.value);
+            members.push(ConstantValue {
+                value: v.value,
+                words: v.value.to_string(),
+                name: v.name.clone(),
+                origin: "yours".into(),
+                from: format!(
+                    "a person's: value: {}",
+                    source.as_ref().map(Source::words).unwrap_or_default()
+                ),
+                sites: 0,
+                passed_to: vec![],
+            });
+        }
+        members.sort_by_key(|v| v.value);
+        let bindings: Vec<Binding> = bind
+            .iter()
+            .map(|t| Binding {
+                target: t.clone(),
+                label: format!("{t:?}"),
+                sources: source.iter().cloned().collect(),
+            })
+            .collect();
+        let badge = match (
+            members.iter().any(|m| m.origin == "freebsd"),
+            members.iter().any(|m| m.origin == "yours"),
+        ) {
+            (true, true) => "FreeBSD + yours",
+            (true, false) => "FreeBSD",
+            (false, true) => "yours",
+            (false, false) => "no values",
+        };
+        let group = match bind {
+            None => "unbound",
+            Some(BindTarget::Type { .. }) => "type",
+            Some(_) => "param",
+        };
+        for list in r.constants.iter_mut().filter(|l| l.library == library) {
+            if let Some(g) = list.groups.iter_mut().find(|g| g.id == group) {
+                g.rows.push(ConstantRow {
+                    name: set.into(),
+                    sub: bind
+                        .as_ref()
+                        .map_or_else(|| "bound to nothing yet".into(), |t| format!("{t:?}")),
+                    badge: badge.into(),
+                    values: members.len() as u32,
+                    argument: None,
+                });
+            }
+            for row in &mut list.arguments {
+                if row.set.is_none() && reaches(bind, row) {
+                    row.set = Some(set.into());
+                    row.via = Some(via(bind));
+                    row.proposal = None;
+                }
+            }
+        }
+        for d in &mut r.constant_arguments {
+            if d.row.set.is_none() && reaches(bind, &d.row) {
+                d.row.set = Some(set.into());
+                d.row.via = Some(via(bind));
+                d.row.proposal = None;
+                d.gaps = d
+                    .passed
+                    .iter()
+                    .filter(|p| !members.iter().any(|m| m.value == p.value))
+                    .map(|p| p.words.clone())
+                    .collect();
+                for p in &mut d.passed {
+                    p.name = members
+                        .iter()
+                        .find(|m| m.value == p.value)
+                        .map(|m| m.name.clone());
+                }
+            }
+        }
+        r.constant_sets.push(ConstantSet {
+            library: library.into(),
+            name: set.into(),
+            kind,
+            from: from.clone(),
+            unread: None,
+            source: from
+                .as_ref()
+                .map(|f| format!("FreeBSD {} {} {}*", f.tree, f.header, f.prefix))
+                .unwrap_or_default(),
+            bindings,
+            values: members,
+            gaps: vec![],
+            used_by: vec![],
+            preview: vec![],
+            steps: StepList {
+                name: set.into(),
+                group: "untouched".into(),
+                done: 0,
+                total: 0,
+                current: None,
+                steps: vec![],
+                sources: vec![],
+            },
+        });
     }
 
     fn set_mut(&mut self, library: &str, set: &str) -> Option<&mut ConstantSet> {
@@ -145,6 +320,15 @@ impl Fake {
                     }
                 }
             }
+            Edit::ConstantMake {
+                library,
+                set,
+                kind,
+                from,
+                values,
+                bind,
+                source,
+            } => self.make(library, set, *kind, from, values, bind, source),
             Edit::ConstantRemove { library, set } => {
                 let r = &mut self.recording;
                 r.constant_sets
@@ -153,9 +337,46 @@ impl Fake {
                     for g in &mut list.groups {
                         g.rows.retain(|row| row.name != *set || g.id == "proposed");
                     }
+                    for row in &mut list.arguments {
+                        if row.set.as_ref() == Some(set) {
+                            row.set = None;
+                            row.via = None;
+                        }
+                    }
+                }
+                for d in &mut r.constant_arguments {
+                    if d.row.set.as_ref() == Some(set) {
+                        d.row.set = None;
+                        d.row.via = None;
+                        d.gaps.clear();
+                        for p in &mut d.passed {
+                            p.name = None;
+                        }
+                    }
                 }
             }
             _ => {}
         }
+    }
+}
+
+/// Whether a binding to `bind` reaches the argument of `row`: its own, or its type's.
+fn reaches(bind: &Option<BindTarget>, row: &atlas_api::ArgumentRow) -> bool {
+    match bind {
+        Some(BindTarget::Type { ty }) => row.ty.as_deref() == Some(ty.as_str()),
+        Some(BindTarget::Param { function, param }) => {
+            (function, *param) == (&row.argument.0, row.argument.1)
+        }
+        Some(BindTarget::LibcParam { function, param }) => {
+            *function == row.function && row.param.as_deref() == Some(param.as_str())
+        }
+        _ => false,
+    }
+}
+
+fn via(bind: &Option<BindTarget>) -> String {
+    match bind {
+        Some(BindTarget::Type { .. }) => "type".into(),
+        _ => "own".into(),
     }
 }
