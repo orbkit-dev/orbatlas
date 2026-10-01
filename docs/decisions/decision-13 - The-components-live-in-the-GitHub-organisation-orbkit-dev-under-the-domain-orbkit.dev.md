@@ -26,6 +26,5 @@ them. The owner creates the remotes.
 ## Consequences
 
 - Nothing published names the orbsdk organisation yet, so no URL changes.
-- The local checkouts may stay under `~/src/orbsdk/` until the owner moves them; a path is not an
-  address.
+- The local checkouts live under `~/src/orbkit-dev/` (moved from `~/src/orbsdk/` on 2026-10-01).
 - Reversed only by the owner choosing another home.

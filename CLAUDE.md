@@ -50,7 +50,7 @@ that does the work.
 
 ## Git workflow (owner, 2026-09-30)
 
-- Agents work in their own worktree (`git worktree add ~/src/orbsdk/.worktrees/<name> -b <branch>`)
+- Agents work in their own worktree (`git worktree add ~/src/orbkit-dev/.worktrees/<name> -b <branch>`)
   and never move `main`: no push to `main`, and no change to git settings such as
   `receive.denyCurrentBranch`.
 - `main` moves only in the main checkout, by `git merge --ff-only <branch>`, when that checkout is
