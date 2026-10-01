@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::ceilings::Corpus;
 use atlas_image::callsites::{self, Class};
-use atlas_measure::ceilings::Corpus;
 
 /// The first line of every cache entry; a change to what an entry holds changes it.
 pub const SCHEMA: &str = "ps4-abi-xrefs/1";
@@ -34,12 +34,12 @@ fn code_digest() -> String {
     for (name, text) in [
         (
             "callsites.rs",
-            include_bytes!("../../../atlas-image/src/callsites.rs").as_slice(),
+            include_bytes!("../../atlas-image/src/callsites.rs").as_slice(),
         ),
         ("xrefs.rs", include_bytes!("xrefs.rs").as_slice()),
         (
             "sce.rs",
-            include_bytes!("../../../atlas-image/src/sce.rs").as_slice(),
+            include_bytes!("../../atlas-image/src/sce.rs").as_slice(),
         ),
     ] {
         material.extend_from_slice(name.as_bytes());
@@ -94,7 +94,7 @@ pub fn sources(
             .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
             .filter(|(_, p)| p.is_dir())
             .collect();
-        ids.sort_by_key(|(id, _)| atlas_measure::corpus::rank(id));
+        ids.sort_by_key(|(id, _)| crate::corpus::rank(id));
         for (id, root) in ids {
             let corpus = Corpus::scan(&root, &id)?;
             out.push(Source { id, corpus });
@@ -195,7 +195,7 @@ impl Index {
             let i = &self.images[s.image as usize];
             (
                 u8::from(i.corpus != SYSTEM),
-                atlas_measure::corpus::rank(&i.corpus),
+                crate::corpus::rank(&i.corpus),
                 i.label.clone(),
                 s.at,
             )
@@ -342,7 +342,7 @@ fn entry(corpus: &str, label: &str, path: &Path, cache: Option<&Path>, digest: &
         text: Err(e),
         cached: false,
     };
-    if let Err(e) = atlas_measure::corpus::check_scope(path) {
+    if let Err(e) = crate::corpus::check_scope(path) {
         return failed(e);
     }
     // Hashed as it is read, so an image whose entry is cached is never held whole.
@@ -530,53 +530,27 @@ pub enum Run {
     NotReached(String),
 }
 
-/// What [`run_at`] looks in for a library: its own measurement under [`SYSTEM`], then each
-/// `measured_dir/callers/<id>/<lib>.json` (`corpus::read_all`), as `(corpus id, file, document)`.
-pub fn run_files(
-    measured: &Value,
-    measured_dir: Option<&Path>,
-) -> Result<Vec<(String, String, Value)>, String> {
+/// What [`run_at`] looks in for a library: its own measurement under [`SYSTEM`], then each of
+/// `corpora` (its `measured/callers/<id>/<lib>.json`, read by the caller), as `(corpus id, file,
+/// document)`.
+pub fn run_files(measured: &Value, corpora: Vec<Value>) -> Vec<(String, String, Value)> {
     let library = measured["library"].as_str().unwrap_or("");
     let mut files = vec![(
         SYSTEM.to_string(),
         format!("measured/{library}.json"),
         measured.clone(),
     )];
-    if let Some(dir) = measured_dir {
-        for doc in atlas_generate::inputs::read_corpora(dir, library)? {
-            let id = atlas_format::measured::read::<atlas_format::callers::Id>(&doc["corpus"])
-                .map(|c| c.id)
-                .unwrap_or_default();
-            files.push((
-                id.clone(),
-                format!("measured/callers/{id}/{library}.json"),
-                doc,
-            ));
-        }
-    }
-    Ok(files)
-}
-
-/// The function `[start, end)` of `image` listed from its file, read only, which must still be the
-/// bytes the index read.
-pub fn caller_listing(
-    image: &Image,
-    start: u64,
-    end: u64,
-    naming: &atlas_decomp::listing::Naming,
-) -> Result<Vec<atlas_decomp::listing::Line>, String> {
-    let raw = std::fs::read(&image.path).map_err(|e| format!("{}: {e}", image.path.display()))?;
-    let found = sha256(&raw);
-    if found != image.sha256 {
-        return Err(format!(
-            "{} has changed since it was indexed (sha256 {found}, not {}): run `ps4-abi xrefs`",
-            image.path.display(),
-            image.sha256
+    for doc in corpora {
+        let id = atlas_format::measured::read::<atlas_format::callers::Id>(&doc["corpus"])
+            .map(|c| c.id)
+            .unwrap_or_default();
+        files.push((
+            id.clone(),
+            format!("measured/callers/{id}/{library}.json"),
+            doc,
         ));
     }
-    let listed = atlas_image::image::Image::read(raw)
-        .map_err(|e| format!("{}: {e}", image.path.display()))?;
-    atlas_decomp::listing::list_range(&listed, start, end, naming)
+    files
 }
 
 /// The run at `site` of `nid`, looked up in `files`: `(corpus id, file name, document)`, the callee's

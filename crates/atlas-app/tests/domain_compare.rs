@@ -4,7 +4,8 @@
 //! ABI-120: the alignment `=` draws, on sequences whose answer is known by construction, each with
 //! its control.
 
-use atlas_app::domain::compare::{align, functions, normalized_c};
+use atlas_decomp::compare::{align, normalized_c};
+use atlas_format::compare::functions;
 use serde_json::json;
 
 fn lines(text: &str) -> Vec<String> {

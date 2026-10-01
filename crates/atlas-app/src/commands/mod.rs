@@ -46,17 +46,3 @@ impl Io<'_> {
         let _ = self.out.write_all(text.as_bytes());
     }
 }
-
-/// A command run over buffers: its code, its output and its diagnostics, for a test.
-pub fn captured(run: impl FnOnce(&mut Io<'_>) -> i32) -> (i32, String, String) {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run(&mut Io {
-        out: &mut out,
-        err: &mut err,
-    });
-    (
-        code,
-        String::from_utf8_lossy(&out).into_owned(),
-        String::from_utf8_lossy(&err).into_owned(),
-    )
-}

@@ -352,7 +352,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         &format!(
             "schema {}\n{TINY}:{TINY_FUNCTION}  written for the recording\n\
              {TINY}:{TINY_PAGE}  written for the recording\n",
-            crate::domain::sets::SCHEMA,
+            atlas_choices::sets::SCHEMA,
         ),
     )?;
     let (record, log) = run();

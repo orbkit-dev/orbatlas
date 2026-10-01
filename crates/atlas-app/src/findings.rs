@@ -441,7 +441,7 @@ fn usage(session: &Session, nid: &str) -> Vec<Finding> {
     let mut corpora: Vec<(String, String, &Value)> = Vec::new();
     if record["usage"].is_object() {
         corpora.push((
-            crate::domain::xrefs::SYSTEM.to_string(),
+            atlas_measure::xrefs::SYSTEM.to_string(),
             "system modules".into(),
             &record["usage"],
         ));

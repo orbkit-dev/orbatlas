@@ -3,7 +3,8 @@
 
 //! Measures a library into measured/: the probe's runs over an image ([`ingest`]), the call sites of
 //! every caller corpus ([`ceilings`], [`corpus`]), and a console's runs cut from its klog
-//! ([`hardware`]). Carried from ps4-abi's abi-core (ATL-5.7). The platform's images are
+//! ([`hardware`]); and, for the application, the store's image of a measurement ([`module_cache`])
+//! and every site that refers to an export ([`xrefs`]). Carried from ps4-abi's abi-core (ATL-5.7). The platform's images are
 //! atlas-image's, the running is atlas-probe's, FreeBSD's syscall table and ps4libdoc's names
 //! atlas-external's, and the format and the validator every file is held to atlas-format's
 //! (decision-8).
@@ -20,8 +21,10 @@ pub mod hardware;
 pub mod hints;
 pub mod images;
 pub mod ingest;
+pub mod module_cache;
 pub mod variadic;
 pub mod wrappers;
+pub mod xrefs;
 
 // decision-3: the firmware table and the roots' platforms, which atlas-generate reads too.
 pub use atlas_shared::{firmware, roots};

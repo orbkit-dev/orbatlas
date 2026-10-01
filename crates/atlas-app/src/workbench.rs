@@ -327,13 +327,6 @@ pub const DOC_SOURCE_FORMS: &str = "console-run <run> · reading <image> <0xaddr
 pub const ARITY_SOURCE_FORMS: &str =
     "freebsd <commit> <page:line> · console-run <run> · reading <image> <0xaddr>";
 
-/// What a person types for an error (decision-33).
-pub const ERROR_FORMS: &str = "<code> <text>: sets that error · <code> alone: removes it";
-
-/// What a person types for a see_also (decision-33).
-pub const SEE_ALSO_FORMS: &str =
-    "name(section): a declared function or a FreeBSD page; again where it is listed removes it";
-
 /// The source a typed value needs, and which entry carries it; `None` for a function's name, which
 /// its hash backs, and a field's offset, which is measured.
 pub fn source_after(target: Target) -> Option<(Sourced, &'static str)> {

@@ -220,7 +220,7 @@ pub fn open(
     let hints = home.map(|h| h.join(".cache/ps4-abi-hints"));
     let inputs = Inputs {
         corpora: Some(store.root.join("ps4").join("callers")),
-        xrefs_cache: home.map(crate::domain::xrefs::cache_dir),
+        xrefs_cache: home.map(atlas_measure::xrefs::cache_dir),
         hints: hints.filter(|h| h.is_dir()),
         home: home.map(Path::to_path_buf),
         ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)

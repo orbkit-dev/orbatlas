@@ -41,7 +41,7 @@ pub fn choices(root: &Path, sets: &Path) -> Choices {
         .collect();
     Choices {
         libraries,
-        sets: crate::domain::sets::names_in(sets),
+        sets: atlas_choices::sets::names_in(sets),
     }
 }
 
@@ -57,12 +57,14 @@ pub struct Set {
 /// Set `name` of `sets`, resolved against `root`'s measured/ and external/ps4libdoc; refused where a
 /// function of it is not measured, or none is.
 pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
-    let set = crate::domain::sets::load(sets, name)?;
-    let exports = crate::domain::sets::Exports::load(
-        &under(root, "measured"),
+    let set = atlas_choices::sets::load(sets, name)?;
+    let measured = under(root, "measured");
+    let exports = atlas_choices::sets::Exports::load(
+        &measured,
+        &atlas_generate::generate::measured_libraries(&measured),
         &under(root, "external/ps4libdoc"),
     )?;
-    let (resolved, faults) = crate::domain::sets::resolve(&set, &exports);
+    let (resolved, faults) = atlas_choices::sets::resolve(&set, &exports);
     if !faults.is_empty() {
         return Err(faults.join("\n"));
     }
@@ -80,7 +82,7 @@ pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
     Ok(Set {
         name: name.to_string(),
         library,
-        members: crate::domain::sets::members(&resolved),
+        members: atlas_choices::sets::members(&resolved),
     })
 }
 

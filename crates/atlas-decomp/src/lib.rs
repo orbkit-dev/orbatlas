@@ -9,6 +9,7 @@
 //! - [`ghidra_facts`]: what names/, measured/, FreeBSD and libc say, as decomp's commands.
 //! - [`listing`]: one function's disassembly as lines of spans, named and marked.
 //! - [`c`]: the C as lines, each name and type told what it rests on.
+//! - [`compare`]: two listings or two readings of C of one function aligned.
 //!
 //! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
 //! are built from the user's image at run time and dropped. decomp's path is the caller's
@@ -16,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod c;
+pub mod compare;
 pub mod decomp;
 pub mod ghidra_facts;
 pub mod listing;

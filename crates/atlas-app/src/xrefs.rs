@@ -3,18 +3,40 @@
 
 //! A function's cross-references (ABI-65, doc-5 §3.5): every site that calls it, each with whether a
 //! ceiling run reached it, and a caller's code at the call, read only, with what the run saw there.
-//! The index is `crate::domain::xrefs`, built on first use and cached outside the repository. ⚠ Nothing
+//! The index is atlas-measure's `xrefs`, built on first use and cached outside the repository. ⚠ Nothing
 //! here is written anywhere: a caller's code, like the function's own, is shown and dropped.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::domain::xrefs::{self, Index, Run, Site};
 use atlas_decomp::listing::{Line, Naming};
+use atlas_measure::xrefs::{self, Index, Run, Site};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::Session;
+
+/// The function `[start, end)` of `image` listed from its file, read only, which must still be the
+/// bytes the index read.
+pub fn caller_listing(
+    image: &xrefs::Image,
+    start: u64,
+    end: u64,
+    naming: &Naming,
+) -> Result<Vec<Line>, String> {
+    let raw = std::fs::read(&image.path).map_err(|e| format!("{}: {e}", image.path.display()))?;
+    let found = xrefs::sha256(&raw);
+    if found != image.sha256 {
+        return Err(format!(
+            "{} has changed since it was indexed (sha256 {found}, not {}): run `ps4-abi xrefs`",
+            image.path.display(),
+            image.sha256
+        ));
+    }
+    let listed = atlas_image::image::Image::read(raw)
+        .map_err(|e| format!("{}: {e}", image.path.display()))?;
+    atlas_decomp::listing::list_range(&listed, start, end, naming)
+}
 
 /// Where the index and the runs are read from.
 #[derive(Debug, Clone)]
@@ -167,7 +189,12 @@ impl Xrefs {
     /// The runs, the library's own image and its labels, for `session`.
     fn context(&self, session: &Session) -> Result<Context, String> {
         let measured = session.measured();
-        let files = xrefs::run_files(measured, self.config.measured_dir.as_deref())?;
+        let library = measured["library"].as_str().unwrap_or("");
+        let corpora = match self.config.measured_dir.as_deref() {
+            Some(dir) => atlas_generate::inputs::read_corpora(dir, library)?,
+            None => Vec::new(),
+        };
+        let files = xrefs::run_files(measured, corpora);
         let own_image = measured["image"]["sha256"]
             .as_str()
             .unwrap_or("")
@@ -267,7 +294,7 @@ impl Xrefs {
                 "{:#x} lies in no function .eh_frame lists, so there is nothing to list",
                 site.at
             )),
-            Some((start, end)) => xrefs::caller_listing(
+            Some((start, end)) => caller_listing(
                 image,
                 start,
                 end,

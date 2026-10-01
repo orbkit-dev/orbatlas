@@ -3,8 +3,8 @@
 
 //! The version selected beside a second one (decision-29 §7, ABI-120): another firmware of the
 //! platform, or another SDK arm of the selected function's gates. What differs per function and per
-//! layout is abi-core's (`crate::domain::compare`); this holds which two versions, and lays the two
-//! listings, or the two readings of C, side by side. Nothing of either is written anywhere.
+//! layout is atlas-format's `compare`, the two listings or readings of C aligned atlas-decomp's;
+//! this holds which two versions, and lays them side by side. Nothing of either is written anywhere.
 
 use std::collections::BTreeMap;
 
@@ -135,8 +135,8 @@ pub fn start(session: &Session, b: Selection, nid: Option<&str>) -> Result<Compa
             ));
         };
         let (ta, tb) = (a.tag(), b.tag());
-        functions = crate::domain::compare::functions(da, db, &ta, &tb);
-        layouts = crate::domain::compare::layouts(da, db, &ta, &tb);
+        functions = atlas_format::compare::functions(da, db, &ta, &tb);
+        layouts = atlas_format::compare::layouts(da, db, &ta, &tb);
     } else if let Some(nid) = nid {
         let record = session.record(nid);
         let arm_a = effective_arm(session, nid);
@@ -195,7 +195,7 @@ pub fn rows(session: &Session, code: &Code, c: &Compare, nid: &str) -> Result<Ve
     }
     let la = code.lines_of(session, da, nid)?;
     if c.is_arms() {
-        let marked = crate::domain::compare::gate_lines(&la, &da["functions"][nid]);
+        let marked = atlas_decomp::compare::gate_lines(&la, &da["functions"][nid]);
         return Ok(la
             .iter()
             .enumerate()
@@ -210,11 +210,11 @@ pub fn rows(session: &Session, code: &Code, c: &Compare, nid: &str) -> Result<Ve
         return Err(absent(&c.b));
     }
     let lb = code.lines_of(session, db, nid)?;
-    let aligned = crate::domain::compare::listings(
+    let aligned = atlas_decomp::compare::listings(
         &la,
-        crate::domain::compare::range(&la),
+        atlas_decomp::compare::range(&la),
         &lb,
-        crate::domain::compare::range(&lb),
+        atlas_decomp::compare::range(&lb),
     );
     Ok(aligned
         .into_iter()
@@ -292,13 +292,13 @@ pub fn c_rows(session: &Session, code: &Code, c: &Compare, nid: &str) -> Result<
     let cb = side(db, b, &c.b)?;
     let na: Vec<String> = ca
         .iter()
-        .map(|t| crate::domain::compare::normalized_c(t))
+        .map(|t| atlas_decomp::compare::normalized_c(t))
         .collect();
     let nb: Vec<String> = cb
         .iter()
-        .map(|t| crate::domain::compare::normalized_c(t))
+        .map(|t| atlas_decomp::compare::normalized_c(t))
         .collect();
-    Ok(crate::domain::compare::align(&na, &nb)
+    Ok(atlas_decomp::compare::align(&na, &nb)
         .into_iter()
         .map(|(i, j)| Row {
             a: i.map(|i| ca[i].clone()),

@@ -24,7 +24,6 @@ pub mod code;
 pub mod commands;
 pub mod compare;
 pub mod constants;
-pub mod domain;
 pub mod findings;
 pub mod generator;
 pub mod globals;
@@ -32,6 +31,7 @@ pub mod history;
 pub mod launch;
 pub mod layouts;
 pub mod marks;
+pub mod sets;
 pub mod settings;
 pub mod source_form;
 pub mod steps;
@@ -968,7 +968,7 @@ impl atlas_generate::flows::Libraries for Session {
         let mut all = self.unmeasured_known.borrow_mut();
         let names = all.entry(library.to_string()).or_insert_with(|| {
             let mut out = std::collections::BTreeMap::new();
-            for dir in crate::domain::module_cache::LIBRARY_DIRS {
+            for dir in atlas_measure::module_cache::LIBRARY_DIRS {
                 let source = format!("/{dir}/{library}.sprx");
                 if let Ok(known) =
                     atlas_external::ps4libdoc::known_names(library, &source, external)
@@ -4960,21 +4960,6 @@ impl Session {
                     self.selection.tag()
                 )
             })
-    }
-
-    /// Whether `measured` is the platform's reference image, the one names/' addresses are in
-    /// (decision-29 §2).
-    pub fn is_reference_image(&self, measured: &Value) -> bool {
-        let reference = if self.lib.reference == self.lib.declared() {
-            Some(&self.lib.measured)
-        } else {
-            self.lib
-                .older
-                .iter()
-                .find(|(f, _)| *f == self.lib.reference)
-                .map(|(_, d)| d)
-        };
-        reference.is_some_and(|r| r["image"]["sha256"] == measured["image"]["sha256"])
     }
 
     /// The current library's measurement at `firmware` on the selected platform, as the generator

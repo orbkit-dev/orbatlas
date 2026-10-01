@@ -5,7 +5,8 @@
 //! library's measurement ([`measured::Measured`]: a function record, its floors and ceilings with
 //! their bases kept apart, its layouts and gates), of a caller corpus ([`callers::Corpus`]) and of a
 //! console's runs ([`hardware::Hardware`], [`runs`]); the conventions they are written in
-//! ([`measured`], [`schema`]); and the validator every file is held to ([`validate`]).
+//! ([`measured`], [`schema`]); the validator every file is held to ([`validate`]); and two
+//! measurements of a library compared ([`compare`]).
 //!
 //! ⚠ A read model loses nothing: what it does not type it keeps (`rest`), so a file the validator
 //! accepts, read and written back, is the file (tests/models.rs, over the reference data). A model
@@ -18,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 pub mod callers;
+pub mod compare;
 pub mod hardware;
 pub mod measured;
 pub mod schema;

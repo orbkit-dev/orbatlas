@@ -44,7 +44,7 @@ pub struct Code {
     /// Whether decomp's print options are sent (ABI-166): always, but for a test's control.
     print_options: bool,
     /// Per library nothing measures and firmware, the image the store holds of it
-    /// ([`crate::domain::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
+    /// ([`atlas_measure::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
     /// there is none (ABI-136.22).
     unmeasured: RefCell<BTreeMap<(String, String), Result<Unmeasured, String>>>,
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
@@ -64,7 +64,7 @@ impl Code {
     /// The image `measured` was measured from, looked up in `cache`
     /// (`<store>/ps4/firmware`, decision-32).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
-        let image = crate::domain::module_cache::open(cache, None, measured);
+        let image = atlas_measure::module_cache::open(cache, None, measured);
         Code {
             cache: cache.to_path_buf(),
             home: None,
@@ -93,7 +93,7 @@ impl Code {
         let key = (library.to_string(), firmware.to_string());
         let mut all = self.unmeasured.borrow_mut();
         let found = all.entry(key).or_insert_with(|| {
-            let image = crate::domain::module_cache::unmeasured(
+            let image = atlas_measure::module_cache::unmeasured(
                 &self.cache,
                 self.home.as_deref(),
                 library,
@@ -116,7 +116,7 @@ impl Code {
     /// ps4libdoc's names for the exports of the unmeasured image `measured` names; none for any
     /// other.
     fn unmeasured_names(&self, measured: &serde_json::Value) -> BTreeMap<String, String> {
-        if !crate::domain::module_cache::is_unmeasured(measured) {
+        if !atlas_measure::module_cache::is_unmeasured(measured) {
             return BTreeMap::new();
         }
         let key = (
@@ -303,7 +303,7 @@ impl Code {
         let image = images
             .entry(image_key(measured))
             .or_insert_with(|| {
-                crate::domain::module_cache::open(&self.cache, self.home.as_deref(), measured)
+                atlas_measure::module_cache::open(&self.cache, self.home.as_deref(), measured)
             })
             .as_ref()
             .map_err(Clone::clone)?;
@@ -610,7 +610,7 @@ impl Code {
                 .into_iter()
                 .filter(|l| l != own)
                 .collect();
-            let names = if crate::domain::module_cache::is_unmeasured(measured) {
+            let names = if atlas_measure::module_cache::is_unmeasured(measured) {
                 serde_json::Map::new()
             } else {
                 session.names().clone()

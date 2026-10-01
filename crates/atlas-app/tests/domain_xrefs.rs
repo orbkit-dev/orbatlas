@@ -11,8 +11,8 @@ use std::sync::OnceLock;
 
 mod support;
 
-use atlas_app::domain::xrefs::{self, Index, Run};
 use atlas_image::callsites::Class;
+use atlas_measure::xrefs::{self, Index, Run};
 use atlas_shared::nid;
 use serde_json::Value;
 

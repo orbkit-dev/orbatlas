@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atlas_external::ps4libdoc::ExportIndex;
-use atlas_generate::progress::{self, Group};
 use atlas_shared::nid;
 
 pub const SCHEMA: &str = "ps4-abi-set/1";
@@ -161,10 +160,14 @@ pub struct Exports {
 }
 
 impl Exports {
-    /// The functions of every `measured_dir/<lib>.json`, and `external`'s tables.
-    pub fn load(measured_dir: &Path, external: &Path) -> Result<Exports, String> {
+    /// The functions of each of `libraries`' `measured_dir/<lib>.json`, and `external`'s tables.
+    pub fn load(
+        measured_dir: &Path,
+        libraries: &[String],
+        external: &Path,
+    ) -> Result<Exports, String> {
         let mut measured: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for library in atlas_generate::generate::measured_libraries(measured_dir) {
+        for library in libraries {
             let path = measured_dir.join(format!("{library}.json"));
             let text =
                 std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -289,168 +292,6 @@ pub fn members(resolved: &[Resolved]) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-/// The layouts of `library` the set's `members` reach (ABI-138), by key: each an argument or the
-/// return of a member ([`progress::Row::reached_from`]), and every other layout bound to a structure
-/// that one of those is bound to (decision-22). What `tui --set` lists on the structure screen.
-pub fn layouts(
-    members: &BTreeSet<(String, String)>,
-    library: &progress::Library,
-) -> BTreeSet<String> {
-    let layouts = || {
-        library
-            .entries
-            .iter()
-            .map(|e| &e.row)
-            .filter(|r| r.kind == atlas_choices::names::Kind::Structure && !r.key.is_empty())
-    };
-    let reached: Vec<&progress::Row> = layouts()
-        .filter(|r| {
-            r.reached_from
-                .as_ref()
-                .is_some_and(|nid| members.contains(&(library.library.clone(), nid.clone())))
-        })
-        .collect();
-    let bound: BTreeSet<&str> = reached.iter().filter_map(|r| r.name.as_deref()).collect();
-    layouts()
-        .filter(|r| {
-            reached.iter().any(|x| x.key == r.key)
-                || r.name.as_deref().is_some_and(|n| bound.contains(n))
-        })
-        .map(|r| r.key.clone())
-        .collect()
-}
-
-/// One row of a set's progress: an entry, the library its row is from (none where nothing measured
-/// it), and its row.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Row {
-    pub resolved: Resolved,
-    pub library: Option<String>,
-    pub entry: progress::Entry,
-}
-
-/// Where a group comes in the order to name a set: what blocks the header first (contradicts), then
-/// what only a person's part is left on (exhausted), then the rest of the work by how far it is,
-/// then what nothing has touched, then what is done (ready), and last what libc declares, which is
-/// no one's to name here (ABI-145).
-pub fn naming_rank(group: Group) -> usize {
-    match group {
-        Group::Contradicts => 0,
-        Group::Exhausted => 1,
-        Group::InProgress => 2,
-        Group::Untouched => 3,
-        Group::Ready => 4,
-        Group::Linked => 5,
-        // Never a set's row: a set that names one queues it by its checklist (ABI-154).
-        Group::System => 6,
-    }
-}
-
-/// The rows of `resolved`, one per library measured that exports each entry, else one for the
-/// unmeasured export, from `libraries` (each measured library's progress, by name). In the order to
-/// name them: by [`naming_rank`], the measured before the unmeasured, then the higher percentage
-/// first, then the set's own order.
-pub fn rows(resolved: &[Resolved], libraries: &BTreeMap<String, progress::Library>) -> Vec<Row> {
-    let mut out: Vec<(usize, Row)> = Vec::new();
-    for (i, r) in resolved.iter().enumerate() {
-        let mut found = false;
-        for library in &r.measured {
-            let entry = libraries.get(library).and_then(|lib| {
-                lib.entries.iter().find(|e| {
-                    e.row.kind == atlas_choices::names::Kind::Function && e.row.key == r.nid
-                })
-            });
-            if let Some(entry) = entry {
-                found = true;
-                // ABI-154: a set that names a function only a system image exports queues it.
-                let mut entry = entry.clone();
-                if entry.group == Group::System {
-                    entry.group = progress::queue_group(&entry.row, &entry.faults);
-                }
-                out.push((
-                    i,
-                    Row {
-                        resolved: r.clone(),
-                        library: Some(library.clone()),
-                        entry,
-                    },
-                ));
-            }
-        }
-        if !found {
-            out.push((
-                i,
-                Row {
-                    resolved: r.clone(),
-                    library: None,
-                    entry: progress::unmeasured_entry(&r.nid, r.name.as_deref(), &r.known),
-                },
-            ));
-        }
-    }
-    out.sort_by(|(i, a), (j, b)| {
-        naming_rank(a.entry.group)
-            .cmp(&naming_rank(b.entry.group))
-            // Within a group, what is measured before what is not.
-            .then(a.library.is_none().cmp(&b.library.is_none()))
-            .then(
-                b.entry
-                    .row
-                    .progress
-                    .percent()
-                    .total_cmp(&a.entry.row.progress.percent()),
-            )
-            .then(i.cmp(j))
-    });
-    out.into_iter().map(|(_, r)| r).collect()
-}
-
-/// What `ps4-abi progress --set` prints: a summary line, then each row in the order to name it,
-/// with its library, group, percentage and next step.
-pub fn render(name: &str, rows: &[Row]) -> String {
-    let count = |g: Group| rows.iter().filter(|r| r.entry.group == g).count();
-    // The naming queue alone, as a library's progress counts it (ABI-145).
-    let queue: Vec<&Row> = rows.iter().filter(|r| r.entry.group.queued()).collect();
-    let mean = if queue.is_empty() {
-        0.0
-    } else {
-        queue
-            .iter()
-            .map(|r| r.entry.row.progress.percent())
-            .sum::<f64>()
-            / queue.len() as f64
-    };
-    let mut out = format!(
-        "set {name}: {} rows; ready {}, exhausted {}, in progress {}, untouched {}, contradicts {}; \
-         mean {mean:.1}%; linked by libc {}\n",
-        queue.len(),
-        count(Group::Ready),
-        count(Group::Exhausted),
-        count(Group::InProgress),
-        count(Group::Untouched),
-        count(Group::Contradicts),
-        count(Group::Linked),
-    );
-    for (i, r) in rows.iter().enumerate() {
-        let p = &r.entry.row.progress;
-        let next = progress::next_text(&r.entry);
-        let library = r
-            .library
-            .clone()
-            .unwrap_or_else(|| format!("not measured; {}", r.resolved.known.join(", ")));
-        out.push_str(&format!(
-            "  {:>3}. {} ({library})  {}  {:.0}% ({}/{})  {next}\n",
-            i + 1,
-            r.entry.row.shown(),
-            r.entry.group.word(),
-            p.percent(),
-            p.established(),
-            p.applicable()
-        ));
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,60 +341,5 @@ mod tests {
         assert!(e.contains(":1: the first line is"), "{e}");
         let e = read("t", &format!("schema {SCHEMA}\nsce.Kernel a\n")).expect_err("no shape");
         assert!(e.contains("not `[<library>:]<name or NID>`"), "{e}");
-    }
-
-    /// A library of `layouts`, each `(key, reached from, structure bound)`.
-    fn library(layouts: &[(&str, &str, Option<&str>)]) -> progress::Library {
-        let entry = |key: &str, from: &str, name: Option<&str>| progress::Entry {
-            row: progress::Row {
-                kind: atlas_choices::names::Kind::Structure,
-                key: key.into(),
-                name: name.map(str::to_string),
-                ready: false,
-                reached_from: Some(from.into()),
-                progress: progress::Progress {
-                    elements: Vec::new(),
-                    not_applicable: Vec::new(),
-                },
-                libc: None,
-                system: None,
-            },
-            faults: Vec::new(),
-            group: Group::Untouched,
-        };
-        progress::Library {
-            library: "libX".into(),
-            entries: layouts.iter().map(|(k, f, n)| entry(k, f, *n)).collect(),
-        }
-    }
-
-    fn keys(members: &[(&str, &str)], lib: &progress::Library) -> Vec<String> {
-        let members = members
-            .iter()
-            .map(|(l, n)| (l.to_string(), n.to_string()))
-            .collect();
-        layouts(&members, lib).into_iter().collect()
-    }
-
-    #[test]
-    fn a_sets_layouts_are_its_functions_and_those_bound_to_the_same_structure() {
-        let lib = library(&[
-            ("libX:A:arg0", "A", Some("S")),
-            ("libX:B:arg1", "B", Some("S")),
-            ("libX:B:arg2", "B", None),
-            ("libX:C:arg0", "C", Some("T")),
-        ]);
-        assert_eq!(
-            vec!["libX:A:arg0", "libX:B:arg1"],
-            keys(&[("libX", "A")], &lib)
-        );
-        assert_eq!(
-            vec!["libX:A:arg0", "libX:B:arg1", "libX:B:arg2"],
-            keys(&[("libX", "B")], &lib)
-        );
-        // The control: the binding taken away leaves only A's own; A of another library, nothing.
-        let unbound = library(&[("libX:A:arg0", "A", Some("S")), ("libX:B:arg1", "B", None)]);
-        assert_eq!(vec!["libX:A:arg0"], keys(&[("libX", "A")], &unbound));
-        assert!(keys(&[("libY", "A")], &lib).is_empty());
     }
 }

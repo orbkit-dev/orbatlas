@@ -440,8 +440,7 @@ fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
     }
 }
 
-/// The session's sources, src/ and api/ (the Atlas trait over it, ATL-5.10b) but domain/ (abi-core's
-/// pieces, whose one write is the xrefs cache outside every repository) and tiny.rs (the synthetic
+/// The session's sources, src/ and api/ (the Atlas trait over it, ATL-5.10b) but tiny.rs (the synthetic
 /// project the recording is asked of, laid out in a scratch directory its caller gives, never by a
 /// front end): the editing model, and its one write (decision-35, ABI-136.2).
 fn sources() -> Vec<(PathBuf, String)> {
@@ -542,7 +541,7 @@ fn the_source_scan_can_see_what_it_counts() {
 /// pinned tree's syscalls.master (ABI-53), whose every proposal carries its source, and the pinned
 /// tree's manual page for a function, shown and never saved (ABI-66) — and never looks at a header
 /// or lists a directory. The console runs a doc's source offers (decision-24) are listed by
-/// atlas_measure::hardware::run_ids, from hardware/ and nowhere else, and the sets by atlas_app::domain::sets.
+/// atlas_measure::hardware::run_ids, from hardware/ and nowhere else, and the sets by atlas_choices::sets.
 #[test]
 fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     // "glob(" and "glob::": a directory searched by pattern; the word in `globals` is data (ABI-152).

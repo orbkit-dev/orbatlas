@@ -11,8 +11,8 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use atlas_app::domain::module_cache;
 use atlas_decomp::listing::{self, Line, Naming};
+use atlas_measure::module_cache;
 use atlas_shared::nid;
 use serde_json::Value;
 

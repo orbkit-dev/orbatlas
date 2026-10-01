@@ -41,7 +41,7 @@ pub struct LayoutRow {
     /// Its group in abi-core's progress model (ABI-105), and its percentage in tenths.
     pub group: atlas_generate::progress::Group,
     pub permille: u32,
-    /// The set's functions reach it (ABI-138, [`crate::domain::sets::layouts`]); `false` with no set.
+    /// The set's functions reach it (ABI-138, [`crate::sets::layouts`]); `false` with no set.
     pub in_set: bool,
 }
 
@@ -140,7 +140,7 @@ impl Layouts {
         members: Option<&BTreeSet<(String, String)>>,
     ) -> Layouts {
         let in_set = members
-            .map(|m| crate::domain::sets::layouts(m, &marks.progress))
+            .map(|m| crate::sets::layouts(m, &marks.progress))
             .unwrap_or_default();
         let entries = session.names()["structures"]
             .as_array()

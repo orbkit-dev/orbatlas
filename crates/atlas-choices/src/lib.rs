@@ -8,6 +8,8 @@
 //! - [`carry`], [`see_also`]: what a manual page a function takes is held to (decision-40, -33).
 //! - [`layout`]: a FreeBSD structure held to a measured layout (decision-20, -21).
 //! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (decision-38).
+//! - [`sets`]: `sets/<name>.list`, a person's list of functions to work on first, resolved against
+//!   what is measured and ps4libdoc's tables (decision-9).
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
 //!   (decision-8; the comparison is atlas_shared::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
@@ -28,3 +30,4 @@ pub mod measured;
 pub mod names;
 pub mod scopes;
 pub mod see_also;
+pub mod sets;
