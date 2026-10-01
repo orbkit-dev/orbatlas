@@ -1,0 +1,215 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The session: edits: structures.
+
+use crate::*;
+
+impl Session {
+    /// Bind a structure name to the layout measured at `key`. With an extent it starts as one run of
+    /// filler over all of it — the honest starting point, which the person then divides; without
+    /// one it can only be opaque.
+    pub fn name_structure(&mut self, key: &str, name: &str) -> Result<(), Refusal> {
+        let name = name.trim();
+        if name.is_empty() {
+            return refuse("a structure needs a name");
+        }
+        if let Some(i) = self.structure_entry(key) {
+            if let Some(entry) = self
+                .list_mut("structures")?
+                .get_mut(i)
+                .and_then(Value::as_object_mut)
+            {
+                let old = entry.insert("structure".into(), json!(name));
+                unsource(entry, &[json!("structure")]);
+                // Its comments follow it (ABI-98).
+                if let Some(old) = old {
+                    self.lib.comments.rename("structures", &old, &json!(name));
+                }
+            }
+            return Ok(());
+        }
+        let entry = match names::sizing_extent(&self.lib.measured["structures"][key]) {
+            Some(extent) => json!({"structure": name, "measured": key, "fields": [filler(extent)]}),
+            None => json!({"structure": name, "measured": key, "opaque": true}),
+        };
+        self.list_mut("structures")?.push(entry);
+        Ok(())
+    }
+
+    pub(crate) fn structure_mut(&mut self, key: &str) -> Result<&mut Map<String, Value>, Refusal> {
+        let Some(i) = self.structure_entry(key) else {
+            return refuse("name the structure first");
+        };
+        match self.list_mut("structures")?.get_mut(i) {
+            Some(Value::Object(entry)) => Ok(entry),
+            _ => refuse("that entry is not an object"),
+        }
+    }
+
+    /// Opaque drops the fields, which is what opaque means; un-opaque starts again from filler.
+    pub fn toggle_opaque(&mut self, key: &str) -> Result<(), Refusal> {
+        // The size of every layout it binds, as check takes it (decision-22).
+        let extent = self
+            .structure_entry(key)
+            .and_then(|i| names::structure_size(&self.list("structures")[i], &self.lib.measured));
+        let entry = self.structure_mut(key)?;
+        if entry.get("opaque") == Some(&Value::Bool(true)) {
+            let Some(extent) = extent else {
+                return refuse(
+                    "this layout has no measured extent, so opaque is the only honest declaration",
+                );
+            };
+            entry.remove("opaque");
+            entry.insert("fields".into(), json!([filler(extent)]));
+        } else {
+            entry.remove("fields");
+            entry.insert("opaque".into(), json!(true));
+        }
+        Ok(())
+    }
+
+    /// Mark the structure bound to `key` ready, or unmark it (ABI-104): the person's judgement.
+    pub fn toggle_structure_ready(&mut self, key: &str) -> Result<(), Refusal> {
+        toggle(self.structure_mut(key)?, "ready");
+        Ok(())
+    }
+
+    pub fn toggle_structure_unsure(&mut self, key: &str) -> Result<(), Refusal> {
+        toggle(self.structure_mut(key)?, "unsure");
+        Ok(())
+    }
+
+    pub fn add_field(&mut self, key: &str) -> Result<(), Refusal> {
+        let entry = self.structure_mut(key)?;
+        let fields = entry.entry("fields").or_insert_with(|| json!([]));
+        let none = Default::default();
+        let end = fields.as_array().into_iter().flatten().fold(0, |end, f| {
+            let size = f["type"]
+                .as_str()
+                .and_then(|t| atlas_shared::types::type_size(t, &none))
+                .unwrap_or(0);
+            end.max(f["offset"].as_u64().unwrap_or(0) + size)
+        });
+        if let Some(list) = fields.as_array_mut() {
+            // Named by its offset alone, which the layout's measurement backs; the placeholder
+            // type needs a source once a person sets it (decision-18).
+            list.push(
+                json!({"offset": end, "name": format!("field{end}"), "type": "uint8_t[1]",
+                             "sources": [{"for": ["name"], "kind": "measurement",
+                                          "fact": format!("the offset, {end}")}]}),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn remove_field(&mut self, key: &str, i: usize) -> Result<(), Refusal> {
+        if let Some(list) = self
+            .structure_mut(key)?
+            .get_mut("fields")
+            .and_then(Value::as_array_mut)
+        {
+            if i < list.len() {
+                list.remove(i);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_field(
+        &mut self,
+        key: &str,
+        i: usize,
+        part: Part,
+        text: &str,
+    ) -> Result<(), Refusal> {
+        let value = match part {
+            Part::Name => json!(text.trim()),
+            Part::Type => json!(text.trim()),
+            Part::Offset => match parse_offset(text) {
+                Some(n) => json!(n),
+                None => return refuse(format!("{text:?} is not an offset")),
+            },
+        };
+        let key_name = match part {
+            Part::Name => "name",
+            Part::Type => "type",
+            Part::Offset => "offset",
+        };
+        let field = self
+            .structure_mut(key)?
+            .get_mut("fields")
+            .and_then(|f| f.get_mut(i))
+            .and_then(Value::as_object_mut);
+        match field {
+            Some(field) => {
+                field.insert(key_name.into(), value);
+                if key_name != "offset" {
+                    unsource(field, &[json!(key_name)]);
+                }
+                Ok(())
+            }
+            None => refuse("no such field"),
+        }
+    }
+
+    /// The fields of the structure bound to `key`, all at once: what a split, a merge or a taken type
+    /// on the structure screen writes (ABI-68). Nothing here checks them; `check` does, on save.
+    pub fn replace_fields(&mut self, key: &str, fields: Vec<Value>) -> Result<(), Refusal> {
+        let entry = self.structure_mut(key)?;
+        if entry.get("opaque") == Some(&Value::Bool(true)) {
+            return refuse("an opaque structure has no fields: o makes it complete first");
+        }
+        entry.insert("fields".into(), Value::Array(fields));
+        self.lib.touch();
+        Ok(())
+    }
+
+    /// The definition of the structure bound to `key` the generator would write now, part by part,
+    /// or why there is none (doc-5 §7.3): the generator's own code.
+    pub fn structure_definition(
+        &self,
+        key: &str,
+    ) -> Result<atlas_generate::generate::Declaration, String> {
+        let i = self
+            .structure_entry(key)
+            .ok_or("no structure is bound to this layout")?;
+        let name = self.list("structures")[i]["structure"]
+            .as_str()
+            .unwrap_or("");
+        atlas_generate::generate::structure_definition(&self.lib.names, name)
+    }
+
+    /// The block the header will carry for the structure bound to `key`, every `_Static_assert`
+    /// with it, or why it carries none: the generator's own code (doc-5 §7.3).
+    pub fn structure_block(&self, key: &str) -> Result<Vec<String>, String> {
+        let i = self
+            .structure_entry(key)
+            .ok_or("no structure is bound to this layout")?;
+        let name = self.list("structures")[i]["structure"]
+            .as_str()
+            .unwrap_or("");
+        let names_dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
+        atlas_generate::generate::structure_block(
+            &self.lib.measured,
+            &self.lib.names,
+            name,
+            &atlas_generate::generate::names_input(names_dir, self.library()),
+        )
+    }
+
+    pub fn toggle_field_unsure(&mut self, key: &str, i: usize) -> Result<(), Refusal> {
+        let field = self
+            .structure_mut(key)?
+            .get_mut("fields")
+            .and_then(|f| f.get_mut(i))
+            .and_then(Value::as_object_mut);
+        match field {
+            Some(field) => {
+                toggle(field, "unsure");
+                Ok(())
+            }
+            None => refuse("no such field"),
+        }
+    }
+}

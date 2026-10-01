@@ -496,36 +496,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
                 | Kind::SetKind
                 | Kind::Values
                 | Kind::Gaps => manual(kind, names_entry),
-                Kind::Ready => {
-                    let missing: Vec<&str> = progress.missing().map(|e| e.what.as_str()).collect();
-                    let still = if missing.is_empty() {
-                        "nothing progress counts is open".to_string()
-                    } else {
-                        format!("still open: {}", missing.join(", "))
-                    };
-                    if linked {
-                        (
-                            State::Waiting,
-                            "linked by libc".to_string(),
-                            atlas_generate::progress::next_text(entry),
-                            false,
-                        )
-                    } else if entry.row.ready {
-                        (State::Done, "marked ready".to_string(), still, true)
-                    } else {
-                        let exhausted = if progress.exhausted() {
-                            " · exhausted: nothing but a person's choice is left"
-                        } else {
-                            ""
-                        };
-                        (
-                            State::Todo,
-                            "when the rest is done".to_string(),
-                            format!("{still}{exhausted}"),
-                            true,
-                        )
-                    }
-                }
+                Kind::Ready => ready_state(entry, linked),
             };
             let label = match (kind, position) {
                 (Kind::Param, Some(p)) => format!("arg {p}"),
@@ -559,8 +530,58 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
         })
         .collect();
 
-    // A step whose text a person wrote with no source behind it (ABI-136.19): named for what.
-    for s in &mut steps {
+    mark_unsourced(&mut steps, names_entry, params, &positions);
+    place_findings(&mut steps, findings);
+    list(
+        name,
+        entry.group,
+        progress.percent(),
+        entry.row.ready,
+        steps,
+    )
+}
+
+/// The Ready step of a function: linked by libc, marked ready, or what is still open.
+fn ready_state(entry: &Entry, linked: bool) -> (State, String, String, bool) {
+    let progress = &entry.row.progress;
+    let missing: Vec<&str> = progress.missing().map(|e| e.what.as_str()).collect();
+    let still = if missing.is_empty() {
+        "nothing progress counts is open".to_string()
+    } else {
+        format!("still open: {}", missing.join(", "))
+    };
+    if linked {
+        (
+            State::Waiting,
+            "linked by libc".to_string(),
+            atlas_generate::progress::next_text(entry),
+            false,
+        )
+    } else if entry.row.ready {
+        (State::Done, "marked ready".to_string(), still, true)
+    } else {
+        let exhausted = if progress.exhausted() {
+            " · exhausted: nothing but a person's choice is left"
+        } else {
+            ""
+        };
+        (
+            State::Todo,
+            "when the rest is done".to_string(),
+            format!("{still}{exhausted}"),
+            true,
+        )
+    }
+}
+
+/// A step whose text a person wrote with no source behind it (ABI-136.19), named for what.
+fn mark_unsourced(
+    steps: &mut [Step],
+    names_entry: Option<&Value>,
+    params: &[Value],
+    positions: &[Option<u64>],
+) {
+    for s in steps.iter_mut() {
         let (holder, parts): (Option<&Value>, &[&str]) = match s.kind {
             Kind::Returns => (names_entry, &["returns"]),
             Kind::Doc => (names_entry, &["doc"]),
@@ -569,7 +590,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
                 s.position.and_then(|p| {
                     params
                         .iter()
-                        .zip(&positions)
+                        .zip(positions)
                         .find(|(_, at)| **at == Some(p as u64))
                         .map(|(v, _)| v)
                 }),
@@ -597,9 +618,11 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
             );
         }
     }
+}
 
-    // Each findings line with the steps it bears on; a line no step of this function reaches is
-    // ready's, so that every line is somewhere.
+/// Each findings line with the steps it bears on; a line no step of this function reaches is
+/// ready's, so that every line is somewhere. The findings come first, in their own order.
+fn place_findings(steps: &mut [Step], findings: &[Finding]) {
     for (index, f) in findings.iter().enumerate() {
         let section = f.section();
         let kinds = bears_on(f);
@@ -614,7 +637,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
             }
         }
     }
-    for s in &mut steps {
+    for s in steps.iter_mut() {
         // The findings in their own order, before the rest.
         let (mut lines, rest): (Vec<Evidence>, Vec<Evidence>) = s
             .evidence
@@ -627,14 +650,6 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
         lines.extend(rest);
         s.evidence = lines;
     }
-
-    list(
-        name,
-        entry.group,
-        progress.percent(),
-        entry.row.ready,
-        steps,
-    )
 }
 
 /// The steps in order, finished: the first to do is the current one, and the done ones counted.
@@ -842,456 +857,8 @@ fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
     }
 }
 
-// --- an API structure's steps (ABI-136.9) --------------------------------------------------------
+mod range;
+mod structure;
 
-/// The field progress element at `offset` of a layout: `field name at +0x…`.
-fn field_element(what: &str) -> Option<u64> {
-    let hex = what.strip_prefix("field name at +0x")?;
-    u64::from_str_radix(hex, 16).ok()
-}
-
-/// The findings lines of a layout in `parts`, about a byte of `[start, end)` where given, as the
-/// Evidence tab shows them: by their index in `GET .../layouts/{key}`.
-fn items_on(
-    items: &[crate::layouts::Item],
-    parts: &[crate::layouts::Part],
-    span: Option<(u64, u64)>,
-) -> Vec<Evidence> {
-    items
-        .iter()
-        .enumerate()
-        .filter(|(_, i)| parts.contains(&i.part))
-        .filter(|(_, i)| match (span, i.offset) {
-            (None, _) => true,
-            (Some((s, e)), Some(o)) => s <= o && o < e,
-            (Some(_), None) => false,
-        })
-        .map(|(index, _)| Evidence::Item { index })
-        .collect()
-}
-
-/// The steps of the layout `m` (an argument's structure, named in names/ and reaching the headers):
-/// its structure's name, its measured size, each field, each run of filler to split, the same layout
-/// elsewhere to bind, ready. Each rests on the layout's progress elements where progress counts it
-/// ([`atlas_generate::progress`], as the site reads it); `items` are its findings as `GET
-/// .../layouts/{key}` serves them, and `fields` its field rows.
-pub fn of_layout(
-    session: &Session,
-    marks: &crate::marks::Marks,
-    m: &crate::layouts::Model,
-    items: &[crate::layouts::Item],
-    fields: &[crate::layouts::FieldRow],
-) -> Steps {
-    use crate::layouts::Part as P;
-    let key = &m.keys[0];
-    let entry = marks.layout_progress(key, m.bound.as_deref());
-    let elements: Vec<&Element> = entry
-        .map(|e| e.row.progress.elements.iter().collect())
-        .unwrap_or_default();
-    let names_entry = session
-        .structure_entry(key)
-        .map(|i| &session.names()["structures"][i]);
-    let mut steps = Vec::new();
-
-    // The structure's name: every other choice hangs on it.
-    let sourced = names_entry.is_some_and(|e| crate::layouts::structure_status(e) == '●');
-    let mut name = step(
-        Kind::Structure,
-        "structure",
-        m.bound.clone().unwrap_or_else(|| "a name for it".into()),
-        match (&m.bound, sourced) {
-            (Some(_), true) => State::Done,
-            _ => State::Todo,
-        },
-    );
-    name.why = match (&m.bound, sourced) {
-        (None, _) => {
-            "no structure is bound to this layout: every field hangs on its name, written \
-                      into names/ with its source"
-                .into()
-        }
-        (Some(_), false) => "no source backs the structure's name (decision-18)".into(),
-        (Some(n), true) => format!("{n}, sourced, in names/"),
-    };
-    name.evidence = items_on(items, &[P::CarriedOn, P::Same], None);
-    name.cited = names_entry
-        .map(|e| crate::cite::cited(e, session.freebsd_trees()))
-        .unwrap_or_default();
-    steps.push(name);
-
-    // The size: a measurement settles it, nothing typed does.
-    let sizes: Vec<&Element> = elements
-        .iter()
-        .copied()
-        .filter(|e| e.what == "size" || e.what == "console size")
-        .collect();
-    let open: Vec<Open> = sizes
-        .iter()
-        .filter(|e| !e.established)
-        .map(|e| open_of(e))
-        .collect();
-    let text = match m.extent {
-        Some(b) => format!("{b} B (measured)"),
-        None => "no extent measured".into(),
-    };
-    let (state, _, why, _) = from_elements(&open, false, false, text.clone());
-    let mut size = step(Kind::Size, "size", text, state);
-    size.why = why;
-    size.form = false;
-    size.elements = sizes.iter().map(|e| e.what.clone()).collect();
-    size.open = open;
-    size.evidence = items_on(items, &[P::Extent, P::Callers], None);
-    steps.push(size);
-
-    // Each field, and each run of filler, in offset order.
-    let points = crate::layouts::split_points(m);
-    for row in fields {
-        let (offset, end) = m
-            .fields
-            .get(row.index)
-            .and_then(crate::layouts::span)
-            .unwrap_or((row.offset, row.offset + 1));
-        let inside: Vec<&Element> = elements
-            .iter()
-            .copied()
-            .filter(|e| field_element(&e.what).is_some_and(|o| offset <= o && o < end))
-            .collect();
-        let open: Vec<Open> = inside
-            .iter()
-            .filter(|e| !e.established)
-            .map(|e| open_of(e))
-            .collect();
-        let mut s = if row.filler {
-            let splits: Vec<String> = points
-                .iter()
-                .filter(|p| offset < **p && **p < end)
-                .map(|p| format!("+{p}"))
-                .collect();
-            let mut s = step(
-                Kind::Filler,
-                format!("bytes +{offset}..+{end}"),
-                format!("filler {}", row.ty),
-                if splits.is_empty() {
-                    State::Done
-                } else {
-                    State::Todo
-                },
-            );
-            s.why = if splits.is_empty() {
-                "no access begins or ends inside: nothing to split until evidence appears".into()
-            } else {
-                format!(
-                    "an access begins or ends at {}: split there, and name the field",
-                    splits.join(", ")
-                )
-            };
-            s
-        } else {
-            let named = row.name_status == '●' && row.type_status != '✗';
-            let mut s = step(
-                Kind::Field,
-                format!("field +{offset}"),
-                format!("{}: {}", row.name, row.ty),
-                if named && open.is_empty() && row.faults.is_empty() {
-                    State::Done
-                } else {
-                    State::Todo
-                },
-            );
-            s.why = if !row.faults.is_empty() {
-                format!("check refuses it: {}", row.faults.join(", "))
-            } else if named && open.is_empty() {
-                "named, typed and sourced".into()
-            } else if row.name_status != '●' {
-                "a name for it, with its source".into()
-            } else {
-                "a source for its type".into()
-            };
-            s
-        };
-        s.offset = Some(offset);
-        s.size = Some(end - offset);
-        s.cited = row.cited.clone();
-        s.elements = inside.iter().map(|e| e.what.clone()).collect();
-        s.open = open;
-        s.evidence = items_on(
-            items,
-            &[P::Accesses, P::Contents, P::Callers, P::Freebsd],
-            Some((offset, end)),
-        );
-        steps.push(s);
-    }
-
-    // The same layout elsewhere: one object with it, and not bound to its structure yet.
-    let record = &session.measured()["structures"][key];
-    let others: Vec<&str> = record["shared_objects"]["with"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|w| w["key"].as_str())
-        .filter(|k| !m.keys.iter().any(|b| b == k))
-        .collect();
-    if m.keys.len() > 1 || !others.is_empty() {
-        let mut s = step(
-            Kind::Same,
-            "same layout elsewhere",
-            if others.is_empty() {
-                format!("bound: {}", m.keys[1..].join(", "))
-            } else {
-                format!("{}: bind them", others.join(", "))
-            },
-            if others.is_empty() {
-                State::Done
-            } else {
-                State::Todo
-            },
-        );
-        s.why = if others.is_empty() {
-            "every layout one object reaches with it is bound to its structure (decision-22)".into()
-        } else {
-            "one object reaches these layouts too: a structure bound to them all is one name for \
-             one memory (decision-22)"
-                .into()
-        };
-        s.evidence = items_on(items, &[P::Same], None);
-        steps.push(s);
-    }
-
-    // Ready: the person's judgement, when the rest is done.
-    let ready = entry.is_some_and(|e| e.row.ready);
-    let missing: Vec<String> = entry
-        .map(|e| e.row.progress.missing().map(|x| x.what.clone()).collect())
-        .unwrap_or_default();
-    let mut r = step(
-        Kind::Ready,
-        "ready",
-        if ready {
-            "marked ready"
-        } else {
-            "when the rest is done"
-        },
-        if ready { State::Done } else { State::Todo },
-    );
-    r.why = if missing.is_empty() {
-        "nothing progress counts is open".into()
-    } else {
-        format!("still open: {}", missing.join(", "))
-    };
-    r.evidence = items_on(items, &[P::Progress], None);
-    steps.push(r);
-
-    let (group, percent) = entry.map_or((Group::Untouched, 0.0), |e| {
-        (e.group, e.row.progress.percent())
-    });
-    list(
-        m.bound.clone().unwrap_or_else(|| key.clone()),
-        group,
-        percent,
-        ready,
-        steps,
-    )
-}
-
-// --- a range of module state's steps (ABI-136.9) -------------------------------------------------
-
-/// The steps of the candidate range `[start, end)` of the image shown's module state (ABI-152):
-/// the range as measured, whether it is API (a pointer into it a function returns, with a step to
-/// bind it to a names/ structure), the structure a person names over it with decomp's alignment
-/// warned about, a field per measured access, and done. Written to annotations/ (decision-38),
-/// never a header. Each step's evidence is the measured accesses that bear on it, by their index in
-/// the range's `accesses`. `hands_out` names the function where the range is API, else `None`.
-pub fn of_range(
-    session: &Session,
-    measured: &serde_json::Value,
-    start: u64,
-    end: u64,
-    hands_out: Option<String>,
-) -> Steps {
-    let size = end - start;
-    let accesses = session.accesses_in(measured, start, end);
-    let laid = session
-        .shown_file()
-        .and_then(|f| f.annotations().ok())
-        .and_then(|a| a.globals.into_iter().find(|g| g.at == start));
-    let functions: BTreeSet<String> = accesses.iter().map(|a| a.name.clone()).collect();
-    let named = laid.is_some();
-    // The person's entry as written, for its sources: the chips beside each name.
-    let raw: serde_json::Value = session
-        .shown_file()
-        .and_then(|f| {
-            f.list("globals")
-                .iter()
-                .find(|g| {
-                    g["at"]
-                        .as_str()
-                        .and_then(atlas_choices::names::parse_address)
-                        == Some(start)
-                })
-                .cloned()
-        })
-        .unwrap_or_default();
-    let trees = session.freebsd_trees();
-    let mut steps = Vec::new();
-
-    // The range, as measured: nothing typed settles it.
-    let mut range = step(
-        Kind::Range,
-        "range",
-        format!(
-            "{start:#x} .. {end:#x}, {} address(es), {} function(s) (measured)",
-            accesses
-                .iter()
-                .map(|a| a.address)
-                .collect::<BTreeSet<_>>()
-                .len(),
-            functions.len()
-        ),
-        State::Done,
-    );
-    range.offset = Some(start);
-    range.size = Some(size);
-    range.form = false;
-    range.why =
-        "measured (ABI-152): a candidate range, never a structure; a person names it".into();
-    range.evidence = vec![Evidence::Candidates];
-    range
-        .evidence
-        .extend((0..accesses.len()).map(|index| Evidence::Access { index }));
-    steps.push(range);
-
-    // API: a pointer into it is handed out, so it is one memory that also has a name at the caller.
-    if let Some(function) = &hands_out {
-        let mut bind = step(
-            Kind::Bind,
-            "handed out",
-            format!("{function} returns a pointer into it: bind it to the names/ structure"),
-            if named { State::Done } else { State::Todo },
-        );
-        bind.offset = Some(start);
-        bind.why = "a function returns a pointer into this range (ABI-136.9): it is API too, so \
-                    one memory has one name — bind it to the structure a caller's argument binds"
-            .into();
-        steps.push(bind);
-    }
-
-    // The structure over the range: a person's name, with decomp's alignment warned about.
-    let mut structure = step(
-        Kind::Structure,
-        "structure",
-        laid.as_ref()
-            .map(|g| g.structure.clone())
-            .unwrap_or_else(|| "a name for the range".into()),
-        if named { State::Done } else { State::Todo },
-    );
-    structure.offset = Some(start);
-    structure.size = Some(size);
-    structure.why = match &laid {
-        Some(g) => format!("{} laid over the range, in annotations/", g.structure),
-        None => format!(
-            "\u{26a0} decomp rounds a structure to its alignment: {size} B is laid only where it \
-             is a multiple of the fields' alignment (docs/annotations-schema.md). Named in \
-             annotations/, this image only \u{2014} never a header"
-        ),
-    };
-    structure.evidence = (0..accesses.len())
-        .map(|index| Evidence::Access { index })
-        .collect();
-    structure.cited = crate::cite::cited(&raw, trees);
-    steps.push(structure);
-
-    // A field per measured access-start: its address, and the person's name where they gave one.
-    let mut seen = BTreeSet::new();
-    for a in &accesses {
-        if !seen.insert(a.offset) {
-            continue;
-        }
-        let field = laid.as_ref().and_then(|g| g.field_at(a.address));
-        let done = field.is_some();
-        let taken = a.access == "address";
-        let mut f = step(
-            Kind::Field,
-            format!("field {:#x}", a.address),
-            match field {
-                Some(fd) => format!(
-                    "{}: {}",
-                    fd.name,
-                    fd.ty.clone().unwrap_or_else(|| "no type".into())
-                ),
-                None if taken => "its address is taken: a name for it".into(),
-                None => "a name for it, from the accesses".into(),
-            },
-            if done { State::Done } else { State::Todo },
-        );
-        f.offset = Some(a.offset);
-        f.size = a.width;
-        f.cited = raw["fields"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|x| x["offset"].as_u64() == Some(a.offset))
-            .map(|x| crate::cite::cited(x, trees))
-            .unwrap_or_default();
-        f.why = match field {
-            Some(_) => "named in annotations/".into(),
-            None => format!(
-                "+{} of the range, {} B, {} by {}",
-                a.offset,
-                a.width.unwrap_or(0),
-                a.access,
-                a.name
-            ),
-        };
-        f.evidence = accesses
-            .iter()
-            .enumerate()
-            .filter(|(_, x)| x.offset == a.offset)
-            .map(|(i, _)| Evidence::Access { index: i })
-            .collect();
-        steps.push(f);
-    }
-
-    // Done: the person's judgement, when the fields are named.
-    let unnamed = accesses
-        .iter()
-        .map(|a| a.offset)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter(|o| laid.as_ref().and_then(|g| g.field_at(start + o)).is_none())
-        .count();
-    let mut done = step(
-        Kind::Done,
-        "done",
-        if named && unnamed == 0 {
-            "every field named"
-        } else {
-            "when the fields are named"
-        },
-        if named && unnamed == 0 {
-            State::Done
-        } else {
-            State::Todo
-        },
-    );
-    done.form = false;
-    done.why = if !named {
-        "name the range first".into()
-    } else if unnamed == 0 {
-        "every measured access is named".into()
-    } else {
-        format!("{unnamed} access(es) not named yet")
-    };
-    steps.push(done);
-
-    list(
-        laid.map(|g| g.structure)
-            .unwrap_or_else(|| format!("{start:#x}..{end:#x}")),
-        if named {
-            Group::InProgress
-        } else {
-            Group::Untouched
-        },
-        0.0,
-        false,
-        steps,
-    )
-}
+pub use range::*;
+pub use structure::*;

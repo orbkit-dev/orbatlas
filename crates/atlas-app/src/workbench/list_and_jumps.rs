@@ -1,0 +1,640 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The workbench: the function list and the jumps (doc-5 §3.1, §3.6, ABI-137).
+
+use super::*;
+
+impl Workbench {
+    /// The function list's rows and the contradictions, built again only when the current library
+    /// changed or was edited since they were built.
+    pub fn marks(&self) -> Arc<Marks> {
+        if let Some(m) = self.marks.borrow().get(self.session.library()) {
+            if m.is_for(&self.session) {
+                return Arc::clone(m);
+            }
+        }
+        let built = Arc::new(Marks::build(&self.session));
+        self.marks_built.set(self.marks_built.get() + 1);
+        self.marks
+            .borrow_mut()
+            .insert(self.session.library().to_string(), Arc::clone(&built));
+        built
+    }
+
+    /// The library's progress in one line (ABI-105): ready / exhausted / total and the mean.
+    pub fn progress_line(&self) -> String {
+        self.marks().progress_line()
+    }
+
+    // --- jumps (doc-5 §3.6, ABI-137); the way back is the front end's (ABI-136.15) -----------------
+
+    /// Make `library` current: every edit and answer after is of it.
+    pub fn open_library(&mut self, library: &str) -> Result<String, String> {
+        self.session.switch_to(library)?;
+        Ok(format!("{library} opened"))
+    }
+
+    /// Where a call leads, never gone to (ABI-136.15): an export of this library, an import by the
+    /// library it names, which must measure it, or a function start the image does not export.
+    pub fn place_of(
+        &self,
+        shown: &Shown,
+        jump: &atlas_decomp::listing::Jump,
+    ) -> Result<Followed, String> {
+        use atlas_decomp::listing::Jump;
+        let shown_unmeasured = match shown {
+            Shown::Unmeasured(u) => Some(u),
+            _ => None,
+        };
+        let here = shown_unmeasured
+            .map_or_else(|| self.session.library().to_string(), |u| u.library.clone());
+        match jump {
+            Jump::Local(to) => Err(format!("{to:#x} is a branch, not a function")),
+            Jump::Address(to) => Err(format!(
+                "{to:#x} is no export and no function start .eh_frame lists: nowhere to go"
+            )),
+            Jump::Function {
+                address, callers, ..
+            } => {
+                // A label is a person's name for the current library's image, and no other's.
+                let label = shown_unmeasured
+                    .is_none()
+                    .then(|| self.session.label(*address))
+                    .flatten();
+                let shown = label.map_or_else(
+                    || format!("fn_{address:x}"),
+                    |l| format!("{l} (fn_{address:x})"),
+                );
+                Ok(Followed::Place {
+                    library: here.clone(),
+                    function: format!("fn_{address:x}"),
+                    message: format!(
+                        "{here}: {shown}, not exported, {callers} site(s) of the image call it"
+                    ),
+                })
+            }
+            Jump::Export { nids, .. } if shown_unmeasured.is_some() => {
+                let nid = nids.first().ok_or("an export with no NID")?;
+                self.unmeasured_place(shown, &here, nid)
+                    .map(Self::unmeasured_followed)
+            }
+            Jump::Export { nids, .. } => {
+                let measured = &self.session.measured()["functions"];
+                let nid = nids
+                    .iter()
+                    .find(|n| measured.get(n.as_str()).is_some())
+                    .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
+                let name = self
+                    .session
+                    .functions()
+                    .into_iter()
+                    .find(|r| &r.nid == nid)
+                    .and_then(|r| r.name)
+                    .or_else(|| self.session.known_name(nid).map(|k| k.name.clone()))
+                    .unwrap_or_else(|| nid.clone());
+                Ok(Followed::Place {
+                    library: here.clone(),
+                    function: nid.clone(),
+                    message: format!("{here}: {name}"),
+                })
+            }
+            Jump::Import { nid, library } => {
+                let library = library
+                    .clone()
+                    .ok_or_else(|| format!("the import {nid} names no library"))?;
+                let Some((measured, names)) = self.session.library_parts(&library) else {
+                    // ABI-136.22: its code is read from the store's image, read-only.
+                    return self
+                        .unmeasured_place(shown, &library, nid)
+                        .map(Self::unmeasured_followed);
+                };
+                if measured["functions"].get(nid.as_str()).is_none() {
+                    return Err(format!("{library} measures no function {nid}"));
+                }
+                let name = names["functions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e["function"].as_str())
+                    .find(|n| atlas_shared::nid(n) == *nid)
+                    .unwrap_or(nid);
+                Ok(Followed::Place {
+                    message: format!("{library}: {name}"),
+                    library,
+                    function: nid.clone(),
+                })
+            }
+        }
+    }
+
+    /// What the code views show of `function` of `library` (ABI-136.15): an export by its NID of a
+    /// library measured, made current, or `fn_<address>`, an unexported function start of it; a
+    /// function of a library nothing measures (ABI-136.22) read-only, at the firmware of the
+    /// current library, which stays current.
+    pub fn shown(&mut self, library: &str, function: &str) -> Result<Shown, String> {
+        if !self.is_measured(library) {
+            let here = Shown::Export(String::new());
+            return Ok(Shown::Unmeasured(
+                self.unmeasured_place(&here, library, function)?,
+            ));
+        }
+        if library != self.session.library() {
+            self.open_library(library)?;
+        }
+        if let Some(hex) = function.strip_prefix("fn_") {
+            let start = u64::from_str_radix(hex, 16)
+                .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
+            let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+            let (end, _) = code.unexported(&self.session, start)?.ok_or_else(|| {
+                format!("{library} has no unexported function starting at {start:#x}")
+            })?;
+            return Ok(Shown::Unexported { start, end });
+        }
+        if !self.marks().rows.iter().any(|r| r.nid == function) {
+            return Err(format!("{library} measures no function {function}"));
+        }
+        Ok(Shown::Export(function.to_string()))
+    }
+
+    /// Whether measured/ holds `library`: open, or readable from the session's catalog.
+    pub fn is_measured(&self, library: &str) -> bool {
+        library == self.session.library()
+            || self.session.libraries().iter().any(|l| l == library)
+            || self.session.library_parts(library).is_some()
+    }
+
+    /// The firmware of the image the code shows: an unmeasured library's, else the current
+    /// library's selected one.
+    pub(crate) fn firmware_shown(&self, shown: &Shown) -> String {
+        if let Shown::Unmeasured(u) = shown {
+            return u.firmware.clone();
+        }
+        self.session
+            .shown_measured()
+            .ok()
+            .and_then(|m| m["image"]["firmware"].as_str().map(str::to_string))
+            .unwrap_or_else(|| self.session.selection().firmware.clone())
+    }
+
+    /// `function` of `library`, which nothing measures, in the image the store holds of it for the
+    /// firmware shown (ABI-136.22): an export found by its NID in the image's own export table, or
+    /// `fn_<address>` a function start `.eh_frame` lists that it does not export. Refused where the
+    /// store holds no such image, or the image no such function.
+    /// `from` is what the code shows now, whose firmware the image is read at.
+    pub fn unmeasured_place(
+        &self,
+        from: &Shown,
+        library: &str,
+        function: &str,
+    ) -> Result<Unmeasured, String> {
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let image = code.unmeasured(&self.session, library, &self.firmware_shown(from))?;
+        let (start, end) = if let Some(hex) = function.strip_prefix("fn_") {
+            let start = u64::from_str_radix(hex, 16)
+                .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
+            let (end, _) = code
+                .unexported_of(&self.session, &image, start)?
+                .ok_or_else(|| {
+                    format!("{library} has no unexported function starting at {start:#x}")
+                })?;
+            (start, Some(end))
+        } else {
+            let start = code
+                .export_address(&self.session, &image, function)?
+                .ok_or_else(|| {
+                    format!("{library}'s image exports no function {function}: nowhere to go")
+                })?;
+            (start, None)
+        };
+        let field = |k: &str| image["image"][k].as_str().unwrap_or("").to_string();
+        Ok(Unmeasured {
+            library: library.to_string(),
+            function: function.to_string(),
+            name: code
+                .known_name(&image, function)
+                .unwrap_or_else(|| function.to_string()),
+            firmware: field("firmware"),
+            source_path: field("source_path"),
+            sha256: field("sha256"),
+            banner: unmeasured_banner(library),
+            image,
+            start,
+            end,
+        })
+    }
+
+    /// Where following leads into a function of a library nothing measures.
+    pub(crate) fn unmeasured_followed(u: Unmeasured) -> Followed {
+        Followed::Place {
+            message: format!(
+                "{}: {}, not measured: its code, read-only",
+                u.library, u.name
+            ),
+            library: u.library,
+            function: u.function,
+        }
+    }
+
+    /// Where line `line` of the listing shown leads: a branch to its target's line, a call or a named
+    /// address to its function's place, in another library if it is an import (doc-5 §3.3). Nothing
+    /// changes: the place is answered, not gone to (ABI-136.15).
+    pub fn follow(&self, shown: &Shown, line: usize) -> Result<Followed, String> {
+        use atlas_decomp::listing::Jump;
+        let lines = self.code_lines(shown)?;
+        let jump = lines
+            .get(line)
+            .and_then(|l| l.jump.clone())
+            .ok_or("nothing to follow on this line")?;
+        match jump {
+            Jump::Local(to) => match lines.iter().position(|l| l.address == Some(to)) {
+                Some(i) => Ok(Followed::Line { line: i }),
+                None => Err(format!("{to:#x} is not in this listing")),
+            },
+            jump => self.place_of(shown, &jump),
+        }
+    }
+
+    /// Where call `call` of line `line` of the C shown leads (its `calls`, in order), read by the
+    /// decompiler if it was not yet; nothing changes.
+    pub fn follow_c(&self, shown: &Shown, line: usize, call: usize) -> Result<Followed, String> {
+        self.place_of(shown, &self.jump_c(shown, line, call)?)
+    }
+
+    /// Where call `call` of line `line` of the C shown leads.
+    pub(crate) fn jump_c(
+        &self,
+        shown: &Shown,
+        line: usize,
+        call: usize,
+    ) -> Result<atlas_decomp::listing::Jump, String> {
+        let pseudo = self.decompile(shown)?;
+        let Some(l) = pseudo.lines.get(line) else {
+            return Err("no such line of the C".into());
+        };
+        let Some(c) = l.calls.get(call) else {
+            return Err(format!("line {line} of the C names no call {call}"));
+        };
+        c.jump.clone().ok_or_else(|| {
+            format!(
+                "{}: nowhere to go, it is no export, import or function start of the image",
+                c.name
+            )
+        })
+    }
+
+    /// Where line `line` of the listing shown calls, or names a function.
+    pub(crate) fn jump_listing(
+        &self,
+        shown: &Shown,
+        line: usize,
+    ) -> Result<atlas_decomp::listing::Jump, String> {
+        use atlas_decomp::listing::Jump;
+        let jump = self
+            .code_lines(shown)?
+            .get(line)
+            .and_then(|l| l.jump.clone())
+            .ok_or("nothing is called on this line")?;
+        match jump {
+            Jump::Local(_) => Err("a branch: no function is called on this line".into()),
+            j => Ok(j),
+        }
+    }
+
+    /// The card of what a call leads to (ABI-136.23): the callee's declaration as decomp is told
+    /// it, by the one precedence ([`Code::function_at`]), in the callee's own library as follow
+    /// resolves it, with where it came from, its one line and its state. Nothing changes.
+    pub fn card(&self, shown: &Shown, from: CardFrom) -> Result<Card, String> {
+        use atlas_decomp::ghidra_facts::{From as FactFrom, Prototype};
+        use atlas_decomp::listing::Jump;
+        let jump = match from {
+            CardFrom::Listing(line) => self.jump_listing(shown, line)?,
+            CardFrom::C { line, call } => self.jump_c(shown, line, call)?,
+        };
+        let place = self.place_of(shown, &jump);
+        let (library, function, follow) = match &place {
+            Ok(Followed::Place {
+                library,
+                function,
+                message,
+            }) => (library.clone(), function.clone(), message.clone()),
+            Ok(Followed::Line { .. }) => return Err("a branch, not a call".into()),
+            Err(why) => {
+                let (library, function) = match &jump {
+                    Jump::Import { nid, library } => {
+                        (library.clone().unwrap_or_default(), nid.clone())
+                    }
+                    _ => (self.session.library().to_string(), String::new()),
+                };
+                (library, function, why.clone())
+            }
+        };
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let image = match shown {
+            Shown::Unmeasured(u) => u.image.clone(),
+            _ => self.session.shown_measured()?.clone(),
+        };
+        let f = code.function_at(&self.session, &image, &jump)?;
+        let said = f.as_ref().map_or_else(
+            || crate::code::Said::Guess("decomp knows no function there by a name".into()),
+            crate::code::Said::of,
+        );
+        let signature = f.as_ref().and_then(|f| f.prototype.signature());
+        let parts = self.session.library_parts(&library);
+        let entry = parts.as_ref().and_then(|(_, names)| {
+            names["functions"]
+                .as_array()?
+                .iter()
+                .find(|e| {
+                    e["function"]
+                        .as_str()
+                        .is_some_and(|n| atlas_shared::nid(n) == function)
+                })
+                .cloned()
+        });
+        // Its name in its own library's names/, else as decomp knows it.
+        let name = entry
+            .as_ref()
+            .and_then(|e| e["function"].as_str().map(str::to_string))
+            .or_else(|| f.as_ref().map(|f| f.name.clone()))
+            .unwrap_or_else(|| function.clone());
+        let prototype = f.as_ref().map(|f| &f.prototype);
+        let (from_chip, doc) = match prototype {
+            Some(Prototype::Ours { from, .. }) => (
+                match from {
+                    FactFrom::Measured => format!("measured/{library}.json (decision-14)"),
+                    _ => format!("names/{library}.yaml"),
+                },
+                entry
+                    .as_ref()
+                    .and_then(|e| e["doc"].as_str().map(str::to_string)),
+            ),
+            Some(Prototype::Libc { declaration, .. })
+            | Some(Prototype::LibcUnchecked { declaration, .. }) => (
+                format!("{} · {}", declaration.tree, declaration.page),
+                self.session.freebsd_one_line(&name),
+            ),
+            Some(Prototype::Wrapper { source, .. }) => (source.clone(), None),
+            Some(Prototype::Guess { .. }) | None => ("Ghidra's guess (ABI-131)".into(), None),
+        };
+        let state = if matches!(jump, Jump::Function { .. }) {
+            "not exported"
+        } else if parts.is_none() {
+            "not measured"
+        } else {
+            match prototype {
+                Some(Prototype::Ours {
+                    from: FactFrom::Names,
+                    ..
+                }) => "declared",
+                Some(Prototype::Ours {
+                    from: FactFrom::NamesPending,
+                    ..
+                }) => "pending",
+                Some(Prototype::Ours {
+                    from: FactFrom::Measured,
+                    ..
+                }) => "measured, not named",
+                Some(Prototype::Libc { .. }) => "declared by libc",
+                Some(Prototype::LibcUnchecked { .. }) => "not measured",
+                Some(Prototype::Wrapper { .. }) => "a proven thin wrapper",
+                Some(Prototype::Guess { .. }) | None => "Ghidra's guess",
+            }
+        };
+        Ok(Card {
+            library,
+            function,
+            name,
+            state: state.to_string(),
+            said,
+            signature,
+            doc,
+            from: from_chip,
+            follow,
+            followable: place.is_ok(),
+        })
+    }
+
+    /// What can be done with token `token` of line `line` of the code shown (ABI-136.24), each with
+    /// its key: a local, a call, a global, a constant, or nothing. The C is read by decomp if it
+    /// was not yet; nothing changes.
+    pub fn token_menu(
+        &self,
+        shown: &Shown,
+        view: CodeView,
+        line: usize,
+        token: usize,
+    ) -> Result<TokenMenu, String> {
+        use atlas_decomp::decomp::TokenKind;
+        use atlas_decomp::listing::{Jump, SpanKind};
+        let item = |action: &str, label: &str, detail: String, key: &str| MenuItem {
+            action: action.into(),
+            label: label.into(),
+            detail,
+            key: key.into(),
+        };
+        let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
+        let call_items = |text: &str, jump: Option<&Jump>| -> (String, Vec<MenuItem>) {
+            let place = jump.map(|j| self.place_of(shown, j));
+            let mut items = vec![item(
+                "card",
+                "Show the declaration",
+                "the call card".into(),
+                "K",
+            )];
+            match &place {
+                Some(Ok(Followed::Place { message, .. })) => {
+                    items.push(item("follow", "Follow it", message.clone(), "Enter"))
+                }
+                Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
+                _ => {}
+            }
+            if matches!(jump, Some(Jump::Function { .. })) {
+                items.push(item(
+                    "name",
+                    "Name it",
+                    "an unexported start, in annotations/".into(),
+                    "n",
+                ));
+            }
+            items.push(copy(text));
+            (format!("{text} · a call"), items)
+        };
+        let menu =
+            |kind: &str, head: String, items: Vec<MenuItem>, local: Option<LocalInfo>| TokenMenu {
+                kind: kind.into(),
+                head,
+                items,
+                local,
+            };
+        match view {
+            CodeView::Listing => {
+                let lines = self.code_lines(shown)?;
+                let l = lines.get(line).ok_or("no such line of the listing")?;
+                let s = l
+                    .spans
+                    .get(token)
+                    .ok_or_else(|| format!("line {line} has no token {token}"))?;
+                Ok(match s.kind {
+                    SpanKind::Name | SpanKind::Label
+                        if l.jump
+                            .as_ref()
+                            .is_some_and(|j| !matches!(j, Jump::Local(_))) =>
+                    {
+                        let (head, items) = call_items(&s.text, l.jump.as_ref());
+                        menu("call", head, items, None)
+                    }
+                    SpanKind::Immediate => menu(
+                        "constant",
+                        format!("{} · a constant", s.text),
+                        vec![copy(&s.text)],
+                        None,
+                    ),
+                    _ => menu("none", s.text.clone(), Vec::new(), None),
+                })
+            }
+            CodeView::C => {
+                let c = self.decompile(shown)?;
+                let l = c.lines.get(line).ok_or("no such line of the C")?;
+                let t = l
+                    .tokens
+                    .get(token)
+                    .ok_or_else(|| format!("line {line} has no token {token}"))?;
+                if let Some(storage) = t.local {
+                    let mut items = vec![item(
+                        "customize",
+                        "Customize variable…",
+                        "name and type, in annotations/".into(),
+                        "y",
+                    )];
+                    if t.value.is_some() {
+                        items.push(item(
+                            "value",
+                            "Name this value only",
+                            "one value of a merged local (ABI-156)".into(),
+                            "v",
+                        ));
+                    }
+                    items.push(item(
+                        "uses",
+                        "Show every use",
+                        "its lines in this function".into(),
+                        "u",
+                    ));
+                    items.push(copy(&t.text));
+                    let uses = c
+                        .lines
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, l)| l.tokens.iter().any(|x| x.local == Some(storage)))
+                        .map(|(i, _)| i)
+                        .collect();
+                    let ty = declared_type(&c, &t.text);
+                    let target = Target::LocalSource {
+                        function: c.address,
+                        storage,
+                        part: Part::Name,
+                    };
+                    let source = self
+                        .reading_pick(shown, &target)
+                        .and_then(|p| self.annotation_source(shown, &target, &p).ok())
+                        .map(|(s, _)| SourceLine {
+                            cited: crate::cite::cite(&s, self.session.freebsd_trees()),
+                            target,
+                        });
+                    let local = LocalInfo {
+                        source,
+                        name: t.text.clone(),
+                        storage,
+                        storage_words: storage.to_string(),
+                        ty,
+                        types: self.known_types(shown),
+                        uses,
+                        array: "an array of: `<type> [n]`, n elements; a stack local is mapped \
+                                there before the first decompile (ABI-166)"
+                            .into(),
+                    };
+                    return Ok(menu(
+                        "local",
+                        format!("{} · a local, {storage}", t.text),
+                        items,
+                        Some(local),
+                    ));
+                }
+                if t.global.is_some() {
+                    return Ok(menu(
+                        "global",
+                        format!("{} · a global", t.text),
+                        vec![
+                            item("global", "Its structure or range", "as G does".into(), "G"),
+                            copy(&t.text),
+                        ],
+                        None,
+                    ));
+                }
+                Ok(match t.kind {
+                    TokenKind::Function => {
+                        let call = l.calls.iter().find(|k| k.name == t.text);
+                        let (head, items) = call_items(&t.text, call.and_then(|k| k.jump.as_ref()));
+                        menu("call", head, items, None)
+                    }
+                    TokenKind::Constant => menu(
+                        "constant",
+                        format!("{} · a constant", t.text),
+                        vec![copy(&t.text)],
+                        None,
+                    ),
+                    _ => menu("none", t.text.clone(), Vec::new(), None),
+                })
+            }
+        }
+    }
+
+    /// The types a local may be given from a list: every type names/ spells or defines, the C's
+    /// fixed-width ones, and the image's structures in annotations/.
+    pub(crate) fn known_types(&self, shown: &Shown) -> Vec<String> {
+        let mut out: BTreeSet<String> = [
+            "int8_t",
+            "uint8_t",
+            "int16_t",
+            "uint16_t",
+            "int32_t",
+            "uint32_t",
+            "int64_t",
+            "uint64_t",
+            "size_t",
+            "char",
+            "void *",
+            "char *",
+            "const char *",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let names = self.session.names();
+        for f in names["functions"].as_array().into_iter().flatten() {
+            for p in f["params"].as_array().into_iter().flatten() {
+                if let Some(t) = p["type"].as_str() {
+                    out.insert(t.to_string());
+                }
+            }
+        }
+        for s in names["structures"].as_array().into_iter().flatten() {
+            if let Some(n) = s["structure"].as_str() {
+                out.insert(n.to_string());
+                out.insert(format!("{n} *"));
+            }
+        }
+        // ABI-166: this image's own structures, from annotations/.
+        let image = match shown {
+            Shown::Unmeasured(u) => Some(u.image.clone()),
+            _ => self.session.shown_measured().ok().cloned(),
+        };
+        if let Some(Some(Ok(a))) = image.map(|m| self.session.annotations_for(&m)) {
+            for s in a.structures {
+                out.insert(format!("struct {}", s.name));
+            }
+        }
+        out.into_iter().collect()
+    }
+}

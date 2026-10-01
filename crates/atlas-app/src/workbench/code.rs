@@ -1,0 +1,211 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The workbench: the code (ABI-46, ABI-74, ABI-82).
+
+use super::*;
+
+impl Workbench {
+    pub(crate) const NO_CODE: &'static str =
+        "no module cache was looked in: the code is shown where the store's modules are";
+
+    /// The listing of the function `shown`, or why there is none.
+    pub fn code_lines(&self, shown: &Shown) -> Result<Vec<atlas_decomp::listing::Line>, String> {
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        match shown {
+            Shown::Unmeasured(u) => match u.end {
+                Some(end) => code.range_lines_of(&self.session, &u.image, u.start, end),
+                None => code.export_lines(&self.session, &u.image, &u.function),
+            },
+            Shown::Unexported { start, end } => code.range_lines(&self.session, *start, *end),
+            Shown::Export(nid) => code.lines(&self.session, nid),
+        }
+    }
+
+    /// The address of the function `shown`.
+    pub fn shown_address(&self, shown: &Shown) -> Result<u64, String> {
+        let nid = match shown {
+            Shown::Unmeasured(u) => return Ok(u.start),
+            Shown::Unexported { start, .. } => return Ok(*start),
+            Shown::Export(nid) => nid,
+        };
+        self.session.record(nid)["address"]
+            .as_str()
+            .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            .ok_or_else(|| {
+                format!(
+                    "measured/ records no address for {nid} at {}",
+                    self.session.selection().tag()
+                )
+            })
+    }
+
+    /// The C of the function `shown` as read so far, or why there is none; `None` until
+    /// [`Self::decompile`] reads it. Never runs the decompiler.
+    pub fn c(&self, shown: &Shown) -> Option<Result<Arc<Pseudo>, String>> {
+        let Some(code) = self.code.as_ref() else {
+            return Some(Err(Self::NO_CODE.into()));
+        };
+        if let Shown::Unmeasured(u) = shown {
+            return code.decompiled_of(&self.session, &u.image, u.start);
+        }
+        match self.shown_address(shown) {
+            Ok(at) => code.decompiled(&self.session, at),
+            Err(e) => Some(Err(e)),
+        }
+    }
+
+    /// The C of the function `shown`, read by the decompiler when it was not yet (decision-25).
+    pub fn decompile(&self, shown: &Shown) -> Result<Arc<Pseudo>, String> {
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        if let Shown::Unmeasured(u) = shown {
+            return code.decompile_of(&self.session, &u.image, u.start);
+        }
+        code.decompile(&self.session, self.shown_address(shown)?)
+    }
+
+    /// The unexported function a label is for: the one line `line` of the listing calls, else the
+    /// one listed (ABI-76); refused where the image lists no function start there it does not
+    /// export.
+    pub fn label_target(&self, shown: &Shown, line: usize) -> Result<u64, String> {
+        use atlas_decomp::listing::Jump;
+        let called = self.code_lines(shown).ok().and_then(|lines| {
+            match lines.get(line).and_then(|l| l.jump.clone()) {
+                Some(Jump::Function { address, .. }) => Some(address),
+                _ => None,
+            }
+        });
+        self.labelable(shown, called)
+    }
+
+    /// As [`Self::label_target`], for line `line` of the C: the first unexported function it calls.
+    pub fn label_target_c(&self, shown: &Shown, line: usize) -> Result<u64, String> {
+        use atlas_decomp::listing::Jump;
+        let called = self.c(shown).and_then(Result::ok).and_then(|p| {
+            p.lines.get(line).and_then(|l| {
+                l.calls.iter().find_map(|c| match c.jump {
+                    Some(Jump::Function { address, .. }) => Some(address),
+                    _ => None,
+                })
+            })
+        });
+        self.labelable(shown, called)
+    }
+
+    /// The local token `token` of line `line` of the C shown names (decision-38): the function it
+    /// is in and where decomp keeps it, which is what a person's name for it is keyed by. Refused
+    /// for a parameter, which an export's entry in names/ names, and for a value decomp keeps
+    /// nowhere a name can be keyed by.
+    pub fn local_target(
+        &self,
+        shown: &Shown,
+        line: usize,
+        token: usize,
+    ) -> Result<(u64, Storage), String> {
+        use atlas_decomp::decomp::TokenKind;
+        let pseudo = self.decompile(shown)?;
+        let t = pseudo
+            .lines
+            .get(line)
+            .and_then(|l| l.tokens.get(token))
+            .ok_or_else(|| format!("line {line} of the C has no token {token}"))?;
+        match (t.kind, t.local) {
+            (TokenKind::Variable, Some(storage)) => Ok((pseudo.address, storage)),
+            (TokenKind::Parameter, _) => Err(format!(
+                "{} is a parameter: an export's is named in names/, with its function",
+                t.text
+            )),
+            (TokenKind::Variable, None) => Err(format!(
+                "{}: decomp keeps it in no register or stack slot a name can be keyed by",
+                t.text
+            )),
+            _ => Err(format!("{:?} is no local of the C", t.text)),
+        }
+    }
+
+    /// The value the local token `token` of line `line` of the C shown prints, where decomp merged
+    /// its variable from several (ABI-156): the function it is in, and the register and usepoint a
+    /// name for that value alone is keyed by, which decomp splits out of the variable. Refused for
+    /// a variable of one value (its name is [`Self::local_target`]'s), and for a value no register
+    /// holds.
+    pub fn value_target(
+        &self,
+        shown: &Shown,
+        line: usize,
+        token: usize,
+    ) -> Result<(u64, Storage), String> {
+        let (function, _) = self.local_target(shown, line, token)?;
+        let pseudo = self.decompile(shown)?;
+        let t = pseudo
+            .lines
+            .get(line)
+            .and_then(|l| l.tokens.get(token))
+            .ok_or_else(|| format!("line {line} of the C has no token {token}"))?;
+        let v = t.value.and_then(|i| pseudo.values.get(i)).ok_or_else(|| {
+            if pseudo.values.iter().any(|v| v.variable == t.text) {
+                format!(
+                    "{} is declared here, which prints none of its values: select one where it \
+                     is used",
+                    t.text
+                )
+            } else {
+                format!(
+                    "{} holds one value: decomp merged nothing into it, and its name is the \
+                     local's",
+                    t.text
+                )
+            }
+        })?;
+        let storage = v.storage.ok_or_else(|| {
+            format!(
+                "this value of {}: decomp keeps it in no register a name can be keyed by",
+                t.text
+            )
+        })?;
+        Ok((function, storage))
+    }
+
+    /// The address of the image's data token `token` of line `line` of the C shown names
+    /// (ABI-153): a global decomp names by its address, or a person's structure or a field of it;
+    /// and what selecting it proposes, the measured candidate range it lies in and its accesses.
+    pub fn global_target(
+        &self,
+        shown: &Shown,
+        line: usize,
+        token: usize,
+    ) -> Result<crate::globals::Proposal, String> {
+        let pseudo = self.decompile(shown)?;
+        let t = pseudo
+            .lines
+            .get(line)
+            .and_then(|l| l.tokens.get(token))
+            .ok_or_else(|| format!("line {line} of the C has no token {token}"))?;
+        let address = t.global.ok_or_else(|| {
+            format!(
+                "{:?} names no address of the image's data: a global decomp names by its \
+                 address, or a person's structure",
+                t.text
+            )
+        })?;
+        self.session.global_proposal(address).map_err(|e| e.0)
+    }
+
+    pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {
+        let listed = match shown {
+            Shown::Unexported { start, .. } => Some(*start),
+            _ => None,
+        };
+        let address = called
+            .or(listed)
+            .ok_or("a label names an unexported function: a line calling a fn_, or one listed")?;
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        if code.is_unexported(&self.session, address)? {
+            Ok(address)
+        } else {
+            Err(format!(
+                "{address:#x} is no function start the image lists without exporting it: nothing \
+                 to label"
+            ))
+        }
+    }
+}

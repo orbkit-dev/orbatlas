@@ -1,0 +1,169 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The session: annotations: unexported functions and locals (decision-38, ABI-153).
+
+use crate::*;
+
+/// Why an image has no annotations a person can edit: the session was given no annotations/.
+const NO_ANNOTATIONS: &str =
+    "no annotations/ was given: a person's names for Sony's code live there (decision-38)";
+
+impl Session {
+    /// What the annotations file of the image `measured` was measured from says, where the session
+    /// has annotations/ and the file exists; `Err` where it is refused (another image's sha256), and
+    /// then nothing of it applies (decision-38).
+    pub fn annotations_for(
+        &self,
+        measured: &Value,
+    ) -> Option<Result<atlas_choices::annotations::Annotations, String>> {
+        let f = self.lib.annotations_of(measured)?;
+        f.exists().then(|| f.annotations())
+    }
+
+    /// The names of the unexported functions of the image `measured` was measured from, as its
+    /// annotations give them; none where its file is refused or absent (decision-38).
+    pub fn labels_of(&self, measured: &Value) -> std::collections::BTreeMap<u64, String> {
+        match self.annotations_for(measured) {
+            Some(Ok(a)) => a.labels,
+            _ => Default::default(),
+        }
+    }
+
+    /// The path of the annotations file of the image `measured` was measured from.
+    pub fn annotations_path(&self, measured: &Value) -> Option<PathBuf> {
+        self.lib
+            .annotations_of(measured)
+            .map(|f| f.path.as_path().to_path_buf())
+    }
+
+    /// `edit` tried on the current library's annotations, `read` over the session as it then is,
+    /// and what `edit` changed put back (ABI-136.24): the files and the revision, so nothing of the
+    /// trial is kept, saved or counted as unsaved. A refused edit reads nothing.
+    pub fn trial<R>(
+        &mut self,
+        edit: impl FnOnce(&mut Session) -> Result<(), Refusal>,
+        read: impl FnOnce(&Session) -> R,
+    ) -> Result<R, Refusal> {
+        let (files, revision) = (self.lib.annotations.clone(), self.lib.revision);
+        let out = edit(self).map(|()| read(self));
+        self.lib.annotations = files;
+        self.lib.revision = revision;
+        out
+    }
+
+    /// The annotations file of the image shown (decision-29 §7: the selected firmware's), to edit.
+    pub(crate) fn shown_annotations(&mut self) -> Result<&mut annotations::File, Refusal> {
+        let sha = self
+            .shown_measured()
+            .map_err(Refusal)?
+            .get("image")
+            .and_then(|i| i["sha256"].as_str())
+            .unwrap_or("")
+            .to_string();
+        if self.annotations_root.is_none() {
+            return refuse(NO_ANNOTATIONS);
+        }
+        self.lib.revision = next_revision();
+        self.lib
+            .annotations
+            .iter_mut()
+            .find(|f| f.sha256() == sha)
+            .ok_or_else(|| Refusal(format!("no annotations file is open for the image {sha}")))
+    }
+
+    pub(crate) fn shown_file(&self) -> Option<&annotations::File> {
+        self.lib.annotations_of(self.shown_measured().ok()?)
+    }
+
+    /// The name a person gave the unexported function start at `address` of the image shown.
+    pub fn label(&self, address: u64) -> Option<String> {
+        let f = self.shown_file()?;
+        f.annotations().ok()?;
+        f.label(address)
+    }
+
+    /// The source a name's prompt offers: a reading of the image shown at `address`.
+    pub fn label_reading(&self, address: u64) -> String {
+        let image = self
+            .shown_measured()
+            .unwrap_or(&self.lib.measured)
+            .get("image")
+            .and_then(|i| i["name"].as_str())
+            .unwrap_or("<image>")
+            .to_string();
+        format!("reading {image} {address:#x}")
+    }
+
+    /// Name the unexported function start at `address` (ABI-76, decision-38) in the annotations of
+    /// the image shown; an empty name removes the name. ⚠ Refused at an export's address, whose
+    /// name is forced by its NID, and for a name that is not a C identifier or that names another
+    /// address already: `check`'s refusals, by check's own code, made at the moment of typing.
+    /// Returns whether a name stands at `address` now.
+    pub fn set_label(&mut self, address: u64, name: &str) -> Result<bool, Refusal> {
+        self.shown_annotations()?.set_label(address, name)
+    }
+
+    /// A source a person typed for the name at `address`: like any typed name, it cites an address,
+    /// a run or a commit (decision-18), by check's rule for a source.
+    pub fn type_label_source(&mut self, address: u64, text: &str) -> Result<(), Refusal> {
+        let source = names::parse_source(&["name"], text).map_err(Refusal)?;
+        self.shown_annotations()?.source_label(address, source)
+    }
+
+    /// The name and the type a person gave the local at `storage` of the function at `function`
+    /// of the image shown.
+    pub fn local(
+        &self,
+        function: u64,
+        storage: atlas_choices::annotations::Storage,
+    ) -> Option<(String, Option<String>)> {
+        self.shown_file()?.local(function, storage)
+    }
+
+    /// The local's `part` (`Part::Name` or `Part::Type`) set to `text`, in the annotations of the
+    /// image shown: an empty name removes the entry, an empty type the type. Held to check's rules
+    /// as it is typed. Whether an entry stands now.
+    pub fn set_local(
+        &mut self,
+        function: u64,
+        storage: atlas_choices::annotations::Storage,
+        part: Part,
+        text: &str,
+    ) -> Result<bool, Refusal> {
+        let part = match part {
+            Part::Name => "name",
+            Part::Type => "type",
+            Part::Offset => return refuse("a local is keyed by its storage, which is not edited"),
+        };
+        self.shown_annotations()?
+            .set_local(function, storage, part, text)
+    }
+
+    /// A source a person typed for the local's `part`.
+    pub fn type_local_source(
+        &mut self,
+        function: u64,
+        storage: atlas_choices::annotations::Storage,
+        part: Part,
+        text: &str,
+    ) -> Result<(), Refusal> {
+        let part = if part == Part::Type { "type" } else { "name" };
+        let source = names::parse_source(&[part], text).map_err(Refusal)?;
+        self.shown_annotations()?
+            .source_local(function, storage, source)
+    }
+
+    /// The source a local's prompt offers: a reading of the image at the instruction that writes a
+    /// register, else at the function's start.
+    pub fn local_reading(
+        &self,
+        function: u64,
+        storage: atlas_choices::annotations::Storage,
+    ) -> String {
+        match storage {
+            atlas_choices::annotations::Storage::Register { at, .. } => self.label_reading(at),
+            atlas_choices::annotations::Storage::Stack { .. } => self.label_reading(function),
+        }
+    }
+}

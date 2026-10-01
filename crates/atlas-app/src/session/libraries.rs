@@ -1,0 +1,647 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The session: several libraries (doc-5 §3.6, ABI-64).
+
+use crate::*;
+
+impl Session {
+    /// The current library's name.
+    pub fn library(&self) -> &str {
+        self.lib.name()
+    }
+
+    /// Every library opened, the current one among them, by name.
+    pub fn libraries(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .others
+            .borrow()
+            .iter()
+            .filter(|(_, l)| l.is_ok())
+            .map(|(n, _)| n.clone())
+            .collect();
+        out.push(self.library().to_string());
+        out.sort();
+        out
+    }
+
+    /// Whether any library opened has a change not saved.
+    pub fn any_dirty(&self) -> bool {
+        let dirty = |l: &Library| l.dirty || l.annotations.iter().any(|a| a.dirty);
+        dirty(&self.lib)
+            || self
+                .others
+                .borrow()
+                .values()
+                .any(|l| l.as_ref().is_ok_and(dirty))
+    }
+
+    /// `library` read from the catalog, with its export names and hints.
+    pub(crate) fn load(&self, library: &str) -> Result<Library, String> {
+        let Some(c) = &self.catalog else {
+            return Err(format!(
+                "{library} is not open, and this session has no directory to open it from"
+            ));
+        };
+        let path = NamesPath::new(c.names_dir.join(format!("{library}.yaml")))?;
+        let mut lib = Library::open(path, &c.measured_dir, library)?;
+        if let Some(e) = &self.external {
+            let source = lib.measured["image"]["source_path"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            lib.known = atlas_external::ps4libdoc::known_names(library, &source, e)?;
+        }
+        if let Some(dir) = &c.hints_dir {
+            let path = dir.join(format!("{library}.json"));
+            if path.is_file() {
+                lib.hints = read_hints(&path, &lib.measured)?;
+            }
+        }
+        if let Some(root) = &self.annotations_root {
+            lib.attach_annotations(root)?;
+        }
+        Ok(lib)
+    }
+
+    /// Open `library` if it is not yet, and remember why it could not be: a library that failed
+    /// once is not read again on every draw.
+    pub(crate) fn ensure(&self, library: &str) {
+        if library == self.library() || self.others.borrow().contains_key(library) {
+            return;
+        }
+        let loaded = self.load(library);
+        self.others.borrow_mut().insert(library.to_string(), loaded);
+    }
+
+    /// `f` over `library`'s names, measurement and export names, the current one's included;
+    /// `None` when it cannot be opened.
+    pub(crate) fn with_library<R>(
+        &self,
+        library: &str,
+        f: impl FnOnce(&Library) -> R,
+    ) -> Option<R> {
+        if library == self.library() {
+            return Some(f(&self.lib));
+        }
+        self.ensure(library);
+        let others = self.others.borrow();
+        others.get(library).and_then(|l| l.as_ref().ok()).map(f)
+    }
+
+    /// Make `library` the current one, opening it if needed; the one left keeps its edits.
+    pub fn switch_to(&mut self, library: &str) -> Result<(), String> {
+        if library == self.library() {
+            return Ok(());
+        }
+        self.ensure(library);
+        let others = self.others.get_mut();
+        let next = match others.remove(library) {
+            Some(Ok(lib)) => lib,
+            Some(Err(e)) => {
+                let why = format!("{library}: {e}");
+                others.insert(library.to_string(), Err(e));
+                return Err(why);
+            }
+            None => return Err(format!("{library}: not opened")),
+        };
+        let left = std::mem::replace(&mut self.lib, next);
+        others.insert(left.name().to_string(), Ok(left));
+        Ok(())
+    }
+
+    /// Save every library with a change, each only if `check` accepts it against its own
+    /// measurement: the current first, then the others by name. One result per file.
+    ///
+    /// ⚠ A file changed on disk since it was read is refused as [`SaveRefusal::ChangedOnDisk`]
+    /// (ABI-98);
+    /// [`Self::save_all_overwriting`] overwrites the ones the person confirmed.
+    pub fn save_all(&mut self) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
+        self.save_all_overwriting(&[])
+    }
+
+    /// As [`Self::save_all`], overwriting the files in `confirmed` even where they changed on disk:
+    /// the person saw the refusal and said to overwrite.
+    pub fn save_all_overwriting(
+        &mut self,
+        confirmed: &[PathBuf],
+    ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
+        // What check says of each changed library first, since saying it reads the others.
+        let mut faults: std::collections::BTreeMap<String, Result<Vec<Fault>, String>> =
+            Default::default();
+        if self.lib.dirty {
+            faults.insert(self.library().to_string(), self.faults_of(&self.lib));
+        }
+        for (name, lib) in self.others.borrow().iter() {
+            if let Some(lib) = lib.as_ref().ok().filter(|l| l.dirty) {
+                faults.insert(name.clone(), self.faults_of(lib));
+            }
+        }
+        let mut out = Vec::new();
+        let mut save = |lib: &mut Library| {
+            if let Some(faults) = faults.remove(lib.name()) {
+                let path = lib.path.as_path().to_path_buf();
+                let overwrite = confirmed.contains(&path);
+                out.push((path, lib.save_checked(overwrite, faults)));
+            }
+        };
+        save(&mut self.lib);
+        for lib in self.others.get_mut().values_mut().flatten() {
+            save(lib);
+        }
+        // decision-38: each image's annotations with an edit, held to check as names/ is.
+        let libs =
+            std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
+        for lib in libs {
+            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
+                let path = file.path.as_path().to_path_buf();
+                let overwrite = confirmed.contains(&path);
+                out.push((path, file.save_checked(overwrite)));
+            }
+        }
+        out
+    }
+
+    /// Every unsaved edit of every library opened, the current library first, then the others by
+    /// name: each entry an edit changed and the parts of it that differ from its file (ABI-136.8).
+    pub fn unsaved(&self) -> unsaved::Unsaved {
+        let mut files = Vec::new();
+        if self.lib.dirty {
+            files.push(self.lib.unsaved());
+        }
+        for lib in self.others.borrow().values().flatten() {
+            if lib.dirty {
+                files.push(lib.unsaved());
+            }
+        }
+        for a in self.lib.annotations.iter().filter(|a| a.dirty) {
+            files.push(a.unsaved());
+        }
+        for lib in self.others.borrow().values().flatten() {
+            files.extend(
+                lib.annotations
+                    .iter()
+                    .filter(|a| a.dirty)
+                    .map(|a| a.unsaved()),
+            );
+        }
+        files.retain(|f| !f.entries.is_empty() || !f.other.is_empty());
+        unsaved::Unsaved::of(files)
+    }
+
+    /// Every unsaved edit of every library opened dropped, each names file read again as it is on
+    /// disk (ABI-136.6): the files whose edits were dropped, the current library's first. A library
+    /// with no edit is left as it is. Nothing is written.
+    pub fn discard_all(&mut self) -> Result<Vec<PathBuf>, String> {
+        let mut out = Vec::new();
+        if self.lib.dirty {
+            self.lib.discard()?;
+            out.push(self.lib.path.as_path().to_path_buf());
+        }
+        for lib in self.others.get_mut().values_mut().flatten() {
+            if lib.dirty {
+                lib.discard()?;
+                out.push(lib.path.as_path().to_path_buf());
+            }
+        }
+        let libs =
+            std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
+        for lib in libs {
+            let mut any = false;
+            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
+                file.discard()?;
+                out.push(file.path.as_path().to_path_buf());
+                any = true;
+            }
+            if any {
+                lib.revision = next_revision();
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every contradiction `ps4-abi check` finds in the current library's names as edited now: its
+    /// report over every version, and each `see_also` that names nothing declared or pinned
+    /// (decision-33), read only where the names have one, as check reads it. `Err` where check could
+    /// not say, as check exits 1 then. What a save is refused over.
+    pub fn check_faults(&self) -> Result<Vec<Fault>, String> {
+        self.faults_of(&self.lib)
+    }
+
+    pub(crate) fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
+        let mut faults = lib.faults(&self.tools);
+        if atlas_choices::see_also::has_see_also(&lib.names) {
+            let docs = self
+                .docs
+                .as_ref()
+                .map_err(|why| format!("its see_also cannot be checked: {why}"))?;
+            let declared = self.declared_functions_of(lib);
+            faults.extend(atlas_choices::see_also::see_also_faults(
+                &lib.names,
+                &|n| declared.contains(n),
+                docs,
+            ));
+        }
+        // decision-40: a FreeBSD page matched and the sections carried, as check holds them.
+        if atlas_choices::carry::has_carry(&lib.names) {
+            let docs = self
+                .docs
+                .as_ref()
+                .map_err(|why| format!("its FreeBSD page cannot be checked: {why}"))?;
+            faults.extend(atlas_choices::carry::faults(
+                &lib.names,
+                &lib.measured,
+                &|n| lib.known.get(n).map(|k| k.name.clone()),
+                docs,
+            ));
+        }
+        Ok(faults)
+    }
+
+    /// The pinned FreeBSD trees, whose headers propose a layout's fields, and the pinned LLVM that
+    /// lays them out for amd64 (decision-20).
+    pub fn with_freebsd_headers(
+        mut self,
+        trees: Vec<atlas_external::Tree>,
+        llvm: PathBuf,
+    ) -> Session {
+        self.types = Some(atlas_external::freebsd_layout::PinnedTypes::new(
+            trees.clone(),
+            llvm.clone(),
+        ));
+        self.headers = Some((trees, llvm));
+        self
+    }
+
+    /// The pinned FreeBSD trees, in pins.toml's order: what names a commit a source cites
+    /// ([`cite::cite`]). Empty where the session was given none.
+    pub fn freebsd_trees(&self) -> &[atlas_external::Tree] {
+        self.headers.as_ref().map_or(&[], |(t, _)| t.as_slice())
+    }
+
+    /// The pinned trees' headers as the decompiler's libc prototypes resolve their types (ABI-159);
+    /// `None` where the session was given none.
+    pub fn header_types(&self) -> Option<&atlas_external::freebsd_layout::PinnedTypes> {
+        self.types.as_ref()
+    }
+
+    /// Function names from `external` (`external/ps4libdoc`). ⚠ Only function names: the hash leaves
+    /// no choice in them. A parameter name is proposed only from Sony's own log strings, with its
+    /// source ([`Self::with_hints`]); a field name or a type never is.
+    pub fn with_external(mut self, external: &Path) -> Result<Session, String> {
+        let library = self.lib.measured["library"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let source = self.lib.measured["image"]["source_path"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        self.lib.known = atlas_external::ps4libdoc::known_names(&library, &source, external)?;
+        self.external = Some(external.to_path_buf());
+        self.lib.revision = next_revision();
+        Ok(self)
+    }
+
+    /// FreeBSD's `sys/kern/syscalls.master` in the tree of `commit`: the names of a syscall's
+    /// parameters, for an argument that reaches one (ABI-53).
+    pub fn with_syscalls(mut self, master: &Path, commit: &str) -> Result<Session, String> {
+        let text =
+            std::fs::read_to_string(master).map_err(|e| format!("{}: {e}", master.display()))?;
+        self.syscalls = Some((commit.to_string(), atlas_external::freebsd::parse(&text)));
+        self.lib.revision = next_revision();
+        Ok(self)
+    }
+
+    /// Another library's names document and measurement, for an argument that reaches one of its
+    /// functions (ABI-53). The document may be empty; the measurement is what a FreeBSD page is held
+    /// to before it proposes anything.
+    /// Its export names come from external/ps4libdoc when [`Self::with_external`] came first.
+    /// It is written, if edited after a jump, beside the current library's names file.
+    pub fn with_other(
+        mut self,
+        names: Map<String, Value>,
+        measured: Value,
+    ) -> Result<Session, String> {
+        let library = measured["library"].as_str().unwrap_or("").to_string();
+        let source = measured["image"]["source_path"].as_str().unwrap_or("");
+        let known = self
+            .external
+            .as_deref()
+            .and_then(|e| atlas_external::ps4libdoc::known_names(&library, source, e).ok())
+            .unwrap_or_default();
+        let dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
+        let path = NamesPath::new(dir.join(format!("{library}.yaml")))?;
+        let mut lib = Library::new(path, measured, None)?;
+        if !names.is_empty() {
+            lib.names = names;
+        }
+        lib.known = known;
+        self.others.get_mut().insert(library, Ok(lib));
+        self.lib.revision = next_revision();
+        Ok(self)
+    }
+
+    /// Parameter name hints from `ps4-abi hints` (ABI-42). Each is proposed with its source, and
+    /// reaches the names file only when accepted, with that source in the parameter's note.
+    pub fn with_hints(mut self, path: &Path) -> Result<Session, String> {
+        self.lib.hints = read_hints(path, &self.lib.measured)?;
+        self.lib.revision = next_revision();
+        Ok(self)
+    }
+
+    /// FreeBSD's manual pages at `root`, the tree of `commit` (decision-15).
+    pub fn with_freebsd(mut self, root: &Path, label: &str) -> Result<Session, String> {
+        self.freebsd
+            .push((label.to_string(), atlas_external::freebsd_man::scan(root)?));
+        self.freebsd_roots
+            .push((label.to_string(), root.to_path_buf()));
+        self.lib.revision = next_revision();
+        Ok(self)
+    }
+
+    /// The root of the FreeBSD tree `label` names, where its pages are read.
+    pub fn freebsd_root(&self, label: &str) -> Option<&Path> {
+        self.freebsd_roots
+            .iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, r)| r.as_path())
+    }
+
+    /// FreeBSD's whole page for the function from each tree whose prototype agrees with the
+    /// measurement (ABI-66); trees whose pages read alike share one entry. Read at run time and
+    /// never written anywhere: the pages are BSD-licensed and stay in the pinned trees.
+    pub fn freebsd_manuals(&self, nid: &str) -> Vec<Manual> {
+        let mut out: Vec<Manual> = Vec::new();
+        for (label, proposal) in self.freebsd_proposals(nid) {
+            let Ok((proto, _)) = proposal else { continue };
+            let Some((_, root)) = self.freebsd_roots.iter().find(|(l, _)| *l == label) else {
+                continue;
+            };
+            let path = root.join(&proto.page);
+            let source =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()));
+            match out
+                .iter_mut()
+                .find(|m| m.page == proto.page && m.source.is_ok() && m.source == source)
+            {
+                Some(m) => m.trees.push(label),
+                None => out.push(Manual {
+                    trees: vec![label],
+                    page: proto.page,
+                    source,
+                    agrees: FREEBSD_AGREES,
+                }),
+            }
+        }
+        out
+    }
+
+    /// Whether some pinned tree has a page for `name`.
+    pub(crate) fn has_page(&self, name: &str) -> bool {
+        self.freebsd
+            .iter()
+            .any(|(_, pages)| pages.contains_key(name))
+    }
+
+    /// The FreeBSD function a measured function is, with how that is known: abi-core's
+    /// [`atlas_external::freebsd_man::freebsd_name`], which the generator's descriptions ask too
+    /// (decision-24), so the two cannot match differently.
+    pub(crate) fn freebsd_name(&self, nid: &str) -> Option<(String, String)> {
+        // A name written in names/ hashes to the NID as surely as ps4libdoc's does.
+        let written = self.function_entry(nid).and_then(|i| {
+            self.lib.names["functions"][i]["function"]
+                .as_str()
+                .map(str::to_string)
+        });
+        atlas_external::freebsd_man::freebsd_name(
+            nid,
+            &self.lib.measured["functions"][nid],
+            written.as_deref(),
+            &|n| self.lib.known.get(n).map(|k| k.name.clone()),
+            &|name| self.has_page(name),
+        )
+    }
+
+    /// The export name of the function a forwarder (ABI-71) passes every argument to.
+    pub(crate) fn forwarded_to(&self, nid: &str) -> Option<String> {
+        let callee = self.lib.measured["functions"][nid]["forwarder"]["callee_nid"].as_str()?;
+        self.lib.known.get(callee).map(|k| k.name.clone())
+    }
+
+    /// FreeBSD's prototype for the function, where the page agrees with the measurement, or every
+    /// fact it contradicts.
+    /// What a fixed list of `types` for `nid` would still wait for, as `ps4-abi check` reports it
+    /// (ABI-97, option D): each missing bound in a few words. Empty where the list would be exact.
+    pub fn pending_for(&self, nid: &str, types: &[&str]) -> Vec<String> {
+        let record = &self.lib.measured["functions"][nid];
+        let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
+        let params: Vec<Value> = types.iter().map(|t| json!({ "type": t })).collect();
+        // A chosen arity settles a list offered of that length as it settles the entry's (decision-39).
+        let chosen = self
+            .function_entry(nid)
+            .and_then(|i| names::chosen_arity(&self.lib.names["functions"][i]));
+        names::not_exact(&params, chosen, record, &sizes)
+            .into_iter()
+            .filter(|(code, _)| names::is_pending(code))
+            .map(|(code, _)| names::pending_phrase(code, record))
+            .collect()
+    }
+
+    /// What `nid`'s names entry waits for, where its fixed list is pending (option D); empty where
+    /// it is exact, variadic or has no `params`.
+    pub fn pending(&self, nid: &str) -> Vec<String> {
+        let Some(i) = self.function_entry(nid) else {
+            return Vec::new();
+        };
+        let entry = &self.lib.names["functions"][i];
+        let record = &self.lib.measured["functions"][nid];
+        if record.is_null() {
+            return Vec::new();
+        }
+        let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
+        atlas_generate::generate::pending(entry, record, &sizes)
+            .into_iter()
+            .map(|(code, _)| names::pending_phrase(code, record))
+            .collect()
+    }
+
+    /// ` — pending, waiting for exact arity: …` after an offer of `whole`'s list, where the list
+    /// would be pending once written; nothing where it would be exact.
+    pub(crate) fn pending_note(&self, nid: &str, whole: &Whole) -> String {
+        let types: Vec<&str> = whole.params.iter().map(|p| p.1.as_str()).collect();
+        pending_words(&self.pending_for(nid, &types))
+    }
+
+    pub fn freebsd_proposals(&self, nid: &str) -> Vec<(String, Proposal)> {
+        let Some((name, how)) = self.freebsd_name(nid) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (label, pages) in &self.freebsd {
+            let Some(proto) = pages.get(&name).and_then(|p| p.first()).cloned() else {
+                continue;
+            };
+            let wrong = atlas_external::freebsd_compare::disagreements(
+                &proto,
+                &self.lib.measured["functions"][nid],
+            );
+            let proposal = if wrong.is_empty() {
+                let source = format!(
+                    "FreeBSD's {}:{} at {label} (BSD licence), matched by {how}, agreeing with the \
+                     measurement (decision-15)",
+                    proto.page, proto.line
+                );
+                Ok((proto, source))
+            } else {
+                Err(wrong)
+            };
+            out.push((label.clone(), proposal));
+        }
+        out
+    }
+
+    /// The first pinned tree, in pins.toml's order, whose page agrees with the measurement.
+    pub fn freebsd_proposal(
+        &self,
+        nid: &str,
+    ) -> Option<(atlas_external::freebsd_man::Prototype, String)> {
+        self.freebsd_proposals(nid)
+            .into_iter()
+            .find_map(|(_, p)| p.ok())
+    }
+
+    /// Name and type parameter `i` from the first agreeing tree's page, with the page in its note:
+    /// its suggestion taken with FreeBSD's pages alone (`f`).
+    pub fn accept_freebsd(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        let Some((proto, _)) = self.freebsd_proposal(nid) else {
+            return refuse("no FreeBSD prototype that agrees with the measurement");
+        };
+        let Some(param) = page_param(&proto.params, i) else {
+            return refuse("FreeBSD's prototype has no such parameter");
+        };
+        let Some(name) = param.name.clone() else {
+            return refuse("FreeBSD's page gives this parameter no name");
+        };
+        self.take_from(nid, i, &name, |o| o == Origin::FreeBsdPage)
+    }
+
+    /// The names callers' log strings tie to parameter `position`, each with its source, most
+    /// frequent first.
+    pub fn param_hints(&self, nid: &str, position: usize) -> Vec<(String, String)> {
+        let mut by_word: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for h in self.lib.hints[nid]["hints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if h["position"].as_u64() != Some(position as u64) {
+                continue;
+            }
+            let word = h["word"].as_str().unwrap_or("").to_string();
+            by_word.entry(word).or_default().push(format!(
+                "Sony's log string {:?} in {} ({}, logged at {}, call at {})",
+                h["string"].as_str().unwrap_or(""),
+                fmt_value(&h["image"]),
+                fmt_value(&h["function"]),
+                fmt_value(&h["log_at"]),
+                fmt_value(&h["call_at"]),
+            ));
+        }
+        let mut out: Vec<(String, Vec<String>)> = by_word.into_iter().collect();
+        out.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
+        out.into_iter()
+            .map(|(word, sources)| {
+                let more = match sources.len() {
+                    1 => String::new(),
+                    n => format!(", and {} more call site(s)", n - 1),
+                };
+                (word, format!("{}{more}", sources[0]))
+            })
+            .collect()
+    }
+
+    /// Every string in the corpora that names the function, whether or not it tied a parameter.
+    pub fn function_strings(&self, nid: &str) -> Vec<String> {
+        self.lib.hints[nid]["strings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| {
+                format!(
+                    "{:?}  ({})",
+                    s["string"].as_str().unwrap_or(""),
+                    fmt_value(&s["image"])
+                )
+            })
+            .collect()
+    }
+
+    /// Name parameter `i` after its first hint, and record where the name came from in its note:
+    /// the proposal is the tool's, the acceptance a person's.
+    pub fn accept_hint(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        let Some((word, _)) = self.param_hints(nid, i).into_iter().next() else {
+            return refuse("no hint for this parameter");
+        };
+        self.take_from(nid, i, &word, |o| o == Origin::SonyString)
+    }
+
+    /// The `sony-string` source of the first hint tying `word` to parameter `position`.
+    pub(crate) fn hint_source(&self, nid: &str, position: usize, word: &str) -> Option<Value> {
+        let hint = self.lib.hints[nid]["hints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|h| h["position"].as_u64() == Some(position as u64) && h["word"] == word)?;
+        Some(json!({"for": ["name"], "kind": "sony-string",
+                    "image": fmt_value(&hint["image"]),
+                    "at": fmt_value(&hint["log_at"]),
+                    "text": fmt_value(&hint["string"])}))
+    }
+
+    /// Where argument `position` of `nid` reaches after arithmetic (ABI-144,
+    /// [`atlas_generate::flows::derived`]): class context beside the suggestions, weaker than an unmoved
+    /// flow, and never a name.
+    pub fn derived_context(&self, nid: &str, position: usize) -> Vec<String> {
+        atlas_generate::flows::derived(self, &self.flow_sources(), self.library(), nid, position)
+    }
+
+    /// Where argument `position` of `nid` was stored into the structure an ioctl call passed (ABI-144,
+    /// [`atlas_generate::flows::ioctl_fields`]): a field of that structure, never a name.
+    pub fn ioctl_context(&self, nid: &str, position: usize) -> Vec<String> {
+        atlas_generate::flows::ioctl_fields(self, self.library(), nid, position)
+    }
+
+    /// Names proposed for parameter `position` of `nid` by where its argument goes (ABI-53): a
+    /// syscall's, an import's or another function's parameter with a sourced name, each with the
+    /// chain as an `argument-flow` source. ⚠ An argument still in its own register reaches the callee
+    /// whether or not this function touched it, so it proposes only below the measured floor or the
+    /// callers' ceiling (ABI-72), and its chain says which.
+    pub fn flow_proposals(&self, nid: &str, position: usize) -> Vec<(String, Value)> {
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for p in self.flow_chains(nid, position) {
+            if !out.iter().any(|(n, _)| *n == p.name) {
+                out.push((p.name.clone(), p.source()));
+            }
+        }
+        out
+    }
+
+    /// Every proposal [`Self::flow_proposals`] reads, one per chain and callee name
+    /// ([`atlas_generate::flows::proposals`]), with its origin; the same name may come more than once.
+    pub(crate) fn flow_chains(
+        &self,
+        nid: &str,
+        position: usize,
+    ) -> Vec<atlas_generate::flows::Proposal> {
+        atlas_generate::flows::proposals(self, &self.flow_sources(), self.library(), nid, position)
+    }
+
+    /// What names a callee's parameter beyond the libraries: the pinned pages and syscall table.
+    pub(crate) fn flow_sources(&self) -> atlas_generate::flows::Sources<'_> {
+        atlas_generate::flows::Sources {
+            pages: &self.freebsd,
+            syscalls: self.syscalls.as_ref().map(|(c, t)| (c.as_str(), t)),
+        }
+    }
+}

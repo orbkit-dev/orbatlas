@@ -1,0 +1,635 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The session: edits: functions.
+
+use crate::*;
+
+impl Session {
+    /// Name the function at `nid`. ⚠ Refused unless the name hashes to that NID: the check worth
+    /// making at the moment of typing, because a misspelling is the commonest mistake and the
+    /// slowest to find later.
+    pub fn name_function(&mut self, nid: &str, name: &str) -> Result<(), Refusal> {
+        let name = name.trim();
+        self.name_check(nid, name)?;
+        if self.function_entry(nid).is_some() {
+            return Ok(());
+        }
+        self.list_mut("functions")?.push(json!({"function": name}));
+        Ok(())
+    }
+
+    /// Whether `name` is the function's at `nid`: the check [`Self::name_function`] makes, asked
+    /// as the name is typed (ABI-136.8). A sentence naming the NID it hashes to, or the refusal
+    /// naming both hashes.
+    pub fn name_check(&self, nid: &str, name: &str) -> Result<String, Refusal> {
+        let name = name.trim();
+        let hashed = atlas_shared::nid(name);
+        if hashed != nid {
+            return refuse(format!(
+                "{name:?} hashes to {hashed}, not {nid}: that is not this function's name"
+            ));
+        }
+        Ok(format!("✓ hashes to {nid}: the name is this export's"))
+    }
+
+    /// Write `source` on the entry `what` names under `selected` (a NID, or a measured layout's
+    /// key), replacing whatever backed the same parts before.
+    pub fn set_source(
+        &mut self,
+        selected: &str,
+        what: Sourced,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        let entry = match what {
+            Sourced::Function => self.function_mut(selected)?,
+            Sourced::Structure => self.structure_mut(selected)?,
+            Sourced::Param(i) => self
+                .function_mut(selected)?
+                .get_mut("params")
+                .and_then(|p| p.get_mut(i))
+                .and_then(Value::as_object_mut)
+                .ok_or_else(|| Refusal("no such parameter".into()))?,
+            Sourced::Field(i) => self
+                .structure_mut(selected)?
+                .get_mut("fields")
+                .and_then(|p| p.get_mut(i))
+                .and_then(Value::as_object_mut)
+                .ok_or_else(|| Refusal("no such field".into()))?,
+            Sourced::Arity => self
+                .function_mut(selected)?
+                .get_mut("arity")
+                .and_then(Value::as_object_mut)
+                .ok_or_else(|| {
+                    Refusal("choose the arity first: its source backs a number".into())
+                })?,
+        };
+        put_source(entry, source);
+        self.lib.touch();
+        Ok(())
+    }
+
+    /// What the current library's names are now, for [`Self::restore`]: an edit of several steps
+    /// taken back whole where a later step is refused (ABI-136.19).
+    pub(crate) fn snapshot(&self) -> (Map<String, Value>, u64, bool) {
+        (self.lib.names.clone(), self.lib.revision, self.lib.dirty)
+    }
+
+    /// The current library's edits whole, names and annotations, for [`Self::restore_edits`]: what
+    /// an undo goes back to and a redo forward to (ATL-5.10b).
+    pub fn edits(&self) -> Edits {
+        Edits {
+            library: self.library().to_string(),
+            names: self.lib.names.clone(),
+            annotations: self.lib.annotations.clone(),
+            dirty: self.lib.dirty,
+        }
+    }
+
+    /// `edits` put back, at a new revision; refused where they are another library's than the
+    /// current one.
+    pub fn restore_edits(&mut self, edits: Edits) -> Result<(), String> {
+        if edits.library != self.library() {
+            return Err(format!(
+                "the edits are {}'s, and {} is open",
+                edits.library,
+                self.library()
+            ));
+        }
+        self.lib.names = edits.names;
+        self.lib.annotations = edits.annotations;
+        self.lib.dirty = edits.dirty;
+        self.lib.revision = next_revision();
+        Ok(())
+    }
+
+    pub(crate) fn restore(&mut self, (names, revision, dirty): (Map<String, Value>, u64, bool)) {
+        self.lib.names = names;
+        self.lib.revision = revision;
+        self.lib.dirty = dirty;
+    }
+
+    /// `source` written on the entry `what` names under `selected`, held to check's rules as a
+    /// typed one is ([`Self::type_source`]).
+    pub fn add_source(
+        &mut self,
+        selected: &str,
+        what: Sourced,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        self.checked(|s| s.set_source(selected, what, source))
+    }
+
+    /// `edit` made, and taken back where it gives the names a contradiction they did not have by
+    /// the rules [`names::document_faults`] runs — `check`'s own code, so the refusal is check's
+    /// code and sentence (decision-35). A missing source is not refused here: it is what the next
+    /// step asks for, and a save is refused without it.
+    pub(crate) fn checked<R>(
+        &mut self,
+        edit: impl FnOnce(&mut Session) -> Result<R, Refusal>,
+    ) -> Result<R, Refusal> {
+        let mut had = names::document_faults(&self.lib.names, &self.lib.measured);
+        let (before, revision, dirty) = (self.lib.names.clone(), self.lib.revision, self.lib.dirty);
+        let out = edit(self)?;
+        let now = names::document_faults(&self.lib.names, &self.lib.measured);
+        let new = now.into_iter().find(|f| {
+            match had
+                .iter()
+                .position(|h| h.code == f.code && h.message == f.message)
+            {
+                Some(i) => {
+                    had.remove(i);
+                    false
+                }
+                None => f.code != "missing-source",
+            }
+        });
+        if let Some(f) = new {
+            self.lib.names = before;
+            self.lib.revision = revision;
+            self.lib.dirty = dirty;
+            return refuse(format!("{}: {}", f.code, f.message));
+        }
+        Ok(out)
+    }
+
+    /// A source a person typed for `parts` (`reading libSceIme.sprx 0x1a2b`). ⚠ Held to check's
+    /// rules for a source: a measurement names nothing, a doc cites a run, a reading, a FreeBSD page
+    /// or a Sony string, and a name from memory is exactly what decision-18 refuses.
+    pub fn type_source(
+        &mut self,
+        selected: &str,
+        what: Sourced,
+        parts: &[&str],
+        text: &str,
+    ) -> Result<(), Refusal> {
+        let source = names::parse_source(parts, text).map_err(Refusal)?;
+        self.checked(|s| s.set_source(selected, what, source))
+    }
+
+    /// Set the doc of the function at `nid`, or of its parameter `param` (decision-24): one line of
+    /// text, which then needs a source. Empty text removes the doc and its source. `Ok(true)` when a
+    /// doc was set.
+    pub fn set_doc(
+        &mut self,
+        nid: &str,
+        param: Option<usize>,
+        text: &str,
+    ) -> Result<bool, Refusal> {
+        let text = text.trim();
+        self.checked(|s| {
+            let entry = s.function_mut(nid)?;
+            let entry = match param {
+                None => entry,
+                Some(i) => entry
+                    .get_mut("params")
+                    .and_then(|p| p.get_mut(i))
+                    .and_then(Value::as_object_mut)
+                    .ok_or_else(|| Refusal("no such parameter".into()))?,
+            };
+            unsource(entry, &[json!("doc")]);
+            if text.is_empty() {
+                entry.remove("doc");
+            } else {
+                entry.insert("doc".into(), json!(text));
+            }
+            s.lib.touch();
+            Ok(!text.is_empty())
+        })
+    }
+
+    /// Set what the manual page says of the function's return value (decision-33): one line, which
+    /// then needs a source. Empty text removes it and its source. `Ok(true)` when one was set.
+    pub fn set_returns_doc(&mut self, nid: &str, text: &str) -> Result<bool, Refusal> {
+        let text = text.trim();
+        self.checked(|s| {
+            let entry = s.function_mut(nid)?;
+            unsource(entry, &[json!("returns_doc")]);
+            if text.is_empty() {
+                entry.remove("returns_doc");
+            } else {
+                entry.insert("returns_doc".into(), json!(text));
+            }
+            s.lib.touch();
+            Ok(!text.is_empty())
+        })
+    }
+
+    /// One error of the function's manual page (decision-33), typed as `<code> <text>`: it replaces
+    /// the error of that code, or is added after the others. A code alone removes its error, the
+    /// others keeping their source; every other change asks the errors' source again. `Ok(true)`
+    /// when the function has errors afterwards.
+    pub fn set_error(&mut self, nid: &str, typed: &str) -> Result<bool, Refusal> {
+        let typed = typed.trim();
+        let (code, text) = typed.split_once(' ').unwrap_or((typed, ""));
+        let text = text.trim();
+        self.checked(|s| {
+            let entry = s.function_mut(nid)?;
+            let mut list: Vec<Value> = entry
+                .get("errors")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let at = list.iter().position(|e| e["code"] == code);
+            match (at, text.is_empty()) {
+                (Some(i), true) => {
+                    list.remove(i);
+                }
+                (None, true) => {
+                    return refuse(format!("no error {code} to remove; type its text too"))
+                }
+                (Some(i), false) => list[i] = json!({"code": code, "text": text}),
+                (None, false) => list.push(json!({"code": code, "text": text})),
+            }
+            // A change asks the source again; a removal keeps it for the errors left (ABI-136.19).
+            if !text.is_empty() || list.is_empty() {
+                unsource(entry, &[json!("errors")]);
+            }
+            if list.is_empty() {
+                entry.remove("errors");
+            } else {
+                entry.insert("errors".into(), Value::Array(list));
+            }
+            let has = entry.contains_key("errors");
+            s.lib.touch();
+            Ok(has)
+        })
+    }
+
+    /// Every function the headers declare, by name: every library of the catalog, as `check` reads
+    /// them (`atlas_generate::manuals::declared_beside`), with `lib`'s names as edited in place of its
+    /// file's; or `lib`'s alone without a catalog (decision-33).
+    pub(crate) fn declared_functions_of(
+        &self,
+        lib: &Library,
+    ) -> std::collections::BTreeSet<String> {
+        let mut out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let (Some(catalog), Some(external)) = (&self.catalog, &self.external) {
+            if let Ok(d) = atlas_generate::manuals::declared_beside(
+                &catalog.names_dir,
+                &catalog.measured_dir,
+                external,
+                Some(lib.name()),
+            ) {
+                out.extend(d);
+            }
+        }
+        let names: std::collections::BTreeMap<String, String> = lib
+            .known
+            .iter()
+            .map(|(n, k)| (n.clone(), k.name.clone()))
+            .collect();
+        out.extend(
+            atlas_generate::generate::measured_alone(&lib.measured, &lib.names, &names)
+                .into_iter()
+                .map(|(name, _)| name),
+        );
+        out.extend(
+            lib.names["functions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e["function"].as_str())
+                .map(str::to_string),
+        );
+        out
+    }
+
+    /// As [`Self::declared_functions_of`] the current library.
+    pub(crate) fn declared_functions(&self) -> std::collections::BTreeSet<String> {
+        self.declared_functions_of(&self.lib)
+    }
+
+    /// Add `name(section)` to the function's `see_also`, or remove it where it is there already
+    /// (decision-33). ⚠ It names a function the headers declare or a page in a pinned FreeBSD tree
+    /// (`atlas_choices::see_also::see_also_fault`, check's rule); anything else is refused. `Ok(true)` when
+    /// it was added.
+    pub fn toggle_see_also(&mut self, nid: &str, typed: &str) -> Result<bool, Refusal> {
+        let typed = typed.trim();
+        let present = self
+            .function_entry(nid)
+            .and_then(|i| self.lib.names["functions"][i]["see_also"].as_array())
+            .is_some_and(|l| l.iter().any(|s| s == typed));
+        // Its shape is check_manual's, run by `checked`; where it has one, what it names is here.
+        if let Some((name, section)) = atlas_external::page_ref(typed).filter(|_| !present) {
+            let declared = self.declared_functions();
+            let has_page = |n: &str, s: &str| self.docs.as_ref().is_ok_and(|d| d.has_page(n, s));
+            if let Some(why) = atlas_choices::see_also::see_also_fault(
+                name,
+                section,
+                &|n| declared.contains(n),
+                &has_page,
+            ) {
+                return match &self.docs {
+                    Err(missing) => refuse(format!("{missing}: {typed} cannot be checked")),
+                    Ok(_) => refuse(format!("bad-see-also: {why}")),
+                };
+            }
+        }
+        self.checked(|s| {
+            let entry = s.function_mut(nid)?;
+            let mut list: Vec<Value> = entry
+                .get("see_also")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if present {
+                list.retain(|v| v != typed);
+            } else {
+                list.push(json!(typed));
+            }
+            if list.is_empty() {
+                entry.remove("see_also");
+            } else {
+                entry.insert("see_also".into(), Value::Array(list));
+            }
+            s.lib.touch();
+            Ok(!present)
+        })
+    }
+
+    /// What `see_also` is offered for `nid`, each accepted only by a keypress (decision-33): the
+    /// FreeBSD page the header's doc block matches, then the declared functions whose names share
+    /// the longest start with this one's; none already listed, and never the function itself.
+    pub fn see_also_proposals(&self, nid: &str) -> Vec<String> {
+        let entry = self
+            .function_entry(nid)
+            .map(|i| &self.lib.names["functions"][i]);
+        let own = entry
+            .and_then(|e| e["function"].as_str())
+            .map(str::to_string)
+            .or_else(|| self.lib.known.get(nid).map(|k| k.name.clone()))
+            .unwrap_or_default();
+        let listed: Vec<&str> = entry
+            .and_then(|e| e["see_also"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut out = Vec::new();
+        // decision-40: the page matched to the function, a person's match first.
+        if let Some(m) = self.freebsd_match(nid) {
+            out.push(m.reference());
+        }
+        let common = |n: &str| {
+            own.chars()
+                .zip(n.chars())
+                .take_while(|(a, b)| a == b)
+                .count()
+        };
+        let mut declared: Vec<String> = self
+            .declared_functions()
+            .into_iter()
+            .filter(|n| *n != own)
+            .collect();
+        declared.sort_by_key(|n| std::cmp::Reverse(common(n)));
+        out.extend(
+            declared
+                .into_iter()
+                .take(8)
+                .map(|n| format!("{n}({})", atlas_choices::see_also::SECTION)),
+        );
+        out.retain(|p| !listed.contains(&p.as_str()));
+        out
+    }
+
+    /// The console runs recorded in hardware/ beside names/ (`hardware/<run>.json` or
+    /// `hardware/<run>/run.json`), by id, oldest first: the sources a doc is expected to cite
+    /// (decision-24).
+    pub fn console_runs(&self) -> Vec<String> {
+        atlas_measure::hardware::run_ids(&self.hardware_dir())
+    }
+
+    /// hardware/ beside names/.
+    pub(crate) fn hardware_dir(&self) -> PathBuf {
+        self.lib
+            .path
+            .as_path()
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new(""))
+            .join("hardware")
+    }
+
+    /// Every tag of every console run that called `nid`, oldest run first, with the lines it logged
+    /// (decision-26): matched by the name the record gives hashing to the NID.
+    pub fn runs_calling(&self, nid: &str) -> Vec<&atlas_measure::hardware::RunCall> {
+        self.runs
+            .get_or_init(|| atlas_measure::hardware::run_calls(&self.hardware_dir()))
+            .iter()
+            .filter(|c| atlas_shared::nid(&c.function) == nid)
+            .collect()
+    }
+
+    /// The runs that called `nid`, each once, oldest first: the console-run sources to offer for
+    /// what is typed about it.
+    pub fn runs_that_called(&self, nid: &str) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .runs_calling(nid)
+            .iter()
+            .map(|c| c.run.clone())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// The commit and the page:line of `proto`, from the pinned tree it was read from.
+    pub(crate) fn freebsd_citation(
+        &self,
+        proto: &atlas_external::freebsd_man::Prototype,
+    ) -> Result<(String, String), Refusal> {
+        let label = self
+            .freebsd
+            .iter()
+            .find(|(_, pages)| {
+                pages
+                    .get(&proto.name)
+                    .is_some_and(|p| p.iter().any(|q| q == proto))
+            })
+            .map(|(label, _)| label.clone())
+            .ok_or_else(|| Refusal("the page is in no pinned tree".into()))?;
+        let commit = label.rsplit(' ').next().unwrap_or("").to_string();
+        Ok((commit, format!("{}:{}", proto.page, proto.line)))
+    }
+
+    pub(crate) fn function_mut(&mut self, nid: &str) -> Result<&mut Map<String, Value>, Refusal> {
+        let Some(i) = self.function_entry(nid) else {
+            return refuse("name the function first: every other choice hangs on its name");
+        };
+        match self.list_mut("functions")?.get_mut(i) {
+            Some(Value::Object(entry)) => Ok(entry),
+            _ => refuse("that entry is not an object"),
+        }
+    }
+
+    /// The integer arity a person chooses for the function at `nid` (decision-39), typed as a
+    /// number; empty text removes it and its source. ⚠ Refused outside what is measured, by the
+    /// range `ps4-abi check` holds it to ([`names::arity_choices`]): a bound believed wrong is a
+    /// measurement to fix. A value typed anew drops the old one's source. `Ok(true)` when one was set.
+    pub fn set_arity(&mut self, nid: &str, text: &str) -> Result<bool, Refusal> {
+        let text = text.trim();
+        let record = self.lib.measured["functions"][nid].clone();
+        let entry = self.function_mut(nid)?;
+        if text.is_empty() {
+            entry.remove("arity");
+            self.lib.touch();
+            return Ok(false);
+        }
+        let Ok(n) = text.parse::<u64>() else {
+            return refuse(format!(
+                "{text:?} is not a number of integer arguments: type one of {}",
+                arity_offer(&record)
+            ));
+        };
+        if !record.is_object() {
+            return refuse(
+                "nothing measured this function, so nothing bounds an arity chosen for it \
+                 (decision-39)",
+            );
+        }
+        if !names::arity_choices(&record).contains(&n) {
+            return refuse(format!(
+                "{n} lies outside what is measured, {}: choose one of {}. A bound believed wrong \
+                 is a measurement to fix, not a choice to override (decision-39)",
+                names::bounds_phrase(&record),
+                arity_offer(&record)
+            ));
+        }
+        entry.insert("arity".into(), json!({ "value": n }));
+        self.lib.touch();
+        Ok(true)
+    }
+
+    /// What the arity step offers for the function at `nid` (decision-39): the values within the
+    /// measured bounds, the bounds as words, the chosen value and its source, and why the
+    /// measurement alone does not fix the number; `None` where nothing measured it.
+    pub fn arity_choice(&self, nid: &str) -> Option<ArityChoice> {
+        let record = &self.lib.measured["functions"][nid];
+        if !record.is_object() {
+            return None;
+        }
+        let entry = self
+            .function_entry(nid)
+            .map(|i| &self.lib.names["functions"][i]);
+        let chosen = entry.and_then(names::chosen_arity);
+        let cited = entry
+            .map(|e| crate::cite::cited(&e["arity"], self.freebsd_trees()))
+            .unwrap_or_default();
+        let backed =
+            entry.is_some_and(|e| names::backed_parts("arity", &e["arity"]).contains("arity"));
+        Some(ArityChoice {
+            values: names::arity_choices(record).collect(),
+            bounds: names::bounds_phrase(record),
+            exact: atlas_generate::generate::exact_integer_arity(record).ok(),
+            open: atlas_generate::generate::exact_integer_arity(record)
+                .err()
+                .map(str::to_string),
+            chosen,
+            sourced: crate::workbench::sourced(&cited),
+            cited,
+            unsourced: if chosen.is_some() && !backed {
+                vec!["arity".into()]
+            } else {
+                Vec::new()
+            },
+            settled: entry
+                .and_then(|e| names::settled_arity(e, record))
+                .is_some(),
+        })
+    }
+
+    pub fn set_returns(&mut self, nid: &str, returns: &str) -> Result<(), Refusal> {
+        let entry = self.function_mut(nid)?;
+        entry.insert("returns".into(), json!(returns.trim()));
+        unsource(entry, &[json!("returns")]);
+        Ok(())
+    }
+
+    /// Set `flag`, one of [`FUNCTION_FLAGS`], on the function's entry, or clear it; any other word is
+    /// refused, never written as a key names/ does not have (ABI-136.6).
+    pub fn toggle_function_flag(&mut self, nid: &str, flag: &str) -> Result<(), Refusal> {
+        if !FUNCTION_FLAGS.contains(&flag) {
+            return refuse(format!(
+                "{flag:?} is no flag of a function: one of {}",
+                FUNCTION_FLAGS.join(", ")
+            ));
+        }
+        toggle(self.function_mut(nid)?, flag);
+        Ok(())
+    }
+
+    pub fn add_param(&mut self, nid: &str) -> Result<(), Refusal> {
+        let entry = self.function_mut(nid)?;
+        let params = entry.entry("params").or_insert_with(|| json!([]));
+        if let Some(list) = params.as_array_mut() {
+            // Unnamed: a name needs a source, and a new parameter has none yet (decision-18).
+            list.push(json!({"type": "void *"}));
+        }
+        Ok(())
+    }
+
+    pub fn remove_param(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        let entry = self.function_mut(nid)?;
+        let declared = entry
+            .get("params")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        if i >= declared {
+            return refuse(format!(
+                "no parameter {i}: {declared} declared, and a position not declared has nothing \
+                 to remove"
+            ));
+        }
+        if let Some(list) = entry.get_mut("params").and_then(Value::as_array_mut) {
+            list.remove(i);
+            if list.is_empty() {
+                // An empty list would generate `(void)`; no list claims nothing.
+                entry.remove("params");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_param(
+        &mut self,
+        nid: &str,
+        i: usize,
+        part: Part,
+        text: &str,
+    ) -> Result<(), Refusal> {
+        let key = match part {
+            Part::Name => "name",
+            Part::Type => "type",
+            Part::Offset => return refuse("a parameter has no offset"),
+        };
+        let param = self
+            .function_mut(nid)?
+            .get_mut("params")
+            .and_then(|p| p.get_mut(i))
+            .and_then(Value::as_object_mut);
+        match param {
+            Some(param) => {
+                param.insert(key.into(), json!(text.trim()));
+                unsource(param, &[json!(key)]);
+                Ok(())
+            }
+            None => refuse("no such parameter"),
+        }
+    }
+
+    pub fn toggle_param_unsure(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        let param = self
+            .function_mut(nid)?
+            .get_mut("params")
+            .and_then(|p| p.get_mut(i))
+            .and_then(Value::as_object_mut);
+        match param {
+            Some(param) => {
+                toggle(param, "unsure");
+                Ok(())
+            }
+            None => refuse("no such parameter"),
+        }
+    }
+}

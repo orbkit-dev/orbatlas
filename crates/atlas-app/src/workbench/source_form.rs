@@ -1,0 +1,442 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The workbench: the source form (ABI-136.19).
+
+use super::*;
+
+impl Workbench {
+    /// The form asking the source of `part` (`doc`, `0.name`, `arity`) of function `nid`,
+    /// with `page` (`name(section)`, a search's) among its FreeBSD pages
+    /// ([`Session::source_form`]); the callers are [`Self::sites`], asked only where the part
+    /// accepts a call site.
+    pub fn source_form(
+        &mut self,
+        nid: &str,
+        part: &str,
+        page: Option<&str>,
+    ) -> Result<crate::source_form::Form, String> {
+        let (what, part) = crate::source_form::parse_part(part)
+            .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
+        let callers = if crate::source_form::accepts(part, "call-site") {
+            self.sites(nid).map(|s| {
+                s.rows
+                    .iter()
+                    .map(|r| (r.text.clone(), r.image.clone(), r.at))
+                    .collect()
+            })
+        } else {
+            Err(String::new())
+        };
+        Ok(self.session.source_form(nid, what, part, page, callers))
+    }
+
+    /// What of annotations/ the source line `target` asks for (ABI-136.24): the part check holds it
+    /// by, the word its `for` writes, the form's title and the address a reading cites first.
+    /// `None` for a target that is no source line of annotations/.
+    pub(crate) fn annotation_part(
+        &self,
+        shown: &Shown,
+        target: &Target,
+    ) -> Option<crate::source_form::AnnotationPart> {
+        use crate::source_form::AnnotationPart;
+        let word = |p: Part| if p == Part::Type { "type" } else { "name" };
+        let scalar = |at: u64| self.session.global_scalar(at).is_some();
+        Some(match *target {
+            Target::LabelSource { address } => AnnotationPart {
+                part: "name",
+                for_word: "name",
+                title: format!("the name of fn_{address:x}"),
+                at: Some(address),
+            },
+            Target::LocalSource {
+                function,
+                storage,
+                part,
+            } => AnnotationPart {
+                part: word(part),
+                for_word: word(part),
+                title: format!(
+                    "the {} of the local at {storage} of {:#x}",
+                    word(part),
+                    function
+                ),
+                at: Some(match storage {
+                    Storage::Register { at, .. } => at,
+                    Storage::Stack { .. } => function,
+                }),
+            },
+            Target::GlobalSource { at } => AnnotationPart {
+                part: "name",
+                for_word: if scalar(at) { "name" } else { "structure" },
+                title: format!("the name of the global at {at:#x}"),
+                at: Some(at),
+            },
+            Target::GlobalFieldSource { at, offset, part } => AnnotationPart {
+                part: word(part),
+                for_word: word(part),
+                title: format!("the {} of the field +{offset} at {at:#x}", word(part)),
+                at: Some(at + offset),
+            },
+            Target::GlobalScalarSource { at, part } => AnnotationPart {
+                part: word(part),
+                for_word: word(part),
+                title: format!("the {} of the scalar at {at:#x}", word(part)),
+                at: Some(at),
+            },
+            Target::StructureSource => AnnotationPart {
+                part: "name",
+                for_word: "structure",
+                title: format!(
+                    "the structure {}",
+                    self.structure_named.as_deref().unwrap_or("just named")
+                ),
+                at: self.shown_address(shown).ok(),
+            },
+            _ => return None,
+        })
+    }
+
+    /// The source form of a line of annotations/ a name asked for next (ABI-136.24): the one form
+    /// (ABI-136.19), its subject the line `target`.
+    pub fn annotation_source_form(
+        &mut self,
+        shown: &Shown,
+        target: Target,
+    ) -> Result<crate::source_form::Form, String> {
+        let what = self
+            .annotation_part(shown, &target)
+            .ok_or("that is no source line of annotations/")?;
+        let nid = shown.nid().map(str::to_string);
+        let callers = match &nid {
+            Some(n) => self.sites(n),
+            None => Err("the code shown is no export: no call sites of it are listed".into()),
+        }
+        .map(|s| {
+            s.rows
+                .iter()
+                .map(|r| (r.text.clone(), r.image.clone(), r.at))
+                .collect()
+        });
+        Ok(self
+            .session
+            .annotation_source_form(&what, nid.as_deref(), callers))
+    }
+
+    /// The source `pick` writes for the line `target` of annotations/, its `for` the line's own.
+    pub(crate) fn annotation_source(
+        &self,
+        shown: &Shown,
+        target: &Target,
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
+        let what = self.annotation_part(shown, target).ok_or_else(|| {
+            crate::source_form::FieldRefusal::whole("that is no source line of annotations/")
+        })?;
+        let (mut source, quote) =
+            self.session
+                .source_of(what.part, &[], pick, &self.quote_address(shown))?;
+        source["for"] = serde_json::json!([what.for_word]);
+        Ok((source, quote))
+    }
+
+    /// What `pick` would write as the source of the line `target` of annotations/, as the form
+    /// shows it.
+    pub fn check_annotation_source(
+        &self,
+        shown: &Shown,
+        target: &Target,
+        pick: &serde_json::Map<String, Value>,
+    ) -> crate::source_form::Checked {
+        match self.annotation_source(shown, target, pick) {
+            Ok((source, quote)) => crate::source_form::Checked {
+                cited: Some(crate::cite::cite(&source, self.session.freebsd_trees())),
+                line: Some(atlas_choices::names::source_line(&source)),
+                source: Some(source),
+                quote,
+                refused: None,
+            },
+            Err(r) => crate::source_form::Checked {
+                source: None,
+                cited: None,
+                line: None,
+                quote: None,
+                refused: Some(r),
+            },
+        }
+    }
+
+    /// The line `target` of annotations/ sourced by `pick`, through the edit that writes it, as
+    /// every source of annotations/ is (ABI-136.24): a field refused by name.
+    pub fn annotation_sourced(
+        &mut self,
+        shown: &Shown,
+        target: Target,
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<Committed, crate::source_form::FieldRefusal> {
+        let (source, _) = self.annotation_source(shown, &target, pick)?;
+        let text = crate::source_form::source_text(&source);
+        self.commit(On::Code(shown), target, &text)
+            .map_err(crate::source_form::FieldRefusal::whole)
+    }
+
+    /// The pick "code I read" for the line `target` of annotations/: the image shown at the address
+    /// its form offers first (the line the name is read at). `None` where no address is known.
+    pub fn reading_pick(
+        &self,
+        shown: &Shown,
+        target: &Target,
+    ) -> Option<serde_json::Map<String, Value>> {
+        let at = self.annotation_part(shown, target)?.at?;
+        let m = self.session.shown_measured().ok()?;
+        let image = m["image"]["name"].as_str().filter(|s| !s.is_empty())?;
+        let mut pick = serde_json::Map::new();
+        pick.insert("kind".into(), "reading".into());
+        pick.insert("image".into(), image.into());
+        pick.insert("at".into(), format!("{at:#x}").into());
+        Some(pick)
+    }
+
+    /// An edit of annotations/ from the code view, and the source its line asks next written with
+    /// it in the same call (owner, 2026-09-30): [`SourceWith::Read`] the reading of the image at the
+    /// line's address, [`SourceWith::Pick`] a pick of the one source form, [`SourceWith::Ask`] left
+    /// asked as `then`, as it is where no address is known. A pick is checked before anything is
+    /// written, so a refused one leaves the session as it was.
+    pub fn commit_annotation(
+        &mut self,
+        shown: &Shown,
+        target: Target,
+        text: &str,
+        with: &SourceWith,
+    ) -> Result<AnnotationCommitted, crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        if let SourceWith::Pick(pick) = with {
+            let part = match target {
+                Target::Local { part, .. }
+                | Target::GlobalField { part, .. }
+                | Target::GlobalScalar { part, .. }
+                    if part == Part::Type =>
+                {
+                    "type"
+                }
+                _ => "name",
+            };
+            self.session
+                .source_of(part, &[], pick, &self.quote_address(shown))?;
+        }
+        let done = self
+            .commit(On::Code(shown), target, text)
+            .map_err(FieldRefusal::whole)?;
+        let asked = done
+            .then
+            .as_ref()
+            .map(|(t, _)| *t)
+            .filter(|t| self.annotation_part(shown, t).is_some());
+        let pick = match (with, &asked) {
+            (SourceWith::Pick(p), Some(_)) => Some(p.clone()),
+            (SourceWith::Read, Some(t)) => self.reading_pick(shown, t),
+            _ => None,
+        };
+        let (Some(line), Some(pick)) = (asked, pick) else {
+            return Ok(AnnotationCommitted {
+                committed: done,
+                sourced: None,
+            });
+        };
+        let title = self
+            .annotation_part(shown, &line)
+            .map(|w| w.title)
+            .unwrap_or_default();
+        let (source, _) = self.annotation_source(shown, &line, &pick)?;
+        let cited = crate::cite::cite(&source, self.session.freebsd_trees());
+        self.annotation_sourced(shown, line, &pick)?;
+        Ok(AnnotationCommitted {
+            committed: Committed {
+                message: format!("{title} set · source: {}", cited.label),
+                then: None,
+            },
+            sourced: Some(SourceLine {
+                target: line,
+                cited,
+            }),
+        })
+    }
+
+    /// The C of the function shown as it would read with the local token `token` of line `line`
+    /// given each of `parts` (its name, its type) (ABI-136.24): decomp's own C, the edits tried on
+    /// the session's annotations and put back, so nothing of them is kept. Read once per pending
+    /// value and what it rests on.
+    pub fn trial_local(
+        &mut self,
+        shown: &Shown,
+        (line, token): (usize, usize),
+        parts: &[(Part, String)],
+    ) -> Result<Arc<Pseudo>, String> {
+        if let Shown::Unmeasured(_) = shown {
+            return Err("a library nothing measures is read-only: no trial".into());
+        }
+        let (function, storage) = self.local_target(shown, line, token)?;
+        let parts: Vec<(Part, String)> = parts
+            .iter()
+            .map(|(p, t)| (*p, t.trim().to_string()))
+            .collect();
+        let key = (
+            self.session.revision(),
+            function,
+            storage.to_string(),
+            format!("{parts:?}"),
+        );
+        if let Some(done) = self.trials.borrow().get(&key) {
+            return done.clone();
+        }
+        let at = self.shown_address(shown)?;
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let result = self
+            .session
+            .trial(
+                |s| {
+                    // The name first: a type is given to a named local.
+                    let mut ordered = parts.clone();
+                    ordered.sort_by_key(|(p, _)| *p != Part::Name);
+                    for (p, t) in &ordered {
+                        s.set_local(function, storage, *p, t)?;
+                    }
+                    Ok(())
+                },
+                |s| {
+                    let measured = s.shown_measured()?.clone();
+                    code.decompile_of(s, &measured, at)
+                },
+            )
+            .map_err(|r| r.0)
+            .and_then(|r| r);
+        self.trials.borrow_mut().insert(key, result.clone());
+        result
+    }
+
+    /// The instruction at an address of the code shown, where its listing holds it.
+    pub(crate) fn quote_address(&self, shown: &Shown) -> impl Fn(u64) -> Option<String> {
+        let lines = self.code_lines(shown).unwrap_or_default();
+        move |address| {
+            lines
+                .iter()
+                .find(|l| l.address == Some(address))
+                .map(|l| format!("{address:#x}  {}", l.text().trim()))
+        }
+    }
+
+    /// What `pick` would write as the source of `part`, and of `also` ([`Session::check_pick`]).
+    /// The code quoted is function `nid`'s.
+    pub fn check_source(
+        &self,
+        nid: &str,
+        part: &str,
+        also: &[String],
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<crate::source_form::Checked, String> {
+        let (_, part) = crate::source_form::parse_part(part)
+            .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
+        let shown = Shown::Export(nid.to_string());
+        Ok(self
+            .session
+            .check_pick(part, also, pick, &self.quote_address(&shown)))
+    }
+
+    /// `text` for `target` of function `nid` set with the source `pick` makes, in one edit
+    /// (ABI-136.19): the source written on the part `target` sets and on `also`, the other parts of
+    /// the entry it backs too. A target `source` sets only the source of a part already written.
+    /// ⚠ Nothing is kept where any of it is refused: the field refused is named.
+    pub fn sourced(
+        &mut self,
+        nid: &str,
+        target: Target,
+        text: &str,
+        pick: &serde_json::Map<String, Value>,
+        also: &[String],
+    ) -> Result<Committed, crate::source_form::FieldRefusal> {
+        use crate::source_form::{parse_part, FieldRefusal};
+        let (what, part, sets) = match target {
+            Target::Source { what, part } => (what, part, false),
+            t => match source_after(t) {
+                Some((what, part)) => (what, part, true),
+                None => {
+                    return Err(FieldRefusal::whole(
+                        "that line needs no source: its commit sets it",
+                    ))
+                }
+            },
+        };
+        if matches!(what, Sourced::Structure | Sourced::Field(_)) {
+            return Err(FieldRefusal::whole(
+                "a layout's source is set on the Layouts screen",
+            ));
+        }
+        if sets && text.trim().is_empty() {
+            return Err(FieldRefusal::on(
+                "text",
+                format!("write the {part} first; an empty one is removed by its line alone"),
+            ));
+        }
+        let shown = Shown::Export(nid.to_string());
+        // Every source made first, before anything is set: a refused field keeps nothing.
+        let mine: Vec<String> = also
+            .iter()
+            .filter(|a| parse_part(a).map(|(w, _)| w) == Some(what))
+            .cloned()
+            .collect();
+        let (source, _) = self
+            .session
+            .source_of(part, &mine, pick, &self.quote_address(&shown))?;
+        let mut others: Vec<(Sourced, Value)> = Vec::new();
+        for a in also.iter().filter(|a| !mine.contains(a)) {
+            let (w, p) = parse_part(a).ok_or_else(|| {
+                FieldRefusal::on("also", format!("{a:?} is no part of the entry"))
+            })?;
+            let (s, _) = self.session.source_of(p, &[], pick, &|_| None)?;
+            others.push((w, s));
+        }
+        let before = self.session.snapshot();
+        let done = self.set_all(sets.then_some((target, text)), nid, what, &source, others);
+        if let Err(r) = done {
+            self.session.restore(before);
+            return Err(r);
+        }
+        let cited = crate::cite::cite(&source, self.session.freebsd_trees());
+        Ok(Committed::done(format!(
+            "{part} set, citing {}",
+            cited.label
+        )))
+    }
+
+    /// The text, then each source: the steps of [`Self::sourced`], stopped at the first refused.
+    pub(crate) fn set_all(
+        &mut self,
+        text: Option<(Target, &str)>,
+        nid: &str,
+        what: Sourced,
+        source: &Value,
+        others: Vec<(Sourced, Value)>,
+    ) -> Result<(), crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        if let Some((target, text)) = text {
+            self.commit_text(On::Function(nid), target, text)
+                .map_err(|e| FieldRefusal::on("text", e))?;
+        }
+        self.session
+            .add_source(nid, what, source.clone())
+            .map_err(|e| FieldRefusal::whole(e.0))?;
+        for (w, s) in others {
+            self.session
+                .add_source(nid, w, s)
+                .map_err(|e| FieldRefusal::on("also", e.0))?;
+        }
+        Ok(())
+    }
+
+    /// Mark function `nid` ready in names/, or unmark it (ABI-104). Check refuses the mark on an
+    /// entry that contradicts the measurement, so a save does too.
+    pub fn toggle_ready(&mut self, nid: &str) -> Result<String, String> {
+        self.on_nid(On::Function(nid), |s, n| s.toggle_function_flag(n, "ready"))?;
+        Ok("ready toggled: a judgement in names/, saved with a save".into())
+    }
+}

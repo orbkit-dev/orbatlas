@@ -1,0 +1,644 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! atlas-api's `Atlas` over the application: every query and command.
+
+use super::*;
+
+impl Atlas for App {
+    fn revision(&self) -> Revision {
+        self.history.revision()
+    }
+
+    fn functions(&self) -> Vec<(FunctionId, String)> {
+        self.rows(&self.library)
+    }
+
+    fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
+        self.at(at)?;
+        self.c_of(function)
+    }
+
+    fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
+        self.at(at)?;
+        let f = &call.function;
+        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.card(
+                shown,
+                CardFrom::C {
+                    line: call.line,
+                    call: call.call,
+                },
+            )
+            .map_err(refused)
+        })?;
+        Ok(code::card(&card))
+    }
+
+    fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
+        self.at(at)?;
+        let m = self.menu_value(CodeView::C, token)?;
+        let f = &token.function;
+        code::menu(f, &m, |t| self.reading_pick(f, t))
+            .map(|(m, _)| m)
+            .map_err(unread)
+    }
+
+    fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal> {
+        self.at(at)?;
+        let (_, _, m) = self.local_menu(local)?;
+        let f = &local.function;
+        let (_, form) = code::menu(f, &m, |t| self.reading_pick(f, t)).map_err(unread)?;
+        form.ok_or_else(|| missing(format!("the local {} has no form", local.storage.words())))
+    }
+
+    fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
+        self.at(at)?;
+        Ok(function::steps(function, &self.reads_steps(function)?))
+    }
+
+    fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal> {
+        self.at(at)?;
+        let (mandoc, version) = self.mandoc()?;
+        let file = format!("man/man{}/{}.{}", page.section, page.name, page.section);
+        if let Ok(mdoc) = std::fs::read_to_string(self.root_path().join(&file)) {
+            return Ok(ManualPage {
+                page: page.clone(),
+                from: format!("{file}, mandoc {version} -T markdown"),
+                markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+            });
+        }
+        let (label, path, mdoc) = self
+            .freebsd_page(page)
+            .ok_or_else(|| missing(format!("no page {}({})", page.name, page.section)))?;
+        Ok(ManualPage {
+            page: page.clone(),
+            from: format!("{label} {path}, mandoc {version} -T markdown"),
+            markdown: project::markdown_of(&mandoc, &mdoc).map_err(unread)?,
+        })
+    }
+
+    fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            let choice = |id: String, text: String| atlas_api::Choice { id, text };
+            Ok(Versions {
+                library: library.into(),
+                bar: crate::versions::bar(&wb.session, None),
+                platforms: wb
+                    .session
+                    .platforms()
+                    .into_iter()
+                    .map(|p| choice(p.clone(), p.to_uppercase()))
+                    .collect(),
+                firmwares: crate::versions::firmwares(&wb.session)
+                    .into_iter()
+                    .filter_map(|c| Some(choice(c.firmware?, c.text)))
+                    .collect(),
+                arms: Vec::new(),
+            })
+        })
+    }
+
+    fn layouts(&self, at: Revision, library: &str) -> Result<Layouts, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            let l = wb.layouts();
+            let order = crate::workbench::grouped(0..l.rows.len(), |i| {
+                (l.rows[i].group, l.rows[i].permille)
+            });
+            Ok(layouts::layouts(&l, &order, wb.marks().progress_line()))
+        })
+    }
+
+    fn layout(&self, at: Revision, key: &str) -> Result<Layout, Refusal> {
+        self.at(at)?;
+        Ok(self.layout_findings(key)?.0)
+    }
+
+    fn layout_steps(&self, at: Revision, key: &str) -> Result<StepList, Refusal> {
+        self.at(at)?;
+        let (_, findings) = self.layout_findings(key)?;
+        let lib = layout_library(key)?.library;
+        let steps = self.on_layout(&lib, key, |wb| {
+            wb.layout_steps(key)
+                .ok_or_else(|| missing(format!("{key}: no measured layout")))
+        })?;
+        let sources = self.offered_for(FormFor::Structure { layout: key.into() });
+        layouts::step_list(&steps, &findings, sources).map_err(unread)
+    }
+
+    fn layout_proposals(
+        &self,
+        at: Revision,
+        key: &str,
+        field: Option<usize>,
+    ) -> Result<Proposals, Refusal> {
+        self.at(at)?;
+        let lib = layout_library(key)?.library;
+        let (names, types) = self.on_layout(&lib, key, |wb| {
+            let m = wb
+                .layout_model(key)
+                .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
+            let what = field.map_or(crate::layouts::Named::Structure, |i| {
+                crate::layouts::Named::Field(i)
+            });
+            let names = crate::layouts::name_proposals(&wb.session, &m, what);
+            let types = match field {
+                Some(i) => crate::layouts::all_type_suggestions(&wb.session, &m, i),
+                None => Vec::new(),
+            };
+            Ok((names, types))
+        })?;
+        layouts::proposals(&names, &types).map_err(unread)
+    }
+
+    fn module_state(&self, at: Revision, library: &str) -> Result<Vec<Range>, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            Ok(layouts::ranges(&wb.session.module_ranges()))
+        })
+    }
+
+    fn range_steps(
+        &self,
+        at: Revision,
+        library: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<StepList, Refusal> {
+        self.at(at)?;
+        let steps = self.on(library, |wb| wb.range_steps(start, end).map_err(refused))?;
+        let sources = match self.rows(library).into_iter().next() {
+            Some((f, _)) => self
+                .reading_pick(&f, &Target::GlobalSource { at: start })
+                .map(|pick| SourceLine {
+                    label: pick.words(),
+                    pick,
+                })
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
+        };
+        layouts::step_list(&steps, &[], sources).map_err(unread)
+    }
+
+    fn function_list(&self, at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal> {
+        use crate::marks::View as V;
+        use atlas_generate::progress::Group;
+        self.at(at)?;
+        let root = self.root_path();
+        let sets_dir = crate::launch::under(&root, "sets");
+        let sets = crate::launch::choices(&root, &sets_dir).sets;
+        let lib = q.library.as_str();
+        let view = match q.view {
+            ListView::All => V::All,
+            ListView::Sce => V::Sce,
+            ListView::Named => V::Named,
+            ListView::Unnamed => V::Unnamed,
+            ListView::Contradiction => V::Contradiction,
+        };
+        let marks = self.on(lib, |wb| Ok(wb.marks()))?;
+        // A set narrows the list to its members.
+        let members: Option<Vec<String>> = match &q.set {
+            None => None,
+            Some(set) => Some(
+                crate::launch::set(&root, &sets_dir, set)
+                    .map_err(missing)?
+                    .members
+                    .into_iter()
+                    .filter(|(l, _)| l == lib)
+                    .map(|(_, n)| n)
+                    .collect(),
+            ),
+        };
+        let admitted = marks
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| view.admits(r) && (q.search.is_empty() || r.matches(&q.search)));
+        let shown = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
+            (marks.rows[i].group, marks.rows[i].permille)
+        });
+        let groups = Group::ALL
+            .into_iter()
+            .map(|group| {
+                let id = function::group_id(group);
+                ListGroup {
+                    label: id.replace('_', " "),
+                    group: id.into(),
+                    rows: shown
+                        .iter()
+                        .map(|i| &marks.rows[*i])
+                        .filter(|r| r.group == group)
+                        .filter(|r| members.as_ref().is_none_or(|m| m.contains(&r.nid)))
+                        .map(|r| ListRow {
+                            function: FunctionId {
+                                library: q.library.clone(),
+                                function: r.nid.clone(),
+                            },
+                            name: r.shown().to_string(),
+                            named: r.name.is_some(),
+                            tag: r.tag.clone(),
+                            permille: r.permille,
+                            contradiction: r.contradiction,
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        Ok(FunctionList {
+            library: q.library.clone(),
+            progress: marks.progress_line(),
+            sets,
+            groups,
+        })
+    }
+
+    fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
+        self.at(at)?;
+        function::declaration(function, &self.reads(function))
+    }
+
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+        self.at(at)?;
+        let reads = self.reads(&step.function);
+        let steps = reads.steps.as_ref().map_err(Clone::clone)?;
+        let s = steps.steps.get(step.step).ok_or_else(|| {
+            missing(format!(
+                "no step {} of {}",
+                step.step, step.function.function
+            ))
+        })?;
+        Ok(function::evidence(s, &reads))
+    }
+
+    fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
+        self.at(at)?;
+        let reads = self.reads(&step.function);
+        let steps = reads.steps.as_ref().map_err(Clone::clone)?;
+        let s = steps.steps.get(step.step).ok_or_else(|| {
+            missing(format!(
+                "no step {} of {}",
+                step.step, step.function.function
+            ))
+        })?;
+        let carry = reads
+            .carry
+            .as_ref()
+            .ok()
+            .map(|c| function::carry_view(&step.function, c));
+        function::fill_in(step, s, &reads, carry.as_ref())
+    }
+
+    fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
+        self.at(at)?;
+        let c = self.on_function(&function.library, &function.function, |wb| {
+            Ok(wb.carry(&function.function, MAN_WIDTH))
+        })?;
+        Ok(function::carry_view(function, &c))
+    }
+
+    fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal> {
+        self.at(at)?;
+        let f = self.form(of)?;
+        Ok(function::form_of(of, &f))
+    }
+
+    fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
+        self.at(at)?;
+        let pick: Map<String, Value> = ask
+            .pick
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .collect();
+        let of = &ask.of;
+        let c = if let Some((f, t)) = self.annotation_of(of)? {
+            self.on_shown(&f.library, &f.function, |wb, shown| {
+                Ok(wb.check_annotation_source(shown, &t, &pick))
+            })?
+        } else if let Some((library, _, part)) = Self::constant_part(of) {
+            self.on(library, |wb| {
+                if !crate::source_form::CONSTANT_PARTS.contains(&part) {
+                    return Err(refused(format!(
+                        "{part:?} is no part of a set: value or binding"
+                    )));
+                }
+                Ok(wb.session.check_pick(part, &[], &pick, &|_| None))
+            })?
+        } else {
+            let (f, part) = Self::part_of(of)?;
+            self.on_function(&f.library, &f.function, |wb| {
+                wb.check_source(&f.function, &part, &ask.also, &pick)
+                    .map_err(refused)
+            })?
+        };
+        Ok(function::checked(&c))
+    }
+
+    fn constants(&self, at: Revision, library: &str) -> Result<ConstantList, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            Ok(constants::list(&crate::constants::list(&wb.session)))
+        })
+    }
+
+    fn constant_set(&self, at: Revision, library: &str, set: &str) -> Result<ConstantSet, Refusal> {
+        self.at(at)?;
+        let v = self.on(library, |wb| {
+            crate::constants::set_view(&wb.session, set).map_err(|r| missing(r.0))
+        })?;
+        let mut sources = self.offered_for(FormFor::ConstantValue {
+            library: library.into(),
+            set: set.into(),
+        });
+        sources.extend(self.offered_for(FormFor::Binding {
+            library: library.into(),
+            set: set.into(),
+        }));
+        let nid_of = |name: &str| self.nid_of(library, name);
+        constants::set(library, &v, &nid_of, sources).map_err(unread)
+    }
+
+    fn constant_family(
+        &self,
+        at: Revision,
+        library: &str,
+        family: &Family,
+        argument: Option<&(FunctionId, usize)>,
+    ) -> Result<FamilyYield, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            Ok(constants::yields(&crate::constants::family(
+                &wb.session,
+                &family.tree,
+                &family.header,
+                &family.prefix,
+                argument.map(|(f, p)| (f.function.as_str(), *p)),
+            )))
+        })
+    }
+
+    fn constant_headers(
+        &self,
+        at: Revision,
+        library: &str,
+        tree: &str,
+        argument: &(FunctionId, usize),
+    ) -> Result<Vec<HeaderProposal>, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            Ok(constants::headers(&crate::constants::headers(
+                &wb.session,
+                tree,
+                &argument.0.function,
+                argument.1,
+                None,
+            )))
+        })
+    }
+
+    fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal> {
+        self.at(at)?;
+        constants::arg_values(function, &self.reads_steps(function)?).map_err(unread)
+    }
+
+    fn project(&self, at: Revision) -> Result<Project, Refusal> {
+        self.at(at)?;
+        let root = self.root_path();
+        let choices = crate::launch::choices(&root, &crate::launch::under(&root, "sets"));
+        let (index, store) = {
+            let mut held = self.held.borrow_mut();
+            let index = held.site()?.index.clone();
+            (index, project::store(held.store.as_deref()).ok())
+        };
+        let mut p = project::project(&self.root, &choices, &index, store);
+        if let Some(fw) = &self.firmware {
+            p.firmware = Some(fw.clone());
+        }
+        Ok(p)
+    }
+
+    fn configure(&mut self, c: Configure) -> Configured {
+        self.at(c.against)?;
+        let message = match &c.change {
+            ProjectChange::Store { path } => {
+                let store =
+                    project::store(Some(Path::new(path))).map_err(|why| Refusal::Refused {
+                        field: Some("store".into()),
+                        why,
+                    })?;
+                let n = store.groups.len();
+                self.held.borrow_mut().store = Some(PathBuf::from(path));
+                format!("the store at {path}: {n} group(s)")
+            }
+            ProjectChange::Firmware { platform, firmware } => {
+                let p = self.project(c.against)?;
+                if *platform != p.platform || !p.firmwares.iter().any(|f| f.id == *firmware) {
+                    return Err(Refusal::Refused {
+                        field: Some("firmware".into()),
+                        why: format!("the store holds no {platform} {firmware}"),
+                    });
+                }
+                self.firmware = Some(firmware.clone());
+                format!("reading {platform} {firmware}")
+            }
+        };
+        let edits = self.edits_of(&self.library)?;
+        self.history.edited(edits.clone(), edits, message.clone());
+        self.applied(message)
+    }
+
+    fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
+        self.at(at)?;
+        // Its page is written under the name it is shown by, in whichever library it is: names/'s,
+        // else ps4libdoc's (ATL-6).
+        let name = self.shown_name(function);
+        let manual = self
+            .root_path()
+            .join(format!("man/man3/{name}.3"))
+            .is_file()
+            .then(|| PageId {
+                name: name.clone(),
+                section: "3".into(),
+            });
+        let (lib, nid) = (function.library.as_str(), function.function.as_str());
+        let freebsd = self
+            .on_function(lib, nid, |wb| {
+                let Some(m) = wb.carry(nid, MAN_WIDTH).matched else {
+                    return Ok(None);
+                };
+                let tail = format!("/{}.{}", m.name, m.section);
+                Ok(wb
+                    .freebsd_pages(nid, MAN_WIDTH)
+                    .iter()
+                    .find(|p| p.manual.page.ends_with(&tail))
+                    .filter(|p| p.manual.source.is_ok())
+                    .map(|_| PageId {
+                        name: m.name.clone(),
+                        section: m.section.clone(),
+                    }))
+            })
+            .unwrap_or(None);
+        Ok(FunctionPages {
+            function: function.clone(),
+            manual,
+            freebsd,
+        })
+    }
+
+    fn history(&self, at: Revision) -> Result<History, Refusal> {
+        self.at(at)?;
+        Ok(self.history.summary())
+    }
+
+    fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
+        self.at(at)?;
+        let lines = self.on_shown(&function.library, &function.function, |wb, shown| {
+            wb.code_lines(shown).map_err(refused)
+        })?;
+        Ok(code::listing(function, &lines, self.banner(function)))
+    }
+
+    fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
+        self.at(at)?;
+        let f = &call.function;
+        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.card(shown, CardFrom::Listing(call.line))
+                .map_err(refused)
+        })?;
+        Ok(code::card(&card))
+    }
+
+    fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
+        self.at(at)?;
+        let m = self.menu_value(CodeView::Listing, token)?;
+        let f = &token.function;
+        code::menu(f, &m, |t| self.reading_pick(f, t))
+            .map(|(m, _)| m)
+            .map_err(unread)
+    }
+
+    fn follow(
+        &self,
+        at: Revision,
+        view: View,
+        call: &CallAt,
+    ) -> Result<atlas_api::Followed, Refusal> {
+        self.at(at)?;
+        let f = &call.function;
+        let place = self.on_shown(&f.library, &f.function, |wb, shown| {
+            match view {
+                View::C => wb.follow_c(shown, call.line, call.call),
+                View::Listing => wb.follow(shown, call.line),
+            }
+            .map_err(refused)
+        })?;
+        Ok(code::followed(place))
+    }
+
+    fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
+        self.at(at)?;
+        let c = self.c_of(&ask.local.function)?;
+        let (i, j, _) = code::token_of(&c, &ask.local).ok_or_else(|| {
+            missing(format!(
+                "no token of the C is the local {}",
+                ask.local.storage.words()
+            ))
+        })?;
+        let f = &ask.local.function;
+        let parts = vec![
+            (crate::Part::Name, ask.name.clone()),
+            (crate::Part::Type, ask.ty.clone()),
+        ];
+        let p = self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.trial_local(shown, (i, j), &parts).map_err(refused)
+        })?;
+        code::function_c(f, &p).map(|c| c.lines).map_err(unread)
+    }
+
+    fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
+        self.at(at)?;
+        let f = &token.function;
+        let g = self.on(&f.library, |wb| {
+            let shown = show(wb, &f.library, &f.function)?;
+            wb.global_target(&shown, token.line, token.token)
+                .map_err(refused)
+        })?;
+        let source = self
+            .reading_pick(f, &Target::GlobalSource { at: g.start })
+            .ok()
+            .map(|pick| SourceLine {
+                label: pick.words(),
+                pick,
+            });
+        Ok(code::global(&g, source))
+    }
+
+    fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
+        self.at(command.against)?;
+        match &command.edit {
+            Edit::Undo => {
+                let (edits, message, _) = self.history.undo(command.against)?;
+                self.restore(edits)?;
+                return self.applied(message);
+            }
+            Edit::Redo => {
+                let (edits, message, _) = self.history.redo(command.against)?;
+                self.restore(edits)?;
+                return self.applied(message);
+            }
+            Edit::Save { confirmed } => {
+                let paths: Vec<PathBuf> = confirmed.iter().map(PathBuf::from).collect();
+                let saved = {
+                    let mut held = self.held.borrow_mut();
+                    let wb = held
+                        .workbench
+                        .as_mut()
+                        .ok_or_else(|| refused("no library is open: nothing to save"))?;
+                    wb.save(&paths)
+                };
+                self.held.borrow_mut().site = None;
+                if !saved.changed_on_disk.is_empty() {
+                    // The files refused: what a front end offers to overwrite.
+                    return Err(refused(saved.message));
+                }
+                self.history.saved();
+                return self.applied(saved.message);
+            }
+            Edit::Discard => {
+                let discarded = {
+                    let mut held = self.held.borrow_mut();
+                    let wb = held
+                        .workbench
+                        .as_mut()
+                        .ok_or_else(|| refused("no library is open: nothing to discard"))?;
+                    wb.discard().map_err(refused)
+                }?;
+                self.history.discarded();
+                return self.applied(discarded.message);
+            }
+            _ => {}
+        }
+        let reqs = self.requests(&command.edit)?;
+        let library = match reqs.first() {
+            Some(r) => r.library().to_string(),
+            None => return Err(refused("an edit of nothing")),
+        };
+        let before = self.edits_of(&library)?;
+        let mut messages = Vec::new();
+        for r in &reqs {
+            match self.run(r) {
+                Ok(m) => messages.push(m),
+                Err(refused) => {
+                    self.restore(before)?;
+                    return Err(refused);
+                }
+            }
+        }
+        let after = self.edits_of(&library)?;
+        let message = messages.join(" · ");
+        self.history.edited(before, after, message.clone());
+        self.applied(message)
+    }
+}

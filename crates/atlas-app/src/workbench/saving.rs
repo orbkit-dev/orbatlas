@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The workbench: saving (ABI-98).
+
+use super::*;
+
+impl Workbench {
+    /// Every changed library written where check accepts it, each refusal named by its file. ⚠ A
+    /// file changed on disk since it was read is overwritten only where `confirmed` names it: the
+    /// refusal says so, and [`Saved::changed_on_disk`] lists the files to confirm.
+    pub fn save(&mut self, confirmed: &[PathBuf]) -> Saved {
+        let saved = self.session.save_all_overwriting(confirmed);
+        let changed = |r: &Result<(), crate::SaveRefusal>| {
+            matches!(r, Err(crate::SaveRefusal::ChangedOnDisk { .. }))
+        };
+        let own = PathBuf::from(self.session.names_file());
+        let refused = saved
+            .iter()
+            .any(|(p, r)| *p == own && r.is_err() && !changed(r));
+        let changed_on_disk: Vec<PathBuf> = saved
+            .iter()
+            .filter(|(_, r)| changed(r))
+            .map(|(p, _)| p.clone())
+            .collect();
+        let results: Vec<(PathBuf, Result<(), String>)> = saved
+            .into_iter()
+            .map(|(p, r)| (p, r.map_err(|e| e.to_string())))
+            .collect();
+        if results.is_empty() {
+            return Saved {
+                results,
+                changed_on_disk: Vec::new(),
+                message: "nothing changed: nothing to save".into(),
+                faults: Vec::new(),
+            };
+        }
+        let faults = if refused {
+            self.save_faults()
+        } else {
+            Vec::new()
+        };
+        let message = results
+            .iter()
+            .map(|(path, r)| match r {
+                Ok(()) => format!("saved {}", path.display()),
+                Err(e) => e.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(" · ");
+        Saved {
+            results,
+            changed_on_disk,
+            message,
+            faults,
+        }
+    }
+
+    /// The current library's contradictions, each with the step of its function it is fixed in.
+    pub(crate) fn save_faults(&self) -> Vec<SaveFault> {
+        use crate::steps::Kind;
+        let library = self.session.library().to_string();
+        let names = self.session.names();
+        let sizes = atlas_choices::names::structure_sizes(names, self.session.measured());
+        let entry = |n: &str| {
+            self.session
+                .function_entry(n)
+                .map(|e| &names["functions"][e])
+        };
+        self.marks()
+            .faults
+            .iter()
+            .map(|f| {
+                let (nid, param) = match crate::marks::place(&self.session, &f.at) {
+                    Some(FaultPlace::Function { nid, param }) => (Some(nid), param),
+                    _ => (None, None),
+                };
+                let part = f
+                    .message
+                    .strip_prefix("no source backs the ")
+                    .and_then(|r| r.split(':').next())
+                    .unwrap_or("");
+                let (step, position) = match (nid.as_deref(), param) {
+                    (None, _) => (None, None),
+                    (Some(n), Some(i)) => {
+                        let params = entry(n)
+                            .and_then(|e| e["params"].as_array().cloned())
+                            .unwrap_or_default();
+                        let at = atlas_choices::names::integer_positions(&params, &sizes)
+                            .get(i)
+                            .copied()
+                            .flatten()
+                            .map(|p| p as usize);
+                        (Some(Kind::Param), at)
+                    }
+                    (Some(_), None) => (
+                        Some(match part {
+                            "returns" => Kind::Returns,
+                            "doc" | "freebsd_page" => Kind::Doc,
+                            "returns_doc" | "errors" => Kind::Errors,
+                            "arity" => Kind::Arity,
+                            "function" => Kind::Name,
+                            _ if f.at.contains(".arity") => Kind::Arity,
+                            _ => Kind::Ready,
+                        }),
+                        None,
+                    ),
+                };
+                let function = nid.as_deref().map_or_else(
+                    || f.at.clone(),
+                    |n| {
+                        entry(n)
+                            .and_then(|e| e["function"].as_str())
+                            .unwrap_or(n)
+                            .to_string()
+                    },
+                );
+                let what = match (step, position) {
+                    (Some(Kind::Param), Some(p)) => format!("arg {p}"),
+                    (Some(k), _) => serde_json::to_value(k)
+                        .ok()
+                        .and_then(|v| v.as_str().map(|s| s.replace('_', " ")))
+                        .unwrap_or_default(),
+                    (None, _) => f.code.to_string(),
+                };
+                SaveFault {
+                    library: library.clone(),
+                    label: format!("{function} · {what}"),
+                    nid,
+                    step,
+                    position,
+                    code: f.code.to_string(),
+                    message: f.message.clone(),
+                }
+            })
+            .collect()
+    }
+
+    /// Every unsaved edit dropped, each names file read again as it is on disk (ABI-136.6): what was
+    /// dropped, and a sentence saying so. Nothing is written.
+    pub fn discard(&mut self) -> Result<Discarded, String> {
+        let files = self.session.discard_all()?;
+        let message = if files.is_empty() {
+            "nothing changed: nothing to discard".to_string()
+        } else {
+            files
+                .iter()
+                .map(|p| format!("discarded the edits of {}", p.display()))
+                .collect::<Vec<_>>()
+                .join(" · ")
+        };
+        Ok(Discarded { files, message })
+    }
+}

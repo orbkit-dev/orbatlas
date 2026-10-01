@@ -440,22 +440,34 @@ fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
     }
 }
 
-/// The session's sources, src/ and api/ (the Atlas trait over it, ATL-5.10b) but tiny.rs (the synthetic
+/// The session's sources, every file under src/ (the Atlas trait over it in api/, ATL-5.10b; the
+/// session's, the workbench's and the views' modules) but commands/ (the front ends' commands,
+/// which write what they generate where they are told) and tiny.rs (the synthetic
 /// project the recording is asked of, laid out in a scratch directory its caller gives, never by a
 /// front end): the editing model, and its one write (decision-35, ABI-136.2).
 fn sources() -> Vec<(PathBuf, String)> {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = Vec::new();
-    for dir in [src.clone(), src.join("api")] {
+    let mut dirs = vec![src];
+    while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir).expect("src").flatten() {
             let path = entry.path();
-            if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("src/tiny.rs") {
+            if path.is_dir() {
+                if !path.ends_with("src/commands") {
+                    dirs.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("src/tiny.rs")
+            {
                 let text = std::fs::read_to_string(&path).expect("read");
                 out.push((path, text));
             }
         }
     }
     assert!(out.len() >= 3, "found the crate's sources");
+    // Not vacuous over the modules in directories: the session's and the workbench's are read.
+    for nested in ["src/session/libraries.rs", "src/workbench/saving.rs"] {
+        assert!(out.iter().any(|(p, _)| p.ends_with(nested)), "{nested}");
+    }
     out
 }
 

@@ -1,0 +1,205 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The workbench: findings (doc-5 §3.4).
+
+use super::*;
+
+impl Workbench {
+    /// Function `nid`'s findings.
+    pub fn findings(&self, nid: &str) -> Vec<Finding> {
+        crate::findings::of(&self.session, nid)
+    }
+
+    /// Function `nid`'s cross-references.
+    pub fn sites(&mut self, nid: &str) -> Result<Sites, String> {
+        let xrefs = self.xrefs.as_mut().ok_or(
+            "no module cache was looked in: cross-references are listed where the store's \
+             modules are",
+        )?;
+        xrefs.sites(&self.session, nid)
+    }
+
+    /// What the parameters show of function `nid`: its entry's head, then one row per parameter
+    /// declared or measured, each with its measurement and its suggestions (doc-5 §3.4).
+    pub fn parameters(&self, nid: &str) -> (Head, Vec<Param>) {
+        let entry = self
+            .session
+            .function_entry(nid)
+            .map(|i| self.session.names()["functions"][i].clone());
+        let members = entry
+            .as_ref()
+            .and_then(|e| e["params"].as_array().cloned())
+            .unwrap_or_default();
+        let floor = crate::bounds(&self.session.measured()["functions"][nid], "arity")
+            .floor
+            .map_or(0, |f| f.value) as usize;
+        let trees = self.session.freebsd_trees();
+        let rows = (0..members.len().max(floor))
+            .map(|i| {
+                let declared = members.get(i).cloned();
+                let (sources, unsourced) = declared.as_ref().map(sources).unwrap_or_default();
+                let cited = declared
+                    .as_ref()
+                    .map(|d| crate::cite::cited(d, trees))
+                    .unwrap_or_default();
+                Param {
+                    position: i,
+                    sourced: sourced(&cited),
+                    cited,
+                    declared,
+                    sources,
+                    unsourced,
+                    measure: self.session.param_measure(nid, i),
+                    suggestions: self.session.suggestions(nid, i),
+                    derived: self
+                        .session
+                        .derived_context(nid, i)
+                        .into_iter()
+                        .chain(
+                            self.session
+                                .ioctl_context(nid, i)
+                                .into_iter()
+                                .map(|d| format!("ioctl field: {d}")),
+                        )
+                        .collect(),
+                }
+            })
+            .collect();
+        (
+            head(
+                entry.as_ref(),
+                self.session.measured()["functions"].get(nid),
+                trees,
+            ),
+            rows,
+        )
+    }
+
+    /// The function's status after its declaration: the library, the NID, the address, whether it is
+    /// named, what kind of wrapper it is, and what copying from FreeBSD would do (doc-5 §3.2).
+    pub fn status(&self, nid: &str) -> Vec<String> {
+        let marks = self.marks();
+        let Some(row) = marks.rows.iter().find(|r| r.nid == nid) else {
+            return vec![nid.to_string()];
+        };
+        let nid = nid.to_string();
+        let named = match row.mark() {
+            '✓' => "✓ named",
+            '·' => "· known name only",
+            _ => "unnamed",
+        };
+        let mut parts = vec![
+            self.session.library().to_string(),
+            nid.clone(),
+            row.address.clone(),
+            named.to_string(),
+        ];
+        for (label, text) in self.session.function_findings(&nid) {
+            match label {
+                "wrapper" => parts.push(text),
+                "F" => parts.push(format!("F {text}")),
+                _ => {}
+            }
+        }
+        parts
+    }
+
+    /// The block the header will carry for function `nid`, or why it carries none; and, where the
+    /// names contradict the measurement, that no header is generated until they do not.
+    pub fn header_block(&self, nid: &str) -> Vec<String> {
+        let mut out = self.blocked();
+        // decision-24: without FreeBSD's descriptions this block may lack the header's /** */ block.
+        if let Some(why) = self.session.docs_missing() {
+            out.push(format!(
+                "⚠ {why}: a /** */ block the header carries from FreeBSD's pages is not shown here."
+            ));
+            out.push(String::new());
+        }
+        match self.session.header_block(nid) {
+            Ok(lines) => out.extend(lines),
+            Err(why) => out.push(format!("○ the header carries no block for {nid}: {why}")),
+        }
+        out
+    }
+
+    /// The block the header will carry for the structure bound to `key`, every `_Static_assert` with
+    /// it, or why it carries none (doc-5 §7.3).
+    pub fn structure_block(&self, key: &str) -> Vec<String> {
+        let mut out = self.blocked();
+        match self.session.structure_block(key) {
+            Ok(lines) => out.extend(lines),
+            Err(why) => out.push(format!("○ the header carries no block for {key}: {why}")),
+        }
+        out
+    }
+
+    pub(crate) fn blocked(&self) -> Vec<String> {
+        let faults = self.marks().faults.len();
+        if faults == 0 {
+            return Vec::new();
+        }
+        vec![
+            format!(
+                "⚠ {faults} contradiction(s): `ps4-abi generate` writes no header until they are \
+                 resolved. This is the block it would carry."
+            ),
+            String::new(),
+        ]
+    }
+
+    /// The page `ps4-abi manuals` would write for `nid` from the session's names, unsaved edits
+    /// included (decision-33, ABI-134), rendered `width` columns wide by the pinned mandoc; where
+    /// that mandoc is missing, the page's mdoc as written, saying so; where no page is written, why.
+    /// An mdoc page as the pinned mandoc renders it, `width` columns wide: the one renderer of the
+    /// manual preview and FreeBSD's pages.
+    pub fn render_mdoc(&self, page: &str, width: usize) -> Result<Vec<String>, String> {
+        let mandoc = match &self.mandoc {
+            Some(m) => m.clone(),
+            None => self.session.tools().settings()?.mandoc.clone(),
+        };
+        atlas_generate::manuals::render(&mandoc, page, width)
+    }
+
+    /// FreeBSD's pages for `nid` ([`abi_session::Session::freebsd_manuals`]), each with its render by
+    /// [`Self::render_mdoc`], so a front end shows the page as `man` does and not its source.
+    pub fn freebsd_pages(&self, nid: &str, width: usize) -> Vec<FreeBsdPage> {
+        self.session
+            .freebsd_manuals(nid)
+            .into_iter()
+            .map(|manual| {
+                let rendered = match &manual.source {
+                    Ok(source) => self.render_mdoc(source, width),
+                    Err(why) => Err(why.clone()),
+                };
+                FreeBsdPage { manual, rendered }
+            })
+            .collect()
+    }
+
+    pub fn manual_page(&self, nid: &str, width: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(why) = self.session.docs_missing() {
+            out.push(format!(
+                "⚠ {why}: SEE ALSO lacks the FreeBSD page the manual names."
+            ));
+            out.push(String::new());
+        }
+        let page = match self.session.manual_page(nid) {
+            Ok(page) => page,
+            Err(why) => {
+                out.push(format!("○ ps4-abi manuals writes no page for {nid}: {why}"));
+                return out;
+            }
+        };
+        match self.render_mdoc(&page, width) {
+            Ok(lines) => out.extend(lines),
+            Err(why) => {
+                out.push(format!("⚠ {why}: the page as written, in mdoc"));
+                out.push(String::new());
+                out.extend(page.lines().map(str::to_string));
+            }
+        }
+        out
+    }
+}

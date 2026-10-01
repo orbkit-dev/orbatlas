@@ -1,0 +1,678 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The session: suggestions per argument (doc-5 §3.4, ABI-62).
+
+use crate::*;
+
+impl Session {
+    /// Every name proposed for parameter `position` of `nid`, from every origin, one suggestion per
+    /// name, ranked as docs/names-schema.md states: more kinds of origin first, then the best origin.
+    /// Two names for one argument are both kept, each marked a conflict. The inputs are
+    /// [`Self::freebsd_proposals`], [`Self::flow_proposals`]'s chains and [`Self::param_hints`].
+    pub fn suggestions(&self, nid: &str, position: usize) -> Vec<Suggestion> {
+        let trees = self.freebsd_trees();
+        let mut out: Vec<Suggestion> = Vec::new();
+        let mut add = |name: String, backing: Backing| match out.iter_mut().find(|s| s.name == name)
+        {
+            Some(s) => {
+                if s.ty.is_none() {
+                    s.ty.clone_from(&backing.ty);
+                }
+                s.backing.push(backing);
+            }
+            None => out.push(Suggestion {
+                rank: 0,
+                name,
+                ty: backing.ty.clone(),
+                backing: vec![backing],
+                conflict: false,
+            }),
+        };
+        for (label, proposal) in self.freebsd_proposals(nid) {
+            let Ok((proto, described)) = proposal else {
+                continue;
+            };
+            // ABI-98: argument `position` is an integer register; a page's float parameter takes
+            // none, so the page's parameters are counted by class.
+            let Some(p) = page_param(&proto.params, position) else {
+                continue;
+            };
+            let Some(name) = p.name.clone() else { continue };
+            let commit = label.rsplit(' ').next().unwrap_or("");
+            let page_source = json!({"for": ["name", "type"], "kind": "freebsd", "commit": commit,
+                                     "at": format!("{}:{}", proto.page, proto.line)});
+            add(
+                name,
+                Backing {
+                    origin: Origin::FreeBsdPage,
+                    what: label.clone(),
+                    ty: Some(p.ty.clone()),
+                    cited: crate::cite::cite(&page_source, trees),
+                    source: page_source,
+                    note: Some(described),
+                },
+            );
+        }
+        for p in self.flow_chains(nid, position) {
+            let origin = Origin::of(p.origin);
+            add(
+                p.name.clone(),
+                Backing {
+                    origin,
+                    what: origin.label().to_string(),
+                    ty: p.ty.clone(),
+                    cited: crate::cite::cite(&p.source(), trees),
+                    source: p.source(),
+                    note: None,
+                },
+            );
+        }
+        for (word, described) in self.param_hints(nid, position) {
+            let Some(source) = self.hint_source(nid, position, &word) else {
+                continue;
+            };
+            add(
+                word,
+                Backing {
+                    origin: Origin::SonyString,
+                    what: Origin::SonyString.label().to_string(),
+                    ty: None,
+                    cited: crate::cite::cite(&source, trees),
+                    source,
+                    note: Some(format!(
+                        "name proposed from {described} (ABI-42), accepted by a person"
+                    )),
+                },
+            );
+        }
+        // A page or a flow whose type is not the one taken backs the name alone.
+        for s in &mut out {
+            let ty = s.ty.clone();
+            for b in &mut s.backing {
+                if b.origin.is_flow() && b.ty.is_some() && b.ty != ty {
+                    b.source["for"] = json!(["name"]);
+                    b.ty = None;
+                }
+                if b.origin != Origin::FreeBsdPage {
+                    continue;
+                }
+                let described = b.note.take().unwrap_or_default();
+                let parts = if b.ty == ty {
+                    "name and type"
+                } else {
+                    b.source["for"] = json!(["name"]);
+                    "name"
+                };
+                b.note = Some(format!(
+                    "{parts} proposed from {described}, accepted by a person"
+                ));
+            }
+        }
+        out.sort_by_key(|s| {
+            (
+                std::cmp::Reverse(s.origins().len()),
+                s.origins().first().copied(),
+            )
+        });
+        let conflict = out.len() > 1;
+        for (i, s) in out.iter_mut().enumerate() {
+            s.rank = i + 1;
+            s.conflict = conflict;
+        }
+        out
+    }
+
+    /// Take suggestion `rank` (1-based, as shown and keyed) for parameter `i`: its name, the type
+    /// where an origin gives one, every origin's source, and their notes. Returns the name.
+    pub fn take_suggestion(&mut self, nid: &str, i: usize, rank: usize) -> Result<String, Refusal> {
+        let Some(s) = self
+            .suggestions(nid, i)
+            .into_iter()
+            .find(|s| s.rank == rank)
+        else {
+            return refuse(format!("no suggestion {rank} for this parameter"));
+        };
+        self.take(nid, i, &s)?;
+        Ok(s.name)
+    }
+
+    /// The suggestion `name` for parameter `i`, with only the origins `keep` accepts: what `f`, `h`
+    /// and `p` take.
+    pub(crate) fn take_from(
+        &mut self,
+        nid: &str,
+        i: usize,
+        name: &str,
+        keep: impl Fn(Origin) -> bool,
+    ) -> Result<(), Refusal> {
+        let Some(mut s) = self
+            .suggestions(nid, i)
+            .into_iter()
+            .find(|s| s.name == name)
+        else {
+            return refuse(format!("{name} is not suggested for this parameter"));
+        };
+        s.backing.retain(|b| keep(b.origin));
+        if s.backing.is_empty() {
+            return refuse(format!("no such origin suggests {name}"));
+        }
+        self.take(nid, i, &s)
+    }
+
+    pub(crate) fn take(&mut self, nid: &str, i: usize, s: &Suggestion) -> Result<(), Refusal> {
+        let typed = s.backing.iter().any(|b| {
+            b.source["for"]
+                .as_array()
+                .is_some_and(|f| f.contains(&json!("type")))
+        });
+        self.set_param(nid, i, Part::Name, &s.name)?;
+        if let (true, Some(ty)) = (typed, &s.ty) {
+            self.set_param(nid, i, Part::Type, ty)?;
+        }
+        let notes: Vec<String> = s.backing.iter().filter_map(|b| b.note.clone()).collect();
+        let param = self
+            .function_mut(nid)?
+            .get_mut("params")
+            .and_then(|p| p.get_mut(i))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| Refusal("no such parameter".into()))?;
+        // set_param dropped the old name's and type's sources; every origin's is written beside
+        // the others, not in place of them.
+        if let Some(list) = param
+            .entry("sources")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+        {
+            for b in &s.backing {
+                if !list.contains(&b.source) {
+                    list.push(b.source.clone());
+                }
+            }
+        }
+        if !notes.is_empty() {
+            param.insert("note".into(), json!(notes.join(" ")));
+        }
+        self.lib.touch();
+        Ok(())
+    }
+
+    /// The whole prototype FreeBSD gives the function at `nid`, where it agrees with the
+    /// measurement: its return type and every parameter, each with its source (decision-15,
+    /// decision-18). The prototype comes from:
+    /// - `syscalls.master`, for a thin wrapper (ABI-5) whose name is the syscall's (`sceKernelMunmap`,
+    ///   syscall 73 `munmap`), held to the measured stack arguments;
+    /// - the page [`Self::freebsd_name`] finds: by its own name, the errno-wrapper template (ABI-43),
+    ///   a forwarder (ABI-71) or Sony's export name (ABI-75).
+    ///
+    /// The return type, on every path (ABI-75): `int32_t`, backed by the measured conversion, where
+    /// the measurement shows SCE's error conversion (an errno wrapper, or a forwarder of shape
+    /// `errno-return`); everywhere else the prototype's own, and only where its width agrees with
+    /// every measured return ([`atlas_external::freebsd_compare::return_disagreement`]).
+    pub fn freebsd_whole(&self, nid: &str) -> Result<Whole, Refusal> {
+        match self.freebsd_prototype(nid)? {
+            (whole, None) => Ok(whole),
+            (_, Some(why)) => refuse(why),
+        }
+    }
+
+    /// [`Self::freebsd_whole`]'s prototype, with why its return type disagrees with the
+    /// measurement where it does: the parameters stand without the return.
+    pub(crate) fn freebsd_prototype(&self, nid: &str) -> Result<(Whole, Option<String>), Refusal> {
+        let record = &self.lib.measured["functions"][nid];
+        let name = self
+            .function_entry(nid)
+            .and_then(|i| {
+                self.lib.names["functions"][i]["function"]
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .or_else(|| self.lib.known.get(nid).map(|k| k.name.clone()))
+            .ok_or_else(|| Refusal("no name for this function: name it first".into()))?;
+        if !names::is_sony_api(&name) {
+            return refuse(format!(
+                "{name} has no sce prefix: libc declares it, not names/ (decision-17)"
+            ));
+        }
+        let converted = if !record["errno_wrapper"].is_null() {
+            Some("errno_wrapper: the failure path returns 0x80020000 | errno in eax (ABI-43)")
+        } else if record["forwarder"]["shape"] == "errno-return" {
+            Some("forwarder errno-return: a non-zero result becomes 0x80020000 | errno in eax (ABI-71)")
+        } else {
+            None
+        };
+        // The return type: the conversion's int32_t, or `ty` where its width agrees.
+        let returns = |ty: &str, source: &Value| -> ((String, Value), Option<String>) {
+            if let Some(fact) = converted {
+                return (
+                    (
+                        "int32_t".into(),
+                        json!({"for": [], "kind": "measurement", "fact": fact}),
+                    ),
+                    None,
+                );
+            }
+            let why = atlas_external::freebsd_compare::return_disagreement(ty, record)
+                .map(|why| format!("{name}: {why}, so F copies nothing"));
+            let mut source = source.clone();
+            let agrees = "the return type's width agrees with every return measured (ABI-18)";
+            let note = match source["note"].as_str() {
+                Some(n) => format!("{n}; {agrees}"),
+                None => agrees.to_string(),
+            };
+            source["note"] = json!(note);
+            ((ty.to_string(), source), why)
+        };
+        if record["wrapper"]["value"] == true {
+            let nr = record["wrapper"]["syscall"].as_u64().unwrap_or(u64::MAX);
+            let Some((commit, table)) = &self.syscalls else {
+                return refuse("no syscalls.master loaded");
+            };
+            let Some(s) = table.get(&nr) else {
+                return refuse(format!("syscall {nr} has no prototype in syscalls.master"));
+            };
+            let open = s.prototype.find('(').unwrap_or(0);
+            let head = s.prototype[..open].trim();
+            let (ret_ty, syscall) = head.rsplit_once(' ').unwrap_or(("", head));
+            // `void *mmap(...)`: the star belongs to the return type.
+            let ret_ty = match syscall.starts_with('*') {
+                true => format!("{} *", ret_ty.trim()),
+                false => ret_ty.trim().to_string(),
+            };
+            let syscall = syscall.trim_start_matches('*');
+            // ⚠ Sony reused syscall numbers; only a name that is the syscall's says which one it is.
+            let own = name.strip_prefix("sceKernel").unwrap_or("").to_lowercase();
+            if own != syscall.to_lowercase() {
+                return refuse(format!(
+                    "{name} has the shape of a thin wrapper over syscall {nr} ({syscall}), but its \
+                     name is not that syscall's, and Sony reused numbers: nothing says which it is"
+                ));
+            }
+            let source = json!({"for": [], "kind": "freebsd", "commit": commit,
+                                "at": format!("sys/kern/syscalls.master:{}", s.line)});
+            let close = s.prototype.rfind(')').unwrap_or(s.prototype.len());
+            let inner = s.prototype[open + 1..close].trim();
+            let params: Vec<atlas_external::freebsd_man::Param> =
+                if inner == "void" || inner.is_empty() {
+                    Vec::new()
+                } else {
+                    inner
+                        .split(',')
+                        .map(atlas_external::freebsd_man::split_param)
+                        .collect()
+                };
+            let ints: Vec<&atlas_external::freebsd_man::Param> = params.iter().collect();
+            let stack = atlas_external::freebsd_compare::stack_disagreements(&ints, record);
+            if !stack.is_empty() {
+                return refuse(format!(
+                    "syscall {nr} ({syscall}) disagrees with the measurement: {}",
+                    stack.join("; ")
+                ));
+            }
+            let (ret, why) = returns(&ret_ty, &source);
+            let whole = Whole {
+                from: format!("syscall {nr}, {}", s.prototype),
+                returns: ret,
+                params: params
+                    .into_iter()
+                    .map(|p| (p.name, p.ty, source.clone()))
+                    .collect(),
+            };
+            return Ok((whole, why));
+        }
+        let Some((proto, _)) = self.freebsd_proposal(nid) else {
+            return refuse("no FreeBSD prototype agrees with the measurement");
+        };
+        let how = self.freebsd_name(nid).map(|(_, how)| how);
+        let (commit, at) = self.freebsd_citation(&proto)?;
+        let mut source = json!({"for": [], "kind": "freebsd", "commit": commit, "at": at});
+        if let Some(how) = how.as_ref().filter(|h| h.starts_with("Sony's export name")) {
+            source["note"] = json!(format!("matched by {how}"));
+        }
+        let (ret, why) = match proto.returns.as_deref() {
+            Some(ty) => returns(ty, &source),
+            None => (
+                (String::new(), Value::Null),
+                Some(format!("FreeBSD's {} gives no return type", proto.page)),
+            ),
+        };
+        // A forwarder whose callee is the page's function keeps its mark (ABI-71).
+        let forwarded = self
+            .forwarded_to(nid)
+            .filter(|k| k.trim_start_matches('_') == proto.name);
+        let from = match forwarded {
+            Some(callee) => format!("{} ({}), forwarded to {callee}", proto.name, proto.page),
+            None => format!("{} ({})", proto.name, proto.page),
+        };
+        let whole = Whole {
+            from,
+            returns: ret,
+            params: proto
+                .params
+                .iter()
+                .map(|p| (p.name.clone(), p.ty.clone(), source.clone()))
+                .collect(),
+        };
+        Ok((whole, why))
+    }
+
+    /// A mark for the function list: `[F syscall 73]` or `[F open]` where `F` copies a whole
+    /// prototype, `[FreeBSD]` where a page agrees but cannot be copied (libc's name, or nothing
+    /// measured about the return). A forwarder's is `[F → pthread_exit]` (ABI-71).
+    pub fn origin(&self, nid: &str) -> Option<String> {
+        match self.freebsd_whole(nid) {
+            Ok(w) if w.from.contains(", forwarded to ") => Some(format!(
+                "[F → {}]",
+                w.from.split(' ').next().unwrap_or_default()
+            )),
+            Ok(w) => Some(format!(
+                "[F {}]",
+                w.from
+                    .split([',', ' '])
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )),
+            Err(_) => self.freebsd_proposal(nid).map(|_| "[FreeBSD]".to_string()),
+        }
+    }
+
+    /// Copy [`Self::freebsd_whole`] into the names file: the function named, its return type and
+    /// every parameter replaced, each with its source. A person's key, never the tool's own move.
+    pub fn accept_freebsd_whole(&mut self, nid: &str) -> Result<String, Refusal> {
+        let whole = self.freebsd_whole(nid)?;
+        if self.function_entry(nid).is_none() {
+            let name = self
+                .lib
+                .known
+                .get(nid)
+                .map(|k| k.name.clone())
+                .ok_or_else(|| Refusal("no name for this function".into()))?;
+            self.name_function(nid, &name)?;
+        }
+        let with = |mut s: Value, parts: &[&str]| {
+            s["for"] = json!(parts);
+            s
+        };
+        let entry = self.function_mut(nid)?;
+        entry.insert("returns".into(), json!(whole.returns.0));
+        entry.remove("sources");
+        entry.insert(
+            "sources".into(),
+            json!([with(whole.returns.1.clone(), &["returns"])]),
+        );
+        if whole.params.is_empty() {
+            entry.remove("params");
+        } else {
+            let params: Vec<Value> = whole
+                .params
+                .iter()
+                .map(|(n, ty, s)| match n {
+                    Some(n) => json!({"name": n, "type": ty, "sources": [with(s.clone(), &["name", "type"])]}),
+                    None => json!({"type": ty, "sources": [with(s.clone(), &["type"])]}),
+                })
+                .collect();
+            entry.insert("params".into(), json!(params));
+        }
+        self.lib.touch();
+        Ok(whole.from)
+    }
+
+    /// The name ps4libdoc gives the function at `nid`, verified by its hash.
+    pub fn known_name(&self, nid: &str) -> Option<&atlas_external::ps4libdoc::Known> {
+        self.lib.known.get(nid)
+    }
+
+    /// The names ps4libdoc gives the exports of `library`, whose image lies at the console path
+    /// `source_path`, each verified by its hash (decision-8): a library nothing measures
+    /// (ABI-136.22). None where the session reads no external/.
+    pub fn known_names_in(
+        &self,
+        library: &str,
+        source_path: &str,
+    ) -> Result<std::collections::BTreeMap<String, atlas_external::ps4libdoc::Known>, String> {
+        match &self.external {
+            Some(e) => atlas_external::ps4libdoc::known_names(library, source_path, e),
+            None => Ok(Default::default()),
+        }
+    }
+
+    /// The declaration of `nid` the generator would write now, part by part, or why it writes none
+    /// (doc-5 §3.2). The generator's own code, so the bar cannot drift from the header.
+    pub fn declaration(&self, nid: &str) -> Result<atlas_generate::generate::Declaration, String> {
+        atlas_generate::generate::function_declaration(
+            &self.lib.measured,
+            &self.lib.names,
+            nid,
+            self.lib.known.get(nid).map(|k| k.name.as_str()),
+        )
+    }
+
+    /// libc's declaration of `nid`, an export a pinned tree's page makes libc's (decision-17): libc-
+    /// report's own verdicts over this session's pages ([`atlas_generate::libc_report::libc_declaration`],
+    /// ABI-159). `None` for a function in the naming queue. Never a header's: libc declares it.
+    pub fn libc_declaration(&self, nid: &str) -> Option<atlas_generate::libc_report::LibcDeclared> {
+        let name = self
+            .function_entry(nid)
+            .and_then(|i| self.lib.names["functions"][i]["function"].as_str())
+            .or_else(|| self.lib.known.get(nid).map(|k| k.name.as_str()))?;
+        atlas_generate::libc_report::libc_declaration(
+            self.freebsd.iter().map(|(l, p)| (l.as_str(), p)),
+            name,
+            &self.lib.measured["functions"][nid],
+        )
+    }
+
+    /// Each pinned tree's manual pages, by label, in pins.toml's order (decision-15, ABI-49).
+    pub fn freebsd_pages(&self) -> &[(String, Pages)] {
+        &self.freebsd
+    }
+
+    /// The block the header will carry for `nid`, its provenance comment first, or why it carries
+    /// none (doc-5 §3.2, ABI-70): the generator's own code over this session's names, with the
+    /// inputs named as `ps4-abi generate` names them.
+    pub fn header_block(&self, nid: &str) -> Result<Vec<String>, String> {
+        let library = self.library();
+        let names_dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
+        let measured_dir = self
+            .catalog
+            .as_ref()
+            .map_or(Path::new("measured"), |c| c.measured_dir.as_path());
+        let known: std::collections::BTreeMap<String, String> = self
+            .lib
+            .known
+            .iter()
+            .map(|(n, k)| (n.clone(), k.name.clone()))
+            .collect();
+        atlas_generate::generate::function_block(
+            &self.lib.measured,
+            &self.lib.names,
+            nid,
+            &known,
+            &atlas_generate::generate::names_input(names_dir, library),
+            &atlas_generate::generate::input_path(measured_dir, &format!("{library}.json")),
+            self.docs.as_ref().ok(),
+        )
+    }
+
+    /// The manual page `ps4-abi manuals` would write for `nid` from this session's names, unsaved
+    /// edits included, in mdoc, or why it writes none (decision-33): its own code, with the inputs
+    /// named as it names them.
+    pub fn manual_page(&self, nid: &str) -> Result<String, String> {
+        self.manual_page_with(&self.lib.names, nid)
+    }
+
+    /// As [`Self::manual_page`], from `names_doc` in place of the session's names: what a change not
+    /// made yet would write (decision-40's preview of a carried section).
+    pub fn manual_page_with(
+        &self,
+        names_doc: &Map<String, Value>,
+        nid: &str,
+    ) -> Result<String, String> {
+        let library = self.library();
+        let names_dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
+        let measured_dir = self
+            .catalog
+            .as_ref()
+            .map_or(Path::new("measured"), |c| c.measured_dir.as_path());
+        let names: std::collections::BTreeMap<String, String> = self
+            .lib
+            .known
+            .iter()
+            .map(|(n, k)| (n.clone(), k.name.clone()))
+            .collect();
+        let names_path = atlas_generate::generate::names_input(names_dir, library);
+        let measured_path =
+            atlas_generate::generate::input_path(measured_dir, &format!("{library}.json"));
+        let lib = atlas_generate::manuals::Library {
+            library,
+            measured: &self.lib.measured,
+            names_doc,
+            names: &names,
+            known: &self.lib.known,
+            names_path: &names_path,
+            measured_path: &measured_path,
+            docs: self.docs.as_ref().ok(),
+        };
+        atlas_generate::manuals::page(&lib, nid)
+    }
+
+    /// FreeBSD's one-line descriptions, loaded as `ps4-abi generate` loads them (decision-24), or
+    /// why they could not be: `b` then says so.
+    pub fn with_docs(mut self, docs: Result<atlas_external::freebsd_doc::Docs, String>) -> Session {
+        // decision-40: a section chosen and not transposed yet is previewed from its tree.
+        self.docs = docs.map(|d| atlas_external::freebsd_doc::Docs { live: true, ..d });
+        self.lib.revision = next_revision();
+        self
+    }
+
+    /// FreeBSD's one line (`.Nd`) of the page for `name`, from the first pinned tree that describes
+    /// it (decision-24): a call's card (ABI-136.23). `None` where no tree does.
+    pub fn freebsd_one_line(&self, name: &str) -> Option<String> {
+        let docs = self.docs.as_ref().ok()?;
+        docs.trees
+            .iter()
+            .find_map(|t| t.descriptions.get(name).map(|d| d.text.clone()))
+    }
+
+    /// Why FreeBSD's descriptions are not loaded, if they are not: the block `b` shows may then
+    /// lack the `/** */` block the generated header carries.
+    pub fn docs_missing(&self) -> Option<&str> {
+        self.docs.as_ref().err().map(String::as_str)
+    }
+
+    /// The revision of `library` if it is open, without opening it.
+    pub fn revision_of(&self, library: &str) -> Option<u64> {
+        if library == self.library() {
+            return Some(self.lib.revision);
+        }
+        self.others
+            .borrow()
+            .get(library)
+            .and_then(|l| l.as_ref().ok())
+            .map(|l| l.revision)
+    }
+
+    /// `library`'s measurement and names document, as open in this session or else read from its
+    /// catalog without opening it (ABI-82: the facts decomp is told); `None` when neither can.
+    pub fn library_parts(&self, library: &str) -> Option<(Value, Map<String, Value>)> {
+        if library == self.library() {
+            return Some((self.lib.measured.clone(), self.lib.names.clone()));
+        }
+        if let Some(Ok(l)) = self.others.borrow().get(library) {
+            return Some((l.measured.clone(), l.names.clone()));
+        }
+        self.load(library).ok().map(|l| (l.measured, l.names))
+    }
+
+    pub fn measured(&self) -> &Value {
+        &self.lib.measured
+    }
+
+    pub fn names(&self) -> &Map<String, Value> {
+        &self.lib.names
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.lib.dirty
+    }
+
+    /// The current library's revision: it changes with every edit and every input added, and no
+    /// two libraries share one, so a cache keyed on it is stale exactly when it should be.
+    pub fn revision(&self) -> u64 {
+        self.lib.revision
+    }
+
+    pub fn path(&self) -> &NamesPath {
+        &self.lib.path
+    }
+
+    /// Every contradiction the names document has with the measurement, now.
+    pub fn faults(&self) -> Vec<Fault> {
+        self.lib.faults(&self.tools)
+    }
+
+    /// How complete each function and layout of the current library is, over the names as edited
+    /// now (ABI-105): abi-core's progress model, the one `ps4-abi progress` prints, with `faults`
+    /// what check says of these names.
+    pub fn progress(&self, faults: &[Fault]) -> atlas_generate::progress::Library {
+        let known: std::collections::BTreeMap<String, String> = self
+            .lib
+            .known
+            .iter()
+            .map(|(n, k)| (n.clone(), k.name.clone()))
+            .collect();
+        let mut progress = atlas_generate::progress::assess(
+            &atlas_generate::progress::Facts {
+                measured: &self.lib.measured,
+                corpora: &self.lib.corpora,
+                console: &self.lib.console,
+                names: &self.lib.names,
+                known: &known,
+                pages: &self.freebsd,
+                others: self,
+                families: &self.tools.families(),
+            },
+            &names::Report {
+                faults: faults.to_vec(),
+                ..Default::default()
+            },
+        );
+        // decision-29 §7: over the range. `assess` counted the arms; the older roots are laid on
+        // here, as `ps4-abi progress` lays them (`atlas_generate::progress::load_roots`), with check's
+        // own pending differences over every version (ABI-117).
+        if !self.lib.older.is_empty() {
+            let pending = atlas_generate::versions::pending(
+                &self.lib.report(&self.tools).differs,
+                &self.lib.platform,
+            );
+            let functions = atlas_generate::versions::differences(
+                &self.lib.names,
+                &self.lib.measured,
+                &self.lib.platform,
+                self.lib.declared(),
+                &self.lib.older,
+                false,
+            );
+            atlas_generate::progress::over_range(
+                &mut progress,
+                &self.lib.names,
+                &functions,
+                &pending,
+            );
+        }
+        progress
+    }
+
+    /// The names document as it would be written.
+    pub fn render(&self) -> String {
+        self.lib.render()
+    }
+
+    /// Write the current library's names file, and only when it contradicts nothing measured
+    /// ([`Self::save_all`] writes every library's).
+    pub fn save(&mut self) -> Result<(), Refusal> {
+        let faults = self.check_faults();
+        self.lib.save_checked(false, faults).map_err(Refusal::from)
+    }
+}

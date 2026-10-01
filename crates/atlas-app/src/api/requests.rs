@@ -1,0 +1,1015 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The edits atlas-api's commands ask, each as the workbench's requests ([`Req`]), and each
+//! request run on the workbench.
+
+use super::*;
+
+/// One edit of the workbench's: what it changes, and the field of the command a refusal with no
+/// field of its own is about.
+pub(crate) enum Req {
+    Commit {
+        lib: String,
+        nid: String,
+        target: Target,
+        text: String,
+        field: Option<&'static str>,
+    },
+    /// A commit of a layout's line, and the source for the line it asks next.
+    LayoutCommit {
+        lib: String,
+        key: String,
+        target: Target,
+        text: String,
+        source: Option<Source>,
+        field: Option<&'static str>,
+    },
+    Sourced {
+        lib: String,
+        nid: String,
+        target: Target,
+        text: String,
+        source: Source,
+        also: Vec<String>,
+        field: &'static str,
+    },
+    Annotate {
+        lib: String,
+        nid: String,
+        target: Target,
+        text: String,
+        source: Source,
+        field: Option<&'static str>,
+    },
+    /// One value of a merged variable, by the token printing it.
+    Value {
+        lib: String,
+        nid: String,
+        at: (usize, usize),
+        text: String,
+        source: Source,
+    },
+    Label {
+        lib: String,
+        nid: String,
+        from: LabelFrom,
+        text: String,
+        source: Source,
+    },
+    Split {
+        lib: String,
+        key: String,
+        at: u64,
+    },
+    Merge {
+        lib: String,
+        key: String,
+        index: usize,
+    },
+    TakeName {
+        lib: String,
+        key: String,
+        field: Option<usize>,
+        rank: usize,
+    },
+    TakeType {
+        lib: String,
+        key: String,
+        index: usize,
+        rank: usize,
+    },
+    Carry {
+        lib: String,
+        nid: String,
+        slug: &'static str,
+    },
+    Paragraph {
+        lib: String,
+        nid: String,
+        slug: &'static str,
+        id: String,
+    },
+    Ready {
+        lib: String,
+        nid: String,
+    },
+    Constant {
+        lib: String,
+        set: String,
+        ask: ConstantAsk,
+        field: Option<&'static str>,
+    },
+    TakeSuggestion {
+        lib: String,
+        nid: String,
+        index: usize,
+        rank: usize,
+    },
+    AcceptFlow {
+        lib: String,
+        nid: String,
+        index: usize,
+    },
+    BindStructure {
+        lib: String,
+        nid: String,
+        position: usize,
+        rank: usize,
+    },
+    AddField {
+        lib: String,
+        key: String,
+    },
+    Opaque {
+        lib: String,
+        key: String,
+    },
+}
+
+/// Where a name for an unexported function is typed from: a line of the C, or none, the function
+/// shown.
+pub(crate) enum LabelFrom {
+    C(usize),
+    Shown,
+}
+
+/// An edit of a constant set, its sources as picks the session reads when it is made.
+pub(crate) enum ConstantAsk {
+    New(String),
+    Kind(String),
+    From(Option<(String, String, String)>),
+    Value {
+        value: i64,
+        name: String,
+        source: Source,
+    },
+    RemoveValue(i64),
+    Bind {
+        target: atlas_choices::constant_sets::Target,
+        source: Source,
+    },
+    Unbind(atlas_choices::constant_sets::Target),
+    Remove,
+}
+
+impl Req {
+    pub(crate) fn field(&self) -> Option<&'static str> {
+        match self {
+            Req::Commit { field, .. }
+            | Req::LayoutCommit { field, .. }
+            | Req::Annotate { field, .. }
+            | Req::Constant { field, .. } => *field,
+            Req::Sourced { field, .. } => Some(field),
+            Req::Value { .. } => Some("name"),
+            Req::Split { .. } => Some("at"),
+            Req::Merge { .. } => Some("index"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn library(&self) -> &str {
+        match self {
+            Req::Commit { lib, .. }
+            | Req::LayoutCommit { lib, .. }
+            | Req::Sourced { lib, .. }
+            | Req::Annotate { lib, .. }
+            | Req::Value { lib, .. }
+            | Req::Label { lib, .. }
+            | Req::Split { lib, .. }
+            | Req::Merge { lib, .. }
+            | Req::TakeName { lib, .. }
+            | Req::TakeType { lib, .. }
+            | Req::Carry { lib, .. }
+            | Req::Paragraph { lib, .. }
+            | Req::Ready { lib, .. }
+            | Req::Constant { lib, .. }
+            | Req::TakeSuggestion { lib, .. }
+            | Req::AcceptFlow { lib, .. }
+            | Req::BindStructure { lib, .. }
+            | Req::AddField { lib, .. }
+            | Req::Opaque { lib, .. } => lib,
+        }
+    }
+}
+
+/// The session's refusal field in atlas-api's words: a pick's field is the command's `source`,
+/// and a refusal of the text, or with no field, is about the field the edit writes.
+pub(crate) fn field_of(
+    session_field: Option<&str>,
+    req_field: Option<&'static str>,
+) -> Option<String> {
+    match session_field {
+        Some("kind" | "at" | "line" | "run" | "commit" | "file" | "image" | "chain" | "fact")
+        | Some("also") => Some("source".into()),
+        Some("text") | None => req_field.map(String::from),
+        Some(other) => Some(other.into()),
+    }
+}
+
+impl App {
+    /// The edits `edit` is, in order; refused where what it names is not there.
+    pub(crate) fn requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        match edit {
+            Edit::FunctionName { .. }
+            | Edit::Param { .. }
+            | Edit::Returns { .. }
+            | Edit::Arity { .. }
+            | Edit::Ready { .. }
+            | Edit::TakeSuggestion { .. }
+            | Edit::AcceptFlow { .. } => self.function_requests(edit),
+            Edit::Doc { .. }
+            | Edit::Error { .. }
+            | Edit::FreebsdPage { .. }
+            | Edit::Carry { .. }
+            | Edit::Paragraph { .. }
+            | Edit::SeeAlso { .. } => self.page_requests(edit),
+            Edit::Structure { .. }
+            | Edit::Field { .. }
+            | Edit::Split { .. }
+            | Edit::Merge { .. }
+            | Edit::BindStructure { .. }
+            | Edit::AddField { .. }
+            | Edit::Opaque { .. } => self.layout_requests(edit),
+            Edit::Local(_)
+            | Edit::Value { .. }
+            | Edit::ImageStructure { .. }
+            | Edit::Label { .. }
+            | Edit::Global { .. }
+            | Edit::GlobalScalar { .. }
+            | Edit::GlobalField { .. } => self.code_requests(edit),
+            Edit::ConstantValue { .. }
+            | Edit::ConstantNew { .. }
+            | Edit::ConstantKind { .. }
+            | Edit::ConstantFrom { .. }
+            | Edit::ConstantRemoveValue { .. }
+            | Edit::ConstantBind { .. }
+            | Edit::ConstantUnbind { .. }
+            | Edit::ConstantRemove { .. } => self.constant_requests(edit),
+            // Save, undo, redo and discard are the history's, not the workbench's.
+            Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Ok(Vec::new()),
+        }
+    }
+
+    /// A function's edit: its name, parameters, returns, arity, readiness, a suggestion or a flow
+    /// taken.
+    fn function_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        let f_of = |f: &FunctionId| (f.library.clone(), f.function.clone());
+        Ok(match edit {
+            Edit::FunctionName { function, name } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Commit {
+                    lib,
+                    nid,
+                    target: Target::FunctionName,
+                    text: name.clone(),
+                    field: Some("name"),
+                }]
+            }
+            Edit::Param {
+                function,
+                index,
+                part,
+                text,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::Param {
+                        index: *index,
+                        part: function::part(*part),
+                    },
+                    text: text.clone(),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "text",
+                }]
+            }
+            Edit::Returns {
+                function,
+                ty,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![
+                    Req::Commit {
+                        lib: lib.clone(),
+                        nid: nid.clone(),
+                        target: Target::Returns,
+                        text: ty.clone(),
+                        field: Some("ty"),
+                    },
+                    Req::Sourced {
+                        lib,
+                        nid,
+                        target: Target::Source {
+                            what: crate::Sourced::Function,
+                            part: "returns",
+                        },
+                        text: String::new(),
+                        source: source.clone(),
+                        also: also.clone(),
+                        field: "source",
+                    },
+                ]
+            }
+            Edit::Arity {
+                function,
+                arity,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::Arity,
+                    text: arity.to_string(),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "arity",
+                }]
+            }
+            Edit::Ready { function, ready } => {
+                let (lib, nid) = f_of(function);
+                let now = self.on_function(&lib, &nid, |wb| Ok(wb.parameters(&nid).0.ready))?;
+                if now == *ready {
+                    return Err(refused(format!(
+                        "{} is {} already",
+                        function.function,
+                        if *ready { "ready" } else { "not ready" }
+                    )));
+                }
+                vec![Req::Ready { lib, nid }]
+            }
+            Edit::TakeSuggestion {
+                function,
+                index,
+                rank,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::TakeSuggestion {
+                    lib,
+                    nid,
+                    index: *index,
+                    rank: *rank as usize,
+                }]
+            }
+            Edit::AcceptFlow { function, index } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::AcceptFlow {
+                    lib,
+                    nid,
+                    index: *index,
+                }]
+            }
+            _ => return Err(refused("not a function's edit")),
+        })
+    }
+
+    /// A function's page: its doc, errors, FreeBSD page, the sections carried from it, see also.
+    fn page_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        let f_of = |f: &FunctionId| (f.library.clone(), f.function.clone());
+        Ok(match edit {
+            Edit::Doc {
+                function,
+                param,
+                text,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::Doc { param: *param },
+                    text: text.clone(),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "text",
+                }]
+            }
+            Edit::Error {
+                function,
+                code,
+                text,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::Error,
+                    text: format!("{code} {text}"),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "text",
+                }]
+            }
+            Edit::FreebsdPage {
+                function,
+                page,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![
+                    Req::Commit {
+                        lib: lib.clone(),
+                        nid: nid.clone(),
+                        target: Target::FreebsdPage,
+                        text: format!("{}({})", page.name, page.section),
+                        field: Some("page"),
+                    },
+                    Req::Sourced {
+                        lib,
+                        nid,
+                        target: Target::Source {
+                            what: crate::Sourced::Function,
+                            part: "freebsd_page",
+                        },
+                        text: String::new(),
+                        source: source.clone(),
+                        also: also.clone(),
+                        field: "source",
+                    },
+                ]
+            }
+            Edit::Carry {
+                function,
+                section,
+                carried,
+            } => {
+                let view = self.carry(self.revision(), function)?;
+                let now = view
+                    .sections
+                    .iter()
+                    .find(|s| s.section == *section)
+                    .map(|s| s.carried);
+                if now == Some(*carried) {
+                    return Err(refused(format!(
+                        "{} is {} already",
+                        function::slug(*section),
+                        if *carried { "carried" } else { "not carried" }
+                    )));
+                }
+                let (lib, nid) = f_of(function);
+                vec![Req::Carry {
+                    lib,
+                    nid,
+                    slug: function::slug(*section),
+                }]
+            }
+            Edit::Paragraph {
+                function,
+                section,
+                paragraph,
+                ticked,
+            } => {
+                let view = self.carry(self.revision(), function)?;
+                let now = view
+                    .sections
+                    .iter()
+                    .filter(|s| s.section == *section)
+                    .flat_map(|s| &s.paragraphs)
+                    .find(|p| p.id == *paragraph)
+                    .map(|p| p.ticked);
+                if now == Some(*ticked) {
+                    return Err(refused(format!(
+                        "paragraph {paragraph} is {} already",
+                        if *ticked { "ticked" } else { "not ticked" }
+                    )));
+                }
+                let (lib, nid) = f_of(function);
+                vec![Req::Paragraph {
+                    lib,
+                    nid,
+                    slug: function::slug(*section),
+                    id: paragraph.clone(),
+                }]
+            }
+            Edit::SeeAlso {
+                function,
+                page,
+                listed,
+            } => {
+                let fill = self.see_also_listed(function)?;
+                if fill.contains(page) == *listed {
+                    return Err(Refusal::Refused {
+                        field: Some("page".into()),
+                        why: format!(
+                            "{page} is {} under SEE ALSO already",
+                            if *listed { "listed" } else { "not listed" }
+                        ),
+                    });
+                }
+                let (lib, nid) = f_of(function);
+                vec![Req::Commit {
+                    lib,
+                    nid,
+                    target: Target::SeeAlso,
+                    text: page.clone(),
+                    field: Some("page"),
+                }]
+            }
+            _ => return Err(refused("not an edit of a function's page")),
+        })
+    }
+
+    /// A layout's edit: its structure, a field, a split or a merge, a structure bound, a field
+    /// added, opaque.
+    fn layout_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        Ok(match edit {
+            Edit::Structure {
+                layout,
+                name,
+                source,
+            } => {
+                let lib = layout_library(layout)?.library;
+                let proposed = self
+                    .layout_proposals(self.revision(), layout, None)
+                    .ok()
+                    .and_then(|p| {
+                        p.names
+                            .into_iter()
+                            .find(|n| n.name == *name && n.source == *source)
+                    });
+                match proposed {
+                    Some(n) => vec![Req::TakeName {
+                        lib,
+                        key: layout.clone(),
+                        field: None,
+                        rank: n.rank as usize,
+                    }],
+                    None => vec![Req::LayoutCommit {
+                        lib,
+                        key: layout.clone(),
+                        target: Target::StructureName,
+                        text: name.clone(),
+                        source: Some(source.clone()),
+                        field: Some("name"),
+                    }],
+                }
+            }
+            Edit::Field {
+                layout,
+                index,
+                part,
+                text,
+                source,
+            } => {
+                let lib = layout_library(layout)?.library;
+                let proposals = self
+                    .layout_proposals(self.revision(), layout, Some(*index))
+                    .ok();
+                let taken = proposals.and_then(|p| match part {
+                    Part::Name => p
+                        .names
+                        .into_iter()
+                        .find(|n| n.name == *text && n.source == *source)
+                        .map(|n| Req::TakeName {
+                            lib: lib.clone(),
+                            key: layout.clone(),
+                            field: Some(*index),
+                            rank: n.rank as usize,
+                        }),
+                    Part::Type => p
+                        .types
+                        .into_iter()
+                        .find(|t| {
+                            t.ty == *text
+                                && *source
+                                    == Source::Measurement {
+                                        fact: t.why.clone(),
+                                    }
+                        })
+                        .map(|t| Req::TakeType {
+                            lib: lib.clone(),
+                            key: layout.clone(),
+                            index: *index,
+                            rank: t.rank as usize,
+                        }),
+                });
+                match taken {
+                    Some(r) => vec![r],
+                    None => vec![Req::LayoutCommit {
+                        lib,
+                        key: layout.clone(),
+                        target: Target::Field {
+                            index: *index,
+                            part: function::part(*part),
+                        },
+                        text: text.clone(),
+                        source: Some(source.clone()),
+                        field: Some("text"),
+                    }],
+                }
+            }
+            Edit::Split { layout, at } => vec![Req::Split {
+                lib: layout_library(layout)?.library,
+                key: layout.clone(),
+                at: *at,
+            }],
+            Edit::Merge { layout, index } => vec![Req::Merge {
+                lib: layout_library(layout)?.library,
+                key: layout.clone(),
+                index: *index,
+            }],
+            Edit::BindStructure { layout, rank } => {
+                let lib = layout_library(layout)?.library;
+                let (nid, position) = argument_of(layout).ok_or_else(|| {
+                    missing(format!(
+                        "{layout} is no argument's layout: <library>:<nid>:arg<n>"
+                    ))
+                })?;
+                vec![Req::BindStructure {
+                    lib,
+                    nid,
+                    position,
+                    rank: *rank as usize,
+                }]
+            }
+            Edit::AddField { layout } => vec![Req::AddField {
+                lib: layout_library(layout)?.library,
+                key: layout.clone(),
+            }],
+            Edit::Opaque { layout, opaque } => {
+                let now = self.layout(self.revision(), layout)?.opaque;
+                if now == *opaque {
+                    return Err(refused(format!(
+                        "{layout} is {} already",
+                        if *opaque { "opaque" } else { "laid out" }
+                    )));
+                }
+                vec![Req::Opaque {
+                    lib: layout_library(layout)?.library,
+                    key: layout.clone(),
+                }]
+            }
+            _ => return Err(refused("not a layout's edit")),
+        })
+    }
+
+    /// An edit made on the code: a local, a value, a structure of the image, a label, a global.
+    fn code_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        let f_of = |f: &FunctionId| (f.library.clone(), f.function.clone());
+        Ok(match edit {
+            Edit::Local(c) => {
+                let form = self.customize_form(self.revision(), &c.local)?;
+                let address = self.c_of(&c.local.function)?.address;
+                let storage = code::storage_of(&c.local.storage).map_err(refused)?;
+                let (lib, nid) = f_of(&c.local.function);
+                let target = |part: crate::Part| Target::Local {
+                    function: address,
+                    storage,
+                    part,
+                };
+                let mut reqs = vec![Req::Annotate {
+                    lib: lib.clone(),
+                    nid: nid.clone(),
+                    target: target(crate::Part::Name),
+                    text: c.name.clone(),
+                    source: c.source.clone(),
+                    field: Some("name"),
+                }];
+                if c.ty != form.ty || c.array != form.array {
+                    reqs.push(Req::Annotate {
+                        lib,
+                        nid,
+                        target: target(crate::Part::Type),
+                        text: c.declared(),
+                        source: c.source.clone(),
+                        field: Some("type"),
+                    });
+                }
+                reqs
+            }
+            Edit::Value {
+                function,
+                storage,
+                name,
+                source,
+            } => {
+                let c = self.c_of(function)?;
+                let at = c
+                    .values
+                    .iter()
+                    .position(|v| v.storage.as_ref() == Some(storage))
+                    .and_then(|k| {
+                        c.lines.iter().enumerate().find_map(|(i, l)| {
+                            l.tokens
+                                .iter()
+                                .position(|t| t.value == Some(k))
+                                .map(|j| (i, j))
+                        })
+                    })
+                    .ok_or_else(|| {
+                        missing(format!(
+                            "no value of a merged variable is {}",
+                            storage.words()
+                        ))
+                    })?;
+                let (lib, nid) = f_of(function);
+                vec![Req::Value {
+                    lib,
+                    nid,
+                    at,
+                    text: name.clone(),
+                    source: source.clone(),
+                }]
+            }
+            Edit::ImageStructure {
+                function,
+                name,
+                size,
+                source,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Annotate {
+                    lib,
+                    nid,
+                    target: Target::Structure { size: *size },
+                    text: name.clone(),
+                    source: source.clone(),
+                    field: Some("name"),
+                }]
+            }
+            Edit::Label {
+                function,
+                address,
+                name,
+                source,
+            } => {
+                let c = self.c_of(function)?;
+                let callee = format!("fn_{address:x}");
+                let line = c.lines.iter().position(|l| {
+                    l.calls
+                        .iter()
+                        .any(|k| k.target.as_ref().is_some_and(|t| t.function == callee))
+                });
+                let from = match line {
+                    Some(i) => LabelFrom::C(i),
+                    None if *address == c.address => LabelFrom::Shown,
+                    None => {
+                        return Err(missing(format!(
+                            "the C of {} calls no {callee}, and is not at {address:#x}",
+                            function.function
+                        )))
+                    }
+                };
+                let (lib, nid) = f_of(function);
+                vec![Req::Label {
+                    lib,
+                    nid,
+                    from,
+                    text: name.clone(),
+                    source: source.clone(),
+                }]
+            }
+            Edit::Global {
+                function,
+                at,
+                size,
+                name,
+                source,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Annotate {
+                    lib,
+                    nid,
+                    target: Target::Global {
+                        at: *at,
+                        size: *size,
+                    },
+                    text: name.clone(),
+                    source: source.clone(),
+                    field: Some("name"),
+                }]
+            }
+            Edit::GlobalScalar {
+                function,
+                at,
+                size,
+                part,
+                text,
+                source,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Annotate {
+                    lib,
+                    nid,
+                    target: Target::GlobalScalar {
+                        at: *at,
+                        size: *size,
+                        part: function::part(*part),
+                    },
+                    text: text.clone(),
+                    source: source.clone(),
+                    field: Some(words(*part)),
+                }]
+            }
+            Edit::GlobalField {
+                function,
+                at,
+                offset,
+                size,
+                part,
+                text,
+                source,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Annotate {
+                    lib,
+                    nid,
+                    target: Target::GlobalField {
+                        at: *at,
+                        offset: *offset,
+                        size: *size,
+                        part: function::part(*part),
+                    },
+                    text: text.clone(),
+                    source: source.clone(),
+                    field: Some(words(*part)),
+                }]
+            }
+            _ => return Err(refused("not an edit of the code")),
+        })
+    }
+
+    /// A constant set's edit.
+    fn constant_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        Ok(match edit {
+            Edit::ConstantValue {
+                library,
+                set,
+                value,
+                name,
+                source,
+            } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::Value {
+                    value: *value,
+                    name: name.clone(),
+                    source: source.clone(),
+                },
+                None,
+            )],
+            Edit::ConstantNew { library, set, kind } => {
+                vec![self.constant(library, set, ConstantAsk::New(set_kind(*kind).into()), None)]
+            }
+            Edit::ConstantKind { library, set, kind } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::Kind(set_kind(*kind).into()),
+                None,
+            )],
+            Edit::ConstantFrom { library, set, from } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::From(
+                    from.as_ref()
+                        .map(|f| (f.tree.clone(), f.header.clone(), f.prefix.clone())),
+                ),
+                Some("prefix"),
+            )],
+            Edit::ConstantRemoveValue {
+                library,
+                set,
+                value,
+            } => vec![self.constant(library, set, ConstantAsk::RemoveValue(*value), None)],
+            Edit::ConstantBind {
+                library,
+                set,
+                target,
+                source,
+            } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::Bind {
+                    target: self.bind_target(target),
+                    source: source.clone(),
+                },
+                None,
+            )],
+            Edit::ConstantUnbind {
+                library,
+                set,
+                target,
+            } => vec![self.constant(
+                library,
+                set,
+                ConstantAsk::Unbind(self.bind_target(target)),
+                None,
+            )],
+            Edit::ConstantRemove { library, set } => {
+                vec![self.constant(library, set, ConstantAsk::Remove, None)]
+            }
+            _ => return Err(refused("not a constant set's edit")),
+        })
+    }
+
+    pub(crate) fn constant(
+        &self,
+        library: &str,
+        set: &str,
+        ask: ConstantAsk,
+        field: Option<&'static str>,
+    ) -> Req {
+        Req::Constant {
+            lib: library.into(),
+            set: set.into(),
+            ask,
+            field,
+        }
+    }
+
+    /// What a binding names, as names/ writes it: a function by its name.
+    pub(crate) fn bind_target(&self, t: &BindTarget) -> atlas_choices::constant_sets::Target {
+        use atlas_choices::constant_sets::Target as T;
+        match t {
+            BindTarget::Type { ty } => T::Type(ty.clone()),
+            BindTarget::Param { function, param } => T::Param {
+                function: self.name_of(function),
+                param: *param,
+            },
+            BindTarget::Returns { function } => T::Returns {
+                function: self.name_of(function),
+            },
+            BindTarget::Field { structure, offset } => T::Field {
+                structure: structure.clone(),
+                offset: *offset,
+            },
+            BindTarget::LibcParam { function, param } => T::LibcParam {
+                function: function.clone(),
+                param: param.clone(),
+            },
+        }
+    }
+
+    pub(crate) fn see_also_listed(&self, f: &FunctionId) -> Result<Vec<String>, Refusal> {
+        self.on_function(&f.library, &f.function, |wb| {
+            Ok(wb.parameters(&f.function).0.see_also)
+        })
+    }
+}
+
+/// The edit of set `name` `ask` is, its source read by the session from its pick as a
+/// function's is.
+pub(crate) fn constant_edit(
+    session: &crate::Session,
+    name: &str,
+    ask: &ConstantAsk,
+) -> Result<crate::constants::Edit, Refusal> {
+    use crate::constants::Edit as E;
+    let name = name.to_string();
+    let source = |part: &str, s: &Source| {
+        session
+            .source_of(part, &[], &pick_map(s), &|_| None)
+            .map(|(s, _)| s)
+            .map_err(|r| refused(r.message))
+    };
+    Ok(match ask {
+        ConstantAsk::New(kind) => E::New {
+            name,
+            kind: kind.clone(),
+        },
+        ConstantAsk::Kind(kind) => E::Kind {
+            name,
+            kind: kind.clone(),
+        },
+        ConstantAsk::From(from) => E::From {
+            name,
+            from: from.clone(),
+        },
+        ConstantAsk::Value {
+            value,
+            name: value_name,
+            source: s,
+        } => E::Value {
+            name,
+            value: *value,
+            value_name: value_name.clone(),
+            source: source("value", s)?,
+        },
+        ConstantAsk::RemoveValue(value) => E::RemoveValue {
+            name,
+            value: *value,
+        },
+        ConstantAsk::Bind { target, source: s } => E::Bind {
+            name,
+            target: target.clone(),
+            source: source("binding", s)?,
+        },
+        ConstantAsk::Unbind(target) => E::Unbind {
+            name,
+            target: target.clone(),
+        },
+        ConstantAsk::Remove => E::Remove { name },
+    })
+}
