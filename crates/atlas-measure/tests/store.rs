@@ -614,6 +614,9 @@ fn copy_masked(from: &Path, to: &Path) {
             let tags = atlas_measure::hardware::user_id_tags(&record);
             std::fs::write(&klog, atlas_measure::hardware::mask_user_ids(&text, &tags))
                 .expect("write");
+            // decision-14: the record's quotes of the shell's line are masked as the cut masks.
+            let text = std::fs::read_to_string(&path).expect("the record");
+            std::fs::write(&path, atlas_testkit::mask::record(&text)).expect("write");
         }
     }
 }

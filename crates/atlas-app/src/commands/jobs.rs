@@ -536,44 +536,84 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
             let made = staging.join("measured");
             let root = place.root.clone();
             let body: Body = Box::new(move |shared, io| {
-                std::fs::create_dir_all(&made).map_err(|e| format!("{}: {e}", made.display()))?;
-                match in_project::all_into(
+                regenerate_into(
                     &mut ctx,
-                    &made,
-                    &measured,
-                    false,
+                    made,
+                    measured,
+                    root,
+                    total,
                     &|| shared.cancelled(),
                     io,
-                ) {
-                    Ran::Done(0) => {
-                        let readme = measured.join("README.md");
-                        if readme.is_file() {
-                            std::fs::copy(&readme, made.join("README.md"))
-                                .map_err(|e| format!("{}: {e}", readme.display()))?;
-                        }
-                        Ok((
-                            Staged::Measured {
-                                made,
-                                measured,
-                                root,
-                            },
-                            format!(
-                                "measured/ regenerated: {total} file(s), made with measuring \
-                                 digest {}",
-                                atlas_measure::ingest::MEASURING_DIGEST
-                            ),
-                        ))
-                    }
-                    Ran::Done(_) => Err(
-                        "the run failed: measured/ and orbatlas.toml are kept as they were".into(),
-                    ),
-                    Ran::Cancelled => Err("cancelled".into()),
-                }
+                )
             });
             (body, Some(total), Some(staging.clone()))
         }
     };
     Ok(jobs.spawn(job.clone(), total, staging, shown, body))
+}
+
+/// The Regenerate job's run: measured/ regenerated into `made` (`measure --all`, README.md
+/// copied), staged to be swapped for `measured` with the digest recorded in `root`'s orbatlas.toml
+/// by [`apply`]. `total` is how many files it was to write.
+fn regenerate_into(
+    ctx: &mut Context,
+    made: PathBuf,
+    measured: PathBuf,
+    root: PathBuf,
+    total: u32,
+    cancelled: &dyn Fn() -> bool,
+    io: &mut Io<'_>,
+) -> Result<(Staged, String), String> {
+    std::fs::create_dir_all(&made).map_err(|e| format!("{}: {e}", made.display()))?;
+    match in_project::all_into(ctx, &made, &measured, false, cancelled, io) {
+        Ran::Done(0) => {
+            let readme = measured.join("README.md");
+            if readme.is_file() {
+                std::fs::copy(&readme, made.join("README.md"))
+                    .map_err(|e| format!("{}: {e}", readme.display()))?;
+            }
+            Ok((
+                Staged::Measured {
+                    made,
+                    measured,
+                    root,
+                },
+                format!(
+                    "measured/ regenerated: {total} file(s), made with measuring digest {}",
+                    atlas_measure::ingest::MEASURING_DIGEST
+                ),
+            ))
+        }
+        Ran::Done(_) => {
+            Err("the run failed: measured/ and orbatlas.toml are kept as they were".into())
+        }
+        Ran::Cancelled => Err("cancelled".into()),
+    }
+}
+
+/// atlas-cli's `measure --all` into the project's own measured/ (ATL-9.3): the desktop's
+/// Regenerate run in the foreground, so measured/ is swapped only when every file was made, and
+/// this orbatlas's measuring digest is recorded in orbatlas.toml as Regenerate records it. 0
+/// regenerated, 1 failed (measured/ and orbatlas.toml as they were).
+pub fn regenerate(ctx: &mut Context, io: &mut Io<'_>) -> i32 {
+    let root = ctx.project.root.clone();
+    let staging = root.join(format!("{STAGING}-{}-cli", std::process::id()));
+    let total = in_project::regenerated(ctx) as u32;
+    let measured = ctx.measured();
+    let made = staging.join("measured");
+    let done = regenerate_into(ctx, made, measured, root, total, &|| false, io)
+        .and_then(|(staged, message)| apply(&staged, Some(&staging)).map(|()| message));
+    let _ = std::fs::remove_dir_all(&staging);
+    match done {
+        Ok(message) => {
+            io.out(&message);
+            0
+        }
+        Err(e) => {
+            io.err(&format!("FAILED  {e}"));
+            1
+        }
+    }
 }
 
 /// What a job that succeeded made, applied: a measured file moved into place, or measured/ swapped

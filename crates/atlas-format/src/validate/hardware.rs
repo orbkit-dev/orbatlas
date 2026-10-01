@@ -8,7 +8,10 @@
 use serde_json::{json, Map, Value};
 
 use super::{is_sdk, padding_faults, Fault};
-use crate::hardware::{compare_steps, hex32, is_console, parse_hex_string, StepBytes, SCHEMA};
+use crate::hardware::{
+    compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, StepBytes,
+    SCHEMA, USER_TOKEN,
+};
 use atlas_shared::nid;
 
 const TOP: &[&str] = &[
@@ -123,8 +126,57 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
         key_ok(&at, library, key, rec, &mut f);
         validate_steps(&at, rec, &runs, &mut f);
     }
+    masked(doc, "", &mut f);
     f.extend(padding_faults(doc));
     f
+}
+
+/// decision-14: no user id in the file. Every string is its own mask under the cut's text rules,
+/// and a dump an observation or a corroboration quotes is hex bytes, a masked id ([`USER_TOKEN`])
+/// standing for four of them, and nothing else.
+fn masked(v: &Value, at: &str, f: &mut Vec<Fault>) {
+    let here = |k: &str| {
+        if at.is_empty() {
+            k.to_string()
+        } else {
+            format!("{at}.{k}")
+        }
+    };
+    match v {
+        Value::String(s) if holds_user_id(s) => f.push(fault(
+            at,
+            "unmasked-user-id",
+            format!("a user id the cut masks as {USER_TOKEN} (decision-14, docs/klog-cut.md)"),
+        )),
+        Value::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                masked(item, &format!("{at}[{i}]"), f);
+            }
+        }
+        Value::Object(map) => {
+            for (k, item) in map {
+                let corroboration = at
+                    .rsplit('.')
+                    .next()
+                    .is_some_and(|l| l.starts_with("corroboration["));
+                let dump = k == "first_fill_dump" || (k == "bytes" && corroboration);
+                if let (true, Some(s)) = (dump, item.as_str()) {
+                    if parse_dump(s).is_none() {
+                        f.push(fault(
+                            here(k),
+                            "bad-dump",
+                            format!(
+                                "a dump is hex bytes, with {USER_TOKEN} for four masked bytes of a \
+                                 user id"
+                            ),
+                        ));
+                    }
+                }
+                masked(item, &here(k), f);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A run's provenance, its controls, its firmware against the root's `firmware`, and its optional

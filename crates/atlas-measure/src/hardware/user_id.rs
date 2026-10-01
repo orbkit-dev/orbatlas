@@ -5,8 +5,9 @@
 
 use super::*;
 
-/// What a user id the harness printed is written as in a cut klog.
-pub const USER_TOKEN: &str = "<user>";
+use atlas_format::hardware::mask_text;
+/// What a user id the harness printed is written as in a cut klog (decision-14).
+pub use atlas_format::hardware::USER_TOKEN;
 
 /// The call whose buffer is a list of int32 login user ids, -1 where no user is logged in.
 pub const LOGIN_USER_LIST: &str = "sceUserServiceGetLoginUserIdList";
@@ -23,11 +24,12 @@ pub fn user_id_tags(record: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-/// `klog` with every user id the harness printed replaced by [`USER_TOKEN`], by two rules and
-/// nothing else (docs/klog-cut.md):
+/// `klog` with every user id the harness printed replaced by [`USER_TOKEN`], by the rules of
+/// docs/klog-cut.md (decision-14) and nothing else:
 ///
-/// 1. the decimal number right after the words `user id ` (scePadInit's line). A negative number
-///    (-1, no user) is not one, and neither is any other number on the line (a handle, an rc).
+/// 1. the text rules of [`mask_text`]: the number right after the words `user id ` (scePadInit's
+///    line), and the hex digits after `userId = `. A negative number (-1, no user) is not one, and
+///    neither is any other number on the line (a handle, an rc).
 /// 2. in a dump row (`<4 hex digits>: <bytes>`) of a tag in `list_tags`, each int32 at an offset
 ///    that is a multiple of 4, inside the extent the tag's last `wrote [first, end)` line states (the
 ///    whole row where none was stated), and neither `ff ff ff ff` (-1) nor a fill (`aa aa aa aa`,
@@ -38,7 +40,7 @@ pub fn mask_user_ids(klog: &str, list_tags: &BTreeSet<String>) -> String {
     let mut out = String::with_capacity(klog.len());
     let mut extents: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     for line in klog.split_inclusive('\n') {
-        let mut line = mask_decimal(line);
+        let mut line = mask_text(line);
         if let Some((tag, data)) = line
             .split_once(MARK)
             .and_then(|(_, body)| body.split_once(' '))
@@ -55,24 +57,6 @@ pub fn mask_user_ids(klog: &str, list_tags: &BTreeSet<String>) -> String {
         }
         out.push_str(&line);
     }
-    out
-}
-
-/// Rule 1 of [`mask_user_ids`] over one line.
-pub(super) fn mask_decimal(line: &str) -> String {
-    const WORDS: &str = "user id ";
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(i) = rest.find(WORDS) {
-        let after = &rest[i + WORDS.len()..];
-        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
-        out.push_str(&rest[..i + WORDS.len()]);
-        if digits > 0 {
-            out.push_str(USER_TOKEN);
-        }
-        rest = &after[digits..];
-    }
-    out.push_str(rest);
     out
 }
 

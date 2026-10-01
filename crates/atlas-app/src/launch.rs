@@ -169,11 +169,20 @@ pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String>
     open(&names, &measured, inputs)
 }
 
-/// A workbench over `names` beside `measured`, with every input `inputs` names: ps4libdoc's names,
-/// every pinned FreeBSD tree's pages, syscalls and headers, FreeBSD's descriptions, the name hints,
-/// the code of the image in the store with Ghidra's decompiler, and the cross-references; at the
-/// version asked for, else the reference.
-pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench, String> {
+/// The pinned FreeBSD trees a workbench reads pages, syscalls and headers from: none for a project
+/// that brings its own page.
+fn pinned_trees(inputs: &Inputs) -> Vec<atlas_external::Tree> {
+    if inputs.pinned_pages {
+        inputs.settings.trees.clone()
+    } else {
+        Vec::new()
+    }
+}
+
+/// The session of [`open`]: `names` beside `measured` with what `check` holds a names file to
+/// (ps4libdoc's names, every pinned FreeBSD tree's pages, syscalls and headers, FreeBSD's
+/// descriptions, the annotations), at the reference. What a save is checked against.
+pub fn session(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Session, String> {
     let root = &inputs.root;
     let settings = &inputs.settings;
     let path = NamesPath::new(names)?;
@@ -185,11 +194,7 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         session = session.with_external(&external)?;
     }
     // ps4-abi decision-15, ABI-49: FreeBSD's manual pages from every tree pins.toml pins, in its order.
-    let trees = if inputs.pinned_pages {
-        settings.trees.clone()
-    } else {
-        Vec::new()
-    };
+    let trees = pinned_trees(inputs);
     // ps4-abi ABI-53: the syscall table of the first tree, for the names an argument's flow proposes.
     if let Some(tree) = trees.first() {
         let master = tree.checkout()?.join("sys/kern/syscalls.master");
@@ -198,11 +203,9 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     // ps4-abi decision-20: every tree's headers, laid out by the pinned LLVM, propose a layout's fields.
     let llvm = settings.bin.clone();
     session = session.with_freebsd_headers(trees.clone(), llvm);
-    let mut code = Code::open(&inputs.modules, session.measured()).with_home(inputs.home.clone());
     for tree in &trees {
         let dir = tree.checkout()?.to_path_buf();
         session = session.with_freebsd(&dir, &tree.label())?;
-        code = code.with_syscalls(&tree.label(), tree.syscalls()?);
     }
     for (dir, label) in &inputs.freebsd_pages {
         session = session.with_freebsd(dir, label)?;
@@ -218,7 +221,22 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         let commit = label.rsplit(' ').next().unwrap_or_default().to_string();
         docs = docs.and_then(|d| d.with_tree(dir, label, &commit));
     }
-    session = session.with_docs(docs);
+    Ok(session.with_docs(docs))
+}
+
+/// A workbench over `names` beside `measured`, with every input `inputs` names: ps4libdoc's names,
+/// every pinned FreeBSD tree's pages, syscalls and headers, FreeBSD's descriptions, the name hints,
+/// the code of the image in the store with Ghidra's decompiler, and the cross-references; at the
+/// version asked for, else the reference.
+pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench, String> {
+    let root = &inputs.root;
+    let settings = &inputs.settings;
+    let mut session = session(names, measured, inputs)?;
+    let external = under(root, "external/ps4libdoc");
+    let mut code = Code::open(&inputs.modules, session.measured()).with_home(inputs.home.clone());
+    for tree in pinned_trees(inputs) {
+        code = code.with_syscalls(&tree.label(), tree.syscalls()?);
+    }
     // ps4-abi decision-29 §7: every opening starts at the reference, unless it names another version.
     if inputs.platform.is_some() || inputs.firmware.is_some() {
         let mut to = session.selection().clone();

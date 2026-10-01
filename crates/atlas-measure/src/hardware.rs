@@ -17,7 +17,8 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use atlas_format::hardware::{
-    compare_steps, hex32, hex8, hex_string, is_console, parse_hex_string, StepBytes,
+    compare_steps, dump_string, hex32, hex8, hex_string, holds_user_id, is_console, mask_text,
+    parse_dump, StepBytes,
 };
 use atlas_format::validate::is_sdk;
 use atlas_shared::nid;

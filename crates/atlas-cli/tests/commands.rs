@@ -13,6 +13,10 @@ mod support;
 #[path = "../../atlas-testkit/src/rename.rs"]
 #[allow(dead_code)]
 mod rename;
+// decision-14's mask, which the reference's runs predate (atlas-testkit's, by its path).
+#[path = "../../atlas-testkit/src/mask.rs"]
+#[allow(dead_code)]
+mod mask;
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -138,7 +142,7 @@ fn every_committed_names_and_annotations_file_is_consistent() {
 
 /// Every file under `dir` rewritten by `rename`: ps4-abi's files as orbatlas writes them
 /// (decision-11).
-fn rename_under(dir: &Path, rename: fn(&str) -> String) {
+fn rename_under(dir: &Path, rename: &dyn Fn(&str) -> String) {
     for entry in std::fs::read_dir(dir).expect("a directory").flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -154,8 +158,8 @@ fn rename_under(dir: &Path, rename: fn(&str) -> String) {
 fn generate_manuals_and_libc_report_reproduce_ps4_abis_files() {
     // The reference's outputs as orbatlas writes them: renamed, and nothing else.
     let s = support::Scratch::project("renamed");
-    rename_under(&s.join("include"), rename::renamed_output);
-    rename_under(&s.join("man"), rename::renamed_output);
+    rename_under(&s.join("include"), &rename::renamed_output);
+    rename_under(&s.join("man"), &rename::renamed_output);
     for line in [
         &["generate", "--check"][..],
         &["manuals", "--check"],
@@ -357,8 +361,19 @@ fn a_malformed_line_exits_two_and_the_same_line_without_the_fault_does_not() {
 #[test]
 fn ingest_klog_and_the_external_commands_reproduce_ps4_abis_files_renamed() {
     let s = support::Scratch::project("external");
-    let measured: fn(&str) -> String = rename::renamed;
-    let output: fn(&str) -> String = rename::renamed_output;
+    // The runs as orbdata holds them, the user id masked (decision-14), and measured/hardware as
+    // they give it.
+    let masked = s.join("hardware-masked");
+    let shas = mask::hardware(&s.join("hardware"), &masked, &|b| {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(b))
+    })
+    .expect("masked");
+    std::fs::remove_dir_all(s.join("hardware")).expect("removed");
+    std::fs::rename(&masked, s.join("hardware")).expect("moved");
+    rename_under(&s.join("measured/hardware"), &|t| mask::measured(t, &shas));
+    let measured: &dyn Fn(&str) -> String = &rename::renamed;
+    let output: &dyn Fn(&str) -> String = &rename::renamed_output;
     for (dir, line, rename) in [
         (
             "measured/hardware",
@@ -424,4 +439,113 @@ fn ingest_klog_and_the_external_commands_reproduce_ps4_abis_files_renamed() {
     );
     assert_eq!(Some(1), o.status.code(), "{}", err(&o));
     assert!(err(&o).contains("README.md: not what the transposition writes now"));
+}
+
+/// Every file below `dir` with its text, relative.
+fn texts(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).expect("a directory").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            texts(&path, root, out);
+        } else {
+            let rel = path
+                .strip_prefix(root)
+                .expect("below")
+                .display()
+                .to_string();
+            out.push((rel, std::fs::read_to_string(&path).unwrap_or_default()));
+        }
+    }
+}
+
+/// `resave` (ATL-9.3): over a project made from the reference, every names file, set and run
+/// record is written again under orbatlas's schema name, its schema line the one change, and
+/// check's verdict on each names file is what it was. The controls: a second resave changes
+/// nothing, and a names file check refuses is not written.
+#[test]
+fn resave_renames_the_schemas_and_changes_nothing_else() {
+    let s = support::Scratch::project("resave");
+    let verdicts = |s: &support::Scratch| -> Vec<(Option<i32>, String)> {
+        ["libSceIme", "libSceRandom", "libkernel"]
+            .iter()
+            .map(|lib| {
+                let o = cli(
+                    &s.0,
+                    &[
+                        "check",
+                        &format!("names/{lib}.yaml"),
+                        &format!("measured/{lib}.json"),
+                    ],
+                );
+                (o.status.code(), out(&o))
+            })
+            .collect()
+    };
+    let before_verdicts = verdicts(&s);
+    let mut before = Vec::new();
+    for dir in ["names", "sets", "hardware"] {
+        texts(&s.join(dir), &s.0, &mut before);
+    }
+    let o = cli(&s.0, &["resave"]);
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    let mut changed = 0;
+    for (rel, text) in &before {
+        let now = std::fs::read_to_string(s.join(rel)).expect("read");
+        let want = text
+            .replace(
+                "schema: \"ps4-abi-names/1\"",
+                "schema: \"orbatlas-names/1\"",
+            )
+            .replace("schema ps4-abi-set/1", "schema orbatlas-set/1")
+            .replace(
+                "\"schema\": \"ps4-abi-hw-run/1\"",
+                "\"schema\": \"orbatlas-hw-run/1\"",
+            )
+            .replace(
+                "\"schema\": \"ps4-abi-hw-run/2\"",
+                "\"schema\": \"orbatlas-hw-run-dir/1\"",
+            );
+        assert_eq!(want, now, "{rel}");
+        changed += usize::from(now != *text);
+        assert!(
+            !now.contains("\"ps4-abi-") && !now.contains(" ps4-abi-set"),
+            "{rel}"
+        );
+    }
+    // 3 names files, 3 sets, 16 records.
+    assert_eq!(22, changed, "{}", out(&o));
+    assert_eq!(before_verdicts, verdicts(&s));
+    // The controls.
+    let o = cli(&s.0, &["resave"]);
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    assert!(
+        err(&o).contains("0 file(s) saved, 0 refused"),
+        "{}",
+        err(&o)
+    );
+    let names = s.join("names/libSceIme.yaml");
+    let text = std::fs::read_to_string(&names).expect("read");
+    let bad = text.replace("sceImeOpen", "sceImeopen").replace(
+        "schema: \"orbatlas-names/1\"",
+        "schema: \"ps4-abi-names/1\"",
+    );
+    std::fs::write(&names, &bad).expect("planted");
+    let o = cli(&s.0, &["resave"]);
+    assert_eq!(Some(1), o.status.code(), "{}", err(&o));
+    assert!(
+        err(&o).contains("not saved names/libSceIme.yaml"),
+        "{}",
+        err(&o)
+    );
+    assert_eq!(bad, std::fs::read_to_string(&names).expect("read"));
+}
+
+/// `ingest-klog --cut-from` (decision-14) refuses `--check`, since it writes the klogs.
+#[test]
+fn cut_from_writes_and_so_refuses_check() {
+    let o = cli(
+        support::project(),
+        &["ingest-klog", "--cut-from", "/nonexistent", "--check"],
+    );
+    assert_eq!(Some(2), o.status.code(), "{}", err(&o));
 }

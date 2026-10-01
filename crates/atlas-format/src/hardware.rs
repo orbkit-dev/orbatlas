@@ -52,6 +52,88 @@ pub fn parse_hex_string(s: &str) -> Option<Vec<u8>> {
     s.split_whitespace().map(hex8).collect()
 }
 
+/// What a user id the harness printed is written as in a cut klog, in a dump and in a run's record
+/// (decision-14, docs/klog-cut.md). In a dump it stands for four bytes of unknown value.
+pub const USER_TOKEN: &str = "<user>";
+
+/// A dump that may hold masked user ids ([`USER_TOKEN`]), read back: each byte, `None` for the
+/// four bytes a token stands for. Any other word that is not two hex digits is refused.
+pub fn parse_dump(s: &str) -> Option<Vec<Option<u8>>> {
+    let mut out = Vec::new();
+    for word in s.split_whitespace() {
+        if word == USER_TOKEN {
+            out.extend([None; 4]);
+        } else {
+            out.push(Some(hex8(word)?));
+        }
+    }
+    Some(out)
+}
+
+/// A dump as [`parse_dump`] reads it: two hex digits a byte, [`USER_TOKEN`] for each four masked
+/// bytes.
+pub fn dump_string(bytes: &[Option<u8>]) -> String {
+    let mut words = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            Some(b) => {
+                words.push(format!("{b:02x}"));
+                i += 1;
+            }
+            None => {
+                words.push(USER_TOKEN.to_string());
+                i += 4;
+            }
+        }
+    }
+    words.join(" ")
+}
+
+/// `line` with every user id written as text replaced by [`USER_TOKEN`], by the cut's text rules
+/// and nothing else (decision-14, docs/klog-cut.md):
+///
+/// 1. the number right after the words `user id `: decimal digits, or `0x` and hex digits. A
+///    negative number (-1, no user) is not one.
+/// 2. the hex digits right after `userId = `, as the console's shell prints the active user.
+///
+/// A text already masked is its own mask.
+pub fn mask_text(line: &str) -> String {
+    let id = mask_after(line, "user id ", |rest| match rest.strip_prefix("0x") {
+        Some(hex) => match hex.bytes().take_while(u8::is_ascii_hexdigit).count() {
+            0 => 0,
+            n => n + 2,
+        },
+        None => rest.bytes().take_while(u8::is_ascii_digit).count(),
+    });
+    mask_after(&id, "userId = ", |rest| {
+        rest.bytes().take_while(u8::is_ascii_hexdigit).count()
+    })
+}
+
+/// `line` with the first `len(rest)` bytes after each `words` replaced by [`USER_TOKEN`], where
+/// that is not 0.
+fn mask_after(line: &str, words: &str, len: impl Fn(&str) -> usize) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(i) = rest.find(words) {
+        let after = &rest[i + words.len()..];
+        let n = len(after);
+        out.push_str(&rest[..i + words.len()]);
+        if n > 0 {
+            out.push_str(USER_TOKEN);
+        }
+        rest = &after[n..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether `text` holds a user id the text rules of [`mask_text`] mask, in any line.
+pub fn holds_user_id(text: &str) -> bool {
+    text.lines().any(|l| mask_text(l) != l)
+}
+
 /// One step of a stepped observation, as [`compare_steps`] reads it.
 pub struct StepBytes {
     pub control: bool,
@@ -228,4 +310,65 @@ pub struct VoidRun {
     pub run: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// decision-14: a dump reads `<user>` as four masked bytes and writes them back as it read
+    /// them; the control: any other word that is not two hex digits is refused.
+    #[test]
+    fn a_dump_holds_hex_bytes_and_masked_user_ids_only() {
+        let text = "<user> ff ff ff ff aa";
+        let bytes = parse_dump(text).expect("a masked dump");
+        assert_eq!(9, bytes.len());
+        assert_eq!([None; 4], bytes[..4]);
+        assert_eq!(Some(0xaa), bytes[8]);
+        assert_eq!(text, dump_string(&bytes));
+        assert_eq!(
+            Some(vec![Some(0xc7), Some(0xaf)]),
+            parse_dump("c7 af"),
+            "the control: hex alone"
+        );
+        for bad in ["<usr> ff", "<USER>", "zz", "c7af", "<user>ff"] {
+            assert_eq!(None, parse_dump(bad), "{bad}");
+        }
+        assert_eq!(
+            None,
+            parse_hex_string("<user> ff"),
+            "a plain hex dump holds no token"
+        );
+    }
+
+    /// decision-14's text rules: the number after `user id ` (decimal or 0x), the hex after
+    /// `userId = `, and nothing else; a masked text is its own mask.
+    #[test]
+    fn the_text_rules_mask_the_id_and_nothing_else() {
+        for (raw, masked) in [
+            (
+                "scePadInit rc 0x00000000, user id 1592597760, handle 1592597760",
+                "scePadInit rc 0x00000000, user id <user>, handle 1592597760",
+            ),
+            ("user id 0x5eed1d00", "user id <user>"),
+            (
+                "ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]",
+                "ActiveUserChanged : From : [BLUE(userId = <user>)]",
+            ),
+        ] {
+            assert_eq!(masked, mask_text(raw));
+            assert_eq!(masked, mask_text(masked), "its own mask");
+            assert!(holds_user_id(raw) && !holds_user_id(masked));
+        }
+        // The controls: no user, prose, a handle and an rc are kept.
+        for kept in [
+            "user id -1, handle -1",
+            "a real user id (not -1), and a handle > 0",
+            "rc 0x80960002, handle 63046912",
+            "userId = -1",
+        ] {
+            assert_eq!(kept, mask_text(kept));
+            assert!(!holds_user_id(kept));
+        }
+    }
 }

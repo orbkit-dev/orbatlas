@@ -115,7 +115,16 @@ pub(super) fn stepped(
             )));
         }
         size = Some(*bytes);
-        let dump = dumped(dump_lines).map_err(at)?;
+        let dump = dumped(dump_lines)
+            .map_err(at)?
+            .into_iter()
+            .collect::<Option<Vec<u8>>>()
+            .ok_or_else(|| {
+                at(format!(
+                    "line {}: step {id} dumps a masked user id, which only a login list holds",
+                    first.number
+                ))
+            })?;
         if dump.len() as u64 != *bytes {
             return Err(at(format!(
                 "line {}: step {id} dumps {} of the {bytes} bytes it read: rows are missing",

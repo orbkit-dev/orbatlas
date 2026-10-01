@@ -1,6 +1,6 @@
 //! The command line over atlas-app (ATL-5.11): ps4-abi's `ingest` (as `measure`), `validate`,
 //! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, and (ATL-7.9)
-//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, read one way ([`args`]) and
+//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, and (ATL-9.3) `resave`, read one way ([`args`]) and
 //! run by `atlas_app::commands`. Nothing here reads a file of its own.
 #![forbid(unsafe_code)]
 
@@ -55,10 +55,16 @@ const USAGE: &str = "usage:
   atlas-cli external-freebsd-man [--out <dir>] [--names <dir>] [--measured <dir>]
                                [--external <dir>] [--check]
   atlas-cli ingest-klog [<hardware dir>] [--out <measured/hardware>] [--external <dir>]
-                      [--raw <dir of raw captures>] [--check]
+                      [--raw <dir of raw captures>] [--cut-from <dir of raw captures>] [--check]
+                 --cut-from cuts every klog again from its raw capture, the user ids masked
+                 (docs/klog-cut.md), then holds it to it
   atlas-cli hints --library <name> --callers <dir>... [--out <file>] [--measured <dir>]
                 [--external <dir>]
                  into ~/.cache/ps4-abi-hints/<library>.json unless --out, where the desktop reads them
+  atlas-cli resave (in a project)
+                 every names/, annotations/ and sets/ file and every run's record under hardware/
+                 written again under orbatlas's schema names: names/ and annotations/ through the
+                 desktop's save, held to check; a set and a record by its schema line alone
   atlas-cli store init <dir>
   atlas-cli store add-firmware <dump> --platform <p> --firmware <fw>
   atlas-cli store add-callers <dir> [--id <id>] [--platform <p>]
@@ -194,9 +200,9 @@ const EXTERNAL_FREEBSD_MAN: Spec = Spec {
 const INGEST_KLOG: Spec = Spec {
     name: "ingest-klog",
     switches: &["--check"],
-    values: &["--out", "--external", "--raw"],
+    values: &["--out", "--external", "--raw", "--cut-from"],
     repeated: &[],
-    exclusive: &[],
+    exclusive: &[("--cut-from", "--check")],
     positional: (0, 1),
 };
 const HINTS: Spec = Spec {
@@ -204,6 +210,14 @@ const HINTS: Spec = Spec {
     switches: &[],
     values: &["--library", "--out", "--measured", "--external"],
     repeated: &["--callers"],
+    exclusive: &[],
+    positional: (0, 0),
+};
+const RESAVE: Spec = Spec {
+    name: "resave",
+    switches: &[],
+    values: &[],
+    repeated: &[],
     exclusive: &[],
     positional: (0, 0),
 };
@@ -229,6 +243,7 @@ const SPECS: &[&Spec] = &[
     &EXTERNAL_FREEBSD_MAN,
     &INGEST_KLOG,
     &HINTS,
+    &RESAVE,
     &STORE,
 ];
 
@@ -338,6 +353,10 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
             };
             atlas_app::commands::external::ps4libdoc(&x, io)
         }
+        "resave" => {
+            let s = located!();
+            atlas_app::commands::resave::resave(&s, io)
+        }
         "external-freebsd-man" => {
             let s = located!();
             let f = FreebsdMan {
@@ -355,6 +374,7 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                 out: path(&p, "--out"),
                 external: path(&p, "--external"),
                 raw: path(&p, "--raw"),
+                cut_from: path(&p, "--cut-from"),
                 check: p.has("--check"),
             };
             atlas_app::commands::klog::ingest_klog(&k, io)

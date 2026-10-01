@@ -50,6 +50,11 @@ for a firmware other than the reference (11.00). The rules:
   external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
 
+Into the project's own measured/ (no `--out`, no `--check`), it runs as the desktop's Regenerate
+does (below): the files are made beside measured/, which is swapped for them only once every one
+was made, and this orbatlas's measuring digest is then recorded in orbatlas.toml. A failed run
+leaves measured/ and orbatlas.toml as they were.
+
 Which libraries and corpora are regenerated is decided by the files measured/ holds. A file there
 that nothing regenerates is reported and never removed. `README.md` is exempt, because a person
 wrote it. Every file is validated. `--out <dir>` writes into another directory in place of

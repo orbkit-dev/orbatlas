@@ -9,24 +9,41 @@ is what its capture holds under this rule, byte for byte.
 
 ## The rule
 
-Two forms, as the harness prints the id, and nothing else:
+Three forms, as the harness and the console's shell print the id, and nothing else (decision-14):
 
-1. **Decimal.** The number right after the words `user id ` (scePadInit's line:
-   `scePadInit rc 0x00000000, user id 1592597760, handle …`). A negative number (-1, no user) is not
-   an id, and no other number on the line (a handle, an rc) is touched, whatever its digits.
-2. **The login list.** A dump row (`<4 hex digits>: <bytes>`) of a tag whose target in the run's
+1. **Decimal, or `0x` hex.** The number right after the words `user id ` (scePadInit's line:
+   `scePadInit rc 0x00000000, user id 1592597760, handle …`, or a record's `reads_as: "user id
+   0x…"`). A negative number (-1, no user) is not an id, and no other number on the line (a handle,
+   an rc) is touched, whatever its digits.
+2. **The shell's line.** The hex digits right after `userId = ` (`ActiveUserChanged : From :
+   [BLUE(userId = …)]`), which a record quotes as corroboration.
+3. **The login list.** A dump row (`<4 hex digits>: <bytes>`) of a tag whose target in the run's
    record is `sceUserServiceGetLoginUserIdList`: each int32 at an offset that is a multiple of 4,
    inside the extent the tag's last `wrote [first, end)` line states (the whole row where none was
    stated), that is neither `ff ff ff ff` (-1, no user) nor a fill (`aa aa aa aa`, `55 55 55 55`).
    Its four bytes become one `<user>`.
 
-A klog already masked is its own mask. The rule never reads the id's value, so it masks another
-console's id as it masks this one's.
+Forms 1 and 2 are `atlas_format::hardware::mask_text`, applied to every line of the cut; form 3 is
+`atlas_measure::hardware::mask_user_ids`'s, for the dumps. A klog already masked is its own mask.
+The rule never reads the id's value, so it masks another console's id as it masks this one's.
 
-## What it does not do yet
+## The records and the ingest
 
-- The ingest of a masked klog: a `<user>` in a dump row is not a byte, so `ingest-klog` refuses such
-  a klog, and a facts file does not yet say where an id was masked. ps4-abi's klogs predate the rule
-  and are ingested as they are; masking them changes `log_sha256` and the list's `first_fill_dump`
-  in `measured/hardware/`, and the run records a person wrote (`hardware/<run>.json`) quote the id
-  in `corroboration`. Both are orbdata's to change (ATL-5.7's notes).
+- A person's record (`hardware/<run>.json`) writes the id as the cut does: a corroboration keeps its
+  claim, its `bytes` `<user>`, its `reads_as` `user id <user>`, and its quoted shell line with
+  `userId = <user>`. `verify_raw` holds a quote to the capture's line with forms 1 and 2 applied.
+- In a dump, `<user>` stands for four bytes the call wrote whose value is not kept. The extents are
+  the harness's own lines and do not change; a masked byte is never a hole, and is equal only to a
+  masked byte (a corroboration's `<user>` matches the dump's `<user>`). `first_fill_dump` in
+  measured/hardware keeps `<user>` in their place. A stepped dump holds none.
+- The ingest refuses a record that holds an id unmasked, a klog that is not its own mask, and a
+  `<user>` in the dump of a tag that is not the login list. The validator refuses a
+  measured/hardware file with an id in any string, and a dump with any word that is neither two hex
+  digits nor `<user>`.
+
+## Cutting
+
+`atlas-cli ingest-klog --cut-from <dir of raw captures>` cuts every klog under hardware/ again from
+the capture its record's `raw_capture` names (held to its sha256 first), writes it beside the record,
+holds it to the capture as `--raw` does, and ingests. The raw captures live in the store
+(`<store>/hardware/`) and are never published or copied into a repository.

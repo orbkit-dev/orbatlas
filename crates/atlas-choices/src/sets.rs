@@ -60,6 +60,35 @@ fn is_nid_shape(token: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-')
 }
 
+/// Set `name`'s text with its `schema` line naming orbatlas's schema ([`SCHEMA`], ATL-9.3), every
+/// other byte kept: `None` where it does already. Refused where the text is not a set [`read`]
+/// reads.
+pub fn renamed(name: &str, text: &str) -> Result<Option<String>, String> {
+    let before = read(name, text)?;
+    let mut out = String::with_capacity(text.len());
+    let mut changed = false;
+    let mut seen = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if !seen && !t.is_empty() && !t.starts_with('#') {
+            seen = true;
+            let words: Vec<&str> = t.split_whitespace().collect();
+            if let ["schema", found] = words.as_slice() {
+                if *found != SCHEMA {
+                    out.push_str(&line.replacen(found, SCHEMA, 1));
+                    changed = true;
+                    continue;
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    if read(name, &out)? != before {
+        return Err(format!("{name}: renaming the schema changed an entry"));
+    }
+    Ok(changed.then_some(out))
+}
+
 /// Read set `name` from `text`. Strict: the first line that is not blank or a comment is
 /// `schema <SCHEMA>`; every other is an entry and its source, separated by whitespace. A line it does
 /// not understand is an error naming the line, never a line skipped.
@@ -298,6 +327,18 @@ pub fn members(resolved: &[Resolved]) -> BTreeSet<(String, String)> {
 
 #[cfg(test)]
 mod tests {
+
+    /// ATL-9.3: a set's schema line renamed, every other byte kept; current once renamed. The
+    /// control: a text that is no set is refused.
+    #[test]
+    fn a_sets_schema_line_is_renamed_and_nothing_else() {
+        let text = "# a person's\nschema ps4-abi-set/1\nsceFoo the owner, 2026-09-28\n";
+        let out = renamed("x", text).expect("reads").expect("changed");
+        assert_eq!(text.replace("ps4-abi-set/1", SCHEMA), out);
+        assert_eq!(Ok(None), renamed("x", &out));
+        assert!(renamed("x", "sceFoo no schema\n").is_err());
+    }
+
     use super::*;
 
     fn exports() -> Exports {

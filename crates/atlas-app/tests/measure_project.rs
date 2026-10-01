@@ -375,15 +375,48 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     assert!(err.contains("2 difference(s)"), "{err}");
     assert_eq!(before, tree(&w.project.join("measured")));
 
-    // Written, the corpus's file is what it was; the stale file is reported and kept.
+    // Into measured/ it is the desktop's Regenerate (ATL-9.3): a run with a file nothing gives
+    // fails and leaves measured/ and orbatlas.toml as they were, the stale file reported and kept.
+    let digest = |w: &World| {
+        Project::open(&w.project)
+            .expect("opens")
+            .file
+            .orbatlas
+            .measuring_digest
+    };
+    let mut p = Project::open(&w.project).expect("opens");
+    p.file.orbatlas.measuring_digest = "0".repeat(64);
+    p.save().expect("saved");
     let (code, _, err) = w.run(all(false, None));
     assert_eq!(1, code, "{err}");
+    assert_eq!(before, tree(&w.project.join("measured")));
+    assert_eq!(
+        "0".repeat(64),
+        digest(&w),
+        "the control: no digest recorded"
+    );
+    assert!(w.measured("hardware/stale.json").is_file());
+    std::fs::remove_file(w.measured("hardware/stale.json")).expect("removed");
+    // Without it, every file is made, measured/ swapped for them, and the digest recorded.
+    let (code, out, err) = w.run(all(false, None));
+    assert_eq!(0, code, "{err}");
+    assert!(out.contains("measured/ regenerated: 2 file(s)"), "{out}");
     assert_eq!(
         corpus_text,
         std::fs::read_to_string(&callers).expect("read")
     );
-    assert!(w.measured("hardware/stale.json").is_file());
-    std::fs::remove_file(w.measured("hardware/stale.json")).expect("removed");
+    assert_eq!(
+        "a person's\n",
+        std::fs::read_to_string(w.measured("README.md")).expect("kept")
+    );
+    assert_eq!(atlas_measure::ingest::MEASURING_DIGEST, digest(&w));
+    assert!(
+        !std::fs::read_dir(&w.project)
+            .expect("the project")
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with(".orbatlas-job")),
+        "the staging is removed"
+    );
     let (code, _, err) = w.run(all(true, None));
     assert_eq!(0, code, "{err}");
 

@@ -32,8 +32,9 @@ pub(super) fn span(lines: &[&Line]) -> String {
     }
 }
 
-/// The first fill's bytes as the harness dumped them, which must be contiguous from 0.
-pub(super) fn dumped(lines: &[&Line]) -> Result<Vec<u8>, String> {
+/// The first fill's bytes as the harness dumped them, which must be contiguous from 0; `None` for a
+/// masked user id's (decision-14).
+pub(super) fn dumped(lines: &[&Line]) -> Result<Vec<Option<u8>>, String> {
     let mut out = Vec::new();
     for line in lines {
         if let Entry::Dump { offset, bytes } = &line.entry {
@@ -154,9 +155,11 @@ pub(super) fn two_fills(
     for (i, b) in dump.iter().enumerate() {
         let i = i as u64;
         let set_by_harness = input.is_some_and(|(o, n)| (o..o + n).contains(&i));
-        if (i < first || i >= end) && *b != FILL_A && !set_by_harness {
+        // A masked byte is equal only to a masked byte (decision-14): never to the fill.
+        if (i < first || i >= end) && *b != Some(FILL_A) && !set_by_harness {
+            let shown = b.map_or_else(|| USER_TOKEN.to_string(), |b| format!("0x{b:02x}"));
             return Err(at(format!(
-                "the dump has 0x{b:02x} at {i}, outside the stated extent [{first}, {end})"
+                "the dump has {shown} at {i}, outside the stated extent [{first}, {end})"
             )));
         }
     }
@@ -168,7 +171,7 @@ pub(super) fn two_fills(
     let mut runs: Vec<(u64, u64)> = Vec::new();
     if covered {
         for i in first..end {
-            if dump[i as usize] == FILL_A {
+            if dump[i as usize] == Some(FILL_A) {
                 match runs.last_mut() {
                     Some((s, n)) if *s + *n == i => *n += 1,
                     _ => runs.push((i, 1)),
@@ -214,7 +217,7 @@ pub(super) fn two_fills(
         if dump.is_empty() {
             Value::Null
         } else {
-            json!(hex_string(&dump))
+            json!(atlas_format::hardware::dump_string(&dump))
         },
     );
     Ok(Value::Object(obs))

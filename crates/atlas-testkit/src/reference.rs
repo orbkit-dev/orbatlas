@@ -212,3 +212,48 @@ pub fn root() -> &'static Path {
         dir
     })
 }
+
+/// The reference's hardware/ as orbdata holds it, its console's user id masked (decision-14,
+/// [`crate::mask`]), made once per test binary in its own directory; and each klog the mask changed,
+/// as `(sha256 before, sha256 after)`, for [`crate::mask::measured`].
+pub fn masked_hardware() -> &'static (PathBuf, Vec<(String, String)>) {
+    static MASKED: OnceLock<(PathBuf, Vec<(String, String)>)> = OnceLock::new();
+    MASKED.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("orbatlas-reference-masked-{}", commit()));
+        let read = |dir: &Path| -> Option<Vec<(String, String)>> {
+            let text = std::fs::read_to_string(dir.join(".complete")).ok()?;
+            Some(
+                text.lines()
+                    .filter_map(|l| l.split_once(' '))
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .collect(),
+            )
+        };
+        if let Some(shas) = read(&dir) {
+            return (dir, shas);
+        }
+        let part = std::env::temp_dir().join(format!(
+            "orbatlas-reference-masked-{}.{}",
+            commit(),
+            std::process::id()
+        ));
+        std::fs::remove_dir_all(&part).ok();
+        let shas = crate::mask::hardware(&root().join("hardware"), &part, &|b| crate::sha256(b))
+            .unwrap_or_else(|e| panic!("{}: {e}", part.display()));
+        let listed: String = shas.iter().map(|(a, b)| format!("{a} {b}\n")).collect();
+        std::fs::write(part.join(".complete"), listed).expect("written");
+        // Another test binary may have finished first: its copy is the same.
+        if std::fs::rename(&part, &dir).is_err() {
+            std::fs::remove_dir_all(&part).ok();
+        }
+        let shas = read(&dir).unwrap_or_else(|| panic!("{}", dir.display()));
+        (dir, shas)
+    })
+}
+
+/// The reference's `measured/hardware/<name>` as the masked runs give it ([`crate::mask::measured`]).
+pub fn masked_measured_hardware(name: &str) -> String {
+    let path = root().join("measured/hardware").join(name);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    crate::mask::measured(&text, &masked_hardware().1)
+}

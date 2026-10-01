@@ -89,7 +89,12 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   found in `orbatlas.toml` and the store; `measure --all` regenerates every file of `measured/`
   (`--check` compares instead of writing). `measure --image <elf> --library <name>` measures one
   image with every input given, without a project. [docs/measure.md](docs/measure.md) has the rules.
-- `validate`, `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog`, `hints` and `store`.
+- `ingest-klog [--raw <dir>] [--cut-from <dir>]`: measured/hardware/ from the console's runs;
+  `--raw` holds each klog to its raw capture, `--cut-from` cuts it again from it with the user id
+  masked ([docs/klog-cut.md](docs/klog-cut.md)).
+- `resave`: every file a person wrote (names/, annotations/, sets/, the runs' records) written again
+  under orbatlas's schema names; names/ and annotations/ through the desktop's save.
+- `validate`, `external-ps4libdoc`, `external-freebsd-man`, `hints` and `store`.
 
 `atlas-cli` with no arguments prints every command and its options.
 

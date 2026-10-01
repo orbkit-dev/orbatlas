@@ -120,6 +120,41 @@ impl Session {
         self.save_all_overwriting(&[])
     }
 
+    /// The paths of the current library's annotations files on disk.
+    pub fn annotation_paths(&self) -> Vec<PathBuf> {
+        self.lib
+            .annotations
+            .iter()
+            .filter(|f| f.exists())
+            .map(|f| f.path.as_path().to_path_buf())
+            .collect()
+    }
+
+    /// The current library's names file and every annotations file of it on disk saved again as
+    /// they are, through the save path and held to check as any save is (ATL-9.3): a file ps4-abi
+    /// wrote is then in orbatlas's schema, and nothing else of it changes but what the writer
+    /// always writes. One result per file.
+    pub fn resave(&mut self) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
+        // decision-11: the schema a file names is renamed where ps4-abi named it.
+        let current = |doc: &mut serde_json::Map<String, Value>| {
+            if let Some(found) = doc.get("schema").and_then(Value::as_str) {
+                let name = atlas_format::schema::current(found).to_string();
+                doc.insert("schema".into(), Value::from(name));
+            }
+        };
+        if self.lib.on_disk.is_some() {
+            current(&mut self.lib.names);
+            self.lib.touch();
+        }
+        for file in self.lib.annotations.iter_mut() {
+            if file.exists() {
+                current(&mut file.doc);
+                file.dirty = true;
+            }
+        }
+        self.save_all()
+    }
+
     /// As [`Self::save_all`], overwriting the files in `confirmed` even where they changed on disk:
     /// the person saw the refusal and said to overwrite.
     pub fn save_all_overwriting(

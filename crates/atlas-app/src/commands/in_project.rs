@@ -545,7 +545,13 @@ impl Sink<'_, '_> {
 /// `hardware/` (and each `firmware/<fw>/hardware/`) from the project's hardware/ as `ingest-klog`
 /// gives it. Written into `out` (by default the project's measured/), or with `check` compared
 /// with it, writing nothing. A file there that nothing gives is reported, never removed.
+///
+/// Into the project's own measured/, it is the desktop's Regenerate ([`super::jobs::regenerate`]):
+/// measured/ is swapped only once every file was made, and the measuring digest is recorded.
 fn all(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i32 {
+    if out.is_none() && !check {
+        return super::jobs::regenerate(ctx, io);
+    }
     let to = out.map_or_else(|| ctx.measured(), Path::to_path_buf);
     match all_into(ctx, &to, &to, check, &|| false, io) {
         Ran::Done(code) => code,

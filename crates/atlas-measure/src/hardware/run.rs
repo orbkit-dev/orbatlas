@@ -368,6 +368,7 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
     let log_bytes = std::fs::read(dir.join(log_name)).map_err(|e| format!("{log_name}: {e}"))?;
     let log_text = String::from_utf8(log_bytes.clone()).map_err(|e| format!("{log_name}: {e}"))?;
     let lines = parse(&log_text).map_err(|e| format!("{log_name}: {e}"))?;
+    unmasked(&text, &doc, &log_text, &lines).map_err(|e| format!("{shown}: {e}"))?;
     Ok(Record {
         id: id.to_string(),
         log_name: log_name.to_string(),
@@ -376,6 +377,36 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
         log_text,
         lines,
     })
+}
+
+/// decision-14: neither the record nor its klog holds a user id the cut masks (docs/klog-cut.md),
+/// and a masked one stands only in the dump of a tag whose target is the login list.
+fn unmasked(record: &str, doc: &Value, log_text: &str, lines: &[Line]) -> Result<(), String> {
+    if holds_user_id(record) {
+        return Err(format!(
+            "the record quotes a user id, which it writes as {USER_TOKEN} (decision-14, \
+             docs/klog-cut.md)"
+        ));
+    }
+    let tags = user_id_tags(doc);
+    if mask_user_ids(log_text, &tags) != log_text {
+        return Err(format!(
+            "its klog holds a user id the cut masks as {USER_TOKEN}: cut it again from the raw \
+             capture (docs/klog-cut.md)"
+        ));
+    }
+    for line in lines {
+        if let Entry::Dump { bytes, .. } = &line.entry {
+            if bytes.contains(&None) && !tags.contains(&line.tag) {
+                return Err(format!(
+                    "klog line {}: a masked user id in the dump of {}, whose target is not \
+                     {LOGIN_USER_LIST}",
+                    line.number, line.tag
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A run's log lines, by tag.
@@ -664,11 +695,14 @@ fn corroborate(doc: &Value, observed: &mut [Observed], control_passed: bool) -> 
         let offset = c["offset"]
             .as_u64()
             .ok_or_else(|| format!("{here}.offset is a number"))? as usize;
+        // decision-14: a masked user id is equal only to a masked user id.
         let want = c["bytes"]
             .as_str()
-            .and_then(parse_hex_string)
+            .and_then(parse_dump)
             .filter(|b| !b.is_empty())
-            .ok_or_else(|| format!("{here}.bytes is hex bytes"))?;
+            .ok_or_else(|| {
+                format!("{here}.bytes is hex bytes, {USER_TOKEN} for a masked user id")
+            })?;
         let source = c["source"]
             .as_object()
             .filter(|s| !s.is_empty())
@@ -688,12 +722,12 @@ fn corroborate(doc: &Value, observed: &mut [Observed], control_passed: bool) -> 
         };
         let dump = obs.value["first_fill_dump"]
             .as_str()
-            .and_then(parse_hex_string)
+            .and_then(parse_dump)
             .unwrap_or_default();
         if dump.get(offset..offset + want.len()) != Some(want.as_slice()) {
             return Err(format!(
                 "{here}: the dump of {tag} does not hold {} at {offset}",
-                hex_string(&want)
+                dump_string(&want)
             ));
         }
         let mut entry = c.clone();
@@ -890,59 +924,99 @@ pub(super) fn id_of(doc: &Value) -> String {
     doc["run"].as_str().unwrap_or("").to_string()
 }
 
+/// A run's record and the raw capture it names, read and held to the record's sha256.
+struct Capture {
+    doc: Value,
+    file: String,
+    text: String,
+    first: usize,
+    last: usize,
+    /// The run's klog, beside its record.
+    klog: std::path::PathBuf,
+}
+
+fn capture(manifest: &Manifest, raw_dir: &Path) -> Result<Capture, String> {
+    let shown = manifest.path.display().to_string();
+    let doc: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest.path).map_err(|e| format!("{shown}: {e}"))?,
+    )
+    .map_err(|e| format!("{shown}: {e}"))?;
+    let raw = &doc["raw_capture"];
+    let (Some(file), Some(want), Some([first, last])) = (
+        raw["file"].as_str(),
+        raw["sha256"].as_str(),
+        raw["lines"].as_array().map(Vec::as_slice),
+    ) else {
+        return Err(format!(
+            "{shown}: raw_capture is {{file, sha256, lines: [first, last]}}"
+        ));
+    };
+    let path = raw_dir.join(file);
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if atlas_shared::sha256(&bytes) != want {
+        return Err(format!("{}: sha256 is not {want}", path.display()));
+    }
+    let log = doc["log"].as_str().unwrap_or("");
+    Ok(Capture {
+        file: file.to_string(),
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        first: first.as_u64().unwrap_or(0) as usize,
+        last: last.as_u64().unwrap_or(0) as usize,
+        klog: manifest.dir.join(log),
+        doc,
+    })
+}
+
 /// Check a run's klog against the raw capture it was cut from, and every corroborating line against
 /// the capture too. `raw_dir` holds the captures by file name.
 pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
     let mut checked = 0;
     for manifest in manifests(dir)? {
         let shown = manifest.path.display().to_string();
-        let doc: Value = serde_json::from_str(
-            &std::fs::read_to_string(&manifest.path).map_err(|e| format!("{shown}: {e}"))?,
-        )
-        .map_err(|e| format!("{shown}: {e}"))?;
-        let raw = &doc["raw_capture"];
-        let (Some(file), Some(want), Some([first, last])) = (
-            raw["file"].as_str(),
-            raw["sha256"].as_str(),
-            raw["lines"].as_array().map(Vec::as_slice),
-        ) else {
-            return Err(format!(
-                "{shown}: raw_capture is {{file, sha256, lines: [first, last]}}"
-            ));
-        };
-        let path = raw_dir.join(file);
-        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if atlas_shared::sha256(&bytes) != want {
-            return Err(format!("{}: sha256 is not {want}", path.display()));
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        let (first, last) = (
-            first.as_u64().unwrap_or(0) as usize,
-            last.as_u64().unwrap_or(0) as usize,
-        );
+        let c = capture(&manifest, raw_dir)?;
+        let (doc, file, first, last) = (&c.doc, &c.file, c.first, c.last);
         let log = doc["log"].as_str().unwrap_or("");
-        let kept =
-            std::fs::read_to_string(manifest.dir.join(log)).map_err(|e| format!("{log}: {e}"))?;
-        if cut(&text, first, last, &doc) != kept {
+        let kept = std::fs::read_to_string(&c.klog).map_err(|e| format!("{log}: {e}"))?;
+        if cut(&c.text, first, last, doc) != kept {
             return Err(format!(
                 "{log} is not lines {first}-{last} of {file} filtered to {MARK:?}, the user ids \
                  masked (docs/klog-cut.md)"
             ));
         }
-        let raw_lines: Vec<&str> = text.lines().collect();
-        for c in doc["corroboration"].as_array().into_iter().flatten() {
-            let Some(n) = c["source"]["raw_line"].as_u64() else {
+        let raw_lines: Vec<&str> = c.text.lines().collect();
+        for q in doc["corroboration"].as_array().into_iter().flatten() {
+            let Some(n) = q["source"]["raw_line"].as_u64() else {
                 continue;
             };
-            if raw_lines.get(n as usize - 1).copied() != c["source"]["text"].as_str() {
+            // decision-14: the quote is the capture's line with its user id masked.
+            let line = raw_lines
+                .get((n as usize).wrapping_sub(1))
+                .map(|l| mask_text(l));
+            if line.as_deref() != q["source"]["text"].as_str() {
                 return Err(format!(
-                    "{shown}: line {n} of {file} is not the text quoted"
+                    "{shown}: line {n} of {file} is not the text quoted, its user id masked"
                 ));
             }
         }
         checked += 1;
     }
     Ok(checked)
+}
+
+/// Every run's klog under `dir` cut again from the raw capture its record names ([`cut`]: the
+/// lines the record states, the user ids masked), and written beside the record. The klogs
+/// written, by count. A capture missing, or not of the record's sha256, is refused before any
+/// klog is written.
+pub fn cut_from_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
+    let captures = manifests(dir)?
+        .iter()
+        .map(|m| capture(m, raw_dir))
+        .collect::<Result<Vec<_>, _>>()?;
+    for c in &captures {
+        let text = cut(&c.text, c.first, c.last, &c.doc);
+        std::fs::write(&c.klog, text).map_err(|e| format!("{}: {e}", c.klog.display()))?;
+    }
+    Ok(captures.len())
 }
 
 // How a run lies under `hardware/` and every run found there, and what the generator reads of

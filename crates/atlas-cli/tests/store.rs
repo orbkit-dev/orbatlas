@@ -19,6 +19,10 @@ mod support;
 #[path = "../../atlas-testkit/src/rename.rs"]
 #[allow(dead_code)]
 mod rename;
+// decision-14's mask, which the reference's runs predate (atlas-testkit's, by its path).
+#[path = "../../atlas-testkit/src/mask.rs"]
+#[allow(dead_code)]
+mod mask;
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -162,12 +166,21 @@ fn measure_all_finds_the_references_measured_what_the_store_gives() {
         + "\n[pins.freebsd-11]\nsource = \"https://github.com/freebsd/freebsd-src\"\n\
            commit = \"5ed7eb0d97ba4436218e810f61bd059acba984c2\"\n";
     std::fs::write(&file, text).expect("written");
+    // The runs as orbdata holds them, the user id masked (decision-14).
+    let masked = s.join("hardware-masked");
+    let shas = mask::hardware(&s.join("hardware"), &masked, &|b| {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(b))
+    })
+    .expect("masked");
+    std::fs::remove_dir_all(s.join("hardware")).expect("removed");
+    std::fs::rename(&masked, s.join("hardware")).expect("moved");
     let measured = s.join("measured");
     let mut committed = Vec::new();
     tree(&measured, &measured, &mut committed);
     for (rel, bytes) in &committed {
         if rel != "README.md" {
-            let text = String::from_utf8(bytes.clone()).expect("UTF-8");
+            let text = mask::measured(&String::from_utf8(bytes.clone()).expect("UTF-8"), &shas);
             std::fs::write(measured.join(rel), as_ours(&text)).expect("written");
         }
     }

@@ -21,6 +21,9 @@ pub struct IngestKlog {
     pub external: Option<PathBuf>,
     /// The raw captures each klog is held to before anything is read.
     pub raw: Option<PathBuf>,
+    /// The raw captures each klog is cut from again, the user ids masked (decision-14), before it
+    /// is held to them and read.
+    pub cut_from: Option<PathBuf>,
     pub check: bool,
 }
 
@@ -72,7 +75,22 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     let dir = or(&k.hardware, "hardware");
     let out = or(&k.out, "measured/hardware");
     let external = or(&k.external, "external/ps4libdoc");
-    if let Some(raw) = &k.raw {
+    if let Some(raw) = &k.cut_from {
+        if k.check {
+            io.err("FAILED  --cut-from writes the klogs: --check writes nothing");
+            return 1;
+        }
+        match atlas_measure::hardware::cut_from_raw(&dir, raw) {
+            Ok(n) => io.err(&format!(
+                "{n} klog(s) cut from their raw capture, the user ids masked"
+            )),
+            Err(e) => {
+                io.err(&format!("FAILED  {e}"));
+                return 1;
+            }
+        }
+    }
+    if let Some(raw) = k.raw.as_ref().or(k.cut_from.as_ref()) {
         match atlas_measure::hardware::verify_raw(&dir, raw) {
             Ok(n) => io.err(&format!("{n} klog(s) are what their raw capture holds")),
             Err(e) => {

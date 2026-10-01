@@ -27,6 +27,11 @@ fn external() -> PathBuf {
     root().join("external/ps4libdoc")
 }
 
+/// The reference's hardware/ as orbdata holds it, the user id masked (decision-14).
+fn runs() -> PathBuf {
+    atlas_testkit::reference::masked_hardware().0.clone()
+}
+
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -67,7 +72,7 @@ fn ingest_run_edited(
     edit_record: impl Fn(Value) -> Value,
 ) -> Result<BTreeMap<String, String>, String> {
     let scratch = Scratch::new("run");
-    let dir = root().join("hardware");
+    let dir = runs();
     let log = std::fs::read_to_string(dir.join(format!("{run}.klog"))).expect("committed");
     let record: Value = serde_json::from_str(
         &std::fs::read_to_string(dir.join(format!("{run}.json"))).expect("committed"),
@@ -89,9 +94,9 @@ fn refused(result: Result<BTreeMap<String, String>, String>, want: &str) {
     }
 }
 
+/// The reference's measured/hardware/<name>, as its masked runs give it (decision-14).
 fn committed(name: &str) -> Value {
-    let text =
-        std::fs::read_to_string(root().join("measured/hardware").join(name)).expect("committed");
+    let text = atlas_testkit::reference::masked_measured_hardware(name);
     serde_json::from_str(&text).expect("JSON")
 }
 
@@ -99,7 +104,7 @@ fn committed(name: &str) -> Value {
 
 #[test]
 fn the_committed_files_are_exactly_what_the_klogs_give() {
-    let files = ingest(&root().join("hardware"), &external()).expect("ingests");
+    let files = ingest(&runs(), &external()).expect("ingests");
     let dir = root().join("measured/hardware");
     let on_disk: Vec<String> = std::fs::read_dir(&dir)
         .expect("measured/hardware exists")
@@ -110,7 +115,8 @@ fn the_committed_files_are_exactly_what_the_klogs_give() {
     assert_eq!(files.len(), on_disk.len(), "{on_disk:?}");
     for (name, text) in &files {
         // The committed file as orbatlas writes it (decision-11).
-        let committed = std::fs::read_to_string(dir.join(name)).expect("committed");
+        let committed = atlas_testkit::reference::masked_measured_hardware(name);
+        assert!(dir.join(name).is_file(), "{name}");
         assert_eq!(
             atlas_testkit::rename::renamed(&committed),
             *text,
@@ -503,7 +509,14 @@ fn a_run_without_provenance_is_refused() {
 #[test]
 fn a_committed_hardware_file_is_found_by_path() {
     // `validate` dispatches on the schema, so the ordinary validator reads these files too.
-    let path = root().join("measured/hardware/libScePad.json");
+    let scratch = Scratch::new("by-path");
+    let path = scratch.0.join("measured/hardware/libScePad.json");
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(
+        &path,
+        atlas_testkit::reference::masked_measured_hardware("libScePad.json"),
+    )
+    .expect("write");
     assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());
 }
 

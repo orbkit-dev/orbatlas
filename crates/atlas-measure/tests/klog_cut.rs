@@ -9,8 +9,11 @@
 
 use std::collections::BTreeSet;
 
+use atlas_format::hardware::mask_text;
+use atlas_format::validate::hardware::validate;
 use atlas_measure::hardware::{self, cut, extract, mask_user_ids, user_id_tags, USER_TOKEN};
 use serde_json::json;
+use serde_json::Value;
 
 /// A raw capture as the console's klog client saves it: the shell's lines around a run's, the id in
 /// both forms the harness prints it, and the same digits where they are not a user id.
@@ -151,6 +154,21 @@ fn no_user_id_is_left_in_ps4_abis_klogs_once_masked() {
         };
         let text = std::fs::read_to_string(path.parent().expect("a dir").join(log)).expect("klog");
         let masked = mask_user_ids(&text, &user_id_tags(&record));
+        // atlas-testkit's copy of the reference as orbdata holds it is the tool's cut, and its
+        // records hold no id (decision-14).
+        assert_eq!(
+            masked,
+            atlas_testkit::mask::klog(&text),
+            "{}",
+            path.display()
+        );
+        let masked_record =
+            atlas_testkit::mask::record(&std::fs::read_to_string(&path).expect("a record"));
+        assert!(
+            !atlas_format::hardware::holds_user_id(&masked_record),
+            "{}",
+            path.display()
+        );
         seen += 1;
         for id in ["1592597760", "00 1d ed 5e"] {
             assert!(!masked.contains(id), "{}: {id}", path.display());
@@ -170,4 +188,241 @@ fn no_user_id_is_left_in_ps4_abis_klogs_once_masked() {
     assert!(seen >= 15, "{seen} runs");
     // The control: the six runs ps4-abi cut with the id in them.
     assert_eq!(6, masked_runs);
+}
+
+// --- decision-14: a masked run ingests, and an unmasked id is refused ---------------------------
+
+/// ps4-abi's run that measured the login list (b2e04c4), whose klog and record hold the id.
+const LIST_RUN: &str = "2026-09-24-abi89b";
+
+/// `LIST_RUN`'s klog and record as the reference holds them.
+fn list_run() -> (String, String) {
+    let dir = atlas_testkit::reference::root().join("hardware");
+    let read = |ext: &str| {
+        std::fs::read_to_string(dir.join(format!("{LIST_RUN}.{ext}"))).expect("committed")
+    };
+    (read("klog"), read("json"))
+}
+
+/// The run as orbdata holds it: its klog cut with the rule, its record's corroboration masked as
+/// decision-14 says a person writes it.
+fn masked_run() -> (String, String) {
+    let (klog, record) = list_run();
+    let doc: Value = serde_json::from_str(&record).expect("JSON");
+    let klog = mask_user_ids(&klog, &user_id_tags(&doc));
+    let record: String = record
+        .split_inclusive('\n')
+        .map(mask_text)
+        .collect::<String>()
+        .replace("\"bytes\": \"00 1d ed 5e\"", "\"bytes\": \"<user>\"");
+    (klog, record)
+}
+
+/// The run's two files in a scratch hardware/, ingested over the reference's external/ps4libdoc.
+fn ingest_run(
+    klog: &str,
+    record: &str,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "atlas-measure-masked-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(dir.join(format!("{LIST_RUN}.klog")), klog).expect("write");
+    std::fs::write(dir.join(format!("{LIST_RUN}.json")), record).expect("write");
+    let got = hardware::ingest(
+        &dir,
+        &atlas_testkit::reference::root().join("external/ps4libdoc"),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    got
+}
+
+fn refused(got: Result<std::collections::BTreeMap<String, String>, String>, want: &str) {
+    match got {
+        Ok(_) => panic!("accepted; wanted a refusal saying {want:?}"),
+        Err(e) => assert!(e.contains(want), "refused, but for {e:?}, not {want:?}"),
+    }
+}
+
+/// A masked group is four written bytes of unknown value: the extent, the size and the corroboration
+/// are what the unmasked run gave, `first_fill_dump` keeps `<user>`, and the file is valid with no id
+/// in it. The control: the run as ps4-abi cut it, id and all, is refused.
+#[test]
+fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
+    let (klog, record) = masked_run();
+    let files = ingest_run(&klog, &record).expect("the masked run ingests");
+    let text = &files["libSceUserService.json"];
+    let doc: Value = serde_json::from_str(text).expect("JSON");
+    let key = "libSceUserService:fPhymKNvK-A:arg0";
+    let committed: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            atlas_testkit::reference::root().join("measured/hardware/libSceUserService.json"),
+        )
+        .expect("committed"),
+    )
+    .expect("JSON");
+    assert_eq!(
+        committed["structures"][key]["size"]["bytes"],
+        doc["structures"][key]["size"]["bytes"]
+    );
+    let obs = &doc["structures"][key]["observations"][0];
+    assert_eq!(json!({"first": 0, "end": 16}), obs["written"]);
+    assert!(
+        obs["first_fill_dump"]
+            .as_str()
+            .is_some_and(|d| d.starts_with("<user> ff ff ff ff ff ff ff ff")),
+        "{obs}"
+    );
+    let c = &doc["structures"][key]["corroboration"][0];
+    assert_eq!(
+        ("<user>", "user id <user>"),
+        (
+            c["bytes"].as_str().unwrap_or(""),
+            c["reads_as"].as_str().unwrap_or("")
+        )
+    );
+    assert_eq!(
+        Vec::<String>::new(),
+        validate(&doc)
+            .into_iter()
+            .map(|f| f.code.to_string())
+            .collect::<Vec<_>>()
+    );
+    for id in ["1592597760", "00 1d ed 5e", "5eed1d00"] {
+        assert!(!text.contains(id), "{id}");
+    }
+    let (klog, record) = list_run();
+    refused(ingest_run(&klog, &record), "the record quotes a user id");
+}
+
+/// Each place an id could stay unmasked is refused, each beside the masked run passing above.
+#[test]
+fn an_unmasked_id_in_the_record_or_the_klog_is_refused() {
+    let (klog, record) = masked_run();
+    // The record's reads_as, as ps4-abi's record wrote it.
+    refused(
+        ingest_run(
+            &klog,
+            &record.replace("user id <user>", "user id 0x5eed1d00"),
+        ),
+        "the record quotes a user id",
+    );
+    // The quoted shell line.
+    refused(
+        ingest_run(
+            &klog,
+            &record.replacen("userId = <user>", "userId = 5eed1d00", 1),
+        ),
+        "the record quotes a user id",
+    );
+    // The bytes, which no text rule reads: the masked dump does not hold them.
+    refused(
+        ingest_run(
+            &klog,
+            &record.replace("\"bytes\": \"<user>\"", "\"bytes\": \"00 1d ed 5e\""),
+        ),
+        "does not hold",
+    );
+    // The klog's decimal, and its list.
+    refused(
+        ingest_run(
+            &klog.replace("user id <user>", "user id 1592597760"),
+            &record,
+        ),
+        "its klog holds a user id",
+    );
+    refused(
+        ingest_run(
+            &klog.replacen("0000: <user>", "0000: 00 1d ed 5e", 1),
+            &record,
+        ),
+        "its klog holds a user id",
+    );
+    // A masked group where no login list is: scePadReadState's dump.
+    let elsewhere = klog.replacen(
+        "sce.padstate  0000: 00 00 00 00",
+        "sce.padstate  0000: <user>",
+        1,
+    );
+    assert_ne!(klog, elsewhere);
+    refused(ingest_run(&elsewhere, &record), "whose target is not");
+}
+
+/// The validator holds measured/hardware to decision-14: an id in any string, and a dump word that
+/// is neither hex nor `<user>`, are refused; the ingested masked file, unperturbed, is valid.
+#[test]
+fn the_validator_refuses_an_id_and_any_other_token() {
+    let (klog, record) = masked_run();
+    let files = ingest_run(&klog, &record).expect("ingests");
+    let doc: Value = serde_json::from_str(&files["libSceUserService.json"]).expect("JSON");
+    let codes = |d: &Value| {
+        validate(d)
+            .into_iter()
+            .map(|f| f.code.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(codes(&doc).is_empty());
+    let key = "libSceUserService:fPhymKNvK-A:arg0";
+    let mut planted = doc.clone();
+    planted["structures"][key]["corroboration"][0]["reads_as"] = json!("user id 0x5eed1d00");
+    assert_eq!(vec!["unmasked-user-id"], codes(&planted));
+    let mut planted = doc.clone();
+    planted["structures"][key]["corroboration"][0]["source"]["text"] =
+        json!("[BLUE(userId = 5eed1d00)]");
+    assert_eq!(vec!["unmasked-user-id"], codes(&planted));
+    let mut planted = doc.clone();
+    let dump = planted["structures"][key]["observations"][0]["first_fill_dump"]
+        .as_str()
+        .expect("a dump")
+        .replacen(USER_TOKEN, "<usr>", 1);
+    planted["structures"][key]["observations"][0]["first_fill_dump"] = json!(dump);
+    assert_eq!(vec!["bad-dump"], codes(&planted));
+    let mut planted = doc;
+    planted["structures"][key]["corroboration"][0]["bytes"] = json!("00 1d zz 5e");
+    assert_eq!(vec!["bad-dump"], codes(&planted));
+}
+
+/// `cut_from_raw` writes each klog as the cut makes it from its capture, which `verify_raw` then
+/// accepts; a corroboration quotes the capture's line masked. The controls: the quote unmasked is
+/// refused, and a capture of other bytes than the record's sha256 writes nothing.
+#[test]
+fn the_klogs_are_cut_again_from_their_captures_and_the_quotes_held_masked() {
+    let dir = std::env::temp_dir().join(format!("atlas-measure-cut-from-{}", std::process::id()));
+    let (hw, raw) = (dir.join("hardware"), dir.join("raw"));
+    std::fs::create_dir_all(&hw).expect("mkdir");
+    std::fs::create_dir_all(&raw).expect("mkdir");
+    std::fs::write(raw.join("cap.log"), RAW).expect("write");
+    let mut run = record();
+    run["log"] = json!("r.klog");
+    run["raw_capture"] =
+        json!({"file": "cap.log", "sha256": atlas_shared::sha256(RAW.as_bytes()), "lines": [1, 9]});
+    let quote = |text: &str| json!([{"source": {"raw_line": 1, "text": text}}]);
+    run["corroboration"] =
+        quote("23:12:04.187 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = <user>)]");
+    std::fs::write(hw.join("r.json"), run.to_string()).expect("write");
+    std::fs::write(hw.join("r.klog"), extract(RAW, 1, 9)).expect("write");
+    assert_eq!(Ok(1), hardware::cut_from_raw(&hw, &raw));
+    assert_eq!(
+        cut(RAW, 1, 9, &run),
+        std::fs::read_to_string(hw.join("r.klog")).expect("read")
+    );
+    assert_eq!(Ok(1), hardware::verify_raw(&hw, &raw));
+    run["corroboration"] =
+        quote("23:12:04.187 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]");
+    std::fs::write(hw.join("r.json"), run.to_string()).expect("write");
+    let e = hardware::verify_raw(&hw, &raw).expect_err("the quote holds the id");
+    assert!(e.contains("is not the text quoted"), "{e}");
+    std::fs::write(hw.join("r.klog"), "kept\n").expect("write");
+    std::fs::write(raw.join("cap.log"), format!("{RAW}more\n")).expect("write");
+    let e = hardware::cut_from_raw(&hw, &raw).expect_err("another capture");
+    assert!(e.contains("sha256 is not"), "{e}");
+    assert_eq!(
+        "kept\n",
+        std::fs::read_to_string(hw.join("r.klog")).expect("read")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

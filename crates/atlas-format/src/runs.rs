@@ -190,3 +190,54 @@ fn run_lines(text: &str) -> Vec<(usize, String, String)> {
         })
         .collect()
 }
+
+/// A run's record, written by a person, with its `schema` named as orbatlas names it
+/// ([`crate::schema::current`], ATL-9.3): the one value replaced in the text, every other byte kept.
+/// `None` where it names orbatlas's schema already; refused where the text is not a record whose
+/// schema is a string spelled once as `"schema": "<name>"`.
+pub fn record_renamed(text: &str) -> Result<Option<String>, String> {
+    let doc: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let found = doc["schema"]
+        .as_str()
+        .ok_or_else(|| "no schema".to_string())?;
+    let current = crate::schema::current(found);
+    if current == found {
+        return Ok(None);
+    }
+    let spelled = format!("\"schema\": \"{found}\"");
+    if text.matches(&spelled).count() != 1 {
+        return Err(format!("the schema is not spelled once as {spelled}"));
+    }
+    let out = text.replacen(&spelled, &format!("\"schema\": \"{current}\""), 1);
+    let mut back: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+    back["schema"] = Value::from(found);
+    if back != doc {
+        return Err("renaming the schema changed more than the schema".into());
+    }
+    Ok(Some(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ATL-9.3: a record's schema renamed in its text, every other byte kept; one named by
+    /// orbatlas is current. The controls: a schema spelled other than once, and a text that is no
+    /// record, are refused.
+    #[test]
+    fn a_records_schema_is_renamed_and_nothing_else() {
+        let text =
+            "{\n  \"schema\": \"ps4-abi-hw-run/1\",\n  \"run\": \"r\"  ,\"note\": \"x\"\n}\n";
+        let out = record_renamed(text).expect("renamed").expect("changed");
+        assert_eq!(text.replace("ps4-abi-hw-run/1", RUN_SCHEMA), out);
+        assert_eq!(Ok(None), record_renamed(&out));
+        let twice = "{\"schema\": \"ps4-abi-hw-run/2\", \"note\": \"\\\"schema\\\": \\\"ps4-abi-hw-run/2\\\"\"}";
+        assert!(
+            record_renamed(twice).is_ok(),
+            "an escaped quote is not the spelling"
+        );
+        let spaced = "{\"schema\" : \"ps4-abi-hw-run/2\"}";
+        assert!(record_renamed(spaced).is_err());
+        assert!(record_renamed("not json").is_err());
+    }
+}

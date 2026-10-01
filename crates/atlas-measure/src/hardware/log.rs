@@ -25,7 +25,8 @@ pub enum Entry {
     },
     Dump {
         offset: u64,
-        bytes: Vec<u8>,
+        /// Each byte; `None` for the four a masked user id stands for (decision-14).
+        bytes: Vec<Option<u8>>,
     },
     Unstable(String),
     Probe {
@@ -505,11 +506,8 @@ pub(super) fn entry(data: &str) -> Result<Entry, String> {
     }
     if let Some((offset, rest)) = data.split_once(": ") {
         if offset.len() == 4 && offset.bytes().all(|b| b.is_ascii_hexdigit()) {
-            let bytes = rest
-                .split_whitespace()
-                .map(hex8)
-                .collect::<Option<Vec<u8>>>()
-                .ok_or_else(|| bad("a dump line"))?;
+            let bytes =
+                atlas_format::hardware::parse_dump(rest).ok_or_else(|| bad("a dump line"))?;
             return Ok(Entry::Dump {
                 offset: u64::from_str_radix(offset, 16).map_err(|_| bad("a dump offset"))?,
                 bytes,
