@@ -29,6 +29,8 @@ toml = "1"
 # revision atlas-probe pins.
 x86jit-core = { git = "https://github.com/mikolajmikolajczyk/x86jit", rev = "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d" }
 atlas-testkit = { path = "../atlas-testkit" }
+# decision-12: ELF images assembled byte by byte, and the pinned llvm-objdump.
+atlas-elftest = { path = "../atlas-elftest" }
 iced-x86 = { version = "1", features = ["code_asm"] }
 toml = "1"
 # tests/measuring_sources.rs includes build.rs.

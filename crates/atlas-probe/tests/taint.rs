@@ -5,13 +5,11 @@
 //! the stack and memory. Every function is assembled here, so each answer is known by
 //! construction; each control takes the data flow away and the taint must go with it.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::taint::Taint;
 use atlas_probe::{probe, End, Module, ProbeConfig};
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 /// A module whose one import slot, at [`IMPORT_SLOT`], is relocated to [`SYMBOL`].
 fn elf(text: Vec<u8>) -> Vec<u8> {

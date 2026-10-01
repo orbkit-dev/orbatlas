@@ -4,10 +4,10 @@
 //! ps4-abi ABI-42: a word in a log string is tied to a parameter only when the log call passes, under it,
 //! the value the caller passes the function at that position in the same run.
 
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_measure::hints::tie;
 use atlas_probe::{probe, Module, ProbeConfig};
-use atlas_testkit::elf::{build, Seg};
-use atlas_testkit::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use iced_x86::code_asm::*;
 
 const FORMAT: u64 = DATA + 0x100;

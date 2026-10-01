@@ -5,13 +5,11 @@
 //! claiming more memory than exists, an immediate compared at its width, and the clobber after a
 //! call into a planted value.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{
     probe, Access, Arity, FieldCarried, Module, ModuleError, ProbeConfig, Signature,
 };
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
 
 const TEXT: u64 = 0x40_1000;
 

@@ -6,11 +6,9 @@
 //! write. Each family is checked against the same instruction run on memory that really holds that
 //! value, and each check's control answers another value and sees the result move with it.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{probe, Access, Arity, End, Module, ProbeConfig, Sandbox, Stop};
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
 use x86jit_core::Reg;
 
 const TEXT: u64 = 0x40_1000;

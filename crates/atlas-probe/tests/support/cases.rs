@@ -9,7 +9,7 @@
 
 use iced_x86::code_asm::*;
 
-use super::elf::{build, Seg};
+use atlas_elftest::elf::{build, Seg};
 
 /// Where every fixture's function is placed.
 pub const ADDR: u64 = 0x40_1000;

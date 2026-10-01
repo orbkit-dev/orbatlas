@@ -77,6 +77,17 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-format",
         ],
     ),
+    // decision-12: the ELF builder and the pinned llvm-objdump, with no platform knowledge, a
+    // dev-dependency of these.
+    (
+        "atlas-elftest",
+        &[
+            "atlas-probe",
+            "atlas-testkit",
+            "atlas-image",
+            "atlas-measure",
+        ],
+    ),
     // decision-8: measured/'s and hardware's format and the validator, below every crate that reads
     // or writes it.
     (
@@ -277,8 +288,11 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-ui" => Some("atlas-ui depends on atlas-api and nothing else of ours"),
             // Rule 2.
             "atlas-api" => Some("atlas-api depends on nothing of ours"),
-            // Rule 4.
+            // Rule 4. decision-12: but atlas-elftest for its tests, which holds no platform knowledge.
+            "atlas-probe" if e.to == "atlas-elftest" && e.kind == "dev" => None,
             "atlas-probe" => Some("atlas-probe depends on nothing of ours"),
+            // decision-12: the platform-free test support holds nothing of ours.
+            "atlas-elftest" => Some("atlas-elftest depends on nothing of ours"),
             // The project, the store and the pins sit below every other crate (ATL-5.2).
             "atlas-project" => Some("atlas-project depends on nothing of ours"),
             // decision-2: the test support holds nothing of ours, and is only ever a
@@ -287,6 +301,8 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             "atlas-testkit" if e.to == "atlas-shared" && e.kind == "normal" => None,
             // decision-2 amended: and atlas-project, where pins.toml and the cache are read.
             "atlas-testkit" if e.to == "atlas-project" && e.kind == "normal" => None,
+            // decision-12: and atlas-elftest for its tests, which hold its llvm-objdump to `pins`.
+            "atlas-testkit" if e.to == "atlas-elftest" && e.kind == "dev" => None,
             "atlas-testkit" => Some("atlas-testkit depends on nothing of ours"),
             "atlas-shared" => Some("atlas-shared depends on nothing of ours"),
             // decision-8: the format sits on atlas-shared alone, and its tests on atlas-testkit.
@@ -299,6 +315,9 @@ pub fn violations(metadata: &Value) -> Vec<String> {
             }
             from if e.to == "atlas-testkit" && e.kind != "dev" && from != "xtask" => {
                 Some("atlas-testkit is a dev-dependency only")
+            }
+            _ if e.to == "atlas-elftest" && e.kind != "dev" => {
+                Some("atlas-elftest is a dev-dependency only")
             }
             from if DOMAIN.contains(&from) && ABOVE_DOMAIN.contains(&e.to) => {
                 Some("a domain crate never depends on atlas-app, atlas-api or a front end")
@@ -487,8 +506,8 @@ mod tests {
         );
     }
 
-    /// ATL-5.5: atlas-image holds atlas-probe, atlas-shared (decision-3), and atlas-testkit for its
-    /// tests, and nothing else of ours: it is where the platform lives, below everything that reads an image.
+    /// ATL-5.5: atlas-image holds atlas-probe, atlas-shared (decision-3), and atlas-testkit and
+    /// atlas-elftest (decision-12) for its tests, and nothing else of ours: it is where the platform lives, below everything that reads an image.
     #[test]
     fn atlas_image_holds_atlas_probe_and_its_tests_atlas_testkit() {
         let metadata = workspace();
@@ -501,6 +520,7 @@ mod tests {
         assert_eq!(
             ours,
             vec![
+                ("atlas-elftest", "dev"),
                 ("atlas-probe", "normal"),
                 ("atlas-shared", "normal"),
                 ("atlas-testkit", "dev")
@@ -669,8 +689,8 @@ mod tests {
     }
 
     /// ATL-5.7: atlas-measure holds atlas-probe and atlas-image (the running and the images),
-    /// atlas-external (decision-4) and atlas-shared (decision-3), and atlas-testkit for its tests, and
-    /// nothing else of ours: it writes measured/, never through what a person chose.
+    /// atlas-external (decision-4) and atlas-shared (decision-3), and atlas-testkit and atlas-elftest
+    /// (decision-12) for its tests, and nothing else of ours: it writes measured/, never through what a person chose.
     #[test]
     fn atlas_measure_holds_the_probe_the_images_external_and_shared() {
         let metadata = workspace();
@@ -683,6 +703,7 @@ mod tests {
         assert_eq!(
             ours,
             vec![
+                ("atlas-elftest", "dev"),
                 ("atlas-external", "normal"),
                 ("atlas-format", "normal"),
                 ("atlas-image", "normal"),
@@ -1056,6 +1077,110 @@ mod tests {
         assert_eq!(
             broken,
             vec!["atlas-testkit -> atlas-api (normal): atlas-testkit depends on nothing of ours"]
+        );
+    }
+
+    /// decision-12: atlas-probe, atlas-testkit, atlas-image and atlas-measure hold atlas-elftest for
+    /// their tests.
+    #[test]
+    fn atlas_elftest_is_a_dev_dependency_of_its_fence() {
+        let metadata = workspace();
+        let held: Vec<&str> = edges(&metadata)
+            .into_iter()
+            .filter(|e| e.to == "atlas-elftest")
+            .map(|e| {
+                assert_eq!(e.kind, "dev", "{}", e.from);
+                e.from
+            })
+            .collect();
+        assert_eq!(
+            held.iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(),
+            [
+                "atlas-image",
+                "atlas-measure",
+                "atlas-probe",
+                "atlas-testkit"
+            ]
+            .into()
+        );
+        assert_eq!(violations(&metadata), Vec::<String>::new());
+    }
+
+    /// The controls: atlas-elftest outside the tests, outside its fence, or on a crate of ours is
+    /// refused, and atlas-probe on anything else of ours still is.
+    #[test]
+    fn control_atlas_elftest_outside_its_fence_or_the_tests_is_refused() {
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-probe",
+            "atlas-elftest",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-probe -> atlas-elftest (normal): atlas-probe depends on nothing of ours"]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-testkit",
+            "atlas-elftest",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec![
+                "atlas-testkit -> atlas-elftest (normal): atlas-testkit depends on nothing of ours"
+            ]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-image",
+            "atlas-elftest",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            vec!["atlas-image -> atlas-elftest (normal): atlas-elftest is a dev-dependency only"]
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-ui",
+            "atlas-elftest",
+            json!("dev"),
+        ));
+        assert!(
+            broken.iter().any(|b| b.ends_with(
+                "only atlas-probe, atlas-testkit, atlas-image, atlas-measure may depend on atlas-elftest"
+            )),
+            "{broken:?}"
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-elftest",
+            "atlas-shared",
+            Value::Null,
+        ));
+        assert!(
+            broken.contains(
+                &"atlas-elftest -> atlas-shared (normal): atlas-elftest depends on nothing of ours"
+                    .to_string()
+            ),
+            "{broken:?}"
+        );
+        let broken = violations(&with_edge(
+            workspace(),
+            "atlas-probe",
+            "atlas-testkit",
+            json!("dev"),
+        ));
+        assert!(
+            broken.contains(
+                &"atlas-probe -> atlas-testkit (dev): atlas-probe depends on nothing of ours"
+                    .to_string()
+            ),
+            "{broken:?}"
         );
     }
 

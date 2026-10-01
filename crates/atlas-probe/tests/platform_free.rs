@@ -4,7 +4,8 @@
 //! atlas-probe holds no platform knowledge (ps4-abi's rule, docs/architecture.md rule 4): no word
 //! that names the platform, its vendor or its identifiers appears in its sources or its manifest.
 //! What it needs about an image arrives as a `LoadSpec`. Its tests may name the functions their
-//! fixtures imitate; the crate may not.
+//! fixtures imitate; the crate may not. atlas-elftest, the ELF builder and the disassembler its
+//! tests share with the crates above it, is held to the same (decision-12).
 
 use std::path::{Path, PathBuf};
 
@@ -72,23 +73,28 @@ fn sources(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-#[test]
-fn no_platform_word_in_the_crate() {
-    let files = sources(Path::new(env!("CARGO_MANIFEST_DIR")));
-    assert!(
-        files.iter().any(|f| f.ends_with("src/probe.rs")),
-        "{files:?}"
-    );
+fn atlas_probe() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn atlas_elftest() -> PathBuf {
+    atlas_probe().join("../atlas-elftest")
+}
+
+/// `crate_root`'s sources are free of platform words, and `file` is among them.
+fn assert_free(crate_root: &Path, file: &str) {
+    let files = sources(crate_root);
+    assert!(files.iter().any(|f| f.ends_with(file)), "{files:?}");
     assert_eq!(platform_words(&files), Vec::<String>::new());
 }
 
-#[test]
-fn control_a_planted_platform_word_is_found() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("platform-free");
+/// The control: each word planted in a copy of `crate_root`'s `file` is found once, and a word
+/// that merely contains one is not one.
+fn control_planted(crate_root: &Path, file: &str, scratch: &str) {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(scratch);
     std::fs::create_dir_all(dir.join("src")).expect("mkdir");
-    std::fs::copy(root.join("Cargo.toml"), dir.join("Cargo.toml")).expect("copy");
-    let probe = std::fs::read_to_string(root.join("src/probe.rs")).expect("probe.rs");
+    std::fs::copy(crate_root.join("Cargo.toml"), dir.join("Cargo.toml")).expect("copy");
+    let original = std::fs::read_to_string(crate_root.join(file)).expect("the file");
     for planted in [
         "const X: u32 = 0; // sceKernelOpen",
         "// SCE_KERNEL_ERROR",
@@ -96,15 +102,34 @@ fn control_a_planted_platform_word_is_found() {
         "// PlayStation",
         "// Sony's layout",
     ] {
-        std::fs::write(dir.join("src/probe.rs"), format!("{probe}\n{planted}\n")).expect("write");
+        std::fs::write(dir.join(file), format!("{original}\n{planted}\n")).expect("write");
         let found = platform_words(&sources(&dir));
         assert_eq!(found.len(), 1, "{planted}: {found:?}");
     }
-    // And a word that merely contains one is not one.
     std::fs::write(
-        dir.join("src/probe.rs"),
-        format!("{probe}\n// unidentified scenes\n"),
+        dir.join(file),
+        format!("{original}\n// unidentified scenes\n"),
     )
     .expect("write");
     assert_eq!(platform_words(&sources(&dir)), Vec::<String>::new());
+}
+
+#[test]
+fn no_platform_word_in_the_crate() {
+    assert_free(&atlas_probe(), "src/probe.rs");
+}
+
+#[test]
+fn control_a_planted_platform_word_is_found() {
+    control_planted(&atlas_probe(), "src/probe.rs", "platform-free");
+}
+
+#[test]
+fn no_platform_word_in_atlas_elftest() {
+    assert_free(&atlas_elftest(), "src/imports.rs");
+}
+
+#[test]
+fn control_a_platform_word_planted_in_atlas_elftest_is_found() {
+    control_planted(&atlas_elftest(), "src/imports.rs", "platform-free-elftest");
 }

@@ -5,15 +5,13 @@
 //! whose every use is known by construction, and controls: a width that moves with the instruction,
 //! and no result where there was no emulated call.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::{
     probe, to_json, CallResult, End, Extend, Inputs, Module, ProbeConfig, ResultUse,
 };
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 fn elf(text: Vec<u8>) -> Vec<u8> {
     let mut data = vec![0u8; 16];

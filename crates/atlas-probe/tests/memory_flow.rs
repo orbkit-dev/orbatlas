@@ -7,14 +7,12 @@
 //! control takes one part away — the pointer, the value, the function's own store, the contiguity
 //! of the object — and the use must go with it.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::{
     probe, to_json, ArgClass, Arity, End, Evidence, Inputs, Module, ProbeConfig, Receiver,
 };
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 const NANOSLEEP: u64 = 240;
 

@@ -7,11 +7,9 @@
 //! so which argument it reads is known by construction. The control reads `rdx` before the
 //! syscall, where it is still the caller's, and keeps the use.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{probe, Arity, End, Module, ProbeConfig};
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
 
 const TEXT: u64 = 0x40_1000;
 

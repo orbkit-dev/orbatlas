@@ -8,11 +8,11 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use atlas_elftest::imports::{self, Layout, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_image::sce::{
     check_relocations, decode_id, load_spec, nid, relocation_gaps, unwrap_self, SceError, SceImage,
 };
 use atlas_probe::{probe, Access, Arity, End, Module, ProbeConfig, RelocKind, TableBase};
-use atlas_testkit::imports::{self, Layout, IMPORT_SLOT, SYMBOL, TEXT};
 
 fn scratch(what: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("atlas-image-sce-{what}-{}", std::process::id()));

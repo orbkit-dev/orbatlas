@@ -10,7 +10,7 @@
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
 
-use super::elf::{build, Seg};
+use crate::elf::{build, Seg};
 
 pub const TEXT: u64 = 0x40_1000;
 pub const DATA: u64 = 0x40_2000;

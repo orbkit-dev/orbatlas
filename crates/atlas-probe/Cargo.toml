@@ -18,3 +18,5 @@ x86jit-core = { git = "https://github.com/mikolajmikolajczyk/x86jit", rev = "96f
 
 [dev-dependencies]
 iced-x86 = { version = "1", features = ["code_asm"] }
+# decision-12: the ELF builder and the pinned llvm-objdump, with no platform knowledge.
+atlas-elftest = { path = "../atlas-elftest" }

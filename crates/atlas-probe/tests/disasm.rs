@@ -3,11 +3,9 @@
 
 //! The disassembly has to agree with an independent one before anything is built on it.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{disassemble, Module};
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
 
 const BASE: u64 = 0x40_1000;
 
@@ -74,7 +72,7 @@ fn the_listing_agrees_with_llvm_objdump() {
         .map(|i| i.address + i.bytes.len() as u64)
         .unwrap();
 
-    let theirs = support::objdump::disassemble(&elf, BASE, stop);
+    let theirs = atlas_elftest::objdump::disassemble(&elf, BASE, stop);
     assert_eq!(
         ours.len(),
         theirs.len(),
@@ -89,7 +87,7 @@ fn the_listing_agrees_with_llvm_objdump() {
 
 #[test]
 fn the_pinned_llvm_objdump_is_there() {
-    let tool = support::objdump::find().expect("the pinned llvm-objdump");
+    let tool = atlas_elftest::objdump::find().expect("the pinned llvm-objdump");
     assert!(tool.ends_with("bin/llvm-objdump"), "{}", tool.display());
 }
 
@@ -97,10 +95,10 @@ fn the_pinned_llvm_objdump_is_there() {
 fn control_a_missing_llvm_objdump_is_an_error_not_a_skip() {
     let home = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-llvm-home");
     let pins = "[llvm]\nversion = \"22.1.8\"\n";
-    let tool = support::objdump::pinned(pins, &home).expect("a host with a pinned LLVM");
-    let e = support::objdump::located(tool).expect_err("nothing is under the scratch home");
+    let tool = atlas_elftest::objdump::pinned(pins, &home).expect("a host with a pinned LLVM");
+    let e = atlas_elftest::objdump::located(tool).expect_err("nothing is under the scratch home");
     assert!(e.contains("cargo xtask bootstrap"), "{e}");
-    assert!(support::objdump::pinned("[mandoc]\nversion = \"1\"\n", &home).is_err());
+    assert!(atlas_elftest::objdump::pinned("[mandoc]\nversion = \"1\"\n", &home).is_err());
 }
 
 #[test]
@@ -117,7 +115,8 @@ fn control_the_comparison_sees_a_changed_byte() {
     let mut other = code;
     assert_eq!(other[0], 0x55);
     other[0] = 0x53;
-    let theirs = support::objdump::disassemble(&build(&[Seg::text(BASE, other)], true), BASE, stop);
+    let theirs =
+        atlas_elftest::objdump::disassemble(&build(&[Seg::text(BASE, other)], true), BASE, stop);
     assert_eq!(ours.len(), theirs.len());
     assert!(ours
         .iter()

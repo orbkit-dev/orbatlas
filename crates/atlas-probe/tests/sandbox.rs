@@ -3,11 +3,9 @@
 
 //! Step 2 of plan.md §5: run a function under x86jit and come back with an Exit.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{Access, Module, Sandbox, Stop};
 use iced_x86::code_asm::*;
-use support::elf::{build, Seg};
 use x86jit_core::Reg;
 
 const ADDR: u64 = 0x40_1000;

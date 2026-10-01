@@ -1,10 +1,8 @@
-//! atlas-probe's tests find the pinned llvm-objdump without atlas-testkit (decision-2, ATL-5.3), so
-//! the layout is written twice; this holds its copy to `pins`, the one bootstrap fills.
+//! atlas-elftest finds the pinned llvm-objdump with no platform knowledge and nothing of ours
+//! (decision-12), so it reads pins.toml itself; this holds its layout to `pins`, the one bootstrap
+//! fills.
 
-#[allow(dead_code)]
-#[path = "../../atlas-probe/tests/support/objdump.rs"]
-mod objdump;
-
+use atlas_elftest::objdump;
 use atlas_testkit::pins::{self, Cache, Pins};
 use std::path::PathBuf;
 

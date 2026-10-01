@@ -197,6 +197,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas-elftest"
+version = "0.1.0"
+dependencies = [
+ "iced-x86",
+]
+
+[[package]]
 name = "atlas-external"
 version = "0.1.0"
 dependencies = [
@@ -242,6 +249,7 @@ dependencies = [
 name = "atlas-image"
 version = "0.1.0"
 dependencies = [
+ "atlas-elftest",
  "atlas-probe",
  "atlas-shared",
  "atlas-testkit",
@@ -252,6 +260,7 @@ dependencies = [
 name = "atlas-measure"
 version = "0.1.0"
 dependencies = [
+ "atlas-elftest",
  "atlas-external",
  "atlas-format",
  "atlas-image",
@@ -270,6 +279,7 @@ dependencies = [
 name = "atlas-probe"
 version = "0.1.0"
 dependencies = [
+ "atlas-elftest",
  "iced-x86",
  "object",
  "serde_json",
@@ -297,9 +307,9 @@ dependencies = [
 name = "atlas-testkit"
 version = "0.1.0"
 dependencies = [
+ "atlas-elftest",
  "atlas-project",
  "atlas-shared",
- "iced-x86",
  "serde_json",
  "toml",
 ]

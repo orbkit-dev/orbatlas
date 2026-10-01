@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! `llvm-objdump` as the independent disassembler: `LLVM_OBJDUMP`, or the one of the LLVM
-//! pins.toml pins, where `cargo xtask bootstrap` puts it. atlas-probe depends on nothing of ours,
-//! atlas-testkit included (decision-2), so pins.toml's `[llvm] version` is read here, and
-//! atlas-testkit's tests hold [`pinned`] to its `pins::llvm_bin` (tests/probe_objdump.rs there).
+//! pins.toml pins, where `cargo xtask bootstrap` puts it. This crate depends on nothing of ours
+//! (decision-12), so pins.toml's `[llvm] version` is read here, and atlas-testkit's tests hold
+//! [`pinned`] to its `pins::llvm_bin`, the layout bootstrap fills (tests/probe_objdump.rs there).
 //! ⚠ Its absence fails the test: a comparison that quietly does not run is never checked.
 
 use std::path::{Path, PathBuf};
@@ -71,17 +71,19 @@ pub fn located(tool: PathBuf) -> Result<PathBuf, String> {
     }
 }
 
+/// `elf`'s listing from `start` to `stop` by [`find`]'s llvm-objdump. ⚠ A missing tool panics: the
+/// test fails, never skips.
 pub fn disassemble(elf: &[u8], start: u64, stop: u64) -> Vec<Line> {
     let tool = find().unwrap_or_else(|e| panic!("llvm-objdump: {e}"));
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let dir = std::env::temp_dir();
     // One file per call: tests run in parallel threads of one process.
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = dir.join(format!(
-        "objdump-{}-{call}-{start:x}.elf",
+        "atlas-elftest-objdump-{}-{call}-{start:x}.elf",
         std::process::id()
     ));
-    std::fs::write(&path, elf).unwrap();
+    std::fs::write(&path, elf).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let out = Command::new(tool)
         .arg("-d")
         .arg("--x86-asm-syntax=intel")
@@ -89,7 +91,7 @@ pub fn disassemble(elf: &[u8], start: u64, stop: u64) -> Vec<Line> {
         .arg(format!("--stop-address={stop:#x}"))
         .arg(&path)
         .output()
-        .unwrap();
+        .unwrap_or_else(|e| panic!("llvm-objdump: {e}"));
     std::fs::remove_file(&path).ok();
     assert!(
         out.status.success(),

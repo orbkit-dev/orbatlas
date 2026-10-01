@@ -28,6 +28,9 @@ deny = [
     { crate = "atlas-probe", wrappers = ["atlas-image", "atlas-measure"] },
     # decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
     { crate = "atlas-testkit", wrappers = ["xtask", "atlas-app", "atlas-project", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image", "atlas-format"] },
+    # decision-12: the ELF builder and the pinned llvm-objdump, with no platform knowledge, a
+    # dev-dependency of these.
+    { crate = "atlas-elftest", wrappers = ["atlas-probe", "atlas-testkit", "atlas-image", "atlas-measure"] },
     # decision-8: measured/'s and hardware's format and the validator, below every crate that reads
     # or writes it.
     { crate = "atlas-format", wrappers = ["atlas-measure", "atlas-choices", "atlas-generate", "atlas-decomp", "atlas-app"] },

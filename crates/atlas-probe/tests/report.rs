@@ -133,8 +133,11 @@ fn a_permutation_before_a_syscall_is_reported_as_moved_but_counts_for_nothing() 
     a.mov(r10, rcx).unwrap();
     a.syscall().unwrap();
     a.ret().unwrap();
-    let elf = support::elf::build(
-        &[support::elf::Seg::text(ADDR, a.assemble(ADDR).unwrap())],
+    let elf = atlas_elftest::elf::build(
+        &[atlas_elftest::elf::Seg::text(
+            ADDR,
+            a.assemble(ADDR).unwrap(),
+        )],
         false,
     );
     let sig = probe(&Module::parse(&elf).unwrap(), ADDR, &ProbeConfig::default()).unwrap();

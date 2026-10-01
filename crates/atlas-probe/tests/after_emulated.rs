@@ -4,10 +4,8 @@
 //! ps4-abi ABI-100: a call records whether a call the probe emulated returned before it in the run, apart
 //! from the clobber marker, which a function that writes every argument register again removes.
 
-mod support;
-
+use atlas_elftest::imports::*;
 use atlas_probe::{probe, End, Module, ProbeConfig};
-use support::imports::*;
 
 /// Calls the import, writes all six argument registers, and calls it again.
 fn module() -> Module {
@@ -18,7 +16,7 @@ use iced_x86::code_asm::*;
 
 /// `first`, then all six argument registers written, then a call of the import.
 fn module_with(first: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>) -> Module {
-    use support::elf::{build, Seg};
+    use atlas_elftest::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.push(rbx).unwrap();
     first(&mut a).unwrap();

@@ -5,13 +5,11 @@
 //! and what the caller wrote where a pointer argument points. A fixture whose answer is known by
 //! construction, and the control: with tracing off, nothing of it is reported.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::{probe, to_json, Constant, End, Inputs, Module, ProbeConfig, RegWriter, Region};
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 struct Built {
     elf: Vec<u8>,

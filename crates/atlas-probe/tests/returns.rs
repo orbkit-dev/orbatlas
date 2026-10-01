@@ -5,15 +5,13 @@
 //! answer is known by construction, and each is paired with a control that takes away what it tests
 //! and shows the answer change with it.
 
-mod support;
-
 use std::collections::BTreeMap;
 
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::{probe, to_json, End, Inputs, Module, ProbeConfig, ReturnSeen, ReturnWriter};
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 type Labels = Vec<(&'static str, CodeLabel)>;
 

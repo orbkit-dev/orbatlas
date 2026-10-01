@@ -11,15 +11,13 @@
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
 //! `$ORBATLAS_STORE` set; without it they fail, never skip.
 
-#[allow(dead_code)]
-#[path = "../../atlas-probe/tests/support/objdump.rs"]
-mod objdump;
 mod support;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use atlas_elftest::objdump;
 use atlas_image::callsites::Class;
 use atlas_image::ghidra_image::binary_image;
 use atlas_image::image::{Image, Naming};

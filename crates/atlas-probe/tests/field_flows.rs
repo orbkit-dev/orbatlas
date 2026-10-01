@@ -5,13 +5,11 @@
 //! moves, puts the field in an argument register; anything that computes from it, and any call in
 //! between, ends that. Fixtures whose every register is known by construction, each with a control.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
+use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_probe::{probe, to_json, End, FieldCarried, Inputs, Module, ProbeConfig, Signature};
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
-use support::elf::{build, Seg};
-use support::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
 
 fn elf(text: Vec<u8>) -> Vec<u8> {
     let mut data = vec![0u8; 16];

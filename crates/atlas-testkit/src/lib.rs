@@ -1,9 +1,9 @@
-//! What a test needs to build its own inputs: where each pinned input lives ([`pins`]), and SCE
-//! modules compiled from the synthetic C sources with the pinned LLVM ([`sce`]), and ELF images
-//! assembled byte by byte ([`elf`], [`imports`]), and the reference data the outputs are held to
-//! ([`reference`]), with the fixtures written for the tests beside the synthetic sources
-//! ([`synthetic`]). A dev-dependency
-//! only (decision-2), except for xtask, whose `bootstrap` fills the paths [`pins`] names.
+//! What a test needs to build its own inputs: where each pinned input lives ([`pins`]), SCE modules
+//! compiled from the synthetic C sources with the pinned LLVM ([`sce`]), and the reference data the
+//! outputs are held to ([`reference`]), with the fixtures written for the tests beside the
+//! synthetic sources ([`synthetic`]). A dev-dependency only (decision-2), except for xtask, whose
+//! `bootstrap` fills the paths [`pins`] names. ELF images assembled byte by byte, which need no
+//! platform knowledge, are atlas-elftest's (decision-12).
 //!
 //! ⚠ A missing input is an `Err` naming `cargo xtask bootstrap`. A test turns it into a failure,
 //! never a skip.
@@ -15,10 +15,8 @@
 //! # let _ = (module, atlas_testkit::nid("fnThreeArgs"));
 //! ```
 
-pub mod elf;
 // The one GIT_* clearing helper, atlas-shared's.
 pub use atlas_shared::git;
-pub mod imports;
 // decision-2 amended (ATL-5.10): pins.toml and the cache are atlas-project's, which atlas-app reads
 // at run time; the inputs as a test finds them on this machine are here.
 pub mod pins;

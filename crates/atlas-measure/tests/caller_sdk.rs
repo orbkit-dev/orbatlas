@@ -10,9 +10,9 @@
 
 use std::path::{Path, PathBuf};
 
+use atlas_elftest::elf::{build, Seg};
 use atlas_measure::ceilings::Corpus;
 use atlas_measure::gates::process_param_sdk;
-use atlas_testkit::elf::{build, Seg};
 use serde_json::{json, Value};
 
 use atlas_shared::sce::{PT_SCE_MODULEPARAM, PT_SCE_PROCPARAM};

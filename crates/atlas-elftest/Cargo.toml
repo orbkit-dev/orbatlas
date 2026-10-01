@@ -1,0 +1,13 @@
+[package]
+name = "atlas-elftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Test support with no platform knowledge: ELF images assembled byte by byte, and the pinned llvm-objdump"
+
+# decision-12: a dev-dependency only, of atlas-probe, atlas-testkit, atlas-image and atlas-measure;
+# it depends on nothing of ours.
+[dependencies]
+iced-x86 = { version = "1", features = ["code_asm"] }

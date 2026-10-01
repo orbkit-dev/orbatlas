@@ -7,12 +7,10 @@
 //! no answer (the helper runs and stores 0), an answer at an address nothing calls, and an answer at
 //! the function's own entry, which is never answered.
 
-mod support;
-
+use atlas_elftest::elf::{build, Seg};
 use atlas_probe::{probe, Answer, Arity, End, Module, ProbeConfig};
 use iced_x86::code_asm::*;
 use iced_x86::BlockEncoderOptions;
-use support::elf::{build, Seg};
 
 const TEXT: u64 = 0x40_1000;
 

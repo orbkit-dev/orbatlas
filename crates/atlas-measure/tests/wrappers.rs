@@ -4,11 +4,11 @@
 //! ps4-abi ABI-43: the errno-wrapper template, recognised in built code, and not recognised when an argument
 //! is written before the call or the error is converted another way.
 
+use atlas_elftest::elf::{build, Seg};
 use atlas_measure::wrappers::{
     errno_conversion, errno_function_nid, forwarder, recognise, Forwarder, Shape,
 };
 use atlas_probe::Module;
-use atlas_testkit::elf::{build, Seg};
 use iced_x86::code_asm::*;
 
 const TEXT: u64 = 0x40_1000;

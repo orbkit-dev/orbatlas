@@ -15,3 +15,5 @@ atlas-shared = { path = "../atlas-shared" }
 
 [dev-dependencies]
 atlas-testkit = { path = "../atlas-testkit" }
+# decision-12: ELF images assembled byte by byte, and the pinned llvm-objdump.
+atlas-elftest = { path = "../atlas-elftest" }

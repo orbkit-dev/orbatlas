@@ -35,8 +35,8 @@ fn a_shared_prober_measures_what_a_fresh_sandbox_measures_on_every_fixture() {
 /// sandbox never sees. Asked in the order A, B, B.
 #[test]
 fn a_write_one_run_leaves_in_the_module_does_not_reach_the_next() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     const TEXT: u64 = 0x40_1000;
     const FLAG: u64 = 0x40_2000;
     let mut a = CodeAssembler::new(64).expect("assembler");

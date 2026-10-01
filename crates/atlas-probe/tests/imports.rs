@@ -5,13 +5,11 @@
 //! every probed caller faulted in an unmapped vendor segment before reaching its call. The real
 //! platform's `LoadSpec` is tested where it is defined, in atlas-image.
 
-mod support;
-
+use atlas_elftest::imports::{self, *};
 use atlas_probe::{
     probe, to_json, Access, Arity, End, Evidence, Inputs, LoadSpec, Module, ProbeConfig,
     RelocTable, TableBase,
 };
-use support::imports::{self, *};
 
 /// A vendor layout nobody ships: types in the OS-specific ranges, chosen for this test.
 const LAYOUT: Layout = Layout {
@@ -104,7 +102,7 @@ fn a_call_through_an_import_is_observed_and_returns_its_placeholder() {
         dynamic.extend_from_slice(&t.to_le_bytes());
         dynamic.extend_from_slice(&v.to_le_bytes());
     }
-    use support::elf::{build, Seg};
+    use atlas_elftest::elf::{build, Seg};
     let elf = build(
         &[
             Seg::text(TEXT, text),
@@ -132,8 +130,8 @@ fn a_call_through_an_import_is_observed_and_returns_its_placeholder() {
 /// with no module address, rather than the guest address wrapped below the load base.
 #[test]
 fn a_jump_out_of_the_module_faults_without_a_module_address() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     // Linked at zero, as SCE images are, so the module is moved up and the slot's link-time value
     // points below it, at nothing.
     let mut a = CodeAssembler::new(64).unwrap();
@@ -164,8 +162,8 @@ fn a_jump_out_of_the_module_faults_without_a_module_address() {
 /// Execution entering a trap region must stop as an execute there.
 #[test]
 fn execution_entering_an_import_placeholder_is_an_execute_not_a_sled() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     let mut plt = a.create_label();
     a.sub(rsp, 8).unwrap();
@@ -215,9 +213,9 @@ fn execution_entering_an_import_placeholder_is_an_execute_not_a_sled() {
 /// arm, and the report names which one was used.
 #[test]
 fn the_import_return_value_picks_the_arm_and_the_report_says_which() {
+    use atlas_elftest::elf::{build, Seg};
     use atlas_probe::ImportReturn;
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     let mut fail = a.create_label();
     a.push(rbx).unwrap();
@@ -276,9 +274,9 @@ fn the_import_return_value_picks_the_arm_and_the_report_says_which() {
 /// the reloaded argument is still recognised as the function's own.
 #[test]
 fn after_an_emulated_call_untouched_argument_registers_are_clobbered() {
+    use atlas_elftest::elf::{build, Seg};
     use atlas_probe::poison;
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.push(rbx).unwrap();
     a.mov(rbx, rdi).unwrap(); // keep arg0 across the first call
@@ -346,9 +344,9 @@ fn after_an_emulated_call_untouched_argument_registers_are_clobbered() {
 /// may have read them, so the run says nothing about them.
 #[test]
 fn after_an_emulated_call_untouched_vector_registers_are_clobbered() {
+    use atlas_elftest::elf::{build, Seg};
     use atlas_probe::poison;
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.push(rbx).unwrap();
     a.call(qword_ptr(IMPORT_SLOT)).unwrap(); // first call: nothing clobbered yet
@@ -404,8 +402,8 @@ fn after_an_emulated_call_untouched_vector_registers_are_clobbered() {
 /// holding zero is marked zero; a small constant is neither.
 #[test]
 fn a_call_site_marks_the_addresses_and_the_zeros_it_passes() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.sub(rsp, 0x18).unwrap();
     a.lea(rdi, qword_ptr(rsp + 8)).unwrap();
@@ -447,8 +445,8 @@ fn a_call_site_marks_the_addresses_and_the_zeros_it_passes() {
 /// wrote first and then read is its own scratch.
 #[test]
 fn reads_above_the_return_address_are_stack_arguments() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.mov(rax, qword_ptr(rsp + 8)).unwrap(); // slot 0, 64 bits
     a.add(eax, dword_ptr(rsp + 16)).unwrap(); // slot 1, 32 bits
@@ -473,8 +471,8 @@ fn reads_above_the_return_address_are_stack_arguments() {
 /// call, pushes included. The control: a second call with nothing written since the first gives 0.
 #[test]
 fn a_call_site_counts_the_stack_it_wrote_since_the_last_call() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.sub(rsp, 0x18).unwrap();
     a.mov(qword_ptr(rsp + 8), 7).unwrap(); // the second eightbyte
@@ -518,9 +516,9 @@ fn a_call_site_counts_the_stack_it_wrote_since_the_last_call() {
 /// the virtual call is answered like an import's, the field reads non-zero, and the call is reached.
 #[test]
 fn a_call_behind_a_virtual_call_and_a_field_test_is_reached_only_with_the_plant() {
+    use atlas_elftest::elf::{build, Seg};
     use atlas_probe::sandbox::Sandbox;
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     let mut skip = a.create_label();
     a.push(rbx).unwrap();
@@ -574,8 +572,8 @@ fn a_call_behind_a_virtual_call_and_a_field_test_is_reached_only_with_the_plant(
 /// establishes nothing.
 #[test]
 fn a_thread_block_behind_fs_lets_a_run_reach_its_arguments() {
+    use atlas_elftest::elf::{build, Seg};
     use iced_x86::code_asm::*;
-    use support::elf::{build, Seg};
     let mut a = CodeAssembler::new(64).unwrap();
     a.mov(rax, qword_ptr(0).fs()).unwrap();
     a.mov(rcx, qword_ptr(0x10).fs()).unwrap();
@@ -605,7 +603,7 @@ fn a_thread_block_behind_fs_lets_a_run_reach_its_arguments() {
 /// A module whose text is `body`, with one relocation of `r_type` at `IMPORT_SLOT`, as a standard
 /// ELF's `DT_RELA` names it.
 fn one_relocation(body: impl Fn(&mut iced_x86::code_asm::CodeAssembler), r_type: u64) -> Module {
-    use support::elf::{build, Seg};
+    use atlas_elftest::elf::{build, Seg};
     let mut a = iced_x86::code_asm::CodeAssembler::new(64).unwrap();
     body(&mut a);
     let text = a.assemble(TEXT).unwrap();

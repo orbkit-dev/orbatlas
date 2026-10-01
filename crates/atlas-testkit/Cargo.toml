@@ -12,6 +12,9 @@ description = "Test support: the pinned inputs' paths, and SCE modules built fro
 atlas-shared = { path = "../atlas-shared" }
 # decision-2 amended: pins.toml and the cache, read at run time by atlas-app too.
 atlas-project = { path = "../atlas-project" }
-iced-x86 = { version = "1", features = ["code_asm"] }
 serde_json.workspace = true
 toml = "1"
+
+[dev-dependencies]
+# decision-12: tests/probe_objdump.rs holds its llvm-objdump to `pins`.
+atlas-elftest = { path = "../atlas-elftest" }
