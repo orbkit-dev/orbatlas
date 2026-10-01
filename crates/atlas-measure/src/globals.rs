@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! An image's global state (ABI-152, decision-38): every address of its writable data that its code
+//! An image's global state (ps4-abi ABI-152, decision-38): every address of its writable data that its code
 //! accesses, with the functions that access it, each access's width and direction, and the
 //! candidate ranges nearby addresses the same functions access form. probe-core reads the
 //! instruction stream (`atlas_probe::globals`); this names the functions by the image's own tables.
 //!
 //! Not part of the ABI and never in a header: the evidence a person needs to name a module's state
-//! (decision-38's annotations). ⚠ A candidate is a proposal, never a structure.
+//! (ps4-abi decision-38's annotations). ⚠ A candidate is a proposal, never a structure.
 
 use std::collections::{BTreeMap, BTreeSet};
 

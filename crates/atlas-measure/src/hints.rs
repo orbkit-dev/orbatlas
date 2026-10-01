@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Parameter name hints from Sony's own log strings (ABI-42). A caller that logs around a call often
+//! Parameter name hints from Sony's own log strings (ps4-abi ABI-42). A caller that logs around a call often
 //! passes the same value to the log as to the function, under a word: `mode=%d`. When the value a
 //! format specifier consumes is the value the caller passed at position N of the function, in the
 //! same run, the word before that specifier is a hint for parameter N.
 //!
 //! ⚠ A hint is evidence for a person, never a name: it reaches `names/` only when somebody accepts it
-//! in the TUI, and then with its source in the parameter's note (decision-1).
+//! in the TUI, and then with its source in the parameter's note (ps4-abi decision-1).
 
 use atlas_probe::CallSeen;
 
@@ -187,7 +187,7 @@ fn strings_in(bytes: &[u8]) -> Vec<(usize, String)> {
 }
 
 /// What one image shows about the functions `known` names (nid → name): the strings that mention
-/// each, with the words beside their conversions, and the hints its callers tie (ABI-42).
+/// each, with the words beside their conversions, and the hints its callers tie (ps4-abi ABI-42).
 pub fn scan_image(
     library: &str,
     known: &std::collections::BTreeMap<String, String>,

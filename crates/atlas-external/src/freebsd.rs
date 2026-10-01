@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! FreeBSD's `sys/kern/syscalls.master`, read far enough to give each syscall number its prototype
-//! and the number of arguments the kernel reads. ABI-5.
+//! and the number of arguments the kernel reads. ps4-abi ABI-5.
 //!
 //! This is the kernel's arity that `probe-core` needs to count an argument that only reaches a
-//! syscall (decision-4): it is passed in as `ProbeConfig::kernel_arity`, never compiled into the
+//! syscall (ps4-abi decision-4): it is passed in as `ProbeConfig::kernel_arity`, never compiled into the
 //! measuring half. ⚠ It describes FreeBSD at a pinned commit. Whether Sony kept a syscall's
 //! behaviour behind the same number is not something an agreeing arity can say.
 
@@ -20,7 +20,7 @@ pub struct Syscall {
     /// The prototype as the table writes it, e.g. `int stat(char *path, struct stat *ub);`.
     pub prototype: String,
     pub arity: usize,
-    /// The line the entry begins on, counted from 1: where a source cites it (ABI-53).
+    /// The line the entry begins on, counted from 1: where a source cites it (ps4-abi ABI-53).
     pub line: usize,
 }
 
@@ -36,7 +36,7 @@ impl Syscall {
         (!name.is_empty()).then_some(name)
     }
 
-    /// The export names that are this syscall by FreeBSD's name (ABI-89): the name without a
+    /// The export names that are this syscall by FreeBSD's name (ps4-abi ABI-89): the name without a
     /// `sys_` prefix or leading underscores, and that with `_`, `__` and `__sys_` before it.
     /// `sys_exit` gives `exit`, `_exit`, `__exit` and `__sys_exit`; `__sysctl` gives `sysctl`, ….
     pub fn export_names(&self) -> Vec<String> {

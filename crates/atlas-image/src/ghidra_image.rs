@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! An image as the `<binaryimage>` XML Ghidra's console decompiler loads (ABI-79, decision-25), from
-//! ABI-73's spike. Every loadable segment lies at its address (load base 0) with the relocations a
+//! An image as the `<binaryimage>` XML Ghidra's console decompiler loads (ps4-abi ABI-79, decision-25), from
+//! ps4-abi ABI-73's spike. Every loadable segment lies at its address (load base 0) with the relocations a
 //! loader would apply applied; each import gets a synthetic address past the image, with no bytes
 //! behind it, written into its GOT slots and data words; exports, PLT entries and unexported function
 //! starts are named. Nothing of it is written anywhere by this module: the XML is built from the
@@ -32,7 +32,7 @@ pub struct BinaryImage {
 
 /// The first page past every segment and past the up to 512 zero bytes decomp pads a chunk with, so
 /// that nothing is mapped at a synthetic address: bytes there would be read through a GOT slot as
-/// the import's value (ABI-73).
+/// the import's value (ps4-abi ABI-73).
 fn extern_base(image: &Image) -> u64 {
     let end = image
         .module()
@@ -94,7 +94,7 @@ pub fn binary_image(image: &Image, naming: &Naming) -> BinaryImage {
 }
 
 /// Every `<symbol>` [`binary_image`] writes for `image`, by address: the functions decomp knows by
-/// name (ABI-80 addresses its commands to them).
+/// name (ps4-abi ABI-80 addresses its commands to them).
 pub fn symbols(image: &Image, naming: &Naming) -> BTreeMap<u64, String> {
     let base = extern_base(image);
     let mut symbols: BTreeMap<u64, String> = BTreeMap::new();
@@ -122,7 +122,7 @@ pub fn symbols(image: &Image, naming: &Naming) -> BTreeMap<u64, String> {
 }
 
 /// Where a call of `address` leads in `image`, its imports laid out from `extern_base` as
-/// [`BinaryImage::extern_base`] says (ABI-82): an export, an import through its PLT entry or at its
+/// [`BinaryImage::extern_base`] says (ps4-abi ABI-82): an export, an import through its PLT entry or at its
 /// synthetic address, or an unexported function start, as [`Jump`] says it. `None`
 /// for any other address.
 pub fn destination(image: &Image, extern_base: u64, address: u64) -> Option<Jump> {
@@ -157,7 +157,7 @@ pub fn destination(image: &Image, extern_base: u64, address: u64) -> Option<Jump
 }
 
 /// The address decomp knows the function `jump` leads to by in `image` ([`destination`] turned
-/// around, ABI-136.23): an export's or an unexported start's own, an import's PLT entry, else its
+/// around, ps4-abi ABI-136.23): an export's or an unexported start's own, an import's PLT entry, else its
 /// synthetic address from [`extern_base`]. `None` for a branch or a bare address.
 pub fn address_of(image: &Image, jump: &Jump) -> Option<u64> {
     match jump {

@@ -40,7 +40,7 @@ pub fn hex32(v: u32) -> String {
 }
 
 /// The floor that rests on nothing but the function's own code and syscall numbers an export
-/// corroborates (ABI-89, decision-28): the floor itself where FreeBSD's table raised none of it.
+/// corroborates (ps4-abi ABI-89, decision-28): the floor itself where FreeBSD's table raised none of it.
 pub fn corroborated_floor(floor: &Value) -> Option<u64> {
     let value = floor["value"].as_u64()?;
     let Some(table) = floor.get("kernel_table").filter(|t| t.is_object()) else {
@@ -60,13 +60,13 @@ pub fn corroborated_floor(floor: &Value) -> Option<u64> {
     Some(own.max(corroborated).min(value))
 }
 
-/// Whether a corpus is a retail title's, `cusa-<titleid>` (decision-13).
+/// Whether a corpus is a retail title's, `cusa-<titleid>` (ps4-abi decision-13).
 pub fn is_retail(id: &str) -> bool {
     id.starts_with("cusa-")
 }
 
 /// How strong a corpus's evidence is, for choosing between files that both have a fact: Sony's
-/// applications before retail titles (decision-10). Lower is stronger.
+/// applications before retail titles (ps4-abi decision-10). Lower is stronger.
 pub fn rank(id: &str) -> (u8, String) {
     (u8::from(is_retail(id)), id.to_string())
 }

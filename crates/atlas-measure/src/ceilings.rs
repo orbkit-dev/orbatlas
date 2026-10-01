@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Arity ceilings from callers. ABI-7, under decision-7.
+//! Arity ceilings from callers. ps4-abi ABI-7, under ps4-abi decision-7.
 //!
 //! Every caller image that imports the library is asked where it calls each measured function
-//! (`callsites.rs`, ABI-19). The function containing each call site is run to it in
+//! (`callsites.rs`, ps4-abi ABI-19). The function containing each call site is run to it in
 //! both `--import-return` modes, and the argument registers at the call are read:
 //!
 //! - **sound ceiling** = 1 + the highest position that does NOT hold a clobber marker. Only a marker
@@ -34,7 +34,7 @@ use atlas_image::sce;
 pub struct Corpus {
     pub images: Vec<PathBuf>,
     /// The directory the images were found under. A call site names its image by the path below
-    /// it, so two applications' `eboot.bin` stay apart (decision-10).
+    /// it, so two applications' `eboot.bin` stay apart (ps4-abi decision-10).
     pub root: PathBuf,
     /// How the corpus is named in the file: where the images came from.
     pub name: String,
@@ -102,32 +102,32 @@ pub struct Site {
     /// reached the site.
     pub modes: [Option<(usize, usize)>; 2],
     /// Per mode, when the run reached the site: 1 + the highest vector argument register not
-    /// holding the clobber marker (ABI-38).
+    /// holding the clobber marker (ps4-abi ABI-38).
     pub float_modes: [Option<usize>; 2],
     /// Per mode, when the run reached the site: how many eightbytes above rsp the caller wrote since
-    /// its previous call (ABI-31).
+    /// its previous call (ps4-abi ABI-31).
     pub stack_modes: [Option<usize>; 2],
     /// Nothing the probe emulated returned before this call in any run read here (probe-core's
     /// `CallSeen::after_emulated`), so no import's return can have steered the path to it. Not read
     /// from the clobber set: a caller that rewrites every argument register after a call clears it.
     pub first_call: bool,
-    /// What was planted in the run that reached this site, when no ordinary run did (ABI-40).
+    /// What was planted in the run that reached this site, when no ordinary run did (ps4-abi ABI-40).
     pub planted: Option<String>,
     /// What the caller wrote before this call, from the first run to reach it, placeholder mode
-    /// first (ABI-24).
+    /// first (ps4-abi ABI-24).
     pub detail: Option<Detail>,
     /// Every other call to the library in one run of the caller that was passed the object this
-    /// call was passed at some position (ABI-48), in any run that reached this site.
+    /// call was passed at some position (ps4-abi ABI-48), in any run that reached this site.
     pub shared: Vec<Shared>,
-    /// The imports the run that reached this site called just before and just after it (ABI-54),
+    /// The imports the run that reached this site called just before and just after it (ps4-abi ABI-54),
     /// from the same run the readings are taken from; `None` when no run reached it.
     pub neighbours: Option<Neighbours>,
-    /// The constants the caller loaded into an argument register for this call (ABI-160), from
+    /// The constants the caller loaded into an argument register for this call (ps4-abi ABI-160), from
     /// every run the readings come from, either mode.
     pub constants: Vec<CallConstant>,
 }
 
-/// A constant a caller loaded into an argument register for one call (ABI-160): probe-core's
+/// A constant a caller loaded into an argument register for one call (ps4-abi ABI-160): probe-core's
 /// [`atlas_probe::Constant`], with its position and the value the register held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CallConstant {
@@ -139,7 +139,7 @@ pub struct CallConstant {
     pub load: u64,
 }
 
-/// Every constant `call` holds in an argument register (ABI-160).
+/// Every constant `call` holds in an argument register (ps4-abi ABI-160).
 pub fn call_constants(call: &CallSeen) -> impl Iterator<Item = CallConstant> + '_ {
     (0..6).filter_map(move |p| {
         call.constants[p].map(|k| CallConstant {
@@ -151,11 +151,11 @@ pub fn call_constants(call: &CallSeen) -> impl Iterator<Item = CallConstant> + '
     })
 }
 
-/// How many imports each side of a call site [`Neighbours`] keeps (ABI-54).
+/// How many imports each side of a call site [`Neighbours`] keeps (ps4-abi ABI-54).
 pub const USAGE_WINDOW: usize = 3;
 
 /// The imports one run of a caller called around one call site, by NID, in run order: at most
-/// [`USAGE_WINDOW`] each side, the nearest last in `before` and first in `after` (ABI-54).
+/// [`USAGE_WINDOW`] each side, the nearest last in `before` and first in `after` (ps4-abi ABI-54).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Neighbours {
     pub before: Vec<String>,
@@ -189,7 +189,7 @@ pub fn neighbours_in_run(
     out
 }
 
-/// One object passed to two calls in one run of their caller (ABI-48): at `position` of this call,
+/// One object passed to two calls in one run of their caller (ps4-abi ABI-48): at `position` of this call,
 /// and at `other_position` of the call to `nid` at `other_at`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shared {
@@ -201,23 +201,23 @@ pub struct Shared {
     pub region: String,
 }
 
-/// The probe slot a caller plant points reads at (ABI-40). Every read through a pointer returns it
+/// The probe slot a caller plant points reads at (ps4-abi ABI-40). Every read through a pointer returns it
 /// under that plant, so two calls passed it share nothing of the caller's own.
 const PLANTED_OBJECT_SLOT: u64 = 7;
 
-/// Whether `value` points into the object a plant made up (ABI-40): a value every read returned,
-/// not one the caller computed, so it is evidence of nothing about the call (ABI-100).
+/// Whether `value` points into the object a plant made up (ps4-abi ABI-40): a value every read returned,
+/// not one the caller computed, so it is evidence of nothing about the call (ps4-abi ABI-100).
 fn planted_object(value: u64) -> bool {
     atlas_probe::sandbox::Sandbox::probe_slot(value)
         .is_some_and(|(slot, _)| slot == PLANTED_OBJECT_SLOT)
 }
 
-/// Per position: an address the caller passed, the planted object's excepted (ABI-100).
+/// Per position: an address the caller passed, the planted object's excepted (ps4-abi ABI-100).
 pub fn caller_addresses(call: &CallSeen) -> [bool; 6] {
     std::array::from_fn(|p| call.address[p] && !planted_object(call.values[p]))
 }
 
-/// Where the object at `position` of `call` is, when it is one a caller can pass twice (ABI-48): an
+/// Where the object at `position` of `call` is, when it is one a caller can pass twice (ps4-abi ABI-48): an
 /// address of the stack, the module, or memory the caller was given. Not a string in the module,
 /// which is text rather than an object with a layout; not the thread's block, an import's value, or
 /// the object a plant made up.
@@ -241,7 +241,7 @@ fn object_region(call: &CallSeen, position: usize) -> Option<&'static str> {
     }
 }
 
-/// Per call site of `nids` in one run: every other such call passed the same object (ABI-48). A
+/// Per call site of `nids` in one run: every other such call passed the same object (ps4-abi ABI-48). A
 /// position paired with itself at the same site is not a pair.
 fn shared_in_run(
     calls: &[CallSeen],
@@ -281,10 +281,10 @@ fn shared_in_run(
 pub struct Detail {
     pub writers: [Option<RegWriter>; 6],
     pub buffers: Vec<CallBuffer>,
-    /// What the caller first did with the value the call left in `rax` (ABI-28), when the run showed it.
+    /// What the caller first did with the value the call left in `rax` (ps4-abi ABI-28), when the run showed it.
     pub result: Option<ResultUse>,
-    /// Per position: an address of the stack, the module or a probe region was there (ABI-41), never
-    /// one into the object a plant made up, which every read returned (ABI-100).
+    /// Per position: an address of the stack, the module or a probe region was there (ps4-abi ABI-41), never
+    /// one into the object a plant made up, which every read returned (ps4-abi ABI-100).
     pub address: [bool; 6],
     /// Per position: zero was there.
     pub zero: [bool; 6],
@@ -355,7 +355,7 @@ pub fn readings(call: &CallSeen) -> (usize, usize) {
     (sound, written)
 }
 
-/// 1 + the highest vector argument register not holding a clobber marker (ABI-38).
+/// 1 + the highest vector argument register not holding a clobber marker (ps4-abi ABI-38).
 pub fn float_reading(call: &CallSeen) -> usize {
     (0..8)
         .rev()
@@ -364,7 +364,7 @@ pub fn float_reading(call: &CallSeen) -> usize {
 }
 
 /// What a caller run plants when the ordinary runs reach none of a function's call sites
-/// (ABI-40), tried in this order until every site is reached. A game's code tests the state of the
+/// (ps4-abi ABI-40), tried in this order until every site is reached. A game's code tests the state of the
 /// object it is a method of before calling out, and a read through a pointer argument returns 0
 /// in an ordinary run: planting another value takes the other arm.
 type Plant = (&'static str, fn(&mut ProbeConfig));
@@ -383,7 +383,7 @@ pub const CALLER_PLANTS: &[Plant] = &[
 ];
 
 /// A caller image whose relocations the sandbox does not all apply, and what the sweep did about it
-/// (ABI-95). Recorded for every such image of the corpus, whether or not it calls the library.
+/// (ps4-abi ABI-95). Recorded for every such image of the corpus, whether or not it calls the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Incomplete {
     pub image: String,
@@ -414,7 +414,7 @@ pub struct ImageSweep {
 }
 
 /// What a sweep found: the call sites, the images that could not be read, and the images whose
-/// relocations were incomplete (ABI-95).
+/// relocations were incomplete (ps4-abi ABI-95).
 #[derive(Debug, Clone, Default)]
 pub struct Swept {
     pub sites: Vec<Site>,
@@ -640,7 +640,7 @@ impl Progress {
 
 /// Everything that decides an image's result: the measuring code and the emulator it runs on, the
 /// library and the NIDs asked about, the image's own bytes, and the probe's configuration, all of
-/// it, so a field added to [`ProbeConfig`] enters the key without anyone remembering to (ABI-99).
+/// it, so a field added to [`ProbeConfig`] enters the key without anyone remembering to (ps4-abi ABI-99).
 /// A change to any of them is a different key, so an entry written under another is never read.
 fn cache_key(
     library: &str,
@@ -673,7 +673,7 @@ fn site_to_json(s: &Site) -> serde_json::Value {
     })
 }
 
-/// What `measured/` records of a corpus's incomplete relocations (ABI-95): every image whose
+/// What `measured/` records of a corpus's incomplete relocations (ps4-abi ABI-95): every image whose
 /// relocations the sandbox does not all apply, and what the sweep did with it.
 pub fn incomplete_record(incomplete: &[Incomplete]) -> serde_json::Value {
     serde_json::json!({
@@ -689,7 +689,7 @@ pub fn incomplete_record(incomplete: &[Incomplete]) -> serde_json::Value {
     })
 }
 
-/// An image's incomplete relocations, as `measured/` and the cache write them (ABI-95).
+/// An image's incomplete relocations, as `measured/` and the cache write them (ps4-abi ABI-95).
 pub fn incomplete_to_json(i: &Incomplete) -> serde_json::Value {
     serde_json::json!({
         "image": i.image,
@@ -909,7 +909,7 @@ fn sweep_image(
     let bytes = elf.as_slice();
     let image = callsites::Image::parse(bytes)?;
     let module = Module::parse_with(bytes, &sce::load_spec()).map_err(|e| e.to_string())?;
-    // ABI-95: an image with a relocation applied nowhere is not run; one whose relocations of a
+    // ps4-abi ABI-95: an image with a relocation applied nowhere is not run; one whose relocations of a
     // type probe-core does not apply are incomplete is run, and a site is left out only where a run
     // that reached it read such a word.
     let gaps = sce::relocation_gaps(&module)?;
@@ -940,7 +940,7 @@ fn sweep_image(
             incomplete,
         });
     }
-    // Every import's call sites, of any library: the calls a run's window counts (ABI-54).
+    // Every import's call sites, of any library: the calls a run's window counts (ps4-abi ABI-54).
     let every: BTreeSet<usize> = (0..image.imports.len()).collect();
     let all_sites = image.sites(&every);
     let import_calls: BTreeMap<u64, String> = all_sites
@@ -962,19 +962,19 @@ fn sweep_image(
     let name = name.to_string();
 
     // Each containing function is run once per mode, and every site in it read from that run. A
-    // site no ordinary run reached is tried again under each plant in turn (ABI-40).
+    // site no ordinary run reached is tried again under each plant in turn (ps4-abi ABI-40).
     let functions: BTreeSet<u64> = listed.iter().filter_map(|s| s.2).collect();
     let mut calls: BTreeMap<(u64, usize, usize), Readings> = BTreeMap::new();
-    // Keyed by the plant too: a site's detail comes from the run its readings come from (ABI-100).
+    // Keyed by the plant too: a site's detail comes from the run its readings come from (ps4-abi ABI-100).
     let mut details: BTreeMap<(u64, usize, usize, u64), Detail> = BTreeMap::new();
-    // ABI-48: which listed calls were passed one object in one run, by site.
+    // ps4-abi ABI-48: which listed calls were passed one object in one run, by site.
     let nids: BTreeMap<u64, String> = listed.iter().map(|s| (s.1, s.0.clone())).collect();
     let mut shared: BTreeMap<u64, BTreeSet<Shared>> = BTreeMap::new();
-    // ABI-54: per run, as `details` keys it, each site's neighbouring imports.
+    // ps4-abi ABI-54: per run, as `details` keys it, each site's neighbouring imports.
     let mut windows: BTreeMap<(u64, usize, usize, u64), Neighbours> = BTreeMap::new();
-    // ABI-160: per run, as `calls` keys it with the site, the constants in its argument registers.
+    // ps4-abi ABI-160: per run, as `calls` keys it with the site, the constants in its argument registers.
     let mut constants: BTreeMap<(u64, usize, u64), BTreeSet<CallConstant>> = BTreeMap::new();
-    // ABI-95: per run, as `calls` keys it, the unapplied relocations' words it read. Such a run
+    // ps4-abi ABI-95: per run, as `calls` keys it, the unapplied relocations' words it read. Such a run
     // still says which sites it reached; nothing else of it is kept.
     let mut tainted: BTreeMap<(u64, usize, usize), Vec<u64>> = BTreeMap::new();
     let mut prober = Prober::new(&module);
@@ -1035,7 +1035,7 @@ fn sweep_image(
                                 zero: call.zero,
                             });
                     }
-                    // ABI-100: probe-core's own record, not the clobber set, which a caller that
+                    // ps4-abi ABI-100: probe-core's own record, not the clobber set, which a caller that
                     // rewrote all six registers after a call leaves empty.
                     let first = !call.after_emulated;
                     let float = float_reading(call);
@@ -1087,7 +1087,7 @@ fn sweep_image(
                 .copied()
         };
         let (placeholder, zero) = (read(0), read(1));
-        // ABI-95: a run the readings come from read a word no loader left there.
+        // ps4-abi ABI-95: a run the readings come from read a word no loader left there.
         let words: BTreeSet<u64> = [(0, placeholder), (1, zero)]
             .iter()
             .filter(|(_, r)| r.is_some())
@@ -1258,7 +1258,7 @@ fn detail_from_json(v: &serde_json::Value) -> Option<Detail> {
     })
 }
 
-/// A call's value's first use, as `measured/` and the cache write it (ABI-28).
+/// A call's value's first use, as `measured/` and the cache write it (ps4-abi ABI-28).
 pub fn result_to_json(u: &ResultUse) -> serde_json::Value {
     match *u {
         ResultUse::Read {
@@ -1337,7 +1337,7 @@ mod tests {
         }
     }
 
-    /// ABI-100: the object a plant made up is no address the caller passed; one of the caller's
+    /// ps4-abi ABI-100: the object a plant made up is no address the caller passed; one of the caller's
     /// own arguments, its stack or its module is. The control is the same call with the plant's
     /// pointer replaced by the caller's first argument's.
     #[test]
@@ -1386,7 +1386,7 @@ mod tests {
         assert_eq!((0, 0), readings(&call([false; 6], [true; 6])));
     }
 
-    /// ABI-38: the float reading is 1 + the highest vector register not holding the marker, and a
+    /// ps4-abi ABI-38: the float reading is 1 + the highest vector register not holding the marker, and a
     /// site counts only as the integer reading does.
     #[test]
     fn the_float_reading_is_bounded_by_the_highest_register_not_clobbered() {
@@ -1430,7 +1430,7 @@ mod tests {
         }
     }
 
-    /// ABI-54: A, B, C, D, E, F, G called in one run: D's window is the three before and the three
+    /// ps4-abi ABI-54: A, B, C, D, E, F, G called in one run: D's window is the three before and the three
     /// after, A's has nothing before, and a call to no import neither counts nor ends a window. The
     /// control: the same calls in another order give other windows.
     #[test]
@@ -1536,7 +1536,7 @@ mod tests {
         assert_eq!(None, site_from_json(&serde_json::json!({"nid": "x"})));
     }
 
-    /// ABI-48: one stack address at two calls' positions in one run is a pair, both ways; the same
+    /// ps4-abi ABI-48: one stack address at two calls' positions in one run is a pair, both ways; the same
     /// call's position with itself is not. The controls: two addresses, a string, the thread's
     /// block, the plant's object and a call to another library pair nothing.
     #[test]
@@ -1663,7 +1663,7 @@ mod tests {
             ..ProbeConfig::default()
         };
         assert_ne!(key, cache_key("libkernel", &targets, &off, "sha", "a.sprx"));
-        // ABI-99: the plant decides the run with no caller plant (see `run` in sweep_image).
+        // ps4-abi ABI-99: the plant decides the run with no caller plant (see `run` in sweep_image).
         let mut plant = ProbeConfig::default();
         plant.plant[1] = Some(0);
         assert_ne!(

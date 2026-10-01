@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! SCE errno wrappers, read from the instruction stream (ABI-43). 73 `sce*` exports of libkernel at
+//! SCE errno wrappers, read from the instruction stream (ps4-abi ABI-43). 73 `sce*` exports of libkernel at
 //! firmware 11.00 are one template:
 //!
 //! ```text
 //!     push rbp ; mov rbp, rsp ; call F      every argument register untouched
 //!     test eax, eax ; js fail ; pop rbp ; ret
 //! fail:
-//!     call E ; mov ecx, [rax]               E is __error, by its NID (ABI-92): rcx = errno
+//!     call E ; mov ecx, [rax]               E is __error, by its NID (ps4-abi ABI-92): rcx = errno
 //!     lea eax, [rcx - 0x7ffe0000]           0x80020000 | errno
 //!     test ecx, ecx ; cmove eax, ecx ; pop rbp ; ret
 //! ```
@@ -17,11 +17,11 @@
 //! F's. Only this exact shape is recognised: a function that moves an argument first is not a
 //! wrapper of F, whatever it returns.
 //!
-//! [`forwarder`] recognises the plainer case of ABI-71: a function that hands every argument to F
+//! [`forwarder`] recognises the plainer case of ps4-abi ABI-71: a function that hands every argument to F
 //! and converts nothing (`call F; ud2`, `call F` and `ret`, or `jmp F`).
 //!
 //! [`stub_calls`] reads the direct calls a function makes to a syscall stub, and which argument
-//! registers reach each unchanged (ABI-85, decision-27).
+//! registers reach each unchanged (ps4-abi ABI-85, decision-27).
 
 use atlas_probe::{Insn, Module};
 use iced_x86::{
@@ -160,8 +160,8 @@ pub fn recognise(module: &Module, address: u64) -> Option<ErrnoWrapper> {
 }
 
 /// The function the template's failure path must call: `__error`, which returns the address of the
-/// calling thread's errno. Checked by its NID, the hash of this name (decision-8), so an export that
-/// merely sits at the address and hashes from another name is refused (ABI-92).
+/// calling thread's errno. Checked by its NID, the hash of this name (ps4-abi decision-8), so an export that
+/// merely sits at the address and hashes from another name is refused (ps4-abi ABI-92).
 pub const ERRNO_FUNCTION: &str = "__error";
 
 /// `__error`'s NID, if it is among `nids_at`, the NIDs exported at the address the failure path
@@ -172,7 +172,7 @@ pub fn errno_function_nid(nids_at: &[&str]) -> Option<String> {
     nids_at.contains(&want.as_str()).then_some(want)
 }
 
-/// How a forwarder hands over to its callee (ABI-71).
+/// How a forwarder hands over to its callee (ps4-abi ABI-71).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
     /// `call F ; ud2`: F does not return, and neither does the forwarder.
@@ -222,7 +222,7 @@ fn cmovne_eax_ecx(insn: &Instruction) -> bool {
         && insn.op1_register() == Register::ECX
 }
 
-/// A function that passes every argument register untouched to one callee (ABI-71).
+/// A function that passes every argument register untouched to one callee (ps4-abi ABI-71).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Forwarder {
     pub callee: u64,
@@ -321,7 +321,7 @@ pub fn forwarder(module: &Module, address: u64) -> Option<Forwarder> {
             }
             (Code::Nopd | Code::Nopq | Code::Nopw | Code::Nop_rm16 | Code::Nop_rm32, _) => {}
             (Code::Call_rel32_64, None) => called = Some(insn.near_branch_target()),
-            // SCE's conversion of a returned errno (ABI-71): the three instructions, lea and test
+            // SCE's conversion of a returned errno (ps4-abi ABI-71): the three instructions, lea and test
             // in either order, once, right after the call.
             (_, Some(_)) if after_call == 1 && (sce_bias(&insn) || test_eax(&insn)) => {
                 let (second, third) = (decoder.decode(), decoder.decode());
@@ -361,7 +361,7 @@ pub fn forwarder(module: &Module, address: u64) -> Option<Forwarder> {
 }
 
 /// The number of a syscall stub at `address`, when the code there is exactly `mov rax, imm32 ;
-/// mov r10, rcx ; syscall` (ABI-85), the shape of every one of libkernel's `__sys_*` exports. Any
+/// mov r10, rcx ; syscall` (ps4-abi ABI-85), the shape of every one of libkernel's `__sys_*` exports. Any
 /// other code is not a stub, and gives nothing.
 pub fn stub_number(module: &Module, address: u64) -> Option<u64> {
     let bytes = module.bytes_from(address).ok()?;
@@ -385,7 +385,7 @@ pub const ARGUMENT_REGISTERS: [Register; 6] = [
     Register::R9,
 ];
 
-/// One direct call to a syscall stub (ABI-85).
+/// One direct call to a syscall stub (ps4-abi ABI-85).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StubCall {
     /// The `call` instruction.
@@ -422,7 +422,7 @@ fn is_callee_saved(r: Register) -> bool {
 
 /// Every direct `call` to a syscall stub (see [`stub_number`]) in the function at `address`, read
 /// from the instruction stream over its `st_size` bytes, and which argument registers each passes
-/// unchanged (ABI-85). `None` when the function cannot be read under these rules: no `st_size`, an
+/// unchanged (ps4-abi ABI-85). `None` when the function cannot be read under these rules: no `st_size`, an
 /// undecodable instruction, a backward branch (so a loop) or an indirect jump.
 ///
 /// With no backward branch, every path from the entry to a call runs through lower addresses only,
@@ -551,7 +551,7 @@ pub fn stub_calls(module: &Module, address: u64, size: u64) -> Option<Vec<StubCa
     Some(out)
 }
 
-/// SCE's conversion of errno, found wherever it is (ABI-130): after a call to the errno function,
+/// SCE's conversion of errno, found wherever it is (ps4-abi ABI-130): after a call to the errno function,
 /// errno read through the pointer it returned, `0x80020000 | errno` made of it, and returned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ErrnoConversion {

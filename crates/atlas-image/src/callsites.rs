@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! An imported symbol → the GOT slot and PLT entry the module reaches it through → every place the
-//! module's code refers to it, each with the function it sits in. ABI-19: a port of orbsdk's
+//! module's code refers to it, each with the function it sits in. ps4-abi ABI-19: a port of orbsdk's
 //! `tools/orbis-callsites.py` (ORB-85), so the chain has no Python and no objdump in it.
 //!
 //! ⚠ THIS REPORTS ADDRESSES AND NOTHING ELSE. It never reads the argument set-up at a call site:
@@ -10,7 +10,7 @@
 //! and 32 of 40 times. The set-up is read by running to the call (atlas-probe), not by scanning.
 //!
 //! Carried from ps4-abi's `abi-core/src/callsites.rs` (ATL-5.5), all but `check_scope`: which
-//! titles a corpus may hold is the measurement's rule (decision-10, -13), not a fact of an image,
+//! titles a corpus may hold is the measurement's rule (ps4-abi decision-10, -13), not a fact of an image,
 //! and moves with the corpora (atlas-measure).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -227,7 +227,7 @@ impl<'a> Image<'a> {
         // ⚠ An import's `#lib#mod` ids name what the image imports: DT_SCE_IMPORT_LIB and
         // DT_SCE_NEEDED_MODULE. The ids of what it exports and of itself are another numbering, so
         // they are not read into these maps; an import naming only one of those resolves to none
-        // (ABI-91).
+        // (ps4-abi ABI-91).
         let mut libs = BTreeMap::new();
         let mut mods = BTreeMap::new();
         for &(t, v) in &tags {
@@ -404,7 +404,7 @@ impl<'a> Image<'a> {
 
     /// [`Self::sites`], and in the same pass every reference to one of `own`, addresses in this
     /// image (its exports): a direct call or jmp to one, or a rip-relative operand naming one
-    /// (ABI-65). A jmp that stays inside the function it lies in is a branch, not a reference.
+    /// (ps4-abi ABI-65). A jmp that stays inside the function it lies in is a branch, not a reference.
     pub fn sites_and_direct(
         &self,
         wanted: &BTreeSet<usize>,

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A module's global state, read out of its instruction stream (ABI-152): every instruction of the
+//! A module's global state, read out of its instruction stream (ps4-abi ABI-152): every instruction of the
 //! code ranges the caller names whose memory operand lands in a writable segment, with its width and
 //! direction. Nothing here is run: this is a listing read, `Static` evidence like
 //! [`crate::patterns`], never an observation.

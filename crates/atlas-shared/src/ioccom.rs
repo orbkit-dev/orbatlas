@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! An ioctl command decoded by FreeBSD's `sys/sys/ioccom.h` (ABI-165): its direction, group,
+//! An ioctl command decoded by FreeBSD's `sys/sys/ioccom.h` (ps4-abi ABI-165): its direction, group,
 //! number and parameter length, as `_IOR('S', 2, 68)` spells it. Display only: the C shows it as a
 //! comment, and nothing is declared from it. The constants are the header's, which a test holds to
 //! the pinned tree. Carried from ps4-abi's abi-core/src/ioccom.rs (ATL-5.8, decision-3's amendment),

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Caller corpora beyond the system modules, each in its own file (decision-10, ABI-25):
+//! Caller corpora beyond the system modules, each in its own file (ps4-abi decision-10, ABI-25):
 //! `measured/callers/<id>/<lib>.json`, schema `ps4-abi-callers/2`.
 //!
 //! The callee is measured once, in `measured/<lib>.json`, with the system modules as its callers.
@@ -21,7 +21,7 @@ pub const SCHEMA: &str = "ps4-abi-callers/2";
 /// The decision that admits PS4 retail titles as a class; every retail corpus file names it.
 pub const RETAIL_DECISION: &str = "decision-13";
 
-/// Whether `id` names a corpus the way decision-10 lays them out: lower-case letters, digits and
+/// Whether `id` names a corpus the way ps4-abi decision-10 lays them out: lower-case letters, digits and
 /// dashes. A retail title's corpus is `cusa-<titleid>`.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -34,7 +34,7 @@ pub fn valid_id(id: &str) -> bool {
 pub use atlas_shared::measured::{is_retail, rank};
 
 /// Refuse a title by its path when it is neither Sony's application (`NPXS`) nor a PS4 retail
-/// title (`CUSA`, decision-13): a component that is a title id with any other prefix, alone or
+/// title (`CUSA`, ps4-abi decision-13): a component that is a title id with any other prefix, alone or
 /// followed by a dash (`PPSA01341-app0`). Carried from ps4-abi's `callsites::check_scope`: which
 /// titles a corpus may hold is the measurement's rule, not a fact of an image.
 pub fn check_scope(path: &std::path::Path) -> Result<(), String> {
@@ -77,7 +77,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
     for (nid, record) in measured["functions"].as_object().into_iter().flatten() {
         // Only what the caller facts read of the callee: its floors, for a ceiling below one and
         // the positions a caller class is read at, and its classes, for a caller class against
-        // them (ABI-100).
+        // them (ps4-abi ABI-100).
         let mut r = json!({"not_established": {}, "assumptions": {}});
         if let Some(classes) = record.get("classes") {
             r["classes"] = classes.clone();
@@ -103,7 +103,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
         problems,
         incomplete,
     } = crate::ceilings::sweep(library, &targets, request.corpus, &base);
-    // ABI-121: each caller image's SDK, from its process param; at a gated function a site counts
+    // ps4-abi ABI-121: each caller image's SDK, from its process param; at a gated function a site counts
     // only toward the arm its image's SDK selects, and the record's own ceilings are the declared
     // arm's.
     let labels: BTreeSet<&str> = sites.iter().map(|s| s.image.as_str()).collect();
@@ -144,7 +144,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
         if r.get("callers").is_none() {
             r["callers"] = json!([]);
         }
-        // ABI-121: every caller entry names its image's SDK, or "unknown" where it has no param.
+        // ps4-abi ABI-121: every caller entry names its image's SDK, or "unknown" where it has no param.
         for c in r["callers"].as_array_mut().into_iter().flatten() {
             let id = c["id"].as_str().unwrap_or("");
             c["sdk"] = sdk_of.get(id).cloned().unwrap_or_else(|| json!("unknown"));
@@ -162,7 +162,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
         kept.insert(nid, r);
     }
     // A structure record here is what its callers show and nothing of the callee's: their writes,
-    // and the objects they passed on to another function (ABI-48).
+    // and the objects they passed on to another function (ps4-abi ABI-48).
     for record in structures.values_mut() {
         if let Some(o) = record.as_object_mut() {
             o.retain(|k, _| matches!(k.as_str(), "from" | "caller_writes" | "shared_objects"));

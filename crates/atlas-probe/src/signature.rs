@@ -33,15 +33,15 @@ pub enum Evidence {
     Returned { bits: u8 },
     /// At a call the function made from its own code (depth 0), before the callee ran, the planted
     /// value — or `bits` of it — was in argument register `position`, not its own: the function read
-    /// it to put it there. See decision-1 for why depth 0 and not wherever a value arrives.
+    /// it to put it there. See ps4-abi decision-4 (sigprobe's decision-1) for why depth 0 and not wherever a value arrives.
     MovedBeforeCall { at: u64, position: u8, bits: u8 },
     /// The planted value reached syscall `nr` in argument position `position`, and the caller's
     /// kernel table says that syscall reads that position. Established by the table as much as by
-    /// the run; see decision-1.
+    /// the run; see ps4-abi decision-4 (sigprobe's decision-1).
     PassedToSyscall { nr: u64, position: u8 },
     /// The planted value, or `bits` of it, was written by the function's own code (the store at
     /// `store_at`) into memory whose address argument position `position` of `to` then held:
-    /// `offset` bytes past it, within the bytes the function wrote there contiguously (ABI-125).
+    /// `offset` bytes past it, within the bytes the function wrote there contiguously (ps4-abi ABI-125).
     /// A use through memory, never merged with a use in a register.
     StoredAndPassed {
         store_at: u64,
@@ -50,12 +50,12 @@ pub enum Evidence {
         bits: u8,
         to: Receiver,
     },
-    /// The vector register was read before anything wrote it (ABI-38): by the function's own code,
+    /// The vector register was read before anything wrote it (ps4-abi ABI-38): by the function's own code,
     /// or by a callee it ran for real (`in_callee`) and passed it on to. Floats only.
     ReadBeforeWrite { at: u64, in_callee: bool },
     /// The integer register's value, before anything wrote the register, was read by an instruction
     /// of the function's own code that does more than move it — an operand of arithmetic or of a
-    /// compare, or an address (ABI-130). `bits` of it were read; `copied_at` is the move that copied
+    /// compare, or an address (ps4-abi ABI-130). `bits` of it were read; `copied_at` is the move that copied
     /// it into the register read, when it was not read in its own. A move alone is not this.
     ReadAsOperand {
         at: u64,
@@ -77,7 +77,7 @@ impl Evidence {
     }
 }
 
-/// What received a pointer to memory a planted value was stored in (ABI-125).
+/// What received a pointer to memory a planted value was stored in (ps4-abi ABI-125).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Receiver {
     /// A call the function made from its own code, at `at`, to `target` (`None` when indirect).
@@ -174,12 +174,12 @@ pub struct SyscallSeen {
     pub kernel_arity: Option<usize>,
     /// Per syscall argument position: the field of a pointer argument whose contents are there.
     pub fields: [Option<FieldCarried>; 6],
-    /// Per syscall argument position: which integer arguments its value derives from (ABI-144).
+    /// Per syscall argument position: which integer arguments its value derives from (ps4-abi ABI-144).
     pub taint: [Option<crate::taint::Taint>; 6],
 }
 
 /// A register holding what a load read through a pointer argument, unchanged since but for
-/// narrowing moves (ABI-77): the field's contents, arriving at a call or a syscall.
+/// narrowing moves (ps4-abi ABI-77): the field's contents, arriving at a call or a syscall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FieldCarried {
     /// The pointer argument read through.
@@ -208,34 +208,34 @@ pub struct CallSeen {
     /// for an argument or as scratch alike. Never true where `clobbered` is.
     pub set: [bool; 6],
     /// Per position: whether it still holds the marker an earlier emulated call left there, so the
-    /// function provably did not set it for this call (decision-7).
+    /// function provably did not set it for this call (ps4-abi decision-7).
     pub clobbered: [bool; 6],
     /// Whether a call the probe emulated returned earlier in this run: an import, or a call into a
     /// planted value or a probe region, answered by returning (`Sandbox::emulate_return`). ⚠ Only
     /// those: a value a probe read answered, or a syscall's result, may have steered the function
-    /// too and is not counted here (ABI-111).
+    /// too and is not counted here (ps4-abi ABI-111).
     pub after_emulated: bool,
     /// Per position: whether it held an address of the run's stack, of the module, or of a probe
-    /// region the function was given — memory a pointer points at (ABI-41).
+    /// region the function was given — memory a pointer points at (ps4-abi ABI-41).
     pub address: [bool; 6],
     /// Per position: whether it held a value read from the thread block, or a pointer into it: the
-    /// thread's, not an argument the function computed (ABI-34).
+    /// thread's, not an argument the function computed (ps4-abi ABI-34).
     pub thread: [bool; 6],
-    /// Per position: the value the register held (ABI-42), to compare one call's arguments with
+    /// Per position: the value the register held (ps4-abi ABI-42), to compare one call's arguments with
     /// another's in the same run.
     pub values: [u64; 6],
     /// Per position: the NUL-terminated text it pointed at, when it pointed into the module at up
-    /// to 512 printable bytes (ABI-42): a format string, a name.
+    /// to 512 printable bytes (ps4-abi ABI-42): a format string, a name.
     pub strings: [Option<String>; 6],
-    /// Per position: the field of a pointer argument whose contents it holds (ABI-77).
+    /// Per position: the field of a pointer argument whose contents it holds (ps4-abi ABI-77).
     pub fields: [Option<FieldCarried>; 6],
     /// Per position: whether it held zero, which a NULL pointer and an integer 0 both are.
     pub zero: [bool; 6],
     /// Per vector argument register `xmm0`…`xmm7`: whether it still holds the marker an earlier
-    /// emulated call left there (ABI-38).
+    /// emulated call left there (ps4-abi ABI-38).
     pub xmm_clobbered: [bool; 8],
     /// How many eightbytes above `rsp` the function's own code wrote since its previous call, pushes
-    /// included: 1 + the highest, or 0. Outgoing stack arguments are among them (ABI-31).
+    /// included: 1 + the highest, or 0. Outgoing stack arguments are among them (ps4-abi ABI-31).
     pub stack_written: usize,
     /// Per position: the imported symbol whose placeholder, or a value read through it, is there.
     /// Not an argument, and not real data: another module's.
@@ -244,13 +244,13 @@ pub struct CallSeen {
     /// (`ProbeConfig::trace_calls`); `None` for one nothing wrote since entry, or when not traced.
     pub writers: [Option<crate::trace::RegWriter>; 6],
     /// Per position: the constant the function's own code loaded there, the value being
-    /// [`Self::values`]'; `None` for anything else, a value computed, read or passed on (ABI-160).
+    /// [`Self::values`]'; `None` for anything else, a value computed, read or passed on (ps4-abi ABI-160).
     pub constants: [Option<crate::trace::Constant>; 6],
     /// Per position holding a pointer to the stack or the module: the bytes written there before
     /// the call, and by which instruction. Empty when not traced.
     pub buffers: Vec<CallBuffer>,
     /// Per position: which integer arguments its value derives from, and whether it is one of them
-    /// unchanged or computed from them (ABI-144). On every run.
+    /// unchanged or computed from them (ps4-abi ABI-144). On every run.
     pub taint: [Option<crate::taint::Taint>; 6],
 }
 
@@ -290,7 +290,7 @@ pub enum End {
     },
     /// `hlt` or port I/O.
     Privileged { addr: u64 },
-    /// A read-modify-write of a probe, import or thread region the sandbox could not run (ABI-101):
+    /// A read-modify-write of a probe, import or thread region the sandbox could not run (ps4-abi ABI-101):
     /// `addr` is the instruction. Never a budget: the run stopped there, not in a loop.
     ReadModifyWrite { addr: u64 },
 }
@@ -304,11 +304,11 @@ pub struct Signature {
     /// Vector-register arguments observed.
     pub floats: Vec<Arg>,
     /// Stack argument slots above the return address that some run read before writing, as
-    /// `(slot, widest read in bits)`: eightbyte `k` is at `[rsp + 8 + 8k]` at entry (ABI-31). Not
+    /// `(slot, widest read in bits)`: eightbyte `k` is at `[rsp + 8 + 8k]` at entry (ps4-abi ABI-31). Not
     /// integer arguments: a struct passed by value, or a ninth float, arrives there too.
     pub stack_reads: Vec<(usize, u8)>,
     /// Vector argument registers some run left untouched until control passed to something the
-    /// probe does not run, which may have read them (ABI-38). Silence about those positions.
+    /// probe does not run, which may have read them (ps4-abi ABI-38). Silence about those positions.
     pub floats_forwarded: Vec<usize>,
     /// Accesses observed through pointer arguments. Observations only.
     pub fields: Vec<Field>,
@@ -320,21 +320,21 @@ pub struct Signature {
     /// Accesses to imported symbols' placeholders.
     pub imports: Vec<ImportUse>,
     /// How each run that returned left the function: the `ret`, and who last wrote `rax` before it
-    /// (ABI-18). A run that left by a tail call, or never returned, adds nothing.
+    /// (ps4-abi ABI-18). A run that left by a tail call, or never returned, adds nothing.
     pub returns: Vec<crate::trace::ReturnSeen>,
     /// For each call the probe emulated, the function's first use of the value it left in `rax`
-    /// (ABI-28). A value still unused when the run ended adds nothing.
+    /// (ps4-abi ABI-28). A value still unused when the run ended adds nothing.
     pub call_results: Vec<crate::trace::CallResult>,
     /// What applying the module's relocations did.
     pub relocations: crate::sandbox::RelocSummary,
-    /// Module addresses of the words of relocations not applied that any run read (ABI-95): what
+    /// Module addresses of the words of relocations not applied that any run read (ps4-abi ABI-95): what
     /// was there is the file's bytes, not what a loader would have written.
     pub unapplied_reads: Vec<u64>,
     /// Values the probe chose where the run needed one and nothing observed supplied it.
     pub assumptions: Assumptions,
     pub end: End,
     /// A run that did not return, ended inside the callee of this call of the function's own code
-    /// (ABI-144): what a caller may answer instead of running, to reach the code after it.
+    /// (ps4-abi ABI-144): what a caller may answer instead of running, to reach the code after it.
     pub ended_in_call: Option<EndedInCall>,
     /// Runs made: one, plus one for each argument found to be a pointer by faulting.
     pub runs: usize,
@@ -395,7 +395,7 @@ pub struct BufferWrite {
 }
 
 /// The call of the function's own code whose callee the last run was inside when it ended
-/// (ABI-144): a trap, a fault or the budget there, not in the function's own code.
+/// (ps4-abi ABI-144): a trap, a fault or the budget there, not in the function's own code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EndedInCall {
     /// Module address of the call instruction.

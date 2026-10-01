@@ -3,10 +3,10 @@
 
 //! What a function wrote before a call it made: which instruction last wrote each argument
 //! register, and every write to memory, so that the bytes a pointer argument points at can be
-//! attributed to the instructions that put them there. ABI-24.
+//! attributed to the instructions that put them there. ps4-abi ABI-24.
 //!
-//! And, on every run, which instruction last wrote `rax` before the function returned (ABI-18),
-//! and what happened first to each vector argument register (ABI-38).
+//! And, on every run, which instruction last wrote `rax` before the function returned (ps4-abi ABI-18),
+//! and what happened first to each vector argument register (ps4-abi ABI-38).
 //!
 //! Observations of the path the run took, nothing more. A buffer's bytes written are what this
 //! caller passes, not the size of the type it passes; a register's last write width is the width
@@ -31,7 +31,7 @@ pub(crate) const ARG_REGS: [IcedReg; INT_ARGS] = [
     IcedReg::R9,
 ];
 
-/// Eightbytes above the return address watched as stack arguments (ABI-31).
+/// Eightbytes above the return address watched as stack arguments (ps4-abi ABI-31).
 pub const STACK_SLOTS: usize = 16;
 
 /// Writes kept per run. A run that writes more loses the oldest, and says so.
@@ -50,11 +50,11 @@ pub enum RegWriter {
     /// A call the function made and the callee ran for real: whatever the register holds, the
     /// callee may have left it, and a SysV caller cannot rely on it.
     Callee { call_at: u64 },
-    /// A call the probe emulated, which overwrote it with the clobber marker (decision-7).
+    /// A call the probe emulated, which overwrote it with the clobber marker (ps4-abi decision-7).
     Emulated,
 }
 
-/// A constant the function's own code loaded into a register before a call (ABI-160): the load's
+/// A constant the function's own code loaded into a register before a call (ps4-abi ABI-160): the load's
 /// module address, and the width it wrote, 32 or 64 (a 32-bit write zero-extends). The value is the
 /// register's at the call: nothing wrote it since.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -63,7 +63,7 @@ pub struct Constant {
     pub bits: u8,
 }
 
-/// Who last wrote `rax` before the function returned (ABI-18). "Nothing since entry" is `None`
+/// Who last wrote `rax` before the function returned (ps4-abi ABI-18). "Nothing since entry" is `None`
 /// beside it, not a variant: the register still holds what the probe planted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReturnWriter {
@@ -85,7 +85,7 @@ pub enum ReturnWriter {
     Syscall { at: u64 },
 }
 
-/// What happened first to a vector argument register on one run (ABI-38). A register nothing
+/// What happened first to a vector argument register on one run (ps4-abi ABI-38). A register nothing
 /// touched has no entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum XmmFirst {
@@ -110,11 +110,11 @@ pub struct ReturnSeen {
     /// module's value, as a stack-protector check leaves it, and nothing the function computed.
     pub import: bool,
     /// `rax` at the return holds a value read from the thread block: the thread's, not computed
-    /// here (ABI-34).
+    /// here (ps4-abi ABI-34).
     pub thread: bool,
 }
 
-/// How the function's own code first used `rax` after a call the probe emulated (ABI-28): what
+/// How the function's own code first used `rax` after a call the probe emulated (ps4-abi ABI-28): what
 /// one caller does with a callee's return value, on the path the run took.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ResultUse {
@@ -149,7 +149,7 @@ pub struct CallResult {
 }
 
 /// What a general register holds when a load put it there and nothing but moves touched it since
-/// (ABI-77): the address read, and the width. Kept on every run, like `rax`'s writer.
+/// (ps4-abi ABI-77): the address read, and the width. Kept on every run, like `rax`'s writer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Loaded {
     /// The guest address the load read.
@@ -225,32 +225,32 @@ pub struct Trace {
     /// function by a jump the probe answered as a call (a tail call).
     last: Option<u64>,
     tail: bool,
-    /// The emulated call whose value in `rax` nothing has used yet, and every use seen (ABI-28).
+    /// The emulated call whose value in `rax` nothing has used yet, and every use seen (ps4-abi ABI-28).
     pending: Option<u64>,
     results: Vec<CallResult>,
     xmm: [Option<XmmFirst>; FLOAT_ARGS],
     /// `rsp` at entry, where the return address is: stack argument `k` is at `entry_rsp + 8 + 8k`.
     entry_rsp: u64,
     /// Per stack argument slot, the widest read the function's own code made of it before writing
-    /// it (ABI-31).
+    /// it (ps4-abi ABI-31).
     stack_reads: [Option<u8>; STACK_SLOTS],
     stack_written: [bool; STACK_SLOTS],
     /// Every write the function's own code made since its last call, pushes included: the outgoing
     /// stack arguments of the next call are among them.
     outgoing: VecDeque<(u64, u64)>,
-    /// Per general register, in [`GPRS`]' order: the load its value came from (ABI-77).
+    /// Per general register, in [`GPRS`]' order: the load its value came from (ps4-abi ABI-77).
     loaded: [Option<Loaded>; 16],
     /// Guest ranges whose reads are recorded, sorted by start, and the starts of those the run read
-    /// (ABI-95). Kept across runs; what was read is not.
+    /// (ps4-abi ABI-95). Kept across runs; what was read is not.
     watched: Vec<(u64, u64)>,
     watched_read: BTreeSet<u64>,
-    /// Per general register, in [`GPRS`]' order: the integer argument whose value it holds (ABI-130).
+    /// Per general register, in [`GPRS`]' order: the integer argument whose value it holds (ps4-abi ABI-130).
     held: [Option<Held>; 16],
     operand_reads: [Option<OperandRead>; INT_ARGS],
     /// Per general register, in [`GPRS`]' order: the constant the function's own code loaded into
-    /// it (ABI-160). Kept on every run.
+    /// it (ps4-abi ABI-160). Kept on every run.
     constants: [Option<Constant>; 16],
-    /// What each register and byte of memory derives from (ABI-144).
+    /// What each register and byte of memory derives from (ps4-abi ABI-144).
     taint: crate::taint::Tainting,
     info: InstructionInfoFactory,
 }
@@ -286,7 +286,7 @@ impl Trace {
     }
 
     /// Record, on every run from now on, which of `ranges` (guest start, length) any instruction
-    /// reads, the function's own or a callee's that runs for real (ABI-95).
+    /// reads, the function's own or a callee's that runs for real (ps4-abi ABI-95).
     pub fn watch_reads(&mut self, mut ranges: Vec<(u64, u64)>) {
         ranges.sort_unstable();
         self.watched = ranges;
@@ -501,8 +501,8 @@ impl Trace {
 }
 
 /// Log every write `insn` makes to memory, the function's own and a callee's, on every run: the
-/// bytes a pointer argument points at are attributed from it (ABI-24), and a planted value stored
-/// by the function's own code and passed on by address is found in it (ABI-125).
+/// bytes a pointer argument points at are attributed from it (ps4-abi ABI-24), and a planted value stored
+/// by the function's own code and passed on by address is found in it (ps4-abi ABI-125).
 fn log_writes(
     log: &mut VecDeque<MemWrite>,
     dropped: &mut bool,
@@ -572,7 +572,7 @@ fn log_writes(
 }
 
 /// The register `insn` writes whole with a value a load read or a register a load filled, and what
-/// it then holds (ABI-77). A move, zero- or sign-extending or not, keeps a value what it was;
+/// it then holds (ps4-abi ABI-77). A move, zero- or sign-extending or not, keeps a value what it was;
 /// anything else computes a new one, and a write narrower than 32 bits merges with the old.
 fn moved_load(
     loaded: &[Option<Loaded>; 16],
@@ -624,7 +624,7 @@ fn moved_load(
 }
 
 impl Trace {
-    /// What general register `r` holds, when a load put it there (ABI-77).
+    /// What general register `r` holds, when a load put it there (ps4-abi ABI-77).
     pub fn loaded(&self, r: IcedReg) -> Option<Loaded> {
         self.loaded[gpr_slot(r)?]
     }
@@ -639,7 +639,7 @@ struct StackArea<'a> {
 }
 
 impl StackArea<'_> {
-    /// Reads and writes of the stack argument area, and every write since the last call (ABI-31).
+    /// Reads and writes of the stack argument area, and every write since the last call (ps4-abi ABI-31).
     fn step(self, info: &iced_x86::InstructionInfo, reg: &impl Fn(Reg) -> u64) {
         let first = self.entry_rsp.wrapping_add(8);
         let area = first..first + 8 * STACK_SLOTS as u64;
@@ -728,7 +728,7 @@ impl Trace {
     /// by returning from it. `depth` is the call depth before that return: 1 for a call the
     /// function's own code made, 0 for a jump, which is a tail call and leaves the function.
     pub fn emulated(&mut self, depth: i64) {
-        // The value the probe returned is no argument's (ABI-144).
+        // The value the probe returned is no argument's (ps4-abi ABI-144).
         self.taint.clear(&[IcedReg::RAX]);
         for x in self.xmm.iter_mut().filter(|x| x.is_none()) {
             *x = Some(XmmFirst::Forwarded);
@@ -762,17 +762,17 @@ impl Trace {
     }
 
     /// The probe overwrote the argument registers after a call it answered: what they hold is no
-    /// argument's (ABI-144). Kept on every run.
+    /// argument's (ps4-abi ABI-144). Kept on every run.
     pub fn taint_clobbered(&mut self) {
         self.taint.clear(&ARG_REGS);
     }
 
-    /// The probe answered a syscall (ABI-144): what it leaves in the registers is no argument's.
+    /// The probe answered a syscall (ps4-abi ABI-144): what it leaves in the registers is no argument's.
     pub fn taint_syscall_returned(&mut self) {
         self.taint.syscall_returned();
     }
 
-    /// What general register `r` derives from (ABI-144). Kept on every run.
+    /// What general register `r` derives from (ps4-abi ABI-144). Kept on every run.
     pub fn taint(&self, r: Reg) -> Option<crate::taint::Taint> {
         self.taint.of(r)
     }
@@ -783,7 +783,7 @@ impl Trace {
     }
 
     /// The probe overwrote the argument registers, whether or not calls are traced: no constant of
-    /// the function's is left in them (ABI-160).
+    /// the function's is left in them (ps4-abi ABI-160).
     pub fn forget_argument_constants(&mut self) {
         for r in ARG_REGS {
             if let Some(s) = gpr_slot(r) {
@@ -797,14 +797,14 @@ impl Trace {
         self.regs
     }
 
-    /// Every write that reached `[start, start + len)`, oldest first. Kept on every run (ABI-125).
+    /// Every write that reached `[start, start + len)`, oldest first. Kept on every run (ps4-abi ABI-125).
     pub fn writes_into(&self, start: u64, len: u64) -> impl Iterator<Item = &MemWrite> {
         self.writes.iter().filter(move |w| {
             w.guest < start.saturating_add(len) && w.guest.saturating_add(w.len) > start
         })
     }
 
-    /// What happened first to each vector argument register on this run (ABI-38).
+    /// What happened first to each vector argument register on this run (ps4-abi ABI-38).
     pub fn xmm(&self) -> [Option<XmmFirst>; FLOAT_ARGS] {
         self.xmm
     }
@@ -816,7 +816,7 @@ impl Trace {
 }
 
 impl Trace {
-    /// Every emulated call's value and its first use, in the order they were settled (ABI-28). A
+    /// Every emulated call's value and its first use, in the order they were settled (ps4-abi ABI-28). A
     /// value still unused when the run ended is not here: the run did not show what happens to it.
     pub fn results(&self) -> &[CallResult] {
         &self.results
@@ -825,7 +825,7 @@ impl Trace {
 
 /// Compares whose result does not depend on their sources when every register operand is the same:
 /// `pcmpeqd xmm0, xmm0` sets all ones and reads nothing. iced lists the xor and sub idioms as writes
-/// already, but these as reads; libkernel's sigfillset opens with one (ABI-38).
+/// already, but these as reads; libkernel's sigfillset opens with one (ps4-abi ABI-38).
 const ALL_ONES: [Mnemonic; 8] = [
     Mnemonic::Pcmpeqb,
     Mnemonic::Pcmpeqw,
@@ -858,7 +858,7 @@ fn vector_arg(r: IcedReg) -> Option<usize> {
         .filter(|&n| n < FLOAT_ARGS)
 }
 
-/// Record the first read or write of each vector argument register `insn` makes (ABI-38).
+/// Record the first read or write of each vector argument register `insn` makes (ps4-abi ABI-38).
 fn xmm_step(
     xmm: &mut [Option<XmmFirst>; FLOAT_ARGS],
     insn: &Instruction,
@@ -978,7 +978,7 @@ fn first_use(insn: &Instruction, info: &iced_x86::InstructionInfo, at: u64) -> O
     writes_rax.then_some(ResultUse::Overwritten { at })
 }
 
-/// An argument register's value, where the function's own code holds it (ABI-130): the argument it
+/// An argument register's value, where the function's own code holds it (ps4-abi ABI-130): the argument it
 /// is, the low bits of it that are still the argument's, and the move that copied it there, if one
 /// did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -989,7 +989,7 @@ struct Held {
 }
 
 /// The first read of an integer argument's value by an instruction of the function's own code that
-/// does more than move it (ABI-130): an operand of arithmetic or of a compare, or an address.
+/// does more than move it (ps4-abi ABI-130): an operand of arithmetic or of a compare, or an address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OperandRead {
     /// Module address of the reading instruction.
@@ -1001,7 +1001,7 @@ pub struct OperandRead {
 }
 
 /// Instructions that move a register's value without using it: to another register, to memory or
-/// onto the stack. What a move copied is a use only once it is read (ABI-130).
+/// onto the stack. What a move copied is a use only once it is read (ps4-abi ABI-130).
 fn moves_value(m: Mnemonic) -> bool {
     use Mnemonic::*;
     matches!(
@@ -1058,7 +1058,7 @@ fn explicit_reads(insn: &Instruction, info: &iced_x86::InstructionInfo) -> Vec<(
 
 impl Trace {
     /// Where the integer arguments' values are, and which the function's own code has read
-    /// (ABI-130). `insn` is about to execute at depth 0.
+    /// (ps4-abi ABI-130). `insn` is about to execute at depth 0.
     fn operand_step(&mut self, insn: &Instruction, at: u64) {
         let info = self.info.info(insn);
         let m = insn.mnemonic();
@@ -1151,7 +1151,7 @@ impl Trace {
     }
 
     /// Per integer argument register: the constant the function's own code loaded there and nothing
-    /// has written since (ABI-160).
+    /// has written since (ps4-abi ABI-160).
     pub fn constants(&self) -> [Option<Constant>; INT_ARGS] {
         std::array::from_fn(|p| gpr_slot(ARG_REGS[p]).and_then(|s| self.constants[s]))
     }
@@ -1172,13 +1172,13 @@ impl Trace {
     }
 
     /// The first read of each integer argument's value by the function's own code that did more than
-    /// move it (ABI-130).
+    /// move it (ps4-abi ABI-130).
     pub fn operand_reads(&self) -> [Option<OperandRead>; INT_ARGS] {
         self.operand_reads
     }
 }
 
-/// The register `insn` leaves holding a constant, and the load it came from (ABI-160): a `mov`
+/// The register `insn` leaves holding a constant, and the load it came from (ps4-abi ABI-160): a `mov`
 /// of an immediate or a zeroing `xor`/`sub` of a register with itself, at 32 or 64 bits so that
 /// every bit is the instruction's, or a `mov` from a register holding one. Anything narrower
 /// leaves bits the instruction did not write, and is no constant.

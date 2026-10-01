@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! One module in, `measured/<lib>.json` out, deterministically. ABI-1, ported in ABI-13.
+//! One module in, `measured/<lib>.json` out, deterministically. ps4-abi ABI-1, ported in ps4-abi ABI-13.
 //!
 //! This loops, aggregates, attributes and writes. What it measures, `atlas-probe` measures: the SCE
 //! knowledge reaches `atlas-probe` as a `LoadSpec` (`sce::load_spec`), never as constants inside it.
@@ -46,7 +46,7 @@ pub const MEASURING_DIGEST: &str = env!("ORBATLAS_MEASURING_DIGEST");
 pub const MEASURING_SOURCES: &str = env!("ORBATLAS_MEASURING_SOURCES");
 
 // ⚠ Which task produced a number is provenance of the same kind as the method, and the generated
-// header names it (ABI-4 AC3).
+// header names it (ps4-abi ABI-4 AC3).
 const TASK: &str = "ABI-1";
 const TASK_VARIADIC: &str = "ABI-6";
 const TASK_WRAPPER: &str = "ABI-5";
@@ -85,7 +85,7 @@ const A_KERNEL_TABLE: &str = "an argument counted only because it reached a sysc
     call, not that Sony kept its arguments";
 const TASK_KERNEL_TABLE: &str = "ABI-89";
 
-/// The part of a run's floor that FreeBSD's syscall table alone gave (ABI-89): the floor the
+/// The part of a run's floor that FreeBSD's syscall table alone gave (ps4-abi ABI-89): the floor the
 /// function's own uses give, and each syscall whose table row counted an argument at or above it.
 /// None when the function's own uses give the whole floor. `freebsd_name` and `corroborated_by`
 /// are filled once every export is measured ([`corroborate_kernel_floors`]).
@@ -160,7 +160,7 @@ const A_THROUGH_MEMORY: &str = "that what receives the address reads the bytes t
 const TASK_THROUGH_MEMORY: &str = "ABI-125";
 
 /// 1 + the highest argument a use in a register or through a probe region showed: every observed
-/// use but `stored_and_passed` (ABI-125).
+/// use but `stored_and_passed` (ps4-abi ABI-125).
 fn register_floor(report: &Value) -> u64 {
     report["ints"]
         .as_array()
@@ -179,7 +179,7 @@ fn register_floor(report: &Value) -> u64 {
         .map_or(0, |i| i + 1)
 }
 
-/// The arguments at or above `from` a use through memory showed (ABI-125), each with its uses as
+/// The arguments at or above `from` a use through memory showed (ps4-abi ABI-125), each with its uses as
 /// the run recorded them.
 fn through_memory_arguments(report: &Value, from: u64) -> Vec<Value> {
     report["ints"]
@@ -203,7 +203,7 @@ fn through_memory_arguments(report: &Value, from: u64) -> Vec<Value> {
         .collect()
 }
 
-/// The part of a run's floor that only uses through memory gave (ABI-125): the floor the uses in
+/// The part of a run's floor that only uses through memory gave (ps4-abi ABI-125): the floor the uses in
 /// registers give (or `at_least`, a floor another run of the function's own code gave), and each
 /// argument at or above it that a store passed on by address showed. None when nothing through
 /// memory reaches above it.
@@ -245,7 +245,7 @@ const A_THROUGH_OPERANDS: &str = "that compiled code reads an argument register 
 const TASK_THROUGH_OPERANDS: &str = "ABI-130";
 
 /// 1 + the highest argument a use in a register or through a probe region showed, other than a
-/// read as an operand (ABI-130).
+/// read as an operand (ps4-abi ABI-130).
 fn other_floor(report: &Value) -> u64 {
     report["ints"]
         .as_array()
@@ -269,7 +269,7 @@ fn other_floor(report: &Value) -> u64 {
         .map_or(0, |i| i + 1)
 }
 
-/// The part of a run's floor that only reads as an operand gave (ABI-130): the floor every other
+/// The part of a run's floor that only reads as an operand gave (ps4-abi ABI-130): the floor every other
 /// use in a register gives (or `at_least`, one another run gave), and each argument at or above it
 /// that an operand read showed, with the first such read. None when no operand read reaches above.
 fn through_operands_fact(report: &Value, at_least: u64) -> Option<Value> {
@@ -318,7 +318,7 @@ fn issued_numbers(record: &Value) -> BTreeSet<u64> {
 }
 
 /// Names each syscall a floor's `kernel_table` holds by FreeBSD's row, and looks for the export that
-/// corroborates it (decision-28): one whose NID hashes a form of that name and that issues that
+/// corroborates it (ps4-abi decision-28): one whose NID hashes a form of that name and that issues that
 /// number and no other.
 fn corroborate_kernel_floors(functions: &mut Map<String, Value>, table: &KernelTable) {
     let issued: BTreeMap<String, BTreeSet<u64>> = functions
@@ -452,14 +452,14 @@ pub struct Options {
     pub import_return: ImportReturn,
     pub budget: Option<u64>,
     /// FreeBSD's syscall table, when a run should count an argument that only reaches a syscall
-    /// (decision-4) and each function reaching one should get a thin-wrapper verdict (ABI-5).
+    /// (ps4-abi decision-4) and each function reaching one should get a thin-wrapper verdict (ps4-abi ABI-5).
     pub kernel_table: Option<KernelTable>,
-    /// Caller images to take arity ceilings from (ABI-7, decision-7).
+    /// Caller images to take arity ceilings from (ps4-abi ABI-7, decision-7).
     pub callers: Option<crate::ceilings::Corpus>,
-    /// Other images of the same library (ABI-149), each measured beside this one and compared with
+    /// Other images of the same library (ps4-abi ABI-149), each measured beside this one and compared with
     /// it, recorded under `other_images`; the file speaks for this image.
     pub other_images: Vec<PathBuf>,
-    /// Other images of the same library loaded only by a system process (ABI-154), measured and
+    /// Other images of the same library loaded only by a system process (ps4-abi ABI-154), measured and
     /// compared as `other_images` are, recorded with the role `system`.
     pub system_images: Vec<PathBuf>,
 }
@@ -493,7 +493,7 @@ fn other_image_flag(role: crate::images::Role) -> &'static str {
 #[derive(Debug, Clone, Default)]
 pub struct KernelTable {
     pub arity: BTreeMap<u64, usize>,
-    /// Each number's row, for the name FreeBSD gives it (ABI-89).
+    /// Each number's row, for the name FreeBSD gives it (ps4-abi ABI-89).
     pub rows: BTreeMap<u64, atlas_external::freebsd::Syscall>,
     /// The FreeBSD commit the file was read at.
     pub commit: String,
@@ -556,7 +556,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     let mut pins = Vec::new();
     // The firmware and the console path are facts about the user's dump: passed, or read from where
     // the image lies in the store, <store>/<platform>/firmware/<firmware>/<console path>
-    // (ABI-50, decision-32). No database is read for them (decision-16).
+    // (ps4-abi ABI-50, decision-32). No database is read for them (ps4-abi decision-16).
     let (placed_firmware, placed_path) = placement(path);
     let firmware = options.firmware.clone().or(placed_firmware);
     let source_path = options.source_path.clone().or(placed_path);
@@ -629,19 +629,19 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
     });
     let image_sha = sha256_hex(&bytes);
-    // ABI-160: the constants each export's own run passed to another export of this image.
+    // ps4-abi ABI-160: the constants each export's own run passed to another export of this image.
     let mut constants: Vec<ConstantSite> = Vec::new();
     let reader = SdkReader::of(&elf, &image);
     let mut functions = Map::new();
     let mut structures = Map::new();
-    // One sandbox for the whole module, reset between runs (ABI-21).
+    // One sandbox for the whole module, reset between runs (ps4-abi ABI-21).
     let mut prober = Prober::new(&module);
     for export in targets {
         let first = prober
             .probe(export.address, &config)
             .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-        // ABI-112: a function whose run reaches an SDK gate is measured on the newest arm, the one
-        // the headers declare (decision-29 §3), and each arm is run apart.
+        // ps4-abi ABI-112: a function whose run reaches an SDK gate is measured on the newest arm, the one
+        // the headers declare (ps4-abi decision-29 §3), and each arm is run apart.
         let found = reader.read(&module, export, &first);
         let gated_config;
         let (sig, base) = if found.is_empty() {
@@ -658,7 +658,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         };
         let report = to_json(&sig, &Inputs::default());
         // ⚠ Variadic or not is read from the prologue, not from the run: it is the one signature
-        // fact here that is neither a floor nor a ceiling (ABI-6). Code the disassembler cannot
+        // fact here that is neither a floor nor a ceiling (ps4-abi ABI-6). Code the disassembler cannot
         // list to an end gets no verdict, and not_established says the prologue was not read.
         let verdict = disassemble(&module, export.address, 10_000)
             .ok()
@@ -694,7 +694,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         return_facts(&mut record, &report, export.address, export.size);
         floor_over_paths(&mut record, &mut prober, export.address, base, &callees)
             .or_else(|e| fail(format!("{} at {:#x}: {e}", export.nid, export.address)))?;
-        // ABI-92: the failure path's function must be __error, by the NID one of its exports
+        // ps4-abi ABI-92: the failure path's function must be __error, by the NID one of its exports
         // carries, or `0x80020000 | errno` is not what the template returns.
         let errno_wrapper = crate::wrappers::recognise(&module, export.address).and_then(|w| {
             let at: Vec<&str> = image
@@ -758,8 +758,8 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
                 "task": TASK_FORWARDER,
             });
         }
-        // ABI-130: SCE's conversion of errno wherever it is, outside the two shapes that already
-        // say so; the errno function is __error by its NID, as in ABI-92.
+        // ps4-abi ABI-130: SCE's conversion of errno wherever it is, outside the two shapes that already
+        // say so; the errno function is __error by its NID, as in ps4-abi ABI-92.
         if record["errno_wrapper"].is_null() && record["forwarder"]["shape"] != "errno-return" {
             let error_nid = |address: u64| {
                 let at: Vec<&str> = image
@@ -789,8 +789,8 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
                 });
             }
         }
-        // ABI-85: the direct calls to a syscall stub, read from the instruction stream. Beside the
-        // run's `syscalls`, never merged with them: one was run, the other read (decision-27).
+        // ps4-abi ABI-85: the direct calls to a syscall stub, read from the instruction stream. Beside the
+        // run's `syscalls`, never merged with them: one was run, the other read (ps4-abi decision-27).
         if let Some(calls) = crate::wrappers::stub_calls(&module, export.address, export.size)
             .filter(|calls| !calls.is_empty())
         {
@@ -830,7 +830,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         }
         functions.insert(export.nid.clone(), record);
     }
-    // ABI-89: before a wrapper takes its callee's floor, so the floor it takes is already named.
+    // ps4-abi ABI-89: before a wrapper takes its callee's floor, so the floor it takes is already named.
     if let Some(table) = &options.kernel_table {
         corroborate_kernel_floors(&mut functions, table);
     }
@@ -842,7 +842,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         let s = crate::ceilings::sweep(&options.library, &targets, corpus, &config);
         let problems = &s.problems;
         caller_relocations = Some(crate::ceilings::incomplete_record(&s.incomplete));
-        // ABI-121: at a gated function only the sites whose image's SDK selects the declared arm
+        // ps4-abi ABI-121: at a gated function only the sites whose image's SDK selects the declared arm
         // count here; a system module has no process param, so its sites count toward no arm.
         let gated = gated_arms(&functions);
         let sdks = image_sdks(corpus, &gated_images(&s.sites, &gated));
@@ -867,7 +867,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     }
     apply_call_constants(&mut functions, constants);
     apply_wrappers(&mut functions);
-    // ABI-100: what reads the floor runs once it is final, after the wrappers raised it.
+    // ps4-abi ABI-100: what reads the floor runs once it is final, after the wrappers raised it.
     if let Some((sites, corpus)) = &swept {
         apply_all_caller_classes(&mut functions, sites, corpus);
         apply_shared_objects(&mut structures, &functions, sites, &options.library, corpus);
@@ -944,11 +944,11 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     if let Some(record) = caller_relocations {
         doc["caller_relocations"] = record;
     }
-    // ABI-152: the image's global state, read out of its instruction stream.
+    // ps4-abi ABI-152: the image's global state, read out of its instruction stream.
     if let Some(record) = crate::globals::record(&elf, &module, &image) {
         doc["globals"] = record;
     }
-    // ABI-149: each other image of the library, and this one, from the callee alone, compared.
+    // ps4-abi ABI-149: each other image of the library, and this one, from the callee alone, compared.
     let others = options.others();
     if !others.is_empty() {
         let callee_only = |image: &Path, source_path: Option<String>| {
@@ -989,7 +989,7 @@ fn name_others(doc: &mut Value, others: &[(&Path, crate::images::Role)]) {
     }
 }
 
-/// ABI-154: a library the base image at `path` does not export, and an other image does — the
+/// ps4-abi ABI-154: a library the base image at `path` does not export, and an other image does — the
 /// system-only libkernel_devtoollog, which libkernel_sys.sprx ships and libkernel.sprx does not.
 /// The first other image that exports it is ingested in full, with every option given, and the
 /// file speaks for the base image with every record only in that image. `None` where no other
@@ -1056,7 +1056,7 @@ fn measured_elsewhere(
     Ok(None)
 }
 
-// --- SDK gates (ABI-112, decision-29 §5) ---------------------------------------------------------
+// --- SDK gates (ps4-abi ABI-112, decision-29 §5) ---------------------------------------------------------
 
 const TASK_GATES: &str = "ABI-112";
 const M_GATES: &str = "read from the instruction stream over the function's extent (its st_size, or \
@@ -1217,12 +1217,12 @@ fn sdk_gate_facts(
         let sig = prober
             .probe(export.address, &planting)
             .map_err(|e| e.to_string())?;
-        // The floor over the arm's run and the paths of ABI-30 taken on it.
+        // The floor over the arm's run and the paths of ps4-abi ABI-30 taken on it.
         let mut floor = match sig.arity {
             atlas_probe::Arity::AtLeast(n) => Some(n),
             _ => None,
         };
-        // The run that gave the floor, for the part of it only a use through memory gave (ABI-125).
+        // The run that gave the floor, for the part of it only a use through memory gave (ps4-abi ABI-125).
         let mut floor_report = to_json(&sig, &Inputs::default());
         for (_, path) in paths(&planting) {
             let path_sig = prober
@@ -1296,7 +1296,7 @@ fn sdk_gate_facts(
     ))
 }
 
-// --- callers by SDK arm (ABI-121, decision-29 §5) --------------------------------------------------
+// --- callers by SDK arm (ps4-abi ABI-121, decision-29 §5) --------------------------------------------------
 
 const TASK_CALLER_SDK: &str = "ABI-121";
 const M_ARM_CALLERS: &str = "each caller image's SDK read from its process param as libkernel's \
@@ -1308,7 +1308,7 @@ const A_ARM_CALLERS: &str =
     "that a process runs the arm its own image's SDK selects. A module has \
     no process param: it runs in whichever process loaded it, so its sites count toward no arm";
 
-/// A half-open interval of the raw SDK value, `None` for an open end (decision-29 §5).
+/// A half-open interval of the raw SDK value, `None` for an open end (ps4-abi decision-29 §5).
 pub(crate) type Arm = (Option<u32>, Option<u32>);
 
 fn sdk_bound(v: &Value) -> Option<u32> {
@@ -1317,7 +1317,7 @@ fn sdk_bound(v: &Value) -> Option<u32> {
         .and_then(|h| u32::from_str_radix(h, 16).ok())
 }
 
-/// The arms of every gated function, lowest first, from its `sdk_gates` (ABI-112).
+/// The arms of every gated function, lowest first, from its `sdk_gates` (ps4-abi ABI-112).
 pub(crate) fn gated_arms(functions: &Map<String, Value>) -> BTreeMap<String, Vec<Arm>> {
     functions
         .iter()
@@ -1425,7 +1425,7 @@ pub(crate) fn split_by_arm(
 }
 
 /// Each gated function's arms below the declared one, with their own callers and ceiling, and the
-/// sites that count toward no arm (ABI-121).
+/// sites that count toward no arm (ps4-abi ABI-121).
 pub(crate) fn apply_other_arms(
     functions: &mut Map<String, Value>,
     split: &Split,
@@ -1489,7 +1489,7 @@ pub(crate) fn apply_other_arms(
     }
 }
 
-// --- argument flow (ABI-53) -----------------------------------------------------------------------
+// --- argument flow (ps4-abi ABI-53) -----------------------------------------------------------------------
 
 const TASK_FLOW: &str = "ABI-53";
 const M_FLOW: &str = "sigprobe run of the callee: at each call and syscall the run reached, which \
@@ -1550,7 +1550,7 @@ impl Callees {
 }
 
 /// Where each argument went on the run, whole or narrowed: to a syscall's argument, an import's or
-/// another function's of this image (ABI-53). The facts a name proposal follows; never a name.
+/// another function's of this image (ps4-abi ABI-53). The facts a name proposal follows; never a name.
 fn flow_facts(record: &mut Value, report: &Value, callees: &Callees) {
     let mut edges: Vec<Value> = Vec::new();
     for s in report["syscalls"].as_array().into_iter().flatten() {
@@ -1599,7 +1599,7 @@ fn flow_facts(record: &mut Value, report: &Value, callees: &Callees) {
         json!({"edges": edges, "method": M_FLOW, "assumes": A_FLOW, "task": TASK_FLOW});
 }
 
-// --- the constants callers pass (ABI-160) ------------------------------------------------------------
+// --- the constants callers pass (ps4-abi ABI-160) ------------------------------------------------------------
 
 const TASK_CONSTANTS: &str = "ABI-160";
 const M_CONSTANTS: &str = "the caller run to each call site, as for callers[] and flows: at the \
@@ -1612,7 +1612,7 @@ seen. A value computed, read from memory, passed on or narrower than 32 bits is 
 and is not recorded: an argument with no value listed is silence, not a claim that it varies. What \
 the value means is not measured";
 
-/// One constant one call site passed at one position of one function (ABI-160).
+/// One constant one call site passed at one position of one function (ps4-abi ABI-160).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ConstantSite {
     pub nid: String,
@@ -1632,7 +1632,7 @@ fn hex_field(v: &Value) -> Option<u64> {
     u64::from_str_radix(v.as_str()?.strip_prefix("0x")?, 16).ok()
 }
 
-/// The constants `report`'s run passed to another export of this image (ABI-160): every call whose
+/// The constants `report`'s run passed to another export of this image (ps4-abi ABI-160): every call whose
 /// target is an export, each NID at that address, each position holding a constant.
 fn internal_constants(
     report: &Value,
@@ -1675,7 +1675,7 @@ fn internal_constants(
     out
 }
 
-/// The constants the caller corpus's reached sites passed (ABI-160).
+/// The constants the caller corpus's reached sites passed (ps4-abi ABI-160).
 pub(crate) fn swept_constants(sites: &[crate::ceilings::Site]) -> Vec<ConstantSite> {
     sites
         .iter()
@@ -1696,7 +1696,7 @@ pub(crate) fn swept_constants(sites: &[crate::ceilings::Site]) -> Vec<ConstantSi
 }
 
 /// Per function and argument, the distinct constants passed, each with the sites that passed it
-/// (ABI-160). A function no site passed a constant gets no record.
+/// (ps4-abi ABI-160). A function no site passed a constant gets no record.
 pub(crate) fn apply_call_constants(
     functions: &mut Map<String, Value>,
     mut sites: Vec<ConstantSite>,
@@ -1742,7 +1742,7 @@ pub(crate) fn apply_call_constants(
     }
 }
 
-// --- an argument reaching a call after arithmetic (ABI-144) ---------------------------------------
+// --- an argument reaching a call after arithmetic (ps4-abi ABI-144) ---------------------------------------
 
 const TASK_DERIVED: &str = "ABI-144";
 const M_DERIVED: &str = "sigprobe run of the callee: data-flow taint from each integer argument \
@@ -1760,7 +1760,7 @@ carry nothing, and a call the probe answered (an import) or a syscall returns a 
 nothing. A derived value is computed from the argument: what it is to the callee (an address, a size, \
 a descriptor) is the callee's, and never a name for the argument. ⚠ Weaker than an unmoved flow";
 
-/// Where each argument reached a call or a syscall after arithmetic (ABI-144): one edge per argument
+/// Where each argument reached a call or a syscall after arithmetic (ps4-abi ABI-144): one edge per argument
 /// a derived value came from. Facts that give an argument class context; never a name.
 fn derived_facts(record: &mut Value, report: &Value, callees: &Callees) {
     let mut edges: Vec<Value> = Vec::new();
@@ -1814,7 +1814,7 @@ fn derived_facts(record: &mut Value, report: &Value, callees: &Callees) {
         json!({"edges": edges, "method": M_DERIVED, "assumes": A_DERIVED, "task": TASK_DERIVED});
 }
 
-// --- an argument stored into what an ioctl reads (ABI-144) ---------------------------------------
+// --- an argument stored into what an ioctl reads (ps4-abi ABI-144) ---------------------------------------
 
 const M_IOCTL: &str = "sigprobe run of the callee: a planted argument the function's own code \
 stored, unchanged, into memory whose address a call it made then held in its third argument \
@@ -1832,7 +1832,7 @@ const TASK_IOCTL: &str = "ABI-144";
 /// FreeBSD's `SYS_ioctl` in sys/kern/syscalls.master.
 const SYS_IOCTL: u64 = 54;
 
-/// Where each argument was stored into the structure an ioctl call passed (ABI-144), from `report`,
+/// Where each argument was stored into the structure an ioctl call passed (ps4-abi ABI-144), from `report`,
 /// the run named by `run` (`None` for the ordinary one). Nothing when no such store was seen.
 fn ioctl_facts(record: &mut Value, report: &Value, callees: &Callees, run: Option<&str>) {
     let ioctl = sce::nid("ioctl");
@@ -1923,7 +1923,7 @@ fn ioctl_facts(record: &mut Value, report: &Value, callees: &Callees, run: Optio
     });
 }
 
-// --- where a field's contents go (ABI-77) ------------------------------------------------------------
+// --- where a field's contents go (ps4-abi ABI-77) ------------------------------------------------------------
 
 const TASK_FIELD_FLOW: &str = "ABI-77";
 const M_FIELD_FLOW: &str = "sigprobe run of the callee: at each call and syscall the run reached, \
@@ -1941,7 +1941,7 @@ const A_FIELD_LOG: &str = "as field_flows. The word is text in the string beside
 that prints the field, not a name anything checked: that a log names what it prints is how \
 people write logs, not a measurement";
 
-/// Where each field of the layout went on the run (ABI-77): to a syscall's, an import's or another
+/// Where each field of the layout went on the run (ps4-abi ABI-77): to a syscall's, an import's or another
 /// function's parameter, and under which word a log printed it. Facts a name proposal follows.
 fn field_facts(layout: &mut Value, report: &Value, callees: &Callees) {
     let Some(arg) = layout["from"]["arg"].as_u64() else {
@@ -2047,7 +2047,7 @@ fn field_facts(layout: &mut Value, report: &Value, callees: &Callees) {
     }
 }
 
-// --- where each argument was used (ABI-46) ---------------------------------------------------------
+// --- where each argument was used (ps4-abi ABI-46) ---------------------------------------------------------
 
 const TASK_USES: &str = "ABI-46";
 const M_USES: &str = "sigprobe run of the callee: every instruction the run tied to an argument \
@@ -2062,7 +2062,7 @@ recorded here: the sites are sorted by address, which is not the order they ran 
 at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, \
 and even then the function itself may never have touched it";
 
-/// The instructions where the run saw each argument used (ABI-46): the addresses the probe's
+/// The instructions where the run saw each argument used (ps4-abi ABI-46): the addresses the probe's
 /// evidence already carries, gathered per register so a listing can mark them. Never a name.
 fn use_facts(record: &mut Value, report: &Value) {
     const INT: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
@@ -2107,7 +2107,7 @@ fn use_facts(record: &mut Value, report: &Value) {
         let read = s["kernel_arity"].as_u64().unwrap_or(0);
         for (p, c) in s["carried"].as_array().into_iter().flatten().enumerate() {
             // A value still in its own register counts only where the kernel's table says the
-            // syscall reads that position, as the probe's own evidence does (decision-4).
+            // syscall reads that position, as the probe's own evidence does (ps4-abi decision-4).
             if c["moved"] != true && p as u64 >= read {
                 continue;
             }
@@ -2142,7 +2142,7 @@ fn use_facts(record: &mut Value, report: &Value) {
         json!({"sites": sites, "method": M_USES, "assumes": A_USES, "task": TASK_USES});
 }
 
-/// The report's `returns` as records (ABI-18): only a `ret` inside the export's own extent is the
+/// The report's `returns` as records (ps4-abi ABI-18): only a `ret` inside the export's own extent is the
 /// function's, since a jump into another function that then returns is a tail call. What was left
 /// out, and why, is said in `not_established`.
 fn return_facts(record: &mut Value, report: &Value, address: u64, size: u64) {
@@ -2223,7 +2223,7 @@ fn return_facts(record: &mut Value, report: &Value, address: u64, size: u64) {
     }
 }
 
-/// The firmware and the console path of an image in the store, from its place (decision-32):
+/// The firmware and the console path of an image in the store, from its place (ps4-abi decision-32):
 /// `.../ps4/firmware/11.00/system/common/lib/libkernel.sprx` is firmware `11.00` and
 /// `/system/common/lib/libkernel.sprx`. Anywhere else, neither. Only what lies below the platform
 /// is read, so where the store is never reaches a measurement.
@@ -2453,7 +2453,7 @@ const A_STACK_CEILING: &str = "each caller was compiled against Sony's prototype
     too, which only raises the bound";
 const TASK_STACK: &str = "ABI-31";
 
-/// The stack floor of ABI-31, in eightbytes, from the slots the callee read before writing them.
+/// The stack floor of ps4-abi ABI-31, in eightbytes, from the slots the callee read before writing them.
 fn stack_floor(
     record: &mut Map<String, Value>,
     ne: &mut Map<String, Value>,
@@ -2487,14 +2487,14 @@ fn stack_floor(
     );
 }
 
-/// The stack ceiling of ABI-31, by the rule of the other two: the lowest reading among the sites
+/// The stack ceiling of ps4-abi ABI-31, by the rule of the other two: the lowest reading among the sites
 /// that count, never below the floor.
 fn apply_stack_ceiling(
     record: &mut Value,
     reached: &[&crate::ceilings::Site],
     corpus: &crate::ceilings::Corpus,
 ) {
-    // The errno-wrapper template already bounds it at 0, the lowest a ceiling can be (ABI-43).
+    // The errno-wrapper template already bounds it at 0, the lowest a ceiling can be (ps4-abi ABI-43).
     if record["stack_arity"]["ceiling"]["via"] == "errno_wrapper" {
         return;
     }
@@ -2572,8 +2572,8 @@ fn syscall_facts(record: &mut Value, report: &Value, with_table: bool) {
     if reached.is_empty() {
         return;
     }
-    // ⚠ No per-syscall `moved` (ABI-96): computed over the arguments that arrived, it said "unmoved"
-    // of a syscall an argument never reached whole (ABI-88). flows[] has each arrival, and
+    // ⚠ No per-syscall `moved` (ps4-abi ABI-96): computed over the arguments that arrived, it said "unmoved"
+    // of a syscall an argument never reached whole (ps4-abi ABI-88). flows[] has each arrival, and
     // wrapper.passthrough says it of every argument.
     record["syscalls"] = Value::Array(
         reached
@@ -2604,14 +2604,14 @@ fn syscall_facts(record: &mut Value, report: &Value, with_table: bool) {
             .any(|e| e["kind"] == "moved_before_call")
     });
     let passthrough = !moved_before_call && !reached.iter().any(moved_any);
-    // The rest of the verdict waits for the final floor (ABI-100): see wrapper_verdict.
+    // The rest of the verdict waits for the final floor (ps4-abi ABI-100): see wrapper_verdict.
     record["wrapper"] = json!({"passthrough": passthrough});
 }
 
-/// Whether a function is a thin wrapper over one syscall (ABI-5), from the syscalls its run reached,
+/// Whether a function is a thin wrapper over one syscall (ps4-abi ABI-5), from the syscalls its run reached,
 /// whether they carried its arguments unmoved, and its floor. Called once the floor is final — after
-/// the paths of ABI-30 and the wrappers of ABI-43 raised it — because floor-equals-arity is one of
-/// the three conditions (ABI-100).
+/// the paths of ps4-abi ABI-30 and the wrappers of ps4-abi ABI-43 raised it — because floor-equals-arity is one of
+/// the three conditions (ps4-abi ABI-100).
 fn wrapper_verdict(record: &mut Value) {
     let Some(passthrough) = record["wrapper"]["passthrough"].as_bool() else {
         return;
@@ -2729,7 +2729,7 @@ const A_STUB_CALLS: &str = "that the code is this function's and is entered at i
     still arrive unchanged by a form not read here; what the kernel reads of it is not measured";
 const TASK_STUB_CALLS: &str = "ABI-85";
 
-/// A wrapper (ABI-43) or a forwarder (ABI-71) and its callee take the same arguments: each takes
+/// A wrapper (ps4-abi ABI-43) or a forwarder (ps4-abi ABI-71) and its callee take the same arguments: each takes
 /// the other's floor where that is higher, the other's ceiling where that is lower, and the other's
 /// class of a position it has none for, marked `via`, and keeps its own source. Where the
 /// combination would put a floor above a ceiling, nothing moves and the contradiction is recorded
@@ -2806,7 +2806,7 @@ fn apply_wrappers(functions: &mut Map<String, Value>) {
                 all.sort_by_key(|c| c["position"].as_u64());
                 functions[me.as_str()]["classes"] = Value::Array(all);
             }
-            // Of two equal floors, the one that rests less on FreeBSD's table (ABI-89).
+            // Of two equal floors, the one that rests less on FreeBSD's table (ps4-abi ABI-89).
             let rests = |f: &Option<Value>| f.as_ref().and_then(corroborated_floor);
             if value(&floors[i]) > value(&floors[1 - i])
                 || (value(&floors[i]) == value(&floors[1 - i])
@@ -2852,7 +2852,7 @@ const A_CEILING: &str = "each caller was compiled against Sony's prototype and t
     the stack, which nothing here reads";
 const TASK_CEILING: &str = "ABI-7";
 
-/// Ceilings per decision-7, and every examined site recorded in `callers[]`.
+/// Ceilings per ps4-abi decision-7, and every examined site recorded in `callers[]`.
 pub(crate) fn apply_ceilings(
     functions: &mut Map<String, Value>,
     sites: &[crate::ceilings::Site],
@@ -2871,7 +2871,7 @@ pub(crate) fn apply_ceilings(
             .filter_map(|s| Some((s.accepted()?, *s)))
             .collect();
         let floor = record["arity"]["floor"]["value"].as_u64();
-        // ABI-144: a floor from a run that answered calls is held to the callers: a ceiling below it
+        // ps4-abi ABI-144: a floor from a run that answered calls is held to the callers: a ceiling below it
         // is recorded beside it, and the validator reports the two as a contradiction
         // (`answered-floor-above-ceiling`), so the floor is neither dropped nor used.
         let answered = record["arity"]["floor"]["answered_calls"].is_array();
@@ -2966,7 +2966,7 @@ pub(crate) fn apply_ceilings(
     }
 }
 
-/// The float ceiling of ABI-38, by decision-7's rule over the vector registers: the lowest reading
+/// The float ceiling of ps4-abi ABI-38, by ps4-abi decision-7's rule over the vector registers: the lowest reading
 /// among the sites that count, and never below the callee's float floor.
 fn apply_float_ceiling(
     record: &mut Value,
@@ -3041,8 +3041,8 @@ const A_CALLER_CLASS: &str =
     an integer written at 64 bits is not told from a pointer";
 const TASK_CALLER_CLASS: &str = "ABI-41";
 
-/// The callers' classes of every function, over the call sites each reached (ABI-41). Run once the
-/// floor is final, after [`apply_wrappers`], since only positions below it are read (ABI-100).
+/// The callers' classes of every function, over the call sites each reached (ps4-abi ABI-41). Run once the
+/// floor is final, after [`apply_wrappers`], since only positions below it are read (ps4-abi ABI-100).
 pub(crate) fn apply_all_caller_classes(
     functions: &mut Map<String, Value>,
     sites: &[crate::ceilings::Site],
@@ -3071,8 +3071,8 @@ fn callee_class(record: &Value, position: usize) -> Option<&str> {
 }
 
 /// What callers passed at each position below the callee's floor, when their evidence agrees
-/// (ABI-41): a class the callee's own run did not show. Only what the caller set counts, never the
-/// object a plant made up (`Detail::address`, ABI-100). A class that contradicts the callee's is
+/// (ps4-abi ABI-41): a class the callee's own run did not show. Only what the caller set counts, never the
+/// object a plant made up (`Detail::address`, ps4-abi ABI-100). A class that contradicts the callee's is
 /// kept, marked with `callee_class`, and said in `not_established.class_disagreement`.
 fn apply_caller_classes(
     record: &mut Value,
@@ -3156,7 +3156,7 @@ const A_RETURN_USE: &str = "each caller was compiled against Sony's prototype. �
     bounds the return from below and never gives its type. An extension is one compiler's reading of \
     one caller's declaration, and an address use says the caller treats it as a pointer";
 
-/// ABI-28: what callers do with a function's return value, counted, never collapsed into a type.
+/// ps4-abi ABI-28: what callers do with a function's return value, counted, never collapsed into a type.
 fn return_use(sites: &[&crate::ceilings::Site], corpus: &crate::ceilings::Corpus) -> Option<Value> {
     use atlas_probe::{Extend, ResultUse};
     let uses: Vec<&ResultUse> = sites
@@ -3212,7 +3212,7 @@ fn return_use(sites: &[&crate::ceilings::Site], corpus: &crate::ceilings::Corpus
     }))
 }
 
-/// How many predecessors and successors `usage` lists each side, most common first (ABI-54).
+/// How many predecessors and successors `usage` lists each side, most common first (ps4-abi ABI-54).
 pub const USAGE_TOP: usize = 8;
 
 const M_USAGE: &str = "each caller run to its call site, every call through one of the caller's \
@@ -3225,7 +3225,7 @@ const A_USAGE: &str = "the run takes one path through each caller, the one the p
     own image did, by NID; a call through a pointer the probe could not follow is not in it. A \
     neighbour is order in one run, not a dependency between the two functions";
 
-/// What Sony's callers call around the function (ABI-54): per side, the NIDs most often in a
+/// What Sony's callers call around the function (ps4-abi ABI-54): per side, the NIDs most often in a
 /// reached site's window, each with how many sites and a sample site. `None` when no site was
 /// reached.
 pub fn usage(sites: &[&crate::ceilings::Site], corpus: &crate::ceilings::Corpus) -> Option<Value> {
@@ -3285,7 +3285,7 @@ const A_CALLER_WRITES: &str = "what a caller wrote before passing a pointer is w
 const TASK_CALLER_WRITES: &str = "ABI-24";
 
 /// For each measured function's pointer arguments, what its callers wrote there before the call:
-/// `structures.<lib>:<nid>:arg<N>.caller_writes` (ABI-24). A record is made for a position no
+/// `structures.<lib>:<nid>:arg<N>.caller_writes` (ps4-abi ABI-24). A record is made for a position no
 /// callee access reached, because the callers alone say something about it.
 pub(crate) fn apply_caller_writes(
     structures: &mut Map<String, Value>,
@@ -3398,7 +3398,7 @@ fn layout_record<'m>(
 
 /// For each pair of pointer parameters of this library's functions, the call sites where one caller
 /// passed both the same object in one run: `structures.<lib>:<nid>:arg<N>.shared_objects` on each
-/// (ABI-48). A position at or above its callee's measured floor is left out.
+/// (ps4-abi ABI-48). A position at or above its callee's measured floor is left out.
 pub fn apply_shared_objects(
     structures: &mut Map<String, Value>,
     functions: &Map<String, Value>,
@@ -3462,7 +3462,7 @@ const A_FLOOR_PATH: &str = "the run that established it planted the values named
     not absence, and the overridden register itself is seen only where an instruction read it as an \
     operand (ABI-130), and is otherwise implied by position";
 const TASK_PATHS: &str = "ABI-30";
-/// How many calls in a row a run that ended inside a callee answers instead (ABI-144).
+/// How many calls in a row a run that ended inside a callee answers instead (ps4-abi ABI-144).
 const ANSWERED_CALLS: usize = 4;
 const A_FLOOR_ANSWERED: &str = "⚠ and the run that established it answered calls the function's \
     own code made instead of running them (`answered_calls`), each because the run before ended \
@@ -3471,7 +3471,7 @@ const A_FLOOR_ANSWERED: &str = "⚠ and the run that established it answered cal
     callee-saved registers (rbx, rbp, r12 to r15, System V), and that the path after a 0 return is \
     one the function can take (ABI-144)";
 
-/// The runs besides the ordinary one (ABI-30): imports returning success, and each argument in turn
+/// The runs besides the ordinary one (ps4-abi ABI-30): imports returning success, and each argument in turn
 /// set to 0 and to 1 with imports returning success. A function that validates an argument, or
 /// takes its failure arm when an import returns non-zero, returns early in the ordinary run and never
 /// reaches its later arguments.
@@ -3508,12 +3508,12 @@ fn floor_over_paths(
         Some(t) if t.is_object() => t["own_floor"].as_u64().unwrap_or(0),
         _ => ordinary,
     };
-    // And what its uses in registers gave, below any use through memory (ABI-125).
+    // And what its uses in registers gave, below any use through memory (ps4-abi ABI-125).
     let ordinary_register = match record["arity"]["floor"].get("through_memory") {
         Some(t) if t.is_object() => t["register_floor"].as_u64().unwrap_or(0),
         _ => ordinary_own,
     };
-    // And what its uses other than reads as an operand gave (ABI-130).
+    // And what its uses other than reads as an operand gave (ps4-abi ABI-130).
     let ordinary_other = match record["arity"]["floor"].get("through_operands") {
         Some(t) if t.is_object() => t["other_floor"].as_u64().unwrap_or(0),
         _ => ordinary_register,
@@ -3546,7 +3546,7 @@ fn floor_over_paths(
         }
         consider(&sig, name, &[]);
     }
-    // ABI-144: the imports-return-0 run ended inside a callee of the function's own code: that call
+    // ps4-abi ABI-144: the imports-return-0 run ended inside a callee of the function's own code: that call
     // answered instead of run, and the next such, so the code after it is reached.
     let mut answered_calls: Vec<(u64, u64)> = Vec::new();
     while let Some((
@@ -3588,7 +3588,7 @@ fn floor_over_paths(
     let Some((value, planted, via_syscall, answered, report)) = best else {
         return Ok(());
     };
-    // ABI-144: what an ioctl the ordinary run never reached passes, from the run that reached it.
+    // ps4-abi ABI-144: what an ioctl the ordinary run never reached passes, from the run that reached it.
     if record.get("ioctl_fields").is_none() {
         ioctl_facts(record, &report, callees, Some(&planted));
     }
@@ -3633,7 +3633,7 @@ fn floor_over_paths(
     Ok(())
 }
 
-/// A path's `kernel_table` with the function's own floor from the ordinary run kept (ABI-100): the
+/// A path's `kernel_table` with the function's own floor from the ordinary run kept (ps4-abi ABI-100): the
 /// higher of the two runs' own floors, and only the arguments the table counted at or above it.
 /// `None` when the function's own code gives the whole floor.
 fn keep_own_floor(mut table: Value, ordinary_own: u64) -> Option<Value> {
@@ -3696,12 +3696,12 @@ pub fn holes(accesses: &[(u64, u64)], extent: u64) -> Vec<(u64, u64)> {
 }
 
 /// One record per pointer argument the run accessed through, keyed by where it was observed. ⚠ The
-/// key is not a type name: a type name is a choice and lives in names/ (decision-1).
+/// key is not a type name: a type name is a choice and lives in names/ (ps4-abi decision-1).
 ///
 /// ⚠ A pointer argument accessed BELOW the pointer gets no record: the object does not begin at
 /// the pointer (rfork_thread's stack argument, written at -8, is a stack top), and a record here
 /// would invite a layout for it. What was seen is returned instead, for the function's
-/// not_established, raw enough that ABI-17 can turn it into a record later.
+/// not_established, raw enough that ps4-abi ABI-17 can turn it into a record later.
 fn structure_records(nid: &str, library: &str, report: &Value) -> Vec<(String, Value)> {
     let mut by_arg: BTreeMap<u64, Vec<&Value>> = BTreeMap::new();
     for field in report["fields"].as_array().into_iter().flatten() {
@@ -3753,7 +3753,7 @@ fn structure_records(nid: &str, library: &str, report: &Value) -> Vec<(String, V
         let mut ne = Map::new();
         ne.insert("fields_complete".into(), json!(NE_FIELDS));
         let mut found_holes = Vec::new();
-        // ABI-151: how far any access reached, reads included, apart from how far the call wrote.
+        // ps4-abi ABI-151: how far any access reached, reads included, apart from how far the call wrote.
         if let Some(reach) = accesses
             .iter()
             .filter_map(|a| a["offset"].as_u64()?.checked_add(a["width"].as_u64()?))
@@ -3795,7 +3795,7 @@ const NE_BELOW: &str =
     begin at the pointer: a stack top, an interior pointer, or something else nothing here tells \
     apart. There is no size and no layout, and names/ may not declare a structure over it";
 
-/// ABI-17: an argument accessed at a negative offset, as a record of its own kind. The accesses keep
+/// ps4-abi ABI-17: an argument accessed at a negative offset, as a record of its own kind. The accesses keep
 /// their signed offsets, and there is no size and no hole: an extent from zero would be false.
 fn below_pointer_record(nid: &str, arg: u64, fields: &[&Value]) -> Value {
     let mut accesses: Vec<Value> = fields
@@ -3829,7 +3829,7 @@ fn below_pointer_record(nid: &str, arg: u64, fields: &[&Value]) -> Value {
 pub const SHORT_ARRAY: usize = 100;
 
 /// Sorted keys, two-space indent, one trailing newline, UTF-8, and a short array of scalars on one
-/// line (ABI-96): `[null, null, null, null, null, null]` rather than eight lines. Everything else is
+/// line (ps4-abi ABI-96): `[null, null, null, null, null, null]` rather than eight lines. Everything else is
 /// serde_json's pretty form. The same document twice gives the same bytes; that is what lets a
 /// reviewer rerun this and diff.
 pub fn render(doc: &Value) -> String {
@@ -4013,7 +4013,7 @@ mod tests {
         assert_eq!(plain["access_extent"]["bytes"], 4);
     }
 
-    /// ABI-151: a read past what the call wrote extends the access extent and not the write extent.
+    /// ps4-abi ABI-151: a read past what the call wrote extends the access extent and not the write extent.
     #[test]
     fn a_read_past_the_writes_extends_the_access_extent_only() {
         let report = json!({"fields": [
@@ -4053,7 +4053,7 @@ mod tests {
         s
     }
 
-    /// ABI-43: a wrapper and its callee take the same arguments, so the wrapper's ceiling from its
+    /// ps4-abi ABI-43: a wrapper and its callee take the same arguments, so the wrapper's ceiling from its
     /// callers and the callee's floor from its own run make an exact arity for both, each marked
     /// with where it came from. The control: a floor above the ceiling moves nothing and is named.
     #[test]
@@ -4094,7 +4094,7 @@ mod tests {
             .is_some_and(|s| s.contains("contradiction")));
     }
 
-    /// ABI-71: a forwarder shares with its callee as a wrapper does, and their classes too, each
+    /// ps4-abi ABI-71: a forwarder shares with its callee as a wrapper does, and their classes too, each
     /// marked `via` the forwarder. The controls: a class the forwarder has of its own is kept, not
     /// replaced; and a floor above the ceiling moves neither arity nor class.
     #[test]
@@ -4146,7 +4146,7 @@ mod tests {
             .is_some_and(|s| s.contains("contradiction")));
     }
 
-    /// ABI-31: a variadic function's reads above the return address give no stack floor; the same
+    /// ps4-abi ABI-31: a variadic function's reads above the return address give no stack floor; the same
     /// reads in a function that is not variadic do, which is the control.
     #[test]
     fn a_variadic_functions_stack_reads_are_not_a_floor() {
@@ -4167,7 +4167,7 @@ mod tests {
         }
     }
 
-    /// ABI-41: an address is a pointer, a non-zero value written narrower than 64 bits an integer,
+    /// ps4-abi ABI-41: an address is a pointer, a non-zero value written narrower than 64 bits an integer,
     /// and zero nothing. Only positions below the floor count.
     #[test]
     fn callers_show_a_pointer_an_integer_and_nothing_for_zero() {
@@ -4216,7 +4216,7 @@ mod tests {
             .is_some_and(|s| s.contains("position 0")));
     }
 
-    /// ABI-100: a caller class that contradicts the class a use in the callee showed is kept, marked
+    /// ps4-abi ABI-100: a caller class that contradicts the class a use in the callee showed is kept, marked
     /// with the callee's, and said in not_established. The control: agreeing classes say nothing.
     #[test]
     fn a_caller_class_against_the_callees_is_recorded() {
@@ -4238,7 +4238,7 @@ mod tests {
         }
     }
 
-    /// ABI-111: the disagreement is one sentence per position, with no run of spaces a lost line
+    /// ps4-abi ABI-111: the disagreement is one sentence per position, with no run of spaces a lost line
     /// continuation leaves. The control: the text as it read before, which the same check refuses.
     #[test]
     fn a_class_disagreement_reads_as_one_sentence() {
@@ -4259,7 +4259,7 @@ mod tests {
         assert!(!reads(&before), "control: {before}");
     }
 
-    /// ABI-100: caller classes read the floor as it stands when they run, so the ingest runs them
+    /// ps4-abi ABI-100: caller classes read the floor as it stands when they run, so the ingest runs them
     /// after the wrappers raised it. A wrapper whose floor its callee raised to 2 gets a class at
     /// position 1; the control, the floor of 1 it had before, gets none there.
     #[test]
@@ -4288,7 +4288,7 @@ mod tests {
         assert!(run(false).get("caller_classes").is_none());
     }
 
-    /// ABI-100: the wrapper verdict reads the floor it is given, so the ingest gives it the final
+    /// ps4-abi ABI-100: the wrapper verdict reads the floor it is given, so the ingest gives it the final
     /// one. A floor the paths raised to the syscall's arity makes a wrapper; the control, the
     /// ordinary run's lower floor, does not.
     #[test]
@@ -4304,7 +4304,7 @@ mod tests {
         assert_eq!(true, raised["wrapper"]["value"]);
     }
 
-    /// ABI-100: a path's kernel table keeps the ordinary run's own floor where it is higher, and
+    /// ps4-abi ABI-100: a path's kernel table keeps the ordinary run's own floor where it is higher, and
     /// only the arguments the table counted at or above it. The control: a lower ordinary floor
     /// leaves the path's table as it was.
     #[test]
@@ -4432,7 +4432,7 @@ mod kernel_table_tests {
     }
 
     /// FreeBSD 11's rows for the numbers below: 136 is mkdir; 538 is bindat, which Sony reused
-    /// for an event-flag call (ABI-7).
+    /// for an event-flag call (ps4-abi ABI-7).
     fn table() -> KernelTable {
         let text = "136\tAUE_MKDIR\tSTD\t{ int mkdir(char *path, int mode); }\n\
                     538\tAUE_BINDAT\tSTD\t{ int bindat(int fd, int s, caddr_t name, int namelen); }\n";
@@ -4471,7 +4471,7 @@ mod kernel_table_tests {
         assert_eq!(None, kernel_table_fact(&run(1, true, 136)));
     }
 
-    /// ABI-89 AC2: a planted Sony-reused number, 538, has no export named for FreeBSD's row, so the
+    /// ps4-abi ABI-89 AC2: a planted Sony-reused number, 538, has no export named for FreeBSD's row, so the
     /// floor it raised stays uncorroborated. The control, 136, has `mkdir` issuing it and nothing
     /// else, and is corroborated.
     #[test]

@@ -28,11 +28,11 @@ pub const STACK_BASE: u64 = 0x3800_0000;
 pub const STACK_SIZE: u64 = 0x10_0000;
 /// Trap region standing in for everything this module imports: symbol `s` is the placeholder
 /// address `IMPORT_BASE + s * IMPORT_STRIDE + IMPORT_STRIDE / 2`. Every access to it is observed and
-/// named, as for a probe; see doc-1 on import poison.
+/// named, as for a probe; see sigprobe's doc-1 on import poison.
 pub const IMPORT_BASE: u64 = 0x3900_0000;
 pub const IMPORT_SIZE: u64 = 0x600_0000;
 pub const IMPORT_STRIDE: u64 = 0x1000;
-/// The thread block `fs` points into (ABI-34): a trap region, so every access to it is observed.
+/// The thread block `fs` points into (ps4-abi ABI-34): a trap region, so every access to it is observed.
 /// `fs:0` holds the thread pointer itself, as x86-64 ELF TLS requires, and TLS variables sit below it,
 /// so the pointer is in the middle. Nothing about any platform's thread structure is modelled.
 pub const THREAD_BASE: u64 = 0x3f10_0000;
@@ -41,7 +41,7 @@ pub const THREAD_POINTER: u64 = THREAD_BASE + THREAD_SIZE / 2;
 /// The return address planted under the entry frame. Never mapped: fetching from it means the
 /// function returned.
 pub const RETURN_SENTINEL: u64 = 0x3f00_0000;
-/// Plain memory a read-modify-write of a trap region is run against (ABI-101): x86jit cannot finish
+/// Plain memory a read-modify-write of a trap region is run against (ps4-abi ABI-101): x86jit cannot finish
 /// one there, so its operand is moved here, the value the probe answered for the read put in it, and
 /// what the instruction left read back as its write. Nothing else ever points here.
 pub const SCRATCH_BASE: u64 = 0x3f20_0000;
@@ -100,7 +100,7 @@ pub enum Stop {
     Exception { addr: u64, vector: u8 },
     /// `hlt`, or port I/O: privileged, and never expected of user-mode library code.
     Privileged { addr: u64 },
-    /// A read-modify-write of a trap region the sandbox could not run (ABI-101): an operand wider
+    /// A read-modify-write of a trap region the sandbox could not run (ps4-abi ABI-101): an operand wider
     /// than 8 bytes, or an address no register it can move computes. Not resumable.
     ReadModifyWrite { addr: u64 },
     /// The instruction budget ran out.
@@ -141,29 +141,29 @@ pub struct Sandbox {
     steps: u64,
     /// Call depth relative to the function entered: 0 is its own code.
     depth: i64,
-    /// Guest addresses whose execution stops the run with [`Stop::Answer`] (ABI-112).
+    /// Guest addresses whose execution stops the run with [`Stop::Answer`] (ps4-abi ABI-112).
     answered: std::collections::BTreeSet<u64>,
     /// Calls answered by [`Self::emulate_return`] since the last `enter`.
     emulated: usize,
     /// Set after a [`Stop::Call`] was returned, so the next `run` executes that call.
     released: bool,
     /// The call of the function's own code last executed, by module address, and its direct target:
-    /// the one in progress while `depth` is above 0 (ABI-144).
+    /// the one in progress while `depth` is above 0 (ps4-abi ABI-144).
     outer_call: Option<(u64, Option<u64>)>,
     /// Depth effect of an instruction stopped mid-way by a probe access, and whether the caller
     /// has answered it.
     resuming_flow: i64,
     resuming: Option<i64>,
     /// Each module page as `new` left it — segments written and relocations applied — so a reset
-    /// can put back exactly the pages a run wrote (ABI-21).
+    /// can put back exactly the pages a run wrote (ps4-abi ABI-21).
     pristine: std::collections::BTreeMap<u64, Box<[u8]>>,
-    /// Who last wrote rax before the return (ABI-18), and, when asked for, what the function wrote
-    /// before each call it makes (ABI-24).
+    /// Who last wrote rax before the return (ps4-abi ABI-18), and, when asked for, what the function wrote
+    /// before each call it makes (ps4-abi ABI-24).
     trace: crate::trace::Trace,
     tracing_calls: bool,
     /// The instruction the last probe stop belongs to, and the registers its address came from.
     access: AccessSite,
-    /// A read-modify-write of a trap region in progress (ABI-101).
+    /// A read-modify-write of a trap region in progress (ps4-abi ABI-101).
     rmw: Option<Rmw>,
 }
 
@@ -284,7 +284,7 @@ impl Sandbox {
         Ok(sandbox)
     }
 
-    /// Every run reads the words of the relocations not applied under watch (ABI-95).
+    /// Every run reads the words of the relocations not applied under watch (ps4-abi ABI-95).
     fn watch_unapplied(&mut self) {
         let ranges = self
             .unapplied
@@ -295,7 +295,7 @@ impl Sandbox {
     }
 
     /// The module address of each unapplied relocation's word the last run read, by any instruction
-    /// it stepped, a callee's that ran for real included (ABI-95).
+    /// it stepped, a callee's that ran for real included (ps4-abi ABI-95).
     pub fn unapplied_reads(&self) -> Vec<u64> {
         self.trace
             .watched_reads()
@@ -308,7 +308,7 @@ impl Sandbox {
     /// wrote — x86jit reports them — restored, a module page from its pristine copy and a stack
     /// page to zero, and a fresh vCPU. ⚠ Those pages are all the RAM a run can change; everything
     /// else is a trap region, which holds nothing. So a run after a reset sees exactly what a run
-    /// in a new sandbox sees, at a cost of the pages it wrote rather than a 1 GiB space (ABI-21).
+    /// in a new sandbox sees, at a cost of the pages it wrote rather than a 1 GiB space (ps4-abi ABI-21).
     pub fn reset(&mut self, budget: u64) -> Result<(), SandboxError> {
         const ZERO: [u8; 0x1000] = [0; 0x1000];
         for (start, len) in self.vm.take_dirty_ranges() {
@@ -447,7 +447,7 @@ impl Sandbox {
         self.cpu.set_xmm(index, value);
     }
 
-    /// Record, from the next entry on, what the function writes before each call (ABI-24). Costs a
+    /// Record, from the next entry on, what the function writes before each call (ps4-abi ABI-24). Costs a
     /// decode of every instruction's operands, so a probe asks for it only where it reads calls.
     pub fn trace_calls(&mut self, on: bool) {
         if on != self.tracing_calls {
@@ -462,14 +462,14 @@ impl Sandbox {
         self.tracing_calls.then_some(&self.trace)
     }
 
-    /// Per integer argument register: the constant the function's own code loaded there (ABI-160).
+    /// Per integer argument register: the constant the function's own code loaded there (ps4-abi ABI-160).
     /// Kept on every run, traced or not.
     pub fn constants(&self) -> [Option<crate::trace::Constant>; crate::poison::INT_ARGS] {
         self.trace.constants()
     }
 
     /// How the run left the function, after [`Stop::Returned`]: the `ret` and who last wrote rax
-    /// before it, or `None` when it left by a tail call (ABI-18).
+    /// before it, or `None` when it left by a tail call (ps4-abi ABI-18).
     pub fn returned(&self) -> Option<crate::trace::ReturnSeen> {
         let import = Self::import_slot(self.cpu.reg(Reg::Rax)).is_some();
         let thread = Self::thread_slot(self.cpu.reg(Reg::Rax)).is_some();
@@ -480,7 +480,7 @@ impl Sandbox {
         })
     }
 
-    /// The stack argument slots the last run read before writing them, with the widest read (ABI-31).
+    /// The stack argument slots the last run read before writing them, with the widest read (ps4-abi ABI-31).
     pub fn stack_reads(&self) -> [Option<u8>; crate::trace::STACK_SLOTS] {
         self.trace.stack_reads()
     }
@@ -490,24 +490,24 @@ impl Sandbox {
         self.trace.outgoing_slots(self.cpu.reg(Reg::Rsp))
     }
 
-    /// What happened first to each vector argument register in the last run (ABI-38).
+    /// What happened first to each vector argument register in the last run (ps4-abi ABI-38).
     pub fn xmm_first(&self) -> [Option<crate::trace::XmmFirst>; crate::poison::FLOAT_ARGS] {
         self.trace.xmm()
     }
 
     /// The first read of each integer argument's value by the function's own code, other than a
-    /// move, in the last run (ABI-130).
+    /// move, in the last run (ps4-abi ABI-130).
     pub fn operand_reads(&self) -> [Option<crate::trace::OperandRead>; crate::poison::INT_ARGS] {
         self.trace.operand_reads()
     }
 
-    /// Every emulated call's value and its first use in the last run (ABI-28).
+    /// Every emulated call's value and its first use in the last run (ps4-abi ABI-28).
     pub fn call_results(&self) -> &[crate::trace::CallResult] {
         self.trace.results()
     }
 
     /// What an argument register holds when a load put it there and only moves touched it since
-    /// (ABI-77). Kept on every run.
+    /// (ps4-abi ABI-77). Kept on every run.
     pub fn loaded(&self, reg: Reg) -> Option<crate::trace::Loaded> {
         use iced_x86::Register as R;
         let r = match reg {
@@ -524,7 +524,7 @@ impl Sandbox {
     }
 
     /// Every write to memory this run made that reached `[start, start + len)`, oldest first, the
-    /// function's own and its callees' alike (ABI-125). Kept on every run.
+    /// function's own and its callees' alike (ps4-abi ABI-125). Kept on every run.
     pub fn writes_into(
         &self,
         start: u64,
@@ -542,12 +542,12 @@ impl Sandbox {
         }
     }
 
-    /// The probe answered a syscall: what it left in the registers derives from no argument (ABI-144).
+    /// The probe answered a syscall: what it left in the registers derives from no argument (ps4-abi ABI-144).
     pub fn taint_syscall_returned(&mut self) {
         self.trace.taint_syscall_returned();
     }
 
-    /// Which of the function's integer arguments `reg` derives from, on this run (ABI-144).
+    /// Which of the function's integer arguments `reg` derives from, on this run (ps4-abi ABI-144).
     pub fn taint(&self, reg: Reg) -> Option<crate::taint::Taint> {
         self.trace.taint(reg)
     }
@@ -576,7 +576,7 @@ impl Sandbox {
     }
 
     /// The call of the function's own code whose callee the run is inside, by module address, with
-    /// its direct target: `None` in the function's own code (ABI-144).
+    /// its direct target: `None` in the function's own code (ps4-abi ABI-144).
     pub fn in_call(&self) -> Option<(u64, Option<u64>)> {
         if self.depth > 0 {
             self.outer_call
@@ -648,7 +648,7 @@ impl Sandbox {
 
     /// The values, when the last probe stop's access was made, of the registers its address was
     /// computed from: the base, and an index scaled by 1. An address none of them lies near is a
-    /// far offset from whatever pointer the function held (ABI-101).
+    /// far offset from whatever pointer the function held (ps4-abi ABI-101).
     pub fn access_from(&self) -> [Option<u64>; 2] {
         self.access.from
     }
@@ -865,7 +865,7 @@ impl Sandbox {
     }
 
     /// When the trapped instruction reads and writes the trap operand, run it as a read-modify-write,
-    /// reporting the read first: x86jit would re-trap it forever (ABI-101).
+    /// reporting the read first: x86jit would re-trap it forever (ps4-abi ABI-101).
     fn begin_rmw(&mut self, addr: u64, size: u8) -> Option<Stop> {
         let rip = self.cpu.reg(Reg::Rip);
         let insn = self.decode(rip)?;
@@ -911,7 +911,7 @@ impl Sandbox {
             .collect();
         // A register the instruction reads as a value, not only as the operand's address: an
         // explicit register operand (`add [rdi], rdi`), or one it uses implicitly. Moving it would
-        // change the value computed, and the write recorded would be wrong (ABI-111).
+        // change the value computed, and the write recorded would be wrong (ps4-abi ABI-111).
         let address = [m.base().full_register(), m.index().full_register()];
         let explicit = (0..insn.op_count())
             .filter(|&i| insn.op_kind(i) == iced_x86::OpKind::Register)

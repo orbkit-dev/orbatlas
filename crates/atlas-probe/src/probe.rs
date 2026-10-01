@@ -3,7 +3,7 @@
 
 //! Plant recognisable values in the argument registers, run, and report which came back and how.
 //!
-//! Arity comes from observation, never inference; see doc-1 for the values and decision-1 for
+//! Arity comes from observation, never inference; see sigprobe's doc-1 for the values and ps4-abi decision-4 (sigprobe's decision-1) for
 //! what a syscall does and does not establish.
 
 use std::collections::BTreeMap;
@@ -41,7 +41,7 @@ pub struct ProbeConfig {
     /// Guest instructions per run.
     pub budget: u64,
     /// How many arguments the kernel reads, per syscall number. Supplied by the caller; empty means
-    /// a syscall establishes nothing (decision-1).
+    /// a syscall establishes nothing (ps4-abi decision-4, sigprobe's decision-1).
     pub kernel_arity: BTreeMap<u64, usize>,
     /// What a read from a probe region returns.
     pub probe_read_value: u64,
@@ -49,23 +49,23 @@ pub struct ProbeConfig {
     /// the report names the one used, so a reader knows which arm a caller took.
     pub import_return: ImportReturn,
     /// Overwrite the argument registers with [`poison::clobbered`] after every emulated call, as a
-    /// SysV callee may (decision-7). On by default; off only to compare a run with and without.
+    /// SysV callee may (ps4-abi decision-7). On by default; off only to compare a run with and without.
     pub clobber_argument_registers: bool,
     /// Record, at every call, which instruction last wrote each argument register and what was
-    /// written where a pointer argument points (ABI-24). Off by default: it decodes every
+    /// written where a pointer argument points (ps4-abi ABI-24). Off by default: it decodes every
     /// instruction's operands, and a callee probe does not read its calls this closely.
     pub trace_calls: bool,
-    /// A value to plant in an integer argument register instead of its poison, per position (ABI-30):
+    /// A value to plant in an integer argument register instead of its poison, per position (ps4-abi ABI-30):
     /// a path the function takes only when that argument is, say, 0. An overridden register is
     /// never recognised where its value turns up, since a 0 or a 1 is everywhere; the other
     /// registers still are. `[None; 6]` is the ordinary run.
     pub plant: [Option<u64>; INT_ARGS],
     /// Functions the run does not enter, by module address: when execution arrives at one of these
     /// addresses (other than the entry), the probe answers the call as [`Answer`] says and returns
-    /// to the caller (ABI-112). Empty is the ordinary run. What an address is, and why its answer is
+    /// to the caller (ps4-abi ABI-112). Empty is the ordinary run. What an address is, and why its answer is
     /// chosen, is the caller's knowledge, never this crate's.
     pub answers: BTreeMap<u64, Answer>,
-    /// Point `fs` at a thread block (ABI-34). On by default; off only to compare a run with and
+    /// Point `fs` at a thread block (ps4-abi ABI-34). On by default; off only to compare a run with and
     /// without, as a function that reads the thread pointer then faults in the null guard.
     pub thread_block: bool,
 }
@@ -80,7 +80,7 @@ pub struct Answer {
     pub rax: u64,
 }
 
-/// What a call through an import returns (decision-2).
+/// What a call through an import returns (ps4-abi decision-5, sigprobe's decision-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ImportReturn {
     /// The import's own placeholder: nonzero, and recognisable wherever it flows. A 0-on-success
@@ -90,7 +90,7 @@ pub enum ImportReturn {
     /// Zero: such a caller takes its success arm, and the value is no longer recognisable.
     Zero,
     /// All ones, -1 at any width: a caller testing for a negative result takes its failure arm,
-    /// where it logs (ABI-42).
+    /// where it logs (ps4-abi ABI-42).
     Negative,
 }
 
@@ -240,7 +240,7 @@ fn target_of(addr: u64) -> Option<(Target, i64)> {
 
 /// Whether the access the sandbox last stopped for was computed from a register pointing into
 /// probe slot `slot`. One more than half a region from its pointer lands in a neighbour's region,
-/// and by the address alone would be credited to that neighbour (ABI-101); a pointer derived that
+/// and by the address alone would be credited to that neighbour (ps4-abi ABI-101); a pointer derived that
 /// far from its argument's is indistinguishable from the neighbour's own, so is not credited either.
 fn from_pointer(sandbox: &Sandbox, slot: usize) -> bool {
     sandbox
@@ -323,7 +323,7 @@ pub fn probe(module: &Module, address: u64, config: &ProbeConfig) -> Result<Sign
 
 /// Probes many functions of one module in one sandbox, reset between runs rather than rebuilt:
 /// building one costs a 1 GiB guest address space, and a run of a short function costs almost
-/// nothing (ABI-21). Every run starts from exactly the state a new sandbox has.
+/// nothing (ps4-abi ABI-21). Every run starts from exactly the state a new sandbox has.
 pub struct Prober<'m> {
     module: &'m Module,
     sandbox: Option<Sandbox>,
@@ -490,7 +490,7 @@ fn run_stops(
                 // computed from it stays recognisable as the import's, never passes as real data.
                 // A read of the thread block returns the thread pointer: at fs:0 that is what
                 // TLS requires, and elsewhere it keeps the value recognisable as the thread's
-                // and dereferenceable (ABI-34).
+                // and dereferenceable (ps4-abi ABI-34).
                 let value = Sandbox::import_slot(addr)
                     .and_then(|(symbol, _)| Sandbox::import_pointer(symbol))
                     .or_else(|| Sandbox::thread_slot(addr).map(|_| crate::sandbox::THREAD_POINTER))
@@ -594,7 +594,7 @@ fn run_stops(
                 clobber(sandbox, config);
             }
             // A call into a probe region no argument was planted in: a method of an object a read
-            // returned (ABI-40). Answered as a call the probe does not run, like an import's.
+            // returned (ps4-abi ABI-40). Answered as a call the probe does not run, like an import's.
             Stop::Unmapped {
                 addr,
                 access: Access::Execute,
@@ -663,7 +663,7 @@ fn run_stops(
 }
 
 /// After a call the probe answered instead of running: the argument registers overwritten, as a
-/// SysV callee may (decision-7), unless the configuration turned that off.
+/// SysV callee may (ps4-abi decision-7), unless the configuration turned that off.
 fn clobber(sandbox: &mut Sandbox, config: &ProbeConfig) {
     if config.clobber_argument_registers {
         for (i, reg) in INT_REGS.iter().enumerate() {
@@ -724,7 +724,7 @@ fn syscall(
         seen.syscalls.push(s);
     }
     // What the instruction itself does to rcx and r11, then a successful return. The kernel returns
-    // in rax and, for a syscall with two results, rdx (ABI-147): which syscalls those are is the
+    // in rax and, for a syscall with two results, rdx (ps4-abi ABI-147): which syscalls those are is the
     // kernel's knowledge, so rdx is the kernel's after every one, and a read of it after the syscall
     // is never taken for the caller's argument. That can lose a use, never invent one.
     sandbox.set_reg(Reg::Rcx, rip);
@@ -821,7 +821,7 @@ fn call(
     }
 }
 
-/// A planted value the function's own code stored where an argument of `to` points (ABI-125). Only
+/// A planted value the function's own code stored where an argument of `to` points (ps4-abi ABI-125). Only
 /// the bytes the function's own code wrote contiguously from the pointer, and still holds, are read:
 /// the object as the function built it, so a spill further up its frame is not taken for a field of
 /// it. A callee's write, a push and a write of fewer than 4 bytes are never credited.
@@ -898,8 +898,8 @@ fn stored_and_passed(
 }
 
 /// The field of a pointer argument whose contents `reg` holds: a load through a planted probe
-/// region put them there, and only moves touched them since (ABI-77). Only a read the probe
-/// credited to the argument as a field counts: a far offset is nobody's (ABI-101).
+/// region put them there, and only moves touched them since (ps4-abi ABI-77). Only a read the probe
+/// credited to the argument as a field counts: a far offset is nobody's (ps4-abi ABI-101).
 fn field_carried(sandbox: &Sandbox, seen: &Seen, reg: Reg) -> Option<FieldCarried> {
     let l = sandbox.loaded(reg)?;
     let (Target::Arg(arg), offset) = target_of(l.guest)? else {
@@ -921,7 +921,7 @@ fn field_carried(sandbox: &Sandbox, seen: &Seen, reg: Reg) -> Option<FieldCarrie
     })
 }
 
-/// The printable, NUL-terminated text at `guest`, when it lies in the module (ABI-42).
+/// The printable, NUL-terminated text at `guest`, when it lies in the module (ps4-abi ABI-42).
 fn text_at(sandbox: &Sandbox, guest: u64) -> Option<String> {
     if !matches!(
         sandbox.region_of(guest),
@@ -1068,7 +1068,7 @@ fn classify(index: usize, mut evidence: Vec<Evidence>, float: bool) -> Arg {
     }
 }
 
-/// How far past a pointer argument its bytes are read (ABI-24). A write beyond it is not reported,
+/// How far past a pointer argument its bytes are read (ps4-abi ABI-24). A write beyond it is not reported,
 /// which bounds the output, not the object.
 pub const BUFFER_WINDOW: u64 = 512;
 

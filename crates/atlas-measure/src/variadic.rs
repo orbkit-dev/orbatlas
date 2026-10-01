@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Variadic or not, exactly, from the prologue. ABI-6, ported in ABI-13.
+//! Variadic or not, exactly, from the prologue. ps4-abi ABI-6, ported in ps4-abi ABI-13.
 //!
 //! A SysV variadic function must be able to spill the whole floating-point argument area, so the
 //! compiler emits `test al,al` and, on the taken side, a `movaps` of **xmm0 through xmm7**. ⚠ The
 //! rule is all eight, distinctly: an `%al` test plus *any* `movaps` calls `creat` and `nanosleep`
-//! variadic, and they are not. See ABI-6's notes for the six functions of known truth.
+//! variadic, and they are not. See ps4-abi ABI-6's notes for the six functions of known truth.
 
 use std::collections::BTreeSet;
 

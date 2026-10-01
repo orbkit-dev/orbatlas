@@ -318,19 +318,7 @@ fn the_digest_covers_crates_and_compiler_and_refuses_a_missing_file() {
     );
 
     // A copy of the workspace's measured inputs, then one of them taken away.
-    let copy = std::env::temp_dir().join(format!("atlas-measure-digest-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&copy);
-    let copy_file = |rel: &str| {
-        let to = copy.join(rel);
-        std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
-        std::fs::copy(root.join(rel), to).expect("copy");
-    };
-    for s in &real.sources {
-        if !s.starts_with("Cargo.lock:") && s != "rustc" {
-            copy_file(s);
-        }
-    }
-    copy_file("Cargo.lock");
+    let copy = copy_inputs("missing");
     let copied = build::measure(&copy, rustc).expect("the copy");
     assert_eq!(
         copied.digest, real.digest,
@@ -352,6 +340,134 @@ fn the_digest_covers_crates_and_compiler_and_refuses_a_missing_file() {
         .err()
         .expect("a missing file fails");
     assert!(err.contains("hints.rs"), "{err}");
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
+const RUSTC: &str = "release: 1.95.0\ncommit-hash: 59807616e1fa2540724bd5b6a39b8f5ec8a2ac1d";
+
+/// A copy of the workspace's measured inputs (the hashed files, Cargo.lock and the workspace's
+/// Cargo.toml) in a directory of its own, `what` naming it.
+fn copy_inputs(what: &str) -> PathBuf {
+    let root = root();
+    let real = build::measure(&root, RUSTC).expect("the workspace");
+    let copy = std::env::temp_dir().join(format!(
+        "atlas-measure-digest-{what}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&copy);
+    let copy_file = |rel: &str| {
+        let to = copy.join(rel);
+        std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+        std::fs::copy(root.join(rel), to).expect("copy");
+    };
+    for s in &real.sources {
+        if !s.starts_with("Cargo.lock:") && s != "rustc" {
+            copy_file(s);
+        }
+    }
+    copy_file("Cargo.lock");
+    copy_file("Cargo.toml");
+    copy
+}
+
+/// The digest of `copy` after `edit` appended `text` to its file `rel`.
+fn digest_with(copy: &Path, rel: &str, text: &str) -> String {
+    let path = copy.join(rel);
+    let before = std::fs::read_to_string(&path).expect("read");
+    std::fs::write(&path, format!("{before}{text}")).expect("write");
+    let digest = build::measure(copy, RUSTC).expect("the copy").digest;
+    std::fs::write(&path, before).expect("restore");
+    digest
+}
+
+/// decision-7: what the compiler does not read leaves the digest alone. A source loses its comments
+/// and its whitespace runs, and keeps its strings' and literals' text whole.
+#[test]
+fn a_source_is_hashed_without_its_comments() {
+    let cases = [
+        ("a  /* x /* nested */ y */\tb // c\n  d", "a b d"),
+        ("/// doc\n//! inner\nfn f() {}\n", "fn f() {}"),
+        ("let s = \"a // b /* c\";", "let s = \"a // b /* c\";"),
+        ("let s = \"q\\\" // x\"; // y", "let s = \"q\\\" // x\";"),
+        ("r#\"a \" // b\"# // c", "r#\"a \" // b\"#"),
+        ("br\"//\" b\"/*\"", "br\"//\" b\"/*\""),
+        ("let c = '\"'; // \"", "let c = '\"';"),
+        ("let c = '\\''; // x", "let c = '\\'';"),
+        ("fn f<'a>(x: &'a str) // x\n{}", "fn f<'a>(x: &'a str) {}"),
+        ("let s = \"two  spaces\n\";", "let s = \"two  spaces\n\";"),
+    ];
+    for (source, want) in cases {
+        assert_eq!(build::code(source).as_deref(), Ok(want), "{source:?}");
+    }
+    // The control: a comment that never ends, a string that never ends, are refused, not hashed as
+    // whatever was read of them.
+    assert!(build::code("a /* b").is_err());
+    assert!(build::code("a \"b").is_err());
+}
+
+/// decision-7: a comment-only edit of a hashed source keeps the digest, and a reindent too. The
+/// control: a code edit moves it, and so does an edit inside a string that looks like a comment.
+#[test]
+fn a_comment_only_edit_keeps_the_digest_and_a_code_edit_moves_it() {
+    let copy = copy_inputs("comments");
+    let rel = "crates/atlas-measure/src/hints.rs";
+    let base = build::measure(&copy, RUSTC).expect("the copy").digest;
+    assert_eq!(
+        digest_with(
+            &copy,
+            rel,
+            "\n// a comment\n/* a block\n comment */\n/// doc\n\n\n"
+        ),
+        base
+    );
+    let probe = "crates/atlas-probe/src/probe.rs";
+    assert_eq!(digest_with(&copy, probe, "  // ps4-abi ABI-1\n"), base);
+    assert_ne!(digest_with(&copy, rel, "\nconst _X: u8 = 0;\n"), base);
+    assert_ne!(digest_with(&copy, probe, "\nconst _X: u8 = 0;\n"), base);
+    assert_ne!(
+        digest_with(&copy, rel, "\nconst _S: &str = \"a // b\";\n"),
+        digest_with(&copy, rel, "\nconst _S: &str = \"a \";\n"),
+    );
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
+/// ATL-7.7: of a whole-hashed crate's Cargo.toml only `[package] edition` and `[dependencies]` are
+/// hashed. A dev-dependency added, or a comment, keeps the digest; the control: a normal dependency
+/// added moves it, an edition changed moves it, and a table the digest does not know is refused.
+#[test]
+fn a_dev_dependency_keeps_the_digest_and_a_dependency_moves_it() {
+    let copy = copy_inputs("manifest");
+    let rel = "crates/atlas-probe/Cargo.toml";
+    let base = build::measure(&copy, RUSTC).expect("the copy").digest;
+    let path = copy.join(rel);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let with = |edited: String| {
+        std::fs::write(&path, edited).expect("write");
+        let got = build::measure(&copy, RUSTC);
+        std::fs::write(&path, &text).expect("restore");
+        got
+    };
+    assert!(text.contains("\n[dev-dependencies]\n") && text.contains("\n[dependencies]\n"));
+    let dev = text.replace(
+        "\n[dev-dependencies]\n",
+        "\n[dev-dependencies]\nitoa = \"1\"\n",
+    );
+    assert_eq!(with(dev).expect("dev").digest, base);
+    assert_eq!(
+        with(format!("# a comment\n{text}"))
+            .expect("comment")
+            .digest,
+        base
+    );
+    let normal = text.replace("\n[dependencies]\n", "\n[dependencies]\nitoa = \"1\"\n");
+    assert_ne!(with(normal).expect("normal").digest, base);
+    let edition = text.replace("edition.workspace = true", "edition = \"2024\"");
+    assert_ne!(edition, text);
+    assert_ne!(with(edition).expect("edition").digest, base);
+    let err = with(format!("{text}\n[features]\nx = []\n"))
+        .err()
+        .expect("an unknown table");
+    assert!(err.contains("[features]"), "{err}");
     let _ = std::fs::remove_dir_all(&copy);
 }
 

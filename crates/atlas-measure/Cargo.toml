@@ -21,6 +21,8 @@ serde_json.workspace = true
 
 [build-dependencies]
 sha2 = "0.10"
+# build.rs reads a whole-hashed crate's Cargo.toml for its edition and dependencies (decision-7).
+toml = "1"
 
 [dev-dependencies]
 # tests/store.rs sets a register of the sandbox, as ps4-abi's probe_sce did (x86jit's Reg): the

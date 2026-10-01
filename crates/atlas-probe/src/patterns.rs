@@ -76,7 +76,7 @@ fn size_check(insn: &Instruction, written: &[bool; 6]) -> Option<StaticSize> {
         return None;
     }
     // The value the comparison sees, at the operand's width: `cmp byte [rdi], 0x90` compares with
-    // 0x90, never with the sign-extended 2^64 - 112 (ABI-101).
+    // 0x90, never with the sign-extended 2^64 - 112 (ps4-abi ABI-101).
     let width = insn.memory_size().size();
     let bits = width * 8;
     let size = match bits {

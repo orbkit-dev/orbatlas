@@ -9,7 +9,9 @@
 //! is keyed by it. tests/measuring_sources.rs derives the modules from the code and holds
 //! [`MODULES`] to them; pins.toml's `[orbatlas] measuring_digest` pins the result. A listed input
 //! that is missing fails the build: an empty file hashed in its place would let the digest stand for
-//! code that is not there.
+//! code that is not there. A source is hashed without its comments and with its whitespace runs
+//! collapsed ([`code`]), and a whole crate's Cargo.toml only by its edition and its dependencies
+//! ([`manifest`]), so neither a comment nor a test's dependency moves the digest (decision-7).
 
 use std::path::{Path, PathBuf};
 
@@ -88,6 +90,199 @@ fn locked<'a>(lock: &'a str, name: &str) -> Vec<(&'a str, &'a str)> {
         .collect()
 }
 
+/// `source` as the compiler reads it: every comment (line, block, nested, doc) taken out and every
+/// run of whitespace outside a string or a character literal made one space. A string's and a
+/// literal's text is kept byte for byte, so an edit there still moves the digest.
+pub fn code(source: &str) -> Result<String, String> {
+    let chars: Vec<char> = source.chars().collect();
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let (mut out, mut i, mut space) = (String::new(), 0, false);
+    let emit = |out: &mut String, space: &mut bool, text: &[char]| {
+        if *space && !out.is_empty() {
+            out.push(' ');
+        }
+        *space = false;
+        out.extend(text);
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c.is_whitespace() {
+            space = true;
+            i += 1;
+        } else if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            space = true;
+        } else if c == '/' && next == Some('*') {
+            let (mut depth, start) = (0usize, i);
+            loop {
+                match (chars.get(i), chars.get(i + 1)) {
+                    (Some('/'), Some('*')) => {
+                        depth += 1;
+                        i += 2;
+                    }
+                    (Some('*'), Some('/')) => {
+                        depth -= 1;
+                        i += 2;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    (Some(_), _) => i += 1,
+                    (None, _) => return Err(format!("a block comment at {start} never ends")),
+                }
+            }
+            space = true;
+        } else if (c == 'r' || (c == 'b' && next == Some('r')))
+            && !(i > 0 && ident(chars[i - 1]))
+            && {
+                let j = i + if c == 'b' { 2 } else { 1 };
+                let hashes = chars[j..].iter().take_while(|h| **h == '#').count();
+                chars.get(j + hashes) == Some(&'"')
+            }
+        {
+            // A raw string: no escapes, ended by a quote and as many hashes as opened it.
+            let j = i + if c == 'b' { 2 } else { 1 };
+            let hashes = chars[j..].iter().take_while(|h| **h == '#').count();
+            let mut end = j + hashes + 1;
+            loop {
+                if end >= chars.len() {
+                    return Err(format!("a raw string at {i} never ends"));
+                }
+                if chars[end] == '"'
+                    && chars[end + 1..]
+                        .iter()
+                        .take(hashes)
+                        .filter(|h| **h == '#')
+                        .count()
+                        == hashes
+                {
+                    end += 1 + hashes;
+                    break;
+                }
+                end += 1;
+            }
+            emit(&mut out, &mut space, &chars[i..end]);
+            i = end;
+        } else if c == '"' {
+            let mut end = i + 1;
+            loop {
+                match chars.get(end) {
+                    Some('\\') => end += 2,
+                    Some('"') => break,
+                    Some(_) => end += 1,
+                    None => return Err(format!("a string at {i} never ends")),
+                }
+            }
+            emit(&mut out, &mut space, &chars[i..=end]);
+            i = end + 1;
+        } else if c == '\'' {
+            // A character literal ('x', '\n', '\u{..}') is kept whole; a lifetime is a quote.
+            let end = if next == Some('\\') {
+                chars[i + 3..]
+                    .iter()
+                    .position(|d| *d == '\'')
+                    .map(|p| i + 3 + p)
+            } else if chars.get(i + 2) == Some(&'\'') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            let end = end.unwrap_or(i);
+            emit(&mut out, &mut space, &chars[i..=end]);
+            i = end + 1;
+        } else {
+            emit(&mut out, &mut space, &chars[i..=i]);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// What of a whole-hashed crate's Cargo.toml can change a measurement: `[package] edition` and
+/// `[dependencies]`, with a `workspace = true` entry or edition read from the workspace's Cargo.toml
+/// at `root`, written with sorted keys. `[dev-dependencies]` build only the crate's tests; a table
+/// this does not know is refused, so a new kind of input cannot go unhashed.
+pub fn manifest(root: &Path, text: &str) -> Result<String, String> {
+    let parse = |t: &str| t.parse::<toml::Table>().map_err(|e| e.to_string());
+    let crate_toml = parse(text)?;
+    let workspace_path = root.join("Cargo.toml");
+    let workspace = parse(
+        &std::fs::read_to_string(&workspace_path)
+            .map_err(|e| format!("{}: {e}", workspace_path.display()))?,
+    )?;
+    let inherited = |table: &str, key: &str| {
+        workspace
+            .get("workspace")
+            .and_then(|w| w.get(table))
+            .and_then(|t| t.get(key))
+            .cloned()
+            .ok_or_else(|| {
+                format!("{key}.workspace = true, and the workspace has no {table}.{key}")
+            })
+    };
+    for key in crate_toml.keys() {
+        if !["package", "dependencies", "dev-dependencies"].contains(&key.as_str()) {
+            return Err(format!("[{key}]: not a table the digest knows"));
+        }
+    }
+    let edition = match crate_toml.get("package").and_then(|p| p.get("edition")) {
+        Some(toml::Value::Table(t)) if t.get("workspace") == Some(&toml::Value::Boolean(true)) => {
+            inherited("package", "edition")?
+        }
+        Some(e) => e.clone(),
+        None => return Err("no [package] edition".to_string()),
+    };
+    let mut dependencies = toml::Table::new();
+    if let Some(toml::Value::Table(deps)) = crate_toml.get("dependencies") {
+        for (name, spec) in deps {
+            let resolved = match spec {
+                toml::Value::Table(t)
+                    if t.get("workspace") == Some(&toml::Value::Boolean(true)) =>
+                {
+                    let mut from = match inherited("dependencies", name)? {
+                        toml::Value::Table(w) => w,
+                        version => toml::Table::from_iter([("version".to_string(), version)]),
+                    };
+                    for (k, v) in t.iter().filter(|(k, _)| *k != "workspace") {
+                        from.insert(k.clone(), v.clone());
+                    }
+                    toml::Value::Table(from)
+                }
+                other => other.clone(),
+            };
+            dependencies.insert(name.clone(), resolved);
+        }
+    }
+    let mut out = format!("edition = {}\n", sorted(&edition));
+    out.push_str(&format!(
+        "dependencies = {}\n",
+        sorted(&toml::Value::Table(dependencies))
+    ));
+    Ok(out)
+}
+
+/// `value` written with its tables' keys sorted, whatever order the file had them in.
+fn sorted(value: &toml::Value) -> String {
+    match value {
+        toml::Value::Table(t) => {
+            let mut keys: Vec<&String> = t.keys().collect();
+            keys.sort();
+            let inner: Vec<String> = keys
+                .iter()
+                .map(|k| format!("{k:?} = {}", sorted(&t[*k])))
+                .collect();
+            format!("{{{}}}", inner.join(", "))
+        }
+        toml::Value::Array(a) => {
+            format!("[{}]", a.iter().map(sorted).collect::<Vec<_>>().join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
 /// The lines of `rustc -vV` that name the compiler, not the host it runs on.
 pub fn toolchain(verbose_version: &str) -> Result<String, String> {
     let lines: Vec<&str> = verbose_version
@@ -129,8 +324,14 @@ pub fn measure(root: &Path, toolchain: &str) -> Result<Measuring, String> {
             .map_err(|_| format!("{}: outside {}", path.display(), root.display()))?
             .to_string_lossy()
             .replace('\\', "/");
-        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        named.push((rel, bytes));
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let hashed = if rel.ends_with(".rs") {
+            code(&text).map_err(|e| format!("{rel}: {e}"))?
+        } else {
+            manifest(root, &text).map_err(|e| format!("{rel}: {e}"))?
+        };
+        named.push((rel, hashed.into_bytes()));
     }
     named.sort();
     let lock_path = root.join("Cargo.lock");

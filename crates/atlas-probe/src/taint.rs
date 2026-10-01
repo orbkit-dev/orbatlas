@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Which integer arguments each general register and each byte of memory derives from, on the one
-//! path the run took (ABI-144): data-flow taint, propagated through every executed instruction by
-//! the registers and memory it reads and writes. ABI-53 follows a value that arrives intact and
-//! ABI-130 a register through copies; this follows a value through arithmetic too.
+//! path the run took (ps4-abi ABI-144): data-flow taint, propagated through every executed instruction by
+//! the registers and memory it reads and writes. ps4-abi ABI-53 follows a value that arrives intact and
+//! ps4-abi ABI-130 a register through copies; this follows a value through arithmetic too.
 //!
 //! The rules, which the report's `assumes` states: data flow only, so a value a branch chose carries
 //! nothing and the flags carry nothing; an address a memory operand is computed from does not taint
@@ -201,7 +201,7 @@ impl Tainting {
         self.reg(r)
     }
 
-    /// The probe answered a syscall: the kernel's results in rax and rdx (ABI-147), and what the
+    /// The probe answered a syscall: the kernel's results in rax and rdx (ps4-abi ABI-147), and what the
     /// instruction itself leaves in rcx and r11, carry nothing.
     pub fn syscall_returned(&mut self) {
         self.clear(&[IcedReg::RAX, IcedReg::RDX, IcedReg::RCX, IcedReg::R11]);

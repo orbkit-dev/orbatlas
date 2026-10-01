@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-/// What an other image is to a program (ABI-154), which decides where a function only it exports is
+/// What an other image is to a program (ps4-abi ABI-154), which decides where a function only it exports is
 /// declared. Stated by whoever runs the ingest (`--other-image`, `--system-image`), like the
 /// firmware, and recorded with the image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

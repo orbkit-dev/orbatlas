@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! SDK gates, read from the instruction stream (ABI-112, decision-29 §5): a function that asks
+//! SDK gates, read from the instruction stream (ps4-abi ABI-112, decision-29 §5): a function that asks
 //! `sceKernelGetCompiledSdkVersion` for the SDK the calling process was built with, compares the
-//! answer with a constant and branches on it. Like `stub_calls` (decision-27), only one exact shape
+//! answer with a constant and branches on it. Like `stub_calls` (ps4-abi decision-27), only one exact shape
 //! is read:
 //!
 //! ```text
@@ -28,7 +28,7 @@ use iced_x86::{
     OpAccess, OpKind, Register,
 };
 
-/// The export whose answer a gate compares (decision-29 §5), by name; its NID is the hash.
+/// The export whose answer a gate compares (ps4-abi decision-29 §5), by name; its NID is the hash.
 pub const SDK_FUNCTION: &str = "sceKernelGetCompiledSdkVersion";
 
 /// Where the SDK value is held between the call and the compare.
@@ -394,7 +394,7 @@ pub fn on_arm(
 }
 
 /// The half-open intervals of the raw 32-bit SDK value the thresholds cut, lowest first:
-/// `(from, below)`, `None` for an open end (decision-29 §5).
+/// `(from, below)`, `None` for an open end (ps4-abi decision-29 §5).
 pub fn arms(thresholds: &BTreeSet<u32>) -> Vec<(Option<u32>, Option<u32>)> {
     let mut out = Vec::new();
     let mut from = None;
@@ -433,13 +433,13 @@ pub fn arms_differ<'k>(arms: &[serde_json::Value], facts: &[&'k str]) -> Vec<&'k
         .collect()
 }
 
-/// The program header the loader maps an executable's process param from (ABI-121).
+/// The program header the loader maps an executable's process param from (ps4-abi ABI-121).
 const PT_SCE_PROCPARAM: u32 = 0x6100_0001;
 /// The magic libkernel's `sceKernelGetCompiledSdkVersion` (0x1a920 at 11.00) requires at +8: `ORBI`.
 const PROCPARAM_MAGIC: u32 = 0x4942_524f;
 
 /// The SDK an executable was built with, read from its process param as libkernel's own
-/// `sceKernelGetCompiledSdkVersion` reads it (ABI-85, ABI-121): the block `PT_SCE_PROCPARAM` maps,
+/// `sceKernelGetCompiledSdkVersion` reads it (ps4-abi ABI-85, ABI-121): the block `PT_SCE_PROCPARAM` maps,
 /// a u64 size of at least 0x14 at +0, `ORBI` at +8, a word other than 0 at +0xc, and the SDK, a
 /// u32, at +0x10. `None` for an image with no such block, or one failing any check: libkernel
 /// answers such a process with an error, not a version.

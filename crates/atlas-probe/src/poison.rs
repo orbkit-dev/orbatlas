@@ -3,7 +3,7 @@
 
 //! The values planted in argument registers, and recognising them when they come back.
 //!
-//! Why these values and not others: doc-1.
+//! Why these values and not others: sigprobe's doc-1.
 
 /// Integer argument registers, in SysV order.
 pub const INT_ARGS: usize = 6;
@@ -30,20 +30,20 @@ pub const fn float(j: usize) -> u64 {
 pub const NOISE: u64 = 0x0000_5eee_eeee_ee00;
 
 /// `0x0000_5ECC_CCCC_CC0i`: what argument register `i` holds after a call the probe emulated,
-/// because the SysV ABI lets a callee destroy it (decision-7). Recognisably neither an argument nor
+/// because the SysV ABI lets a callee destroy it (ps4-abi decision-7). Recognisably neither an argument nor
 /// noise, so a register still holding it at a later call site was provably not set since.
 pub const fn clobbered(i: usize) -> u64 {
     0x0000_5ecc_cccc_cc00 | i as u64
 }
 
 /// `0x0000_5ECC_CCCC_CC1j`: what vector argument register `j` holds after a call the probe emulated,
-/// for the same reason as [`clobbered`] (ABI-38).
+/// for the same reason as [`clobbered`] (ps4-abi ABI-38).
 pub const fn clobbered_float(j: usize) -> u64 {
     0x0000_5ecc_cccc_cc10 | j as u64
 }
 
 /// `0x0000_5E55_5555_55kk`: what stack argument slot `k`, above the return address, holds at entry
-/// (ABI-31). Recognisably ours and no address anything maps.
+/// (ps4-abi ABI-31). Recognisably ours and no address anything maps.
 pub const fn stack(k: usize) -> u64 {
     0x0000_5e55_5555_5500 | k as u64
 }
@@ -123,7 +123,7 @@ pub fn recognise_address(addr: u64) -> Option<(usize, i64, u8)> {
     None
 }
 
-/// What an overridden argument register is "recognised" by (ABI-30): a value in no family above and
+/// What an overridden argument register is "recognised" by (ps4-abi ABI-30): a value in no family above and
 /// produced by nothing, so the 0 or 1 actually planted there is never mistaken for that argument.
 pub const fn unrecognisable(i: usize) -> u64 {
     0x0000_5e77_7777_7700 | i as u64

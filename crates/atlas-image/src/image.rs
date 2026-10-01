@@ -3,7 +3,7 @@
 
 //! A decrypted image read once, for everything that shows or names its code: its function exports
 //! by address, the import behind each PLT entry and GOT slot, and every function start `.eh_frame`
-//! lists that it does not export (ABI-74). Carried from ps4-abi's `abi-core/src/listing.rs`
+//! lists that it does not export (ps4-abi ABI-74). Carried from ps4-abi's `abi-core/src/listing.rs`
 //! (`Image`, `Jump`, and the part of `Naming` an image's symbols need; ATL-5.5). The listing itself,
 //! which lays FreeBSD's syscall names and the measurement over the code, is not a fact of the image
 //! and is not here.
@@ -33,7 +33,7 @@ pub enum Jump {
         nid: String,
         library: Option<String>,
     },
-    /// A function start `.eh_frame` lists that the image does not export (ABI-74), labelled
+    /// A function start `.eh_frame` lists that the image does not export (ps4-abi ABI-74), labelled
     /// `fn_<address>`, which claims nothing: its end, and how many sites of the image call or jump
     /// to it.
     Function {
@@ -53,11 +53,11 @@ pub struct Image {
     plt: BTreeMap<u64, Imported>,
     got: BTreeMap<u64, Imported>,
     /// Every function start `.eh_frame` lists that is no export: its end, and how many direct calls
-    /// and jumps of the image reach it (ABI-74).
+    /// and jumps of the image reach it (ps4-abi ABI-74).
     unexported: BTreeMap<u64, (u64, usize)>,
-    /// Every import with the GOT slots and data words its relocations fill (ABI-79).
+    /// Every import with the GOT slots and data words its relocations fill (ps4-abi ABI-79).
     imports: Vec<callsites::Import>,
-    /// Symbol index → value of every symbol the image defines (ABI-79).
+    /// Symbol index → value of every symbol the image defines (ps4-abi ABI-79).
     defined: BTreeMap<usize, u64>,
 }
 
@@ -156,7 +156,7 @@ impl Image {
     }
 
     /// The function starting at `address` that the image does not export, as `.eh_frame` bounds it:
-    /// its end, and how many direct calls and jumps of the image reach it (ABI-74). `None` for an
+    /// its end, and how many direct calls and jumps of the image reach it (ps4-abi ABI-74). `None` for an
     /// export, or an address that is no function start.
     pub fn unexported(&self, address: u64) -> Option<(u64, usize)> {
         self.unexported.get(&address).copied()
@@ -174,7 +174,7 @@ impl Image {
     }
 
     /// The address the image's own export table gives the function `nid`; `None` where it exports
-    /// no function by that NID (ABI-136.22: the code of a library nothing measures).
+    /// no function by that NID (ps4-abi ABI-136.22: the code of a library nothing measures).
     pub fn export_address(&self, nid: &str) -> Option<u64> {
         self.exports
             .iter()
@@ -192,7 +192,7 @@ pub struct Naming<'a> {
     /// More of the same, looked in after `names`: a large table held elsewhere.
     pub more_names: Option<&'a BTreeMap<String, String>>,
     /// Address → a person's name for an unexported function start of this image (`labels` in
-    /// `names/`, ABI-76), drawn in place of `fn_<address>`. Empty for another image.
+    /// `names/`, ps4-abi ABI-76), drawn in place of `fn_<address>`. Empty for another image.
     pub labels: BTreeMap<u64, String>,
 }
 

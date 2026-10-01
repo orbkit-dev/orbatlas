@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! FreeBSD's manual pages, read for the prototypes in their SYNOPSIS (ABI-44, decision-15): a
+//! FreeBSD's manual pages, read for the prototypes in their SYNOPSIS (ps4-abi ABI-44, decision-15): a
 //! function's return type, and each parameter's type and name. A source of **proposals** for a
 //! person naming parameters, never of measurements.
 //!
@@ -42,7 +42,7 @@ pub struct Prototype {
     pub line: usize,
 }
 
-/// mdoc's string escapes a SYNOPSIS spells parentheses with (ABI-147): `\*(lp` and `\*(rp`, which
+/// mdoc's string escapes a SYNOPSIS spells parentheses with (ps4-abi ABI-147): `\*(lp` and `\*(rp`, which
 /// signal(3) needs to write its prototype without the typedef.
 fn decode(s: &str) -> String {
     s.replace("\\*(lp", "(").replace("\\*(rp", ")")
@@ -268,7 +268,7 @@ pub enum Spelling {
     Lower,
 }
 
-/// One rule by which Sony's export name says which FreeBSD function it wraps (ABI-75).
+/// One rule by which Sony's export name says which FreeBSD function it wraps (ps4-abi ABI-75).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExportRule {
     /// Sony's prefix, followed in a matching name by a capital.
@@ -280,9 +280,9 @@ pub struct ExportRule {
     pub reads: &'static str,
 }
 
-/// Every rule by which Sony's export name says which FreeBSD function it wraps (ABI-75). The
-/// export name is a clean source, since its hash is the NID (decision-8); what it maps to is only a
-/// candidate, held to the measurement like any other page (decision-15). A rule is added here or
+/// Every rule by which Sony's export name says which FreeBSD function it wraps (ps4-abi ABI-75). The
+/// export name is a clean source, since its hash is the NID (ps4-abi decision-8); what it maps to is only a
+/// candidate, held to the measurement like any other page (ps4-abi decision-15). A rule is added here or
 /// nowhere, and `docs/names-schema.md` lists each.
 pub const EXPORT_RULES: &[ExportRule] = &[
     ExportRule {
@@ -328,10 +328,10 @@ pub fn name_for_sony_export(export: &str) -> Option<(String, &'static ExportRule
 }
 
 /// The FreeBSD function a measured function is, and how that is known (the TUI's proposals and the
-/// generator's descriptions both ask here, decision-24): its own name — `written` in names/, then
-/// its export name from `known` — or the function its errno-wrapper template (ABI-43) or a
-/// forwarder (ABI-71) passes every argument to, or, last, the name a rule of [`EXPORT_RULES`] reads
-/// in its export name (ABI-75). A leading underscore of an export (`_fstat`) is FreeBSD's own alias.
+/// generator's descriptions both ask here, ps4-abi decision-24): its own name — `written` in names/, then
+/// its export name from `known` — or the function its errno-wrapper template (ps4-abi ABI-43) or a
+/// forwarder (ps4-abi ABI-71) passes every argument to, or, last, the name a rule of [`EXPORT_RULES`] reads
+/// in its export name (ps4-abi ABI-75). A leading underscore of an export (`_fstat`) is FreeBSD's own alias.
 /// `record` is the function's record in `measured/`, `known` a NID's export name, and `has_page`
 /// whether some pinned tree has a page for a name. Whether that page agrees with the measurement is
 /// not asked here.
@@ -367,7 +367,7 @@ pub fn freebsd_name(
             format!("a forwarder: every argument goes to {k} (ABI-71)"),
         ));
     }
-    // Last, the export name read by a rule of EXPORT_RULES (ABI-75).
+    // Last, the export name read by a rule of EXPORT_RULES (ps4-abi ABI-75).
     let export = own.or_else(|| written.map(str::to_string))?;
     let (name, rule) = name_for_sony_export(&export)?;
     has_page(&name).then(|| {
@@ -379,8 +379,8 @@ pub fn freebsd_name(
     })
 }
 
-/// Whether the measurement shows SCE's error conversion: an errno wrapper (ABI-43), or a forwarder
-/// of shape `errno-return` (ABI-71), or the conversion found wherever it is (ABI-130). Each returns a
+/// Whether the measurement shows SCE's error conversion: an errno wrapper (ps4-abi ABI-43), or a forwarder
+/// of shape `errno-return` (ps4-abi ABI-71), or the conversion found wherever it is (ps4-abi ABI-130). Each returns a
 /// failure as `0x80020000 | errno`.
 pub fn converts_errno(record: &serde_json::Value) -> bool {
     !record["errno_wrapper"].is_null()

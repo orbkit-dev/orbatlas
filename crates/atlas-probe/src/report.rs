@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The machine-readable report: one JSON object per function. The schema is an interface; doc-2
+//! The machine-readable report: one JSON object per function. The schema is an interface; sigprobe's doc-2
 //! describes it, and it is built here by hand so that renaming a Rust type cannot change it.
 
 use serde_json::{json, Value};
@@ -252,7 +252,7 @@ fn syscall(s: &SyscallSeen) -> Value {
         .map(|(position, (c, reg))| {
             // Moved: the value arrived at a position other than its own. `rcx` at `r10` is
             // position 3 either way — the syscall convention, not a move. Recorded, never counted
-            // toward arity (decision-1).
+            // toward arity (ps4-abi decision-4, sigprobe's decision-1).
             json!({ "register": reg, "arg": c, "moved": c.is_some_and(|i| i != position),
                     "field": s.fields[position].map(field_carried),
                     "taint": s.taint[position].map(taint) })
@@ -301,20 +301,20 @@ fn call(c: &CallSeen) -> Value {
     })
 }
 
-/// Which integer arguments a register's value derives from (ABI-144): whether it is one of them
+/// Which integer arguments a register's value derives from (ps4-abi ABI-144): whether it is one of them
 /// unchanged, and the instructions that transformed it.
 fn taint(t: crate::taint::Taint) -> Value {
     json!({"args": t.arguments(), "derived": t.derived,
            "via": t.via().iter().map(|a| hex(*a)).collect::<Vec<_>>(), "more": t.more})
 }
 
-/// A field's contents in an argument register (ABI-77): which pointer argument, where, the load.
+/// A field's contents in an argument register (ps4-abi ABI-77): which pointer argument, where, the load.
 fn field_carried(f: crate::signature::FieldCarried) -> Value {
     json!({"arg": f.arg, "offset": f.offset, "width": f.width, "bits": f.bits,
            "read_at": hex(f.read_at)})
 }
 
-/// How a run left the function, and who last wrote `rax` before it (ABI-18).
+/// How a run left the function, and who last wrote `rax` before it (ps4-abi ABI-18).
 fn returned(r: &crate::trace::ReturnSeen) -> Value {
     use crate::trace::ReturnWriter;
     let writer = r.writer.map(|w| match w {
@@ -332,7 +332,7 @@ fn returned(r: &crate::trace::ReturnSeen) -> Value {
     json!({"at": hex(r.at), "writer": writer, "import": r.import, "thread": r.thread})
 }
 
-/// Who last wrote an argument register (ABI-24).
+/// Who last wrote an argument register (ps4-abi ABI-24).
 fn writer(w: crate::trace::RegWriter) -> Value {
     use crate::trace::RegWriter;
     match w {
@@ -397,7 +397,7 @@ fn end(e: &End) -> Value {
     }
 }
 
-/// The first use of an emulated call's value (ABI-28).
+/// The first use of an emulated call's value (ps4-abi ABI-28).
 pub fn result_use(u: &crate::trace::ResultUse) -> Value {
     use crate::trace::{Extend, ResultUse};
     match *u {

@@ -45,13 +45,13 @@ pub fn load_spec() -> LoadSpec {
         extra_load_types: vec![PT_SCE_RELRO],
         relocation_tables: vec![
             table(DT_SCE_RELA, DT_SCE_RELASZ),
-            // All JUMP_SLOT on the measured eboot (2746 entries); same base as RELA (doc-3).
+            // All JUMP_SLOT on the measured eboot (2746 entries); same base as RELA (ps4-abi doc-3).
             table(DT_SCE_JMPREL, DT_SCE_PLTRELSZ),
         ],
     }
 }
 
-/// What applying `module`'s relocations did, or why the image is refused (ABI-91): a relocation of
+/// What applying `module`'s relocations did, or why the image is refused (ps4-abi ABI-91): a relocation of
 /// a type atlas-probe does not apply (`R_X86_64_DTPMOD64` among them), or one applied nowhere. Either
 /// means a run would read a word no loader left there; a wrong table base shows up as both.
 pub fn check_relocations(module: &Module) -> Result<RelocSummary, String> {
@@ -77,7 +77,7 @@ pub fn check_relocations(module: &Module) -> Result<RelocSummary, String> {
     Ok(gaps.summary)
 }
 
-/// The relocations of an image that the sandbox leaves as the file had them (ABI-95).
+/// The relocations of an image that the sandbox leaves as the file had them (ps4-abi ABI-95).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelocGaps {
     pub summary: RelocSummary,
@@ -325,7 +325,7 @@ const ELF_MAGIC: u32 = 0x464c_457f;
 const SELF_HEADER: usize = 0x20;
 const SELF_ENTRY: usize = 0x20;
 /// A table entry whose flags carry bit 11 holds a program header's file image; `flags >> 20` names
-/// which program header (ABI-35, the layout unemups4's loader reads, by the same author).
+/// which program header (ps4-abi ABI-35, the layout unemups4's loader reads, by the same author).
 const SELF_BLOCKED: u64 = 1 << 11;
 
 fn le64(d: &[u8], at: usize) -> Option<u64> {
@@ -337,7 +337,7 @@ fn le16(d: &[u8], at: usize) -> Option<u16> {
 }
 
 /// The ELF inside a **decrypted** SELF, rebuilt from the container's segment table; a plain ELF
-/// comes back as it is (ABI-35). ⚠ Nothing here decrypts: a SELF whose inner ELF header is not
+/// comes back as it is (ps4-abi ABI-35). ⚠ Nothing here decrypts: a SELF whose inner ELF header is not
 /// plaintext is refused, as is a compressed segment.
 pub fn unwrap_self(raw: Vec<u8>) -> Result<Vec<u8>, String> {
     let magic = raw

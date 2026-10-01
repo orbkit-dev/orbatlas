@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What is compared of one function, or of one layout, between two measurements of it, and how a
-//! difference is worded: two firmwares' roots (decision-29 §3), two versions side by side
-//! (atlas-generate's compare), two images of one library (ABI-149, atlas-measure's images). One rule
+//! difference is worded: two firmwares' roots (ps4-abi decision-29 §3), two versions side by side
+//! (atlas-generate's compare), two images of one library (ps4-abi ABI-149, atlas-measure's images). One rule
 //! for all of them, in atlas-shared because atlas-choices and atlas-measure both hold to it
 //! (decision-3).
 
@@ -56,8 +56,8 @@ pub fn facts(record: &Value) -> BTreeMap<String, String> {
         None => Value::Null,
     };
     put("stub calls", &stubs);
-    // The SDK gates on the run, by threshold (ABI-112): whether gates differ between firmwares is
-    // open (decision-29 §9), and a difference is recorded, not assumed away.
+    // The SDK gates on the run, by threshold (ps4-abi ABI-112): whether gates differ between firmwares is
+    // open (ps4-abi decision-29 §9), and a difference is recorded, not assumed away.
     let gates = match record["sdk_gates"]["gates"].as_array() {
         Some(gates) => Value::Array(gates.iter().map(|g| g["threshold"].clone()).collect()),
         None => Value::Null,
@@ -82,7 +82,7 @@ pub fn differences(
         .collect()
 }
 
-/// What is compared of one layout: its two extents (ABI-151), its holes, and the extent of every
+/// What is compared of one layout: its two extents (ps4-abi ABI-151), its holes, and the extent of every
 /// access.
 pub fn layout(layout: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
