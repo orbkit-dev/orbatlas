@@ -150,7 +150,7 @@ impl Checker {
         self.assumptions(&join(at, "assumptions"), func, declared_sdk.as_deref());
     }
 
-    /// The errno-wrapper template (ABI-43, ABI-92): its failure path calls __error.
+    /// The errno-wrapper template (ps4-abi ABI-43, ABI-92): its failure path calls __error.
     pub(super) fn errno_wrapper(&mut self, at: &str, w: &Value) {
         if let Some(w) = self.obj(
             at,
@@ -169,7 +169,7 @@ impl Checker {
         ) {
             self.string_if(at, w, "callee", Shape::Address);
             self.string_if(at, w, "errno_function", Shape::Address);
-            // ABI-92: `0x80020000 | errno` holds only if the failure path calls __error.
+            // ps4-abi ABI-92: `0x80020000 | errno` holds only if the failure path calls __error.
             let errno = atlas_shared::nid(crate::schema::ERRNO_FUNCTION);
             if w["errno_function_nid"].as_str() != Some(errno.as_str()) {
                 self.fault(
@@ -190,7 +190,7 @@ impl Checker {
         }
     }
 
-    /// A forwarder (ABI-71): its shape, and never the errno template too.
+    /// A forwarder (ps4-abi ABI-71): its shape, and never the errno template too.
     pub(super) fn forwarder(&mut self, at: &str, w: &Value, errno_wrapper: bool) {
         if let Some(w) = self.obj(
             at,
@@ -228,7 +228,7 @@ impl Checker {
         }
     }
 
-    /// Where each argument went (ABI-53): each edge's positions, target and address.
+    /// Where each argument went (ps4-abi ABI-53): each edge's positions, target and address.
     pub(super) fn flows(&mut self, at: &str, flows: &Value) {
         if let Some(f) = self.obj(at, flows, &["edges", "method", "assumes", "task"], &[]) {
             for key in ["method", "assumes", "task"] {
@@ -264,7 +264,7 @@ impl Checker {
         }
     }
 
-    /// Where each argument went through a computed value (ABI-144).
+    /// Where each argument went through a computed value (ps4-abi ABI-144).
     pub(super) fn derived_flows(&mut self, at: &str, derived: &Value) {
         if let Some(f) = self.obj(at, derived, &["edges", "method", "assumes", "task"], &[]) {
             for key in ["method", "assumes", "task"] {
@@ -420,7 +420,7 @@ impl Checker {
         }
     }
 
-    /// What the run assumed (ABI-112): a gated function's own run planted its declared arm's value.
+    /// What the run assumed (ps4-abi ABI-112): a gated function's own run planted its declared arm's value.
     pub(super) fn assumptions(
         &mut self,
         at: &str,
@@ -434,7 +434,7 @@ impl Checker {
             &["compiled_sdk_version"],
         ) {
             self.string_if(at, a, "import_call_returns", Shape::OneOf(IMPORT_RETURNS));
-            // ABI-112: a gated function's own run planted its declared arm's value, and only a
+            // ps4-abi ABI-112: a gated function's own run planted its declared arm's value, and only a
             // gated function's run plants one.
             self.string_if(at, a, "compiled_sdk_version", Shape::Sdk);
             let planted = a.get("compiled_sdk_version").and_then(Value::as_str);
@@ -555,7 +555,7 @@ impl Checker {
                 for key in ["source", "assumes", "method"] {
                     self.string_if(&at, floor, key, Shape::Any);
                 }
-                // ABI-30: a floor another path established names what that run planted, and it has
+                // ps4-abi ABI-30: a floor another path established names what that run planted, and it has
                 // to exceed what the ordinary run established, or there was no reason to record it.
                 if let Some(p) = floor.get("planted") {
                     if p.as_str().is_none_or(|s| s.trim().is_empty()) {
@@ -607,7 +607,7 @@ impl Checker {
                 {
                     let at = format!("{base}[{i}]");
                     self.string(&at, id, Shape::Any);
-                    // A ceiling taken from a wrapper's callee names that function's callers (ABI-43).
+                    // A ceiling taken from a wrapper's callee names that function's callers (ps4-abi ABI-43).
                     let own = !ceiling.contains_key("via");
                     if let (Some(id), Some(known), true) = (id.as_str(), caller_ids, own) {
                         if !known.contains(id) {
@@ -625,14 +625,14 @@ impl Checker {
             }
         }
         // A floor above the ceiling is a contradiction inside one record: either the callee used
-        // an argument no caller passed, or a caller's register was taken for unset (ABI-97).
+        // an argument no caller passed, or a caller's register was taken for unset (ps4-abi ABI-97).
         let value = |bound: &str| map.get(bound).and_then(|b| b["value"].as_u64());
         let answered = map
             .get("floor")
             .is_some_and(|f| f.get("answered_calls").is_some());
         if let (Some(floor), Some(ceiling)) = (value("floor"), value("ceiling")) {
             if floor > ceiling && answered {
-                // ABI-144: its own code, since what is suspect is the answered run's assumption.
+                // ps4-abi ABI-144: its own code, since what is suspect is the answered run's assumption.
                 self.fault(
                     at,
                     "answered-floor-above-ceiling",
@@ -656,7 +656,7 @@ impl Checker {
         }
     }
 
-    /// A floor's `answered_calls` (ABI-144): each call its run answered instead of running, as a
+    /// A floor's `answered_calls` (ps4-abi ABI-144): each call its run answered instead of running, as a
     /// call-site and a callee address, each named in `planted` as the ingest writes it.
     pub(super) fn answered_calls(&mut self, at: &str, value: &Value, planted: Option<&Value>) {
         let planted = planted.and_then(Value::as_str);
@@ -705,7 +705,7 @@ impl Checker {
         }
     }
 
-    /// What callers passed per position (ABI-41): its own list, never merged into `classes`.
+    /// What callers passed per position (ps4-abi ABI-41): its own list, never merged into `classes`.
     pub(super) fn caller_classes(&mut self, at: &str, value: &Value) {
         for (i, c) in self
             .array(at, Some(value), true)
@@ -723,7 +723,7 @@ impl Checker {
                 self.integer(&join(&at, "position"), c.get("position"), 0);
                 self.integer(&join(&at, "sites"), c.get("sites"), 1);
                 self.string_if(&at, c, "class", Shape::OneOf(&["pointer", "int"]));
-                // ABI-100: present only where a use in the callee showed the other class.
+                // ps4-abi ABI-100: present only where a use in the callee showed the other class.
                 if c.contains_key("callee_class") {
                     self.string_if(&at, c, "callee_class", Shape::OneOf(&["pointer", "int"]));
                     if c.get("callee_class") == c.get("class") {
@@ -742,7 +742,7 @@ impl Checker {
     }
 
     /// The ids of every well-formed caller, or `None` when there is no `callers[]` to look in.
-    /// The constants call sites passed per argument (ABI-160): positions and values each in
+    /// The constants call sites passed per argument (ps4-abi ABI-160): positions and values each in
     /// ascending order and distinct, every value with a site, a 32-bit load's value within 32 bits,
     /// and a site of the caller corpus one of callers[]. `internal_allowed` is false in a corpus
     /// file, which holds only its callers' facts.
@@ -884,7 +884,7 @@ impl Checker {
             let Some(caller) = self.obj(
                 &at,
                 caller,
-                // ABI-96: the image, the function and the address are the id's parts, not keys.
+                // ps4-abi ABI-96: the image, the function and the address are the id's parts, not keys.
                 &["id", "image_sha256", "first_call"],
                 &[
                     "sound_ceiling",
@@ -900,13 +900,13 @@ impl Checker {
                     "planted",
                     "before",
                     "after",
-                    // decision-29 §5: the caller image's own SDK; absent means not recorded.
+                    // ps4-abi decision-29 §5: the caller image's own SDK; absent means not recorded.
                     "sdk",
                 ],
             ) else {
                 continue;
             };
-            // ABI-121: the caller image's SDK from its process param, or "unknown" without one.
+            // ps4-abi ABI-121: the caller image's SDK from its process param, or "unknown" without one.
             if let Some(sdk) = caller.get("sdk") {
                 if !sdk.as_str().is_some_and(|s| s == "unknown" || is_sdk(s)) {
                     self.fault(
@@ -916,7 +916,7 @@ impl Checker {
                     );
                 }
             }
-            // ABI-54: the imports the run called around the site, by NID, within the window.
+            // ps4-abi ABI-54: the imports the run called around the site, by NID, within the window.
             for key in ["before", "after"] {
                 let Some(side) = caller.get(key).filter(|v| !v.is_null()) else {
                     continue;
@@ -1006,7 +1006,7 @@ impl Checker {
         Some(ids)
     }
 
-    /// The thin-wrapper verdict (ABI-5). ⚠ Its three conditions are each recorded, and the verdict
+    /// The thin-wrapper verdict (ps4-abi ABI-5). ⚠ Its three conditions are each recorded, and the verdict
     /// must agree with them: true only with all three holding and nothing failing, false only with
     /// a stated reason. A verdict that contradicts its own conditions is a guess wearing a method.
     pub(super) fn wrapper(&mut self, at: &str, value: &Value, has_syscalls: bool) {

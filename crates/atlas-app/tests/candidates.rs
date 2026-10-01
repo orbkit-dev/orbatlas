@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-48 AC3: at a pointer parameter, the structures already named that may be its type, each with
+//! ps4-abi ABI-48 AC3: at a pointer parameter, the structures already named that may be its type, each with
 //! its evidence, and a key that binds the parameter's layout to one with that evidence as the
-//! binding's source (decision-22, decision-18). ⚠ The pinned FreeBSD tree is required: a missing one
+//! binding's source (ps4-abi decision-22, decision-18). ⚠ The pinned FreeBSD tree is required: a missing one
 //! fails, never skips.
 
 mod support;

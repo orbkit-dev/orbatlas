@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-101's review findings, each with its control: an access far from its pointer, a segment
+//! ps4-abi ABI-101's review findings, each with its control: an access far from its pointer, a segment
 //! claiming more memory than exists, an immediate compared at its width, and the clobber after a
 //! call into a planted value.
 
@@ -173,7 +173,7 @@ fn a_compared_immediate_is_zero_extended_at_its_width() {
 }
 
 /// A called planted value returns as if the callee ran, and a SysV callee may overwrite every
-/// argument register (decision-7): the second argument's register, returned afterwards, is not the
+/// argument register (ps4-abi decision-7): the second argument's register, returned afterwards, is not the
 /// second argument. The control: with the clobber off, it is, and the floor is 2.
 #[test]
 fn a_call_into_a_planted_value_clobbers_like_any_other() {

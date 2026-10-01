@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! include/orbis/availability.json held to measured/ (ABI-118, decision-29 §4): the committed file
+//! include/orbis/availability.json held to measured/ (ps4-abi ABI-118, decision-29 §4): the committed file
 //! against the one reference root, and every key against a synthetic second firmware (tiny.c built
 //! twice, -DTINY_VERSIONS, as atlas-choices' recorded measurements hold it), each with a planted control: an
 //! export missing from the older root, a behaviour difference, and arms made identical or different.
@@ -147,7 +147,7 @@ fn with_one_root_every_export_is_since_the_reference() {
     assert!(modlist["ps4libdoc"]["firmware"].is_string(), "{modlist}");
 }
 
-/// sceKernelGetModuleList's gate (ABI-85, ABI-112): 592 below 0x05000000, 659 from it.
+/// sceKernelGetModuleList's gate (ps4-abi ABI-85, ABI-112): 592 below 0x05000000, 659 from it.
 #[test]
 fn the_module_list_gate_is_listed_with_its_measured_arms() {
     let doc = committed();

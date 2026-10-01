@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The versions a function is measured at (decision-29 §7): a platform's firmwares, one root each
+//! The versions a function is measured at (ps4-abi decision-29 §7): a platform's firmwares, one root each
 //! (`crate::roots`), and a gated function's SDK arms (`crate::gates`). What the workbench selects, the tag
 //! every fact carries, and what differs across the range, which progress counts as missing elements
-//! (ABI-119). docs/progress.md, "Over the range".
+//! (ps4-abi ABI-119). docs/progress.md, "Over the range".
 //!
-//! ⚠ One rule for what a version is and which entry applies there: `atlas_choices::scopes` (ABI-117), whose
+//! ⚠ One rule for what a version is and which entry applies there: `atlas_choices::scopes` (ps4-abi ABI-117), whose
 //! arms, `when` and pending `differs-in-older-version` this reads and never re-derives. What is its
 //! own here is the selection, its tag, and the measured facts that differ, as progress counts them.
 //!
@@ -32,7 +32,7 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// The reference: PS4 at decision-23's firmware, every SDK. Every launch starts here (owner).
+    /// The reference: PS4 at ps4-abi decision-23's firmware, every SDK. Every launch starts here (owner).
     pub fn reference() -> Selection {
         Selection {
             platform: atlas_shared::measured::DEFAULT_PLATFORM.into(),
@@ -63,7 +63,7 @@ pub fn arm_text(arm: Arm) -> String {
 }
 
 /// A raw value as a person reads a version, `0x05000000` as `5.00`: a display only, never a rule
-/// (decision-29 §5).
+/// (ps4-abi decision-29 §5).
 pub fn display(value: u32) -> String {
     format!("{:x}.{:02x}", value >> 24, (value >> 16) & 0xff)
 }
@@ -93,7 +93,7 @@ pub fn arms(record: &Value) -> Vec<Arm> {
         .collect()
 }
 
-/// The arm the record's own facts are, the newest (decision-29 §5); `None` for no gate.
+/// The arm the record's own facts are, the newest (ps4-abi decision-29 §5); `None` for no gate.
 pub fn declared_arm(record: &Value) -> Option<Arm> {
     atlas_choices::scopes::sdk_arm(gates(record)?.declared.as_ref()?)
 }
@@ -107,7 +107,7 @@ pub fn arm_record(record: &Value, arm: Arm) -> Option<&Value> {
 }
 
 /// The `when` a variant scoped to `firmware` (unless it is the declared one) and `arm` carries
-/// (decision-29 §2); `None` where the selection is every version the unscoped entry covers.
+/// (ps4-abi decision-29 §2); `None` where the selection is every version the unscoped entry covers.
 pub fn when_for(firmware: &str, declared: &str, arm: Option<Arm>) -> Option<Value> {
     let mut when = Map::new();
     if firmware != declared {
@@ -160,7 +160,7 @@ pub struct Difference {
     pub version: String,
     pub what: String,
     /// `a person: scope it with when`, or `none known` where only the availability data can carry
-    /// it (decision-29 §7).
+    /// it (ps4-abi decision-29 §7).
     pub method: Method,
     /// A `when` variant covers the version: established.
     pub covered: bool,

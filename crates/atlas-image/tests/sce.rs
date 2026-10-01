@@ -147,7 +147,7 @@ fn wrap_in_self(elf: &[u8], compressed: bool, id_shift: usize) -> Vec<u8> {
     out
 }
 
-/// ABI-35: tiny's module, wrapped as a decrypted SELF, reads back through `unwrap_self` with every
+/// ps4-abi ABI-35: tiny's module, wrapped as a decrypted SELF, reads back through `unwrap_self` with every
 /// segment byte where the ELF had it, and as the same image.
 #[test]
 fn a_decrypted_self_unwraps_to_the_elf_inside_it() {
@@ -252,7 +252,7 @@ fn every_relocation_of_tiny_is_applied() {
     assert!(relocation_gaps(&module).expect("maps").complete());
 }
 
-/// The controls (ABI-91, ABI-95): a relocation of a type atlas-probe does not apply (DTPMOD64,
+/// The controls (ps4-abi ABI-91, ABI-95): a relocation of a type atlas-probe does not apply (DTPMOD64,
 /// which ten 11.00 system modules carry), one aimed where nothing is mapped, and the tables read
 /// from the wrong base.
 #[test]

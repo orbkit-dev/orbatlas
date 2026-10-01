@@ -306,7 +306,7 @@ fn add_callers_reads_the_id_from_param_sfo_copies_only_executables_and_lists_wha
     let given = s.run(&["store", "add-callers", &a, "--id", "npxs"], None);
     assert_eq!(Some(0), given.status.code(), "{}", text(&given));
     assert!(listed(&s.store()).contains(&"ps4/callers/npxs/NPXS20001/eboot.bin".to_string()));
-    // A PPSA title is a PS5 caller unless --platform says otherwise (decision-31).
+    // A PPSA title is a PS5 caller unless --platform says otherwise (ps4-abi decision-31).
     let ps5 = s.0.join("PPSA01234");
     write(&ps5.join("eboot.bin"), &elf_file(100));
     write(&ps5.join("sce_sys/param.sfo"), &param_sfo("PPSA01234"));

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-77: a field's contents arriving at a call. A load through a pointer argument, then only
+//! ps4-abi ABI-77: a field's contents arriving at a call. A load through a pointer argument, then only
 //! moves, puts the field in an argument register; anything that computes from it, and any call in
 //! between, ends that. Fixtures whose every register is known by construction, each with a control.
 

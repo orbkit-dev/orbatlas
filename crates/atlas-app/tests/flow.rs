@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-53: a name proposed for an argument by where it goes, over a module built from
+//! ps4-abi ABI-53: a name proposed for an argument by where it goes, over a module built from
 //! abi-core/tests/synthetic/tiny.c, so the flow is known by construction.
 
 mod support;
@@ -74,7 +74,7 @@ fn a_passed_argument_is_proposed_its_callees_name_and_a_computed_one_nothing() {
     s.accept_flow(&passes, 1).expect("accepted");
     let i = s.function_entry(&passes).expect("an entry");
     let param: &Value = &s.names()["functions"][i]["params"][1];
-    // ABI-143: a whole pass proposes the callee parameter's sourced type with the name.
+    // ps4-abi ABI-143: a whole pass proposes the callee parameter's sourced type with the name.
     assert_eq!(
         ("path", "const char *"),
         (
@@ -127,7 +127,7 @@ fn with_page(dir: &std::path::Path, second: &str) -> Session {
     s
 }
 
-/// ABI-62: FreeBSD's page and the flow to sceTinyTakesPath both name the second argument `path`:
+/// ps4-abi ABI-62: FreeBSD's page and the flow to sceTinyTakesPath both name the second argument `path`:
 /// one suggestion, two origins, no conflict. Taking it writes the name, the page's type and both
 /// sources, and the check accepts the file. The control: a page naming it `name` gives two
 /// suggestions, the page's ranked first, both marked conflicting; and a name set without a
@@ -203,10 +203,10 @@ fn agreeing_origins_make_one_suggestion_and_differing_ones_a_conflict() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ABI-144: sceTinyPassesComputed passes `p + a` to sceTinyTakesPath: the ingest records a derived
+/// ps4-abi ABI-144: sceTinyPassesComputed passes `p + a` to sceTinyTakesPath: the ingest records a derived
 /// edge from each of its two arguments, which gives context — the parameter `path`, `const char *`,
 /// after arithmetic — in the evidence, the workbench's parameters and progress, and never a name.
-/// The control: sceTinyPassesSecond passes its second argument unchanged, which is a flow (ABI-53)
+/// The control: sceTinyPassesSecond passes its second argument unchanged, which is a flow (ps4-abi ABI-53)
 /// and no derived edge.
 #[test]
 fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
@@ -288,7 +288,7 @@ fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ABI-144: sceTinyIoctlPair stores its arguments into the 16-byte structure an ioctl passes: each is
+/// ps4-abi ABI-144: sceTinyIoctlPair stores its arguments into the 16-byte structure an ioctl passes: each is
 /// proposed as a field of it, at its offset, with the direction, in the evidence and in progress, and
 /// no name is. The control: sceTinyStoresPair stores the same pair where no ioctl reads it.
 #[test]

@@ -88,7 +88,7 @@ pub fn decompile_all(
     }
     if let Some(line) = out
         .lines()
-        // tiny exports __error (ABI-130): its name is no error.
+        // tiny exports __error (ps4-abi ABI-130): its name is no error.
         .find(|l| {
             l.to_ascii_lowercase()
                 .replace("__error", "")

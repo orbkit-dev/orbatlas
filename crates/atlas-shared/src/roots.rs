@@ -9,7 +9,7 @@
 use std::cmp::Ordering;
 use std::path::Path;
 
-/// The platforms a file may name (decision-29 §6b: PS5 beside PS4, and nothing else).
+/// The platforms a file may name (ps4-abi decision-29 §6b: PS5 beside PS4, and nothing else).
 pub const PLATFORMS: &[&str] = &["ps4", "ps5"];
 
 /// Whether `s` is a platform a file may name.

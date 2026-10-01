@@ -103,7 +103,7 @@ pub(super) fn row_pieces(prototype: &str) -> Option<(String, Vec<Param>)> {
     Some((head.ty, params))
 }
 
-/// FreeBSD's prototype for the first of `nids` whose measurement is a thin wrapper (ABI-5 verdict
+/// FreeBSD's prototype for the first of `nids` whose measurement is a thin wrapper (ps4-abi ABI-5 verdict
 /// `true`), under `name`, the name decomp knows it by; `None` where none is, and the error where one
 /// is but the prototype cannot be sent.
 pub(super) fn wrapper(
@@ -139,7 +139,7 @@ pub(super) fn wrapper(
     let Some((returns, params)) = row_pieces(&row.prototype) else {
         return Some(Err(format!("`{}` could not be read", row.prototype)));
     };
-    // ABI-159: its types carried as libc's are, one path; a type with none is a register's.
+    // ps4-abi ABI-159: its types carried as libc's are, one path; a type with none is a register's.
     let params = carrier.enums.params(name, &params);
     let (line, types, _) = match carrier.line(tree, name, &returns, &params, false, true) {
         Ok(done) => done,

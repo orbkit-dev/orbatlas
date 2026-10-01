@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-67, doc-5 §3, §5 and §6: the function list, its search and views, a function's status and
+//! ps4-abi ABI-67, doc-5 §3, §5 and §6: the function list, its search and views, a function's status and
 //! suggestions, the contradictions and where they lead, the libraries open, and a call followed and
 //! returned from; every status by its mark. Each check has its control. Every test works on a
 //! scratch copy of names/; the committed files are never opened for writing.
@@ -58,7 +58,7 @@ fn ime(dir: &Path, external: bool) -> Session {
     )
     .expect("copy");
     let path = NamesPath::new(dir.join("names/libSceIme.yaml")).expect("a names path");
-    // Bounds a test plants, so the document's fixed lists are exact (ABI-97).
+    // Bounds a test plants, so the document's fixed lists are exact (ps4-abi ABI-97).
     let measured = bounds::exact_measured(&root(), dir);
     let session = Session::open(path, &measured.join("libSceIme.json"))
         .expect("opens")
@@ -271,7 +271,7 @@ fn tiny(dir: &Path) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-/// ABI-136.15: in the code of sceTinyPassesSecond, its call of sceTinyTakesPath leads to that
+/// ps4-abi ABI-136.15: in the code of sceTinyPassesSecond, its call of sceTinyTakesPath leads to that
 /// function's place, answered and never gone to: the library current is as it was, and asking
 /// again answers the same. What the place shows is `shown`, as the place's URL does. The control:
 /// a line that calls nothing leads nowhere.

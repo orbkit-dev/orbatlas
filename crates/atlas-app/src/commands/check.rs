@@ -3,7 +3,7 @@
 
 //! `check`: a names file held to the measurements it names (ps4-abi's `check`, carried from its
 //! probe-cli at f6c51e4), or an annotations file to the measurement of the image it names
-//! (decision-38). 0 consistent, 1 a contradiction or an unreadable file, 2 usage. The paths the
+//! (ps4-abi decision-38). 0 consistent, 1 a contradiction or an unreadable file, 2 usage. The paths the
 //! check reads beside the files (external/ps4libdoc, external/freebsd-man) are the working
 //! directory's, as ps4-abi's were; the pinned trees are the settings'.
 
@@ -49,7 +49,7 @@ fn read_names(path: &str) -> Result<Map<String, Value>, String> {
 
 /// `check`, as ps4-abi's `check` ran it.
 pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
-    // decision-38: an annotations file is held to the measurement of the image it names.
+    // ps4-abi decision-38: an annotations file is held to the measurement of the image it names.
     if let Some(first) = c.positional.first() {
         let schema = format!("schema: \"{}\"", atlas_choices::annotations::SCHEMA);
         if std::fs::read_to_string(first).is_ok_and(|t| t.lines().any(|l| l == schema)) {
@@ -66,7 +66,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             return USAGE;
         }
     };
-    // ABI-128: what generate and the workbench read beside the measured file, read here too unless
+    // ps4-abi ABI-128: what generate and the workbench read beside the measured file, read here too unless
     // named or left out, so the three cannot disagree. A PS5 file is held to its PS4 entries.
     if let (Some(m), None) = (measured_path.as_deref(), c.ps4_names.as_deref()) {
         let (dir, library) = beside(m);
@@ -111,7 +111,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             }
         }
     }
-    // decision-29 §2: an older root's measurement of the library, each by its image's firmware.
+    // ps4-abi decision-29 §2: an older root's measurement of the library, each by its image's firmware.
     let mut older = Vec::new();
     for path in &c.older {
         match read_json(path) {
@@ -130,7 +130,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let readiness = atlas_generate::progress::Checklist {
         families: &families,
     };
-    // decision-29 §2b: a PS5 names file, its from: "ps4" entries taken from the PS4 file.
+    // ps4-abi decision-29 §2b: a PS5 names file, its from: "ps4" entries taken from the PS4 file.
     let report = match (c.ps4_names.as_deref(), c.ps4_measured.as_deref()) {
         (None, None) => atlas_choices::scopes::report_versions(
             &names,
@@ -182,7 +182,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         ));
     }
     let mut faults = report.faults;
-    // decision-33: a see_also names a function the headers declare or a page in a pinned FreeBSD
+    // ps4-abi decision-33: a see_also names a function the headers declare or a page in a pinned FreeBSD
     // tree; both are read only when the file has one.
     if atlas_choices::see_also::has_see_also(&names) {
         match see_also_faults(&names, &names_path, measured_path.as_deref(), settings) {
@@ -195,7 +195,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             }
         }
     }
-    // decision-40: a FreeBSD page a person matched, and the sections carried, held to the pinned
+    // ps4-abi decision-40: a FreeBSD page a person matched, and the sections carried, held to the pinned
     // trees and to the measurement; read only when the file names one.
     if atlas_choices::carry::has_carry(&names) {
         match carry_faults(&names, measured.as_ref(), settings) {
@@ -211,14 +211,14 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
     for f in &faults {
         io.err(&format!("{names_path}:{}: {}: {}", f.at, f.code, f.message));
     }
-    // ABI-97, option D: waiting for exact arity is not a contradiction. Listed, and exit 0.
+    // ps4-abi ABI-97, option D: waiting for exact arity is not a contradiction. Listed, and exit 0.
     for p in &report.pending {
         io.out(&format!(
             "{names_path}:{}: pending: waiting for exact arity: {}: {}",
             p.at, p.code, p.message
         ));
     }
-    // ABI-104: marked ready while elements are missing is the person's call. Listed, and exit 0.
+    // ps4-abi ABI-104: marked ready while elements are missing is the person's call. Listed, and exit 0.
     for m in &report.missing {
         io.out(&format!("{names_path}:{}: {}: {}", m.at, m.code, m.message));
     }
@@ -239,7 +239,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
     }
 }
 
-/// `check annotations/<platform>/<firmware>/<lib>.yaml [<measured.json>]` (decision-38).
+/// `check annotations/<platform>/<firmware>/<lib>.yaml [<measured.json>]` (ps4-abi decision-38).
 fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32 {
     let doc = match std::fs::read_to_string(path)
         .map_err(|e| format!(": {e}"))
@@ -292,7 +292,7 @@ fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32
 
 /// The measurement of the image `annotations/<platform>/<firmware>/<lib>.yaml` is for: the
 /// platform's reference root where its image is of that firmware, else its root at that firmware
-/// (decision-29 §1).
+/// (ps4-abi decision-29 §1).
 fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let parts = || -> Option<(PathBuf, String, String, String)> {
         let library = path.file_stem()?.to_str()?.to_string();
@@ -332,7 +332,7 @@ fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
 }
 
 /// Each `see_also` of `names` (read from `names_path`) that names neither a function the headers
-/// declare nor a page in a pinned FreeBSD tree (decision-33).
+/// declare nor a page in a pinned FreeBSD tree (ps4-abi decision-33).
 fn see_also_faults(
     names: &Map<String, Value>,
     names_path: &str,
@@ -361,7 +361,7 @@ fn see_also_faults(
     ))
 }
 
-/// decision-40's refusals of `names`, measured as `measured`: the pinned trees read as they are,
+/// ps4-abi decision-40's refusals of `names`, measured as `measured`: the pinned trees read as they are,
 /// ps4libdoc's names beside.
 fn carry_faults(
     names: &Map<String, Value>,

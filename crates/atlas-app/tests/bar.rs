@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The declaration (doc-5 §3.2, ABI-63): what the generator would write now, each part marked by its
+//! The declaration (ps4-abi doc-5 §3.2, ABI-63): what the generator would write now, each part marked by its
 //! status. ⚠ `arg0` exists only where it is shown, never in a file.
 
 mod support;
@@ -30,7 +30,7 @@ impl Tree {
         for (sub, file) in [("names", "libSceIme.yaml"), ("measured", "libSceIme.json")] {
             std::fs::copy(root().join(sub).join(file), dir.join(sub).join(file)).expect("copy");
         }
-        // Bounds a test writes, so sceImeOpen's list is exact: the declaration then shows it (ABI-97).
+        // Bounds a test writes, so sceImeOpen's list is exact: the declaration then shows it (ps4-abi ABI-97).
         bounds::plant_exact(&dir.join("measured/libSceIme.json"), bounds::IME_FIXED);
         Tree(dir)
     }
@@ -142,7 +142,7 @@ fn the_declaration_follows_the_names_entry() {
     assert!(tree.header().contains("int32_t sceImeOpen(void *param);"));
 }
 
-/// ABI-97, option D: over the real measurement sceImeOpen's `(void *)` rests on a floor alone, so
+/// ps4-abi ABI-97, option D: over the real measurement sceImeOpen's `(void *)` rests on a floor alone, so
 /// the declaration shows what the header declares, `sceImeOpen()`, the findings say it is pending and what
 /// it waits for, and the file still saves. The control is [`arg0_is_shown_and_never_written`],
 /// over planted bounds.

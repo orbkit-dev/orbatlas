@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The findings (doc-5 §7.3).
+//! The findings (ps4-abi doc-5 §7.3).
 
 use super::*;
 
-/// What a findings line is, which a front end shows by colour and mark (doc-5 §5).
+/// What a findings line is, which a front end shows by colour and mark (ps4-abi doc-5 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
@@ -19,7 +19,7 @@ pub enum Tone {
 }
 
 /// Which part of a layout's findings a line is in: what the steps of the layout read to show each
-/// step only the lines that bear on it (ABI-136.9).
+/// step only the lines that bear on it (ps4-abi ABI-136.9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
@@ -96,7 +96,7 @@ pub fn findings(session: &Session, marks: &Marks, m: &Model, proposal: &Proposal
     let key = &m.keys[0];
     let record = &measured["structures"][key];
     let mut out = Vec::new();
-    // ABI-105: how complete it is, and what could still establish each missing element.
+    // ps4-abi ABI-105: how complete it is, and what could still establish each missing element.
     if let Some(entry) = marks.layout_progress(key, None) {
         let mut lines = marks::progress_lines(entry).into_iter();
         if let Some(first) = lines.next() {
@@ -149,7 +149,7 @@ pub(crate) fn extent_items(record: &Value) -> Vec<Item> {
         ),
         Tone::Measured,
     ));
-    // ABI-151: how far any access reached, reads included: a lower bound, never the size.
+    // ps4-abi ABI-151: how far any access reached, reads included: a lower bound, never the size.
     if let Some(reach) = names::access_extent(record) {
         out.push(item(
             format!(
@@ -313,12 +313,12 @@ pub(crate) fn same_items(session: &Session, m: &Model, key: &str) -> Vec<Item> {
     out
 }
 
-/// Where the function passes the pointer on (ABI-53).
+/// Where the function passes the pointer on (ps4-abi ABI-53).
 pub(crate) fn carried_items(session: &Session, record: &Value) -> Vec<Item> {
     let measured = session.measured();
     let library = session.library().to_string();
     let mut out = Vec::new();
-    // ABI-53: where the function passes this pointer on.
+    // ps4-abi ABI-53: where the function passes this pointer on.
     let from = &record["from"];
     let (nid, arg) = (
         from["function_nid"].as_str().unwrap_or(""),
@@ -361,12 +361,12 @@ pub(crate) fn carried_items(session: &Session, record: &Value) -> Vec<Item> {
     out
 }
 
-/// Where the fields' contents go, and the strings printing them (ABI-77).
+/// Where the fields' contents go, and the strings printing them (ps4-abi ABI-77).
 pub(crate) fn contents_items(session: &Session, m: &Model) -> Vec<Item> {
     let measured = session.measured();
     let library = session.library().to_string();
     let mut out = Vec::new();
-    // ABI-77: where the fields' contents go, and the strings printing them.
+    // ps4-abi ABI-77: where the fields' contents go, and the strings printing them.
     let mut contents: Vec<Item> = Vec::new();
     for key in &m.keys {
         let record = &measured["structures"][key];
@@ -431,7 +431,7 @@ pub(crate) fn contents_items(session: &Session, m: &Model) -> Vec<Item> {
     out
 }
 
-/// What callers wrote before the call (ABI-24): never a size.
+/// What callers wrote before the call (ps4-abi ABI-24): never a size.
 pub(crate) fn caller_items(measured: &Value, m: &Model) -> Vec<Item> {
     let mut out = Vec::new();
     let callers: Vec<(String, Option<u64>)> = m
@@ -518,7 +518,7 @@ pub fn method_word(size: &Value) -> String {
     }
 }
 
-/// FreeBSD's layout (decision-20): shown only where every access agrees with the header, each
+/// FreeBSD's layout (ps4-abi decision-20): shown only where every access agrees with the header, each
 /// member marked by the access that agrees with it.
 pub(crate) fn freebsd_items(m: &Model, proposal: &Proposal) -> Vec<Item> {
     let mut out = Vec::new();

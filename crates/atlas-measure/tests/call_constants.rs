@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-160: the constants callers pass in each argument, measured. tiny.c built with
+//! ps4-abi ABI-160: the constants callers pass in each argument, measured. tiny.c built with
 //! `TINY_CONSTANT_CALLER` has sceTinyProcessTime, which calls sceTinyClockGet(15, ts) directly, and
 //! tiny_passes_fifteen, which calls it through an import; the controls, sceTinyClockAfter and
 //! tiny_passes_computed, pass a value they computed. The module is its own caller corpus.

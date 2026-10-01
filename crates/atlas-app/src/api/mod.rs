@@ -209,7 +209,7 @@ fn layout_of(wb: &mut Workbench, lib: &str, key: &str) -> Result<(), Refusal> {
 
 /// What the code views show of `function` of `lib`: an export by its NID, or `fn_<address>`, a
 /// function start the image does not export; in a library nothing measures, read-only
-/// (ABI-136.22).
+/// (ps4-abi ABI-136.22).
 fn show(wb: &mut Workbench, lib: &str, function: &str) -> Result<Shown, Refusal> {
     wb.shown(lib, function).map_err(missing)
 }
@@ -259,7 +259,7 @@ impl Held {
 
     /// The workbench for the code of `lib`: [`Self::workbench`] where it is measured, else the
     /// one open, which shows the code of a library nothing measures read-only at the firmware of
-    /// the library a call was followed from (ABI-136.22).
+    /// the library a call was followed from (ps4-abi ABI-136.22).
     fn code_workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
         if self.path(&format!("measured/{lib}.json")).is_file() {
             return self.workbench(lib);

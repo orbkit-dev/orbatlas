@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: FreeBSD's structures (decision-20).
+//! The session: FreeBSD's structures (ps4-abi decision-20).
 
 use crate::*;
 
@@ -77,7 +77,7 @@ impl Session {
     /// Write [`Self::freebsd_layout_proposal`]'s fields over the structure bound to `key`, each with
     /// its `freebsd` source, and say where they came from in the structure's note. The layout must
     /// be named first: FreeBSD's tag is libc's, and a second definition beside libc's would not
-    /// compile (decision-17).
+    /// compile (ps4-abi decision-17).
     pub fn accept_freebsd_layout(&mut self, key: &str) -> Result<String, Refusal> {
         if self.structure_entry(key).is_none() {
             return refuse(

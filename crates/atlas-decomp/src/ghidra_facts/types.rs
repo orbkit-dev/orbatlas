@@ -91,7 +91,7 @@ pub(super) fn words(spelling: &str) -> String {
 }
 
 /// C's fixed-width and size typedefs, which decomp is told under their own names, each a typedef
-/// of its core type ([`kept_typedefs`], ABI-166): the C reads `size_t len`, not `uint8 len`.
+/// of its core type ([`kept_typedefs`], ps4-abi ABI-166): the C reads `size_t len`, not `uint8 len`.
 pub const KEPT: &[&str] = &[
     "int8_t",
     "uint8_t",
@@ -126,13 +126,13 @@ pub(super) fn kept_core(name: &str) -> Option<&'static str> {
 }
 
 /// `spelling` in decomp's type system, `structs` being the structures already sent; the error says
-/// why it has none (see the module's comment). A [`KEPT`] typedef keeps its name (ABI-166); an array
+/// why it has none (see the module's comment). A [`KEPT`] typedef keeps its name (ps4-abi ABI-166); an array
 /// is the pointer it decays to, as a parameter's is ([`local_type`] keeps a local's).
 pub fn decomp_type(spelling: &str, structs: &BTreeSet<String>) -> Result<Mapped, String> {
     decomp_type_as(spelling, structs, true)
 }
 
-/// As [`decomp_type`], with `keep` false the mapping before ABI-166: every typedef its core type.
+/// As [`decomp_type`], with `keep` false the mapping before ps4-abi ABI-166: every typedef its core type.
 pub fn decomp_type_as(
     spelling: &str,
     structs: &BTreeSet<String>,
@@ -184,7 +184,7 @@ pub fn decomp_type_as(
     }
 }
 
-/// A local's type in decomp's words, an array kept as the array it is (ABI-166): its element type
+/// A local's type in decomp's words, an array kept as the array it is (ps4-abi ABI-166): its element type
 /// and its count, where it is one. A parameter's decays ([`decomp_type`]); a local's does not.
 pub fn local_type(
     spelling: &str,

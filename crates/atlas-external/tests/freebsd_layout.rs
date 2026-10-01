@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-20, ABI-61: a structure from the pinned FreeBSD trees' headers, laid out for amd64 by the
+//! ps4-abi decision-20, ABI-61: a structure from the pinned FreeBSD trees' headers, laid out for amd64 by the
 //! pinned clang. (Whether a measured layout agrees with it reads the measurement, atlas-choices'.)
 //! ⚠ The pinned trees and LLVM are required: a missing one fails, never skips.
 

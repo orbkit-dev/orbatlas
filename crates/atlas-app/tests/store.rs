@@ -100,7 +100,7 @@ fn kernel_session(s: &Scratch) -> Session {
 
 // --- code.rs ------------------------------------------------------------------------------------
 
-/// ABI-64 with ABI-46: the code follows the current library, opening each one's own image. It opens
+/// ps4-abi ABI-64 with ps4-abi ABI-46: the code follows the current library, opening each one's own image. It opens
 /// on libSceIme, and after a switch to libkernel sceKernelMunmap lists from libkernel's image, its
 /// code at 0x149e0 with the errno template. The control: libSceIme's listing has neither.
 #[test]
@@ -139,7 +139,7 @@ fn the_code_follows_the_current_library() {
     );
 }
 
-/// ABI-76 on the console's own libkernel: a label for 0x30db0 replaces fn_30db0 in the code and in
+/// ps4-abi ABI-76 on the console's own libkernel: a label for 0x30db0 replaces fn_30db0 in the code and in
 /// its findings' flow lines. The control: before the label, both show fn_30db0 and the address.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
@@ -186,7 +186,7 @@ fn a_label_on_libkernels_0x30db0_shows_in_the_code_and_the_findings() {
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
 }
 
-/// ABI-74 on the console's own libkernel: scePthreadMutexDestroy calls 0x30db0, which it does not
+/// ps4-abi ABI-74 on the console's own libkernel: scePthreadMutexDestroy calls 0x30db0, which it does not
 /// export, and the call is labelled fn_30db0 with its callers. The control: sceKernelMunmap's code,
 /// which calls no unexported function start, labels none.
 #[test]
@@ -320,7 +320,7 @@ fn libkernel(s: &Scratch, g: Ghidra) -> Workbench {
     Workbench::new(session).with_code(code)
 }
 
-/// Go to the place a follow answered, as the front end goes to it (ABI-136.15).
+/// Go to the place a follow answered, as the front end goes to it (ps4-abi ABI-136.15).
 fn go(wb: &mut Workbench, place: &Followed) -> Shown {
     let Followed::Place {
         library, function, ..
@@ -354,7 +354,7 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
         drawn.contains("◐ scePthreadMutexDestroy: prototype ours, from measured/ (decision-14)"),
         "{drawn}"
     );
-    // ABI-131: nothing prototypes fn_30db0, so decomp recovered its parameter itself, and the C
+    // ps4-abi ABI-131: nothing prototypes fn_30db0, so decomp recovered its parameter itself, and the C
     // says that is Ghidra's guess.
     assert!(drawn.contains("fn_30db0○(param_1)"), "{drawn}");
     assert!(
@@ -425,7 +425,7 @@ fn libkernel_s_scepthreadmutexdestroy_has_its_callee_marked_as_a_guess() {
         "{named}"
     );
     assert!(named.contains("(void *mutex)"), "{named}");
-    // Its prototype Ghidra's guess, its name the person's (decision-38).
+    // Its prototype Ghidra's guess, its name the person's (ps4-abi decision-38).
     assert!(named.contains("mutex_destroy_common○✎(mutex)"), "{named}");
     assert!(!named.contains("fn_30db0"), "{named}");
 }
@@ -465,7 +465,7 @@ fn view(wb: &Workbench, nid: &str) -> (Duration, String) {
     (took, text)
 }
 
-/// ABI-67: every view after the first is read under the bound, and none builds the marks again.
+/// ps4-abi ABI-67: every view after the first is read under the bound, and none builds the marks again.
 /// The control: the views timed read the whole — the list, the declaration, the code at 0x149e0 —
 /// so the bound is met by the real work; and an edit builds the marks once more, so the cache is
 /// not simply never rebuilt.
@@ -510,7 +510,7 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
     eprintln!("after an edit: {edited:?} (marks built again)");
     assert_eq!(built + 1, wb.marks_built.get());
 
-    // ABI-70: with a second library open, libkernel's marks are read from their cache: still
+    // ps4-abi ABI-70: with a second library open, libkernel's marks are read from their cache: still
     // under the bound.
     s.names("libSceIme");
     wb.open_library("libSceIme").expect("opens");
@@ -536,7 +536,7 @@ fn libkernel_is_read_under_50_ms_and_the_marks_are_built_once_per_change() {
     );
 }
 
-/// ABI-82, criterion 3: scePthreadMutexDestroy's C, once read, is read again under the bound, and
+/// ps4-abi ABI-82, criterion 3: scePthreadMutexDestroy's C, once read, is read again under the bound, and
 /// no read asks decomp for anything. The control: the reads timed hold the C with fn_30db0 marked
 /// as Ghidra's guess; and another function asks decomp once more, so the cache is not simply never
 /// filled.
@@ -586,7 +586,7 @@ fn libkernel_s_c_once_read_is_read_under_50_ms_and_decompiled_once() {
     assert_eq!(2, asked(&wb));
 }
 
-/// ABI-68: the layouts of libkernel's 500-odd, read under the same bound once the list is built,
+/// ps4-abi ABI-68: the layouts of libkernel's 500-odd, read under the same bound once the list is built,
 /// FreeBSD's proposal with them. The control: the reads timed hold the list's count, the grid and
 /// the proposal under it; and an edit builds the list once more, so its cache is not simply never
 /// rebuilt.
@@ -729,7 +729,7 @@ fn decomp_run(
 /// The part of ps4-abi's `libkernel_facts_are_all_accepted_and_each_changes_the_output` that is the
 /// generator's (atlas-decomp's port holds the rest): over atlas-app's [`Generated`], the console's
 /// libkernel's sceKernelAvailableFlexibleMemorySize, which names/ does not declare, is declared from
-/// the measurement alone (decision-14), and decomp prints it so. The control: with no measurement
+/// the measurement alone (ps4-abi decision-14), and decomp prints it so. The control: with no measurement
 /// or names sent it is Ghidra's guess, and the C says so.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]

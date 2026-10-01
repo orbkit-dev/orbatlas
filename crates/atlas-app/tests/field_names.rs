@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-77, doc-5 §7.4: a layout is named from the function whose argument it is, a field from where
+//! ps4-abi ABI-77, doc-5 §7.4: a layout is named from the function whose argument it is, a field from where
 //! its contents go and from the log string printing them, and a field is typed `void *` where its
 //! contents reach a pointer parameter. Over a module built from abi-core/tests/synthetic/tiny.c, so
 //! every flow is known by construction; each with a control.
@@ -226,7 +226,7 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
 /// The controls. The layout of sceTinyPassesFieldComputed, whose fields reach nothing unchanged and
 /// whose parameter names/ does not type, is proposed no name and no `void *`. The same field of
 /// sceTinyPassesField is no `void *` when its callee's parameter is not measured a pointer, nor when
-/// only a caller's stored import address says so (ABI-68's stand-in, removed). And taking a
+/// only a caller's stored import address says so (ps4-abi ABI-68's stand-in, removed). And taking a
 /// proposal where nothing is proposed changes nothing.
 #[test]
 fn nothing_is_proposed_where_nothing_arrives_and_the_stand_in_is_gone() {

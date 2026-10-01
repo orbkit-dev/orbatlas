@@ -2,12 +2,12 @@
  * SPDX-License-Identifier: BSD-2-Clause
  *
  * A module that imports tiny.c's exports from libSceTiny by NID, as a console module imports
- * Sony's: the caller abi-core/tests/xrefs.rs finds cross-references in (ABI-65). Built by
+ * Sony's: the caller abi-core/tests/xrefs.rs finds cross-references in (ps4-abi ABI-65). Built by
  * tests/support/sce_module.rs::build_caller, never read off a console.
  *
  *   sceTinyCallerOne  calls sceTinyTakesPath once.
  *   sceTinyCallerTwo  calls sceTinyPassesSecond, then sceTinyTakesPath.
- *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ABI-121).
+ *   sceTinyCallerGated  calls sceTinySdkGate, gated on the caller's SDK (ps4-abi ABI-121).
  *
  * So sceTinyTakesPath has two sites here, sceTinyPassesSecond one, and fnNoArgs none: the control,
  * an export nothing in either module calls.
@@ -42,7 +42,7 @@ int32_t sceTinyCallerTwo(int32_t a, const char *p)
 	return r + sceTinyTakesPath(p) + gCallerCounter;
 }
 
-/* ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK. */
+/* ps4-abi ABI-121: a call to sceTinySdkGate, which branches on the calling process's SDK. */
 extern int32_t sceTinySdkGate(int32_t a, int32_t *p);
 
 int32_t sceTinyCallerGated(int32_t *p)

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-29's nested roots, as the generator's readers see them (ABI-115): a root nested under
+//! ps4-abi decision-29's nested roots, as the generator's readers see them (ps4-abi ABI-115): a root nested under
 //! `measured/` changes nothing a single-root command outputs. The optional keys' validation, and
 //! the PS5 runs' ingest, are atlas-measure's (ATL-5.7), as are the xrefs' files.
 //!

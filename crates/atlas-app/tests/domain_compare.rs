@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-120: the alignment `=` draws, on sequences whose answer is known by construction, each with
+//! ps4-abi ABI-120: the alignment `=` draws, on sequences whose answer is known by construction, each with
 //! its control.
 
 use atlas_decomp::compare::{align, normalized_c};

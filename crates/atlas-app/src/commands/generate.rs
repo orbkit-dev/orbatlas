@@ -175,7 +175,7 @@ pub fn manuals(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     i32::from(bad > 0)
 }
 
-/// `libc-report`: include/libc-report.md (decision-17).
+/// `libc-report`: include/libc-report.md (ps4-abi decision-17).
 pub fn libc_report(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let paths = g.paths();
     let path = g
@@ -211,7 +211,7 @@ pub fn libc_report(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     0
 }
 
-/// `site`: the public site into `out` (decision-34). Refused, naming each, where a file would
+/// `site`: the public site into `out` (ps4-abi decision-34). Refused, naming each, where a file would
 /// carry what the site may not publish, a path of `stores` among them: the front end's home
 /// directory and the project's store. Nothing is uploaded.
 pub fn site(g: &Generate, settings: &Settings, stores: &[&Path], io: &mut Io<'_>) -> i32 {

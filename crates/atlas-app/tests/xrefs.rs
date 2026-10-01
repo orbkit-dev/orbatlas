@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-65: the cross-references of a function of tiny.c's module list the sites tiny_caller.c and
+//! ps4-abi ABI-65: the cross-references of a function of tiny.c's module list the sites tiny_caller.c and
 //! tiny itself make, and a caller's code opens at the call with what the ceiling run saw there.
 //! fnNoArgs, which nothing calls, is the control.
 

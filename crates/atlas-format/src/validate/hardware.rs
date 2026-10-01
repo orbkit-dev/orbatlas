@@ -22,7 +22,7 @@ const TOP: &[&str] = &[
     "steps",
 ];
 const VOID_KEYS: &[&str] = &["from", "task", "runs"];
-/// A stepped record's keys, at each level (ABI-55). Anything else is a claim about what a byte is,
+/// A stepped record's keys, at each level (ps4-abi ABI-55). Anything else is a claim about what a byte is,
 /// which is a person's (`field-named`).
 const STEP_REC_KEYS: &[&str] = &[
     "from",
@@ -72,7 +72,7 @@ pub fn validate(doc: &Value) -> Vec<Fault> {
     validate_at(doc, atlas_shared::measured::REFERENCE)
 }
 
-/// Every fault in a `ps4-abi-hw/1` document of the root of `firmware` (decision-29 §6): a run in the
+/// Every fault in a `ps4-abi-hw/1` document of the root of `firmware` (ps4-abi decision-29 §6): a run in the
 /// reference root carries `reference_firmware` and no `firmware_row`, and a run in another root
 /// carries that root's `firmware_row` and no `reference_firmware`.
 pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
@@ -107,9 +107,9 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
             }
         }
         // A run states the control of each method it measures by: the two-fills control, or the
-        // guard control of a run that only searches for floors (ABI-102). Neither is a run of nothing.
+        // guard control of a run that only searches for floors (ps4-abi ABI-102). Neither is a run of nothing.
         let guarded = run.get("guard").is_some();
-        // A stepped target's control steps are its control (ABI-55), each with its verdict.
+        // A stepped target's control steps are its control (ps4-abi ABI-55), each with its verdict.
         let stepped = run["stepped"]
             .as_object()
             .is_some_and(|s| !s.is_empty() && s.values().all(|v| v["passed"].as_bool().is_some()));
@@ -127,8 +127,8 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
                 "a guard control states whether it passed",
             ));
         }
-        // ABI-90: every run of the reference root is of the reference firmware, and what the stamp
-        // read is marked a reading. decision-29 §6: another root's runs are of its row.
+        // ps4-abi ABI-90: every run of the reference root is of the reference firmware, and what the stamp
+        // read is marked a reading. ps4-abi decision-29 §6: another root's runs are of its row.
         if firmware == atlas_shared::measured::REFERENCE {
             if run["reference_firmware"] != atlas_shared::measured::REFERENCE
                 || run.get("firmware_row").is_some()
@@ -147,7 +147,7 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
                 format!("every run in the root of firmware {firmware} is of that row"),
             ));
         }
-        // decision-29 §6: optional, and a present one is well formed.
+        // ps4-abi decision-29 §6: optional, and a present one is well formed.
         if run
             .get("platform")
             .is_some_and(|v| !v.as_str().is_some_and(atlas_shared::roots::is_platform))
@@ -207,7 +207,7 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
             .and_then(|id| runs.get(id))
             .is_some_and(|run| run["control"]["passed"] == true)
     };
-    // A floor is gated by the run's guard control where it states one (ABI-102), else by its control.
+    // A floor is gated by the run's guard control where it states one (ps4-abi ABI-102), else by its control.
     let floor_passed = |r: &Value| {
         r.as_str()
             .and_then(|id| runs.get(id))
@@ -442,7 +442,7 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
     f
 }
 
-/// A stepped record (ABI-55): its keys, and its changes recomputed from its dumps. ⚠ It holds offsets,
+/// A stepped record (ps4-abi ABI-55): its keys, and its changes recomputed from its dumps. ⚠ It holds offsets,
 /// bytes and steps, never what a byte is: any other key is refused as a field named.
 fn validate_steps(at: &str, rec: &Value, runs: &Map<String, Value>, f: &mut Vec<Fault>) {
     let keys = |v: &Value, allowed: &[&str], here: &str, f: &mut Vec<Fault>| {

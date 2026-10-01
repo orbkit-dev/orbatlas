@@ -10,7 +10,7 @@
 //!
 //! What the generator declares is atlas-generate's, which this crate may not hold: a names entry is
 //! declared by [`NamesEntries`] as tests/ghidra_facts.rs declares it, and nothing is declared from
-//! the measurement alone (decision-14), so the libkernel facts leave sceKernelAvailableFlexibleMemory
+//! the measurement alone (ps4-abi decision-14), so the libkernel facts leave sceKernelAvailableFlexibleMemory
 //! Size's measured declaration, and every names/ prototype held to the kept typedefs, to atlas-app.
 //!
 //! ⚠ Ignored by `cargo test`: they read the store. `cargo xtask store-tests` runs them with
@@ -493,7 +493,7 @@ fn libkernel_facts_are_all_accepted_and_each_changes_the_output() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-131: unlink (libkernel 0x690) is a proven thin wrapper of syscall 10 that names/ does not
+/// ps4-abi ABI-131: unlink (libkernel 0x690) is a proven thin wrapper of syscall 10 that names/ does not
 /// declare, so it gets `int unlink(char *path)` from syscalls.master, and sceKernelUnlink, which
 /// forwards to it, prints `unlink(path)`. Every function so prototyped has a verdict of true. The
 /// controls: every record whose verdict is false (each kind present) gets no FreeBSD prototype, the
@@ -638,7 +638,7 @@ fn a_proven_thin_wrapper_gets_freebsds_prototype_and_one_not_proven_gets_none() 
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-131: with unlink's verdict false it has neither a declaration nor a wrapper prototype, so it
+/// ps4-abi ABI-131: with unlink's verdict false it has neither a declaration nor a wrapper prototype, so it
 /// is recoverable, and through the driver sceKernelUnlink's call to it carries the parameters
 /// decomp recovered from unlink's own code, the C saying that is Ghidra's guess. The control: the
 /// same image opened without recovery prints the empty call and says nothing.
@@ -693,7 +693,7 @@ fn a_callee_nothing_prototypes_gets_decomps_own_recovery_said_to_be_ghidras_gues
     assert!(!plain.c.contains("decomp recovered"), "{}", plain.c);
 }
 
-/// ABI-159, on the thin-wrapper path: libkernel's own clock_gettime's syscalls.master prototype
+/// ps4-abi ABI-159, on the thin-wrapper path: libkernel's own clock_gettime's syscalls.master prototype
 /// reaches decomp with its types carried: `clockid_t` a typedef of the pinned headers' `int`,
 /// `struct timespec` laid out from them. The control: with no headers given, the same row loses
 /// them (`clockid_t` read as a register, `timespec` a named opaque type).
@@ -764,7 +764,7 @@ fn a_thin_wrappers_prototype_carries_freebsds_types_from_the_pinned_headers() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-161, the owner's case: libkernel with CLOCK_* bound to clockid_t, the type clock_gettime's
+/// ps4-abi ABI-161, the owner's case: libkernel with CLOCK_* bound to clockid_t, the type clock_gettime's
 /// syscalls.master prototype carries: sceKernelGetProcessTime's call reads
 /// CLOCK_PROCESS_CPUTIME_ID. The control: libkernel's names as they are read 0xf.
 #[test]

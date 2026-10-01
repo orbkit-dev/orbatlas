@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `<lib>.unprefixed.h` (decision-19): a library's exports without the sce prefix, each declared
+//! `<lib>.unprefixed.h` (ps4-abi decision-19): a library's exports without the sce prefix, each declared
 //! after a console run.
 
 use super::*;
 
 /// The infix of the header that declares a library's exports without the sce prefix:
-/// `<orbis/<lib>.unprefixed.h>` (decision-19).
+/// `<orbis/<lib>.unprefixed.h>` (ps4-abi decision-19).
 pub const UNPREFIXED: &str = "unprefixed";
 
 /// Where a names file's function has no sce prefix, why names/ may not declare it here: no
 /// console-run source for the function, a cited run under `runs` that did not call it, or FreeBSD's
-/// page for the name in `docs`, which makes it libc's to declare (decision-17, decision-19).
+/// page for the name in `docs`, which makes it libc's to declare (ps4-abi decision-17, decision-19).
 pub fn unprefixed_fault(
     entry: &Value,
     names_path: &str,
@@ -49,7 +49,7 @@ pub fn unprefixed_fault(
 }
 
 /// `<lib>.unprefixed.h`: every function of `names_doc` without the sce prefix, which names/ may
-/// declare only with a console-run source for the function (decision-19), or `None` when there is
+/// declare only with a console-run source for the function (ps4-abi decision-19), or `None` when there is
 /// none. Refused wherever [`unprefixed_fault`] finds one, or where the names contradict `measured`.
 pub fn unprefixed_header_text(
     h: &Header,

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! What the reader shows (decision-34, ABI-135): the library index with its progress, each library's
+//! What the reader shows (ps4-abi decision-34, ABI-135): the library index with its progress, each library's
 //! groups, each declared function's page with its facts, the changelog between versions, and the
 //! search index. Plain data that serializes: `ps4-abi site` renders it into static pages
-//! ([`crate::site`]), and the local workbench's read API serves the same structs (ABI-136).
+//! ([`crate::site`]), and the local workbench's read API serves the same structs (ps4-abi ABI-136).
 //! docs/site.md.
 //!
 //! ⚠ Nothing here is a rule of its own, and nothing here renders. Every fact is asked of the code that
@@ -34,7 +34,7 @@ pub const SEARCH: &str = "search.json";
 /// The libc report as a page: every export without the sce prefix held to FreeBSD's pages
 /// ([`crate::libc_report`]), each at its [`crate::libc_report::anchor`].
 pub const LIBC_REPORT: &str = "libc-report.html";
-/// FreeBSD's manual pages on the web, which a FreeBSD reference links to (decision-34 §5).
+/// FreeBSD's manual pages on the web, which a FreeBSD reference links to (ps4-abi decision-34 §5).
 pub const FREEBSD_MAN: &str = "https://man.freebsd.org/cgi/man.cgi";
 
 /// A library's page, `<library>/index.html`.
@@ -49,7 +49,7 @@ pub fn function_url(library: &str, function: &str) -> String {
 }
 
 /// The libc report's entry for export `name` of `library` ([`LIBC_REPORT`]): where a row linked by
-/// libc links (ABI-145).
+/// libc links (ps4-abi ABI-145).
 pub fn libc_url(library: &str, name: &str) -> String {
     format!(
         "{LIBC_REPORT}#{}",
@@ -294,11 +294,11 @@ pub struct Site {
     /// `include/` holds them, and each manual page's source.
     #[serde(skip)]
     pub downloads: BTreeMap<String, Vec<u8>>,
-    /// The file of every FreeBSD page a manual page references: what may not be copied (decision-34 §5).
+    /// The file of every FreeBSD page a manual page references: what may not be copied (ps4-abi decision-34 §5).
     #[serde(skip)]
     pub freebsd_pages: Vec<PathBuf>,
     /// Every section a manual page carries from FreeBSD's, in mdoc as the page has it: what may be
-    /// published, marked and under its notice (decision-40).
+    /// published, marked and under its notice (ps4-abi decision-40).
     #[serde(skip)]
     pub carried: Vec<String>,
 }
@@ -539,7 +539,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
     for m in &manuals {
         downloads.insert(manual_url(&m.name), m.text.clone().into_bytes());
     }
-    // decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
+    // ps4-abi decision-40: the notice of every FreeBSD page a manual page carries from, as man/ has it, and
     // the text carried, which the site may then publish.
     if let Some(text) = crate::manuals::licence(&manuals) {
         downloads.insert(
@@ -611,7 +611,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
             manual_url: manual_url(&m.name),
             manual: m.text.clone(),
             evidence: m.evidence.clone(),
-            // decision-40: what a carried section names links like what SEE ALSO does.
+            // ps4-abi decision-40: what a carried section names links like what SEE ALSO does.
             xrefs: xrefs(
                 &m.see_also
                     .iter()

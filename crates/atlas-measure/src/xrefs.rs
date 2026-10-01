@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Cross-references (ABI-65, doc-5 §3.5): every site that refers to an export, in the image that
+//! Cross-references (ps4-abi ABI-65, doc-5 §3.5): every site that refers to an export, in the image that
 //! exports it, in the other system modules and in each caller corpus, found by `callsites.rs` and
 //! kept per image outside the repository (`~/.cache/ps4-abi-xrefs`), keyed by the image's sha256.
 //!
@@ -83,7 +83,7 @@ pub fn sources(
     }
     if !any {
         return Err(format!(
-            "no {}: import the console's modules with ps4-abi store add-firmware",
+            "no {}: import the console's modules with atlas-cli store add-firmware",
             system.join("common/lib").display()
         ));
     }
@@ -665,7 +665,7 @@ pub fn describe(run: &Run, id: &str) -> Vec<String> {
     if let Some(p) = caller["planted"].as_str() {
         out.push(format!("  reached only when {p} (ABI-40)"));
     }
-    // ABI-54: the imports the run called around the call, by NID.
+    // ps4-abi ABI-54: the imports the run called around the call, by NID.
     let nids = |k: &str| -> Option<String> {
         let l: Vec<&str> = caller[k]
             .as_array()?

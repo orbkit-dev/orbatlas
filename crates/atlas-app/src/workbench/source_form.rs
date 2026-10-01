@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: the source form (ABI-136.19).
+//! The workbench: the source form (ps4-abi ABI-136.19).
 
 use super::*;
 
@@ -31,7 +31,7 @@ impl Workbench {
         Ok(self.session.source_form(nid, what, part, page, callers))
     }
 
-    /// What of annotations/ the source line `target` asks for (ABI-136.24): the part check holds it
+    /// What of annotations/ the source line `target` asks for (ps4-abi ABI-136.24): the part check holds it
     /// by, the word its `for` writes, the form's title and the address a reading cites first.
     /// `None` for a target that is no source line of annotations/.
     pub(crate) fn annotation_part(
@@ -97,8 +97,8 @@ impl Workbench {
         })
     }
 
-    /// The source form of a line of annotations/ a name asked for next (ABI-136.24): the one form
-    /// (ABI-136.19), its subject the line `target`.
+    /// The source form of a line of annotations/ a name asked for next (ps4-abi ABI-136.24): the one form
+    /// (ps4-abi ABI-136.19), its subject the line `target`.
     pub fn annotation_source_form(
         &mut self,
         shown: &Shown,
@@ -167,7 +167,7 @@ impl Workbench {
     }
 
     /// The line `target` of annotations/ sourced by `pick`, through the edit that writes it, as
-    /// every source of annotations/ is (ABI-136.24): a field refused by name.
+    /// every source of annotations/ is (ps4-abi ABI-136.24): a field refused by name.
     pub fn annotation_sourced(
         &mut self,
         shown: &Shown,
@@ -263,7 +263,7 @@ impl Workbench {
     }
 
     /// The C of the function shown as it would read with the local token `token` of line `line`
-    /// given each of `parts` (its name, its type) (ABI-136.24): decomp's own C, the edits tried on
+    /// given each of `parts` (its name, its type) (ps4-abi ABI-136.24): decomp's own C, the edits tried on
     /// the session's annotations and put back, so nothing of them is kept. Read once per pending
     /// value and what it rests on.
     pub fn trial_local(
@@ -343,7 +343,7 @@ impl Workbench {
     }
 
     /// `text` for `target` of function `nid` set with the source `pick` makes, in one edit
-    /// (ABI-136.19): the source written on the part `target` sets and on `also`, the other parts of
+    /// (ps4-abi ABI-136.19): the source written on the part `target` sets and on `also`, the other parts of
     /// the entry it backs too. A target `source` sets only the source of a part already written.
     /// ⚠ Nothing is kept where any of it is refused: the field refused is named.
     pub fn sourced(
@@ -433,7 +433,7 @@ impl Workbench {
         Ok(())
     }
 
-    /// Mark function `nid` ready in names/, or unmark it (ABI-104). Check refuses the mark on an
+    /// Mark function `nid` ready in names/, or unmark it (ps4-abi ABI-104). Check refuses the mark on an
     /// entry that contradicts the measurement, so a save does too.
     pub fn toggle_ready(&mut self, nid: &str) -> Result<String, String> {
         self.on_nid(On::Function(nid), |s, n| s.toggle_function_flag(n, "ready"))?;

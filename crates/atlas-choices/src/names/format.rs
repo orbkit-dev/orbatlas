@@ -57,7 +57,7 @@ pub fn read(text: &str) -> Result<Map<String, Value>, FormatError> {
 }
 
 /// As [`read`], with the comments in the body of the file, each kept with the line it precedes, so
-/// that [`write_commented`] puts them back (ABI-98). The head of the file is [`preamble`]'s.
+/// that [`write_commented`] puts them back (ps4-abi ABI-98). The head of the file is [`preamble`]'s.
 pub fn read_commented(text: &str) -> Result<(Map<String, Value>, Comments), FormatError> {
     let mut doc = Map::new();
     doc.insert("functions".into(), Value::Array(Vec::new()));
@@ -96,8 +96,8 @@ pub fn read_commented(text: &str) -> Result<(Map<String, Value>, Comments), Form
         } else if let (Some(section @ ("labels" | "bindings")), Some(body)) =
             (at.section, line.strip_prefix("- "))
         {
-            // A label is one JSON object on one line, as a parameter is (ABI-76); so is a binding
-            // of a constant set (decision-41).
+            // A label is one JSON object on one line, as a parameter is (ps4-abi ABI-76); so is a binding
+            // of a constant set (ps4-abi decision-41).
             let body = body.trim();
             if !body.starts_with('{') {
                 return Err(error(
@@ -258,7 +258,7 @@ pub(super) fn group(pending: &mut Vec<String>) -> Vec<String> {
     }
 }
 
-/// The line of a names file a comment precedes (ABI-98). An item is known by its primary key; a
+/// The line of a names file a comment precedes (ps4-abi ABI-98). An item is known by its primary key; a
 /// nested item by its item, its list, and its own name, offset or parts (its index among equals).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Anchor {
@@ -286,7 +286,7 @@ pub enum Anchor {
     End,
 }
 
-/// The comments in the body of a names file, each group with the line it preceded (ABI-98). A group
+/// The comments in the body of a names file, each group with the line it preceded (ps4-abi ABI-98). A group
 /// whose line is gone when the file is written is kept at the end of the file, never dropped.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Comments {

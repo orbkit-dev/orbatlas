@@ -34,7 +34,7 @@ fn raw() -> &'static Vec<u8> {
     RAW.get_or_init(|| build("listing", &[]))
 }
 
-/// tiny.c built with `.eh_frame_hdr`, which lists its hidden functions' starts (ABI-74).
+/// tiny.c built with `.eh_frame_hdr`, which lists its hidden functions' starts (ps4-abi ABI-74).
 fn unwound() -> &'static Vec<u8> {
     static RAW: OnceLock<Vec<u8>> = OnceLock::new();
     RAW.get_or_init(|| {
@@ -162,7 +162,7 @@ fn a_call_to_an_export_is_named_and_one_to_a_hidden_function_stays_an_address() 
     assert!(first.of(SpanKind::Address).len() == 2, "{}", first.text());
 }
 
-/// ABI-74: with `.eh_frame` listing it, the call of the hidden tiny_errno_callee is labelled
+/// ps4-abi ABI-74: with `.eh_frame` listing it, the call of the hidden tiny_errno_callee is labelled
 /// `fn_<addr>` with the one site of the image that calls it, and its target lists as a function of
 /// its own. The controls: the same call in an image without `.eh_frame_hdr` stays an address, and
 /// an address inside the function, which is no start, is not labelled.
@@ -311,7 +311,7 @@ fn gate_parts(image: &Image, at: u64, branch: &str) -> (u64, u64, u64) {
     )
 }
 
-/// ABI-112: a gate's call, compare and branch are annotated where they are, in the function that
+/// ps4-abi ABI-112: a gate's call, compare and branch are annotated where they are, in the function that
 /// holds them, the record written as the ingest writes it; the control, a compare that is no gate,
 /// carries none of it.
 #[test]
@@ -491,7 +491,7 @@ fn argument_registers_flows_and_uses_are_laid_over_the_code() {
     assert!(!show(&none).contains('→'), "{}", show(&none));
 }
 
-/// ABI-136.22: the code of a library nothing measures is listed by its own export table. The
+/// ps4-abi ABI-136.22: the code of a library nothing measures is listed by its own export table. The
 /// control: a NID it does not export is refused, naming it.
 #[test]
 fn an_export_nothing_measures_is_listed_by_the_images_own_table() {

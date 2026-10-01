@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! `include/libc-report.md`: every export without the `sce` prefix, held to FreeBSD's prototype for
-//! it (ABI-51, decision-17). The headers declare only Sony's own API, so a name libc declares is
+//! it (ps4-abi ABI-51, decision-17). The headers declare only Sony's own API, so a name libc declares is
 //! checked here instead: whether each pinned tree's manual page agrees with what was measured, and
 //! every fact it contradicts. orbsdk reads it; nothing here declares or links anything.
 
@@ -101,7 +101,7 @@ fn measured_text(record: &Value) -> String {
 }
 
 // One tree's pages, the page an export takes, and the rule that makes an export libc's
-// (decision-17) or Sony's own (decision-19): atlas-choices', which the names check holds a names
+// (ps4-abi decision-17) or Sony's own (ps4-abi decision-19): atlas-choices', which the names check holds a names
 // entry to by the same rule.
 use atlas_choices::libc::{libc_page, page_in, Pages};
 
@@ -138,11 +138,11 @@ pub struct TreeVerdict {
     pub plain: bool,
     /// Each fact the page contradicts; empty unless it disagrees.
     pub wrong: Vec<String>,
-    /// What agreeing leaves a person to know ([`atlas_external::freebsd_compare::remarks`], ABI-147).
+    /// What agreeing leaves a person to know ([`atlas_external::freebsd_compare::remarks`], ps4-abi ABI-147).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remarks: Vec<String>,
     /// The page's type of each integer argument, by position, where there is a page: what a
-    /// measured layout of that argument is held to (ABI-146).
+    /// measured layout of that argument is held to (ps4-abi ABI-146).
     #[serde(skip)]
     pub param_types: Option<Vec<Option<String>>>,
 }
@@ -210,8 +210,8 @@ pub struct LibcParam {
     pub text: String,
 }
 
-/// libc's declaration of an export linked by libc (decision-17), from the first tree whose page
-/// agrees with what was measured (ABI-159). Never written into a header: libc declares it.
+/// libc's declaration of an export linked by libc (ps4-abi decision-17), from the first tree whose page
+/// agrees with what was measured (ps4-abi ABI-159). Never written into a header: libc declares it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LibcDeclaration {
     /// The export's own name, which the prototype declares.
@@ -279,7 +279,7 @@ pub fn c_param(ty: &str, name: Option<&str>) -> String {
 /// over `trees` in pins.toml's order ([`verdicts`]): the first agreeing tree's page where no tree
 /// disagrees, else the first disagreeing tree's contradictions. `None` for an export no pinned tree
 /// makes libc's ([`libc_page`]). The one reading serve, the steps and the decompiler's prototypes
-/// share (ABI-159).
+/// share (ps4-abi ABI-159).
 pub fn libc_declaration<'t>(
     trees: impl IntoIterator<Item = (&'t str, &'t Pages)>,
     name: &str,
@@ -304,11 +304,11 @@ pub fn libc_declaration<'t>(
 }
 
 /// The libraries whose exports are libc's own, which orbsdk builds from FreeBSD over libkernel and
-/// ps4-abi measures none of (decision-37).
+/// ps4-abi measures none of (ps4-abi decision-37).
 pub const LIBC_LIBRARIES: &[&str] = &["libSceLibcInternal", "libc"];
 
 /// The page's declaration of `name` for a function nothing measures, so nothing checks it (an
-/// import from [`LIBC_LIBRARIES`], ABI-162): the first tree in pins.toml's order whose pages have
+/// import from [`LIBC_LIBRARIES`], ps4-abi ABI-162): the first tree in pins.toml's order whose pages have
 /// it. `None` for a name no pinned tree makes libc's ([`libc_page`]).
 pub fn libc_unchecked<'t>(
     trees: impl IntoIterator<Item = (&'t str, &'t Pages)>,
@@ -376,7 +376,7 @@ pub struct Export {
     pub measured: String,
     pub trees: Vec<TreeVerdict>,
     /// For a libc export (one a pinned tree has a page for, [`libc_page`]): where it differs from
-    /// FreeBSD 11 (ABI-146). `None` for Sony's own.
+    /// FreeBSD 11 (ps4-abi ABI-146). `None` for Sony's own.
     pub against: Option<crate::libc_versions::Against>,
 }
 
@@ -489,7 +489,7 @@ pub fn compute(
             .flatten()
             .filter_map(|(nid, r)| Some((known.get(nid)?.name.as_str(), nid.as_str(), r)))
             .filter(|(name, _, _)| !atlas_choices::names::is_sony_api(name))
-            // ABI-154: an export only a system image has does not resolve for libc's programs.
+            // ps4-abi ABI-154: an export only a system image has does not resolve for libc's programs.
             .filter(|(_, nid, _)| crate::roots::system_image(&measured, nid).is_none())
             .collect();
         if rows.is_empty() {
@@ -582,7 +582,7 @@ impl Report {
         })
     }
 
-    /// The summary orbsdk patches its sysroot and libc from (ABI-146): its lede, then one line per
+    /// The summary orbsdk patches its sysroot and libc from (ps4-abi ABI-146): its lede, then one line per
     /// fact of an export that differs from FreeBSD 11, as far as the measurement decides.
     pub fn differences(&self) -> Differences {
         use crate::libc_versions::Overall;

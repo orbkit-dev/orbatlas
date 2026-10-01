@@ -30,14 +30,14 @@ pub const TINY: &str = "libSceTiny";
 pub const TINY_FUNCTION: &str = "sceTinyPassesSecond";
 pub const TINY_PAGE: &str = "sceTinyTakesPath";
 pub const TINY_LAYOUT_FUNCTION: &str = "sceTinyPassesField";
-/// The function whose C holds a variable decomp merged from two values (ABI-156).
+/// The function whose C holds a variable decomp merged from two values (ps4-abi ABI-156).
 pub const TINY_MERGED: &str = "sceTinyMergedValues";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
 pub const TINY_UNMEASURED: &str = "libSceTinyUnmeasured";
 pub const TINY_OUTER: &str = "libSceTinyOuter";
-/// An export of tiny.c without the sce prefix: a function linked by libc (decision-17).
+/// An export of tiny.c without the sce prefix: a function linked by libc (ps4-abi decision-17).
 pub const TINY_LIBC: &str = "__error";
 /// The set of functions written for it, and the console run.
 pub const SET: &str = "tiny";
@@ -73,7 +73,7 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
     (
         vec![
             "-DTINY_ORDER_CALLER".to_string(),
-            // ABI-156: a variable decomp merges from two values, which "name this value" splits.
+            // ps4-abi ABI-156: a variable decomp merges from two values, which "name this value" splits.
             "-DTINY_MERGED_VALUES".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
@@ -367,7 +367,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         &descriptions(settings),
     )?;
     // ps4libdoc as external/ holds it: no export table, and two known names: the function the
-    // views are asked about, so its declaration is decision-14's from the measurement, and the one
+    // views are asked about, so its declaration is ps4-abi decision-14's from the measurement, and the one
     // libc declares.
     for dir in [
         "external/ps4libdoc/system",

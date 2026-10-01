@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 
 use atlas_generate::progress;
 
-/// The layouts of `library` the set's `members` reach (ABI-138), by key: each an argument or the
+/// The layouts of `library` the set's `members` reach (ps4-abi ABI-138), by key: each an argument or the
 /// return of a member ([`progress::Row::reached_from`]), and every other layout bound to a structure
-/// that one of those is bound to (decision-22). What `tui --set` lists on the structure screen.
+/// that one of those is bound to (ps4-abi decision-22). What `tui --set` lists on the structure screen.
 pub fn layouts(
     members: &BTreeSet<(String, String)>,
     library: &progress::Library,

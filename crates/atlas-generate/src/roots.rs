@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Roots (decision-29 §0, §1): `measured/` is PS4 at the reference firmware, and a directory of the
+//! Roots (ps4-abi decision-29 §0, §1): `measured/` is PS4 at the reference firmware, and a directory of the
 //! same inner shape under it is another root — `firmware/<fw>/` for PS4 at another firmware, `ps5/`
 //! for PS5. docs/measured-schema.md, "Roots".
 //!
 //! ⚠ A reader of one root never reads another: it takes the files directly in its root and the
 //! directories `callers/` and `hardware/`, and nothing under [`NESTED`]. The few readers of several
 //! roots together (`generate`, `check`, `progress`) declare from the newest and record the older
-//! ones' differences (decision-29 §3), with what is below.
+//! ones' differences (ps4-abi decision-29 §3), with what is below.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,7 @@ pub struct Root {
     pub firmware: String,
     pub dir: PathBuf,
     /// The reference root by its last component (`measured`), another by its path from the
-    /// repository root (`measured/firmware/9.00`), as decision-29 §1 cites them.
+    /// repository root (`measured/firmware/9.00`), as ps4-abi decision-29 §1 cites them.
     pub shown: String,
 }
 
@@ -73,8 +73,8 @@ pub fn of_platform(measured: &Path, reference: &str) -> Result<Vec<Root>, String
 }
 
 /// The roots of the platform whose reference root is `measured` (`measured/`, or `measured/ps5/`),
-/// with that platform: PS4's reference firmware is decision-23's, another platform's the firmware
-/// its own `<library>.json` names, since no row states one yet (decision-29 §6b).
+/// with that platform: PS4's reference firmware is ps4-abi decision-23's, another platform's the firmware
+/// its own `<library>.json` names, since no row states one yet (ps4-abi decision-29 §6b).
 pub fn of_platform_dir(measured: &Path, library: &str) -> Result<(String, Vec<Root>), String> {
     let platform = measured
         .file_name()
@@ -131,11 +131,11 @@ pub fn older_measured(roots: &[Root], library: &str) -> Result<Vec<(String, Valu
 }
 
 // What is compared of one function between two versions, and how a difference is worded: one
-// rule for two firmwares and for two images of one library (ABI-149), atlas_shared::facts.
+// rule for two firmwares and for two images of one library (ps4-abi ABI-149), atlas_shared::facts.
 use atlas_shared::facts::{differences, facts};
 
 /// Lay over `newest` — the declared version's measurement, at `firmware` — what `older` roots show of
-/// each function (decision-29 §3), as `functions.<nid>.versions`: `since`, the lowest firmware that
+/// each function (ps4-abi decision-29 §3), as `functions.<nid>.versions`: `since`, the lowest firmware that
 /// exports it, and `absent_in`, where an older root lacks it; and `differs`, each fact an older root
 /// measured otherwise. `ps4libdoc` is ps4libdoc's range per NID, where known. A function every
 /// version agrees on is left as it was, so a single root lays nothing over.
@@ -186,7 +186,7 @@ pub fn overlay_versions(
     }
 }
 
-/// The comment lines a declaration carries for what `versions` records (decision-29 §3): none when
+/// The comment lines a declaration carries for what `versions` records (ps4-abi decision-29 §3): none when
 /// every version agrees.
 pub fn version_lines(record: &Value) -> Vec<String> {
     let v = read::<Versions>(&record["versions"]).unwrap_or_default();
@@ -213,7 +213,7 @@ pub fn version_lines(record: &Value) -> Vec<String> {
     out
 }
 
-/// What each other image of the library shows of `record` (ABI-149), a sentence each: the same, what
+/// What each other image of the library shows of `record` (ps4-abi ABI-149), a sentence each: the same, what
 /// differs, absent there, or only there. Empty for a library of one image.
 pub fn image_lines(record: &Value) -> Vec<String> {
     use atlas_shared::images::Verdict;
@@ -237,7 +237,7 @@ pub fn image_lines(record: &Value) -> Vec<String> {
     out
 }
 
-/// The system image function `nid` of `measured` is only in, if it is only in one (ABI-154), by the
+/// The system image function `nid` of `measured` is only in, if it is only in one (ps4-abi ABI-154), by the
 /// role [`atlas_shared::images::role`] reads. Such a
 /// function resolves only in a process that loads that image, and is declared in its own header,
 /// never in the base image's: the one rule the headers, manuals, site and progress ask.

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-32: the console candidate list. Every input is a synthetic `measured/` tree whose answer is
+//! ps4-abi ABI-32: the console candidate list. Every input is a synthetic `measured/` tree whose answer is
 //! chosen here, and every check is paired with a control that changes one thing and shows the
 //! answer move: a planted out-buffer appears, one a console sizes disappears, a caller more
 //! reorders the list, a `names/` binding lifts one to the top.

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A read-modify-write through a trap region (ABI-101): x86jit re-traps one forever, so the sandbox
+//! A read-modify-write through a trap region (ps4-abi ABI-101): x86jit re-traps one forever, so the sandbox
 //! runs it against plain memory holding the value the probe answered, and reports the read, then the
 //! write. Each family is checked against the same instruction run on memory that really holds that
 //! value, and each check's control answers another value and sees the result move with it.
@@ -226,7 +226,7 @@ fn a_read_modify_write_it_cannot_run_is_its_own_end() {
     assert_eq!(run(&|a| a.xchg(qword_ptr(rdi), rsi)).end, End::Returned);
 }
 
-/// ABI-111: a register the instruction reads as a value is never the one moved. `add [rdi], rdi`
+/// ps4-abi ABI-111: a register the instruction reads as a value is never the one moved. `add [rdi], rdi`
 /// adds the pointer itself, so moving rdi to the scratch would add the scratch's address and record
 /// that sum as the write: the run ends as a read-modify-write it cannot run. Where the address has a
 /// second register no operand reads, that one is moved, and the write is the answer plus the real

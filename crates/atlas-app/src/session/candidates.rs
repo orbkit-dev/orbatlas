@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: one structure, many parameters (ABI-48, decision-22).
+//! The session: one structure, many parameters (ps4-abi ABI-48, decision-22).
 
 use crate::*;
 
@@ -46,7 +46,7 @@ impl Session {
     }
 
     /// Every structure already named that may be the type of pointer argument `position` of `nid`,
-    /// with its evidence (ABI-48): a caller passing one object to both in one run, and FreeBSD's
+    /// with its evidence (ps4-abi ABI-48): a caller passing one object to both in one run, and FreeBSD's
     /// prototypes giving both one type name. Each says whether its fields agree with this layout,
     /// which filters and proves nothing. Nothing is listed for an argument already bound, or not a
     /// pointer, and a structure with no evidence is not listed at all.
@@ -210,7 +210,7 @@ impl Session {
     }
 
     /// Bind argument `position` of `nid` to candidate `rank` of [`Self::structure_candidates`], with
-    /// its strongest evidence as the binding's source (decision-22, decision-18). Refused where the
+    /// its strongest evidence as the binding's source (ps4-abi decision-22, decision-18). Refused where the
     /// layout contradicts the structure: `check` would refuse the file. Returns the structure's name.
     pub fn bind_structure(
         &mut self,

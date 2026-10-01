@@ -13,16 +13,16 @@
 /// The measured/<lib>.json versions the validator knows.
 pub const MEASURED: &str = "ps4-abi/4";
 
-/// A caller corpus file, `measured/callers/<id>/<lib>.json` (decision-10).
+/// A caller corpus file, `measured/callers/<id>/<lib>.json` (ps4-abi decision-10).
 pub const CALLERS: &str = "ps4-abi-callers/2";
 
-/// A console's runs, `measured/hardware/<lib>.json` (decision-9).
+/// A console's runs, `measured/hardware/<lib>.json` (ps4-abi decision-9).
 pub const HARDWARE: &str = "ps4-abi-hw/1";
 
 /// The decision that admits PS4 retail titles as a class; every retail corpus file names it.
 pub const RETAIL_DECISION: &str = "decision-13";
 
-/// Whether `id` names a corpus the way decision-10 lays them out: lower-case letters, digits and
+/// Whether `id` names a corpus the way ps4-abi decision-10 lays them out: lower-case letters, digits and
 /// dashes. A retail title's corpus is `cusa-<titleid>`.
 pub fn valid_corpus_id(id: &str) -> bool {
     !id.is_empty()
@@ -31,10 +31,10 @@ pub fn valid_corpus_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// The function an errno wrapper's failure path calls: `__error`, checked by its NID (ABI-92).
+/// The function an errno wrapper's failure path calls: `__error`, checked by its NID (ps4-abi ABI-92).
 pub const ERRNO_FUNCTION: &str = "__error";
 
-/// How many imports each side of a call site a usage record keeps (ABI-54).
+/// How many imports each side of a call site a usage record keeps (ps4-abi ABI-54).
 pub const USAGE_WINDOW: usize = 3;
 
 /// An ioctl command's direction as the files write it: `void`, `out`, `in` or `in_out`.

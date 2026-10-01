@@ -55,7 +55,7 @@ impl Session {
 
     /// The index in `functions` of the entry whose name hashes to `nid`.
     ///
-    /// Under a selection (decision-29 §7) it is the entry that applies there: a `when` variant that
+    /// Under a selection (ps4-abi decision-29 §7) it is the entry that applies there: a `when` variant that
     /// covers it, else the unscoped entry.
     pub fn function_entry(&self, nid: &str) -> Option<usize> {
         let arm = self.selected_arm(nid).unwrap_or_else(|| {
@@ -106,7 +106,7 @@ impl Session {
     }
 
     /// The index in `structures` of the entry bound to `key`, among every key it binds
-    /// (decision-22): the variant that applies at the selection, as for a function.
+    /// (ps4-abi decision-22): the variant that applies at the selection, as for a function.
     pub fn structure_entry(&self, key: &str) -> Option<usize> {
         let nid = key.split(':').nth(1).unwrap_or("");
         let arm = self.selected_arm(nid).unwrap_or_else(|| {

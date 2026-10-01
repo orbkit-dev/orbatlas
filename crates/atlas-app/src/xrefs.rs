@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A function's cross-references (ABI-65, doc-5 §3.5): every site that calls it, each with whether a
+//! A function's cross-references (ps4-abi ABI-65, doc-5 §3.5): every site that calls it, each with whether a
 //! ceiling run reached it, and a caller's code at the call, read only, with what the run saw there.
 //! The index is atlas-measure's `xrefs`, built on first use and cached outside the repository. ⚠ Nothing
 //! here is written anywhere: a caller's code, like the function's own, is shown and dropped.
@@ -28,7 +28,7 @@ pub fn caller_listing(
     let found = xrefs::sha256(&raw);
     if found != image.sha256 {
         return Err(format!(
-            "{} has changed since it was indexed (sha256 {found}, not {}): run `ps4-abi xrefs`",
+            "{} has changed since it was indexed (sha256 {found}, not {}): reopen the project to index it again",
             image.path.display(),
             image.sha256
         ));
@@ -41,7 +41,7 @@ pub fn caller_listing(
 /// Where the index and the runs are read from.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// The modules, `<store>/ps4/firmware` (decision-32).
+    /// The modules, `<store>/ps4/firmware` (ps4-abi decision-32).
     pub modules: PathBuf,
     /// The corpora, `<store>/ps4/callers`; `None` indexes the system modules alone.
     pub corpora: Option<PathBuf>,
@@ -257,7 +257,7 @@ impl Xrefs {
         })
     }
 
-    /// The row of `sites` that is the call site `id` of `corpus`, a usage line's sample call (ABI-54).
+    /// The row of `sites` that is the call site `id` of `corpus`, a usage line's sample call (ps4-abi ABI-54).
     pub fn find(&self, sites: &Sites, corpus: &str, id: &str) -> Option<usize> {
         let Some((_, Ok(index))) = &self.index else {
             return None;
@@ -341,7 +341,7 @@ mod tests {
         }
     }
 
-    /// ABI-76: a caller in the library's own image is shown by its label; the controls, the same
+    /// ps4-abi ABI-76: a caller in the library's own image is shown by its label; the controls, the same
     /// address in another image and an unlabelled address in the own image, stay `fn_<address>`.
     #[test]
     fn a_label_names_a_caller_in_the_own_image_only() {

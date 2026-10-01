@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-82, ABI-131, doc-5 §3.3, decision-25: a function's C, Ghidra's reading of the user's own
+//! ps4-abi ABI-82, ABI-131, doc-5 §3.3, decision-25: a function's C, Ghidra's reading of the user's own
 //! image, with what each prototype, type and call rests on. Each check has its control: a function
 //! with a names/ entry is "ours", one without "Ghidra's guess"; nothing is decompiled until the C is
 //! asked for; a missing or failing decompiler is a sentence. ⚠ A missing decomp, tiny's toolchain or
@@ -81,7 +81,7 @@ fn tiny(dir: &Path, g: Ghidra) -> Workbench {
     };
     let mut measured = atlas_measure::ingest::ingest(&placed, &options).expect("ingests");
     // tiny has no callers, so nothing bounds sceTinyTakesPath's arguments from above; tiny.c gives
-    // them by construction, so its one-parameter list is exact rather than pending (ABI-97).
+    // them by construction, so its one-parameter list is exact rather than pending (ps4-abi ABI-97).
     let r = &mut measured["functions"][nid("sceTinyTakesPath")];
     let bound = |v: u64| {
         serde_json::json!({"value": v, "callers": ["tiny.c"], "source": "tiny.c, by construction",
@@ -168,7 +168,7 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
     );
 
     // Criterion 2: the call leads into sceTinyTakesPath's C, and the place before shows again. Since
-    // ABI-136.15 following answers the place; the front end goes there.
+    // ps4-abi ABI-136.15 following answers the place; the front end goes there.
     let lib = wb.session.library().to_string();
     let place = wb.follow_c(&at, call, 0).expect("follows");
     let there = go(&mut wb, &place);
@@ -229,7 +229,7 @@ fn a_tiny_function_s_c_marks_its_guesses_and_its_calls_are_followed() {
     assert_eq!(Shown::Export(wrapper), back);
 }
 
-/// Go to the place a follow answered, as the front end goes to its URL (ABI-136.15).
+/// Go to the place a follow answered, as the front end goes to its URL (ps4-abi ABI-136.15).
 fn go(wb: &mut Workbench, place: &Followed) -> Shown {
     let Followed::Place {
         library, function, ..

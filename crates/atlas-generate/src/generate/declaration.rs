@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! One declaration, part by part (doc-5 §3.2, ABI-63): a names entry's over its measurement, and
+//! One declaration, part by part (ps4-abi doc-5 §3.2, ABI-63): a names entry's over its measurement, and
 //! its provenance comment.
 
 use super::*;
@@ -22,15 +22,15 @@ pub(super) fn unspecified(returns: &str, name: &str, declared: &Declaration) -> 
     ]
 }
 
-// --- one declaration, part by part (doc-5 §3.2, ABI-63) -------------------------------------------
+// --- one declaration, part by part (ps4-abi doc-5 §3.2, ABI-63) -------------------------------------------
 
 /// How one part of a declaration is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// A fact of measured/ fixes it: a declaration from measurement alone (decision-14), `(void)`
+    /// A fact of measured/ fixes it: a declaration from measurement alone (ps4-abi decision-14), `(void)`
     /// from a measured ceiling of 0, the ellipsis, a name that hashes to a measured NID.
     Measured,
-    /// A names/ value a decision-18 source backs.
+    /// A names/ value a ps4-abi decision-18 source backs.
     Sourced,
     /// A names/ value no source backs: a contradiction `ps4-abi check` reports.
     Unsourced,
@@ -189,8 +189,8 @@ pub(super) fn declarator(
 }
 
 /// The declaration a names entry gives, over its measurement if there is one. A fixed parameter
-/// list, `(void)` among them, is refused where the measurement does not fix it (decision-14's
-/// conditions, ABI-97); `sizes` sizes the structures the entry's types may name.
+/// list, `(void)` among them, is refused where the measurement does not fix it (ps4-abi decision-14's
+/// conditions, ps4-abi ABI-97); `sizes` sizes the structures the entry's types may name.
 pub(super) fn named_declaration(
     entry: &Value,
     record: Option<&Function>,
@@ -200,7 +200,7 @@ pub(super) fn named_declaration(
 }
 
 /// [`named_declaration`], or with `written` the list exactly as the entry writes it even where it
-/// waits for exact arity (ABI-97 option D): what a display may show as the person's, never a header.
+/// waits for exact arity (ps4-abi ABI-97 option D): what a display may show as the person's, never a header.
 pub(super) fn named_declaration_as(
     entry: &Value,
     record: Option<&Function>,
@@ -217,7 +217,7 @@ pub(super) fn named_declaration_as(
             Status::Unsourced
         }
     };
-    // A measured function's name is the one that hashes to its NID (decision-8).
+    // A measured function's name is the one that hashes to its NID (ps4-abi decision-8).
     let name_status = if record.is_some() {
         Status::Measured
     } else {
@@ -271,7 +271,7 @@ pub(super) fn named_declaration_as(
                 ));
             }
             if entry["variadic"] == true {
-                // The ellipsis is measured (ABI-6); the fixed parameters before it are the names file's.
+                // The ellipsis is measured (ps4-abi ABI-6); the fixed parameters before it are the names file's.
                 parts.push(syntax(", "));
                 parts.push(part("...", Status::Measured));
             }
@@ -283,7 +283,7 @@ pub(super) fn named_declaration_as(
     Ok(Declaration { parts })
 }
 
-/// A declaration from the measurement alone (decision-14): unnamed parameters, `void *` for a
+/// A declaration from the measurement alone (ps4-abi decision-14): unnamed parameters, `void *` for a
 /// measured pointer and `int64_t` for every other integer argument.
 pub(super) fn measured_only_declaration(
     name: &str,
@@ -326,7 +326,7 @@ pub(super) fn measured_only_declaration(
 /// or from the measurement alone under `known`, the export's name (ps4libdoc). The error says why
 /// the header carries none.
 /// The declaration of `nid` as a names entry writes it, and whether the header waits (option D):
-/// the list a person wrote reaches a display (the decompiler, decision-25) while the header still
+/// the list a person wrote reaches a display (the decompiler, ps4-abi decision-25) while the header still
 /// declares it unspecified. Without a names entry, [`function_declaration`]'s own.
 pub fn function_declaration_as_written(
     measured: &Value,
@@ -395,9 +395,9 @@ pub fn function_declaration(
 }
 
 /// The block the header for `measured`'s library carries for `nid` — its provenance comment and
-/// its declaration, with the `/** */` block above it that `docs` and the names give (decision-24) —
-/// by the code [`header_text_with`] writes it with, or why the header carries none (doc-5 §3.2,
-/// ABI-70). `known` is every export name by NID; `names_path` and `measured_path` are as
+/// its declaration, with the `/** */` block above it that `docs` and the names give (ps4-abi decision-24) —
+/// by the code [`header_text_with`] writes it with, or why the header carries none (ps4-abi doc-5 §3.2,
+/// ps4-abi ABI-70). `known` is every export name by NID; `names_path` and `measured_path` are as
 /// [`input_path`] spells them. In ASCII, as the header spells it ([`crate::ascii::plain`]).
 pub fn function_block(
     measured: &Value,
@@ -463,7 +463,7 @@ pub(super) fn block_lines(
 }
 
 /// The provenance comment [`function_block`] writes above `nid`'s declaration, unwrapped: what a
-/// manual page's PROVENANCE lists (decision-33). The error says why the header carries none.
+/// manual page's PROVENANCE lists (ps4-abi decision-33). The error says why the header carries none.
 pub fn function_provenance_of(
     measured: &Value,
     names_doc: &Map<String, Value>,
@@ -501,7 +501,7 @@ pub fn function_provenance_of(
 
 /// A declaration's provenance comment before it is wrapped: its first line, each sentence of its
 /// body, and the lines after it, the declaration or the `#ifdef` pair of one. The header wraps the
-/// sentences ([`Provenance::lines`]); a manual page lists them (decision-33).
+/// sentences ([`Provenance::lines`]); a manual page lists them (ps4-abi decision-33).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provenance {
     pub head: String,
@@ -625,7 +625,7 @@ pub(super) fn function_provenance(
         }
     }
     if let Some(n) = names::chosen_arity(entry) {
-        // decision-39: the person's number, beside the bounds recorded above, never over them.
+        // ps4-abi decision-39: the person's number, beside the bounds recorded above, never over them.
         lines.extend(w(format!(
             "⚠ ARITY CHOSEN BY A PERSON: {names_path} gives {n} integer argument(s), within the \
              measured {}, which do not fix the number alone. The list below is declared on that \
@@ -638,7 +638,7 @@ pub(super) fn function_provenance(
     }
     let waiting = pending(entry, record, sizes);
     if !waiting.is_empty() {
-        // Option D (ABI-97): the person's list is kept in names/ and shown here, and the
+        // Option D (ps4-abi ABI-97): the person's list is kept in names/ and shown here, and the
         // declaration claims nothing until the measurement fixes the list.
         lines.extend(w(format!(
             "⚠ PENDING, waiting for exact arity: {names_path} proposes {name}({}), and the \
@@ -735,7 +735,7 @@ pub(super) fn measured_sentences(
             said(&ceiling.basis.assumes)
         )));
     }
-    // The vector and stack arguments, which a fixed parameter list rests on too (ABI-97).
+    // The vector and stack arguments, which a fixed parameter list rests on too (ps4-abi ABI-97).
     for (key, what) in [("float_arity", "float"), ("stack_arity", "stack")] {
         let bounds = names::bounds_of(record, key);
         let floor = bounds
@@ -807,7 +807,7 @@ pub(super) fn measured_sentences(
         )));
         tasks.insert(task);
     }
-    // The return width the names entry's return type is held to (ABI-97), where one is established.
+    // The return width the names entry's return type is held to (ps4-abi ABI-97), where one is established.
     if let Some((_, basis)) = measured_return(record) {
         lines.extend(w(format!("return width held to: {basis}.")));
     }
@@ -836,7 +836,7 @@ pub(super) fn measured_sentences(
     Ok(lines)
 }
 
-/// What keeps a names entry's fixed list, `(void)` among them, pending (ABI-97, option D): each
+/// What keeps a names entry's fixed list, `(void)` among them, pending (ps4-abi ABI-97, option D): each
 /// bound the measurement has not yet given, as a code and a sentence. Empty for an exact list, a
 /// variadic one, or an entry with no `params`.
 pub fn pending(

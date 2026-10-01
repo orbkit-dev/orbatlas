@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A function's C (ABI-82, doc-5 §3.3): Ghidra's decompiler reads the user's image, told what
-//! `names/` and `measured/` say (ABI-80), and the C is held in memory only. It is a reading aid and
-//! never a fact (decision-25): every prototype and type it prints that is not ours is marked as
-//! Ghidra's guess, and every call with what its prototype rests on (ABI-131). Each line carries the
+//! A function's C (ps4-abi ABI-82, doc-5 §3.3): Ghidra's decompiler reads the user's image, told what
+//! `names/` and `measured/` say (ps4-abi ABI-80), and the C is held in memory only. It is a reading aid and
+//! never a fact (ps4-abi decision-25): every prototype and type it prints that is not ours is marked as
+//! Ghidra's guess, and every call with what its prototype rests on (ps4-abi ABI-131). Each line carries the
 //! addresses of the instructions it prints (ATL-5.8), so a line selected in the C is the listing's
 //! lines too, and the other way round.
 //!
@@ -44,7 +44,7 @@ pub fn mark_words(line: &Line) -> Vec<String> {
         .collect()
 }
 
-/// `line` as plain text with its marks (doc-5 §5): `●` where the run tied the instruction to an
+/// `line` as plain text with its marks (ps4-abi doc-5 §5): `●` where the run tied the instruction to an
 /// argument, then the line, `⏎` where it can be followed, and what the marks say after `◂`.
 pub fn text(line: &Line) -> String {
     let mut out = format!(
@@ -62,33 +62,33 @@ pub fn text(line: &Line) -> String {
     out
 }
 
-// --- the C (ABI-82, decision-25) ------------------------------------------------------------------
+// --- the C (ps4-abi ABI-82, decision-25) ------------------------------------------------------------------
 
-/// What a prototype, a type or a called function's name in the C rests on (ABI-82).
+/// What a prototype, a type or a called function's name in the C rests on (ps4-abi ABI-82).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
     /// Ours: a `names/` entry.
     Names,
-    /// Ours: decision-14's declaration from the measurement alone.
+    /// Ours: ps4-abi decision-14's declaration from the measurement alone.
     Measured,
     /// A syscall's prototype from FreeBSD's syscalls.master at the pinned commit, for a number an
-    /// export of the image corroborates (decision-28): where from.
+    /// export of the image corroborates (ps4-abi decision-28): where from.
     FreeBsd(String),
     /// The same prototype, for a number no export corroborates: Sony may have reused it
-    /// (decision-28, ABI-98). Where from.
+    /// (ps4-abi decision-28, ABI-98). Where from.
     Uncorroborated(String),
     /// libc's: the page's prototype of a function linked by libc, where libc-report finds it
-    /// agrees with every fact measured (decision-17, ABI-159). The prototype and where from.
+    /// agrees with every fact measured (ps4-abi decision-17, ABI-159). The prototype and where from.
     Libc(String),
     /// FreeBSD's page's prototype of an import from libc itself, which nothing measures, so
-    /// nothing checks it (ABI-162). The prototype and where from.
+    /// nothing checks it (ps4-abi ABI-162). The prototype and where from.
     LibcUnchecked(String),
     /// Ghidra's guess, and why we told it nothing.
     Guess(String),
 }
 
 impl Said {
-    /// Its mark (doc-5 §5): `●` sourced, `◐` measured, `◌` FreeBSD's for a number nothing
+    /// Its mark (ps4-abi doc-5 §5): `●` sourced, `◐` measured, `◌` FreeBSD's for a number nothing
     /// corroborates, `◑` FreeBSD's page not checked against a measurement, `○` Ghidra's guess.
     pub fn mark(&self) -> char {
         match self {
@@ -142,8 +142,8 @@ impl Said {
                 from: FactFrom::Measured,
                 ..
             } => Said::Measured,
-            // ABI-131: FreeBSD's prototype through a proven thin wrapper, ours as the syscall's
-            // is only where an export corroborates the number (decision-28).
+            // ps4-abi ABI-131: FreeBSD's prototype through a proven thin wrapper, ours as the syscall's
+            // is only where an export corroborates the number (ps4-abi decision-28).
             Prototype::Wrapper {
                 nr,
                 source,
@@ -181,16 +181,16 @@ pub struct CToken {
     /// A function name's status always; a type's only where it is Ghidra's guess.
     pub said: Option<Said>,
     /// Where decomp keeps the local this token names, which is what keys a person's name for it
-    /// (decision-38): a register from its first write, or a stack slot. `None` for any other token,
+    /// (ps4-abi decision-38): a register from its first write, or a stack slot. `None` for any other token,
     /// and for a value decomp keeps nowhere a name can be keyed by.
     pub local: Option<Storage>,
-    /// The address of the image's data this token names (ABI-153): a global decomp names by its
+    /// The address of the image's data this token names (ps4-abi ABI-153): a global decomp names by its
     /// address (`cRam000000000003c090`), or a person's structure over it, or one of its fields.
     pub global: Option<u64>,
-    /// The name is a person's, from annotations/ (decision-38): marked ✎.
+    /// The name is a person's, from annotations/ (ps4-abi decision-38): marked ✎.
     pub person: bool,
     /// Which of [`Pseudo::values`] this token prints, where decomp merged its variable from
-    /// several values (ABI-156): what `v` names alone.
+    /// several values (ps4-abi ABI-156): what `v` names alone.
     pub value: Option<usize>,
     /// The address of the instruction the token prints an op of (ATL-5.8); `None` for a token of
     /// no op.
@@ -212,7 +212,7 @@ impl CToken {
     }
 }
 
-/// One value of a variable decomp merged from several (ABI-156), as `print high` lists its merge
+/// One value of a variable decomp merged from several (ps4-abi ABI-156), as `print high` lists its merge
 /// group: a name for it alone is keyed by its register and usepoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergedValue {
@@ -238,7 +238,7 @@ pub fn ram_address(name: &str) -> Option<u64> {
     u64::from_str_radix(digits, 16).ok()
 }
 
-/// The mark of a name a person gave in annotations/ (decision-38).
+/// The mark of a name a person gave in annotations/ (ps4-abi decision-38).
 pub const PERSON_MARK: char = '✎';
 
 /// A function the C names on a line: what its prototype rests on, and where following it leads.
@@ -270,7 +270,7 @@ impl CLine {
         self.addresses.binary_search(&address).is_ok()
     }
 
-    /// The line with what each name and type rests on (ABI-82, ABI-131): each token followed by its
+    /// The line with what each name and type rests on (ps4-abi ABI-82, ABI-131): each token followed by its
     /// mark where it has one, `⏎` where a call on it can be followed.
     pub fn marked(&self) -> String {
         let mut out = String::new();
@@ -290,7 +290,7 @@ impl CLine {
     }
 }
 
-/// What the C is and what its marks mean, said above it (decision-25).
+/// What the C is and what its marks mean, said above it (ps4-abi decision-25).
 pub const C_HEAD: &str = "Ghidra's reading of your own image, computed here, never saved \
      (decision-25) · ● ours, sourced, or libc's where its page agrees · ◐ ours, measured · ◌ FreeBSD's, number uncorroborated · ◑ FreeBSD's page, not checked against a measurement · \
      ○ Ghidra's guess · ✎ a person's name, from annotations/";
@@ -366,7 +366,7 @@ pub fn c_text(c: Option<Result<Arc<Pseudo>, String>>, cursor: Option<usize>) -> 
 }
 
 /// One function's C as Ghidra's decompiler read it from the user's image: a reading aid, drawn and
-/// dropped, never saved (decision-25).
+/// dropped, never saved (ps4-abi decision-25).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pseudo {
     pub name: String,
@@ -375,16 +375,16 @@ pub struct Pseudo {
     pub said: Said,
     pub lines: Vec<CLine>,
     pub warnings: Vec<String>,
-    /// What of annotations/ this C rests on (decision-38): the file applied, or why it is refused
+    /// What of annotations/ this C rests on (ps4-abi decision-38): the file applied, or why it is refused
     /// and nothing of it applied, and each name of it that did not apply. Empty where the image has
     /// no annotations file.
     pub annotations: Vec<String>,
-    /// The values of each variable decomp merged from several (ABI-156), which the tokens printing
+    /// The values of each variable decomp merged from several (ps4-abi ABI-156), which the tokens printing
     /// them refer to by index.
     pub values: Vec<MergedValue>,
 }
 
-/// What of an image's annotations decomp is given and the C marks (decision-38).
+/// What of an image's annotations decomp is given and the C marks (ps4-abi decision-38).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Given {
     /// The renames per function, each type told in decomp's own type system, and the structures
@@ -441,7 +441,7 @@ pub fn given(
             Err(why) => notes.push(format!("not applied: {}: {why}", g.structure)),
         }
     }
-    // ABI-166: the image's structures, a type a local may take, laid out before any function.
+    // ps4-abi ABI-166: the image's structures, a type a local may take, laid out before any function.
     let mut structs = structs;
     for s in &a.structures {
         match ghidra_facts::image_structure_command(s, facts) {
@@ -468,7 +468,7 @@ pub fn given(
     let mut renames: BTreeMap<u64, Vec<Rename>> = BTreeMap::new();
     let mut stack: BTreeMap<u64, Vec<(i64, i64, String)>> = BTreeMap::new();
     for l in &a.locals {
-        // A local's array is kept (ABI-166); a parameter's decays.
+        // A local's array is kept (ps4-abi ABI-166); a parameter's decays.
         let (ty, array) = match l
             .ty
             .as_deref()
@@ -595,7 +595,7 @@ fn mark_locals(p: &mut Pseudo, d: &Decompiled, labels: &BTreeSet<String>) {
         }
     }
 }
-/// What an ioctl call's command is, decoded by FreeBSD's `sys/sys/ioccom.h` (ABI-165): a comment on
+/// What an ioctl call's command is, decoded by FreeBSD's `sys/sys/ioccom.h` (ps4-abi ABI-165): a comment on
 /// the line, display only.
 pub fn ioctl_comment(ioctl: &ioccom::Ioctl) -> String {
     format!(
@@ -663,7 +663,7 @@ fn constant_value(text: &str) -> Option<u64> {
     Some(if negative { v.wrapping_neg() } else { v })
 }
 
-/// The SDK gates in the function the C is of (ABI-112): a comment line above the C for each, and a
+/// The SDK gates in the function the C is of (ps4-abi ABI-112): a comment line above the C for each, and a
 /// comment on the first line that shows its constant, as its constant or its threshold. The C is
 /// Ghidra's and the comment ours: it says what `measured/` read, not what the C means.
 fn annotate_gates(p: &mut Pseudo, measured: &serde_json::Value) {
@@ -717,7 +717,7 @@ fn annotate_gates(p: &mut Pseudo, measured: &serde_json::Value) {
 }
 
 /// Per syscall number the C's facts prototype from FreeBSD, the export of this image that
-/// corroborates it (decision-28): one whose NID hashes a form of the row's name and whose run and
+/// corroborates it (ps4-abi decision-28): one whose NID hashes a form of the row's name and whose run and
 /// stub calls issue that number and no other, named by its name where known, else its NID.
 fn corroborations(facts: &Facts, measured: &serde_json::Value) -> BTreeMap<u64, String> {
     let functions = measured["functions"].as_object();
@@ -776,7 +776,7 @@ fn call(
     };
     if let Some((nr, s)) = facts.syscalls.iter().find(|(_, s)| s.name == name) {
         let from = s.source.clone().unwrap_or_else(|| "syscalls.master".into());
-        // ABI-98, decision-28: FreeBSD's prototype is ours only for a number an export of this
+        // ps4-abi ABI-98, decision-28: FreeBSD's prototype is ours only for a number an export of this
         // image corroborates; for any other, Sony may have reused the number.
         let said = match (&s.prototype, corroborated.get(nr)) {
             (Some(_), Some(export)) => Said::FreeBsd(format!(
@@ -992,7 +992,7 @@ mod tests {
         }
     }
 
-    /// ABI-112: the C of a function holding a gate says so above it and on the line showing its
+    /// ps4-abi ABI-112: the C of a function holding a gate says so above it and on the line showing its
     /// constant; the controls, another function's C and a line with another constant, say nothing.
     #[test]
     fn a_gate_is_annotated_in_the_c() {
@@ -1020,7 +1020,7 @@ mod tests {
         assert!(!no_constant.lines[2].text().contains("SDK gate"));
     }
 
-    /// ABI-165: the command of an ioctl call, printed as a constant in its second argument, is
+    /// ps4-abi ABI-165: the command of an ioctl call, printed as a constant in its second argument, is
     /// decoded as a comment on its line. The controls: the same constant passed to another function,
     /// and a first argument, are not.
     #[test]
@@ -1054,7 +1054,7 @@ mod tests {
         assert!(!p.lines[2].text().contains("_IO"), "{}", p.lines[2].text());
     }
 
-    /// ABI-98, decision-28: FreeBSD's prototype is marked ours only for a number an export of the
+    /// ps4-abi ABI-98, decision-28: FreeBSD's prototype is marked ours only for a number an export of the
     /// image named for the syscall issues, and no other. The controls: the same number with no such
     /// export, and with an export that issues a second number too, are marked uncorroborated.
     #[test]

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-121: a caller image's SDK, read from its process param, and a call site at a gated function
-//! counted only toward the arm that SDK selects (decision-29 §5).
+//! ps4-abi ABI-121: a caller image's SDK, read from its process param, and a call site at a gated function
+//! counted only toward the arm that SDK selects (ps4-abi decision-29 §5).
 //!
 //! The executables are tiny_caller.c's module with its module param turned into a process param of
 //! a chosen SDK: the program header retyped `PT_SCE_PROCPARAM` and the block rewritten, so each

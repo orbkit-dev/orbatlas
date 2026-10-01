@@ -70,7 +70,7 @@ fn libkernel(names: &[&str]) -> (Vec<u8>, Module, Vec<u64>) {
     (elf, module, at)
 }
 
-/// ABI-21 over eleven of libSceIme's exports, which write through their arguments and into the
+/// ps4-abi ABI-21 over eleven of libSceIme's exports, which write through their arguments and into the
 /// module's own data: a reset that forgot a page would make the shared prober differ. The control
 /// is atlas-probe's own `a_write_one_run_leaves_in_the_module_does_not_reach_the_next`.
 #[test]
@@ -123,7 +123,7 @@ fn libkernels_listing_agrees_with_llvm_objdump() {
     assert!(!agree(&listings[0].0, &listings[1].1));
 }
 
-/// ABI-19's answer on libSceSaveData, which orbsdk's orbis-callsites.py gave on the same module:
+/// ps4-abi ABI-19's answer on libSceSaveData, which orbsdk's orbis-callsites.py gave on the same module:
 /// sceKernelStat is imported through one GOT slot and called twice in one function; the PLT stub's
 /// own jump is not a site. The control: asking for nothing finds nothing.
 #[test]
@@ -158,7 +158,7 @@ fn sce_kernel_stat_is_called_twice_in_one_function_of_libscesavedata() {
     assert!(img.sites(&BTreeSet::new()).is_empty());
 }
 
-/// ABI-79's criterion 2: the console's libkernel (11.00), written and loaded by decomp in under
+/// ps4-abi ABI-79's criterion 2: the console's libkernel (11.00), written and loaded by decomp in under
 /// 2 s. Every relocation's word holds what it resolves to, every export decompiles (outside the
 /// 2 s), and the control: the same XML cut short is not loaded, so the check reads decomp's answer.
 #[test]

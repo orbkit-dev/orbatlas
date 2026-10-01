@@ -1,22 +1,22 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console candidates (ABI-32): every pointer argument an emulated run shows to be an out-buffer
+//! Console candidates (ps4-abi ABI-32): every pointer argument an emulated run shows to be an out-buffer
 //! that no console run has sized yet, ranked, each with the reason it is on the list.
 //!
 //! It reads `measured/<lib>.json`, `measured/callers/<id>/<lib>.json`, `measured/hardware/<lib>.json`
 //! and `names/<lib>.yaml`, and prints; it writes nothing.
 //!
 //! - **On the list**: a layout the callee wrote through (an observed write access), or, with no
-//!   callee access, one whose every caller-written value was zero (ABI-24: the caller cleared it).
+//!   callee access, one whose every caller-written value was zero (ps4-abi ABI-24: the caller cleared it).
 //!   Off it: a key `measured/hardware` sizes, a `below_pointer` layout (no extent from zero), and
 //!   anything else. A console record without a size (a read floor, a void run) keeps it on, noted.
 //! - **Rank**: `names/` binds a structure to it, then `names/` declares the parameter, then neither;
 //!   within that, a callee write before callers-only evidence; then call sites over every corpus.
 //! - **Effects** are only what the run measured: syscall numbers reached and imports an argument
-//!   flowed to (ABI-53), unclassified, because Sony reused FreeBSD's numbers. Nothing measured is
+//!   flowed to (ps4-abi ABI-53), unclassified, because Sony reused FreeBSD's numbers. Nothing measured is
 //!   printed as unknown, never as "no effects". The owner decides what runs on a console.
-//! - **Setup** is the imports callers called just before the function (ABI-54): order in one run,
+//! - **Setup** is the imports callers called just before the function (ps4-abi ABI-54): order in one run,
 //!   not a dependency.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,7 +41,7 @@ pub enum Basis {
 /// Whether `names/` declares something that rests on this layout.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NamesNeed {
-    /// A `names/` structure is bound to the layout (decision-22): its size rests on the extent.
+    /// A `names/` structure is bound to the layout (ps4-abi decision-22): its size rests on the extent.
     Structure(String),
     /// `names/` declares the function, and gives the parameter this type.
     Param(String),
@@ -58,7 +58,7 @@ impl NamesNeed {
     }
 }
 
-/// The imports callers called just before the function (ABI-54), from the strongest corpus with
+/// The imports callers called just before the function (ps4-abi ABI-54), from the strongest corpus with
 /// any: order in one run, not a dependency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setup {
@@ -102,7 +102,7 @@ pub struct Report {
     pub candidates: Vec<Candidate>,
     /// Keys a console run has sized (`measured/hardware`, `size`).
     pub sized: Vec<String>,
-    /// Layouts accessed below the pointer (ABI-17): no extent from zero for a two-fill to confirm.
+    /// Layouts accessed below the pointer (ps4-abi ABI-17): no extent from zero for a two-fill to confirm.
     pub below_pointer: usize,
     /// Layouts with neither an observed write in the callee nor callers that only cleared them.
     pub not_out: usize,
@@ -113,7 +113,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Corpus ids under `measured/callers/`, `npxs` first, then retail titles by id (decision-10).
+/// Corpus ids under `measured/callers/`, `npxs` first, then retail titles by id (ps4-abi decision-10).
 fn corpora(measured: &Path) -> Vec<String> {
     let mut ids: Vec<String> = std::fs::read_dir(measured.join("callers"))
         .into_iter()
@@ -271,7 +271,7 @@ pub enum Layout {
     },
     /// An out-buffer a console run has sized.
     Sized,
-    /// Accessed below the pointer (ABI-17): no extent from zero for a two-fill to confirm.
+    /// Accessed below the pointer (ps4-abi ABI-17): no extent from zero for a two-fill to confirm.
     BelowPointer,
     /// Neither an observed write in the callee nor callers that only cleared it.
     NotOut,

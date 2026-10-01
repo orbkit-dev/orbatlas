@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A source asked as a form (ABI-136.19): for one part of a function's entry, the sources already
+//! A source asked as a form (ps4-abi ABI-136.19): for one part of a function's entry, the sources already
 //! on the entry to reuse, and the kinds of clean source that part accepts, each with the choices
 //! serve knows — the pinned trees, their pages and their sections, the image and the function's
 //! address, the callers, the console runs that called it, the strings the image references — as
@@ -164,7 +164,7 @@ pub struct TextAsk {
 pub struct Form {
     pub part: String,
     /// What of a function the part is; `None` for a subject that is no function's, a constant set's
-    /// value or binding (ABI-136.21).
+    /// value or binding (ps4-abi ABI-136.21).
     pub what: Option<Sourced>,
     /// `the doc of sceKernelUnlink`.
     pub title: String,
@@ -714,7 +714,7 @@ impl Session {
     ) -> Result<(String, Option<String>), FieldRefusal> {
         let commit = field(pick, "commit").unwrap_or("");
         // The trees the descriptions were read from, else a tree pins.toml pins, as a constant
-        // set's family is read from it (decision-41).
+        // set's family is read from it (ps4-abi decision-41).
         let read = self.docs.as_ref().ok().and_then(|docs| {
             docs.trees
                 .iter()

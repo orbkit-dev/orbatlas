@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The Constants screen (ABI-136.21, decision-41): the constant sets of the library's names file,
+//! The Constants screen (ps4-abi ABI-136.21, decision-41): the constant sets of the library's names file,
 //! grouped by what they are bound to, the arguments callers pass constants to with no set, one set's
 //! values with where each comes from and what callers pass, its gaps and its steps, a FreeBSD
 //! family's yield, and the edits that make a set and bind it. ⚠ Nothing here is a rule of its own:
@@ -851,7 +851,7 @@ pub fn said(edit: &Edit) -> String {
 
 impl Session {
     /// `edit`, held to check's rules for sets and bindings ([`sets::check`]) before it is made: a
-    /// fault it would add refuses it, and nothing changes (decision-35).
+    /// fault it would add refuses it, and nothing changes (ps4-abi decision-35).
     pub fn edit_constants(&mut self, edit: &Edit) -> Result<(), Refusal> {
         let mut doc = self.names().clone();
         apply(&mut doc, edit)?;

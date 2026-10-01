@@ -28,11 +28,11 @@ pub enum StepKind {
     Field,
     /// A run of bytes no access divides yet.
     Filler,
-    /// The layouts one object reaches with it (decision-22).
+    /// The layouts one object reaches with it (ps4-abi decision-22).
     Same,
-    /// A range of module state as measured (ABI-152).
+    /// A range of module state as measured (ps4-abi ABI-152).
     Range,
-    /// A range a function hands out: bind it to the names/ structure (ABI-136.9).
+    /// A range a function hands out: bind it to the names/ structure (ps4-abi ABI-136.9).
     Bind,
     /// A set's name, kind, values and gaps (ATL-2.6).
     SetName,
@@ -199,7 +199,7 @@ pub struct Proposals {
     pub types: Vec<TypeProposal>,
 }
 
-/// A measured candidate range of a module's global data (ABI-152): `[start, end)`.
+/// A measured candidate range of a module's global data (ps4-abi ABI-152): `[start, end)`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Range {
     pub start: u64,

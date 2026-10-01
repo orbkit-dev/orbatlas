@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The steps that settle a function (ABI-136.17): name, returns, arity, each argument, doc, errors,
+//! The steps that settle a function (ps4-abi ABI-136.17): name, returns, arity, each argument, doc, errors,
 //! see also, ready, each marked done, current, to do or waiting on a measurement, with why, the
 //! progress elements it rests on and the evidence that bears on it. The Workbench's right panel is
 //! this list and the selected step below it. An API structure's steps ([`of_layout`]) and a range
 //! of module state's (`crate::state`) are the same [`Step`]s, finished by the same [`list`]
-//! (ABI-136.9): one list, one panel.
+//! (ps4-abi ABI-136.9): one list, one panel.
 //!
 //! ⚠ Nothing here decides what is established: every step is its progress elements
 //! ([`atlas_generate::progress`], the one computation the site and `ps4-abi progress --set` read too),
@@ -35,7 +35,7 @@ pub enum Kind {
     Errors,
     SeeAlso,
     Ready,
-    // An API structure's (ABI-136.9), and a range of module state's.
+    // An API structure's (ps4-abi ABI-136.9), and a range of module state's.
     /// The structure's name.
     Structure,
     /// Its size: measured for an API structure, the range's for module state.
@@ -54,10 +54,10 @@ pub enum Kind {
     Type,
     /// Module state named: when the rest is done. A constant set's last step too.
     Done,
-    /// A function linked by libc (decision-17): its whole declaration is libc's, where libc-report
-    /// finds the page agrees with the measurement (ABI-159).
+    /// A function linked by libc (ps4-abi decision-17): its whole declaration is libc's, where libc-report
+    /// finds the page agrees with the measurement (ps4-abi ABI-159).
     Libc,
-    // A constant set's (ABI-136.21, decision-41).
+    // A constant set's (ps4-abi ABI-136.21, decision-41).
     /// Its name.
     SetName,
     /// Enum or flags.
@@ -80,7 +80,7 @@ pub enum State {
     /// Only a measurement is missing: nothing a person types settles it.
     Waiting,
     /// A person wrote its text, and no source backs it: a save is refused until one does
-    /// (ABI-136.19).
+    /// (ps4-abi ABI-136.19).
     Unsourced,
 }
 
@@ -102,7 +102,7 @@ pub enum Evidence {
     },
     Progress,
     Declaration,
-    /// A line of an API structure's findings, by its index in `GET .../layouts/{key}` (ABI-136.9).
+    /// A line of an API structure's findings, by its index in `GET .../layouts/{key}` (ps4-abi ABI-136.9).
     Item {
         index: usize,
     },
@@ -132,7 +132,7 @@ pub struct Step {
     pub kind: Kind,
     /// The integer position of an argument's step.
     pub position: Option<usize>,
-    /// A field's or a filler's offset, and its bytes (ABI-136.9).
+    /// A field's or a filler's offset, and its bytes (ps4-abi ABI-136.9).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,14 +153,14 @@ pub struct Step {
     pub elements: Vec<String>,
     pub evidence: Vec<Evidence>,
     /// The sources of the name it holds, as serve labels each ([`crate::cite::cite`]): the chip a
-    /// front end shows beside it (ABI-136.9). Empty where it holds no sourced name.
+    /// front end shows beside it (ps4-abi ABI-136.9). Empty where it holds no sourced name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cited: Vec<crate::cite::Cited>,
     /// libc's declaration, on a linked function's one step: its name, return and each argument as
-    /// the page writes them, or the page's disagreement (ABI-159).
+    /// the page writes them, or the page's disagreement (ps4-abi ABI-159).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub libc: Option<atlas_generate::libc_report::LibcDeclared>,
-    /// An argument's values (ABI-136.21, decision-41): the set bound to it, or the sets to bind,
+    /// An argument's values (ps4-abi ABI-136.21, decision-41): the set bound to it, or the sets to bind,
     /// where one is bound or callers pass constants.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub values: Option<crate::constants::ArgValues>,
@@ -240,7 +240,7 @@ pub fn bears_on(f: &Finding) -> Vec<Kind> {
 }
 
 /// The sections of the findings no step of `bears` reaches, one sample line of each asked: what the
-/// findings aside showed and the step list must still show (ABI-136.17 AC #4).
+/// findings aside showed and the step list must still show (ps4-abi ABI-136.17 AC #4).
 pub fn unreached_sections(bears: impl Fn(&Finding) -> Vec<Kind>) -> Vec<Section> {
     let line = |label: &str| Finding {
         label: label.to_string(),
@@ -348,7 +348,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     };
     let linked = entry.group == Group::Linked;
     let progress = &entry.row.progress;
-    // ABI-159: a function linked by libc is libc's to declare, whole: one step, no choice to make.
+    // ps4-abi ABI-159: a function linked by libc is libc's to declare, whole: one step, no choice to make.
     if linked {
         let mut one = libc_step(session, nid, progress);
         one.evidence.splice(
@@ -574,7 +574,7 @@ fn ready_state(entry: &Entry, linked: bool) -> (State, String, String, bool) {
     }
 }
 
-/// A step whose text a person wrote with no source behind it (ABI-136.19), named for what.
+/// A step whose text a person wrote with no source behind it (ps4-abi ABI-136.19), named for what.
 fn mark_unsourced(
     steps: &mut [Step],
     names_entry: Option<&Value>,
@@ -696,11 +696,11 @@ pub fn step(kind: Kind, label: impl Into<String>, text: impl Into<String>, state
     }
 }
 
-/// The one step of a function linked by libc (ABI-159): done with libc's declaration where
+/// The one step of a function linked by libc (ps4-abi ABI-159): done with libc's declaration where
 /// libc-report finds its page agrees with every fact measured, its source the page; where a page
 /// disagrees, what it contradicts, and nothing declared. It holds every progress element, so the
 /// list is still the progress entry, and it has no form: names/ takes no entry for a name libc
-/// declares (decision-17).
+/// declares (ps4-abi decision-17).
 fn libc_step(session: &Session, nid: &str, progress: &atlas_generate::progress::Progress) -> Step {
     let declared = session.libc_declaration(nid);
     let (text, state, why) = match &declared {
@@ -786,7 +786,7 @@ fn from_elements(
 }
 
 /// Doc, errors or see also, off the names entry: done where it is there, with its source where it
-/// needs one (decision-24, decision-33).
+/// needs one (ps4-abi decision-24, decision-33).
 fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
     let backed = entry
         .map(|e| names::backed_parts("function", e))
@@ -797,7 +797,7 @@ fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
         _ => ("see_also", None),
     };
     let value = entry.map(|e| &e[key]).filter(|v| !v.is_null());
-    // decision-40: a section carried from FreeBSD's page settles the step as a person's choice.
+    // ps4-abi decision-40: a section carried from FreeBSD's page settles the step as a person's choice.
     let section = match kind {
         Kind::Doc => Some("DESCRIPTION"),
         Kind::Errors => Some("ERRORS"),

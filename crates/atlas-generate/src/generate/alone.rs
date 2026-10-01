@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A declaration from measurement alone (decision-14, ABI-39), and the facts every declaration's
+//! A declaration from measurement alone (ps4-abi decision-14, ABI-39), and the facts every declaration's
 //! comment states of the measurement.
 
 use super::*;
@@ -22,7 +22,7 @@ pub(super) fn ceiling_value(record: &Function, key: &str) -> Option<u64> {
 }
 
 /// Why a named, measured function gets no declaration from measurement alone: the first condition
-/// of decision-14 it fails.
+/// of ps4-abi decision-14 it fails.
 pub(super) fn not_declarable(record: &Function) -> Option<&'static str> {
     if let Err(why) = exact_integer_arity(record) {
         return Some(why);
@@ -53,9 +53,9 @@ pub(super) fn not_declarable(record: &Function) -> Option<&'static str> {
     None
 }
 
-/// The integer arity decision-14 declares from, or the first reason there is none: a ceiling, and
+/// The integer arity ps4-abi decision-14 declares from, or the first reason there is none: a ceiling, and
 /// a floor equal to it (or a ceiling of 0), the floor as FreeBSD's syscall table corroborates it
-/// (ABI-89, decision-28).
+/// (ps4-abi ABI-89, decision-28).
 pub fn exact_integer_arity(record: &impl FunctionRecord) -> Result<u64, &'static str> {
     let record = record.function();
     let arity = record.arity.as_ref();
@@ -77,7 +77,7 @@ pub fn exact_integer_arity(record: &impl FunctionRecord) -> Result<u64, &'static
     Ok(count)
 }
 
-/// The calls a floor's run answered instead of running (ABI-144), and what the floor then assumes,
+/// The calls a floor's run answered instead of running (ps4-abi ABI-144), and what the floor then assumes,
 /// for the provenance comment. `None` for a floor from a run that answered none.
 pub(super) fn answered_calls_line(floor: &Floor) -> Option<String> {
     let calls = floor.answered_calls.as_ref()?;
@@ -94,7 +94,7 @@ pub(super) fn answered_calls_line(floor: &Floor) -> Option<String> {
     ))
 }
 
-/// What a floor owes FreeBSD's syscall table (ABI-89, decision-28), for the provenance comment.
+/// What a floor owes FreeBSD's syscall table (ps4-abi ABI-89, decision-28), for the provenance comment.
 pub(super) fn kernel_table_line(floor: &Floor) -> Option<String> {
     let t = floor.kernel_table.as_ref()?;
     let own = t.own_floor.flatten().unwrap_or(0);
@@ -124,7 +124,7 @@ pub(super) fn kernel_table_line(floor: &Floor) -> Option<String> {
     ))
 }
 
-/// What a floor owes reads as an operand (ABI-130), for the provenance comment.
+/// What a floor owes reads as an operand (ps4-abi ABI-130), for the provenance comment.
 pub(super) fn through_operands_line(floor: &Floor) -> Option<String> {
     let t = floor.through_operands.as_ref()?;
     let each: Vec<String> = t
@@ -151,7 +151,7 @@ pub(super) fn through_operands_line(floor: &Floor) -> Option<String> {
     ))
 }
 
-/// What a floor owes uses through memory (ABI-125), for the provenance comment.
+/// What a floor owes uses through memory (ps4-abi ABI-125), for the provenance comment.
 pub(super) fn through_memory_line(floor: &Floor) -> Option<String> {
     let t = floor.through_memory.as_ref()?;
     let each: Vec<String> = t
@@ -186,13 +186,13 @@ pub(super) fn through_memory_line(floor: &Floor) -> Option<String> {
 }
 
 /// What argument `i` is, `pointer` or `int`: as a use in the callee showed it, or where the callee
-/// showed nothing, as its callers passed it (ABI-41). Never `unknown`.
+/// showed nothing, as its callers passed it (ps4-abi ABI-41). Never `unknown`.
 pub fn param_class(record: &Function, i: usize) -> Option<&str> {
     record.class_of(i as u64)
 }
 
 /// Whether a use in the callee and what its callers passed give argument `i` different classes
-/// (ABI-100): then neither is its type.
+/// (ps4-abi ABI-100): then neither is its type.
 pub fn classes_disagree(record: &Function, i: usize) -> bool {
     let i = i as u64;
     matches!((record.callee_class(i), record.callers_class(i)), (Some(a), Some(b)) if a != b)
@@ -204,9 +204,9 @@ pub(super) fn class_from_callers(record: &Function, i: usize) -> bool {
 }
 
 /// The return type, and what it rests on. The callers' side is the width most of them read `rax`
-/// at (ABI-28): one caller that copies the whole register reads 64 bits of an `int`, so the widest
+/// at (ps4-abi ABI-28): one caller that copies the whole register reads 64 bits of an `int`, so the widest
 /// read overstates it. The callee's side is one width every instruction that last wrote `rax`
-/// agrees on (ABI-18). Either alone decides; where both exist they must agree, and a tie among the
+/// agrees on (ps4-abi ABI-18). Either alone decides; where both exist they must agree, and a tie among the
 /// callers decides nothing. ⚠ Signedness is not measured; `int` types are a convention.
 pub(super) fn return_type(record: &Function) -> Option<(String, String)> {
     let (measured, basis) = measured_return(record)?;
@@ -218,7 +218,7 @@ pub(super) fn return_type(record: &Function) -> Option<(String, String)> {
 }
 
 /// The fact [`measured_return`] establishes, as a manual page states it: the width or the address,
-/// never what it rests on, which is the evidence (ABI-141).
+/// never what it rests on, which is the evidence (ps4-abi ABI-141).
 pub fn return_fact(measured: &names::MeasuredReturn) -> String {
     match measured {
         names::MeasuredReturn::Address => "The return value is an address.".to_string(),
@@ -244,7 +244,7 @@ pub(super) fn return_methods(record: &Function) -> Vec<String> {
     out
 }
 
-/// A prototype from the measurement alone, for a function no names entry declares (decision-14): no
+/// A prototype from the measurement alone, for a function no names entry declares (ps4-abi decision-14): no
 /// parameter names, `void *` for a measured pointer and `int64_t` for every other integer argument,
 /// since a 64-bit type passes the whole register whatever width the callee reads.
 pub(super) fn measured_declaration(
@@ -392,7 +392,7 @@ pub(super) fn measured_provenance(
     })
 }
 
-/// What a gated function's comment says of its SDK gates (ABI-112): each gate, that the facts above
+/// What a gated function's comment says of its SDK gates (ps4-abi ABI-112): each gate, that the facts above
 /// are the declared (newest) arm's, and every fact another arm has differently, arm by arm. A fact
 /// that differs between arms is never declared as one.
 pub fn gate_lines(record: &impl FunctionRecord) -> Option<Vec<String>> {

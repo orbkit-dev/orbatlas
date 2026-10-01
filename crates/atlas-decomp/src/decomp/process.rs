@@ -134,7 +134,7 @@ impl Process {
             return Err(self.died(command));
         }
         let text = self.answer(command, deadline)?;
-        // A debug aid (ABI-155): every command and its answer, to replay decomp by hand.
+        // A debug aid (ps4-abi ABI-155): every command and its answer, to replay decomp by hand.
         if let Some(path) = &self.trace {
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: annotations: unexported functions and locals (decision-38, ABI-153).
+//! The session: annotations: unexported functions and locals (ps4-abi decision-38, ABI-153).
 
 use crate::*;
 
@@ -12,7 +12,7 @@ const NO_ANNOTATIONS: &str =
 impl Session {
     /// What the annotations file of the image `measured` was measured from says, where the session
     /// has annotations/ and the file exists; `Err` where it is refused (another image's sha256), and
-    /// then nothing of it applies (decision-38).
+    /// then nothing of it applies (ps4-abi decision-38).
     pub fn annotations_for(
         &self,
         measured: &Value,
@@ -22,7 +22,7 @@ impl Session {
     }
 
     /// The names of the unexported functions of the image `measured` was measured from, as its
-    /// annotations give them; none where its file is refused or absent (decision-38).
+    /// annotations give them; none where its file is refused or absent (ps4-abi decision-38).
     pub fn labels_of(&self, measured: &Value) -> std::collections::BTreeMap<u64, String> {
         match self.annotations_for(measured) {
             Some(Ok(a)) => a.labels,
@@ -38,7 +38,7 @@ impl Session {
     }
 
     /// `edit` tried on the current library's annotations, `read` over the session as it then is,
-    /// and what `edit` changed put back (ABI-136.24): the files and the revision, so nothing of the
+    /// and what `edit` changed put back (ps4-abi ABI-136.24): the files and the revision, so nothing of the
     /// trial is kept, saved or counted as unsaved. A refused edit reads nothing.
     pub fn trial<R>(
         &mut self,
@@ -52,7 +52,7 @@ impl Session {
         out
     }
 
-    /// The annotations file of the image shown (decision-29 §7: the selected firmware's), to edit.
+    /// The annotations file of the image shown (ps4-abi decision-29 §7: the selected firmware's), to edit.
     pub(crate) fn shown_annotations(&mut self) -> Result<&mut annotations::File, Refusal> {
         let sha = self
             .shown_measured()
@@ -95,7 +95,7 @@ impl Session {
         format!("reading {image} {address:#x}")
     }
 
-    /// Name the unexported function start at `address` (ABI-76, decision-38) in the annotations of
+    /// Name the unexported function start at `address` (ps4-abi ABI-76, decision-38) in the annotations of
     /// the image shown; an empty name removes the name. ⚠ Refused at an export's address, whose
     /// name is forced by its NID, and for a name that is not a C identifier or that names another
     /// address already: `check`'s refusals, by check's own code, made at the moment of typing.
@@ -105,7 +105,7 @@ impl Session {
     }
 
     /// A source a person typed for the name at `address`: like any typed name, it cites an address,
-    /// a run or a commit (decision-18), by check's rule for a source.
+    /// a run or a commit (ps4-abi decision-18), by check's rule for a source.
     pub fn type_label_source(&mut self, address: u64, text: &str) -> Result<(), Refusal> {
         let source = names::parse_source(&["name"], text).map_err(Refusal)?;
         self.shown_annotations()?.source_label(address, source)

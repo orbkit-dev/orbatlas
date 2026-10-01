@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A library shipped as more than one image (ABI-149, ABI-154), as the generator, the manual pages
+//! A library shipped as more than one image (ps4-abi ABI-149, ABI-154), as the generator, the manual pages
 //! and progress declare it. The measurements are recorded (tests/recorded/images-*.json): ps4-abi's
 //! ingest (e17b6af, measuring digest 559afa7d) over atlas-testkit's tiny.c built twice
 //! (`-DTINY_VERSIONS`, and with `-DTINY_VERSIONS_NEWER` one argument more in sceTinyGrows and an

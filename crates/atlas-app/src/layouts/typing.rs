@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Typing (doc-5 §7.4).
+//! Typing (ps4-abi doc-5 §7.4).
 
 use super::*;
 
@@ -56,7 +56,7 @@ pub fn type_suggestions(m: &Model, i: usize) -> Vec<TypeSuggestion> {
 }
 
 /// [`type_suggestions`] with the address class of the field's contents: `void *` where a call passes
-/// its 8 bytes to a parameter the callee's own measurement classes as a pointer (ABI-77).
+/// its 8 bytes to a parameter the callee's own measurement classes as a pointer (ps4-abi ABI-77).
 pub fn all_type_suggestions(session: &Session, m: &Model, i: usize) -> Vec<TypeSuggestion> {
     let mut out = type_suggestions(m, i);
     let Some((offset, end)) = m.fields.get(i).and_then(span) else {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The annotations files a session holds (decision-38, ABI-153): one per image of a library, read
+//! The annotations files a session holds (ps4-abi decision-38, ABI-153): one per image of a library, read
 //! when the library opens, edited in memory, held at every edit to what `ps4-abi check` holds the
 //! file to (abi-core's [`atlas_choices::annotations::check`], and no rule of this crate's), and written
 //! only by [`File::save_checked`], only under a directory called `annotations`.
@@ -46,7 +46,7 @@ impl AnnotationsPath {
 }
 
 /// What `check` needs of an image's measurement: its library, its image, where its exports are,
-/// and its global state (ABI-152), which a global structure is held to. Kept instead of the
+/// and its global state (ps4-abi ABI-152), which a global structure is held to. Kept instead of the
 /// measurement, which can be megabytes.
 fn image_of(measured: &Value) -> Value {
     let exports: Map<String, Value> = measured["functions"]
@@ -121,7 +121,7 @@ impl File {
         self.path.as_path().display().to_string()
     }
 
-    /// What it says, where it is this image's; else why nothing of it is applied (decision-38).
+    /// What it says, where it is this image's; else why nothing of it is applied (ps4-abi decision-38).
     pub fn annotations(&self) -> Result<Annotations, String> {
         core::for_image(&self.doc, self.sha256()).map_err(|why| format!("{}: {why}", self.shown()))
     }
@@ -337,7 +337,7 @@ impl File {
         })
     }
 
-    // --- global structures (ABI-152's measured accesses hold them) --------------------------------
+    // --- global structures (ps4-abi ABI-152's measured accesses hold them) --------------------------------
 
     fn global_index(&self, at: u64) -> Option<usize> {
         self.list("globals")
@@ -384,7 +384,7 @@ impl File {
                         crate::unsource(g, &[json!("structure")]);
                     }
                     // A structure never carries a scalar's keys: reshaping a scalar into one drops
-                    // them (ABI-136.9).
+                    // them (ps4-abi ABI-136.9).
                     g.remove("name");
                     g.remove("type");
                     g.insert("size".into(), json!(size));
@@ -400,7 +400,7 @@ impl File {
     }
 
     /// A plain scalar global over `[at, at + size)` named `name`, its type `ty` where given
-    /// (ABI-136.9): keyed by `name`, no fields; an empty name removes it. Held to check's rules
+    /// (ps4-abi ABI-136.9): keyed by `name`, no fields; an empty name removes it. Held to check's rules
     /// (one access, at the start) as it is typed. Whether one stands now.
     pub fn set_global_scalar(
         &mut self,
@@ -479,7 +479,7 @@ impl File {
         Some(g.get("structure").is_none() && g.get("name").is_some())
     }
 
-    /// The image structure named `name` (ABI-166), `size` bytes: a new one, or its size set; an
+    /// The image structure named `name` (ps4-abi ABI-166), `size` bytes: a new one, or its size set; an
     /// empty name is no structure. Held to check's rules. It holds no field until one is named.
     pub fn set_structure(&mut self, name: &str, size: u64) -> Result<(), Refusal> {
         let name = name.trim().trim_start_matches("struct ").trim();
@@ -647,7 +647,7 @@ impl File {
     }
 
     /// Written where check accepts it and over the file this session read, unless `overwrite`
-    /// confirms the change a refusal reported (as names/ is, ABI-98, ABI-111).
+    /// confirms the change a refusal reported (as names/ is, ps4-abi ABI-98, ABI-111).
     pub fn save_checked(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
         if let Some(first) = self.faults().first() {

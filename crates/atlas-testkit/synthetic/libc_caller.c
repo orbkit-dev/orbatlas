@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  *
  * A module that imports memcpy by NID, as a console module imports libc's from libSceLibcInternal
- * (ABI-162, ABI-163). Built by tests/support/sce_module.rs::build_libc_caller, never read off a
+ * (ps4-abi ABI-162, ABI-163). Built by tests/support/sce_module.rs::build_libc_caller, never read off a
  * console; the library it imports from is the test's choice, so the same import from another
  * library is the control.
  *
@@ -44,7 +44,7 @@ void *sceLibcCallerSwap(const void *src, void *dst, size_t len)
 	return (char *)r + gLibcExternal;
 }
 
-/* ABI-163's controls: len arrives narrowed to its low 32 bits, and a fourth argument reaches a
+/* ps4-abi ABI-163's controls: len arrives narrowed to its low 32 bits, and a fourth argument reaches a
  * position memcpy's page does not have. */
 void *sceLibcCallerNarrow(void *dst, const void *src, uint64_t len)
 {
@@ -62,7 +62,7 @@ void *sceLibcCallerExtra(void *dst, const void *src, size_t len, long extra)
 	return (char *)r + gLibcExternal;
 }
 
-/* ABI-163: libc functions linked into the module itself, called inside it: memmove, and ioctl with
+/* ps4-abi ABI-163: libc functions linked into the module itself, called inside it: memmove, and ioctl with
  * a command that encodes 68 bytes the kernel writes, and one (_IO) that encodes none: the control. */
 __attribute__((noinline)) void *memmove(void *dst, const void *src, size_t len)
 {

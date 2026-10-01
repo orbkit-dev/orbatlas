@@ -38,7 +38,7 @@ pub fn running() -> Tool {
     }
 }
 
-/// The data directories a ps4-abi checkout holds, as a project reads them (decision-42 there).
+/// The data directories a ps4-abi checkout holds, as a project reads them (ps4-abi decision-42 there).
 pub const PS4_ABI_DATA: &[&str] = &[
     "measured",
     "names",
@@ -196,7 +196,7 @@ pub fn open(
             ));
         }
     }
-    // ABI-136.4: with `dir` the working directory (`.`), every path the application shows is
+    // ps4-abi ABI-136.4: with `dir` the working directory (`.`), every path the application shows is
     // relative to the project; the launcher names it by where it is.
     let canonical = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let root = dir.to_path_buf();

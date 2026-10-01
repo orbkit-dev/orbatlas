@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-100's order, held through `ingest()` (ABI-111): what reads a floor runs after the wrappers
+//! ps4-abi ABI-100's order, held through `ingest()` (ps4-abi ABI-111): what reads a floor runs after the wrappers
 //! and forwarders raised it. tiny.c built with `TINY_FORWARDER` has `sceTinyForwards`, a forwarder
 //! whose own run a small budget stops before its callee reads the second argument, and a caller
 //! passing it a 32-bit value there. Its caller class at position 1 exists only once the forwarder

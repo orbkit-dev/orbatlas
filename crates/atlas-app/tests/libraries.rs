@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-64, doc-5 §3.6: several libraries open in one session, each held to its own measurement,
+//! ps4-abi ABI-64, doc-5 §3.6: several libraries open in one session, each held to its own measurement,
 //! saved file by file. Where a person goes among them is the front end's (decision-10).
 //!
 //! Every test works on a scratch copy of names/ and measured/; the committed files are never
@@ -161,7 +161,7 @@ fn save_writes_each_changed_file_that_check_accepts_and_names_each_refused() {
     wb.open_library(other).expect("opens");
     let (nid, name) = a_named_function(&wb);
     name_sourced(&mut wb.session, &nid, &name);
-    // A parameter with a type and no source: check refuses it (decision-18).
+    // A parameter with a type and no source: check refuses it (ps4-abi decision-18).
     wb.session.add_param(&nid).expect("a parameter");
     assert!(
         !wb.session.faults().is_empty(),

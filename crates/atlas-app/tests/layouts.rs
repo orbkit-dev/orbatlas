@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-68, doc-5 §7: a measured layout — the byte grid, a split offered only where `check` would
+//! ps4-abi ABI-68, doc-5 §7: a measured layout — the byte grid, a split offered only where `check` would
 //! accept the field it makes, a type only from an access under the field, FreeBSD's layout only
 //! where every access agrees, the list, the definition and the block, an access followed into its
 //! code, every bound key, every status by its mark, and a console's numbers beside the image's.
@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 /// sceKernelGetSocPowerConsumption's first argument: 24 bytes, six 4-byte stores, three of zero.
 const SOC: &str = "libkernel:CA5jcDb2vYI:arg0";
-/// sceKernelNanosleep's rmtp: one 16-byte clear, struct timespec (ABI-69).
+/// sceKernelNanosleep's rmtp: one 16-byte clear, struct timespec (ps4-abi ABI-69).
 const RMTP: &str = "libkernel:QvsZxomvUHs:arg1";
 
 fn root() -> PathBuf {
@@ -790,7 +790,7 @@ fn every_status_of_a_layout_has_a_mark() {
     assert_eq!(1, wb.marks().faults.len());
 }
 
-// --- a console's numbers beside the image's (decision-9) ---------------------------------------------
+// --- a console's numbers beside the image's (ps4-abi decision-9) ---------------------------------------------
 
 /// The measured document a console's run lays over: a 24-byte write extent, and a console that
 /// wrote `exact` bytes and read at least `floor`.

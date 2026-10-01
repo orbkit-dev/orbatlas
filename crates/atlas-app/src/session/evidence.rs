@@ -41,7 +41,7 @@ impl Session {
                 k.firmware.as_deref().unwrap_or("none (known-names only)")
             ));
         }
-        // ABI-66: the agreeing page, collapsed to a line near the top, since this panel does not
+        // ps4-abi ABI-66: the agreeing page, collapsed to a line near the top, since this panel does not
         // scroll; `m` expands it.
         let manuals = self.freebsd_manuals(nid);
         for (i, m) in manuals.iter().enumerate() {
@@ -87,7 +87,7 @@ impl Session {
             }
             _ => out.push("ceiling: none measured — no caller examined".into()),
         }
-        // ABI-98: every ceiling says where it came from; a retail title's is not Sony's.
+        // ps4-abi ABI-98: every ceiling says where it came from; a retail title's is not Sony's.
         for (key, what) in [
             ("float_arity", "float ceiling"),
             ("stack_arity", "stack ceiling"),
@@ -190,7 +190,7 @@ impl Session {
         out
     }
 
-    /// What a floor owes FreeBSD's syscall table (decision-28, ABI-98): the floor the function's own
+    /// What a floor owes FreeBSD's syscall table (ps4-abi decision-28, ABI-98): the floor the function's own
     /// code gives, each syscall row that counted an argument above it and whether an export
     /// corroborates that number, and how much of the floor the generator treats as exact.
     pub(crate) fn kernel_table_evidence(&self, floor: &Value) -> Vec<String> {
@@ -235,7 +235,7 @@ impl Session {
         out
     }
 
-    /// What was measured about a function in short lines, a word and the fact (doc-5 §3.4). The
+    /// What was measured about a function in short lines, a word and the fact (ps4-abi doc-5 §3.4). The
     /// assumption and the method of each are [`Self::function_evidence`]'s, which `d` opens. ⚠ An
     /// arity is a floor and a ceiling, each shown where measured, never one number.
     pub fn function_findings(&self, nid: &str) -> Vec<(&'static str, String)> {
@@ -248,7 +248,7 @@ impl Session {
             ));
             return out;
         }
-        // decision-29 §5: the selected arm's own facts, beside the record's, which are the
+        // ps4-abi decision-29 §5: the selected arm's own facts, beside the record's, which are the
         // declared arm's.
         if let Some((_, text)) = self.arm_line(nid) {
             out.push(("sdk arm", text));
@@ -257,7 +257,7 @@ impl Session {
             let floor = v["floor"]["value"].as_u64();
             let ceiling = v["ceiling"]["value"].as_u64();
             let callers = v["ceiling"]["callers"].as_array().map_or(0, Vec::len);
-            // ABI-98: a floor FreeBSD's table raised says how much of it is exact (decision-28),
+            // ps4-abi ABI-98: a floor FreeBSD's table raised says how much of it is exact (ps4-abi decision-28),
             // and a ceiling from a caller corpus names the corpus: a retail title is not Sony.
             let via = |side: &str| {
                 let mut s = v[side]["via"]
@@ -414,7 +414,7 @@ impl Session {
         if !missing.is_empty() {
             out.push(("unknown", missing.join(", ")));
         }
-        // ABI-97, option D: the names entry's list, where the measurement does not yet fix it.
+        // ps4-abi ABI-97, option D: the names entry's list, where the measurement does not yet fix it.
         let waiting = self.pending(nid);
         if !waiting.is_empty() {
             out.push((
@@ -439,7 +439,7 @@ impl Session {
     /// What was measured about one argument position, for the line beside a parameter.
     pub fn param_evidence(&self, nid: &str, position: usize) -> String {
         let mut parts = Vec::new();
-        // ABI-62: every suggestion, ranked, keyed by its digit, with its origins.
+        // ps4-abi ABI-62: every suggestion, ranked, keyed by its digit, with its origins.
         let suggestions = self.suggestions(nid, position);
         if !suggestions.is_empty() {
             let list: Vec<String> = suggestions
@@ -465,14 +465,14 @@ impl Session {
                 }
             ));
         }
-        // ABI-144: what it reaches after arithmetic, context and no name.
+        // ps4-abi ABI-144: what it reaches after arithmetic, context and no name.
         for d in self.derived_context(nid, position) {
             parts.push(format!("derived: {d}"));
         }
         for d in self.ioctl_context(nid, position) {
             parts.push(format!("ioctl field: {d}"));
         }
-        // ABI-48: structures already named that may be its type, `b` binding the first.
+        // ps4-abi ABI-48: structures already named that may be its type, `b` binding the first.
         let candidates = self.structure_candidates(nid, position);
         if !candidates.is_empty() {
             let list: Vec<String> = candidates
@@ -547,7 +547,7 @@ impl Session {
                     .into(),
             ),
         }
-        // ABI-151: how far any access reached, a lower bound of the size and never the size.
+        // ps4-abi ABI-151: how far any access reached, a lower bound of the size and never the size.
         if let Value::Object(reach) = &record["access_extent"] {
             out.push(format!(
                 "access extent {} bytes",
@@ -577,7 +577,7 @@ impl Session {
         for (k, v) in record["not_established"].as_object().into_iter().flatten() {
             out.push(format!("not established — {k}: {}", fmt_value(v)));
         }
-        // ABI-48, doc-5 §7.3: every layout a caller passed the same object to, and every other
+        // ps4-abi ABI-48, doc-5 §7.3: every layout a caller passed the same object to, and every other
         // layout the structure is bound to.
         for w in record["shared_objects"]["with"]
             .as_array()
@@ -643,7 +643,7 @@ impl Session {
     }
 }
 
-/// What a floor owes reads as an operand (ABI-130): the floor the other uses in registers give, and
+/// What a floor owes reads as an operand (ps4-abi ABI-130): the floor the other uses in registers give, and
 /// each argument above it an instruction read, with its assumption.
 fn through_operands_evidence(floor: &Value) -> Vec<String> {
     let Some(t) = floor.get("through_operands").filter(|t| t.is_object()) else {
@@ -671,7 +671,7 @@ fn through_operands_evidence(floor: &Value) -> Vec<String> {
     out
 }
 
-/// What a floor owes uses through memory (ABI-125): the floor the uses in registers give, and each
+/// What a floor owes uses through memory (ps4-abi ABI-125): the floor the uses in registers give, and each
 /// argument above it a store passed on by address showed, with where it was passed.
 fn through_memory_evidence(floor: &Value) -> Vec<String> {
     let Some(t) = floor.get("through_memory").filter(|t| t.is_object()) else {

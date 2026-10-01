@@ -56,7 +56,7 @@ pub struct FunctionEntry {
     pub returns: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Vec<Param>>,
-    /// A person's exact integer arity, within the measured bounds (decision-39).
+    /// A person's exact integer arity, within the measured bounds (ps4-abi decision-39).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arity: Option<ChosenArity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,7 +84,7 @@ pub struct Param {
     pub rest: Map<String, Value>,
 }
 
-/// A chosen integer arity and what backs it (decision-39).
+/// A chosen integer arity and what backs it (ps4-abi decision-39).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChosenArity {
     pub value: u64,
@@ -98,7 +98,7 @@ pub struct ChosenArity {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructureEntry {
     pub structure: String,
-    /// The measured layout's key, or several (decision-22).
+    /// The measured layout's key, or several (ps4-abi decision-22).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -139,7 +139,7 @@ pub struct Field {
     pub rest: Map<String, Value>,
 }
 
-/// A name for an address the image does not export (ABI-76).
+/// A name for an address the image does not export (ps4-abi ABI-76).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Label {
     pub address: String,
@@ -150,7 +150,7 @@ pub struct Label {
     pub rest: Map<String, Value>,
 }
 
-/// Where a name or a type came from (decision-18).
+/// Where a name or a type came from (ps4-abi decision-18).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     /// The parts of the entry it backs: `["name", "type"]`.

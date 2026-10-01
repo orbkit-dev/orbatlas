@@ -1,4 +1,4 @@
-//! ATL-2.6: the constants view (decision-41 of ps4-abi): the library's sets — bound to a type,
+//! ATL-2.6: the constants view (ps4-abi decision-41 of ps4-abi): the library's sets — bound to a type,
 //! bound to a parameter, a field or a return, bound to nothing yet — and the arguments callers
 //! pass constants to with no set; the set's values in the middle, each with its origin's chip and
 //! what callers pass, the gaps, the C as it reads with the set and where it is used; its steps

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-163: an argument that reaches, whole, a parameter of an import from libc's own library
+//! ps4-abi ABI-163: an argument that reaches, whole, a parameter of an import from libc's own library
 //! (libSceLibcInternal), which nothing measures, is proposed that parameter's name and type from
 //! the pinned page, as an argument-flow source whose chain names the page and line; nothing is
 //! written until a person takes it. A libc function linked into the module itself (memmove) is

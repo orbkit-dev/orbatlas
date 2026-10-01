@@ -85,7 +85,7 @@ fn a_call_through_an_import_is_observed_and_returns_its_placeholder() {
     use iced_x86::code_asm::*;
     // call [slot] where the slot holds an import: observed as a call of the symbol, and the run goes on.
     // arg0 is kept in a callee-saved register across the call, as compiled code must: after a call
-    // `rdi` is the callee's to destroy (decision-7).
+    // `rdi` is the callee's to destroy (ps4-abi decision-7).
     let mut a = CodeAssembler::new(64).unwrap();
     a.push(rbx).unwrap();
     a.mov(rbx, rdi).unwrap();
@@ -270,7 +270,7 @@ fn the_import_return_value_picks_the_arm_and_the_report_says_which() {
     );
 }
 
-/// decision-7: after a call the probe emulates, the argument registers hold the clobber marker, as a
+/// ps4-abi decision-7: after a call the probe emulates, the argument registers hold the clobber marker, as a
 /// SysV callee may leave them. At the next call, a register the function reloaded is `set`, and one
 /// it left alone is `clobbered` — the positive evidence a ceiling needs. Forwarding stays visible:
 /// the reloaded argument is still recognised as the function's own.
@@ -340,7 +340,7 @@ fn after_an_emulated_call_untouched_argument_registers_are_clobbered() {
     );
 }
 
-/// ABI-38: the vector argument registers get the same marker after an emulated call. At the next
+/// ps4-abi ABI-38: the vector argument registers get the same marker after an emulated call. At the next
 /// call, one the function set is not clobbered and the rest are, which is what a float ceiling
 /// needs. And the registers left untouched until the first call are reported forwarded: the import
 /// may have read them, so the run says nothing about them.
@@ -400,7 +400,7 @@ fn after_an_emulated_call_untouched_vector_registers_are_clobbered() {
     assert_eq!(sig.calls[1].xmm_clobbered, [false; 8]);
 }
 
-/// ABI-41: at a call, a register holding an address of the stack is marked an address, and one
+/// ps4-abi ABI-41: at a call, a register holding an address of the stack is marked an address, and one
 /// holding zero is marked zero; a small constant is neither.
 #[test]
 fn a_call_site_marks_the_addresses_and_the_zeros_it_passes() {
@@ -442,7 +442,7 @@ fn a_call_site_marks_the_addresses_and_the_zeros_it_passes() {
     assert_eq!(json["calls"][0]["positions"][2]["zero"], true);
 }
 
-/// ABI-31, the callee side: reads above the return address before any write are stack arguments,
+/// ps4-abi ABI-31, the callee side: reads above the return address before any write are stack arguments,
 /// by eightbyte. The controls: the return address itself is no argument, and a slot the function
 /// wrote first and then read is its own scratch.
 #[test]
@@ -469,7 +469,7 @@ fn reads_above_the_return_address_are_stack_arguments() {
     assert_eq!(json["stack_args"][1]["offset"], 16);
 }
 
-/// ABI-31, the caller side: at a call, the eightbytes above rsp the caller wrote since its previous
+/// ps4-abi ABI-31, the caller side: at a call, the eightbytes above rsp the caller wrote since its previous
 /// call, pushes included. The control: a second call with nothing written since the first gives 0.
 #[test]
 fn a_call_site_counts_the_stack_it_wrote_since_the_last_call() {
@@ -512,7 +512,7 @@ fn a_call_site_counts_the_stack_it_wrote_since_the_last_call() {
     assert_eq!(written, vec![2, 0, 1], "{:#?}", sig.calls);
 }
 
-/// ABI-40: a method that calls through its object's vtable and tests a field before calling out,
+/// ps4-abi ABI-40: a method that calls through its object's vtable and tests a field before calling out,
 /// as game code does. With reads through the object returning 0, the virtual call jumps to 0x10 and
 /// the run ends there, short of the call. With reads returning a pointer to another probe region,
 /// the virtual call is answered like an import's, the field reads non-zero, and the call is reached.
@@ -568,7 +568,7 @@ fn a_call_behind_a_virtual_call_and_a_field_test_is_reached_only_with_the_plant(
     assert_eq!(1, import_calls(&planted));
 }
 
-/// ABI-34: a function that reads the thread pointer at fs:0 and a field at fs:0x10 before using its
+/// ps4-abi ABI-34: a function that reads the thread pointer at fs:0 and a field at fs:0x10 before using its
 /// arguments runs on to them, and the value it returns from the thread block is marked the
 /// thread's. The control: with no thread block, the same run faults at the first fs: read and
 /// establishes nothing.
@@ -630,7 +630,7 @@ fn one_relocation(body: impl Fn(&mut iced_x86::code_asm::CodeAssembler), r_type:
     Module::parse(&elf).unwrap()
 }
 
-/// ABI-95: a run that reads the word of a relocation the sandbox did not apply (type 16,
+/// ps4-abi ABI-95: a run that reads the word of a relocation the sandbox did not apply (type 16,
 /// `R_X86_64_DTPMOD64`) says so, by the word's module address, whether the function's own code read
 /// it or a callee of its own that ran. The controls: the same read of a relocation that was applied,
 /// and the unapplied word's address taken but never read, report nothing.

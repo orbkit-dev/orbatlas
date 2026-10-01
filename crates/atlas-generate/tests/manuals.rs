@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The manual pages (decision-33, ABI-133): that man/ is what the generator writes now, that every page
+//! The manual pages (ps4-abi decision-33, ABI-133): that man/ is what the generator writes now, that every page
 //! has its sections from their sources, that prose comes only from names/, that RETURN VALUES says
 //! what is measured and nothing more, that a `see_also` is held to what exists, and that every page
 //! passes the pinned mandoc's lint. Each check beside the control that shows it failing.
@@ -190,7 +190,7 @@ fn man_is_exactly_what_the_generator_writes_now() {
         .map(|e| format!("man3/{}", e.file_name().to_string_lossy()))
         .collect();
     on_disk.sort();
-    // decision-40: LICENSE-FreeBSD beside man3/, where a page carries FreeBSD's text.
+    // ps4-abi decision-40: LICENSE-FreeBSD beside man3/, where a page carries FreeBSD's text.
     let listed: Vec<String> = pages
         .keys()
         .filter(|k| k.starts_with("man3/"))
@@ -252,9 +252,9 @@ fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
     }
 }
 
-/// Each section from the source decision-33 names: SYNOPSIS is the header's declaration, LIBRARY
+/// Each section from the source ps4-abi decision-33 names: SYNOPSIS is the header's declaration, LIBRARY
 /// the NID, HISTORY ps4libdoc's first dump, PROVENANCE a pointer to the evidence, which is the
-/// header's comment ([`manuals::evidence`], ABI-141).
+/// header's comment ([`manuals::evidence`], ps4-abi ABI-141).
 #[test]
 fn each_section_is_from_its_source() {
     let docs = docs();
@@ -677,7 +677,7 @@ fn the_manual_fields_round_trip_and_a_malformed_one_is_refused() {
     }
 }
 
-// --- ASCII (ABI-140) ------------------------------------------------------------------------------
+// --- ASCII (ps4-abi ABI-140) ------------------------------------------------------------------------------
 
 /// Every file under `dir`, recursively, with its bytes.
 fn files_under(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
@@ -739,7 +739,7 @@ fn every_header_and_page_written_is_ascii() {
 /// A sentence planted in a measured fact reaches the header's provenance, and one planted in a
 /// person's doc reaches the page's DESCRIPTION, each spelled in ASCII as its writer spells it. The
 /// control: each reaches its writer's input as planted, so without the transliteration it would be
-/// in the output. (A measured sentence reaches no page since ABI-141: only the site's evidence.)
+/// in the output. (A measured sentence reaches no page since ps4-abi ABI-141: only the site's evidence.)
 #[test]
 fn a_planted_sentence_reaches_both_writers_in_ascii_and_their_input_as_planted() {
     const PLANTED: &str = "planted ⚠ one — two … three → four ≠ five";
@@ -845,7 +845,7 @@ fn the_mdoc_spellings_render_as_their_characters() {
     assert!(!text.contains(['—', '→', '≠']), "{text}");
 }
 
-// --- facts, not how they were learned (ABI-141) -----------------------------------------------------
+// --- facts, not how they were learned (ps4-abi ABI-141) -----------------------------------------------------
 
 /// Whether `word` holds a run of `n` ASCII digits starting at byte `at`.
 fn digits(word: &[u8], at: usize, n: usize) -> bool {

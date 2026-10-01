@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! mdoc(7), the macro language of FreeBSD's manual pages, rendered to lines of text (ABI-66): the
+//! mdoc(7), the macro language of FreeBSD's manual pages, rendered to lines of text (ps4-abi ABI-66): the
 //! subset FreeBSD's section 2 and 3 pages use. mandoc is not in the chain.
 //!
 //! ⚠ A macro or an escape it does not know is shown as written and listed in [`Page::unknown`], never

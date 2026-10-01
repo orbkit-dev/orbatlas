@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-79, decision-25: an image written as Ghidra's XML binary image, and read by the pinned
+//! ps4-abi ABI-79, decision-25: an image written as Ghidra's XML binary image, and read by the pinned
 //! decompiler (ps4-abi's tests/ghidra_image.rs, ATL-5.5). Nothing here checks what Ghidra infers:
 //! the tests prove that decomp reads every export of tiny.c without an error, and that the
 //! relocations and names written are the ones it reads. ⚠ A missing decomp is a failure, never a
@@ -77,7 +77,7 @@ fn every_export_of_tiny_decompiles_and_an_unapplied_relocation_changes_the_outpu
         "every relocation of tiny is applied: {:?}",
         written.unapplied
     );
-    // No byte lies at a synthetic address, nor in the zeros decomp pads a chunk with (ABI-73).
+    // No byte lies at a synthetic address, nor in the zeros decomp pads a chunk with (ps4-abi ABI-73).
     for (start, bytes) in chunks(&written.xml) {
         assert!(start + bytes.len() as u64 + 512 <= written.extern_base);
     }
@@ -154,7 +154,7 @@ fn every_export_of_tiny_decompiles_and_an_unapplied_relocation_changes_the_outpu
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-76's labels name the unexported starts; the control is the unlabelled image above, where the
+/// ps4-abi ABI-76's labels name the unexported starts; the control is the unlabelled image above, where the
 /// same calls print `fn_<address>`.
 #[test]
 fn labels_name_the_unexported_starts() {
@@ -249,7 +249,7 @@ fn a_relative_relocation_is_written_as_its_addend() {
     );
 }
 
-/// ABI-80, ABI-82, ABI-136.23: every `<symbol>` the XML names is where [`destination`] leads to
+/// ps4-abi ABI-80, ABI-82, ABI-136.23: every `<symbol>` the XML names is where [`destination`] leads to
 /// something, and [`address_of`] turns the destination back into the address decomp knows it by.
 /// The controls: an address between two synthetic imports, and one inside a function, lead
 /// nowhere; a branch or a bare address has no function address.

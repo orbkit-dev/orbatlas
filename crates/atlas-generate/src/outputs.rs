@@ -21,7 +21,7 @@ fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
 }
 
 /// `include/orbis`: a header for every library names/ names or the newest root measures, their
-/// names headers, `types.h` and the availability of every measured export (decision-29 §4), by file
+/// names headers, `types.h` and the availability of every measured export (ps4-abi decision-29 §4), by file
 /// name. `rows` is the firmware table ([`atlas_shared::firmware::ROWS`]).
 pub fn headers(
     paths: &Paths,
@@ -41,7 +41,7 @@ pub fn headers(
             paths.names.display()
         ));
     }
-    // decision-24: FreeBSD's descriptions, from every pinned tree and external/freebsd-man. ⚠
+    // ps4-abi decision-24: FreeBSD's descriptions, from every pinned tree and external/freebsd-man. ⚠
     // Missing either is a failure, never a header quietly generated without them.
     let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
     let mut written = crate::generate::generate_roots(
@@ -68,7 +68,7 @@ pub fn headers(
 }
 
 /// `man/`: a manual page for every declared function, and the notices of what they carry, by path
-/// under `man/`, each page linted by the pinned mandoc (decision-33). The second part is every
+/// under `man/`, each page linted by the pinned mandoc (ps4-abi decision-33). The second part is every
 /// message the lint gave: a page with one is not clean.
 pub fn manuals(
     paths: &Paths,
@@ -97,12 +97,12 @@ pub fn manuals(
     Ok((pages, messages))
 }
 
-/// `include/libc-report.md` (decision-17).
+/// `include/libc-report.md` (ps4-abi decision-17).
 pub fn libc_report(paths: &Paths, pinned: &crate::Pinned) -> Result<String, String> {
     crate::libc_report::current(&paths.measured, &paths.external, pinned)
 }
 
-/// The public site, by path (decision-34), from `paths` (whose `include` holds the headers it
+/// The public site, by path (ps4-abi decision-34), from `paths` (whose `include` holds the headers it
 /// offers). ⚠ Refused, naming each, where a file would carry what the site may not publish: a path
 /// of this host (its home, `stores`, the directory it runs in, its scratch directory) or FreeBSD's
 /// prose beyond what a manual page carries under its notice.

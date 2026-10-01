@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! `F`: a whole prototype copied from FreeBSD where it agrees with the measurement, each part with its
-//! source (decision-15, decision-18).
+//! source (ps4-abi decision-15, decision-18).
 
 mod support;
 
@@ -14,7 +14,7 @@ fn root() -> std::path::PathBuf {
     support::root().to_path_buf()
 }
 
-/// A thin wrapper over `syscall` (ABI-5) with an integer floor of `floor`, returning by one write
+/// A thin wrapper over `syscall` (ps4-abi ABI-5) with an integer floor of `floor`, returning by one write
 /// of `bits` bits.
 fn wrapper(name: &str, syscall: u64, floor: u64, bits: u64) -> serde_json::Value {
     json!({"nid": nid(name), "library": "libkernel", "address": "0x10",
@@ -26,7 +26,7 @@ fn wrapper(name: &str, syscall: u64, floor: u64, bits: u64) -> serde_json::Value
            "not_established": {}})
 }
 
-/// A libkernel measured with two thin wrappers over syscall 73 (ABI-5), one named for it.
+/// A libkernel measured with two thin wrappers over syscall 73 (ps4-abi ABI-5), one named for it.
 fn session(dir: &std::path::Path) -> Session {
     session_of(
         dir,
@@ -112,7 +112,7 @@ fn a_thin_wrapper_named_for_its_syscall_takes_the_whole_prototype() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ABI-75: the syscalls.master path is held to the measured stack arguments and return width.
+/// ps4-abi ABI-75: the syscalls.master path is held to the measured stack arguments and return width.
 /// sceKernelMmap over syscall 477, whose code reads a seventh argument on the stack, is refused
 /// mmap's six parameters. The controls: without the stack measurement and with a 64-bit return it
 /// takes `caddr_t mmap(...)` whole; with a 32-bit return the width disagrees with `caddr_t` and
@@ -196,7 +196,7 @@ fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Valu
     .expect("cargo xtask bootstrap fetched the tree")
 }
 
-/// ABI-71: scePthreadExit is `call pthread_exit; ud2`, so F copies pthread_exit(3) whole, its
+/// ps4-abi ABI-71: scePthreadExit is `call pthread_exit; ud2`, so F copies pthread_exit(3) whole, its
 /// `void` return included, and the list tag names the callee. The controls: without the forwarder
 /// record nothing says what it returns (`void` is backed by call-ud2: it never returns), and a
 /// measured arity the page contradicts proposes nothing.
@@ -226,7 +226,7 @@ fn a_forwarder_takes_its_callees_whole_prototype() {
         s.faults()
     );
 
-    // Without it, Sony's export name still finds the page (ABI-75), and nothing measured says
+    // Without it, Sony's export name still finds the page (ps4-abi ABI-75), and nothing measured says
     // what the function returns.
     let s = forwarding_session(&dir, 1, json!({}));
     let refused = s.freebsd_whole(&exit).expect_err("no return measured");
@@ -255,7 +255,7 @@ fn a_forwarder_takes_its_callees_whole_prototype() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ABI-97, option D: `F` offers munmap's list over a floor alone as pending, saying what it waits
+/// ps4-abi ABI-97, option D: `F` offers munmap's list over a floor alone as pending, saying what it waits
 /// for, and once copied the entry is pending exactly as `ps4-abi check` reports it — not a
 /// contradiction. The control: the same record with every bound measured offers it plain, and the
 /// copied entry waits for nothing.

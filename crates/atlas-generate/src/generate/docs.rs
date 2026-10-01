@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Documentation (decision-24): the `/** */` block above a declaration.
+//! Documentation (ps4-abi decision-24): the `/** */` block above a declaration.
 
 use super::*;
 
@@ -25,7 +25,7 @@ pub(super) fn doc_block(
         .filter_map(|p| Some((p["name"].as_str()?.into(), p["doc"].as_str()?.into())))
         .collect();
     let freebsd = match (docs, record, doc) {
-        // decision-40's amendment: a person's freebsd_page chooses the page, `none` removes it.
+        // ps4-abi decision-40's amendment: a person's freebsd_page chooses the page, `none` removes it.
         (Some(docs), Some(record), None) => {
             atlas_external::freebsd_carry::description(docs, nid, Some(record), entry, &|n| {
                 known.get(n).cloned()
@@ -39,7 +39,7 @@ pub(super) fn doc_block(
 }
 
 /// `lines` — a provenance comment, then a declaration or the `#ifdef` pair of one — with `block`
-/// directly above each declaration line, after every directive, where clangd reads it (decision-24).
+/// directly above each declaration line, after every directive, where clangd reads it (ps4-abi decision-24).
 pub(super) fn with_doc(lines: Vec<String>, block: Option<&[String]>) -> Vec<String> {
     let Some(block) = block else {
         return lines;

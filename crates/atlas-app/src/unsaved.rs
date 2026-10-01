@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! What a session holds that its names files do not (ABI-136.8): each entry an edit changed since
+//! What a session holds that its names files do not (ps4-abi ABI-136.8): each entry an edit changed since
 //! the file was read or last saved, and the parts of it that differ, so a front end can mark each
 //! field it shows as unsaved. Computed from the names as edited and the file's text as it was read,
 //! never from what a front end remembers sending.
@@ -36,7 +36,7 @@ pub struct Entry {
     pub list: String,
     /// A function's NID, or a structure's name.
     pub id: String,
-    /// The entry's `when`, where it is a variant (decision-29 §7).
+    /// The entry's `when`, where it is a variant (ps4-abi decision-29 §7).
     pub when: Option<Value>,
     /// What differs: a key (`function`, `returns`, `doc`, `sources`, …), a parameter's or field's
     /// key (`params.0.name`), a whole parameter or field added or removed (`params.1`), or

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-43: the errno-wrapper template, recognised in built code, and not recognised when an argument
+//! ps4-abi ABI-43: the errno-wrapper template, recognised in built code, and not recognised when an argument
 //! is written before the call or the error is converted another way.
 
 use atlas_measure::wrappers::{
@@ -116,7 +116,7 @@ fn the_zero_on_success_form_is_recognised_too() {
     assert_eq!(w.success, atlas_measure::wrappers::Success::Zero);
 }
 
-// --- ABI-71: forwarders ---------------------------------------------------------------------------
+// --- ps4-abi ABI-71: forwarders ---------------------------------------------------------------------------
 
 /// A function at TEXT whose body `body` writes, given the label of a callee placed after it that
 /// returns 7. Returns the module and where the callee landed.
@@ -316,11 +316,11 @@ fn the_errno_return_shape_is_recognised_and_its_perturbations_are_not() {
     assert_eq!(None, forwarder(&m, TEXT));
 }
 
-// --- ABI-92: the errno function is __error ------------------------------------------------------
+// --- ps4-abi ABI-92: the errno function is __error ------------------------------------------------------
 
 /// The failure path's function is taken for the template only when an export at its address carries
 /// __error's NID, and that NID is the one external/ names __error for libkernel, where every name is
-/// held to its hash (decision-8).
+/// held to its hash (ps4-abi decision-8).
 #[test]
 fn the_errno_function_is_error_by_its_nid() {
     // ps4-abi's external/ps4libdoc at b2e04c4.
@@ -352,7 +352,7 @@ fn another_function_or_no_export_is_not_the_errno_function() {
     assert_eq!(None, errno_function_nid(&[]));
 }
 
-// --- ABI-130: the errno conversion wherever it is -------------------------------------------------
+// --- ps4-abi ABI-130: the errno conversion wherever it is -------------------------------------------------
 
 /// sceKernelUsleep's shape (libkernel 0x14be0, firmware 11.00): a call retried while errno is
 /// EINTR, then errno read a second time and converted, the stack protector checked, and `ret`. The

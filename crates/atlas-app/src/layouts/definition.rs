@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The definition, the grid and the fields (doc-5 §7.2).
+//! The definition, the grid and the fields (ps4-abi doc-5 §7.2).
 
 use super::*;
 
@@ -52,7 +52,7 @@ pub struct GridRow {
     pub freebsd: Option<String>,
 }
 
-/// The byte grid of `m`, 16 bytes a row (doc-5 §7.2).
+/// The byte grid of `m`, 16 bytes a row (ps4-abi doc-5 §7.2).
 pub fn grid(m: &Model, proposal: &Proposal) -> Vec<GridRow> {
     let starts: BTreeSet<u64> = m
         .fields
@@ -242,7 +242,7 @@ pub(crate) fn part_status(field: &Value, part: &str, measured: bool) -> char {
     }
 }
 
-/// One field beside its measurement (ABI-16): each part's status, and every contradiction `check`
+/// One field beside its measurement (ps4-abi ABI-16): each part's status, and every contradiction `check`
 /// finds in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FieldRow {
@@ -259,7 +259,7 @@ pub struct FieldRow {
     pub faults: Vec<String>,
     /// What was measured under it.
     pub evidence: String,
-    /// Its sources, as serve labels each ([`crate::cite::cite`], ABI-136.9).
+    /// Its sources, as serve labels each ([`crate::cite::cite`], ps4-abi ABI-136.9).
     pub cited: Vec<crate::cite::Cited>,
 }
 

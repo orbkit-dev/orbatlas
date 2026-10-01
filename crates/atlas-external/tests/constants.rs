@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-41: a FreeBSD constant family read from the pinned tree by the pinned clang, and
+//! ps4-abi decision-41: a FreeBSD constant family read from the pinned tree by the pinned clang, and
 //! transposed into external/ and held to it. (The sets and bindings of names/ are atlas-choices'.)
 
 mod support;

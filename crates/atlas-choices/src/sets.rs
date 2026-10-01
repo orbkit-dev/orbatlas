@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `sets/<name>.list`: a person's list of which functions to work on first (ABI-129). One entry per
+//! `sets/<name>.list`: a person's list of which functions to work on first (ps4-abi ABI-129). One entry per
 //! line, a name or a NID and the source of the choice to list it, and nothing measured. The checker
 //! refuses an entry that names no export measured here or listed by ps4libdoc; `ps4-abi progress
 //! --set` shows the set's progress in the order to name it. docs/sets-schema.md.

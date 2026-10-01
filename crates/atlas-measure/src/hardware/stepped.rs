@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A stepped observation (ABI-55): each step of an experiment's table, compared with the first.
+//! A stepped observation (ps4-abi ABI-55): each step of an experiment's table, compared with the first.
 
 use super::*;
 
@@ -15,7 +15,7 @@ pub(super) fn received_ms(log: &str, number: usize) -> Option<u64> {
     Some(((n(h)? * 60 + n(m)?) * 60 + n(s)?) * 1000 + n(ms)?)
 }
 
-/// One `stepped` target (ABI-55): per step of the table, the prompt the runtime printed, the rc and
+/// One `stepped` target (ps4-abi ABI-55): per step of the table, the prompt the runtime printed, the rc and
 /// the whole buffer's dump, held to the table's steps in order, and each step's bytes compared with
 /// the first step's. `log` is the klog's text, whose receive times say how long each wait was.
 pub(super) fn stepped(

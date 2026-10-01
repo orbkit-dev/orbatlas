@@ -20,7 +20,7 @@ pub struct Fault {
 pub(crate) struct Faults(pub(crate) Vec<Fault>, pub(crate) Vec<Fault>);
 
 impl Faults {
-    /// An entry waiting for a measurement, not a contradiction (ABI-97, option D).
+    /// An entry waiting for a measurement, not a contradiction (ps4-abi ABI-97, option D).
     pub(crate) fn wait(
         &mut self,
         at: impl Into<String>,
@@ -80,8 +80,8 @@ pub(super) fn items<'v>(doc: &'v Map<String, Value>, key: &str) -> &'v [Value] {
 }
 
 /// Every contradiction between a names document and the measurements: the image's (`measured`), a
-/// console's (`hardware`, decision-9) and every caller corpus beyond the system modules (`corpora`,
-/// decision-10), with `headers` to look a `freebsd` header source up in. Empty means consistent.
+/// console's (`hardware`, ps4-abi decision-9) and every caller corpus beyond the system modules (`corpora`,
+/// ps4-abi decision-10), with `headers` to look a `freebsd` header source up in. Empty means consistent.
 /// Where two measurements of one thing disagree, that is reported and neither is chosen.
 pub fn check_all(
     names: &Map<String, Value>,
@@ -94,7 +94,7 @@ pub fn check_all(
 }
 
 /// What `ps4-abi check` says of a names document: its contradictions, and what waits for a
-/// measurement (ABI-97, option D).
+/// measurement (ps4-abi ABI-97, option D).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     /// Contradictions: a names document with any is refused.
@@ -102,18 +102,18 @@ pub struct Report {
     /// Entries waiting for exact arity: a fixed parameter list the measurement does not yet fix,
     /// one per missing bound. Not a failure: the generator declares such an entry `sceFoo()`.
     pub pending: Vec<Fault>,
-    /// What an entry marked `ready: true` still misses (ABI-104), one per element, with the methods
+    /// What an entry marked `ready: true` still misses (ps4-abi ABI-104), one per element, with the methods
     /// that could still establish it. Not a failure: marking ready is the person's call.
     pub missing: Vec<Fault>,
     /// What an older firmware or an older SDK arm contradicts of an unscoped entry, and the declared
-    /// version does not: `differs-in-older-version`, pending (decision-29 §2, ABI-117).
+    /// version does not: `differs-in-older-version`, pending (ps4-abi decision-29 §2, ABI-117).
     pub differs: Vec<Fault>,
 }
 
 /// As [`check_all`], with what is pending beside the contradictions, and what an entry marked ready
 /// still misses as `readiness` assesses it. `names` is taken as it
 /// applies to `measured`'s firmware, and every SDK arm of its gated functions is checked too
-/// (decision-29 §2, [`crate::scopes::report_versions`] with no older root).
+/// (ps4-abi decision-29 §2, [`crate::scopes::report_versions`] with no older root).
 pub fn report_all(
     names: &Map<String, Value>,
     measured: Option<&Value>,
@@ -238,7 +238,7 @@ pub fn is_under(at: &str, prefix: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[', ':']))
 }
 
-/// The one rule of which faults contradict an entry (ABI-111), for check's `ready` and for the
+/// The one rule of which faults contradict an entry (ps4-abi ABI-111), for check's `ready` and for the
 /// progress groups alike: a fault about the names entry itself, at one of `prefixes`, or about what
 /// the entry is held to, one of `subjects` — a corpus that disagrees with a function's measurement
 /// (`callers/<id>.functions.<nid>`), or a console run with a layout's (`measured.<key>`).
@@ -264,7 +264,7 @@ pub struct ReadyFacts<'a> {
     pub hardware: Option<&'a Value>,
 }
 
-/// What a consistent entry marked `ready: true` still misses (ABI-104), each element as a line,
+/// What a consistent entry marked `ready: true` still misses (ps4-abi ABI-104), each element as a line,
 /// `<prefix><what>: <methods>`: the progress checklist's, which lives with the workbench above
 /// this crate. Never a fault: marking ready is the person's call.
 pub trait Readiness {
@@ -281,7 +281,7 @@ impl Readiness for NotAssessed {
     }
 }
 
-/// `ready: true` (ABI-104): `true` or absent; refused on an entry any fault is about; and on a
+/// `ready: true` (ps4-abi ABI-104): `true` or absent; refused on an entry any fault is about; and on a
 /// consistent entry, every element it still misses, reported and not failed.
 pub(super) fn check_ready(
     report: &mut Report,

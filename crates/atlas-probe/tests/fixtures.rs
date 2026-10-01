@@ -172,7 +172,7 @@ fn an_out_parameters_writes_bound_its_size() {
     assert_eq!(ats.len(), wide.fields.len(), "one access per instruction");
 }
 
-/// ABI-130: a read of a copy names the move that made it, and the width the argument was read at.
+/// ps4-abi ABI-130: a read of a copy names the move that made it, and the width the argument was read at.
 /// The control: a read of the register itself names no move.
 #[test]
 fn a_read_through_a_copy_names_the_move() {

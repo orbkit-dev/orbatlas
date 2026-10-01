@@ -350,7 +350,7 @@ pub struct SeeAlsoChoice {
     pub proposed: Vec<String>,
 }
 
-/// The arity a person may choose within the measured bounds (decision-39).
+/// The arity a person may choose within the measured bounds (ps4-abi decision-39).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArityChoice {
     /// Every integer arity within the bounds.
@@ -396,7 +396,7 @@ pub struct CarriedSection {
     pub refused: Vec<String>,
 }
 
-/// The FreeBSD page matched to a function and what of it may be carried (decision-40).
+/// The FreeBSD page matched to a function and what of it may be carried (ps4-abi decision-40).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarryView {
     pub function: FunctionId,

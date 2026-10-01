@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-96: how measured/ is written, and the proof that writing it smaller changed no fact.
+//! ps4-abi ABI-96: how measured/ is written, and the proof that writing it smaller changed no fact.
 
 use atlas_measure::ingest::{render, SHORT_ARRAY};
 use serde_json::{json, Value};
@@ -113,17 +113,17 @@ fn every_measured_file_is_what_render_writes() {
     );
 }
 
-// --- the regeneration (ABI-96) -------------------------------------------------------------------
+// --- the regeneration (ps4-abi ABI-96) -------------------------------------------------------------------
 
-/// The last commit whose measured/ was written before ABI-96: ps4-abi/3, ps4-abi-callers/1.
+/// The last commit whose measured/ was written before ps4-abi ABI-96: ps4-abi/3, ps4-abi-callers/1.
 const BEFORE: &str = "e6ab86012d2bc783aecbfc8e05efeb43df415dcc";
-/// The measuring digests before and after ABI-96: the regeneration's only other difference.
+/// The measuring digests before and after ps4-abi ABI-96: the regeneration's only other difference.
 const BEFORE_DIGEST: &str =
     "sha256:998bf7cb0fa1aed3cb089f59b0efb164310cc023afad2e476dde8cec21c4de96";
 const AFTER_DIGEST: &str =
     "sha256:ef81c55250464e9f3bf436554fbaed29fff9f5f02cf1bdf74f1cd5f1fe37d330";
 
-/// The sha256 of every file ABI-96's regeneration wrote, at AFTER_DIGEST (recorded in its notes).
+/// The sha256 of every file ps4-abi ABI-96's regeneration wrote, at AFTER_DIGEST (recorded in its notes).
 const AFTER: &[(&str, &str)] = &[
     (
         "measured/callers/cusa-03173/libkernel.json",
@@ -295,7 +295,7 @@ const AFTER: &[(&str, &str)] = &[
     ),
 ];
 
-/// A measured/ document of BEFORE, as ABI-96 writes it: the schema versions bumped, the measuring
+/// A measured/ document of BEFORE, as ps4-abi ABI-96 writes it: the schema versions bumped, the measuring
 /// digest the new one, and the dropped keys gone. ⚠ A caller's image, function and address are
 /// dropped only where they are its id's parts, so nothing but a repetition is lost; anything else
 /// is refused.
@@ -355,7 +355,7 @@ fn upgrade(mut doc: Value) -> Result<Value, String> {
     Ok(doc)
 }
 
-/// ⚠ The claim of ABI-96 AC3: regenerating measured/ with the ABI-96 tool changed no fact. Every file
+/// ⚠ The claim of ps4-abi ABI-96 AC3: regenerating measured/ with the ps4-abi ABI-96 tool changed no fact. Every file
 /// of BEFORE, parsed, with the dropped keys taken away (`upgrade`) and written by `render`, is the
 /// file the regeneration wrote, byte for byte by its sha256; and that text parses back to the same
 /// document. So the regenerated document is the old one minus the dropped keys, and nothing else.

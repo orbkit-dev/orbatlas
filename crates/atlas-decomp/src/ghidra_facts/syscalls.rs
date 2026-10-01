@@ -38,7 +38,7 @@ pub(super) fn syscalls(
     ));
     out.commands
         .push(format!("volatile r{:#x} 1", out.syscall_failed));
-    // No parameter may be named as a type carried for a prototype is (ABI-159).
+    // No parameter may be named as a type carried for a prototype is (ps4-abi ABI-159).
     let structs = out.types.clone();
     for nr in numbers {
         let address = out.syscall_base + 8 * nr;
@@ -129,7 +129,7 @@ pub(super) fn syscall_prototype(
     Some((name, line))
 }
 
-/// `option noreturn` for a forwarder of shape `call-ud2` (ABI-71) and for its callee: the only
+/// `option noreturn` for a forwarder of shape `call-ud2` (ps4-abi ABI-71) and for its callee: the only
 /// measured evidence that a function never returns.
 pub(super) fn noreturn(
     image: &Image,

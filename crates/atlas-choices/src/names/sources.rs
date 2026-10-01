@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Sources (decision-18): what backs each name and type, a person's prose for the manual page
-//! (decision-33, decision-40) and the provenance every entry carries.
+//! Sources (ps4-abi decision-18): what backs each name and type, a person's prose for the manual page
+//! (ps4-abi decision-33, decision-40) and the provenance every entry carries.
 
 use super::*;
 
-/// The kinds of clean source decision-18 lists, each with the keys it requires. The list is closed:
+/// The kinds of clean source ps4-abi decision-18 lists, each with the keys it requires. The list is closed:
 /// a kind is added by a decision, never by writing it here.
 pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("measurement", &["fact"]),
@@ -17,20 +17,20 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("argument-flow", &["chain"]),
     ("reading", &["image", "at"]),
 ];
-/// The kinds of source a `doc` may cite (decision-24): a console run is the one expected. Never a
+/// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
 pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-string"];
 /// The parts of an entry that are a person's prose, each backed by a source of [`DOC_KINDS`]: the
-/// `doc` (decision-24), the manual page's `returns_doc` and `errors` (decision-33), and a person's
-/// match of a FreeBSD page, `freebsd_page` (decision-40).
+/// `doc` (ps4-abi decision-24), the manual page's `returns_doc` and `errors` (ps4-abi decision-33), and a person's
+/// match of a FreeBSD page, `freebsd_page` (ps4-abi decision-40).
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "image", "at", "text", "commit", "run", "chain", "note",
 ];
 
 /// Each source on `entry` as a line a header's reader can follow: what it backs, its kind, and where
-/// to look (decision-18). A person's `freebsd_page` is among them: it chooses the header's `.Nd`
-/// block (decision-40's amendment).
+/// to look (ps4-abi decision-18). A person's `freebsd_page` is among them: it chooses the header's `.Nd`
+/// block (ps4-abi decision-40's amendment).
 pub fn describe_sources(entry: &Value) -> Vec<String> {
     entry["sources"]
         .as_array()
@@ -59,7 +59,7 @@ pub fn describe_source(s: &Value) -> String {
         .filter_map(|k| s[*k].as_str())
         .map(str::to_string)
         .collect();
-    // A binding says which layout it binds (decision-22).
+    // A binding says which layout it binds (ps4-abi decision-22).
     let of = s["key"]
         .as_str()
         .map_or_else(String::new, |k| format!(" of {k}"));
@@ -116,10 +116,10 @@ pub fn is_mechanical_name(name: &str, offset: u64) -> bool {
     name == format!("field{offset}") || name == format!("unmeasured{offset}")
 }
 
-/// decision-21's refusal: a named field where no access began.
+/// ps4-abi decision-21's refusal: a named field where no access began.
 pub const FIELD_NOT_AT_AN_ACCESS_START: &str = "field-not-at-an-access-start";
 
-/// Why a field at `offset` is refused where no access began there (decision-21).
+/// Why a field at `offset` is refused where no access began there (ps4-abi decision-21).
 pub fn not_at_an_access_start(offset: u64) -> String {
     format!(
         "no access began at byte {offset}. A named field begins where an access began, and a store \
@@ -128,7 +128,7 @@ pub fn not_at_an_access_start(offset: u64) -> String {
 }
 
 /// The offset and width of `access` where it crosses a boundary of the field `[start, end)`: it
-/// overlaps the field and does not lie inside it. A wide clear crosses none (decision-21).
+/// overlaps the field and does not lie inside it. A wide clear crosses none (ps4-abi decision-21).
 pub fn crosses_field(start: u64, end: u64, access: &Access) -> Option<(u64, u64)> {
     let (o, w) = (u64::try_from(access.offset).ok()?, access.width);
     let overlaps = o < end && start < o.saturating_add(w);
@@ -137,7 +137,7 @@ pub fn crosses_field(start: u64, end: u64, access: &Access) -> Option<(u64, u64)
 }
 
 /// Every offset of `accesses`, a measured layout's, where an access began, with the first access
-/// that began there: the offsets a field may begin at (decision-21). A wide clear begins none.
+/// that began there: the offsets a field may begin at (ps4-abi decision-21). A wide clear begins none.
 pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
     let mut out: Vec<(u64, &Access)> = Vec::new();
     for access in accesses {
@@ -157,7 +157,7 @@ pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
 pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'static str> {
     let has = |k: &str| entry.contains_key(k);
     match what {
-        // A measured function's name is backed by its hash (decision-8); an unmeasured one's is not.
+        // A measured function's name is backed by its hash (ps4-abi decision-8); an unmeasured one's is not.
         "function" => [
             ("returns", has("returns")),
             (
@@ -199,7 +199,7 @@ pub fn backed_parts(what: &str, entry: &Value) -> BTreeSet<String> {
 }
 
 /// Every source on one entry checked against [`SOURCE_KINDS`], and every name and type in the entry
-/// backed by one (decision-18). Returns the parts its sources back.
+/// backed by one (ps4-abi decision-18). Returns the parts its sources back.
 pub(super) fn check_entry_sources(
     f: &mut Faults,
     at: &str,
@@ -283,7 +283,7 @@ pub(super) fn check_entry_sources(
                 "a source says what it backs: \"for\": [\"name\"], [\"type\"], ...",
             );
         }
-        // decision-22: a source that binds a layout names the key it binds, and only such a source
+        // ps4-abi decision-22: a source that binds a layout names the key it binds, and only such a source
         // names a key.
         let binds = parts.contains(&"binding");
         let key = source.get("key").and_then(Value::as_str);
@@ -304,9 +304,9 @@ pub(super) fn check_entry_sources(
             );
         }
         for part in parts {
-            // decision-24: a doc says what a function does, which no measurement shows; it cites a
+            // ps4-abi decision-24: a doc says what a function does, which no measurement shows; it cites a
             // run, a reading, a FreeBSD page or a Sony string.
-            // decision-33: so does what a manual page says of the return value and the errors.
+            // ps4-abi decision-33: so does what a manual page says of the return value and the errors.
             if PROSE_PARTS.contains(&part) && !DOC_KINDS.contains(&kind) {
                 f.add(
                     &here,
@@ -319,7 +319,7 @@ pub(super) fn check_entry_sources(
                 );
                 continue;
             }
-            // decision-39: a chosen arity cites a FreeBSD line, a run or a reading, and only the
+            // ps4-abi decision-39: a chosen arity cites a FreeBSD line, a run or a reading, and only the
             // arity's own sources back it.
             if part == "arity" && (what != "arity" || !ARITY_KINDS.contains(&kind)) {
                 f.add(
@@ -389,7 +389,7 @@ pub(super) fn check_entry_sources(
     backed
 }
 
-/// A `doc` is text, and nothing more can be checked of it (decision-24): one line of it, which ends no
+/// A `doc` is text, and nothing more can be checked of it (ps4-abi decision-24): one line of it, which ends no
 /// C comment. Its source is [`check_entry_sources`]'.
 pub(super) fn check_doc(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
     let Some(doc) = entry.get("doc") else {
@@ -428,7 +428,7 @@ pub fn is_error_code(code: &str) -> bool {
     identifier || hex
 }
 
-/// decision-33: a function's manual fields as far as the file alone can check them. `returns_doc` is a
+/// ps4-abi decision-33: a function's manual fields as far as the file alone can check them. `returns_doc` is a
 /// line of prose; `errors` a list of `{code, text}`, each code once; `see_also` a list of
 /// `name(section)`, each once. Whether a `see_also` names a declared function or a FreeBSD page in a
 /// pinned tree is `ps4-abi check`'s, which reads those ([`crate::see_also::see_also_faults`]).
@@ -503,7 +503,7 @@ pub(super) fn check_manual(f: &mut Faults, at: &str, entry: &Map<String, Value>)
     }
 }
 
-/// decision-40: `freebsd_page` and `carry` as far as the file alone can check them. `freebsd_page` is
+/// ps4-abi decision-40: `freebsd_page` and `carry` as far as the file alone can check them. `freebsd_page` is
 /// `name(section)` or `none`; `carry` a list of the sections [`atlas_external::freebsd_carry::SECTIONS`], each
 /// once. Whether the page exists, what is matched and what the measurement contradicts is
 /// [`atlas_external::freebsd_carry::faults`]'.
@@ -582,7 +582,7 @@ pub(super) fn check_carry(f: &mut Faults, at: &str, entry: &Map<String, Value>) 
     }
 }
 
-/// decision-18 over the whole file: every function, parameter, structure and field.
+/// ps4-abi decision-18 over the whole file: every function, parameter, structure and field.
 pub(super) fn check_provenance(f: &mut Faults, names: &Map<String, Value>) {
     for entry in items(names, "functions")
         .iter()
@@ -621,7 +621,7 @@ pub(super) fn check_provenance(f: &mut Faults, names: &Map<String, Value>) {
             .unwrap_or("?");
         let at = format!("structures.{name}");
         check_entry_sources(f, &at, "structure", entry);
-        // decision-22: every key after the first is bound by a source of its own.
+        // ps4-abi decision-22: every key after the first is bound by a source of its own.
         let keys = keys_of(entry.get("measured"));
         for key in keys.iter().skip(1) {
             let backed = items(entry, "sources").iter().any(|s| {

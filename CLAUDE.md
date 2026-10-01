@@ -1,6 +1,6 @@
 # orbatlas
 
-The tool half of ps4-abi (decision-42 there): it measures, shows, names and generates. Its data lives
+The tool half of ps4-abi (ps4-abi decision-42): it measures, shows, names and generates. Its data lives
 in orbdata and its output in orbabi. **Read `docs/architecture.md` first**: the layers, what may
 depend on what, and the order of work.
 

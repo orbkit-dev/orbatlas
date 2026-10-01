@@ -1,9 +1,9 @@
 /* Copyright (c) 2026 Mikołaj Mikołajczyk
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * A module whose locals the decompiler reads apart (ABI-166). Built by
+ * A module whose locals the decompiler reads apart (ps4-abi ABI-166). Built by
  * tests/support/sce_module.rs::build_locals, never read off a console; its imports come from
- * libSceLibcInternal by NID, memcpy with FreeBSD's page (ABI-162).
+ * libSceLibcInternal by NID, memcpy with FreeBSD's page (ps4-abi ABI-162).
  *
  *   sceLocalsBuffer  one 64-byte buffer on the stack, filled through two pointers 32 bytes apart,
  *                    then read from +4: decomp keeps it as several locals.

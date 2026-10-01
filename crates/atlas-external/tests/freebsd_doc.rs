@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-24: FreeBSD's one-line descriptions, transposed into external/freebsd-man, and the
-//! matching that decides which function gets one (ABI-45).
+//! ps4-abi decision-24: FreeBSD's one-line descriptions, transposed into external/freebsd-man, and the
+//! matching that decides which function gets one (ps4-abi ABI-45).
 
 mod support;
 
@@ -101,7 +101,7 @@ fn a_tree_gives_the_nd_of_the_page_named_for_each_function() {
     assert!(found.iter().all(|d| d.commit == "c0ffee"));
 }
 
-/// One matching for the TUI and the generator (decision-24): the function's own name, an errno
+/// One matching for the TUI and the generator (ps4-abi decision-24): the function's own name, an errno
 /// wrapper's callee, a forwarder's callee, then a rule of the export name — each only where a page
 /// exists. The control: with no page, nothing matches.
 #[test]

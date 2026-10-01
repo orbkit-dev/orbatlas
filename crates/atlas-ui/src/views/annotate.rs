@@ -1,5 +1,5 @@
 //! Three dialogs of the code view's menu (ATL-2.4): one value of a merged variable named alone
-//! (ABI-156), a global's structure and field (ABI-153), and a name for an unexported function
+//! (ps4-abi ABI-156), a global's structure and field (ps4-abi ABI-153), and a name for an unexported function
 //! start a call leads to (`fn_<address>`, ATL-5.10.2). Each writes annotations/ with the
 //! source it is offered as one line, "change" opening the one source form for its subject
 //! (ATL-2.9), and keeps a refusal beside the field it is about.

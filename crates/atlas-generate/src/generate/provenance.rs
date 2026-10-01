@@ -105,7 +105,7 @@ pub(super) fn base_image(measured: &Value) -> Image {
     model::read(&measured["image"]).unwrap_or_default()
 }
 
-/// `measured`'s other image `name` (ABI-149).
+/// `measured`'s other image `name` (ps4-abi ABI-149).
 pub(super) fn other_image(measured: &Value, name: &str) -> OtherImage {
     model::read(&measured["other_images"][name]).unwrap_or_default()
 }

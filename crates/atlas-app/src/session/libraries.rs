@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: several libraries (doc-5 §3.6, ABI-64).
+//! The session: several libraries (ps4-abi doc-5 §3.6, ABI-64).
 
 use crate::*;
 
@@ -114,7 +114,7 @@ impl Session {
     /// measurement: the current first, then the others by name. One result per file.
     ///
     /// ⚠ A file changed on disk since it was read is refused as [`SaveRefusal::ChangedOnDisk`]
-    /// (ABI-98);
+    /// (ps4-abi ABI-98);
     /// [`Self::save_all_overwriting`] overwrites the ones the person confirmed.
     pub fn save_all(&mut self) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
         self.save_all_overwriting(&[])
@@ -149,7 +149,7 @@ impl Session {
         for lib in self.others.get_mut().values_mut().flatten() {
             save(lib);
         }
-        // decision-38: each image's annotations with an edit, held to check as names/ is.
+        // ps4-abi decision-38: each image's annotations with an edit, held to check as names/ is.
         let libs =
             std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
         for lib in libs {
@@ -163,7 +163,7 @@ impl Session {
     }
 
     /// Every unsaved edit of every library opened, the current library first, then the others by
-    /// name: each entry an edit changed and the parts of it that differ from its file (ABI-136.8).
+    /// name: each entry an edit changed and the parts of it that differ from its file (ps4-abi ABI-136.8).
     pub fn unsaved(&self) -> unsaved::Unsaved {
         let mut files = Vec::new();
         if self.lib.dirty {
@@ -190,7 +190,7 @@ impl Session {
     }
 
     /// Every unsaved edit of every library opened dropped, each names file read again as it is on
-    /// disk (ABI-136.6): the files whose edits were dropped, the current library's first. A library
+    /// disk (ps4-abi ABI-136.6): the files whose edits were dropped, the current library's first. A library
     /// with no edit is left as it is. Nothing is written.
     pub fn discard_all(&mut self) -> Result<Vec<PathBuf>, String> {
         let mut out = Vec::new();
@@ -222,7 +222,7 @@ impl Session {
 
     /// Every contradiction `ps4-abi check` finds in the current library's names as edited now: its
     /// report over every version, and each `see_also` that names nothing declared or pinned
-    /// (decision-33), read only where the names have one, as check reads it. `Err` where check could
+    /// (ps4-abi decision-33), read only where the names have one, as check reads it. `Err` where check could
     /// not say, as check exits 1 then. What a save is refused over.
     pub fn check_faults(&self) -> Result<Vec<Fault>, String> {
         self.faults_of(&self.lib)
@@ -242,7 +242,7 @@ impl Session {
                 docs,
             ));
         }
-        // decision-40: a FreeBSD page matched and the sections carried, as check holds them.
+        // ps4-abi decision-40: a FreeBSD page matched and the sections carried, as check holds them.
         if atlas_choices::carry::has_carry(&lib.names) {
             let docs = self
                 .docs
@@ -259,7 +259,7 @@ impl Session {
     }
 
     /// The pinned FreeBSD trees, whose headers propose a layout's fields, and the pinned LLVM that
-    /// lays them out for amd64 (decision-20).
+    /// lays them out for amd64 (ps4-abi decision-20).
     pub fn with_freebsd_headers(
         mut self,
         trees: Vec<atlas_external::Tree>,
@@ -279,7 +279,7 @@ impl Session {
         self.headers.as_ref().map_or(&[], |(t, _)| t.as_slice())
     }
 
-    /// The pinned trees' headers as the decompiler's libc prototypes resolve their types (ABI-159);
+    /// The pinned trees' headers as the decompiler's libc prototypes resolve their types (ps4-abi ABI-159);
     /// `None` where the session was given none.
     pub fn header_types(&self) -> Option<&atlas_external::freebsd_layout::PinnedTypes> {
         self.types.as_ref()
@@ -304,7 +304,7 @@ impl Session {
     }
 
     /// FreeBSD's `sys/kern/syscalls.master` in the tree of `commit`: the names of a syscall's
-    /// parameters, for an argument that reaches one (ABI-53).
+    /// parameters, for an argument that reaches one (ps4-abi ABI-53).
     pub fn with_syscalls(mut self, master: &Path, commit: &str) -> Result<Session, String> {
         let text =
             std::fs::read_to_string(master).map_err(|e| format!("{}: {e}", master.display()))?;
@@ -314,7 +314,7 @@ impl Session {
     }
 
     /// Another library's names document and measurement, for an argument that reaches one of its
-    /// functions (ABI-53). The document may be empty; the measurement is what a FreeBSD page is held
+    /// functions (ps4-abi ABI-53). The document may be empty; the measurement is what a FreeBSD page is held
     /// to before it proposes anything.
     /// Its export names come from external/ps4libdoc when [`Self::with_external`] came first.
     /// It is written, if edited after a jump, beside the current library's names file.
@@ -342,7 +342,7 @@ impl Session {
         Ok(self)
     }
 
-    /// Parameter name hints from `ps4-abi hints` (ABI-42). Each is proposed with its source, and
+    /// Parameter name hints from `ps4-abi hints` (ps4-abi ABI-42). Each is proposed with its source, and
     /// reaches the names file only when accepted, with that source in the parameter's note.
     pub fn with_hints(mut self, path: &Path) -> Result<Session, String> {
         self.lib.hints = read_hints(path, &self.lib.measured)?;
@@ -350,7 +350,7 @@ impl Session {
         Ok(self)
     }
 
-    /// FreeBSD's manual pages at `root`, the tree of `commit` (decision-15).
+    /// FreeBSD's manual pages at `root`, the tree of `commit` (ps4-abi decision-15).
     pub fn with_freebsd(mut self, root: &Path, label: &str) -> Result<Session, String> {
         self.freebsd
             .push((label.to_string(), atlas_external::freebsd_man::scan(root)?));
@@ -369,7 +369,7 @@ impl Session {
     }
 
     /// FreeBSD's whole page for the function from each tree whose prototype agrees with the
-    /// measurement (ABI-66); trees whose pages read alike share one entry. Read at run time and
+    /// measurement (ps4-abi ABI-66); trees whose pages read alike share one entry. Read at run time and
     /// never written anywhere: the pages are BSD-licensed and stay in the pinned trees.
     pub fn freebsd_manuals(&self, nid: &str) -> Vec<Manual> {
         let mut out: Vec<Manual> = Vec::new();
@@ -406,7 +406,7 @@ impl Session {
 
     /// The FreeBSD function a measured function is, with how that is known: abi-core's
     /// [`atlas_external::freebsd_man::freebsd_name`], which the generator's descriptions ask too
-    /// (decision-24), so the two cannot match differently.
+    /// (ps4-abi decision-24), so the two cannot match differently.
     pub(crate) fn freebsd_name(&self, nid: &str) -> Option<(String, String)> {
         // A name written in names/ hashes to the NID as surely as ps4libdoc's does.
         let written = self.function_entry(nid).and_then(|i| {
@@ -423,7 +423,7 @@ impl Session {
         )
     }
 
-    /// The export name of the function a forwarder (ABI-71) passes every argument to.
+    /// The export name of the function a forwarder (ps4-abi ABI-71) passes every argument to.
     pub(crate) fn forwarded_to(&self, nid: &str) -> Option<String> {
         let callee = self.lib.measured["functions"][nid]["forwarder"]["callee_nid"].as_str()?;
         self.lib.known.get(callee).map(|k| k.name.clone())
@@ -432,12 +432,12 @@ impl Session {
     /// FreeBSD's prototype for the function, where the page agrees with the measurement, or every
     /// fact it contradicts.
     /// What a fixed list of `types` for `nid` would still wait for, as `ps4-abi check` reports it
-    /// (ABI-97, option D): each missing bound in a few words. Empty where the list would be exact.
+    /// (ps4-abi ABI-97, option D): each missing bound in a few words. Empty where the list would be exact.
     pub fn pending_for(&self, nid: &str, types: &[&str]) -> Vec<String> {
         let record = &self.lib.measured["functions"][nid];
         let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
         let params: Vec<Value> = types.iter().map(|t| json!({ "type": t })).collect();
-        // A chosen arity settles a list offered of that length as it settles the entry's (decision-39).
+        // A chosen arity settles a list offered of that length as it settles the entry's (ps4-abi decision-39).
         let chosen = self
             .function_entry(nid)
             .and_then(|i| names::chosen_arity(&self.lib.names["functions"][i]));
@@ -599,24 +599,24 @@ impl Session {
                     "text": fmt_value(&hint["string"])}))
     }
 
-    /// Where argument `position` of `nid` reaches after arithmetic (ABI-144,
+    /// Where argument `position` of `nid` reaches after arithmetic (ps4-abi ABI-144,
     /// [`atlas_generate::flows::derived`]): class context beside the suggestions, weaker than an unmoved
     /// flow, and never a name.
     pub fn derived_context(&self, nid: &str, position: usize) -> Vec<String> {
         atlas_generate::flows::derived(self, &self.flow_sources(), self.library(), nid, position)
     }
 
-    /// Where argument `position` of `nid` was stored into the structure an ioctl call passed (ABI-144,
+    /// Where argument `position` of `nid` was stored into the structure an ioctl call passed (ps4-abi ABI-144,
     /// [`atlas_generate::flows::ioctl_fields`]): a field of that structure, never a name.
     pub fn ioctl_context(&self, nid: &str, position: usize) -> Vec<String> {
         atlas_generate::flows::ioctl_fields(self, self.library(), nid, position)
     }
 
-    /// Names proposed for parameter `position` of `nid` by where its argument goes (ABI-53): a
+    /// Names proposed for parameter `position` of `nid` by where its argument goes (ps4-abi ABI-53): a
     /// syscall's, an import's or another function's parameter with a sourced name, each with the
     /// chain as an `argument-flow` source. ⚠ An argument still in its own register reaches the callee
     /// whether or not this function touched it, so it proposes only below the measured floor or the
-    /// callers' ceiling (ABI-72), and its chain says which.
+    /// callers' ceiling (ps4-abi ABI-72), and its chain says which.
     pub fn flow_proposals(&self, nid: &str, position: usize) -> Vec<(String, Value)> {
         let mut out: Vec<(String, Value)> = Vec::new();
         for p in self.flow_chains(nid, position) {

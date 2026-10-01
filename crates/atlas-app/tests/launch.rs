@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! What there is to open (ABI-139, from the TUI's launch): every measured library, whether it has a
+//! What there is to open (ps4-abi ABI-139, from the TUI's launch): every measured library, whether it has a
 //! names file yet, and every set; and a set resolved to the library holding most of it. Each with its
 //! control; the scratch trees are the test's own.
 
@@ -89,7 +89,7 @@ fn a_set_opens_at_the_library_holding_most_of_it() {
     assert!(launch::set(&root(), &root().join("sets"), "nosuch").is_err());
 }
 
-/// ABI-136.4: a library opened by its name in a repository given relative to the working directory
+/// ps4-abi ABI-136.4: a library opened by its name in a repository given relative to the working directory
 /// shows every path relative to it, so a front end is never answered where the repository lies on
 /// the host. The control: the same library opened in the repository by its absolute path shows it,
 /// and a library that is not measured is refused before anything is opened.

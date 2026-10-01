@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A system image's header (ABI-154): the functions only that image exports, a section per
+//! A system image's header (ps4-abi ABI-154): the functions only that image exports, a section per
 //! library.
 
 use super::*;
 
-/// `<orbis/<image stem>.h>` (ABI-154): `library`'s functions only `image`, a system image, exports,
+/// `<orbis/<image stem>.h>` (ps4-abi ABI-154): `library`'s functions only `image`, a system image, exports,
 /// each with a name, declared as `<orbis/<library>.h>` declares the rest and never there, in a
 /// section of their own ([`SECTION`]) that [`put`] adds to the file another library began. `None`
 /// where the library has no such function. Its first lines say whom the functions resolve for.
@@ -150,7 +150,7 @@ pub fn system_header_text(
     Ok(Some(crate::ascii::plain(&(out.join("\n") + "\n"))))
 }
 
-/// The system images `measured` records (ABI-154), each with a header of its own.
+/// The system images `measured` records (ps4-abi ABI-154), each with a header of its own.
 pub fn system_images(measured: &Value) -> Vec<&str> {
     measured["other_images"]
         .as_object()

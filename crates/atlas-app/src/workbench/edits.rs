@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: edits (decision-18, decision-24, decision-33, ABI-76).
+//! The workbench: edits (ps4-abi decision-18, decision-24, decision-33, ABI-76).
 
 use super::*;
 
@@ -124,14 +124,14 @@ impl Workbench {
             .unwrap_or_default()
     }
 
-    /// The console runs that called function `on`, oldest first (decision-26).
+    /// The console runs that called function `on`, oldest first (ps4-abi decision-26).
     pub(crate) fn runs_that_called(&self, on: On) -> Vec<String> {
         on.nid()
             .map(|n| self.session.runs_that_called(n))
             .unwrap_or_default()
     }
 
-    /// The source line for a person's prose, `part` of `what` (decision-24, decision-33):
+    /// The source line for a person's prose, `part` of `what` (ps4-abi decision-24, decision-33):
     /// filled with the most recent console run that called the function, else the most recent in
     /// hardware/, the message naming the others.
     pub(crate) fn prose_source(&self, on: On, what: Sourced, part: &'static str) -> Committed {
@@ -179,7 +179,7 @@ impl Workbench {
 
     /// `text` typed for `target` of `on`, set through the session. ⚠ A refusal leaves
     /// nothing set, and the person fixes the line; a name, a type or a doc is not done until its
-    /// source is, so what is committed asks for it next (decision-18).
+    /// source is, so what is committed asks for it next (ps4-abi decision-18).
     pub fn commit(&mut self, on: On, target: Target, text: &str) -> Result<Committed, String> {
         if let On::Code(Shown::Unmeasured(u)) = on {
             return Err(format!(
@@ -188,7 +188,7 @@ impl Workbench {
                 u.library
             ));
         }
-        // ABI-136.19: prose is set with its source in one edit, so none reaches the unsaved state
+        // ps4-abi ABI-136.19: prose is set with its source in one edit, so none reaches the unsaved state
         // unsourced; only its removal is a line alone (an error's code alone removes it).
         let sets = match target {
             Target::Doc { .. } | Target::ReturnsDoc => !text.trim().is_empty(),
@@ -526,7 +526,7 @@ impl Workbench {
                         "FreeBSD page taken back: the page matched by measurement stands",
                     ));
                 }
-                // decision-40: a match is a claim like a doc; the page itself is the source offered.
+                // ps4-abi decision-40: a match is a claim like a doc; the page itself is the source offered.
                 let prefill = on
                     .nid()
                     .and_then(|n| self.session.freebsd_match(n))

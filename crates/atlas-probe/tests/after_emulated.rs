@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-100: a call records whether a call the probe emulated returned before it in the run, apart
+//! ps4-abi ABI-100: a call records whether a call the probe emulated returned before it in the run, apart
 //! from the clobber marker, which a function that writes every argument register again removes.
 
 mod support;
@@ -73,7 +73,7 @@ fn a_call_after_an_emulated_one_says_so_though_nothing_is_clobbered() {
     }
 }
 
-/// ABI-111: only a call the probe answered by returning counts, as the field's doc says. A value a
+/// ps4-abi ABI-111: only a call the probe answered by returning counts, as the field's doc says. A value a
 /// probe read answered steers the function too, and is not counted: the call after it is not
 /// `after_emulated`. The control is the import call in the same place, which is.
 #[test]

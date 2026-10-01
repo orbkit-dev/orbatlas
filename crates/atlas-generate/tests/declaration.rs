@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! One function's declaration part by part, as the TUI's bar shows it (doc-5 §3.2, ABI-63): the
+//! One function's declaration part by part, as the TUI's bar shows it (ps4-abi doc-5 §3.2, ABI-63): the
 //! same text the header carries, from the same code, with each part's status.
 
 mod support;
@@ -73,10 +73,10 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
     .expect("the trees generate");
     let (mut named, mut alone, mut absent) = (0, 0, 0);
     for library in &wanted {
-        // A declaration without the sce prefix lives in <lib>.unprefixed.h (ABI-57), so the bar is
+        // A declaration without the sce prefix lives in <lib>.unprefixed.h (ps4-abi ABI-57), so the bar is
         // held to both headers of the library.
         let measured = measured_for(&root().join("measured"), library).expect("measured");
-        // And a function only a system image exports lives in that image's header (ABI-154).
+        // And a function only a system image exports lives in that image's header (ps4-abi ABI-154).
         let mut headers = vec![format!("{library}.h"), format!("{library}.unprefixed.h")];
         for image in atlas_generate::generate::system_images(&measured) {
             headers.push(format!("{}.h", atlas_generate::roots::stem(image)));
@@ -160,7 +160,7 @@ fn each_part_carries_its_status() {
 
     let ime = measured_for(&root().join("measured"), "libSceIme").expect("measured");
     let doc = names_doc("libSceIme");
-    // Pending (ABI-97, option D): its floor of 1 has no ceiling, so it claims nothing yet.
+    // Pending (ps4-abi ABI-97, option D): its floor of 1 has no ceiling, so it claims nothing yet.
     let open =
         function_declaration(&ime, &doc, &atlas_shared::nid("sceImeOpen"), None).expect("open");
     assert_eq!("int32_t sceImeOpen();", open.text());

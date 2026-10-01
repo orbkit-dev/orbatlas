@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The ioctl decoding the C comments with (atlas_shared::ioccom, ABI-165) holds its constants to the
+//! The ioctl decoding the C comments with (atlas_shared::ioccom, ps4-abi ABI-165) holds its constants to the
 //! pinned tree's sys/sys/ioccom.h (ps4-abi's abi-session/tests/bound_sets.rs, ATL-5.8). The control:
 //! a perturbed constant is caught. ⚠ A missing tree is a failure, never a skip.
 

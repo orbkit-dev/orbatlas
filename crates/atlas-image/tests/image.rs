@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! An image's imports, GOT slots, PLT entries, function starts and code references
-//! (`callsites`, ABI-19), and the image read once for naming its code (`image`, ABI-74, ABI-79), on
+//! (`callsites`, ps4-abi ABI-19), and the image read once for naming its code (`image`, ps4-abi ABI-74, ABI-79), on
 //! tiny.c and tiny_caller.c, whose calls the sources say (ATL-5.5). ps4-abi checked these on the
 //! console's libSceSaveData; here the answers are known by construction. ⚠ The pinned LLVM is
 //! required, never skipped.
@@ -162,7 +162,7 @@ fn function_starts_come_from_eh_frame_and_only_from_it() {
         .is_empty());
 }
 
-/// ABI-74: sceTinyErrnoWrapper calls the hidden tiny_errno_callee and tiny_errno_location, and
+/// ps4-abi ABI-74: sceTinyErrnoWrapper calls the hidden tiny_errno_callee and tiny_errno_location, and
 /// nothing else in tiny calls either: each is an unexported start with one caller. The controls:
 /// an address inside one is no start, an export is not unexported, and without `.eh_frame_hdr`
 /// there are none.

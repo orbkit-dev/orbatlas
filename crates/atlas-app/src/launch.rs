@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What there is to open, and a workbench opened with every input the repository pins: what the TUI
-//! did before a person saw anything, kept for `ps4-abi serve`'s Launcher (ABI-139).
+//! did before a person saw anything, kept for `ps4-abi serve`'s Launcher (ps4-abi ABI-139).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -45,7 +45,7 @@ pub fn choices(root: &Path, sets: &Path) -> Choices {
     }
 }
 
-/// A set resolved against what is measured (ABI-129): its members, `(library, nid)`, and the
+/// A set resolved against what is measured (ps4-abi ABI-129): its members, `(library, nid)`, and the
 /// library that exports most of them, which opens first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Set {
@@ -91,22 +91,22 @@ pub fn set(root: &Path, sets: &Path, name: &str) -> Result<Set, String> {
 pub struct Inputs {
     /// The repository: external/ps4libdoc, FreeBSD's descriptions.
     pub root: PathBuf,
-    /// The modules, `<store>/ps4/firmware` (decision-32).
+    /// The modules, `<store>/ps4/firmware` (ps4-abi decision-32).
     pub modules: PathBuf,
     /// The caller corpora and the cross-reference cache; `None` indexes the system modules alone
     /// and keeps nothing.
     pub corpora: Option<PathBuf>,
     pub xrefs_cache: Option<PathBuf>,
-    /// Where `ps4-abi hints` writes each library's name hints (ABI-42), when it has.
+    /// Where `ps4-abi hints` writes each library's name hints (ps4-abi ABI-42), when it has.
     pub hints: Option<PathBuf>,
-    /// The version to start at, else the reference (decision-29 §7).
+    /// The version to start at, else the reference (ps4-abi decision-29 §7).
     pub platform: Option<String>,
     pub firmware: Option<String>,
     /// FreeBSD pages read beside the pinned trees', each a tree's root and its label: a test's own
     /// page for its own module, where no pinned tree has one.
     pub freebsd_pages: Vec<(PathBuf, String)>,
     /// How long Ghidra's decomp may take to start, or to read one function, before it is killed
-    /// and the C says why (ABI-136.5).
+    /// and the C says why (ps4-abi ABI-136.5).
     pub decomp_timeout: std::time::Duration,
     /// The pinned tools, as the front end located them ([`Settings::located`]).
     pub settings: Settings,
@@ -144,7 +144,7 @@ impl Inputs {
 }
 
 /// `relative` under `root`, and `relative` itself where `root` is the working directory: a path a
-/// front end may show, which never names where the repository lies on the host (ABI-136.4).
+/// front end may show, which never names where the repository lies on the host (ps4-abi ABI-136.4).
 pub fn under(root: &Path, relative: impl AsRef<Path>) -> PathBuf {
     if root.as_os_str().is_empty() || root == Path::new(".") {
         relative.as_ref().to_path_buf()
@@ -156,7 +156,7 @@ pub fn under(root: &Path, relative: impl AsRef<Path>) -> PathBuf {
 /// [`open`] over `library`'s names file and measurement in `inputs.root`: `names/<library>.yaml`
 /// beside `measured/<library>.json`. With `inputs.root` the working directory, every path the
 /// workbench shows (the bar, a save, the header's provenance) is relative to the repository, so no
-/// front end is answered where it lies on the host (ABI-136.4).
+/// front end is answered where it lies on the host (ps4-abi ABI-136.4).
 pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String> {
     let names = under(&inputs.root, format!("names/{library}.yaml"));
     let measured = under(&inputs.root, format!("measured/{library}.json"));
@@ -175,24 +175,24 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     let settings = &inputs.settings;
     let path = NamesPath::new(names)?;
     let mut session = Session::open(path, measured)?.with_tools(Tools::new(settings.clone()));
-    // decision-38: a person's names for the code of each image, beside names/.
+    // ps4-abi decision-38: a person's names for the code of each image, beside names/.
     session = session.with_annotations(&under(root, atlas_choices::annotations::DIR))?;
     let external = under(root, "external/ps4libdoc");
     if external.is_dir() {
         session = session.with_external(&external)?;
     }
-    // decision-15, ABI-49: FreeBSD's manual pages from every tree pins.toml pins, in its order.
+    // ps4-abi decision-15, ABI-49: FreeBSD's manual pages from every tree pins.toml pins, in its order.
     let trees = if inputs.pinned_pages {
         settings.trees.clone()
     } else {
         Vec::new()
     };
-    // ABI-53: the syscall table of the first tree, for the names an argument's flow proposes.
+    // ps4-abi ABI-53: the syscall table of the first tree, for the names an argument's flow proposes.
     if let Some(tree) = trees.first() {
         let master = tree.checkout()?.join("sys/kern/syscalls.master");
         session = session.with_syscalls(&master, tree.short())?;
     }
-    // decision-20: every tree's headers, laid out by the pinned LLVM, propose a layout's fields.
+    // ps4-abi decision-20: every tree's headers, laid out by the pinned LLVM, propose a layout's fields.
     let llvm = settings.bin.clone();
     session = session.with_freebsd_headers(trees.clone(), llvm);
     let mut code = Code::open(&inputs.modules, session.measured()).with_home(inputs.home.clone());
@@ -204,8 +204,8 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     for (dir, label) in &inputs.freebsd_pages {
         session = session.with_freebsd(dir, label)?;
     }
-    // decision-24: FreeBSD's descriptions, as `ps4-abi generate` reads them.
-    // decision-40: a tree given beside the pinned ones (serve's fixtures) is matched and carried from
+    // ps4-abi decision-24: FreeBSD's descriptions, as `ps4-abi generate` reads them.
+    // ps4-abi decision-40: a tree given beside the pinned ones (serve's fixtures) is matched and carried from
     // as they are, pinned at the commit its label names.
     let mut docs = atlas_external::freebsd_doc::Docs::load(
         &trees,
@@ -216,7 +216,7 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         docs = docs.and_then(|d| d.with_tree(dir, label, &commit));
     }
     session = session.with_docs(docs);
-    // decision-29 §7: every opening starts at the reference, unless it names another version.
+    // ps4-abi decision-29 §7: every opening starts at the reference, unless it names another version.
     if inputs.platform.is_some() || inputs.firmware.is_some() {
         let mut to = session.selection().clone();
         if let Some(platform) = &inputs.platform {
@@ -230,7 +230,7 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         }
         session.select(to)?;
     }
-    // ABI-42: name hints, when `ps4-abi hints` has written them for this library.
+    // ps4-abi ABI-42: name hints, when `ps4-abi hints` has written them for this library.
     if let Some(dir) = &inputs.hints {
         let library = session.measured()["library"]
             .as_str()
@@ -247,7 +247,7 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         let known = atlas_external::ps4libdoc::known_names("", "", &external)?;
         code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
     }
-    // ABI-82: the C, read by the pinned Ghidra decompiler when first asked for (decision-25).
+    // ps4-abi ABI-82: the C, read by the pinned Ghidra decompiler when first asked for (ps4-abi decision-25).
     code = code
         .with_ghidra(settings.decomp.clone())
         .with_timeout(inputs.decomp_timeout);

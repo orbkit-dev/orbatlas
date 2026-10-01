@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `annotations/<platform>/<firmware>/<library>.yaml` (decision-38, ABI-153): a person's names for
+//! `annotations/<platform>/<firmware>/<library>.yaml` (ps4-abi decision-38, ABI-153): a person's names for
 //! Sony's code read in the decompiler — locals, unexported functions, global state — keyed to one
 //! exact image by its sha256. Read, written and checked here; `docs/annotations-schema.md` is the
 //! specification, including the table of every refusal. ⚠ Nothing here reaches a header, and the
-//! site never reads it (decision-34).
+//! site never reads it (ps4-abi decision-34).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -31,7 +31,7 @@ const TOP_KEYS: &[&str] = &[
 ];
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = &["functions", "locals", "globals", "structures"];
-/// An image structure (ABI-166): a type of this image, laid out, at no address.
+/// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
 const STRUCTURE_KEYS: &[&str] = &["name", "size", "fields", "sources", "note"];
 const FUNCTION_KEYS: &[&str] = &["address", "name", "sources", "note"];
 const LOCAL_KEYS: &[&str] = &[
@@ -240,7 +240,7 @@ pub struct GlobalField {
 }
 
 /// A structure a person laid over `[at, at + size)` of the image's data, or a plain scalar
-/// global there (ABI-136.9): one value, its name in `structure`, its type in `ty` where given, no
+/// global there (ps4-abi ABI-136.9): one value, its name in `structure`, its type in `ty` where given, no
 /// fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Global {
@@ -269,7 +269,7 @@ impl Global {
     }
 }
 
-/// A structure of this image a local may be typed as (ABI-166): its name, its size and its fields,
+/// A structure of this image a local may be typed as (ps4-abi ABI-166): its name, its size and its fields,
 /// laid out as a global structure's are, at no address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageStructure {
@@ -388,7 +388,7 @@ pub fn sha256_of(doc: &Map<String, Value>) -> Option<&str> {
 }
 
 /// What `doc` says, where it is for the image whose bytes hash to `sha256`; else why it is refused,
-/// and then nothing of it applies (decision-38).
+/// and then nothing of it applies (ps4-abi decision-38).
 pub fn for_image(doc: &Map<String, Value>, sha256: &str) -> Result<Annotations, String> {
     match sha256_of(doc) {
         Some(s) if s == sha256 => Ok(Annotations::of(doc)),
@@ -603,7 +603,7 @@ impl Faults {
 /// A type as names/ spells one: words and stars, the first a word.
 fn is_type_spelling(t: &str) -> bool {
     let t = t.trim();
-    // ABI-166: a local's array, as names/ spells a field's: `uint8_t [64]`.
+    // ps4-abi ABI-166: a local's array, as names/ spells a field's: `uint8_t [64]`.
     let t = atlas_shared::types::array(t).map_or(t, |(base, _)| base);
     t.chars()
         .next()
@@ -771,7 +771,7 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
         .into_iter()
         .map(|s| (s.name, s.size))
         .collect();
-    // Per function, the stack range each typed local covers (ABI-166).
+    // Per function, the stack range each typed local covers (ps4-abi ABI-166).
     let mut stack: BTreeMap<u64, Vec<(i64, i64, String)>> = BTreeMap::new();
     for (i, entry) in items(doc, "locals").iter().enumerate() {
         let at = format!("locals[{i}]");
@@ -827,7 +827,7 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                 }
             }
         }
-        // ABI-166: two stack locals of one function that overlap give decomp no C at all.
+        // ps4-abi ABI-166: two stack locals of one function that overlap give decomp no C at all.
         if let (Some(func), Some(Storage::Stack { offset }), Some(t)) = (function, storage, ty) {
             let tagless: BTreeMap<String, u64> = structures
                 .iter()
@@ -858,7 +858,7 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
     }
 }
 
-/// An image structure (ABI-166): a C identifier, a size above 0, and fields as a global
+/// An image structure (ps4-abi ABI-166): a C identifier, a size above 0, and fields as a global
 /// structure's, ascending, not overlapping, inside its size.
 fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
     let mut seen = BTreeSet::new();
@@ -892,7 +892,7 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
 }
 
 /// A global structure over an address range of the image's data, its fields by offset. Held here
-/// to its own shape, and to the measured accesses to its range (ABI-152) by
+/// to its own shape, and to the measured accesses to its range (ps4-abi ABI-152) by
 /// [`check_global_against`].
 fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Value>) {
     let mut ranges: Vec<(u64, u64, String)> = Vec::new();
@@ -908,7 +908,7 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
         };
         f.unknown_keys(&at, entry, GLOBAL_KEYS, "a global");
         // A structure is keyed by `structure`; a plain scalar by `name`, with an optional `type`
-        // and no fields (ABI-136.9).
+        // and no fields (ps4-abi ABI-136.9).
         let scalar = is_scalar(entry);
         if entry.contains_key("structure") && entry.contains_key("name") {
             f.add(
@@ -1027,15 +1027,15 @@ fn check_fields(f: &mut Faults, at: &str, entry: &Map<String, Value>, size: Opti
     }
 }
 
-/// The code of an access that begins inside a scalar global (ABI-136.9).
+/// The code of an access that begins inside a scalar global (ps4-abi ABI-136.9).
 pub const ACCESS_INSIDE_A_SCALAR: &str = "access-inside-a-scalar";
 
-/// Whether a global entry is a plain scalar: keyed by `name`, with no `structure` (ABI-136.9).
+/// Whether a global entry is a plain scalar: keyed by `name`, with no `structure` (ps4-abi ABI-136.9).
 pub fn is_scalar(entry: &Map<String, Value>) -> bool {
     !entry.contains_key("structure") && entry.contains_key("name")
 }
 
-/// Every measured access that touches `[start, end)` of the image's data, from `globals` (ABI-152's
+/// Every measured access that touches `[start, end)` of the image's data, from `globals` (ps4-abi ABI-152's
 /// `globals` of measured/<lib>.json): the address it begins at, and the access as measured.
 pub fn accesses_touching(globals: &Value, start: u64, end: u64) -> Vec<(u64, &Value)> {
     let mut out = Vec::new();
@@ -1053,8 +1053,8 @@ pub fn accesses_touching(globals: &Value, start: u64, end: u64) -> Vec<(u64, &Va
     out
 }
 
-/// A global structure held to the measured accesses to its range (ABI-152), by the rules a layout
-/// of names/ is held to its accesses (decision-21, `names::access_starts`, `names::crosses_field`):
+/// A global structure held to the measured accesses to its range (ps4-abi ABI-152), by the rules a layout
+/// of names/ is held to its accesses (ps4-abi decision-21, `names::access_starts`, `names::crosses_field`):
 /// every field begins where an access began, no access crosses a field's boundary, no access runs
 /// across the range's edge, and a range no access touches is no structure of this image. With no
 /// measurement (`globals` `None`), nothing is held.
@@ -1128,7 +1128,7 @@ pub fn check_global_against(
         .collect();
     let shown = |a: &Access| a.at.clone().unwrap_or_else(|| "?".into());
     // A scalar is one value: it begins where an access began, and every access to it begins there
-    // too; an access inside it makes it a structure (ABI-136.9).
+    // too; an access inside it makes it a structure (ps4-abi ABI-136.9).
     if scalar && f.0.is_empty() && !inside.is_empty() {
         if !starts.contains(&0) {
             f.add(

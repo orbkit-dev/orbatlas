@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 
 use crate::names;
 
-/// The pending code of a names entry an older version contradicts (decision-29 §2).
+/// The pending code of a names entry an older version contradicts (ps4-abi decision-29 §2).
 pub const DIFFERS: &str = "differs-in-older-version";
 
 // decision-3 (amended, ATL-5.7): the conventions atlas-measure writes measured/ by, one copy.
@@ -28,7 +28,7 @@ const CODE: &str = "corpus-contradicts-measured";
 
 /// Every disagreement between the callee's measured file and one corpus's file, as where, a code
 /// and a sentence: the corpus was measured against another image, or it records a ceiling below the
-/// callee's floor. A floor from a run that answered calls (ABI-144) has its own code,
+/// callee's floor. A floor from a run that answered calls (ps4-abi ABI-144) has its own code,
 /// `answered-floor-above-ceiling`; every other is `corpus-contradicts-measured`.
 pub fn corpus_contradictions(
     measured: &Value,
@@ -102,7 +102,7 @@ pub fn corpus_contradictions(
 
 /// The measured document as the checker and the generator read it, with every corpus beside it:
 /// a function with no ceiling of its own takes the strongest corpus's, which names its corpus in
-/// its `source` (decision-10). `corpora` in any order.
+/// its `source` (ps4-abi decision-10). `corpora` in any order.
 pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
     let mut doc = measured.clone();
     let mut ordered: Vec<&Value> = corpora.iter().collect();
@@ -122,8 +122,8 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
             let Some(record) = read::<Callers>(record).filter(|_| target.is_object()) else {
                 continue;
             };
-            // Each fact the callee's file lacks, from the strongest corpus that has it (ABI-38 and
-            // ABI-39 added the float ceiling and the callers' use of the return value).
+            // Each fact the callee's file lacks, from the strongest corpus that has it (ps4-abi ABI-38 and
+            // ps4-abi ABI-39 added the float ceiling and the callers' use of the return value).
             for (key, bounds) in [
                 ("arity", &record.arity),
                 ("float_arity", &record.float_arity),
@@ -148,7 +148,7 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
                     target["caller_classes"] = json!(classes);
                 }
             }
-            // ABI-54: the usage protocol is kept per corpus, never merged into the callee's: each
+            // ps4-abi ABI-54: the usage protocol is kept per corpus, never merged into the callee's: each
             // corpus's is listed beside it, strongest first, naming its file.
             if let Some(usage) = &record.usage {
                 if !target["usage_by_corpus"].is_array() {
@@ -170,7 +170,7 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
                 }
             }
         }
-        // ABI-48: a pair of layouts one object was passed to, which the callee's file lacks, from
+        // ps4-abi ABI-48: a pair of layouts one object was passed to, which the callee's file lacks, from
         // the strongest corpus that shows it, naming its file.
         for (key, record) in corpus["structures"].as_object().into_iter().flatten() {
             let Some(shared) = read::<CallerStructure>(record).and_then(|r| r.shared_objects)
@@ -208,7 +208,7 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
     doc
 }
 
-// --- a console's run (decision-9) ---------------------------------------------------------------
+// --- a console's run (ps4-abi decision-9) ---------------------------------------------------------------
 
 /// Every disagreement between an image's measurement and a console's, for the structures both have.
 /// ⚠ The image's extent is a lower bound and the console's is exact for its call, so the image
@@ -282,7 +282,7 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
                 "holes": [],
             });
         }
-        // A run ps4-abi recorded is known by its binary's sha256 (decision-26).
+        // A run ps4-abi recorded is known by its binary's sha256 (ps4-abi decision-26).
         let runs: Vec<String> = size
             .runs
             .iter()
@@ -299,7 +299,7 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
         ));
         let rec = &mut doc["structures"][key];
         // The image's own write extent stays beside the console's exact one, so both can be shown
-        // (doc-5 §7.3). The image's access extent stays as it is: another measurement (ABI-151).
+        // (ps4-abi doc-5 §7.3). The image's access extent stays as it is: another measurement (ps4-abi ABI-151).
         if rec["write_extent"].is_object() {
             rec["image_write_extent"] = rec["write_extent"].clone();
         }
@@ -310,7 +310,7 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
         }
     }
     // A console's read floor, beside the layout the image measured: a floor on what the call reads,
-    // never a size, so nothing checks against it; it is shown (doc-5 §7.3).
+    // never a size, so nothing checks against it; it is shown (ps4-abi doc-5 §7.3).
     for (key, hw) in hardware["read_floors"].as_object().into_iter().flatten() {
         if let Some(rec) = doc["structures"]
             .get_mut(key)
@@ -324,7 +324,7 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
     doc
 }
 
-/// The integer floor of `record` as FreeBSD's syscall table corroborates it (ABI-89, decision-28),
+/// The integer floor of `record` as FreeBSD's syscall table corroborates it (ps4-abi ABI-89, decision-28),
 /// by atlas-shared's rule. ⚠ That rule reads the floor as JSON, in a module hashed into the measuring
 /// digest: the typed floor is written back for it, the same fragment, until ATL-7.7 types it.
 pub fn corroborated_floor(record: &Function) -> Option<u64> {
@@ -336,14 +336,14 @@ pub fn corroborated(floor: Option<&Floor>) -> Option<u64> {
     atlas_shared::measured::corroborated_floor(&serde_json::to_value(floor?).ok()?)
 }
 
-// --- the return a measurement establishes (ABI-18, ABI-28, ABI-43) ------------------------------
+// --- the return a measurement establishes (ps4-abi ABI-18, ABI-28, ABI-43) ------------------------------
 
 /// The return the generator declares (atlas-generate), as a width or an address, and what it rests
-/// on: the rule a names entry's return type is held to as well (ABI-97).
+/// on: the rule a names entry's return type is held to as well (ps4-abi ABI-97).
 pub fn measured_return(record: &impl FunctionRecord) -> Option<(names::MeasuredReturn, String)> {
     use names::MeasuredReturn::{Address, Bits};
     let record = record.function();
-    // The errno-wrapper template returns eax: its callee's result, or 0x80020000 | errno (ABI-43).
+    // The errno-wrapper template returns eax: its callee's result, or 0x80020000 | errno (ps4-abi ABI-43).
     if let Some(w) = record.errno_wrapper.clone() {
         let shown = |s: Option<String>| s.unwrap_or_else(|| "null".to_string());
         return Some((

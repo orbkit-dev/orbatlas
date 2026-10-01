@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The public site (decision-34, ABI-135): [`crate::reader`]'s data rendered into static pages by
+//! The public site (ps4-abi decision-34, ABI-135): [`crate::reader`]'s data rendered into static pages by
 //! the templates in `site/`, and every file held to what may be published before it is given out.
 //! docs/site.md, docs/guide/publishing-the-site.md.
 //!
 //! ⚠ Rendering computes no fact: every number, word and link target is a field of the reader's
-//! structs, which the local workbench serves too (ABI-136), so its reader draws the same pages. And
+//! structs, which the local workbench serves too (ps4-abi ABI-136), so its reader draws the same pages. And
 //! nothing leaves [`build`] that [`leaks`] finds Sony's code, a host's path, a raw capture or
 //! FreeBSD's prose in.
 
@@ -375,7 +375,7 @@ fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, St
 }
 
 /// The evidence behind a function's facts, a list item each, from the reader's data rather than the
-/// manual page, which states only the facts (ABI-141).
+/// manual page, which states only the facts (ps4-abi ABI-141).
 fn evidence(f: &FunctionPage) -> String {
     f.evidence
         .iter()
@@ -605,7 +605,7 @@ fn inline(s: &str) -> String {
 }
 
 /// The libc report ([`reader::LIBC_REPORT`]): what `include/libc-report.md` says, each export at its
-/// anchor, which a row linked by libc links to (ABI-145).
+/// anchor, which a row linked by libc links to (ps4-abi ABI-145).
 fn libc_report(site: &Site) -> Result<String, String> {
     let root = root_of(reader::LIBC_REPORT);
     let r = &site.libc;
@@ -759,7 +759,7 @@ pub fn build(
 // --- what never leaves ----------------------------------------------------------------------------
 
 /// What may not reach the site beyond what [`leaks`] knows by its shape: the host's own paths, and
-/// every run of [`SHINGLE`] words of each FreeBSD page the site references (decision-34 §4, §5).
+/// every run of [`SHINGLE`] words of each FreeBSD page the site references (ps4-abi decision-34 §4, §5).
 #[derive(Debug, Clone, Default)]
 pub struct Forbidden {
     pub host: Vec<String>,
@@ -826,7 +826,7 @@ impl Forbidden {
     }
 
     /// Every run of words of `carried`, sections a manual page carries from FreeBSD's page marked
-    /// and under its notice (decision-40), taken off what may not be published: the rest of the
+    /// and under its notice (ps4-abi decision-40), taken off what may not be published: the rest of the
     /// page still may not.
     pub fn allow(&mut self, carried: &[String]) {
         for text in carried {
@@ -1150,10 +1150,10 @@ fn freebsd_text(text: &str, forbidden: &Forbidden) -> Option<String> {
         .map(|run| run.join(" "))
 }
 
-/// Everything in `files` decision-34 keeps off the site, at most one of each kind per file: Sony's
+/// Everything in `files` ps4-abi decision-34 keeps off the site, at most one of each kind per file: Sony's
 /// code (a listing's lines, Ghidra's C, instruction bytes), a host's path, a raw capture's line, and
 /// FreeBSD's prose. ⚠ The headers under `include/` are exempt from the last only: they carry
-/// FreeBSD's one-line descriptions, under its licence and attributed (decision-24).
+/// FreeBSD's one-line descriptions, under its licence and attributed (ps4-abi decision-24).
 pub fn leaks(files: &BTreeMap<String, Vec<u8>>, forbidden: &Forbidden) -> Vec<Leak> {
     let mut out = Vec::new();
     for (path, bytes) in files {
@@ -1216,7 +1216,7 @@ mod tests {
         assert_eq!("../", root_of("libkernel/sceKernelUsleep.html"));
     }
 
-    /// decision-40: a carried section may be published, and the rest of its page still may not.
+    /// ps4-abi decision-40: a carried section may be published, and the rest of its page still may not.
     #[test]
     fn a_carried_section_is_allowed_and_the_rest_of_its_page_is_not() {
         let carried = "one two three four five six seven eight nine ten";

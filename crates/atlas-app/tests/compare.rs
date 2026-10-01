@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-120, decision-29 §7: a compare of the version selected with another — a firmware or an SDK
+//! ps4-abi ABI-120, decision-29 §7: a compare of the version selected with another — a firmware or an SDK
 //! arm — over a synthetic second firmware only: two builds of tiny.c (-DTINY_VERSIONS) that export
 //! the same functions and differ in one, sceTinyGrows (3 arguments, or 4 with
 //! -DTINY_VERSIONS_NEWER), and tiny's gated sceTinySdkGate. ⚠ No real second-firmware data exists
-//! (ABI-122).
+//! (ps4-abi ABI-122).
 //!
 //! Every behaviour is paired with its control: two identical builds list nothing and mark nothing,
 //! and a function with no gate offers no arm.

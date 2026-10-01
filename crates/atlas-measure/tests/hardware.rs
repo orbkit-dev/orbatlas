@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console runs into `measured/hardware/` (ABI-23, decision-9): that ps4-abi's committed files
+//! Console runs into `measured/hardware/` (ps4-abi ABI-23, decision-9): that ps4-abi's committed files
 //! (atlas_testkit::reference) are what its committed klogs give, that every claim a run record makes is checked
 //! against its log, and that the validator refuses what the schema forbids. That the names checker
 //! and the generator refuse a console and an image that disagree is atlas-choices' and
@@ -132,7 +132,7 @@ fn every_committed_file_is_valid() {
     }
 }
 
-/// ABI-23 AC4: what the runs were for, landed.
+/// ps4-abi ABI-23 AC4: what the runs were for, landed.
 #[test]
 fn the_abi8_extents_the_abi9_floor_and_the_void_pad_results_land() {
     let kernel = committed("libkernel.json");
@@ -234,7 +234,7 @@ fn a_floor_its_probes_do_not_show_is_refused() {
     );
 }
 
-/// ABI-93: a flat run is orbsdk's harness, and its floor keeps orbsdk's method, byte for byte (the
+/// ps4-abi ABI-93: a flat run is orbsdk's harness, and its floor keeps orbsdk's method, byte for byte (the
 /// committed files above hold every byte of it). The control: the same run with a ps4-abi probe line
 /// planted in its search is refused, so the method cannot follow a line a flat run does not print.
 #[test]
@@ -501,7 +501,7 @@ fn a_committed_hardware_file_is_found_by_path() {
     assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());
 }
 
-// --- ABI-27: a run that stamps its own provenance ------------------------------------------------
+// --- ps4-abi ABI-27: a run that stamps its own provenance ------------------------------------------------
 
 const STAMPED: &str = "2026-09-24-orb91";
 
@@ -557,7 +557,7 @@ fn a_stamp_that_disagrees_with_its_record_is_refused() {
     );
 }
 
-// --- ABI-90: every run is held to the reference firmware --------------------------------------------
+// --- ps4-abi ABI-90: every run is held to the reference firmware --------------------------------------------
 
 use atlas_measure::firmware;
 
@@ -783,7 +783,7 @@ fn the_newer_line_forms_parse() {
     .is_err());
 }
 
-// --- ABI-27 AC3: bytes the harness sets itself -----------------------------------------------------
+// --- ps4-abi ABI-27 AC3: bytes the harness sets itself -----------------------------------------------------
 
 const SWVER: &str = "2026-09-24-orb93a";
 const SWVER_KEY: &str = "libkernel:Mv1zUObHvXI:arg0";
@@ -829,7 +829,7 @@ fn an_input_inside_what_was_written_is_refused() {
     );
 }
 
-/// ABI-128: an SDK value has one shape, defined once (atlas-measure's `validate::is_sdk`), so a run's
+/// ps4-abi ABI-128: an SDK value has one shape, defined once (atlas-measure's `validate::is_sdk`), so a run's
 /// stamp and the validator accept the same values: each value below is accepted by both or refused
 /// by both, and both kinds occur. The control: a second definition planted beside the sources is
 /// counted.

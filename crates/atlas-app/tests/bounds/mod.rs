@@ -14,7 +14,7 @@ pub const IME_FIXED: &[&str] = &["WmYDzdC4EHI", "RPydv-Jr1bc", "ziPDcIjO0Vk"];
 
 /// The measured file at `path` rewritten with each of `nids`' integer ceiling at its floor, and its
 /// float and stack ceilings at 0: bounds a test writes so a fixed list is exact rather than pending
-/// (ABI-97, option D). ⚠ A scratch copy only, never under measured/.
+/// (ps4-abi ABI-97, option D). ⚠ A scratch copy only, never under measured/.
 pub fn plant_exact(path: &Path, nids: &[&str]) {
     let mut doc: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("the measured copy"))

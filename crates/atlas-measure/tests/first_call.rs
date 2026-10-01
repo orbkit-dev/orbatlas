@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-100: a first call is one nothing the probe emulated came before, as probe-core records it,
+//! ps4-abi ABI-100: a first call is one nothing the probe emulated came before, as probe-core records it,
 //! not one where no argument register holds the clobber marker. tiny.c built with
 //! `TINY_REWRITE_CALLER` has `tiny_six_after_a_call`, which calls fnTwoArgs and then fnSixArgs with
 //! all six registers written again, and `tiny_six_first`, which calls fnSixArgs first: the control.
@@ -66,7 +66,7 @@ fn a_call_after_an_emulated_one_is_no_first_call_though_every_register_was_rewri
         .expect("fnSixArgs has callers");
     assert_eq!(2, callers.len(), "{callers:#?}");
     // Every register was written again, so nothing holds the marker at either call: the clobber set
-    // cannot tell the two apart, which is what the rule before ABI-100 read.
+    // cannot tell the two apart, which is what the rule before ps4-abi ABI-100 read.
     for c in callers {
         assert_eq!(Some(6), c["sound_ceiling"].as_u64(), "{c:#}");
     }

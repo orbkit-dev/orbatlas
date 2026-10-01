@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Which titles a caller corpus may hold (decision-10, -13), carried from ps4-abi's
+//! Which titles a caller corpus may hold (ps4-abi decision-10, -13), carried from ps4-abi's
 //! tests/callsites.rs with `check_scope`, which moved here from the call-site reader (ATL-5.5). The
 //! call sites themselves are atlas-image's tests.
 

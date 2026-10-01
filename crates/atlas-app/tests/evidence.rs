@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-70, doc-5 §3.2–§3.4: the header block, one findings line in full, and the code's marks and
+//! ps4-abi ABI-70, doc-5 §3.2–§3.4: the header block, one findings line in full, and the code's marks and
 //! their findings linking each other. Each check
 //! has a control; every one works on a scratch copy of names/.
 
@@ -35,7 +35,7 @@ impl Scratch {
             N.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
-        // The runs a names entry cites are found beside names/ (ABI-57), so the scratch tree sees
+        // The runs a names entry cites are found beside names/ (ps4-abi ABI-57), so the scratch tree sees
         // the repository's own.
         std::os::unix::fs::symlink(root().join("hardware"), dir.join("hardware")).expect("link");
         Scratch(dir)
@@ -70,7 +70,7 @@ fn ime(dir: &Path, external: bool) -> Session {
 
 // --- AC2: the block the header carries --------------------------------------------------------------
 
-/// FreeBSD's descriptions as `ps4-abi generate` loads them (decision-24), once.
+/// FreeBSD's descriptions as `ps4-abi generate` loads them (ps4-abi decision-24), once.
 fn docs() -> atlas_external::freebsd_doc::Docs {
     static DOCS: std::sync::OnceLock<atlas_external::freebsd_doc::Docs> =
         std::sync::OnceLock::new();
@@ -108,7 +108,7 @@ fn header(dir: &Path, library: &str) -> String {
 fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let dir = Scratch::new("block");
     let mut wb = Workbench::new(ime(&dir.0, true).with_docs(Ok(docs())));
-    // A person's doc (decision-24), so the block carries a /** */ block too.
+    // A person's doc (ps4-abi decision-24), so the block carries a /** */ block too.
     wb.session
         .set_doc(PANEL_SIZE, None, "Writes the panel's size.")
         .expect("a doc");
@@ -141,7 +141,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
         "the block is not the header's:\n{}\n--- header:\n{generated}",
         block.join("\n")
     );
-    // Its three pointers rest on a floor alone, so it is pending (ABI-97, option D): the block is
+    // Its three pointers rest on a floor alone, so it is pending (ps4-abi ABI-97, option D): the block is
     // the header's `()` pair, with the list the names file proposes above it.
     assert_eq!(
         Some("#endif"),
@@ -167,7 +167,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
         "the doc block: {block:?}"
     );
 
-    // FreeBSD's description (decision-24): sceKernelMunmap, with the same descriptions the
+    // FreeBSD's description (ps4-abi decision-24): sceKernelMunmap, with the same descriptions the
     // generator reads. The control: a session without them says so, and its block is not the
     // header's.
     std::fs::copy(
@@ -213,7 +213,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     assert!(!block.iter().any(|l| l == "/**"));
     assert!(!kernel_header.contains(&format!("\n{}\n", block[from..].join("\n"))));
 
-    // A function no names entry declares, declared from its measurement alone (decision-14): in
+    // A function no names entry declares, declared from its measurement alone (ps4-abi decision-14): in
     // libSceKeyboard, which nothing names.
     let keyboard = header(&dir.0, "libSceKeyboard");
     let other = Workbench::new(

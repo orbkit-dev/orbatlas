@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The code behind the evidence (ABI-46, doc-5 §3.3): one function's disassembly from the user's own
+//! The code behind the evidence (ps4-abi ABI-46, doc-5 §3.3): one function's disassembly from the user's own
 //! image, as structured lines a terminal only has to draw. Every address that can be named is named:
 //! an export of the image, an import through its PLT entry or GOT slot, a syscall by its number and
 //! FreeBSD's name, a string in the module by its text, and the errno template's parts. What the
@@ -284,7 +284,7 @@ fn static_syscall(insns: &[Instruction], index: usize, targets: &BTreeSet<u64>) 
 }
 
 /// Every syscall number the instruction stream of `image` loads into `eax` before a `syscall`, read
-/// as a listing reads it, over every export and every function start `.eh_frame` lists (ABI-80).
+/// as a listing reads it, over every export and every function start `.eh_frame` lists (ps4-abi ABI-80).
 pub fn syscall_numbers(image: &Image) -> BTreeSet<u64> {
     let mut out = BTreeSet::new();
     let ranges = image.exports().keys().map(|a| (*a, None)).chain(
@@ -308,7 +308,7 @@ pub fn syscall_numbers(image: &Image) -> BTreeSet<u64> {
     out
 }
 
-/// The SDK version a raw value is commonly read as, for display only (decision-29 §5: no rule from
+/// The SDK version a raw value is commonly read as, for display only (ps4-abi decision-29 §5: no rule from
 /// a value to a version is claimed): `0x05000000` → `5.00`.
 pub fn sdk_display(raw: &str) -> Option<String> {
     let v = u32::from_str_radix(raw.strip_prefix("0x")?, 16).ok()?;
@@ -328,7 +328,7 @@ pub fn gate_words(gate: &Gate) -> Option<String> {
     ))
 }
 
-/// Per instruction of the function at `address`, what the SDK gates in it say (ABI-112): the call
+/// Per instruction of the function at `address`, what the SDK gates in it say (ps4-abi ABI-112): the call
 /// that asks for the SDK, the compare and the branch. Gates are read from every measured function's
 /// record, since a gate in a callee is recorded on its caller.
 fn gate_notes(measured: &Value, address: u64) -> BTreeMap<u64, String> {
@@ -385,7 +385,7 @@ pub fn list(
 }
 
 /// The listing of the function `[start, end)` of `image`, one nothing measured: every instruction
-/// in the range, decoded linearly, as `.eh_frame` bounds it (ABI-65, a caller's code at a call). It
+/// in the range, decoded linearly, as `.eh_frame` bounds it (ps4-abi ABI-65, a caller's code at a call). It
 /// is labelled `fn_<start>` unless the image exports it.
 pub fn list_range(
     image: &Image,
@@ -399,7 +399,7 @@ pub fn list_range(
 }
 
 /// The listing of the function the image exports as `nid`, found by its own export table: the code
-/// of a library nothing measures (ABI-136.22), so no mark of a measurement is drawn.
+/// of a library nothing measures (ps4-abi ABI-136.22), so no mark of a measurement is drawn.
 pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line>, String> {
     let address = image
         .export_address(nid)
@@ -447,7 +447,7 @@ fn list_to(
     let (start, end) = (address, insns.last().map_or(address, Instruction::next_ip));
     let starts: BTreeSet<u64> = insns.iter().map(Instruction::ip).collect();
 
-    // The errno template (ABI-43): its callee's call, and its failure path of seven instructions.
+    // The errno template (ps4-abi ABI-43): its callee's call, and its failure path of seven instructions.
     let errno = naming.errno.and_then(|recognise| recognise(image, address));
     let failure = errno.and_then(|_| match insns.get(4).map(Instruction::mnemonic) {
         Some(Mnemonic::Js) => insns.get(4).and_then(direct_target),
@@ -649,7 +649,7 @@ fn list_to(
                 spans.push(span(SpanKind::Name, format!("\"{text}\"")));
             }
         }
-        // An SDK gate's parts (ABI-112).
+        // An SDK gate's parts (ps4-abi ABI-112).
         if let Some(text) = gate_notes.get(&ip) {
             comment(&mut spans, text.clone());
         }
@@ -719,7 +719,7 @@ fn list_to(
             marks: marks.remove(&ip).into_iter().flatten().collect(),
         });
 
-        // Where each argument went at this call (ABI-53).
+        // Where each argument went at this call (ps4-abi ABI-53).
         if let Some(edges) = flows.get(&ip) {
             // An unmoved value is shown only below the arity: above it, a register the function
             // never touched reaches every callee.

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A caller corpus's file (decision-10), and the word no file may carry: padding.
+//! A caller corpus's file (ps4-abi decision-10), and the word no file may carry: padding.
 
 use super::*;
 
@@ -13,7 +13,7 @@ pub(super) fn is_padding(s: &str) -> bool {
 /// can tell those apart. So no key in the file is called `padding` and no string value in it *is*
 /// the word. A note reading "may be padding or a field this call had no value for" is the honest
 /// sentence and stays legal; a field that asserts padding cannot be written at all.
-/// The same refusal for another schema's document (the hardware files, decision-9).
+/// The same refusal for another schema's document (the hardware files, ps4-abi decision-9).
 pub fn padding_faults(doc: &Value) -> Vec<Fault> {
     let mut c = Checker {
         under_measured: false,
@@ -55,7 +55,7 @@ pub(super) fn check_no_padding(c: &mut Checker, at: &str, node: &Value) {
     }
 }
 
-/// Every fault in a caller-corpus file, `ps4-abi-callers/2` (decision-10, ABI-25).
+/// Every fault in a caller-corpus file, `ps4-abi-callers/2` (ps4-abi decision-10, ABI-25).
 pub fn check_corpus(doc: &Value) -> Vec<Fault> {
     let mut c = Checker {
         under_measured: true,
@@ -219,7 +219,7 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
 }
 
 impl Checker {
-    /// What callers did with a function's return value (ABI-28): counts, and never a type. ⚠ The
+    /// What callers did with a function's return value (ps4-abi ABI-28): counts, and never a type. ⚠ The
     /// counts must add up to the sites examined, and no key may claim a type, signedness or
     /// pointer-ness, which the strict key list refuses.
     pub(super) fn return_use(&mut self, at: &str, value: &Value) {
@@ -290,7 +290,7 @@ impl Checker {
         }
     }
 
-    /// The usage protocol (ABI-54): per side, NIDs with how many of `sites` had each in their
+    /// The usage protocol (ps4-abi ABI-54): per side, NIDs with how many of `sites` had each in their
     /// window, most common first, and a sample among the function's callers.
     pub(super) fn usage(&mut self, at: &str, value: &Value, callers: Option<&BTreeSet<String>>) {
         let Some(u) = self.obj(

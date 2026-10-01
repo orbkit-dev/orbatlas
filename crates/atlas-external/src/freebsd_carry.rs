@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Sections of FreeBSD's page carried into a Sony function's manual page (decision-40): the page
-//! matched to the function, by measurement ([`crate::freebsd_doc::Docs::describe`], decision-24's
+//! Sections of FreeBSD's page carried into a Sony function's manual page (ps4-abi decision-40): the page
+//! matched to the function, by measurement ([`crate::freebsd_doc::Docs::describe`], ps4-abi decision-24's
 //! match) or by a person (`freebsd_page` in names/), and the sections a person chose to carry
 //! (`carry`). names/ holds only the choice; the text is transposed into
 //! `external/freebsd-man/sections/` from the pinned tree ([`transpose`]) and read back from there.
@@ -111,7 +111,7 @@ impl Match {
     }
 
     /// The sentence before every carried section: whose text it is, from which page at which commit,
-    /// and how the page was matched (decision-40). `licence_file` is the manual pages' file of
+    /// and how the page was matched (ps4-abi decision-40). `licence_file` is the manual pages' file of
     /// FreeBSD's notices, under `man/`.
     pub fn origin(&self, licence_file: &str) -> String {
         let how = if self.by_person {
@@ -190,7 +190,7 @@ pub fn matched(
 
 /// One paragraph of a section: its lines, split at a `.Pp` outside any list or display, a list kept
 /// with the paragraph that introduces it; and its id, the first 8 hex digits of the sha256 of its
-/// lines joined by newlines. The id is what names/ records (decision-40): it survives an edit of
+/// lines joined by newlines. The id is what names/ records (ps4-abi decision-40): it survives an edit of
 /// every other paragraph, and an edit of this one makes the choice refused, never silently changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Paragraph {
@@ -461,7 +461,7 @@ pub fn describe_page(m: &Match, text: &str) -> Option<Description> {
     })
 }
 
-/// The file, in [`DIR`], of the one-line descriptions of the pages persons matched (decision-40's
+/// The file, in [`DIR`], of the one-line descriptions of the pages persons matched (ps4-abi decision-40's
 /// amendment): the columns of the descriptions, one line per page, written only where there is one.
 pub const MATCHED: &str = "matched.tsv";
 
@@ -525,7 +525,7 @@ pub fn read_matched(man: &Path) -> Result<BTreeMap<(String, String), Description
     Ok(out)
 }
 
-/// Every file `ps4-abi external-freebsd-man` writes (decision-24, decision-40, decision-41), from
+/// Every file `ps4-abi external-freebsd-man` writes (ps4-abi decision-24, decision-40, decision-41), from
 /// `trees` (every tree `pins.toml` pins, in its order): the descriptions of every tree; the
 /// paragraphs carried and the one-line description of each page a person matched, as `wanted` says
 /// over the trees' [`Docs`] (what names/ carries and matches); and each constant family of
@@ -544,8 +544,8 @@ pub fn transpose(
     Ok(files)
 }
 
-/// FreeBSD's description of the function `nid` for its header's `.Nd` block (decision-24, and
-/// decision-40's amendment): none where `freebsd_page` is `none`; the page a person matched, its
+/// FreeBSD's description of the function `nid` for its header's `.Nd` block (ps4-abi decision-24, and
+/// ps4-abi decision-40's amendment): none where `freebsd_page` is `none`; the page a person matched, its
 /// one line, "matched by a person"; else the measurement's match ([`Docs::describe`]).
 pub fn description(
     docs: &Docs,

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-39, ABI-157: a person chooses a function's exact integer arity within the measured
+//! ps4-abi decision-39, ABI-157: a person chooses a function's exact integer arity within the measured
 //! bounds, with a source. The fixture is sceKernelRename's shape (libkernel 0x162e0): a floor of 2
 //! from syscall 128 through a corroborated thin wrapper, a ceiling of 3 from one caller that leaves
 //! rdx set. Its record is written here, laid over libSceIme's measurement so the generator has an
@@ -175,7 +175,7 @@ fn check_refuses_an_arity_the_measurement_or_the_list_contradicts() {
     assert!(codes(&names_with(entry(Some(extra)))).contains(&"unknown-key"));
 }
 
-/// A missing bound offers 0..6 on that side (decision-39): with no ceiling, 5 is within, 7 is not.
+/// A missing bound offers 0..6 on that side (ps4-abi decision-39): with no ceiling, 5 is within, 7 is not.
 #[test]
 fn a_missing_bound_leaves_the_registers_as_the_limit() {
     let mut record = measured()["functions"][nid(RENAME)].clone();

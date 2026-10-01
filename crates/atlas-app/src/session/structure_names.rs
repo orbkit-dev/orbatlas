@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: a structure's names from where its contents go (ABI-77, doc-5 §7.4).
+//! The session: a structure's names from where its contents go (ps4-abi ABI-77, doc-5 §7.4).
 
 use crate::*;
 
@@ -16,7 +16,7 @@ impl Session {
             .unwrap_or_else(|| nid.to_string())
     }
 
-    /// Names proposed for the field at `offset` of the layouts `keys` (ABI-77): the sourced name of
+    /// Names proposed for the field at `offset` of the layouts `keys` (ps4-abi ABI-77): the sourced name of
     /// the parameter its contents reach, with the chain as an `argument-flow` source, and the word a
     /// Sony log string prints it under, as a `sony-string` source. Each with what proposed it.
     pub fn field_proposals(&self, keys: &[String], offset: u64) -> Vec<(String, Value, String)> {
@@ -89,7 +89,7 @@ impl Session {
         out
     }
 
-    /// Why the field at `offset` of the layouts `keys` holds a pointer, where it does (ABI-77): its 8
+    /// Why the field at `offset` of the layouts `keys` holds a pointer, where it does (ps4-abi ABI-77): its 8
     /// bytes reach a parameter its callee's own measurement classes as a pointer.
     pub fn field_pointer(&self, keys: &[String], offset: u64) -> Option<String> {
         for key in keys {
@@ -149,7 +149,7 @@ impl Session {
         None
     }
 
-    /// Names proposed for the structure measured at `key` (ABI-77): the structure its function's
+    /// Names proposed for the structure measured at `key` (ps4-abi ABI-77): the structure its function's
     /// parameter is typed as in names/, or the one a function its pointer flows into types that
     /// parameter as, each with the chain as an `argument-flow` source.
     pub fn structure_proposals(&self, key: &str) -> Vec<(String, Value)> {
@@ -180,7 +180,7 @@ impl Session {
         }
         let func = &self.lib.measured["functions"][nid];
         for edge in func["flows"]["edges"].as_array().into_iter().flatten() {
-            // Only a value the function moved is one it passed on (ABI-53).
+            // Only a value the function moved is one it passed on (ps4-abi ABI-53).
             if edge["position"].as_u64() != Some(arg) || edge["moved"] != true {
                 continue;
             }
@@ -259,7 +259,7 @@ impl Session {
         self.set_source(key, Sourced::Structure, source)
     }
 
-    /// The sourced names of the parameter a flow edge reaches (ABI-53; ABI-77's field edges alike),
+    /// The sourced names of the parameter a flow edge reaches (ps4-abi ABI-53; ABI-77's field edges alike),
     /// each with the callee and what the name came from ([`atlas_generate::flows::param_names`]).
     pub(crate) fn edge_param_names(&self, edge: &Value) -> Vec<(String, String, String, Origin)> {
         let j = edge["callee_position"].as_u64().unwrap_or(0) as usize;
@@ -272,7 +272,7 @@ impl Session {
     }
 
     /// Name parameter `i` after the first name its argument's flow proposes, with the chain as its
-    /// source: the proposal is the tool's, the acceptance a person's (decision-18).
+    /// source: the proposal is the tool's, the acceptance a person's (ps4-abi decision-18).
     pub fn accept_flow(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
         let Some((name, _)) = self.flow_proposals(nid, i).into_iter().next() else {
             return refuse("no flow proposes a name for this parameter");

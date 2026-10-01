@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.8: what a front end marks while a person edits. The name check answered as a name is
+//! ps4-abi ABI-136.8: what a front end marks while a person edits. The name check answered as a name is
 //! typed is the one naming it makes: a name that hashes to the NID is said to, one that does not is
 //! refused naming both hashes, and naming refuses it the same. The unsaved edits are each entry's
 //! parts that differ from the file as read: an edit shows, an edit taken back does not, a save
@@ -151,7 +151,7 @@ fn the_unsaved_edits_are_the_parts_that_differ_from_the_file() {
 fn the_head_carries_each_manual_field_and_its_source() {
     let (_s, _f, mut wb) = workbench("head");
     let open = nid("sceXOpen");
-    // Each set with its source in one edit (ABI-136.19); the line alone is refused, and nothing of
+    // Each set with its source in one edit (ps4-abi ABI-136.19); the line alone is refused, and nothing of
     // it is kept.
     assert!(wb
         .commit(

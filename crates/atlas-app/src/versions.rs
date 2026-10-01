@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The version looked at (decision-29 §7, ABI-119): the bar every view shows, and what may be chosen
+//! The version looked at (ps4-abi decision-29 §7, ABI-119): the bar every view shows, and what may be chosen
 //! at each step — a platform, then its measured firmwares, then the arms of the selected function's
 //! gates. The selection itself is the session's.
 
@@ -31,7 +31,7 @@ pub fn arm_words(arm: Arm) -> String {
     format!("{} ({shown}, a display only)", versions::arm_text(arm))
 }
 
-/// The bar (decision-29 §7): `PS4 · 11.00 · SDK every · declared: 11.00 · names/<lib>.yaml`, for the
+/// The bar (ps4-abi decision-29 §7): `PS4 · 11.00 · SDK every · declared: 11.00 · names/<lib>.yaml`, for the
 /// function `nid` selected, if one is.
 pub fn bar(session: &Session, nid: Option<&str>) -> String {
     let s = session.selection();

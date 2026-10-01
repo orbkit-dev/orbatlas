@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  *
  * A module whose calls pass constants to libc's open and ioctl, imported by NID as a console module
- * imports them from libSceLibcInternal, and a function returning constants (ABI-165). Built by
+ * imports them from libSceLibcInternal, and a function returning constants (ps4-abi ABI-165). Built by
  * tests/support/sce_module.rs::build_libc_calls, never read off a console.
  *
  *   sceLibcCallsOpen      open(path, 0): O_RDONLY where a set is bound to open's flags.

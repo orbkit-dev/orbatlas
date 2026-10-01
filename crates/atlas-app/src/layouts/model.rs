@@ -14,7 +14,7 @@ pub enum Kind {
     Read,
 }
 
-/// One measured access through a layout bound to the structure (every bound key's, decision-22).
+/// One measured access through a layout bound to the structure (every bound key's, ps4-abi decision-22).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Access {
     /// Which of [`Model::keys`] it was measured at.
@@ -22,7 +22,7 @@ pub struct Access {
     pub offset: u64,
     pub width: u64,
     pub kind: Kind,
-    /// A store of zero wider than 8 bytes: a clear, never a boundary (decision-21).
+    /// A store of zero wider than 8 bytes: a clear, never a boundary (ps4-abi decision-21).
     pub clear: bool,
     pub at: String,
 }
@@ -104,7 +104,7 @@ pub struct Model {
     pub bytes: u64,
     /// By offset, then width.
     pub accesses: Vec<Access>,
-    /// `[start, end)` a console saw written (decision-9).
+    /// `[start, end)` a console saw written (ps4-abi decision-9).
     pub written: Vec<(u64, u64)>,
     pub fields: Vec<Value>,
     pub bound: Option<String>,

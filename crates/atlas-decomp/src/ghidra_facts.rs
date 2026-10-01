@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! What we know about an image, as the console decompiler's commands (ABI-80, decision-25): the
-//! prototypes the generator declares (`names/`, or decision-14's declarations from measurement
+//! What we know about an image, as the console decompiler's commands (ps4-abi ABI-80, decision-25): the
+//! prototypes the generator declares (`names/`, or ps4-abi decision-14's declarations from measurement
 //! alone), the structures `names/` defines, laid out at their offsets, `noreturn` where `measured/`
 //! says a function never returns, and syscalls as calls to FreeBSD's prototypes at the pinned commit.
 //!
@@ -11,9 +11,9 @@
 //! is, and a comment in the printed C says it too.
 //!
 //! The type mapping, the structure fillers and the syscall fixup: ps4-abi's docs/provenance.md,
-//! "Decompiler facts (ABI-80)". Carried from ps4-abi's abi-core/src/ghidra_facts.rs (ATL-5.8).
+//! "Decompiler facts (ps4-abi ABI-80)". Carried from ps4-abi's abi-core/src/ghidra_facts.rs (ATL-5.8).
 //!
-//! ⚠ What the generator declares (a names/ or decision-14 declaration) and what libc-report finds
+//! ⚠ What the generator declares (a names/ or ps4-abi decision-14 declaration) and what libc-report finds
 //! of a libc page are atlas-generate's, which this crate may not hold (xtask check-deps): they reach
 //! it through [`Declarations`] and [`LibcPages`], which atlas-app implements over atlas-generate.
 //! The rules that choose between them, and everything decomp is told, stay here.
@@ -54,7 +54,7 @@ pub enum Part {
 /// names (ps4-abi's `generate::function_declaration_as_written`). atlas-app implements it.
 pub trait Declarations {
     /// The declaration of `nid` from `library`, `known` the name it is known by, and whether its
-    /// list waits for exact arity (ABI-97 option D); or why there is none.
+    /// list waits for exact arity (ps4-abi ABI-97 option D); or why there is none.
     fn declaration(
         &self,
         library: &Library,
@@ -96,7 +96,7 @@ impl LibcDeclared {
     }
 }
 
-/// libc's pages as libc-report reads them (decision-17, ABI-159, ABI-162): atlas-generate's, which
+/// libc's pages as libc-report reads them (ps4-abi decision-17, ABI-159, ABI-162): atlas-generate's, which
 /// atlas-app gives.
 pub trait LibcPages {
     /// libc-report's verdict on the export `export` measured as `record`
@@ -180,18 +180,18 @@ pub enum Prototype {
         substituted: Vec<String>,
     },
     /// FreeBSD's: the syscalls.master prototype of syscall `nr`, for a function `measured/` proves a
-    /// thin wrapper of it (ABI-5 verdict `true`, ABI-131), under the function's own name.
+    /// thin wrapper of it (ps4-abi ABI-5 verdict `true`, ABI-131), under the function's own name.
     Wrapper {
         nr: u64,
         line: String,
         /// The table and line the prototype came from.
         source: String,
-        /// The export whose name is the row's and that issues the number (decision-28), as the
+        /// The export whose name is the row's and that issues the number (ps4-abi decision-28), as the
         /// wrapper's floor records it; `None` where none does, and Sony may have reused the number.
         corroborated_by: Option<String>,
     },
-    /// libc's: the page's prototype of a function linked by libc (decision-17), where libc-report
-    /// finds it agrees with every fact measured (ABI-159), each type as the pinned tree's headers
+    /// libc's: the page's prototype of a function linked by libc (ps4-abi decision-17), where libc-report
+    /// finds it agrees with every fact measured (ps4-abi ABI-159), each type as the pinned tree's headers
     /// resolve it or else a named opaque type.
     Libc {
         line: String,
@@ -202,8 +202,8 @@ pub enum Prototype {
         substituted: Vec<String>,
     },
     /// FreeBSD's page's prototype of an import from libc itself ([`LIBC_LIBRARIES`]), which nothing
-    /// measures, so nothing checks it (ABI-162): named by ps4libdoc where the name hashes to the
-    /// import's NID (decision-8), carried as [`Prototype::Libc`]'s is.
+    /// measures, so nothing checks it (ps4-abi ABI-162): named by ps4libdoc where the name hashes to the
+    /// import's NID (ps4-abi decision-8), carried as [`Prototype::Libc`]'s is.
     LibcUnchecked {
         line: String,
         declaration: LibcDeclaration,
@@ -262,7 +262,7 @@ impl Prototype {
     }
 }
 
-/// A prototype's return and parameters, as the source it came from spells them (ABI-136.23): the
+/// A prototype's return and parameters, as the source it came from spells them (ps4-abi ABI-136.23): the
 /// names/ declaration's C, the page's, or decomp's for a wrapper's syscalls.master line.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Signature {
@@ -326,7 +326,7 @@ pub fn libc_words(d: &LibcDeclaration) -> String {
     )
 }
 
-/// What FreeBSD's page for an import from libc itself rests on, in words (ABI-162): the prototype,
+/// What FreeBSD's page for an import from libc itself rests on, in words (ps4-abi ABI-162): the prototype,
 /// the page, and that no measurement checks it.
 pub fn unchecked_words(d: &LibcDeclaration, library: &str) -> String {
     format!(
@@ -336,17 +336,17 @@ pub fn unchecked_words(d: &LibcDeclaration, library: &str) -> String {
     )
 }
 
-/// What libc declares, for the functions linked by libc (decision-17, ABI-159): libc-report over
+/// What libc declares, for the functions linked by libc (ps4-abi decision-17, ABI-159): libc-report over
 /// the pinned trees' pages (`None` gives no libc declaration), and what resolves a type a page names
 /// in a tree's headers.
 pub struct Libc<'a> {
     pub pages: Option<&'a dyn LibcPages>,
     pub types: &'a dyn HeaderTypes,
-    /// Where a constant set's FreeBSD family is read (decision-41).
+    /// Where a constant set's FreeBSD family is read (ps4-abi decision-41).
     pub families: &'a dyn Families,
 }
 
-/// A type a manual page names, resolved in a pinned tree's headers (decision-20).
+/// A type a manual page names, resolved in a pinned tree's headers (ps4-abi decision-20).
 pub trait HeaderTypes {
     /// Each of `names` (a typedef's name, `pthread_once_t`) in the tree labelled `tree`: its type
     /// for amd64 with the typedefs at its top resolved (`struct pthread_once`, `unsigned int`), or
@@ -354,7 +354,7 @@ pub trait HeaderTypes {
     fn canonical(&self, tree: &str, names: &[String]) -> BTreeMap<String, Result<String, String>>;
 
     /// `struct <tag>` as the tree's headers define it, laid out for amd64 by the pinned clang
-    /// (`atlas_external::freebsd_layout::read`, decision-20), or why it is not.
+    /// (`atlas_external::freebsd_layout::read`, ps4-abi decision-20), or why it is not.
     fn layout(&self, tree: &str, tag: &str) -> Result<Layout, String>;
 }
 
@@ -389,7 +389,7 @@ impl HeaderTypes for NoHeaders {
 pub enum From {
     /// A `names/` entry.
     Names,
-    /// A `names/` entry whose list waits for exact arity (ABI-97 option D): the header declares it
+    /// A `names/` entry whose list waits for exact arity (ps4-abi ABI-97 option D): the header declares it
     /// unspecified, and the decompiler is given the list as the person wrote it.
     NamesPending,
     /// Decision-14: the measurement alone.
@@ -452,11 +452,11 @@ pub struct Facts {
     pub syscall_failed: u64,
     pub syscall_base: u64,
     /// Every function with code, known by a name of its own, that we give no prototype: those
-    /// whose parameters decomp may recover itself, as Ghidra's guess (ABI-131).
+    /// whose parameters decomp may recover itself, as Ghidra's guess (ps4-abi ABI-131).
     pub recoverable: BTreeSet<String>,
-    /// The names of the types carried for a FreeBSD prototype ([`Carrier`], ABI-159).
+    /// The names of the types carried for a FreeBSD prototype ([`Carrier`], ps4-abi ABI-159).
     pub types: BTreeSet<String>,
-    /// Each constant set bound in names/, as the enum decomp is given (decision-41): its name in
+    /// Each constant set bound in names/, as the enum decomp is given (ps4-abi decision-41): its name in
     /// decomp, and what it rests on in words.
     pub enums: BTreeMap<String, String>,
 }
@@ -534,7 +534,7 @@ mod tests {
         }
     }
 
-    /// ABI-159: a type is carried from the headers where it can be (a scalar typedef, a laid-out
+    /// ps4-abi ABI-159: a type is carried from the headers where it can be (a scalar typedef, a laid-out
     /// structure), else, through a pointer, as a named opaque type; by value it refuses the line
     /// unless a register reads it. The control on each: the same spelling where the headers give
     /// less.
@@ -587,7 +587,7 @@ mod tests {
     /// Each rule of the mapping, each beside the spelling that takes another.
     #[test]
     fn spellings_map_to_decomps_types_and_a_width_nobody_gave_is_refused() {
-        // ABI-166: a fixed-width or size typedef keeps its name; the control, the mapping before
+        // ps4-abi ABI-166: a fixed-width or size typedef keeps its name; the control, the mapping before
         // it, gives decomp's core type.
         assert_eq!(Ok(("int32_t".into(), false)), mapped("int32_t"));
         assert_eq!(Ok(("size_t".into(), false)), mapped("size_t"));

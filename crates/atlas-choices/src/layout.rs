@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A FreeBSD structure, as the pinned clang lays it out ([`atlas_external::freebsd_layout`]), held
-//! to a measured layout, and the fields names/ would hold for it (decision-20, decision-21).
+//! to a measured layout, and the fields names/ would hold for it (ps4-abi decision-20, decision-21).
 
 use serde_json::{json, Value};
 
@@ -13,7 +13,7 @@ use atlas_format::measured::{Structure, StructureRecord};
 /// `layout`; empty when it agrees. It agrees when its extent is within the structure and ends
 /// where a member ends or between members, and every access lies within one member: none runs past
 /// the structure, lands between members, or straddles a member's boundary. A wide clear
-/// ([`crate::names::is_wide_clear`]) is held only to the structure's end (decision-21's amendment).
+/// ([`crate::names::is_wide_clear`]) is held only to the structure's end (ps4-abi decision-21's amendment).
 pub fn disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
     let record = record.structure();
     let record = record.as_ref();
@@ -50,7 +50,7 @@ pub fn disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<Stri
 
 /// The part of [`disagreements`] that needs no extent: every access of the measured layout
 /// `record` that runs past `layout`, lands between its members or straddles a member's end. What
-/// holds a layout measured without an extent to FreeBSD's structure as far as it goes (ABI-146).
+/// holds a layout measured without an extent to FreeBSD's structure as far as it goes (ps4-abi ABI-146).
 pub fn access_disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
     let tag = &layout.tag;
     let mut out = Vec::new();
@@ -67,7 +67,7 @@ pub fn access_disagreements(layout: &Layout, record: &impl StructureRecord) -> V
             continue;
         }
         // A store of zero wider than 8 bytes is a clear: it may cross members and padding alike
-        // (decision-21's amendment).
+        // (ps4-abi decision-21's amendment).
         if a.is_wide_clear() {
             continue;
         }

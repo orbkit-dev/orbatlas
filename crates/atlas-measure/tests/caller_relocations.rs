@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-95: a caller image whose relocations are incomplete. tiny.c built with `TINY_RELOC_CALLER`
+//! ps4-abi ABI-95: a caller image whose relocations are incomplete. tiny.c built with `TINY_RELOC_CALLER`
 //! has `tiny_calls_a` and `tiny_calls_b`, each calling one import through its own slot. The test
 //! plants, in a copy of the image, the relocation of `a`'s slot: of a type probe-core does not apply
 //! (16, `R_X86_64_DTPMOD64`), or naming a symbol past the sandbox's import region, which is applied

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `include/orbis/availability.json` (ABI-118, decision-29 §4): per export, the lowest measured
+//! `include/orbis/availability.json` (ps4-abi ABI-118, decision-29 §4): per export, the lowest measured
 //! firmware that has it, the lowest from which every root agrees with what the header declares, and
 //! the SDK gates on its run with whether their arms differ. Generated with the headers from the
 //! platform's roots; docs/availability-schema.md is the specification, the minimum rule included.
@@ -20,7 +20,7 @@ pub const SCHEMA: &str = "ps4-abi-availability/1";
 /// Where the file lies beside a platform's headers.
 pub const FILE: &str = "availability.json";
 
-/// The arm facts compared across a gate, as `sdk_gates.differs` names them (ABI-112).
+/// The arm facts compared across a gate, as `sdk_gates.differs` names them (ps4-abi ABI-112).
 const ARM_FACTS: &[&str] = &["floor", "syscalls", "stub_calls", "end"];
 
 /// One gate of a record's `sdk_gates`, as the file writes it: its threshold, where, and whether the

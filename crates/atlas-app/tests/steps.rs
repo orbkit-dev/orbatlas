@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.17: the steps that settle a function, the Workbench's right panel. Each step is its
+//! ps4-abi ABI-136.17: the steps that settle a function, the Workbench's right panel. Each step is its
 //! progress elements, so the list is the progress entry the site and `ps4-abi progress --set` read;
 //! every section of the findings aside it replaced is reachable from a step. Each check is paired
 //! with a control that shows it failing.
@@ -164,7 +164,7 @@ fn a_step_a_measurement_must_settle_is_waiting_with_no_form() {
     assert!(step(&s, Kind::Arity).form);
 }
 
-/// ABI-158 AC5, decision-40: a section carried from FreeBSD's page settles the doc or the errors
+/// ps4-abi ABI-158 AC5, ps4-abi decision-40: a section carried from FreeBSD's page settles the doc or the errors
 /// step as a person's choice. The control: the same entry carrying nothing leaves both to do.
 #[test]
 fn a_carried_section_settles_the_doc_or_the_errors_step() {
@@ -193,7 +193,7 @@ fn a_carried_section_settles_the_doc_or_the_errors_step() {
     }
 }
 
-/// ABI-159, criterion 4: a layout the measurement has through an integer position at or above the
+/// ps4-abi ABI-159, criterion 4: a layout the measurement has through an integer position at or above the
 /// ceiling (a caller's leftover pointer; pthread_once's arg 2 under ceiling 2) is no argument: the
 /// list offers no step at that position and no step holds its elements, and progress says why it
 /// left it out. The control: the same layout through a position below the ceiling is that

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Reject a `measured/<lib>.json` that is not what `docs/measured-schema.md` says. ABI-2, ported in
-//! ABI-12.
+//! Reject a `measured/<lib>.json` that is not what `docs/measured-schema.md` says. ps4-abi ABI-2, ported in
+//! ps4-abi ABI-12.
 //!
 //! Strict on purpose: every key it does not know is a rejection, because that is the only way a
 //! schema can forbid anything. It works over an untyped JSON value rather than through serde's
@@ -30,7 +30,7 @@ pub const VERSIONS: &[&str] = &[crate::schema::MEASURED];
 
 const ACCESSES: &[&str] = &["read", "write", "execute"];
 const EVIDENCE: &[&str] = &["observed", "static"];
-/// A structure's two extents (ABI-151): how far the call wrote, and how far any access reached.
+/// A structure's two extents (ps4-abi ABI-151): how far the call wrote, and how far any access reached.
 const EXTENTS: [&str; 2] = ["write_extent", "access_extent"];
 const CLASSES: &[&str] = &["pointer", "int", "float", "unknown"];
 const IMPORT_RETURNS: &[&str] = &["placeholder", "zero"];
@@ -105,7 +105,7 @@ pub fn check_value(doc: &Value, under_measured: bool) -> Vec<Fault> {
     c.faults
 }
 
-/// A call site's id, `<image>:fn_<hex>:0x<hex>`: since ABI-96 the only place its image, the function
+/// A call site's id, `<image>:fn_<hex>:0x<hex>`: since ps4-abi ABI-96 the only place its image, the function
 /// that contains it and its address are written.
 pub fn is_site_id(id: &str) -> bool {
     let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
@@ -165,14 +165,14 @@ enum Shape {
     Any,
     Hex64,
     Address,
-    /// A raw 32-bit SDK value: `0x` and eight lowercase hex digits (decision-29 §5).
+    /// A raw 32-bit SDK value: `0x` and eight lowercase hex digits (ps4-abi decision-29 §5).
     Sdk,
     OneOf(&'static [&'static str]),
 }
 
-/// An SDK value as every file here writes one (decision-29 §5): `0x` and eight lower-case hex
+/// An SDK value as every file here writes one (ps4-abi decision-29 §5): `0x` and eight lower-case hex
 /// digits, the raw 32-bit word. No rule from it to an SDK's version string is claimed. The one
-/// definition: the console runs (`hardware`) and the validator both read it (ABI-128).
+/// definition: the console runs (`hardware`) and the validator both read it (ps4-abi ABI-128).
 pub fn is_sdk(s: &str) -> bool {
     s.strip_prefix("0x").is_some_and(|hex| {
         hex.len() == 8 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -296,7 +296,7 @@ impl Checker {
         }
     }
 
-    /// `ioctl_fields` (ABI-144): each field inside the structure its command's length gives, and the
+    /// `ioctl_fields` (ps4-abi ABI-144): each field inside the structure its command's length gives, and the
     /// command's size and direction the ones ioccom.h's rule decodes from it.
     fn ioctl_fields(&mut self, at: &str, value: &Value) {
         let Some(f) = self.obj(
@@ -427,7 +427,7 @@ impl Checker {
         Some(items)
     }
 
-    /// The caller images whose relocations were incomplete, and what the sweep did (ABI-95).
+    /// The caller images whose relocations were incomplete, and what the sweep did (ps4-abi ABI-95).
     fn caller_relocations(&mut self, at: &str, value: &Value) {
         let Some(record) = self.obj(at, value, &["task", "method", "rule", "images"], &[]) else {
             return;

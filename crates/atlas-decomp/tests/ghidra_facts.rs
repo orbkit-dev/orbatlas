@@ -161,7 +161,7 @@ fn naming() -> Naming<'static> {
 
 /// The generator's declaration of a names/ entry, as far as these tests write them: the entry's
 /// return and parameters, and nothing for a function names/ does not declare. atlas-generate's
-/// declarations (decision-14's from the measurement alone included) are held to theirs there.
+/// declarations (ps4-abi decision-14's from the measurement alone included) are held to theirs there.
 struct NamesEntries;
 
 impl Declarations for NamesEntries {
@@ -593,7 +593,7 @@ fn a_measured_noreturn_changes_the_output() {
 /// Criterion 1, syscalls: sceTinySyscalls calls 73 (munmap in both pinned tables), 99 (a
 /// compatibility entry: a number Sony reused) and 600 (in neither). With the fixup each is a call,
 /// munmap with FreeBSD's prototype. The control: without the fixup decomp folds rax through all three
-/// and returns 73 + 99 + 600 = 0x304 (ABI-73).
+/// and returns 73 + 99 + 600 = 0x304 (ps4-abi ABI-73).
 #[test]
 fn the_syscall_fixup_changes_the_output_and_without_it_the_numbers_are_summed() {
     let g = ghidra();
@@ -609,8 +609,8 @@ fn the_syscall_fixup_changes_the_output_and_without_it_the_numbers_are_summed() 
         statically.syscalls.keys().copied().collect::<Vec<_>>()
     );
     // And every number the run recorded of an export of this image: 592 and 659, which ps4-abi's
-    // ingest records of the ABI-85 stub callers (sceTinyStub*), and 54, of sceTinyIoctlPair's
-    // ioctl stub (ABI-144). The control: a record of another image's function adds none.
+    // ingest records of the ps4-abi ABI-85 stub callers (sceTinyStub*), and 54, of sceTinyIoctlPair's
+    // ioctl stub (ps4-abi ABI-144). The control: a record of another image's function adds none.
     let mut ran = tiny().measured.clone();
     ran["functions"][nid("sceTinyStubRestores")]["syscalls"] = json!([{"nr": 592}, {"nr": 659}]);
     ran["functions"][nid("sceTinyTakesPath")]["syscalls"] = json!([{"nr": 54}]);
@@ -724,7 +724,7 @@ fn wrapper_verdict(nr: u64) -> Value {
            "floor_equals_arity": true, "failing": []})
 }
 
-/// ABI-131, criterion 4: tiny's fnTwoArgs with a planted thin-wrapper verdict over syscall 73
+/// ps4-abi ABI-131, criterion 4: tiny's fnTwoArgs with a planted thin-wrapper verdict over syscall 73
 /// (munmap). A names/ entry for it still wins. The controls: with no names/ it gets munmap's
 /// prototype under its own name, marked FreeBSD's with no export corroborating the number, and the
 /// printed C says so; over syscall 99, which FreeBSD has only as a compatibility entry, it gets none.
@@ -803,7 +803,7 @@ fn a_names_declaration_wins_over_a_wrapper_prototype() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-159, on the thin-wrapper path (ABI-131): clock_gettime's syscalls.master row (232), planted
+/// ps4-abi ABI-159, on the thin-wrapper path (ps4-abi ABI-131): clock_gettime's syscalls.master row (232), planted
 /// as tiny's fnTwoArgs's verdict, reaches decomp with its types carried as libc's are, one path:
 /// `clockid_t` a typedef of the pinned headers' `int`, `struct timespec` laid out from them. The
 /// control: with no headers given, the same row loses them (`clockid_t` read as a register,
@@ -951,7 +951,7 @@ impl LibcPages for Pages {
     }
 }
 
-/// ABI-159, criterion 3: a function linked by libc whose page libc-report finds agrees gets the
+/// ps4-abi ABI-159, criterion 3: a function linked by libc whose page libc-report finds agrees gets the
 /// page's prototype, its types from the pinned headers where they can be carried (`pid_t`, an
 /// `int` there) and a structure laid out from them (`pthread_once_t`), and the C says it is
 /// libc's. The control: the same image under a page libc-report finds disagrees keeps Ghidra's
@@ -1098,7 +1098,7 @@ fn clock_names(bound: bool) -> Map<String, Value> {
     doc.as_object().expect("an object").clone()
 }
 
-/// ABI-161, criterion 4: a set bound to clockid_t reaches decomp as an enum on the parameter, so
+/// ps4-abi ABI-161, criterion 4: a set bound to clockid_t reaches decomp as an enum on the parameter, so
 /// the caller passing 15 reads CLOCK_PROCESS_CPUTIME_ID, and the comment names the set and its
 /// source. The control: the same names with no binding read the number, 0xf.
 #[test]
@@ -1162,7 +1162,7 @@ fn a_bound_set_names_the_constant_a_caller_passes_and_without_it_the_number_stay
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// ABI-166: a typedef reads by its name; the control, the mapping before, reads decomp's core type;
+/// ps4-abi ABI-166: a typedef reads by its name; the control, the mapping before, reads decomp's core type;
 /// and a spelling only a header could give takes the old fallback either way, listed as
 /// substituted.
 #[test]

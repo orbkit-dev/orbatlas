@@ -60,7 +60,7 @@ pub(super) const STRUCTURE_ORDER: &[&str] = &[
 pub(super) const PARAM_ORDER: &[&str] = &["name", "type", "unsure", "doc", "sources", "note"];
 pub(super) const FIELD_ORDER: &[&str] = &["offset", "name", "type", "unsure", "sources", "note"];
 pub(super) const LABEL_ORDER: &[&str] = &["address", "name", "sources", "note"];
-/// A constant set, its FreeBSD family and its values, and a binding of one (decision-41).
+/// A constant set, its FreeBSD family and its values, and a binding of one (ps4-abi decision-41).
 pub(super) const CONSTANT_ORDER: &[&str] = &["set", "kind", "from", "values", "sources", "note"];
 pub(super) const FAMILY_ORDER: &[&str] = &["tree", "header", "prefix"];
 pub(super) const VALUE_ORDER: &[&str] = &["value", "name", "sources", "note"];
@@ -135,7 +135,7 @@ pub fn write(doc: &Map<String, Value>, preamble: &str) -> String {
     write_commented(doc, preamble, &Comments::default())
 }
 
-/// As [`write`], with the body's `comments` back before the lines they preceded (ABI-98). A comment
+/// As [`write`], with the body's `comments` back before the lines they preceded (ps4-abi ABI-98). A comment
 /// whose line is gone is written at the end under [`MOVED`]: a rewrite never drops one.
 pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comments) -> String {
     let mut out = String::from(preamble);
@@ -202,7 +202,7 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
                 }
                 let lead = if i == 0 { "- " } else { "  " };
                 match value {
-                    // Several measured keys are a list of scalars, on one line (decision-22).
+                    // Several measured keys are a list of scalars, on one line (ps4-abi decision-22).
                     Value::Array(list) if key == "measured" || key == "see_also" => {
                         let keys: Vec<String> = list.iter().map(scalar).collect();
                         out.push_str(&format!("{lead}{key}: [{}]\n", keys.join(", ")));
@@ -235,11 +235,11 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
                             out.push_str(&format!("  - {}\n", inline(item, nested)));
                         }
                     }
-                    // A chosen arity on one line, its sources each in their order (decision-39).
+                    // A chosen arity on one line, its sources each in their order (ps4-abi decision-39).
                     Value::Object(_) if key == "arity" => {
                         out.push_str(&format!("{lead}{key}: {}\n", inline(value, ARITY_ORDER)));
                     }
-                    // A constant set's FreeBSD family on one line (decision-41).
+                    // A constant set's FreeBSD family on one line (ps4-abi decision-41).
                     Value::Object(_) if key == "from" => {
                         out.push_str(&format!("{lead}{key}: {}\n", inline(value, FAMILY_ORDER)));
                     }
@@ -248,7 +248,7 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
             }
         }
     }
-    // A label on one line, as a parameter is (ABI-76), and a binding (decision-41).
+    // A label on one line, as a parameter is (ps4-abi ABI-76), and a binding (ps4-abi decision-41).
     for (section, order) in [("bindings", BINDING_ORDER), ("labels", LABEL_ORDER)] {
         let list = items(doc, section);
         if list.is_empty() {

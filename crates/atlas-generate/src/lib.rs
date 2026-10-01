@@ -5,12 +5,12 @@
 //! -17, -33, -34).
 //!
 //! - [`generate`]: include/orbis, every declaration with its provenance and its asserts.
-//! - [`availability`]: include/orbis/availability.json, every export by firmware (decision-29).
-//! - [`manuals`]: man/man3, a page for every declared function, linted by mandoc (decision-33).
+//! - [`availability`]: include/orbis/availability.json, every export by firmware (ps4-abi decision-29).
+//! - [`manuals`]: man/man3, a page for every declared function, linted by mandoc (ps4-abi decision-33).
 //! - [`libc_report`], [`libc_versions`]: include/libc-report.md, the unprefixed exports against
-//!   FreeBSD's pages (decision-17).
+//!   FreeBSD's pages (ps4-abi decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
-//! - [`reader`], [`site`]: the public site, which never carries Sony's code (decision-34).
+//! - [`reader`], [`site`]: the public site, which never carries Sony's code (ps4-abi decision-34).
 //! - [`roots`], [`inputs`]: measured/ as the generator reads it (the firmware table, the other
 //!   images and the runs are atlas-shared's, decision-3).
 //!

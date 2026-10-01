@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-40, ABI-158: a FreeBSD page's sections as the paragraphs a person chooses to carry. The
+//! ps4-abi decision-40, ABI-158: a FreeBSD page's sections as the paragraphs a person chooses to carry. The
 //! page is one this test writes (its notice and its prose are ours, not FreeBSD's), so its answer is
 //! known by construction. Each check beside the control that shows it failing. (What names/ carries
 //! and what check refuses of it are atlas-choices'.)

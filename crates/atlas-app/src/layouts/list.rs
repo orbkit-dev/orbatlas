@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The list (doc-5 §7.3).
+//! The list (ps4-abi doc-5 §7.3).
 
 use super::*;
 
@@ -21,10 +21,10 @@ pub struct LayoutRow {
     pub opaque: bool,
     /// A contradiction of `check` is reported at the structure bound to it.
     pub contradiction: bool,
-    /// Its group in abi-core's progress model (ABI-105), and its percentage in tenths.
+    /// Its group in abi-core's progress model (ps4-abi ABI-105), and its percentage in tenths.
     pub group: atlas_generate::progress::Group,
     pub permille: u32,
-    /// The set's functions reach it (ABI-138, [`crate::sets::layouts`]); `false` with no set.
+    /// The set's functions reach it (ps4-abi ABI-138, [`crate::sets::layouts`]); `false` with no set.
     pub in_set: bool,
 }
 
@@ -57,7 +57,7 @@ impl LayoutRow {
     }
 }
 
-/// What the layout list is narrowed to (doc-5 §7.3).
+/// What the layout list is narrowed to (ps4-abi doc-5 §7.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LayoutView {
@@ -116,7 +116,7 @@ pub struct Layouts {
 }
 
 impl Layouts {
-    /// The list, with the layouts `members` reach marked [`LayoutRow::in_set`] (ABI-138).
+    /// The list, with the layouts `members` reach marked [`LayoutRow::in_set`] (ps4-abi ABI-138).
     pub fn build(
         session: &Session,
         marks: &Marks,
@@ -200,7 +200,7 @@ pub fn function_name(session: &Session, nid: &str) -> String {
         .unwrap_or_else(|| nid.to_string())
 }
 
-/// A FreeBSD header's layout for a measured layout, or why there is none (decision-20).
+/// A FreeBSD header's layout for a measured layout, or why there is none (ps4-abi decision-20).
 pub type Proposal =
     Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), crate::LayoutRefusal>;
 

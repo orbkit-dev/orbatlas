@@ -22,7 +22,7 @@ impl Session {
             {
                 let old = entry.insert("structure".into(), json!(name));
                 unsource(entry, &[json!("structure")]);
-                // Its comments follow it (ABI-98).
+                // Its comments follow it (ps4-abi ABI-98).
                 if let Some(old) = old {
                     self.lib.comments.rename("structures", &old, &json!(name));
                 }
@@ -49,7 +49,7 @@ impl Session {
 
     /// Opaque drops the fields, which is what opaque means; un-opaque starts again from filler.
     pub fn toggle_opaque(&mut self, key: &str) -> Result<(), Refusal> {
-        // The size of every layout it binds, as check takes it (decision-22).
+        // The size of every layout it binds, as check takes it (ps4-abi decision-22).
         let extent = self
             .structure_entry(key)
             .and_then(|i| names::structure_size(&self.list("structures")[i], &self.lib.measured));
@@ -69,7 +69,7 @@ impl Session {
         Ok(())
     }
 
-    /// Mark the structure bound to `key` ready, or unmark it (ABI-104): the person's judgement.
+    /// Mark the structure bound to `key` ready, or unmark it (ps4-abi ABI-104): the person's judgement.
     pub fn toggle_structure_ready(&mut self, key: &str) -> Result<(), Refusal> {
         toggle(self.structure_mut(key)?, "ready");
         Ok(())
@@ -93,7 +93,7 @@ impl Session {
         });
         if let Some(list) = fields.as_array_mut() {
             // Named by its offset alone, which the layout's measurement backs; the placeholder
-            // type needs a source once a person sets it (decision-18).
+            // type needs a source once a person sets it (ps4-abi decision-18).
             list.push(
                 json!({"offset": end, "name": format!("field{end}"), "type": "uint8_t[1]",
                              "sources": [{"for": ["name"], "kind": "measurement",
@@ -154,7 +154,7 @@ impl Session {
     }
 
     /// The fields of the structure bound to `key`, all at once: what a split, a merge or a taken type
-    /// on the structure screen writes (ABI-68). Nothing here checks them; `check` does, on save.
+    /// on the structure screen writes (ps4-abi ABI-68). Nothing here checks them; `check` does, on save.
     pub fn replace_fields(&mut self, key: &str, fields: Vec<Value>) -> Result<(), Refusal> {
         let entry = self.structure_mut(key)?;
         if entry.get("opaque") == Some(&Value::Bool(true)) {
@@ -166,7 +166,7 @@ impl Session {
     }
 
     /// The definition of the structure bound to `key` the generator would write now, part by part,
-    /// or why there is none (doc-5 §7.3): the generator's own code.
+    /// or why there is none (ps4-abi doc-5 §7.3): the generator's own code.
     pub fn structure_definition(
         &self,
         key: &str,
@@ -181,7 +181,7 @@ impl Session {
     }
 
     /// The block the header will carry for the structure bound to `key`, every `_Static_assert`
-    /// with it, or why it carries none: the generator's own code (doc-5 §7.3).
+    /// with it, or why it carries none: the generator's own code (ps4-abi doc-5 §7.3).
     pub fn structure_block(&self, key: &str) -> Result<Vec<String>, String> {
         let i = self
             .structure_entry(key)

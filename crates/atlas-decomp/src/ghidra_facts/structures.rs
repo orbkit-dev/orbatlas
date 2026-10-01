@@ -40,7 +40,7 @@ pub(super) fn structure_line(
 }
 
 /// The decomp type of a field of `name`: its type as names/ spells it, told in decomp's words, or,
-/// where the field has no type (a global structure's may not, decision-38), the `xunknownN` of its
+/// where the field has no type (a global structure's may not, ps4-abi decision-38), the `xunknownN` of its
 /// size, decomp's word for bytes of no known type; with the count of an array.
 pub(super) fn member_type(
     name: &str,
@@ -144,8 +144,8 @@ pub(super) fn layout_line(
     ))
 }
 
-/// The commands that lay a person's structure over its range of the image's data (decision-38,
-/// ABI-153): the structure, as [`layout_line`] writes a names/ one, under a type name of its own
+/// The commands that lay a person's structure over its range of the image's data (ps4-abi decision-38,
+/// ps4-abi ABI-153): the structure, as [`layout_line`] writes a names/ one, under a type name of its own
 /// (`<structure>_<at>`), then `map addr` of a symbol named the structure at its first byte, so
 /// that decomp prints an access to it as `<structure>.<field>`. Or why decomp is not told it.
 pub fn global_commands(
@@ -165,7 +165,7 @@ pub fn global_commands(
     structure_commands(global, global_fields(global), (structs, aligns, sizes))
 }
 
-/// The command that gives decomp an image structure of annotations/ (ABI-166): a type of the
+/// The command that gives decomp an image structure of annotations/ (ps4-abi ABI-166): a type of the
 /// image, laid out as a global structure is ([`layout_line`]), at no address. Or why it is not sent.
 pub fn image_structure_command(
     s: &atlas_choices::annotations::ImageStructure,
@@ -205,7 +205,7 @@ pub(super) fn global_fields(global: &atlas_choices::annotations::Global) -> Vec<
         .collect()
 }
 
-/// A scalar global (ABI-136.9): `map addr` of a symbol of its type, or of `xunknownN` of its size,
+/// A scalar global (ps4-abi ABI-136.9): `map addr` of a symbol of its type, or of `xunknownN` of its size,
 /// named as the person named it. A type whose size decomp gives must be the scalar's size.
 pub(super) fn scalar_commands(
     global: &atlas_choices::annotations::Global,
@@ -266,7 +266,7 @@ pub(super) fn sized(facts: &Facts) -> Sized {
 /// The alignment decomp gives a person's structure over global state: the largest alignment of its
 /// fields' types, as [`layout_line`] lays them (a field with no type is `xunknownN` of its size), 1
 /// with no field. A size that is no multiple of it is rounded up by decomp and so not laid; the
-/// module-state steps warn of it before the structure is named (ABI-136.9).
+/// module-state steps warn of it before the structure is named (ps4-abi ABI-136.9).
 pub fn global_alignment(
     global: &atlas_choices::annotations::Global,
     facts: &Facts,

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Types: how a spelling is passed and sized, and what a fixed parameter list claims of the
-//! measurement (decision-14, decision-39, ABI-97).
+//! measurement (ps4-abi decision-14, decision-39, ABI-97).
 
 use super::*;
 
@@ -20,7 +20,7 @@ pub(super) fn is_ident(s: &str) -> bool {
 }
 
 /// How the x86-64 System V ABI passes a parameter: in an integer register, in a vector register, or
-/// as an aggregate, whose registers depend on its members' classes (ABI-97).
+/// as an aggregate, whose registers depend on its members' classes (ps4-abi ABI-97).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Passing {
     /// A pointer or an integer: one of rdi..r9, then one stack eightbyte.
@@ -59,7 +59,7 @@ pub fn is_vector(spelling: &str) -> bool {
 }
 
 /// Where [`passing`] puts a spelling, in the terms of the one integer-position rule
-/// (`freebsd_compare::integer_index_of`, ABI-111): an aggregate or a type this tool cannot size has no
+/// (`freebsd_compare::integer_index_of`, ps4-abi ABI-111): an aggregate or a type this tool cannot size has no
 /// known place, and nothing after it has one either.
 pub(super) fn place(
     spelling: &str,
@@ -134,7 +134,7 @@ pub fn pending_phrase(code: &str, record: &impl FunctionRecord) -> String {
 }
 
 /// Whether a code of [`not_exact`] says the measurement has not yet fixed a list, rather than that
-/// it contradicts it: the entry is pending, waiting for exact arity (ABI-97, option D).
+/// it contradicts it: the entry is pending, waiting for exact arity (ps4-abi ABI-97, option D).
 pub fn is_pending(code: &str) -> bool {
     matches!(
         code,
@@ -148,7 +148,7 @@ pub fn is_pending(code: &str) -> bool {
     )
 }
 
-/// The integer arity a person chose for a function entry (decision-39): its `arity.value`, whether
+/// The integer arity a person chose for a function entry (ps4-abi decision-39): its `arity.value`, whether
 /// or not [`check`] accepts it.
 pub fn chosen_arity(entry: &Value) -> Option<u64> {
     model::read::<ChosenArity>(&entry["arity"]).map(|a| a.value)
@@ -175,7 +175,7 @@ pub(super) fn ceiling_of(record: &Function, key: &str) -> Option<u64> {
     bounds_of(record, key)?.ceiling.as_ref().map(|c| c.value)
 }
 
-/// The integer arities a person may choose for the function `record` measures (decision-39): its
+/// The integer arities a person may choose for the function `record` measures (ps4-abi decision-39): its
 /// floor to its ceiling, 0 where no floor was measured and [`MAX_INTEGER_ARITY`] where no ceiling
 /// was. The raw floor, as `fewer-than-the-floor` reads it: the function was seen using that many.
 pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u64> {
@@ -187,7 +187,7 @@ pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u
     floor..=ceiling
 }
 
-/// The arity `entry` chose where it settles the list (decision-39): within [`arity_choices`] and
+/// The arity `entry` chose where it settles the list (ps4-abi decision-39): within [`arity_choices`] and
 /// backed by a source of [`ARITY_KINDS`]. What progress counts as settled by a person.
 pub fn settled_arity(entry: &Value, record: &impl FunctionRecord) -> Option<u64> {
     let n = chosen_arity(entry)?;
@@ -211,7 +211,7 @@ pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
 
 /// The integer register each parameter of `params` is passed in, by position in the list: the
 /// `position` of `widths[]` and `classes[]`. `None` for a parameter passed otherwise, and for every
-/// parameter from an aggregate on, by the rule of [`integer_index`] (ABI-111).
+/// parameter from an aggregate on, by the rule of [`integer_index`] (ps4-abi ABI-111).
 pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -> Vec<Option<u64>> {
     let types: Vec<&str> = params
         .iter()
@@ -228,13 +228,13 @@ pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -
 
 /// Every way a fixed parameter list — `params` of a function not declared variadic, `[]` for
 /// `(void)` — claims more than `record` measures, as a code and a sentence; empty when the
-/// measurement fixes it (decision-14's conditions, ABI-97). The integer floor, taken as FreeBSD's
-/// syscall table corroborates it (decision-28), equals the ceiling or the ceiling is 0; the float and
+/// measurement fixes it (ps4-abi decision-14's conditions, ABI-97). The integer floor, taken as FreeBSD's
+/// syscall table corroborates it (ps4-abi decision-28), equals the ceiling or the ceiling is 0; the float and
 /// the stack arguments are bounded the same way; the function is measured not to be variadic; and
 /// every parameter's type is passed in the registers those counts are of. A parameter's type this
 /// tool cannot size is `unknown-type`.
 ///
-/// `chosen` is the integer arity a person chose within the measured bounds (decision-39,
+/// `chosen` is the integer arity a person chose within the measured bounds (ps4-abi decision-39,
 /// [`chosen_arity`]): it settles what the integer floor and ceiling leave open, and a list of
 /// another number of integer parameters contradicts it. The bounds still hold: a count outside them
 /// is refused as before, and [`check`] refuses a chosen value outside them.
@@ -312,7 +312,7 @@ pub fn not_exact(
                 ),
             ));
         }
-        // decision-39: a chosen arity settles what the integer bounds leave open, never more.
+        // ps4-abi decision-39: a chosen arity settles what the integer bounds leave open, never more.
         let settled = integer && chosen.is_some();
         let Some(ceiling) = ceiling_of(record, key) else {
             if settled {
@@ -377,9 +377,9 @@ pub enum MeasuredReturn {
     Bits(u64),
 }
 
-/// Why the return type `spelling` contradicts the return `record` establishes (decision-14's rule,
+/// Why the return type `spelling` contradicts the return `record` establishes (ps4-abi decision-14's rule,
 /// the one the generator declares from the measurement alone by), or `None` where it agrees or
-/// nothing establishes one (ABI-97).
+/// nothing establishes one (ps4-abi ABI-97).
 pub fn return_disagreement(
     spelling: &str,
     record: &impl FunctionRecord,
@@ -402,13 +402,13 @@ pub fn return_disagreement(
 }
 
 /// Whether `name` is Sony's own API, which the headers declare: a name with the `sce` prefix.
-/// Every other export is declared by libc and only linked and checked here (decision-17).
+/// Every other export is declared by libc and only linked and checked here (ps4-abi decision-17).
 pub fn is_sony_api(name: &str) -> bool {
     name.starts_with("sce")
 }
 
 /// The runs a function entry's `console-run` sources for its `function` cite: what lets names/ declare
-/// a Sony export without the sce prefix (decision-19). Empty when none does.
+/// a Sony export without the sce prefix (ps4-abi decision-19). Empty when none does.
 pub fn console_runs(entry: &Map<String, Value>) -> Vec<&str> {
     entry
         .get("sources")
@@ -433,15 +433,15 @@ pub fn is_filler(spelling: &str) -> bool {
 }
 
 /// A measured access that is a clear: a store of zero wider than 8 bytes. It is the evidence of an
-/// extent, and a named field may not begin at it on its account alone (decision-21).
+/// extent, and a named field may not begin at it on its account alone (ps4-abi decision-21).
 pub fn is_wide_clear(access: &Value) -> bool {
     model::read::<Access>(access).is_some_and(|a| a.is_wide_clear())
 }
 
-/// A `freebsd` source that cites a pinned header: its `at` is `<path>.h:<line>`, as ABI-61's layout
+/// A `freebsd` source that cites a pinned header: its `at` is `<path>.h:<line>`, as ps4-abi ABI-61's layout
 /// proposal writes it. `syscalls.master` and a manual page (`.2`, `.3`, ...) are not headers. A
 /// field whose name such a source backs may begin at the header's member boundary where no access
-/// began (decision-21's amendment).
+/// began (ps4-abi decision-21's amendment).
 pub fn is_freebsd_header_source(source: &Value) -> bool {
     let backs_name = source["for"]
         .as_array()
@@ -462,15 +462,15 @@ pub struct HeaderMember {
     pub size: u64,
 }
 
-/// What a `freebsd` header source cites, looked up in the pinned tree (decision-21's amendment,
-/// ABI-97): the source's shape alone lets any commit and any `x.h:N` through.
+/// What a `freebsd` header source cites, looked up in the pinned tree (ps4-abi decision-21's amendment,
+/// ps4-abi ABI-97): the source's shape alone lets any commit and any `x.h:N` through.
 pub trait HeaderMembers {
     /// The member declared at `at`, `<path>.h:<line>`, in the FreeBSD tree pinned at `commit`, or why
     /// there is none: an unpinned commit, a file or line the tree lacks, a line no member is on.
     fn member(&self, commit: &str, at: &str) -> Result<HeaderMember, String>;
 
     /// The `#define`s of `header` in the tree named `tree` whose names begin with `prefix`, for a
-    /// constant set's family (decision-41). None where no pinned headers are given.
+    /// constant set's family (ps4-abi decision-41). None where no pinned headers are given.
     fn family(
         &self,
         _tree: &str,
@@ -481,20 +481,20 @@ pub trait HeaderMembers {
     }
 
     /// Whether a pinned tree's headers declare the type `name`, as a binding of a constant set to
-    /// it asks (decision-41). False where no pinned headers are given.
+    /// it asks (ps4-abi decision-41). False where no pinned headers are given.
     fn declares_type(&self, _name: &str) -> bool {
         false
     }
 
     /// The parameter names the pinned page of the libc function `function` gives, where a pinned
     /// tree has one ([`crate::libc::libc_page`]), as a binding to a libc function asks
-    /// (ABI-165). None where no pinned pages are given.
+    /// (ps4-abi ABI-165). None where no pinned pages are given.
     fn libc_params(&self, _function: &str) -> Option<Vec<Option<String>>> {
         None
     }
 }
 
-/// A names check's [`HeaderMembers`] as the families a constant set reads (decision-41): the one
+/// A names check's [`HeaderMembers`] as the families a constant set reads (ps4-abi decision-41): the one
 /// lookup both use.
 pub struct FamiliesOf<'h>(pub &'h dyn HeaderMembers);
 

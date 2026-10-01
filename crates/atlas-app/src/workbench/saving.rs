@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: saving (ABI-98).
+//! The workbench: saving (ps4-abi ABI-98).
 
 use super::*;
 
@@ -136,7 +136,7 @@ impl Workbench {
             .collect()
     }
 
-    /// Every unsaved edit dropped, each names file read again as it is on disk (ABI-136.6): what was
+    /// Every unsaved edit dropped, each names file read again as it is on disk (ps4-abi ABI-136.6): what was
     /// dropped, and a sentence saying so. Nothing is written.
     pub fn discard(&mut self) -> Result<Discarded, String> {
         let files = self.session.discard_all()?;

@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Constant sets, as enums (decision-41).
+//! Constant sets, as enums (ps4-abi decision-41).
 
 use super::*;
 
-/// The constant sets names/ binds, as decomp's enums (ABI-161): each bound set once per name it is
+/// The constant sets names/ binds, as decomp's enums (ps4-abi ABI-161): each bound set once per name it is
 /// given, a type's binding under the type's own name (`clockid_t`) unless that is a spelling decomp
 /// knows already (`int32_t`), a parameter's or a field's under the set's. A value decomp's 4-byte
 /// enum cannot hold is left out, and stays a number, as any value the set does not name does.
@@ -81,14 +81,14 @@ impl Enums {
         Some(self.names[i].as_str())
     }
 
-    /// The enum what `function` returns is given (ABI-165).
+    /// The enum what `function` returns is given (ps4-abi ABI-165).
     pub fn returns(&self, function: &str) -> Option<&str> {
         let b = constant_sets::bound_to_returns(&self.bindings, function)?;
         let i = self.bindings.iter().position(|x| x == b)?;
         Some(self.names[i].as_str())
     }
 
-    /// The enum the parameter named `param` of the libc function `function` is given (ABI-165).
+    /// The enum the parameter named `param` of the libc function `function` is given (ps4-abi ABI-165).
     fn libc_param(&self, function: &str, param: &str) -> Option<&str> {
         let b = constant_sets::bound_to_libc_param(&self.bindings, function, param)?;
         let i = self.bindings.iter().position(|x| x == b)?;

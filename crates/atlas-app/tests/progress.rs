@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-105: the function list grouped by abi-core's progress model (ABI-104), and a set's layouts
-//! (ABI-138). What a list shows, folds and selects is atlas-ui's (decision-10); the grouping and
+//! ps4-abi ABI-105: the function list grouped by abi-core's progress model (ps4-abi ABI-104), and a set's layouts
+//! (ps4-abi ABI-138). What a list shows, folds and selects is atlas-ui's (decision-10); the grouping and
 //! the set's reach are computed here. Every test works on a scratch copy of names/libSceIme.yaml
 //! over the committed measurement, read only; each check has a control that shows it failing when
 //! what it tests is taken away.
@@ -249,7 +249,7 @@ fn an_entrys_progress_lists_each_missing_element_with_its_methods() {
     assert_eq!((0..layouts.rows.len()).collect::<Vec<_>>(), rows);
 }
 
-/// ABI-138: with a set, the layouts its functions reach are the set's; the control: without one,
+/// ps4-abi ABI-138: with a set, the layouts its functions reach are the set's; the control: without one,
 /// none is.
 #[test]
 fn a_set_of_one_function_reaches_only_that_functions_layouts() {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Prose as the generated files carry it: ASCII only (ABI-140). measured/ keeps its sentences as
+//! Prose as the generated files carry it: ASCII only (ps4-abi ABI-140). measured/ keeps its sentences as
 //! written; a header or a manual page is read by compilers, viewers and `man` in whatever encoding
 //! they guess, and a guessed one turns `⚠` into mojibake. Every writer of include/ and man/ passes
 //! its prose through one of these two, and nothing else transliterates.

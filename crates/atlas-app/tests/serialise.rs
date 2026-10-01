@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-139: what the workbench computes is plain data a JSON route can return as it is: a row's
+//! ps4-abi ABI-139: what the workbench computes is plain data a JSON route can return as it is: a row's
 //! marks, the findings, the parameters, the layouts, the grid and the fields. The control:
 //! a value's JSON holds what the value holds, so the check is not vacuous.
 
@@ -65,7 +65,7 @@ fn every_view_serialises_to_json_with_what_it_holds() {
     let findings = json(serde_json::to_value(wb.layout_findings(key)));
     assert!(findings.as_array().is_some_and(|f| !f.is_empty()));
 
-    // ABI-136.4: the declaration part by part, each named or typed part with what it rests on, as
+    // ps4-abi ABI-136.4: the declaration part by part, each named or typed part with what it rests on, as
     // the bar marks it; punctuation rests on nothing.
     let declared = wb.session.declaration(&panel).expect("declares");
     let parts = json(serde_json::to_value(&declared))["parts"].clone();

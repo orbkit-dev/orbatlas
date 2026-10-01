@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! names/ across versions as the generator declares them (ABI-117, decision-29 §2, §3): the `when`
+//! names/ across versions as the generator declares them (ps4-abi ABI-117, decision-29 §2, §3): the `when`
 //! variant covering the declared version is the one declared, over a synthetic second firmware
-//! (tiny.c built twice, -DTINY_VERSIONS) and the synthetic SDK gates of ABI-112; and today's header
+//! (tiny.c built twice, -DTINY_VERSIONS) and the synthetic SDK gates of ps4-abi ABI-112; and today's header
 //! is unchanged beside a second root that agrees with it. The checker's side of the same file is
 //! atlas-choices' (tests/scopes.rs).
 //!

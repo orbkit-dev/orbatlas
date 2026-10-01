@@ -26,7 +26,7 @@ impl Checker {
         ) else {
             return;
         };
-        // ABI-17: a pointer accessed below itself is a record of its own kind, with signed offsets
+        // ps4-abi ABI-17: a pointer accessed below itself is a record of its own kind, with signed offsets
         // and no size, and it must carry a negative access to justify being one.
         let below = match s.get("kind") {
             None => false,
@@ -136,8 +136,8 @@ impl Checker {
             }
             self.string_if(&at, a, "method", Shape::Any);
             self.string_if(&at, a, "at", Shape::Address);
-            // Each extent is the furthest byte its accesses reached, so none lies past it (ABI-97,
-            // ABI-151): every access against access_extent, a write also against write_extent.
+            // Each extent is the furthest byte its accesses reached, so none lies past it (ps4-abi ABI-97,
+            // ps4-abi ABI-151): every access against access_extent, a write also against write_extent.
             let reach = a["offset"]
                 .as_u64()
                 .zip(a["width"].as_u64())
@@ -193,7 +193,7 @@ impl Checker {
         self.not_established(&join(at, "not_established"), &s["not_established"]);
     }
 
-    /// ABI-151: the two extents, each held to its own rule. access_extent is exactly the furthest
+    /// ps4-abi ABI-151: the two extents, each held to its own rule. access_extent is exactly the furthest
     /// byte the accesses listed reached, and a record with an access must carry it: a larger one
     /// claims bytes nothing touched. write_extent is what the run's write log gave, and there is none
     /// without a write; no write lies past it (checked per access).
@@ -237,7 +237,7 @@ impl Checker {
         }
     }
 
-    /// Where a field's contents went (ABI-77): `edges` to a call's or a syscall's parameter, or
+    /// Where a field's contents went (ps4-abi ABI-77): `edges` to a call's or a syscall's parameter, or
     /// `logs` printed under a format's conversion. ⚠ Never a name or a type: a key such as `name` or
     /// `pointer` is refused as unknown, because nothing measured it.
     pub(super) fn field_facts(&mut self, at: &str, items: &str, value: &Value) {
@@ -289,7 +289,7 @@ impl Checker {
         }
     }
 
-    /// The layouts one caller passed the same object to in one run (ABI-48): each by its key, with
+    /// The layouts one caller passed the same object to in one run (ps4-abi ABI-48): each by its key, with
     /// how many call sites showed it and some of them. ⚠ Never a type: a key such as `same_type` is
     /// refused as unknown, because an address shared says where two objects begin, not what they are.
     pub(super) fn shared_objects(&mut self, at: &str, own: &str, value: &Value) {
@@ -345,7 +345,7 @@ impl Checker {
         }
     }
 
-    /// Who last wrote rax before each return (ABI-18). ⚠ Only an instruction carries a width, and
+    /// Who last wrote rax before each return (ps4-abi ABI-18). ⚠ Only an instruction carries a width, and
     /// no entry carries a type: a key such as `signed` or `pointer` is refused as unknown, because
     /// nothing measured it.
     pub(super) fn returns(&mut self, at: &str, value: Option<&Value>) {
@@ -418,7 +418,7 @@ impl Checker {
         }
     }
 
-    /// Per argument position, who last wrote the register before the call (ABI-24): `null`, or
+    /// Per argument position, who last wrote the register before the call (ps4-abi ABI-24): `null`, or
     /// an instruction with its width, a callee that ran, or the clobber marker.
     pub(super) fn arg_writers(&mut self, at: &str, value: &Value) {
         let Some(list) = self.array(at, Some(value), false) else {
@@ -463,7 +463,7 @@ impl Checker {
         }
     }
 
-    /// What callers wrote where they passed a pointer (ABI-24). ⚠ Never a size: a floor on what
+    /// What callers wrote where they passed a pointer (ps4-abi ABI-24). ⚠ Never a size: a floor on what
     /// those callers pass, which may include a neighbouring local.
     pub(super) fn caller_writes(&mut self, at: &str, value: &Value) {
         let Some(c) = self.obj(

@@ -20,7 +20,7 @@ pub(super) struct Reading {
 }
 
 /// Each of `renames` given to the symbol `print map` lists at its storage, by `rename` and
-/// `retype`, a register's then `isolate`d so that it takes no value merged with it (ABI-156); or,
+/// `retype`, a register's then `isolate`d so that it takes no value merged with it (ps4-abi ABI-156); or,
 /// for a register value with no symbol of its own, a symbol made at its usepoint by `type varnode`,
 /// which splits it out of the variable decomp merged it into. Whether any command ran, and by name
 /// decomp's own words for each it refused, or why none was sent. What stands is read from the map
@@ -52,7 +52,7 @@ pub(super) fn apply(
                 (Storage::Register { .. }, None) => {
                     refused.insert(r.name.clone(), held(values, r.storage));
                 }
-                // ABI-166: never silent; a typed one was mapped before the first decompile.
+                // ps4-abi ABI-166: never silent; a typed one was mapped before the first decompile.
                 (Storage::Stack { .. }, None) => {
                     refused.insert(
                         r.name.clone(),
@@ -81,7 +81,7 @@ pub(super) fn apply(
 }
 
 /// `type varnode %<register>(r<usepoint>) <type> <name>` for the value of `values` keyed by `r`'s
-/// storage: a type-locked, isolated symbol for it alone (ABI-155). With no type from the person,
+/// storage: a type-locked, isolated symbol for it alone (ps4-abi ABI-155). With no type from the person,
 /// `xunknownN` of its width, which is size-locked only: decomp still infers its type.
 pub(super) fn split_command(values: &[Value], r: &Rename) -> Option<String> {
     let v = values.iter().find(|v| v.storage == Some(r.storage))?;
@@ -116,7 +116,7 @@ pub(super) fn held(values: &[Value], storage: Storage) -> String {
 /// What of `renames` stands in the map `locals` decomp keeps now and in the C `tokens`: the names
 /// taken, those whose type was taken too, and why each other part did not apply. A name of a
 /// register stands only where a token of the C holds a value of it: a symbol decomp took without
-/// attaching it to any value is declared and never used (ABI-155), and names nothing.
+/// attaching it to any value is declared and never used (ps4-abi ABI-155), and names nothing.
 pub(super) fn outcome(
     locals: &[MapEntry],
     renames: &[Rename],
@@ -274,7 +274,7 @@ pub(super) fn sub_register(name: &str) -> Option<(Register, u64)> {
     Register::named(&full).map(|r| (r, 1))
 }
 
-/// The values of each variable of `locals` decomp merged from more than one (ABI-156): per merge
+/// The values of each variable of `locals` decomp merged from more than one (ps4-abi ABI-156): per merge
 /// group of its `print high`, the register and usepoint a symbol for that value alone is keyed by
 /// (a register varnode of the group, else a register `print raw` copies one of its varnodes to),
 /// and where it is written.
@@ -397,7 +397,7 @@ pub(super) fn read(
         warnings.extend(warnings_in(&out));
         Ok(())
     };
-    // ABI-166: a typed stack local is mapped before the first decompile; one decomp refuses is
+    // ps4-abi ABI-166: a typed stack local is mapped before the first decompile; one decomp refuses is
     // said, and named as any other after.
     let mut mapped = BTreeSet::new();
     let mut map_refused = BTreeMap::new();
@@ -422,7 +422,7 @@ pub(super) fn read(
     decompile(p, &mut warnings)?;
     let mut locals = map_entries(&check("print map", p.run("print map", deadline)?)?);
     let mut values = merged_values(p, &locals, deadline)?;
-    // ABI-153: a person's names, on the symbols decomp made; then the function read again.
+    // ps4-abi ABI-153: a person's names, on the symbols decomp made; then the function read again.
     let (ran, mut refused) = apply(p, &locals, &values, &rest, deadline)?;
     refused.extend(map_refused);
     if ran {

@@ -118,7 +118,7 @@ pub(super) fn check_functions(
             );
             continue;
         };
-        // ABI-97: a return type is a choice only where nothing measured its width (decision-14).
+        // ps4-abi ABI-97: a return type is a choice only where nothing measured its width (ps4-abi decision-14).
         if let Some(r) = entry
             .get("returns")
             .and_then(Value::as_str)
@@ -140,7 +140,7 @@ pub(super) fn check_functions(
     }
 }
 
-/// A chosen arity (decision-39): `{value, sources}`, the value within what `record` measures, on a
+/// A chosen arity (ps4-abi decision-39): `{value, sources}`, the value within what `record` measures, on a
 /// fixed list. Its sources are [`check_provenance`]'s, and the list's length [`not_exact`]'s.
 pub(super) fn check_arity(
     f: &mut Faults,
@@ -296,7 +296,7 @@ pub(super) fn check_params(
             );
         }
     } else {
-        // ABI-97: a fixed list is emitted only where the measurement fixes it (decision-14). A type
+        // ps4-abi ABI-97: a fixed list is emitted only where the measurement fixes it (ps4-abi decision-14). A type
         // this tool cannot size is reported below, beside the parameter.
         // Option D: a bound not yet measured leaves the entry pending, declared sceFoo(); a count
         // outside a measured bound is a contradiction.
@@ -325,7 +325,7 @@ pub(super) fn check_params(
         .map(|c| (c.position, c.class.as_str()))
         .collect();
     // `position` in widths[] and classes[] is the integer register, which a float parameter before
-    // it does not take (ABI-97).
+    // it does not take (ps4-abi ABI-97).
     let registers = integer_positions(params, sizes);
     for (position, param) in params.iter().enumerate() {
         let here = format!("{at}.params[{position}]");
@@ -339,7 +339,7 @@ pub(super) fn check_params(
         };
         f.unknown_keys(&here, param, PARAM_KEYS, "a parameter");
         // A parameter may go unnamed: C needs its type, not its name, and a name without a clean
-        // source is left out rather than invented (decision-18).
+        // source is left out rather than invented (ps4-abi decision-18).
         if let Some(name) = param
             .get("name")
             .filter(|n| !n.as_str().is_some_and(is_ident))

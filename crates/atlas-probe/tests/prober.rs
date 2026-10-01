@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-21: one sandbox per module, reset between runs, must measure exactly what a new sandbox per
+//! ps4-abi ABI-21: one sandbox per module, reset between runs, must measure exactly what a new sandbox per
 //! run measures. ⚠ The comparison is the point: every function is probed both ways, in an order
 //! where each shared run follows another function's writes, and the signatures must be equal.
 

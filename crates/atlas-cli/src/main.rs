@@ -233,7 +233,7 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
         }
         "site" => {
             let s = located!();
-            // decision-34: the home's and the store's paths are never published; where no store
+            // ps4-abi decision-34: the home's and the store's paths are never published; where no store
             // is located, none is named.
             let locator = Locator::from_process();
             let store = atlas_app::commands::store::located(&locator).ok();

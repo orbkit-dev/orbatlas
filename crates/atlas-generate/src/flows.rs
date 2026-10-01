@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Where an argument goes, followed through every hop (ABI-53, ABI-72, ABI-143), and what that makes
+//! Where an argument goes, followed through every hop (ps4-abi ABI-53, ABI-72, ABI-143), and what that makes
 //! of it: the one walk the workbench's name and type proposals, progress's not-applicable items
-//! (ABI-142), the site and serve read. docs/progress.md, docs/names-schema.md.
+//! (ps4-abi ABI-142), the site and serve read. docs/progress.md, docs/names-schema.md.
 //!
 //! A hop is one `flows` edge of the function's own measurement, taken only where the value is an
-//! argument there (ABI-72: moved, or below the floor or the callers' ceiling). The walk continues
+//! argument there (ps4-abi ABI-72: moved, or below the floor or the callers' ceiling). The walk continues
 //! into a function callee through a whole pass only: a hop that arrives narrowed ends the chain.
 
 use std::collections::BTreeMap;
@@ -33,7 +33,7 @@ pub struct View<'a> {
     /// The measurement as the generator reads it (corpora laid over it).
     pub measured: &'a Value,
     pub names: &'a Map<String, Value>,
-    /// ps4libdoc's name of an export, hash-checked (decision-8).
+    /// ps4libdoc's name of an export, hash-checked (ps4-abi decision-8).
     pub known: &'a dyn Fn(&str) -> Option<String>,
 }
 
@@ -43,7 +43,7 @@ pub trait Libraries {
     fn with(&self, library: &str, f: &mut dyn FnMut(&View));
 
     /// ps4libdoc's name for `nid` of `library` where `library` cannot be opened, because nothing
-    /// measures it: libc's own (ABI-163), hash-checked (decision-8). None by default.
+    /// measures it: libc's own (ps4-abi ABI-163), hash-checked (ps4-abi decision-8). None by default.
     fn known(&self, _library: &str, _nid: &str) -> Option<String> {
         None
     }
@@ -103,7 +103,7 @@ pub enum Target {
     Function { library: String, nid: String },
 }
 
-/// The targets of a `flows` edge (ABI-53) or a `field_flows` edge (ABI-77) of a function of
+/// The targets of a `flows` edge (ps4-abi ABI-53) or a `field_flows` edge (ps4-abi ABI-77) of a function of
 /// `library`: a syscall, an import, or each export at an internal call's target.
 pub fn targets(edge: &Value, library: &str) -> Vec<Target> {
     model::read::<Edge>(edge).map_or_else(Vec::new, |e| edge_targets(&e, library))
@@ -150,7 +150,7 @@ pub struct Hop {
     /// How many low bits arrive; `None` where the edge records none (a syscall's arrive whole).
     pub bits: Option<u64>,
     pub moved: bool,
-    /// Why an unmoved value is an argument here (ABI-72); empty for a moved one.
+    /// Why an unmoved value is an argument here (ps4-abi ABI-72); empty for a moved one.
     pub argument: String,
 }
 
@@ -224,8 +224,8 @@ pub fn shown(view: &View, nid: &str) -> String {
         .unwrap_or_else(|| nid.to_string())
 }
 
-/// Why an unmoved value at `position` of `record` is an argument (ABI-72): below the floor the
-/// generator treats as exact (ABI-98, decision-28) or below the callers' ceiling. `None` where it
+/// Why an unmoved value at `position` of `record` is an argument (ps4-abi ABI-72): below the floor the
+/// generator treats as exact (ps4-abi ABI-98, decision-28) or below the callers' ceiling. `None` where it
 /// is neither, and so not an argument; empty for a moved value, which the function passed.
 pub fn argument(arity: Option<&Bounds>, position: usize, moved: bool) -> Option<String> {
     if moved {
@@ -360,10 +360,10 @@ pub enum Whence {
     /// The callee's names entry, with a source.
     Names,
     /// The FreeBSD page of an import from libc itself, which nothing measures, so nothing checks
-    /// the page against it (ABI-163): proposed only through whole passes.
+    /// the page against it (ps4-abi ABI-163): proposed only through whole passes.
     PageUnchecked,
     /// ioctl's third argument, its size and direction decoded from the command the call site
-    /// passes (ABI-165's sys/sys/ioccom.h rule), named by syscalls.master (ABI-163).
+    /// passes (ps4-abi ABI-165's sys/sys/ioccom.h rule), named by syscalls.master (ps4-abi ABI-163).
     Ioctl,
 }
 
@@ -411,7 +411,7 @@ pub fn param_names(libs: &dyn Libraries, sources: &Sources, to: &Target, j: usiz
 }
 
 /// The page's name and type of parameter `j` of `nid`, an import from libc itself that nothing
-/// measures (ABI-163): named by ps4libdoc where the name hashes to the NID (decision-8), its page
+/// measures (ps4-abi ABI-163): named by ps4libdoc where the name hashes to the NID (ps4-abi decision-8), its page
 /// the first pinned tree's that has it, unchecked, since nothing measures it.
 fn unmeasured_param_names(
     libs: &dyn Libraries,
@@ -517,7 +517,7 @@ pub struct Proposal {
 }
 
 impl Proposal {
-    /// The source taking it writes (decision-18): for the name, and the type where it gives one.
+    /// The source taking it writes (ps4-abi decision-18): for the name, and the type where it gives one.
     pub fn source(&self) -> Value {
         let parts = if self.ty.is_some() {
             serde_json::json!(["name", "type"])
@@ -534,10 +534,10 @@ pub fn proposal_chain(hops: &str, name: &str, whence: &str) -> String {
     format!("{hops}; that parameter is {name} from {whence}")
 }
 
-/// What `hop` proposes where it reaches ioctl's third argument (ABI-163): a pointer to the size
-/// the command at its call site encodes, with its direction, by sys/sys/ioccom.h (ABI-165), named
+/// What `hop` proposes where it reaches ioctl's third argument (ps4-abi ABI-163): a pointer to the size
+/// the command at its call site encodes, with its direction, by sys/sys/ioccom.h (ps4-abi ABI-165), named
 /// as syscalls.master names ioctl's third parameter. The command is what the callers measured pass
-/// at that site (`call_constants`, ABI-160); one that encodes no size proposes nothing.
+/// at that site (`call_constants`, ps4-abi ABI-160); one that encodes no size proposes nothing.
 fn ioctl_data(libs: &dyn Libraries, sources: &Sources, hop: &Hop) -> Vec<Named> {
     let Target::Function { library, nid } = &hop.to else {
         return Vec::new();
@@ -615,7 +615,7 @@ pub fn proposals(
         let mut named_all = param_names(libs, sources, &last.to, last.callee_position);
         named_all.extend(ioctl_data(libs, sources, last));
         for named in named_all {
-            // ABI-163: an unchecked page, or an ioctl command, proposes only for the argument
+            // ps4-abi ABI-163: an unchecked page, or an ioctl command, proposes only for the argument
             // itself, arriving whole.
             if matches!(named.origin, Whence::PageUnchecked | Whence::Ioctl) && !chain.whole() {
                 continue;
@@ -635,7 +635,7 @@ pub fn proposals(
 }
 
 /// Why argument `position` of `record` has no class or width a measurement of user code could
-/// give (ABI-142): the function is a proven thin wrapper (ABI-5) and the argument reaches its
+/// give (ps4-abi ABI-142): the function is a proven thin wrapper (ps4-abi ABI-5) and the argument reaches its
 /// syscall unmoved, as one the kernel reads; only the kernel uses it.
 pub fn wrapper_not_applicable(record: &Value, position: usize) -> Option<String> {
     let nr = model::read::<Wrapper>(&record["wrapper"])?.wrapped()?;
@@ -661,7 +661,7 @@ pub fn wrapper_not_applicable(record: &Value, position: usize) -> Option<String>
 
 /// Why argument `position` of `nid` in `library` is not applicable, where it is: the function's own
 /// verdict ([`wrapper_not_applicable`]), else the first chain of whole passes that reaches a
-/// parameter that is, with that chain as the reason (ABI-143).
+/// parameter that is, with that chain as the reason (ps4-abi ABI-143).
 pub fn not_applicable(
     libs: &dyn Libraries,
     library: &str,
@@ -695,7 +695,7 @@ pub fn not_applicable(
         })
 }
 
-/// What argument `position` of `nid` in `library` reaches after arithmetic (ABI-144): for each
+/// What argument `position` of `nid` in `library` reaches after arithmetic (ps4-abi ABI-144): for each
 /// `derived_flows` edge, the callee parameter it reaches, with the name and type that parameter has
 /// with a source. Class context, weaker than an unmoved flow, and never a name for the argument.
 pub fn derived(
@@ -754,7 +754,7 @@ pub fn derived(
 }
 
 /// Where argument `position` of `nid` in `library` was stored into the structure an ioctl call
-/// passed (ABI-144): for each `ioctl_fields` field, a field of a structure of the command's length
+/// passed (ps4-abi ABI-144): for each `ioctl_fields` field, a field of a structure of the command's length
 /// at its offset, with the direction. A proposal for that structure, never a name for the argument.
 pub fn ioctl_fields(
     libs: &dyn Libraries,

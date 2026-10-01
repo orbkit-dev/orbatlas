@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-161, decision-41: constant sets. A names file's sets and bindings refused where
+//! ps4-abi ABI-161, decision-41: constant sets. A names file's sets and bindings refused where
 //! docs/names-schema.md says, each against the sound one; the gap between what callers pass
-//! (ABI-160) and what a bound set names. FreeBSD's families are read from the pinned tree by the
+//! (ps4-abi ABI-160) and what a bound set names. FreeBSD's families are read from the pinned tree by the
 //! pinned clang (atlas-external's tests hold that reading). The measurement is tiny.c built with
-//! `TINY_CONSTANT_CALLER` as ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at
+//! `TINY_CONSTANT_CALLER` as ps4-abi ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at
 //! two sites), written here in measured/'s shape: the ingest is atlas-measure's (ATL-5.7).
 
 mod support;

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-165: a constant set bound to what a function returns, and to a libc function's parameter by
+//! ps4-abi ABI-165: a constant set bound to what a function returns, and to a libc function's parameter by
 //! the name its page gives it, reaches Ghidra's C as an enum: `return SCE_TINY_ERROR`, and
 //! `open(path,O_RDONLY)`, flags OR'd; an ioctl call's command is decoded by FreeBSD's
 //! sys/sys/ioccom.h as a comment. Each with its control: the same names unbound read the numbers,

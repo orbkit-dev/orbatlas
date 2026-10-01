@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-166 (carried from ps4-abi's abi-core/tests/ghidra_facts.rs at f6c51e4,
+//! ps4-abi ABI-166 (carried from ps4-abi's abi-core/tests/ghidra_facts.rs at f6c51e4,
 //! `no_names_prototype_is_lost_by_keeping_typedef_names`): with the generator's declarations
 //! (atlas-app's [`Generated`], which atlas-decomp may not hold), every names/ prototype decomp was
 //! sent before C's typedefs kept their names is sent now. Over every committed names/ file at
@@ -16,7 +16,7 @@ use atlas_decomp::ghidra_facts::{names_prototype, Declarations, Library, KEPT};
 use atlas_shared::nid;
 use serde_json::Value;
 
-/// ABI-166, never worse than today: over every committed names/ file, each function whose
+/// ps4-abi ABI-166, never worse than today: over every committed names/ file, each function whose
 /// declaration decomp was sent before C's typedefs kept their names is sent now, and a typedef
 /// such as size_t reads by its name. The control: a planted spelling only a header could give
 /// (`SceFooParam *`) still takes the old fallback, `void *`, listed as substituted.

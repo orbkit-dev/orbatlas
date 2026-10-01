@@ -31,11 +31,11 @@
  *   fnFixedTwoNoVa   2 arguments, no ellipsis: the control that the detector says no.
  *   fnFlagsGate      3 arguments, but a flags word with any bit above the low two is refused before
  *                    the others are touched. The ordinary run plants a flags value with high bits and
- *                    sees nothing; the run that plants 0 there sees all three (ABI-30).
+ *                    sees nothing; the run that plants 0 there sees all three (ps4-abi ABI-30).
  *
  *   sceTinyTakesPath     1 argument, read as an address: the callee whose parameter a test names.
  *   sceTinyPassesSecond  2 arguments; its second reaches sceTinyTakesPath's first unchanged, so a
- *                        name for that parameter is proposed for it (ABI-53).
+ *                        name for that parameter is proposed for it (ps4-abi ABI-53).
  *   sceTinyPassesComputed  the control: the value passed is computed from both arguments, and
  *                        nothing arrives unchanged.
  *
@@ -45,7 +45,7 @@
 #include <stdint.h>
 
 /* The module parameters a PRX carries, so tests/support/sce_module.rs can build one. The magic is orbsdk's
- * measured constant (runtime/crt/crtlib.c, doc-22 §6); nothing here is Sony's. */
+ * measured constant (runtime/crt/crtlib.c, ps4-abi doc-22 §6); nothing here is Sony's. */
 struct TinyModuleParam {
 	uint64_t size;
 	uint32_t magic;
@@ -111,7 +111,7 @@ int32_t fnThreeArgs(int32_t a, int32_t b, int32_t *out)
 #endif
 
 #ifdef TINY_VERSIONS
-/* ABI-116: two builds as two firmwares of one library. sceTinyGrows takes 3 arguments, or 4 in the
+/* ps4-abi ABI-116: two builds as two firmwares of one library. sceTinyGrows takes 3 arguments, or 4 in the
  * newer build (-DTINY_VERSIONS_NEWER), which alone exports sceTinyAddedLater. */
 #ifdef TINY_VERSIONS_NEWER
 int32_t sceTinyGrows(int32_t a, int32_t b, int32_t *out, int32_t *also)
@@ -151,7 +151,7 @@ int32_t fnReadsExternal(void)
 }
 
 /* ⚠ The variadic pair. The ellipsis is read, not merely declared: a variadic function that never
- * touches its varargs could in principle compile with no save area, which is the limit ABI-6 records
+ * touches its varargs could in principle compile with no save area, which is the limit ps4-abi ABI-6 records
  * about its own method. */
 int32_t fnVariadic(int32_t n, ...)
 {
@@ -177,7 +177,7 @@ int32_t fnFlagsGate(uint32_t flags, int32_t *out, int32_t value)
 	return 0;
 }
 
-/* ABI-38: a double between two integers. It arrives in xmm0 whatever its place among them, and it
+/* ps4-abi ABI-38: a double between two integers. It arrives in xmm0 whatever its place among them, and it
  * only feeds arithmetic, so nothing stores it. fnMixedInt is the same function without the double,
  * the control. */
 int32_t fnMixedDouble(int32_t a, double d, int32_t *out)
@@ -192,7 +192,7 @@ int32_t fnMixedInt(int32_t a, int32_t d, int32_t *out)
 	return 0;
 }
 
-/* ABI-31: seven and eight integer arguments, the last one and two on the stack, and six, all in
+/* ps4-abi ABI-31: seven and eight integer arguments, the last one and two on the stack, and six, all in
  * registers, as the control. */
 int64_t fnSevenArgs(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g)
 {
@@ -225,16 +225,16 @@ int32_t sceTinyPassesComputed(int32_t a, const char *p)
 	return sceTinyTakesPath(p + a) + 1;
 }
 
-/* ABI-46: what the code listing names, each beside a control that nothing names.
+/* ps4-abi ABI-46: what the code listing names, each beside a control that nothing names.
  *
  *   sceTinyLogs         passes a string in the module to an import through the PLT: the string is
  *                       named by its text, the call by the import's name.
  *   sceTinySyscalls     syscalls 73 (FreeBSD's munmap), 99 (a compatibility entry in FreeBSD's
  *                       table: a number Sony reused) and 600 (in no table), in that order.
- *   sceTinyErrnoWrapper the errno-wrapper template (ABI-43), written out in assembly because it is
+ *   sceTinyErrnoWrapper the errno-wrapper template (ps4-abi ABI-43), written out in assembly because it is
  *                       an exact instruction sequence. Its callee and its errno function are hidden,
  *                       not exported: the calls to them stay addresses, the control for an export,
- *                       or are labelled fn_<addr> where .eh_frame lists them (ABI-74).
+ *                       or are labelled fn_<addr> where .eh_frame lists them (ps4-abi ABI-74).
  */
 extern int32_t sceTinyLog(const char *text);
 
@@ -288,7 +288,7 @@ __asm__(".text\n"
 	"	ret\n"
 	".size sceTinyErrnoWrapper, .-sceTinyErrnoWrapper\n");
 
-/* ABI-85: direct calls to a syscall stub, in assembly because each is an exact sequence. The stubs
+/* ps4-abi ABI-85: direct calls to a syscall stub, in assembly because each is an exact sequence. The stubs
  * and the lock are hidden, as libkernel's stub at 0x1cd0 is no export.
  *
  *   sceTinyStubRestores   sceKernelGetModuleListInternal's shape: rdi, rsi and rdx saved in rbx, r15
@@ -357,7 +357,7 @@ __asm__(".text\n"
 	TINY_STUB_BODY("sceTinyStubClobbered", "%r15", "	add $8, %r14\n", "tiny_stub_659")
 	TINY_STUB_BODY("sceTinyStubNotAStub", "%r15", "", "tiny_not_a_stub"));
 
-/* ABI-112: SDK gates, each an exact sequence. sceKernelGetCompiledSdkVersion is exported here, as
+/* ps4-abi ABI-112: SDK gates, each an exact sequence. sceKernelGetCompiledSdkVersion is exported here, as
  * libkernel exports it, and called by a local label so the call is direct; run for real it stores
  * 0x01000051.
  *
@@ -448,7 +448,7 @@ __asm__(".text\n"
 	"	ret\n"
 	".size sceTinySdkUnreached, .-sceTinySdkUnreached\n");
 
-/* ABI-77: where a field's contents go, each beside a control.
+/* ps4-abi ABI-77: where a field's contents go, each beside a control.
  *
  *   sceTinyTakesMode           1 argument, an integer: the callee a field reaches.
  *   sceTinyTakesBuffer         1 argument, read as an address where it is not NULL: a pointer
@@ -499,7 +499,7 @@ int32_t sceTinyPassesFieldComputed(struct TinyObject *o)
 }
 
 #ifdef TINY_SHARED_CALLER
-/* ABI-48: a caller passing one object to two imports, and the control passing two. The imports are
+/* ps4-abi ABI-48: a caller passing one object to two imports, and the control passing two. The imports are
  * named `<nid>#A#A` by the test (-DTINY_INIT_SYM, -DTINY_OPEN_SYM), so they are this module's own
  * library's, as a console image names what it imports. */
 struct TinyParam {
@@ -526,7 +526,7 @@ __attribute__((visibility("hidden"), noinline, used)) int32_t tiny_opens_two(int
 #endif
 
 #ifdef TINY_RELOC_CALLER
-/* ABI-95: two callers, each reading its own relocated pointer and passing it to one import, so a
+/* ps4-abi ABI-95: two callers, each reading its own relocated pointer and passing it to one import, so a
  * test that leaves one pointer's relocation unapplied taints one caller's run and not the other's.
  * The test names both imports `<nid>#A#A` (-DTINY_RELOC_A_SYM, -DTINY_RELOC_B_SYM). */
 extern int32_t tiny_reloc_a(const int32_t *p) __asm__(TINY_RELOC_A_SYM);
@@ -547,7 +547,7 @@ __attribute__((visibility("hidden"), noinline, used)) int32_t tiny_calls_b(void)
 #endif
 
 #ifdef TINY_ORDER_CALLER
-/* ABI-54: a caller calling three imports A, B, C in that order, or C, B, A with
+/* ps4-abi ABI-54: a caller calling three imports A, B, C in that order, or C, B, A with
  * -DTINY_ORDER_REVERSED, the control. The test names them `<nid>#A#A` (-DTINY_A_SYM, -DTINY_B_SYM,
  * -DTINY_C_SYM): this module's own exports, imported by NID as a console module imports them. */
 extern int32_t tiny_order_a(void) __asm__(TINY_A_SYM);
@@ -571,7 +571,7 @@ __attribute__((visibility("hidden"), noinline, used)) int32_t tiny_uses_in_order
 #endif
 
 #ifdef TINY_REWRITE_CALLER
-/* ABI-100: a call made after another import's, whose caller writes all six argument registers
+/* ps4-abi ABI-100: a call made after another import's, whose caller writes all six argument registers
  * again, so none holds the clobber marker; and the control, the same call made first. The test
  * names both imports `<nid>#A#A` (-DTINY_BEFORE_SYM, -DTINY_SIX_SYM). */
 extern int32_t tiny_rewrite_before(const char *p, void *o) __asm__(TINY_BEFORE_SYM);
@@ -591,7 +591,7 @@ __attribute__((visibility("hidden"), noinline, used)) int64_t tiny_six_first(voi
 #endif
 
 #ifdef TINY_FORWARDER
-/* ABI-111: a forwarder whose own run cannot see its second argument, and a caller of it.
+/* ps4-abi ABI-111: a forwarder whose own run cannot see its second argument, and a caller of it.
  *
  *   sceTinyLateSecond   2 arguments: reads through rdi, then, ten instructions later, stores esi
  *                       through it.
@@ -645,7 +645,7 @@ __attribute__((visibility("hidden"), noinline, used)) int32_t tiny_calls_forward
 }
 #endif
 
-/* ABI-130: an argument used only in arithmetic, beside the control that computes the same from a
+/* ps4-abi ABI-130: an argument used only in arithmetic, beside the control that computes the same from a
  * constant; and SCE's errno conversion outside the two shapes that already say so, beside its
  * controls.
  *
@@ -718,7 +718,7 @@ int32_t sceTinyErrnoConstant(uint32_t us)
 }
 
 #ifdef TINY_MERGED_VALUES
-/* ABI-156: one register holds two values one after the other, rename's result and then an SCE
+/* ps4-abi ABI-156: one register holds two values one after the other, rename's result and then an SCE
  * error code, and decomp merges them into one variable, as sceKernelRename's: a person's name for
  * one of them splits it out. Built only with -DTINY_MERGED_VALUES, which exports it. */
 int32_t sceTinyMergedValues(int32_t x)
@@ -731,7 +731,7 @@ int32_t sceTinyMergedValues(int32_t x)
 }
 #endif
 
-/* ABI-151: writes 8 bytes at +0 and then reads 8 at +8, as libSceCommonDialog's +UyKxWAnqIU does:
+/* ps4-abi ABI-151: writes 8 bytes at +0 and then reads 8 at +8, as libSceCommonDialog's +UyKxWAnqIU does:
  * the write extent is 8 and the access extent 16, recorded apart. */
 struct ReadsPast {
 	uint64_t out;
@@ -745,7 +745,7 @@ uint64_t sceTinyReadsPastWrite(struct ReadsPast *p)
 	return p->in;
 }
 
-/* ABI-152: module state. tiny_state is one structure two functions access (a 4-byte write at +0 and
+/* ps4-abi ABI-152: module state. tiny_state is one structure two functions access (a 4-byte write at +0 and
  * an 8-byte write at +8 by sceTinyStateSet, 4-byte reads at +0 and +4 by sceTinyStateGet), so its
  * accesses are one candidate range. tiny_lone holds two words side by side (one array, so the
  * compiler cannot move them apart), each used by a function of its own: the control, never one range. */
@@ -782,7 +782,7 @@ int32_t sceTinyLoneB(int32_t v)
 }
 
 #ifdef TINY_LIBC
-/* ABI-159: an export under a name libc declares, and a caller of it. The type is tiny's own: what
+/* ps4-abi ABI-159: an export under a name libc declares, and a caller of it. The type is tiny's own: what
  * the decompiler is told of it comes from a manual page and the pinned headers, never from here. */
 struct tiny_once {
 	int32_t state;
@@ -817,7 +817,7 @@ int32_t getpid(void)
 #endif
 
 #ifdef TINY_CONSTANT_CALLER
-/* ABI-160: constants passed at call sites, the owner's case in miniature. sceTinyProcessTime calls
+/* ps4-abi ABI-160: constants passed at call sites, the owner's case in miniature. sceTinyProcessTime calls
  * sceTinyClockGet(15, ts) directly, as libkernel's sceKernelGetProcessTime calls clock_gettime; the
  * control, sceTinyClockAfter, passes a value it computed. Through an import (-DTINY_CLOCK_SYM, the
  * test names it `<nid>#A#A`), tiny_passes_fifteen passes 15 and tiny_passes_computed a computed
@@ -856,7 +856,7 @@ __attribute__((visibility("hidden"), noinline, used)) int32_t tiny_passes_comput
 }
 #endif
 
-/* ABI-144: arguments kept across a call in callee-saved registers, then used.
+/* ps4-abi ABI-144: arguments kept across a call in callee-saved registers, then used.
  *
  *   sceTinyKeepsAcross       keeps both arguments across a call to tiny_counts, then computes with
  *                            them: floor 2, each a read as an operand of the register it was moved to.
@@ -920,7 +920,7 @@ void sceTinyKeepsUnusedTrap(uint64_t a)
 	__asm__ volatile("" : : "r"(kept));
 }
 
-/* ABI-144: arguments stored into the structure an ioctl passes.
+/* ps4-abi ABI-144: arguments stored into the structure an ioctl passes.
  *
  *   sceTinyIoctlPair   stores both arguments into a pair whose address it passes to a stub of
  *                      FreeBSD's ioctl (54), with the command _IOW(0x80, 2, 16): two fields of a

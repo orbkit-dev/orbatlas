@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Structures: a complete struct with an assertion per measured size and offset, or an opaque
-//! declaration (decision-21, decision-22).
+//! declaration (ps4-abi decision-21, decision-22).
 
 use super::*;
 
@@ -41,7 +41,7 @@ pub(super) fn structure_text(
         return Ok((lines, Vec::new()));
     }
 
-    // decision-22: every layout bound, the size from the largest extent or a console's exact size.
+    // ps4-abi decision-22: every layout bound, the size from the largest extent or a console's exact size.
     let keys = names::bound_keys(entry);
     let owned: Vec<(&str, Structure)> = keys
         .iter()
@@ -74,7 +74,7 @@ pub(super) fn structure_text(
         108,
         " * ",
     ));
-    // A size a console run established cites the run, not the image (decision-9).
+    // A size a console run established cites the run, not the image (ps4-abi decision-9).
     let source = size
         .console
         .clone()
@@ -83,7 +83,7 @@ pub(super) fn structure_text(
     // Every other layout bound to it, each extent within the size and asserted below.
     let mut others = Vec::new();
     for (other, r) in records.iter().filter(|(k, _)| *k != key) {
-        // ABI-151: a layout read past its writes, or only read, gives a lower bound and never the
+        // ps4-abi ABI-151: a layout read past its writes, or only read, gives a lower bound and never the
         // size: its access extent, asserted as one.
         let (extent, what, basis) = match names::sizing_extent(*r) {
             Some(e) => (Some(e), "write_extent", r.write_extent.as_ref()),
@@ -187,7 +187,7 @@ pub(super) struct StructSize<'s> {
 
 /// Each field of `entry` as the struct declares it, and the `_Static_assert` of its offset, which
 /// names the access that began there, the FreeBSD header that puts the member there, or the
-/// console run that wrote there (decision-9, decision-21).
+/// console run that wrote there (ps4-abi decision-9, decision-21).
 pub(super) fn field_lines(
     entry: &Value,
     size: &StructSize,
@@ -205,7 +205,7 @@ pub(super) fn field_lines(
     };
     let (mut lines, mut asserts) = (Vec::new(), Vec::new());
     // Which access began at which offset, so an offset is attributed to the access that established
-    // it (decision-21) and not to one that merely covers it, nor to the extent, which is a different
+    // it (ps4-abi decision-21) and not to one that merely covers it, nor to the extent, which is a different
     // measurement. A wide clear begins no field. The layout that gives the size first, then every
     // other bound layout in the order the entry binds them. A console's written run begins one too.
     let mut began: BTreeMap<u64, (&str, &Access)> = BTreeMap::new();
@@ -301,7 +301,7 @@ pub(super) fn field_lines(
     Ok((lines, asserts))
 }
 
-/// The line a header carries for an entry a person marked `ready: true` (ABI-104): a judgement, not
+/// The line a header carries for an entry a person marked `ready: true` (ps4-abi ABI-104): a judgement, not
 /// a measurement, and it changes nothing else the comment says.
 pub(super) fn ready_line(entry: &Value, names_path: &str) -> Option<String> {
     (entry["ready"] == true).then(|| {
@@ -326,7 +326,7 @@ pub(super) fn structure_entry<'d>(
 }
 
 /// The definition of structure `name` the header carries now, on one line and part by part
-/// (doc-5 §7.3): a filler type and a name by its offset alone are the measurement's, every other
+/// (ps4-abi doc-5 §7.3): a filler type and a name by its offset alone are the measurement's, every other
 /// name and type is sourced or not. An opaque structure is its forward declaration.
 pub fn structure_definition(
     names_doc: &Map<String, Value>,
@@ -370,7 +370,7 @@ pub fn structure_definition(
 
 /// The block the header carries for structure `name`, its provenance comment first and every
 /// `_Static_assert` of its size and offsets after it, by the code [`header_text`] writes it with
-/// (doc-5 §7.3), or why it carries none.
+/// (ps4-abi doc-5 §7.3), or why it carries none.
 pub fn structure_block(
     measured: &Value,
     names_doc: &Map<String, Value>,

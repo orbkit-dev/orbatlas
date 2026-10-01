@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A structure bound to several layouts (decision-22): its keys, its size and the extents that
+//! A structure bound to several layouts (ps4-abi decision-22): its keys, its size and the extents that
 //! may give it.
 
 use super::*;
@@ -20,8 +20,8 @@ pub(super) fn keys_of(measured: Option<&Value>) -> Vec<&str> {
     }
 }
 
-/// The write extent of a layout when it may give a structure's size (ABI-151): a console's exact
-/// one (decision-9), or the image's where the function wrote as far as any access reached. A read
+/// The write extent of a layout when it may give a structure's size (ps4-abi ABI-151): a console's exact
+/// one (ps4-abi decision-9), or the image's where the function wrote as far as any access reached. A read
 /// past the writes leaves the write extent an output's reach, not the object's, and the access
 /// extent only a lower bound, which is never the size.
 pub fn sizing_extent(record: &impl StructureRecord) -> Option<u64> {
@@ -34,14 +34,14 @@ pub fn sizing_extent(record: &impl StructureRecord) -> Option<u64> {
     }
 }
 
-/// How far any access through a layout reached, reads included (ABI-151): a lower bound of the size.
+/// How far any access through a layout reached, reads included (ps4-abi ABI-151): a lower bound of the size.
 pub fn access_extent(record: &impl StructureRecord) -> Option<u64> {
     record.structure().access_extent.as_ref().map(|e| e.bytes)
 }
 
-/// The size of a structure bound to `records` (decision-22), with the key that gives it, or `None`
+/// The size of a structure bound to `records` (ps4-abi decision-22), with the key that gives it, or `None`
 /// when no bound layout has an extent that may give it ([`sizing_extent`]). An extent measured from
-/// writes is a lower bound, so the size is the largest; a console's exact size (decision-9), where
+/// writes is a lower bound, so the size is the largest; a console's exact size (ps4-abi decision-9), where
 /// one is measured, is the size. Every other write extent must fit inside it: each that does not is
 /// returned as a contradiction.
 pub fn bound_size(records: &[(&str, &Structure)]) -> Result<Option<(u64, String)>, Vec<String>> {

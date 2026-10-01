@@ -1,10 +1,10 @@
 # A names document WRITTEN FOR THE TESTS, never read as names/: libSceIme.yaml as it stood before
-# ABI-52, each name and type given a source of the right shape and no truth (decision-18). The
+# ps4-abi ABI-52, each name and type given a source of the right shape and no truth (ps4-abi decision-18). The
 # tests perturb it; names/libSceIme.yaml is what the headers are generated from.
 #
 # Names and types for libSceIme. WRITTEN BY A PERSON. ⚠ It holds no measurements: not an arity, not a
 # width, not a size, not an offset — those are measured/libSceIme.json, and `ps4-abi check` refuses this
-# file the moment it contradicts one (decision-1).
+# file the moment it contradicts one (ps4-abi decision-1).
 #
 # The format is YAML whose scalars are written as JSON, one item per line, read by a strict reader that
 # names any line it does not recognise, and which any YAML reader also accepts. See docs/names-schema.md.

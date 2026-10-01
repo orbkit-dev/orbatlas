@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.22: a call into a library nothing measures opens its code, read-only. tiny_caller.c's
+//! ps4-abi ABI-136.22: a call into a library nothing measures opens its code, read-only. tiny_caller.c's
 //! module is measured and imports tiny.c's exports from libSceTiny, which the store holds and no
 //! measured/ file does. Following the import leads to the export the image's own table gives the
 //! NID; its listing and its C are shown through the same code view and follow as an export's, its
@@ -217,7 +217,7 @@ fn a_store_without_the_image_refuses_the_follow_and_says_what_to_copy() {
     let refused = wb.follow(&two(), at).expect_err("no image");
     assert!(
         refused.contains("No libSceTiny.sprx for firmware 1.00")
-            && refused.contains("ps4-abi store add-firmware"),
+            && refused.contains("atlas-cli store add-firmware"),
         "{refused}"
     );
     let shown = wb

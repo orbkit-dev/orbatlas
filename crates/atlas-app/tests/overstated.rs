@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-98: the interface never shows evidence as stronger than it is. A floor FreeBSD's syscall
-//! table raised says how much of it is exact (decision-28), and a flow proposal cites only that; a
+//! ps4-abi ABI-98: the interface never shows evidence as stronger than it is. A floor FreeBSD's syscall
+//! table raised says how much of it is exact (ps4-abi decision-28), and a flow proposal cites only that; a
 //! ceiling names its corpus; a FreeBSD page's parameters are counted by class. Each check has its
 //! control: the same record with the syscall corroborated, or with the ceiling from the image.
 

@@ -1,7 +1,7 @@
 //! A synthetic C source (`synthetic/tiny.c` and its siblings) built into a real SCE module
 //! (`.oelf`), so a test has an input whose arities and layouts it chose itself. ⚠ No console binary
 //! is involved, here or anywhere. The compiler is the clang pins.toml pins, and everything after it
-//! is this file. Carried from ps4-abi's `abi-core/tests/support/sce_module.rs` (ABI-20 there).
+//! is this file. Carried from ps4-abi's `abi-core/tests/support/sce_module.rs` (ps4-abi ABI-20 there).
 //!
 //! It writes what orbsdk's `orbis-elf.py build --prx` writes for a module, from the same public
 //! description of the SCE dynamic tables (orbsdk doc-22), and only as much of it as a module needs:
@@ -82,7 +82,7 @@ pub const EXPORTS: &[&str] = &[
 ];
 const MODULE: &str = "libSceTiny";
 
-/// What tiny_caller.c publishes (ABI-65).
+/// What tiny_caller.c publishes (ps4-abi ABI-65).
 const CALLER_EXPORTS: &[&str] = &["sceTinyCallerOne", "sceTinyCallerTwo", "sceTinyCallerGated"];
 const CALLER_MODULE: &str = "libSceTinyCaller";
 
@@ -585,7 +585,7 @@ fn build_dynamic(
         t.push((DT_SCE_IMPORT_LIB, (1 << 48) | (1 << 32) | st.off[from]));
     } else {
         // tiny.c's callers may name its own exports as imports, `<nid>#A#A`: id 0 is then also what
-        // it imports, which an import resolves through and never through the export's id (ABI-91).
+        // it imports, which an import resolves through and never through the export's id (ps4-abi ABI-91).
         t.push((DT_SCE_NEEDED_MODULE, (1 << 32) | lib));
         t.push((DT_SCE_IMPORT_LIB, (1 << 32) | lib));
     }
@@ -818,7 +818,7 @@ pub fn build_exporting(out: &Path, extra: &[&str], also: &[&str]) -> Result<Path
 }
 
 /// As [`build_exporting`], as the module and library `module` instead of libSceTiny: a library the
-/// base build does not export (ABI-154).
+/// base build does not export (ps4-abi ABI-154).
 pub fn build_exporting_as(
     out: &Path,
     extra: &[&str],
@@ -840,7 +840,7 @@ pub fn build_exporting_as(
 }
 
 /// tiny_caller.c built into `<out>/tiny_caller.oelf`: module libSceTinyCaller, importing tiny.c's
-/// exports from libSceTiny by NID (ABI-65).
+/// exports from libSceTiny by NID (ps4-abi ABI-65).
 pub fn build_caller(out: &Path) -> Result<PathBuf, String> {
     // .eh_frame_hdr, the only account of function boundaries callsites.rs reads.
     build_spec(
@@ -857,7 +857,7 @@ pub fn build_caller(out: &Path) -> Result<PathBuf, String> {
 }
 
 /// As [`build_caller`], as the module `module`, importing tiny.c's exports from the library
-/// `imports_from`: a caller of a library built from tiny.c under another name (ABI-136.22).
+/// `imports_from`: a caller of a library built from tiny.c under another name (ps4-abi ABI-136.22).
 pub fn build_caller_as(out: &Path, module: &str, imports_from: &str) -> Result<PathBuf, String> {
     build_spec(
         out,
@@ -873,7 +873,7 @@ pub fn build_caller_as(out: &Path, module: &str, imports_from: &str) -> Result<P
 }
 
 /// libc_caller.c built into `<out>/libc_caller.oelf`: module libSceLibcCaller, importing memcpy by
-/// NID from the library `imports_from` (ABI-162).
+/// NID from the library `imports_from` (ps4-abi ABI-162).
 pub fn build_libc_caller(out: &Path, imports_from: &str) -> Result<PathBuf, String> {
     build_spec(
         out,
@@ -903,7 +903,7 @@ pub fn build_libc_caller(out: &Path, imports_from: &str) -> Result<PathBuf, Stri
 }
 
 /// locals.c built into `<out>/locals.oelf`: module libSceLocals, importing from libSceLibcInternal by
-/// NID (ABI-166).
+/// NID (ps4-abi ABI-166).
 pub fn build_locals(out: &Path) -> Result<PathBuf, String> {
     build_spec(
         out,
@@ -923,7 +923,7 @@ pub fn build_locals(out: &Path) -> Result<PathBuf, String> {
 }
 
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
-/// ioctl by NID from the library `imports_from` (ABI-165).
+/// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {
     build_spec(
         out,

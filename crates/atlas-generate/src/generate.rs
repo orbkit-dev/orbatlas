@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/` plus `names/` in, `include/orbis/<lib>.h` out. ABI-4, ported in ABI-15.
+//! `measured/` plus `names/` in, `include/orbis/<lib>.h` out. ps4-abi ABI-4, ported in ps4-abi ABI-15.
 //!
 //! 1. **Every generated header asserts what it was generated from.** Each measured size and offset
 //!    becomes a `_Static_assert` naming its method, so a wrong regeneration fails the build. ⚠ The
@@ -12,7 +12,7 @@
 //! 3. **Unmeasured is unspecified, and says so.** `sceFoo()` in C and `sceFoo(...)` in C++, never
 //!    `sceFoo(void)`; an unmeasured run of bytes is `uint8_t[N]`; a layout with no extent is opaque.
 //! 4. **A function nobody named is declared only where the measurement fixes its whole shape**
-//!    (decision-14, ABI-39): no parameter names, and every condition it passes named in its comment.
+//!    (ps4-abi decision-14, ABI-39): no parameter names, and every condition it passes named in its comment.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

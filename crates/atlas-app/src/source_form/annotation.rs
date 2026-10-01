@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A line of annotations/ (ABI-136.24, decision-38).
+//! A line of annotations/ (ps4-abi ABI-136.24, decision-38).
 
 use super::*;
 
@@ -17,7 +17,7 @@ pub struct AnnotationPart {
 }
 
 impl Session {
-    /// The form asking the source of a line of annotations/ (ABI-136.24): the same [`Form`] a
+    /// The form asking the source of a line of annotations/ (ps4-abi ABI-136.24): the same [`Form`] a
     /// function's part is asked in, its kinds the ones the part accepts, each level from what the
     /// session knows — the image shown with the line's address first, the pinned trees and their
     /// pages as the selected export's are, the callers serve lists, the console runs, the strings the

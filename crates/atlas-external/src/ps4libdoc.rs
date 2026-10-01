@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Facts about Sony's binaries that were established elsewhere, transposed into this repository's
-//! format so they survive their source (decision-8). The first source is ps4libdoc: per firmware,
+//! format so they survive their source (ps4-abi decision-8). The first source is ps4libdoc: per firmware,
 //! every dumped module's export and import tables with the names its authors recovered.
 //!
 //! ⚠ Every name is checked before it is kept: it must hash to the NID it is listed under. A name
@@ -428,8 +428,8 @@ pub fn known_names(
 }
 
 /// As [`known_names`], for the library `measured` measures: its base image's module first, then
-/// each other image's (ABI-149), which names an export only that image has, and dates one the base
-/// image's module does not list (ABI-154).
+/// each other image's (ps4-abi ABI-149), which names an export only that image has, and dates one the base
+/// image's module does not list (ps4-abi ABI-154).
 pub fn known_names_of(
     library: &str,
     measured: &Value,
@@ -451,7 +451,7 @@ pub fn known_names_of(
 }
 
 /// Every export in `external`'s module tables, by NID: the libraries that export it and a name that
-/// hashes to it, from the tables or the known names (ABI-91).
+/// hashes to it, from the tables or the known names (ps4-abi ABI-91).
 #[derive(Debug, Default)]
 pub struct ExportIndex {
     by_nid: BTreeMap<String, (BTreeSet<String>, Option<String>)>,
@@ -530,7 +530,7 @@ impl ExportIndex {
     }
 
     /// The libraries whose tables list `id` as an export, and a name that hashes to it; `None` when
-    /// no table lists it (ABI-129).
+    /// no table lists it (ps4-abi ABI-129).
     pub fn exporters(&self, id: &str) -> Option<(&BTreeSet<String>, Option<&str>)> {
         self.by_nid
             .get(id)

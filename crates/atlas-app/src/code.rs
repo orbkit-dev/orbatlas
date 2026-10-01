@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A function's code (ABI-46, doc-5 §3.3 and §4): its listing from the user's own image, which
+//! A function's code (ps4-abi ABI-46, doc-5 §3.3 and §4): its listing from the user's own image, which
 //! abi-core builds and this only holds. ⚠ Nothing here is written anywhere: the listing is shown and
 //! dropped, and the names file is saved from the session, which never sees it.
 //!
-//! Or its C (ABI-82, doc-5 §3.3): Ghidra's decompiler reads the user's image, told what `names/` and
-//! `measured/` say (ABI-80), and the C is held in memory only. It is a reading aid and never a fact
-//! (decision-25): every prototype and type it prints that is not ours is marked as Ghidra's guess,
-//! and every call with what its prototype rests on (ABI-131).
+//! Or its C (ps4-abi ABI-82, doc-5 §3.3): Ghidra's decompiler reads the user's image, told what `names/` and
+//! `measured/` say (ps4-abi ABI-80), and the C is held in memory only. It is a reading aid and never a fact
+//! (ps4-abi decision-25): every prototype and type it prints that is not ours is marked as Ghidra's guess,
+//! and every call with what its prototype rests on (ps4-abi ABI-131).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,32 +28,32 @@ pub struct Code {
     cache: PathBuf,
     /// The home directory, where an image the cache lacks is shown as `~/…`.
     home: Option<PathBuf>,
-    /// Per library, its image or doc-5 §4's message saying why there is none, opened when first
-    /// shown: a session holds several libraries (ABI-64).
+    /// Per library, its image or ps4-abi doc-5 §4's message saying why there is none, opened when first
+    /// shown: a session holds several libraries (ps4-abi ABI-64).
     images: RefCell<BTreeMap<String, Result<Image, String>>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
     names: BTreeMap<String, String>,
-    /// Ghidra's decompiler, for the C (ABI-82); `None` shows why there is none.
+    /// Ghidra's decompiler, for the C (ps4-abi ABI-82); `None` shows why there is none.
     ghidra: Option<Decomp>,
     /// How long decomp may take to start, or to read one function, before it is killed.
     timeout: std::time::Duration,
     reader: RefCell<Reader>,
     /// How many functions decomp was asked for.
     asked: Cell<usize>,
-    /// Whether decomp's print options are sent (ABI-166): always, but for a test's control.
+    /// Whether decomp's print options are sent (ps4-abi ABI-166): always, but for a test's control.
     print_options: bool,
     /// Per library nothing measures and firmware, the image the store holds of it
     /// ([`atlas_measure::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
-    /// there is none (ABI-136.22).
+    /// there is none (ps4-abi ABI-136.22).
     unmeasured: RefCell<BTreeMap<(String, String), Result<Unmeasured, String>>>,
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
-    /// open in decomp (ABI-136.23), with what they rest on.
+    /// open in decomp (ps4-abi ABI-136.23), with what they rest on.
     facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
 }
 
 /// The image of a library nothing measures, as the store holds it, and ps4libdoc's names for what
-/// it exports, each hashed to its NID (decision-8).
+/// it exports, each hashed to its NID (ps4-abi decision-8).
 #[derive(Debug, Clone)]
 struct Unmeasured {
     image: serde_json::Value,
@@ -62,7 +62,7 @@ struct Unmeasured {
 
 impl Code {
     /// The image `measured` was measured from, looked up in `cache`
-    /// (`<store>/ps4/firmware`, decision-32).
+    /// (`<store>/ps4/firmware`, ps4-abi decision-32).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
         let image = atlas_measure::module_cache::open(cache, None, measured);
         Code {
@@ -82,7 +82,7 @@ impl Code {
     }
 
     /// Which image of `library`, which nothing measures, the store holds for `firmware`, in the
-    /// shape the code reads a measured file's (ABI-136.22); or why the store holds none. Looked for
+    /// shape the code reads a measured file's (ps4-abi ABI-136.22); or why the store holds none. Looked for
     /// once per library and firmware.
     pub fn unmeasured(
         &self,
@@ -135,7 +135,7 @@ impl Code {
     }
 
     /// The name ps4libdoc gives `nid` of the unmeasured image `measured` names, hashed to it
-    /// (decision-8), else its name in any library.
+    /// (ps4-abi decision-8), else its name in any library.
     pub fn known_name(&self, measured: &serde_json::Value, nid: &str) -> Option<String> {
         self.unmeasured_names(measured)
             .remove(nid)
@@ -143,7 +143,7 @@ impl Code {
     }
 
     /// The listing of the function the image `measured` names exports as `nid`, found by the
-    /// image's own export table: the code of a library nothing measures (ABI-136.22).
+    /// image's own export table: the code of a library nothing measures (ps4-abi ABI-136.22).
     pub fn export_lines(
         &self,
         session: &Session,
@@ -214,7 +214,7 @@ impl Code {
     }
 
     /// The listing of `nid` in the image `measured` was measured from, one of the current library's
-    /// versions (decision-29 §7): what `=` sets beside the selected version's.
+    /// versions (ps4-abi decision-29 §7): what `=` sets beside the selected version's.
     pub fn lines_of(
         &self,
         session: &Session,
@@ -227,7 +227,7 @@ impl Code {
     }
 
     /// Whether `address` is a function start of the current library's image that it does not
-    /// export (ABI-74), or why the image cannot say.
+    /// export (ps4-abi ABI-74), or why the image cannot say.
     pub fn is_unexported(&self, session: &Session, address: u64) -> Result<bool, String> {
         self.with_image(session, Vec::new(), |image, _| {
             Ok(image.unexported(address).is_some())
@@ -257,7 +257,7 @@ impl Code {
     }
 
     /// The listing of the function `[start, end)` of the current library's image, one it does not
-    /// export (ABI-74): labelled by its label in `names/` or `fn_<start>`, with no argument named.
+    /// export (ps4-abi ABI-74): labelled by its label in `names/` or `fn_<start>`, with no argument named.
     pub fn range_lines(
         &self,
         session: &Session,
@@ -287,7 +287,7 @@ impl Code {
         args: Vec<Option<String>>,
         f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
     ) -> Result<R, String> {
-        // decision-29 §7: the image of the firmware selected, each opened once.
+        // ps4-abi decision-29 §7: the image of the firmware selected, each opened once.
         self.with_image_of(session, session.shown_measured()?, args, f)
     }
 
@@ -307,7 +307,7 @@ impl Code {
             })
             .as_ref()
             .map_err(Clone::clone)?;
-        // A library nothing measures: ps4libdoc's names for its exports (ABI-136.22).
+        // A library nothing measures: ps4libdoc's names for its exports (ps4-abi ABI-136.22).
         let mut names = self.unmeasured_names(measured);
         // This library's own names: what ps4libdoc gives, and over it what names/ writes, which
         // hashes to its NID as surely.
@@ -334,7 +334,7 @@ impl Code {
             image: atlas_image::image::Naming {
                 names,
                 more_names: Some(&self.names),
-                // decision-38: a name for an unexported function holds in the image its
+                // ps4-abi decision-38: a name for an unexported function holds in the image its
                 // annotations file is keyed to, and in no other.
                 labels: session.labels_of(measured),
             },
@@ -381,14 +381,14 @@ pub const NO_GHIDRA: &str =
      by `cargo xtask bootstrap` (decision-25)";
 
 impl Code {
-    /// Ghidra's decompiler (decision-25), for the C `C` shows. Nothing starts until C is asked for.
+    /// Ghidra's decompiler (ps4-abi decision-25), for the C `C` shows. Nothing starts until C is asked for.
     pub fn with_ghidra(mut self, ghidra: Decomp) -> Code {
         self.ghidra = Some(ghidra);
         self
     }
 
     /// How long decomp may take to start and load an image, or to read one function: a process
-    /// that takes longer is killed and the C says why (decision-25, ABI-136.5). The next function
+    /// that takes longer is killed and the C says why (ps4-abi decision-25, ABI-136.5). The next function
     /// asked for starts another.
     pub fn with_timeout(mut self, timeout: std::time::Duration) -> Code {
         self.timeout = timeout;
@@ -430,7 +430,7 @@ impl Code {
         self.decompiled_of(session, shown(session), address)
     }
 
-    /// As [`Self::decompiled`], in the image `measured` was measured from (decision-29 §7).
+    /// As [`Self::decompiled`], in the image `measured` was measured from (ps4-abi decision-29 §7).
     pub fn decompiled_of(
         &self,
         session: &Session,
@@ -449,14 +449,14 @@ impl Code {
     }
 
     /// The C of the function at `address` of the current library, read by decomp when it was not
-    /// yet. The image is opened with ABI-80's facts from `names/` and `measured/` of this library
+    /// yet. The image is opened with ps4-abi ABI-80's facts from `names/` and `measured/` of this library
     /// and of those it imports from, again after any of them is edited. Every failure is a message,
     /// kept so that it is not asked for again until something changes.
     pub fn decompile(&self, session: &Session, address: u64) -> Result<Arc<Pseudo>, String> {
         self.decompile_of(session, shown(session), address)
     }
 
-    /// As [`Self::decompile`], in the image `measured` was measured from (decision-29 §7).
+    /// As [`Self::decompile`], in the image `measured` was measured from (ps4-abi decision-29 §7).
     pub fn decompile_of(
         &self,
         session: &Session,
@@ -484,7 +484,7 @@ impl Code {
     }
 
     /// What decomp is told of the function `jump` leads to from the image `measured` names, by the
-    /// facts it is opened with (ABI-136.23): the one precedence, names/ first, then a wrapper's,
+    /// facts it is opened with (ps4-abi ABI-136.23): the one precedence, names/ first, then a wrapper's,
     /// libc's, FreeBSD's page unchecked, the measurement's. `None` where decomp knows no function
     /// there. The facts of the image open in decomp are read; else they are made, and kept until
     /// what they rest on changes. Nothing is decompiled.
@@ -565,7 +565,7 @@ impl Code {
                             path.as_deref(),
                             &facts,
                         );
-                        // ABI-131: decomp recovers the parameters of each callee we give no prototype.
+                        // ps4-abi ABI-131: decomp recovers the parameters of each callee we give no prototype.
                         decompiler.open_annotated(
                             sha256,
                             written,
@@ -603,7 +603,7 @@ impl Code {
         }
         self.with_image_of(session, measured, Vec::new(), |image, naming| {
             let written = ghidra_image::binary_image(image, naming);
-            // The image's own library: the current one, or one nothing measures (ABI-136.22),
+            // The image's own library: the current one, or one nothing measures (ps4-abi ABI-136.22),
             // whose names/ holds nothing.
             let own = measured["library"].as_str().unwrap_or("");
             let imports: BTreeSet<String> = ghidra_image::imported_libraries(image)
@@ -621,7 +621,7 @@ impl Code {
                 .iter()
                 .map(|(measured, names)| Library { measured, names })
                 .collect();
-            // ABI-159: libc's declaration of each function linked by libc whose page agrees.
+            // ps4-abi ABI-159: libc's declaration of each function linked by libc whose page agrees.
             let types = session.header_types();
             let report = crate::generator::LibcReport {
                 pages: session.freebsd_pages(),
@@ -682,7 +682,7 @@ impl Code {
 }
 
 /// Which image a measurement was taken from: its library and its sha256, so two firmwares' images
-/// of one library are held apart (decision-29 §7).
+/// of one library are held apart (ps4-abi decision-29 §7).
 pub fn image_key(measured: &serde_json::Value) -> String {
     format!(
         "{} {}",

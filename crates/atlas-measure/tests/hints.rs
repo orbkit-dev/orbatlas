@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-42: a word in a log string is tied to a parameter only when the log call passes, under it,
+//! ps4-abi ABI-42: a word in a log string is tied to a parameter only when the log call passes, under it,
 //! the value the caller passes the function at that position in the same run.
 
 use atlas_measure::hints::tie;

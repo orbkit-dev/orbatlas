@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! FreeBSD's constant families (decision-41): the `#define`s of a pinned header whose names begin
+//! FreeBSD's constant families (ps4-abi decision-41): the `#define`s of a pinned header whose names begin
 //! with a prefix, each with the value the pinned clang evaluates it to for amd64. A constant set in
 //! names/ takes a family; the families are transposed into external/freebsd-man/constants/ by
 //! `ps4-abi external-freebsd-man`, never hand-edited. The sets and their bindings are names/'
-//! (atlas-choices); what callers pass is measured (`call_constants`, ABI-160).
+//! (atlas-choices); what callers pass is measured (`call_constants`, ps4-abi ABI-160).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console runs, turned into `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ABI-23,
-//! decision-9; the format is `docs/hardware-schema.md`.
+//! Console runs, turned into `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ps4-abi ABI-23,
+//! ps4-abi decision-9; the format is `docs/hardware-schema.md`.
 //!
 //! A run is two files under `hardware/`: `<run>.klog`, the `sce.*` lines the harness printed, byte for
 //! byte, and `<run>.json`, a person's record of how the run happened (harness commit, chain of custody,
@@ -35,7 +35,7 @@ pub use atlas_shared::runs::{
 const FILL_A: u8 = 0xAA;
 /// The provenance stamp a run prints before anything else (orbsdk ORB-91): which build wrote the log.
 const STAMP: &str = "<118>stamp ";
-/// A run's own markers and declarations (`run.begin`, `run.call`, `run.end`; decision-26), which a
+/// A run's own markers and declarations (`run.begin`, `run.call`, `run.end`; ps4-abi decision-26), which a
 /// program built by ps4-abi prints. docs/hardware-schema.md.
 pub const RUN_MARK: &str = "<118>run.";
 
@@ -56,11 +56,11 @@ const RUN_KEYS: &[&str] = &[
     "corroboration",
 ];
 /// A directory run's record: a flat one's keys, the calls it made that measure nothing, the
-/// guard-catch control that gates its floors (ABI-102), and, where recorded, the host process's SDK
-/// and the console model (decision-29 §6; absent means not recorded).
-/// `platform` (decision-29 §6): absent means ps4, and a record under `hardware/ps5/` must say ps5.
-/// `header` (ABI-126): which header the stamp was read from, `"opening"` or `"closing"`; absent is
-/// the opening one. `transport` (ABI-127): `"klog"` or `"server"`; absent is the console's log.
+/// guard-catch control that gates its floors (ps4-abi ABI-102), and, where recorded, the host process's SDK
+/// and the console model (ps4-abi decision-29 §6; absent means not recorded).
+/// `platform` (ps4-abi decision-29 §6): absent means ps4, and a record under `hardware/ps5/` must say ps5.
+/// `header` (ps4-abi ABI-126): which header the stamp was read from, `"opening"` or `"closing"`; absent is
+/// the opening one. `transport` (ps4-abi ABI-127): `"klog"` or `"server"`; absent is the console's log.
 const RUN_DIR_KEYS: &[&str] = &[
     "calls",
     "guard",
@@ -86,7 +86,7 @@ const SIZE_ASSUMES: &str = "the object begins at the pointer the function was gi
 const FLOOR_METHOD: &str = "console, page-boundary search: the structure placed so that only its \
     first N bytes are readable, a PROT_NONE page after them, every call inside a SIGSEGV handler; the \
     floor is the smallest N at which the call returned instead of faulting";
-/// A ps4-abi run's search made by the runtime's guarded probe (ABI-87), which its first line names.
+/// A ps4-abi run's search made by the runtime's guarded probe (ps4-abi ABI-87), which its first line names.
 const GUARD_FLOOR_METHOD: &str = "console, page-boundary search by the ps4-abi runtime's guarded \
     probe (ps4abi_guard_probe): the structure placed so that only its first N bytes are readable, at \
     the end of a page mapped by raw mmap (477) whose next page raw mprotect (74) made PROT_NONE; a \
@@ -108,7 +108,7 @@ const PROBES: &[(&str, &str)] = &[
 const FLOOR_ASSUMES: &str = "the call reads a prefix of the structure on the path its values select. \
     A different value set may take a path that reads further, so this is a floor on the read extent \
     and never the structure's size";
-/// A stepped run (ABI-55): docs/hardware-schema.md, "Stepped runs".
+/// A stepped run (ps4-abi ABI-55): docs/hardware-schema.md, "Stepped runs".
 const STEP_METHOD: &str = "console, stepped: each step of the experiment's table prompted in the \
     console's log, then waited for; at the end of the wait the buffer filled with 0xAA and the call \
     made once, and the whole buffer dumped. Each step's bytes are compared with the first step's, a \
@@ -143,13 +143,13 @@ enum Kind {
     Structure,
     Floor,
     Void,
-    /// A stepped run's per-step bytes (ABI-55).
+    /// A stepped run's per-step bytes (ps4-abi ABI-55).
     Stepped,
 }
 
 struct Run {
     id: String,
-    /// The root its facts go to (decision-29 §6): `""` for the reference, `firmware/<fw>` else.
+    /// The root its facts go to (ps4-abi decision-29 §6): `""` for the reference, `firmware/<fw>` else.
     root: String,
     record: Value,
     observed: Vec<Observed>,

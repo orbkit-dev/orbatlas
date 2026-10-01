@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-33: each `see_also` of a names file names a function the headers declare or a page in a
+//! ps4-abi decision-33: each `see_also` of a names file names a function the headers declare or a page in a
 //! pinned FreeBSD tree. The file alone holds the shape ([`crate::names`]); this holds the target.
 
 use serde_json::{Map, Value};
@@ -14,7 +14,7 @@ use crate::names;
 pub const SECTION: &str = "3";
 
 /// Each `see_also` of `names_doc` that names neither a declared function (`declared`, in section 3)
-/// nor a FreeBSD page in a pinned tree (`docs`), as a fault (decision-33).
+/// nor a FreeBSD page in a pinned tree (`docs`), as a fault (ps4-abi decision-33).
 pub fn see_also_faults(
     names_doc: &Map<String, Value>,
     declared: &dyn Fn(&str) -> bool,
@@ -52,7 +52,7 @@ pub fn see_also_faults(
 }
 
 /// Why `name(section)` may not be a `see_also`, or `None`: it names a function the headers declare
-/// (`declared`, in section 3) or a page in a pinned FreeBSD tree (`has_page`), decision-33. The one
+/// (`declared`, in section 3) or a page in a pinned FreeBSD tree (`has_page`), ps4-abi decision-33. The one
 /// rule [`see_also_faults`] holds a file to and abi-session holds an edit to.
 pub fn see_also_fault(
     name: &str,
@@ -70,7 +70,7 @@ pub fn see_also_fault(
 }
 
 /// Whether any function of `names_doc` has a `see_also`: only then does `check` read what one may
-/// name (decision-33).
+/// name (ps4-abi decision-33).
 pub fn has_see_also(names_doc: &Map<String, Value>) -> bool {
     names_doc
         .get("functions")

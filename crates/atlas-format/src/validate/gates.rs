@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The SDK gates and arms a function's run branches on (ABI-112, ABI-121), and its stub calls
-//! (ABI-85).
+//! The SDK gates and arms a function's run branches on (ps4-abi ABI-112, ABI-121), and its stub calls
+//! (ps4-abi ABI-85).
 
 use super::*;
 
 impl Checker {
-    /// `stub_calls` (ABI-85, decision-27): read from the instruction stream, so it carries its own
+    /// `stub_calls` (ps4-abi ABI-85, decision-27): read from the instruction stream, so it carries its own
     /// method and never shares the run's `syscalls`. A record with no call is not written.
     pub(super) fn stub_calls(&mut self, at: &str, value: &Value) {
         let Some(s) = self.obj(at, value, &["calls", "method", "assumes", "task"], &[]) else {
@@ -46,7 +46,7 @@ impl Checker {
         }
     }
 
-    /// `sdk_gates` (ABI-112, decision-29 §5): the gates read from the instruction stream, and the
+    /// `sdk_gates` (ps4-abi ABI-112, decision-29 §5): the gates read from the instruction stream, and the
     /// facts of each arm apart. Returns the declared arm's planted value when the record is whole.
     pub(super) fn sdk_gates(&mut self, at: &str, value: &Value) -> Option<String> {
         let g = self.obj(
@@ -149,7 +149,7 @@ impl Checker {
                  the first open below and the last open above",
             );
         }
-        // A fact that differs between arms is named, never hidden (ABI-112).
+        // A fact that differs between arms is named, never hidden (ps4-abi ABI-112).
         // Where two arms both measured it (atlas_shared::measured::measured_differ).
         let differs = crate::schema::arms_differ(arms, &["floor", "syscalls", "stub_calls", "end"]);
         let said: Option<Vec<&str>> = g["differs"]
@@ -253,7 +253,7 @@ impl Checker {
         thresholds
     }
 
-    /// `sdk_arms` (ABI-121): a gated function's call sites of the arms below the declared one, each
+    /// `sdk_arms` (ps4-abi ABI-121): a gated function's call sites of the arms below the declared one, each
     /// arm with its own ceiling, and the sites that count toward no arm.
     pub(super) fn sdk_arms(&mut self, at: &str, value: &Value) {
         let Some(s) = self.obj(
@@ -313,7 +313,7 @@ impl Checker {
         }
     }
 
-    /// `{from, below}`, each a raw SDK value or null, `from` below `below` (decision-29 §5).
+    /// `{from, below}`, each a raw SDK value or null, `from` below `below` (ps4-abi decision-29 §5).
     pub(super) fn sdk_interval(
         &mut self,
         at: &str,

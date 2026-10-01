@@ -1,16 +1,16 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Where each libc export libkernel implements differs from FreeBSD 11 (ABI-146): the prototype, the
+//! Where each libc export libkernel implements differs from FreeBSD 11 (ps4-abi ABI-146): the prototype, the
 //! syscall number of a proven thin wrapper, and the layout of each structure it reads or writes, each
 //! held to the reference tree (`[freebsd.11]` in pins.toml, the libc orbsdk builds) and to every other
 //! pinned tree beside it. libc-report states what this finds; nothing here declares anything
-//! (decision-17). ⚠ Constants (`O_*`, `MAP_*`, errno values, ioctl numbers) are not measured, so
+//! (ps4-abi decision-17). ⚠ Constants (`O_*`, `MAP_*`, errno values, ioctl numbers) are not measured, so
 //! nothing here says whether they agree.
 //!
 //! Every comparison is one that exists elsewhere: the prototype is libc-report's verdict
 //! ([`crate::libc_report::verdicts`]), the syscall row is `syscalls.master` as the ingest reads it
-//! ([`atlas_external::freebsd`]), and a layout is decision-20's ([`atlas_external::freebsd_layout::disagreements`]).
+//! ([`atlas_external::freebsd`]), and a layout is ps4-abi decision-20's ([`atlas_external::freebsd_layout::disagreements`]).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -227,8 +227,8 @@ fn prototype(v: &TreeVerdict) -> Decided {
     }
 }
 
-/// The syscall a proven thin wrapper issues (ABI-5), held to `table`: the same when the table's row
-/// of that number is the export's own name (decision-28), as a standard entry.
+/// The syscall a proven thin wrapper issues (ps4-abi ABI-5), held to `table`: the same when the table's row
+/// of that number is the export's own name (ps4-abi decision-28), as a standard entry.
 fn syscall(name: &str, nr: u64, table: &BTreeMap<u64, Syscall>) -> Decided {
     let own = |s: &Syscall| s.export_names().iter().any(|n| n == name);
     let current = |s: &Syscall| !s.kind.contains("COMPAT") && !s.kind.contains("OBSOL");
@@ -257,7 +257,7 @@ fn syscall(name: &str, nr: u64, table: &BTreeMap<u64, Syscall>) -> Decided {
     }
 }
 
-/// A measured layout held to FreeBSD's structure (decision-20): the same where the extent and every
+/// A measured layout held to FreeBSD's structure (ps4-abi decision-20): the same where the extent and every
 /// access agree, different where one does not; a layout measured without an extent is held to its
 /// accesses only, and is undecided where they agree.
 fn layout(record: &Value, laid: &Laid, ty: &str) -> Decided {
@@ -327,7 +327,7 @@ pub fn against(
             .map_or(Decided::Undecided("no manual page".into()), prototype)
     })];
     // A thin wrapper is proven one of FreeBSD's syscalls only where a tree names a syscall for its
-    // export name (decision-28): pthread_sigmask issuing sigprocmask's number is no renumbering.
+    // export name (ps4-abi decision-28): pthread_sigmask issuing sigprocmask's number is no renumbering.
     let wrapped = model::read::<Wrapper>(&record["wrapper"]).and_then(|w| w.wrapped());
     let named = |t: &BTreeMap<u64, Syscall>| {
         t.values()

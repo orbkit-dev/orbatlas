@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-98: a comment in the body of a names file survives a rewrite. names/ cannot be regenerated,
+//! ps4-abi ABI-98: a comment in the body of a names file survives a rewrite. names/ cannot be regenerated,
 //! so a comment a save dropped would be gone for good. Each check has its control: `write`, which
 //! knows no comments, loses them; an edit that removes a comment's line moves it, never drops it.
 

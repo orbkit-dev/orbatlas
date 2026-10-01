@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-144: which arguments a value reaching a syscall or a call derives from, through arithmetic,
+//! ps4-abi ABI-144: which arguments a value reaching a syscall or a call derives from, through arithmetic,
 //! the stack and memory. Every function is assembled here, so each answer is known by
 //! construction; each control takes the data flow away and the taint must go with it.
 
@@ -162,7 +162,7 @@ fn a_call_records_what_each_argument_register_derives_from() {
     assert_eq!(None, sig.calls[1].taint[0]);
 }
 
-/// What a syscall leaves in rax and rdx is the kernel's (ABI-147): a value computed from either
+/// What a syscall leaves in rax and rdx is the kernel's (ps4-abi ABI-147): a value computed from either
 /// after one carries nothing, where the same computation from rdx before any carries its argument.
 #[test]
 fn a_syscalls_results_carry_no_taint() {

@@ -6,7 +6,7 @@
 use super::*;
 
 /// What a library's headers are written from: its measurement and names, how the header cites
-/// them, every export's known name, a person's or FreeBSD's docs (decision-24), and the pinned
+/// them, every export's known name, a person's or FreeBSD's docs (ps4-abi decision-24), and the pinned
 /// headers a field's source is held to.
 #[derive(Clone, Copy)]
 pub struct Header<'a> {
@@ -46,7 +46,7 @@ pub fn header_text(
 }
 
 /// As [`header_text`], with a `/** */` block above each declaration something describes, from
-/// `docs` — FreeBSD's pinned trees and external/freebsd-man — or a person's doc (decision-24).
+/// `docs` — FreeBSD's pinned trees and external/freebsd-man — or a person's doc (ps4-abi decision-24).
 pub fn header_text_with(h: &Header) -> Result<String, Refused> {
     let Header {
         library,
@@ -140,11 +140,11 @@ pub fn header_text_with(h: &Header) -> Result<String, Refused> {
         .flatten()
         .collect();
     functions.sort_by(by("function"));
-    // decision-19: an entry without the sce prefix is declared in <lib>.unprefixed.h, never here.
+    // ps4-abi decision-19: an entry without the sce prefix is declared in <lib>.unprefixed.h, never here.
     let (sony, unprefixed): (Vec<&Value>, Vec<&Value>) = functions
         .iter()
         .partition(|e| e["function"].as_str().is_some_and(names::is_sony_api));
-    // ABI-154: a function only a system image exports is declared in that image's header.
+    // ps4-abi ABI-154: a function only a system image exports is declared in that image's header.
     let sony: Vec<&Value> = sony
         .into_iter()
         .filter(|e| HeaderOf::of_entry(measured, e) == HeaderOf::Base)
@@ -299,7 +299,7 @@ pub(super) fn functions_body(
         let nid = atlas_shared::nid(entry["function"].as_str().unwrap_or(""));
         let doc = doc_block(&nid, Some(entry), measured, known, docs);
         freebsd_used |= doc.as_ref().is_some_and(|d| d.1);
-        // decision-29 §3: what older roots show otherwise, where one does.
+        // ps4-abi decision-29 §3: what older roots show otherwise, where one does.
         body.extend(crate::roots::version_lines(&measured["functions"][&nid]));
         body.extend(with_doc(
             function_text(entry, measured, &sizes, names_path, measured_path)?,

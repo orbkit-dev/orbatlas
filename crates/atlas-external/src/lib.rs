@@ -55,7 +55,7 @@ impl Tree {
         }
     }
 
-    /// The tree's syscall table, `sys/kern/syscalls.master` parsed (ABI-5); an error where the tree
+    /// The tree's syscall table, `sys/kern/syscalls.master` parsed (ps4-abi ABI-5); an error where the tree
     /// was not fetched.
     pub fn syscalls(&self) -> Result<std::collections::BTreeMap<u64, freebsd::Syscall>, String> {
         let master = self.dir.join("sys/kern/syscalls.master");

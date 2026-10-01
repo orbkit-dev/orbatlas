@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The structure entries held to the layouts they bind: every field begins where an access
-//! began, and every byte of it was touched (decision-21, decision-22).
+//! began, and every byte of it was touched (ps4-abi decision-21, decision-22).
 
 use super::*;
 
@@ -71,7 +71,7 @@ pub(super) fn check_structures(
             );
             continue;
         }
-        // decision-22: one key, or a list of distinct keys, every one of them measured.
+        // ps4-abi decision-22: one key, or a list of distinct keys, every one of them measured.
         let keys = keys_of(entry.get("measured"));
         let shaped = match entry.get("measured") {
             Some(Value::String(_)) => true,
@@ -110,7 +110,7 @@ pub(super) fn check_structures(
                 );
                 continue;
             };
-            // ABI-17: what a pointer accessed below itself points to does not begin at the
+            // ps4-abi ABI-17: what a pointer accessed below itself points to does not begin at the
             // pointer. A layout declared over it compiles and means nothing.
             if record.kind.as_deref() == Some("below_pointer") {
                 f.add(
@@ -234,7 +234,7 @@ pub(super) fn check_fields(
             continue;
         };
         end = field_end;
-        // Two rules for a named field: it BEGINS where an access began (decision-21), and every
+        // Two rules for a named field: it BEGINS where an access began (ps4-abi decision-21), and every
         // byte of it was TOUCHED by some access. Filler may begin anywhere.
         if !is_filler(spelling) {
             let field = Field {
@@ -263,7 +263,7 @@ pub(super) fn check_fields(
     }
 }
 
-/// The size of a structure bound to `records` (decision-22): the largest extent measured, or a
+/// The size of a structure bound to `records` (ps4-abi decision-22): the largest extent measured, or a
 /// console's exact size, every other extent within it; `None`, with the fault, where there is none.
 fn measured_size(f: &mut Faults, at: &str, records: &[(&str, &Structure)]) -> Option<u64> {
     match bound_size(records) {
@@ -296,7 +296,7 @@ fn measured_size(f: &mut Faults, at: &str, records: &[(&str, &Structure)]) -> Op
 struct Reached<'r> {
     /// Each byte some access or console write touched.
     touched: Vec<bool>,
-    /// Where a named field may begin (decision-21).
+    /// Where a named field may begin (ps4-abi decision-21).
     starts: BTreeSet<u64>,
     /// Every access, with the key of its layout.
     accesses: Vec<(&'r str, &'r Access)>,
@@ -311,9 +311,9 @@ fn reached<'r>(
 ) -> Reached<'r> {
     let measured_size = size;
     let mut touched = vec![false; usize::try_from(measured_size).unwrap_or(0)];
-    // Where a named field may begin (decision-21): the first byte of an access, except a store of
+    // Where a named field may begin (ps4-abi decision-21): the first byte of an access, except a store of
     // zero wider than 8 bytes, which is a clear and the evidence of an extent only. Every bound
-    // layout's accesses count, and every one is held to the fields (decision-22).
+    // layout's accesses count, and every one is held to the fields (ps4-abi decision-22).
     let mut starts = BTreeSet::new();
     let accesses: Vec<(&str, &Access)> = records
         .iter()
@@ -343,7 +343,7 @@ fn reached<'r>(
             }
         }
     }
-    // A byte a console run saw written is touched too (decision-9), and a written run begins where
+    // A byte a console run saw written is touched too (ps4-abi decision-9), and a written run begins where
     // a write began. Its values are the call's, not a width, so it is never taken for a clear.
     for (_, record) in records {
         for &[start, end] in record.console_written.iter().flatten() {
@@ -373,8 +373,8 @@ struct Field<'a> {
     size: u64,
 }
 
-/// Two rules for a named field: it BEGINS where an access began (decision-21), or at the member
-/// boundary of the FreeBSD header it cites (decision-21's amendment), and every byte of it was
+/// Two rules for a named field: it BEGINS where an access began (ps4-abi decision-21), or at the member
+/// boundary of the FreeBSD header it cites (ps4-abi decision-21's amendment), and every byte of it was
 /// TOUCHED by some access.
 fn check_named_field(
     f: &mut Faults,
@@ -392,10 +392,10 @@ fn check_named_field(
         size,
     } = *field;
     let (starts, accesses, touched) = (&reached.starts, &reached.accesses, &reached.touched);
-    // decision-21's amendment: a field named from a pinned FreeBSD header begins at the
+    // ps4-abi decision-21's amendment: a field named from a pinned FreeBSD header begins at the
     // header's member boundary. A wide clear may cross it; every other access lies inside
     // it. The header is looked up in the pinned tree wherever a field cites one, an access
-    // having begun there or not: the citation is a claim of its own (ABI-111).
+    // having begun there or not: the citation is a claim of its own (ps4-abi ABI-111).
     let cited = sources.iter().any(is_freebsd_header_source);
     let at_access = starts.contains(&offset);
     let unverified = cited

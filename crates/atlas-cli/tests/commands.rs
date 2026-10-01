@@ -37,7 +37,7 @@ fn check_exits_zero_on_the_committed_pair_and_one_on_a_planted_contradiction() {
         &["check", "names/libSceIme.yaml", "measured/libSceIme.json"],
     );
     assert_eq!(Some(0), ok.status.code(), "{}", err(&ok));
-    // ABI-97, option D: sceImeOpen's (void *) waits for exact arity, listed, exit 0.
+    // ps4-abi ABI-97, option D: sceImeOpen's (void *) waits for exact arity, listed, exit 0.
     assert!(
         out(&ok).contains(
             "functions.sceImeOpen.params: pending: waiting for exact arity: no-arity-ceiling"
@@ -88,7 +88,7 @@ fn every_committed_names_and_annotations_file_is_consistent() {
         assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
     }
     // b2e04c4 holds no annotations file: one written here, for libSceRandom's image at 11.00, is
-    // held to measured/libSceRandom.json, found beside annotations/ (decision-38).
+    // held to measured/libSceRandom.json, found beside annotations/ (ps4-abi decision-38).
     let s = support::Scratch::project("annotations");
     let m: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(s.join("measured/libSceRandom.json")).expect("measured"),

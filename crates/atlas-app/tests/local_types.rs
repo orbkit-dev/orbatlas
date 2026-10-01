@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-166: a stack local typed as an array or as a structure of its image, mapped before the first
+//! ps4-abi ABI-166: a stack local typed as an array or as a structure of its image, mapped before the first
 //! decompile, over locals.c's module; decomp's null printing on by default; overlapping forced
 //! locals refused before decomp is asked. Each with its control. ⚠ A missing decomp, toolchain or
 //! pinned FreeBSD tree is a failure, never a skip.

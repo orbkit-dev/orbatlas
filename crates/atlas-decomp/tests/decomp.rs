@@ -269,7 +269,7 @@ fn a_crash_or_a_garbage_image_is_a_result() {
     }
 }
 
-/// The hook ABI-80 fills: commands run in order before any function. `option noreturn` changes the
+/// The hook ps4-abi ABI-80 fills: commands run in order before any function. `option noreturn` changes the
 /// C, and without it the same function returns; a command decomp refuses is a result naming it.
 #[test]
 fn the_callers_commands_reach_decomp() {
@@ -300,7 +300,7 @@ fn the_callers_commands_reach_decomp() {
 
 const MERGED: &str = "sceTinyMergedValues";
 
-/// tiny.c built with sceTinyMergedValues (ABI-156): one register holds a call's result and then an
+/// tiny.c built with sceTinyMergedValues (ps4-abi ABI-156): one register holds a call's result and then an
 /// SCE error code, which decomp merges into one variable.
 fn merged() -> &'static (Vec<u8>, BinaryImage, u64) {
     static BUILT: OnceLock<(Vec<u8>, BinaryImage, u64)> = OnceLock::new();
@@ -366,7 +366,7 @@ fn rename(storage: Storage, name: &str, ty: Option<&str>) -> Rename {
     }
 }
 
-/// ABI-156 criterion 1. The control: with no name, decomp merges the call's result and the error
+/// ps4-abi ABI-156 criterion 1. The control: with no name, decomp merges the call's result and the error
 /// code into one variable, and lists its two values, each keyed by RAX and its usepoint. A name
 /// for the whole variable is renamed and isolated, so it no longer spreads onto the error code;
 /// a name for the second value alone splits it out by `type varnode`; both, with a type.
@@ -468,7 +468,7 @@ fn a_name_for_one_value_of_a_merged_variable_splits_it_out() {
     );
 }
 
-/// ABI-156 criterion 2: a name keyed to an instruction that writes the value but is no usepoint
+/// ps4-abi ABI-156 criterion 2: a name keyed to an instruction that writes the value but is no usepoint
 /// print high lists (0x162f6 in sceKernelRename; here the op defining the join) is not sent, and
 /// is reported, never silent. The control: at the usepoint print high lists, the same name splits.
 #[test]

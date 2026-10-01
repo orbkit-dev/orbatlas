@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.2: the session a front end edits through. A save over a names file changed since it was
+//! ps4-abi ABI-136.2: the session a front end edits through. A save over a names file changed since it was
 //! read is refused as a conflict, and every refusal is a sentence a front end can show, taken from
 //! the code `check` runs where check has the rule. Each check has its control. Scratch copies only.
 
@@ -122,7 +122,7 @@ fn a_name_that_does_not_hash_to_the_nid_is_refused_with_a_reason() {
     assert_eq!(Ok(()), session.name_function(&wanted, "sceImeClose"));
 }
 
-/// The session of `tree` with its annotations/ (decision-38).
+/// The session of `tree` with its annotations/ (ps4-abi decision-38).
 fn annotated(tree: &Tree) -> Session {
     tree.session()
         .with_annotations(&tree.dir.join("annotations"))
@@ -171,7 +171,7 @@ fn an_edit_is_refused_with_checks_own_code_and_sentence() {
     );
 }
 
-/// decision-38: a file whose sha256 is not the image's is refused, and nothing of it applies —
+/// ps4-abi decision-38: a file whose sha256 is not the image's is refused, and nothing of it applies —
 /// no name, no edit — and the refusal says so. The control: the same file with the image's sha256
 /// applies.
 #[test]

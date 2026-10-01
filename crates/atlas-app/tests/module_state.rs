@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.9: module state as steps. Over tiny.c's module (built with a compiler, so its ranges are
+//! ps4-abi ABI-136.9: module state as steps. Over tiny.c's module (built with a compiler, so its ranges are
 //! known by construction): the measured candidate ranges list, a range that a function hands out
 //! flagged API (control: one that does not is not), a range's steps, and a person reshaping a range
 //! — a scalar over one value, a split refused inside an access, a merge refused for non-adjacency —
@@ -259,6 +259,6 @@ fn an_api_structure_becomes_steps() {
         structure.text.contains("TinyObject"),
         "named: {structure:?}"
     );
-    // Named but not yet sourced: what remains is the source (decision-18).
+    // Named but not yet sourced: what remains is the source (ps4-abi decision-18).
     assert!(structure.why.contains("source"), "{}", structure.why);
 }

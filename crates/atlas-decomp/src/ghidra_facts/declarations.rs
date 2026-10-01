@@ -16,8 +16,8 @@ pub(super) fn prototype_line(
 }
 
 /// A names/ declaration's decomp line, with no constant set bound, by the type mapping of today
-/// (`keep`) or of before ABI-166: what a test holds the two to, so that no function loses a
-/// prototype it had (ABI-166's "never worse").
+/// (`keep`) or of before ps4-abi ABI-166: what a test holds the two to, so that no function loses a
+/// prototype it had (ps4-abi ABI-166's "never worse").
 pub fn names_prototype(
     d: &Declared,
     name: &str,
@@ -60,7 +60,7 @@ pub(super) fn prototype_line_as(
         substituted.extend(m.substituted);
         Ok(m.text)
     };
-    // ABI-165: a set bound to the return, where it is 4 bytes, as decomp's enums are.
+    // ps4-abi ABI-165: a set bound to the return, where it is 4 bytes, as decomp's enums are.
     let returns = map(&p.returns)?;
     let returns = match enums.returns(name) {
         Some(e) if matches!(returns.as_str(), "int4" | "uint4" | "int32_t" | "uint32_t") => {

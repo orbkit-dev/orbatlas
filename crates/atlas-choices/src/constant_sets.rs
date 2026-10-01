@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Constant sets (decision-41): the names of the values a type or a parameter takes, from a pinned
+//! Constant sets (ps4-abi decision-41): the names of the values a type or a parameter takes, from a pinned
 //! FreeBSD header by prefix, or a person's, or both, and a person's binding of a set to a type, a
 //! parameter or a field. docs/names-schema.md, "Constant sets", is the specification.
 //!
 //! A set is a choice and lives in names/; the values FreeBSD's header gives are transposed into
 //! external/freebsd-man/constants/ by `ps4-abi external-freebsd-man`, never hand-edited; what callers
-//! pass is measured (`call_constants`, ABI-160). Nothing here reaches a header (decision-41).
+//! pass is measured (`call_constants`, ps4-abi ABI-160). Nothing here reaches a header (ps4-abi decision-41).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -131,9 +131,9 @@ pub enum Target {
     Param { function: String, param: usize },
     /// One field, by its offset.
     Field { structure: String, offset: u64 },
-    /// What a function returns (ABI-165): one of names/, or a libc function.
+    /// What a function returns (ps4-abi ABI-165): one of names/, or a libc function.
     Returns { function: String },
-    /// A parameter of a libc function, by the name its pinned page gives it (ABI-165): `open`'s
+    /// A parameter of a libc function, by the name its pinned page gives it (ps4-abi ABI-165): `open`'s
     /// `flags`.
     LibcParam { function: String, param: String },
 }
@@ -301,7 +301,7 @@ pub fn bare_type(spelling: &str) -> Option<String> {
 }
 
 /// The set bound to argument `param` of `function`, whose type is `ty`: the parameter's own
-/// binding, else its type's (decision-41).
+/// binding, else its type's (ps4-abi decision-41).
 pub fn bound_to_param<'b>(
     bindings: &'b [Binding],
     function: &str,
@@ -323,7 +323,7 @@ pub fn bound_to_param<'b>(
     })
 }
 
-/// The set bound to what `function` returns (ABI-165).
+/// The set bound to what `function` returns (ps4-abi ABI-165).
 pub fn bound_to_returns<'b>(bindings: &'b [Binding], function: &str) -> Option<&'b Binding> {
     bindings.iter().find(|b| {
         b.target
@@ -333,7 +333,7 @@ pub fn bound_to_returns<'b>(bindings: &'b [Binding], function: &str) -> Option<&
     })
 }
 
-/// The set bound to the parameter a libc function's page names `param` (ABI-165).
+/// The set bound to the parameter a libc function's page names `param` (ps4-abi ABI-165).
 pub fn bound_to_libc_param<'b>(
     bindings: &'b [Binding],
     function: &str,
@@ -370,7 +370,7 @@ pub fn bound_to_field<'b>(
     })
 }
 
-/// The values measured at call sites of argument `position` (`call_constants`, ABI-160), each with
+/// The values measured at call sites of argument `position` (`call_constants`, ps4-abi ABI-160), each with
 /// how many sites passed it, as the value the parameter's C type reads: a 32-bit load's value
 /// sign-extended, so `mov $-1, %edi` is -1.
 pub fn passed(record: &impl FunctionRecord, position: usize) -> Vec<(i64, usize)> {
@@ -399,7 +399,7 @@ pub fn passed(record: &impl FunctionRecord, position: usize) -> Vec<(i64, usize)
     out
 }
 
-/// The values callers pass that `set` does not name: the gaps (decision-41). A flags set names a
+/// The values callers pass that `set` does not name: the gaps (ps4-abi decision-41). A flags set names a
 /// value made of its members OR'd together.
 pub fn gaps(set: &Set, passed: &[(i64, usize)]) -> Vec<(i64, usize)> {
     passed
@@ -643,7 +643,7 @@ pub fn check(
     out
 }
 
-/// A person's value or binding needs a source backing it, of decision-18's kinds.
+/// A person's value or binding needs a source backing it, of ps4-abi decision-18's kinds.
 fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, String)> {
     let list = entry.get("sources").and_then(Value::as_array);
     let Some(list) = list.filter(|l| !l.is_empty()) else {
@@ -655,7 +655,7 @@ fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, Str
     let mut out = Vec::new();
     for s in list {
         let kind = s["kind"].as_str().unwrap_or("");
-        // decision-18: a measurement backs a type, never a name or a binding.
+        // ps4-abi decision-18: a measurement backs a type, never a name or a binding.
         if kind == "measurement" {
             out.push((
                 "bad-source",

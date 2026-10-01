@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The ingest over a module a compiler built here, whose arities and layouts this repository chose,
-//! and over the committed regression target. ABI-1 AC5, ported in ABI-13; names are the Python's.
+//! and over the committed regression target. ps4-abi ABI-1 AC5, ported in ps4-abi ABI-13; names are the Python's.
 //!
 //! ⚠ No console binary is involved. atlas-testkit's `synthetic/tiny.c` declares the functions and
 //! structures, and these tests assert the measured file says what that source says; atlas-testkit's
@@ -34,7 +34,7 @@ const BUMPS: &str = "-rgrC7sMLYM"; // fnBumps, 0 arguments
 const READS_EXTERNAL: &str = "PrU+N+Xx37k"; // fnReadsExternal, 0 arguments
 const VARIADIC: &str = "lostWKnVOd0"; // fnVariadic, 1 fixed argument and an ellipsis it reads
 const FIXED_TWO: &str = "sEpKCG269lY"; // fnFixedTwoNoVa, 2 arguments and no ellipsis
-const FLAGS_GATE: &str = "kAasipRXjIc"; // fnFlagsGate, 3 arguments behind a flags check (ABI-30)
+const FLAGS_GATE: &str = "kAasipRXjIc"; // fnFlagsGate, 3 arguments behind a flags check (ps4-abi ABI-30)
 
 struct Measured {
     bytes: Vec<u8>,
@@ -260,7 +260,7 @@ fn test_the_addresses_are_the_modules_own() {
     assert!(addresses.iter().all(|&a| a < f.module.len() as u64));
 }
 
-// --- ABI-130: an argument used only in arithmetic, and the errno conversion -----------------------
+// --- ps4-abi ABI-130: an argument used only in arithmetic, and the errno conversion -----------------------
 
 /// sceTinyScales only computes with its argument and stores the result: floor 1, from a read as an
 /// operand, the rule's method and assumes beside it. The control computes from a constant instead
@@ -285,7 +285,7 @@ fn test_an_argument_used_only_in_arithmetic_has_a_floor() {
     assert!(constant["not_established"].get("arity").is_some());
 }
 
-// --- ABI-144: arguments kept in callee-saved registers across a call ------------------------------
+// --- ps4-abi ABI-144: arguments kept in callee-saved registers across a call ------------------------------
 
 /// sceTinyKeepsAcross moves both arguments into callee-saved registers, calls, then computes with
 /// them: floor 2 from reads as an operand, each through the move that copied it. The control,
@@ -457,7 +457,7 @@ fn test_a_structure_whose_every_byte_is_written_has_no_hole() {
     assert_eq!(Some(&Vec::new()), s["holes"].as_array());
 }
 
-/// ABI-151: sceTinyReadsPastWrite writes 8 bytes at +0 and reads 8 at +8, so its access extent (16)
+/// ps4-abi ABI-151: sceTinyReadsPastWrite writes 8 bytes at +0 and reads 8 at +8, so its access extent (16)
 /// lies past its write extent (8), both are recorded, and the file validates. The control is the
 /// same record without its access extent, which the validator refuses; and fnNoGapArg, which only
 /// writes, whose two extents are one number.
@@ -494,7 +494,7 @@ fn a_read_past_the_writes_is_recorded_as_an_access_extent_apart() {
     );
 }
 
-/// ABI-152: tiny.c's module state. tiny_state is accessed by sceTinyStateSet (4 bytes written at +0,
+/// ps4-abi ABI-152: tiny.c's module state. tiny_state is accessed by sceTinyStateSet (4 bytes written at +0,
 /// 8 at +8) and sceTinyStateGet (4 read at +0 and +4): every offset and width is recorded with its
 /// function, and the four accesses are one candidate range. The control: tiny_lone's two words, side
 /// by side and each used by a function of its own, are two addresses and no range.
@@ -631,7 +631,7 @@ fn test_an_access_is_recorded_as_an_access_with_its_width_and_direction() {
     );
 }
 
-/// decision-1: a type name is a choice and lives in names/. Nothing in measured/ may look like one.
+/// ps4-abi decision-1: a type name is a choice and lives in names/. Nothing in measured/ may look like one.
 #[test]
 fn test_a_structure_is_keyed_by_where_it_was_observed_and_not_by_a_type_name() {
     let Some(f) = fixture() else { return };
@@ -718,7 +718,7 @@ fn test_the_file_says_how_to_reproduce_it_and_names_the_tools() {
         .all(|t| t["revision"].as_str().is_some_and(|r| !r.is_empty())));
 }
 
-/// ⚠ ABI-1 AC4. `--sce` is how the PlayStation loader's additions reach the measuring half: an
+/// ⚠ ps4-abi ABI-1 AC4. `--sce` is how the PlayStation loader's additions reach the measuring half: an
 /// argument, never a constant in probe-core. The reproduce line is the command a stranger runs.
 #[test]
 fn test_platform_knowledge_reaches_sigprobe_as_an_argument() {
@@ -734,7 +734,7 @@ fn test_platform_knowledge_reaches_sigprobe_as_an_argument() {
     assert!(joined.contains("--import-return"));
 }
 
-/// ABI-6 through the ingest: one function with an ellipsis it reads, one with two fixed arguments.
+/// ps4-abi ABI-6 through the ingest: one function with an ellipsis it reads, one with two fixed arguments.
 #[test]
 fn test_the_variadic_verdict_is_what_the_source_declares() {
     let Some(f) = fixture() else { return };
@@ -773,7 +773,7 @@ fn test_every_function_carries_a_variadic_verdict_or_says_the_prologue_was_not_r
     }
 }
 
-/// ⚠ ABI-6 AC3: zero or one variadic export is a measured fact per function, not absence of data.
+/// ⚠ ps4-abi ABI-6 AC3: zero or one variadic export is a measured fact per function, not absence of data.
 #[test]
 fn test_a_module_with_no_variadic_export_records_that_per_function() {
     let Some(f) = fixture() else { return };
@@ -786,7 +786,7 @@ fn test_a_module_with_no_variadic_export_records_that_per_function() {
     assert_eq!(1, verdicts.iter().filter(|v| **v).count());
 }
 
-/// decision-1 from the other side. The NID database names every export, and not one name may be
+/// ps4-abi decision-1 from the other side. The NID database names every export, and not one name may be
 /// written out.
 #[test]
 fn test_no_name_from_the_nid_database_reaches_the_measured_file() {
@@ -815,7 +815,7 @@ fn test_no_name_from_the_nid_database_reaches_the_measured_file() {
     }
 }
 
-// --- returns (ABI-18) -----------------------------------------------------------------------------
+// --- returns (ps4-abi ABI-18) -----------------------------------------------------------------------------
 
 /// tiny.c's functions all return int32_t, and for these clang writes it to eax: each records a
 /// 32-bit write by an instruction inside the function, before a ret inside its own st_size.
@@ -960,8 +960,8 @@ fn the_committed_libsceime_file_holds_the_stated_counts() {
         .collect();
     assert_eq!(54, functions.len());
     assert_eq!(37, structures.len());
-    // 34 since ABI-125: sceImeDicDeleteUserDics and sceImeDicDeleteLearnDics store their argument
-    // into what they pass on. 35 since ABI-130: sceImeCheckFilterText only computes with its first.
+    // 34 since ps4-abi ABI-125: sceImeDicDeleteUserDics and sceImeDicDeleteLearnDics store their argument
+    // into what they pass on. 35 since ps4-abi ABI-130: sceImeCheckFilterText only computes with its first.
     assert_eq!(
         35,
         functions
@@ -1025,7 +1025,7 @@ fn first_difference(committed: &str, ours: &str) -> Option<String> {
     Some("the bytes, not the values".into())
 }
 
-/// ABI-5 AC1 and AC2, out of the committed file: the six pass all three conditions, and a
+/// ps4-abi ABI-5 AC1 and AC2, out of the committed file: the six pass all three conditions, and a
 /// candidate that fails says which condition and why rather than vanishing.
 #[test]
 fn the_committed_libkernel_file_holds_six_proven_wrappers_and_the_failures_say_why() {
@@ -1097,9 +1097,9 @@ fn a_planted_ceiling_in_libkernel_is_a_difference_the_gate_names() {
     );
 }
 
-/// ABI-30: fnFlagsGate refuses a flags word with high bits before touching its other arguments, so
+/// ps4-abi ABI-30: fnFlagsGate refuses a flags word with high bits before touching its other arguments, so
 /// the ordinary run, whose planted values have high bits, establishes only the flags word, read as
-/// an operand (ABI-130). The run that plants 0 in the first argument reaches all three, and the
+/// an operand (ps4-abi ABI-130). The run that plants 0 in the first argument reaches all three, and the
 /// floor says it came from there.
 #[test]
 fn a_floor_the_ordinary_run_misses_comes_from_the_path_that_reaches_it() {
@@ -1131,7 +1131,7 @@ fn a_floor_the_ordinary_run_misses_comes_from_the_path_that_reaches_it() {
     assert!(two.get("planted").is_none());
 }
 
-/// ABI-38: fnMixedDouble takes a double between two integers. The double arrives in xmm0 and only
+/// ps4-abi ABI-38: fnMixedDouble takes a double between two integers. The double arrives in xmm0 and only
 /// feeds arithmetic, and the record gives it a float floor of 1 beside an integer floor of 2 — rdi
 /// and rsi, since the double takes no integer register. fnMixedInt, the same function with an
 /// integer in its place, is the control: no float floor, three integer arguments, and the absence
@@ -1153,7 +1153,7 @@ fn a_double_among_integers_gets_a_float_floor_and_its_integer_twin_none() {
         .is_some_and(|s| s.contains("only a ceiling from its callers")));
 }
 
-/// ABI-31: seven and eight integer arguments put one and two eightbytes on the stack, and the
+/// ps4-abi ABI-31: seven and eight integer arguments put one and two eightbytes on the stack, and the
 /// records count them in eightbytes, apart from the integer registers. The controls: six arguments put nothing there, and
 /// fnVariadic, whose va_arg walks the same area, gets no stack floor although its run read it.
 #[test]
@@ -1193,7 +1193,7 @@ fn stack_arguments_get_a_floor_in_eightbytes_and_a_variadic_read_does_not() {
     );
 }
 
-// --- ABI-53: where an argument goes -----------------------------------------------------------------
+// --- ps4-abi ABI-53: where an argument goes -----------------------------------------------------------------
 
 /// sceTinyPassesSecond's second argument reaches sceTinyTakesPath's first whole: a moved internal
 /// edge, its callee named by the export at the call's target. The control: sceTinyPassesComputed
@@ -1226,7 +1226,7 @@ fn an_argument_passed_on_unchanged_is_a_flow_and_a_computed_one_is_not() {
     assert_eq!(check_value(&f.first.doc, true), Vec::new());
 }
 
-// --- ABI-77: where a field's contents go ------------------------------------------------------------
+// --- ps4-abi ABI-77: where a field's contents go ------------------------------------------------------------
 
 /// sceTinyPassesField's o->mode (+4) reaches sceTinyTakesMode's first parameter and is logged under
 /// "mode", and o->path (+8) reaches sceTinyTakesBuffer's: each recorded on the layout, with the load
@@ -1302,7 +1302,7 @@ fn a_field_passed_on_is_a_field_flow_and_a_computed_one_is_not() {
     assert_eq!(check_value(&f.first.doc, true), Vec::new());
 }
 
-// --- SDK gates (ABI-112, decision-29 §5) -----------------------------------------------------------
+// --- SDK gates (ps4-abi ABI-112, decision-29 §5) -----------------------------------------------------------
 
 /// tiny.c's gates: the two forms are read with their threshold, their arms are run apart and
 /// differ where tiny.c makes them differ, and the record's own run is the newest arm's. Each control
@@ -1404,7 +1404,7 @@ fn sdk_gates_are_read_and_each_arm_is_run_apart() {
     assert_eq!(check_value(&f.first.doc, true), Vec::new());
 }
 
-// --- stub calls (ABI-85, decision-27) --------------------------------------------------------------
+// --- stub calls (ps4-abi ABI-85, decision-27) --------------------------------------------------------------
 
 /// tiny.c's four stub callers, read into `stub_calls`: the exact shape gives its three registers,
 /// and each control takes away what it tests. A moved argument, an intervening write and another

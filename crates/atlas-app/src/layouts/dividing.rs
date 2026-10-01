@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Dividing (doc-5 §7.4, decision-21).
+//! Dividing (ps4-abi doc-5 §7.4, decision-21).
 
 use super::*;
 

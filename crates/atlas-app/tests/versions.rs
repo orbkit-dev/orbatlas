@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-119, decision-29 §7: the version bar, what may be chosen at each step, the scope tags, `≠`
+//! ps4-abi ABI-119, decision-29 §7: the version bar, what may be chosen at each step, the scope tags, `≠`
 //! in the groups, and a names entry scoped to the selection, over a synthetic second firmware only:
 //! two builds of tiny.c (-DTINY_VERSIONS) in which sceTinyGrows takes 3 arguments (the older, 9.00)
 //! or 4 (the newer, 11.00), and tiny's sceTinySdkGate, whose two SDK arms differ. ⚠ No real
-//! second-firmware data exists (ABI-122).
+//! second-firmware data exists (ps4-abi ABI-122).
 //!
 //! Every behaviour is paired with its control.
 
@@ -529,7 +529,7 @@ fn a_name_under_another_firmware_is_saved_unscoped_and_the_declared_version_hold
     );
 }
 
-/// Scoped at 9.00, the entry is copied into a `when` variant for 9.00 (decision-29 §7), which edits
+/// Scoped at 9.00, the entry is copied into a `when` variant for 9.00 (ps4-abi decision-29 §7), which edits
 /// then change while 9.00 is selected, the unscoped entry untouched, and which check accepts over
 /// every version. The controls: at the declared version with every SDK there is nothing to scope to,
 /// and scoping again at 9.00 finds the variant already there.
@@ -609,7 +609,7 @@ fn scoping_to_the_selection_makes_a_variant_check_accepts() {
     assert_eq!("every version", wb.session.function_scope(&nid(GROWS)));
 }
 
-/// ABI-128: a structure's entry scoped to the selection becomes a `when` variant, which is then the
+/// ps4-abi ABI-128: a structure's entry scoped to the selection becomes a `when` variant, which is then the
 /// entry that applies there, the unscoped one still applying at the declared version. The controls:
 /// at the declared version with every SDK there is nothing to scope to, an unnamed layout has no
 /// entry to copy, and scoping again finds the variant already there.

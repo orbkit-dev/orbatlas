@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: findings (doc-5 §3.4).
+//! The workbench: findings (ps4-abi doc-5 §3.4).
 
 use super::*;
 
@@ -21,7 +21,7 @@ impl Workbench {
     }
 
     /// What the parameters show of function `nid`: its entry's head, then one row per parameter
-    /// declared or measured, each with its measurement and its suggestions (doc-5 §3.4).
+    /// declared or measured, each with its measurement and its suggestions (ps4-abi doc-5 §3.4).
     pub fn parameters(&self, nid: &str) -> (Head, Vec<Param>) {
         let entry = self
             .session
@@ -77,7 +77,7 @@ impl Workbench {
     }
 
     /// The function's status after its declaration: the library, the NID, the address, whether it is
-    /// named, what kind of wrapper it is, and what copying from FreeBSD would do (doc-5 §3.2).
+    /// named, what kind of wrapper it is, and what copying from FreeBSD would do (ps4-abi doc-5 §3.2).
     pub fn status(&self, nid: &str) -> Vec<String> {
         let marks = self.marks();
         let Some(row) = marks.rows.iter().find(|r| r.nid == nid) else {
@@ -109,7 +109,7 @@ impl Workbench {
     /// names contradict the measurement, that no header is generated until they do not.
     pub fn header_block(&self, nid: &str) -> Vec<String> {
         let mut out = self.blocked();
-        // decision-24: without FreeBSD's descriptions this block may lack the header's /** */ block.
+        // ps4-abi decision-24: without FreeBSD's descriptions this block may lack the header's /** */ block.
         if let Some(why) = self.session.docs_missing() {
             out.push(format!(
                 "⚠ {why}: a /** */ block the header carries from FreeBSD's pages is not shown here."
@@ -124,7 +124,7 @@ impl Workbench {
     }
 
     /// The block the header will carry for the structure bound to `key`, every `_Static_assert` with
-    /// it, or why it carries none (doc-5 §7.3).
+    /// it, or why it carries none (ps4-abi doc-5 §7.3).
     pub fn structure_block(&self, key: &str) -> Vec<String> {
         let mut out = self.blocked();
         match self.session.structure_block(key) {
@@ -141,7 +141,7 @@ impl Workbench {
         }
         vec![
             format!(
-                "⚠ {faults} contradiction(s): `ps4-abi generate` writes no header until they are \
+                "⚠ {faults} contradiction(s): `atlas-cli generate` writes no header until they are \
                  resolved. This is the block it would carry."
             ),
             String::new(),
@@ -149,7 +149,7 @@ impl Workbench {
     }
 
     /// The page `ps4-abi manuals` would write for `nid` from the session's names, unsaved edits
-    /// included (decision-33, ABI-134), rendered `width` columns wide by the pinned mandoc; where
+    /// included (ps4-abi decision-33, ABI-134), rendered `width` columns wide by the pinned mandoc; where
     /// that mandoc is missing, the page's mdoc as written, saying so; where no page is written, why.
     /// An mdoc page as the pinned mandoc renders it, `width` columns wide: the one renderer of the
     /// manual preview and FreeBSD's pages.
@@ -188,7 +188,9 @@ impl Workbench {
         let page = match self.session.manual_page(nid) {
             Ok(page) => page,
             Err(why) => {
-                out.push(format!("○ ps4-abi manuals writes no page for {nid}: {why}"));
+                out.push(format!(
+                    "○ atlas-cli manuals writes no page for {nid}: {why}"
+                ));
                 return out;
             }
         };

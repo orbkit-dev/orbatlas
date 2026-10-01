@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The firmware table (decision-29 §6): every firmware this repository measures, as the stated way a
-//! console run names it (ABI-90). The reference row is decision-23's. `ingest-klog` holds every run
+//! The firmware table (ps4-abi decision-29 §6): every firmware this repository measures, as the stated way a
+//! console run names it (ps4-abi ABI-90). The reference row is ps4-abi decision-23's. `ingest-klog` holds every run
 //! to a row and routes its facts by it; docs/hardware-schema.md, "The firmware table". In
 //! atlas-shared (decision-3) because atlas-measure routes a run by it and atlas-generate reads it.
 
@@ -23,14 +23,14 @@ pub struct Row {
     /// What `sceKernelGetSystemSwVersion` gave, as a run's stamp prints it: the string and the value.
     pub stamp: &'static str,
     pub value: u32,
-    /// The SDK a process built for this firmware carries (decision-29 §4, `sdk_since`), observed on
+    /// The SDK a process built for this firmware carries (ps4-abi decision-29 §4, `sdk_since`), observed on
     /// its console. `None`: not yet stated.
     pub sdk: Option<u32>,
 }
 
 /// Every stated row. A person adds one in a tool commit, from the first stamp a new console prints.
 /// The reference row's `sdk` is not stated: the one value seen (0x11008001, run 2026-09-26-modlist)
-/// is GoldHEN's payloader's, printed before the stamp recorded it (ABI-114), and a row states what a
+/// is GoldHEN's payloader's, printed before the stamp recorded it (ps4-abi ABI-114), and a row states what a
 /// process built for the firmware carries.
 pub const ROWS: &[Row] = &[Row {
     platform: "ps4",
@@ -40,7 +40,7 @@ pub const ROWS: &[Row] = &[Row {
     sdk: None,
 }];
 
-/// The reference row's stamp, as ABI-90 stated it.
+/// The reference row's stamp, as ps4-abi ABI-90 stated it.
 pub const REFERENCE_STAMP: (&str, u32) = (ROWS[0].stamp, ROWS[0].value);
 
 /// The row whose stamp is `firmware <string> (0x<hex>)`, in `rows`. Both fields must be the row's:

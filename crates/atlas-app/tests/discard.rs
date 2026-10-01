@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-136.6: a front end drops unsaved edits and sends back the line a commit asked for. A discard
+//! ps4-abi ABI-136.6: a front end drops unsaved edits and sends back the line a commit asked for. A discard
 //! reads the names file again as it is on disk and writes nothing; the control, an edit kept, shows
 //! the edit was there to drop. Every target a commit asks for next comes back from its JSON as the
 //! same target; the control, a source's part that is no part, is refused.

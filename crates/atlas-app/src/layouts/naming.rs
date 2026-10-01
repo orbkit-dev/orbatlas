@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Naming (doc-5 §7.4, ABI-77).
+//! Naming (ps4-abi doc-5 §7.4, ABI-77).
 
 use super::*;
 

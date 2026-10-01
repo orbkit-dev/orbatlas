@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-46, doc-5 §4: the lookup of a measured image in a module cache laid out as the store's is
+//! ps4-abi ABI-46, doc-5 §4: the lookup of a measured image in a module cache laid out as the store's is
 //! (carried from ps4-abi's abi-core/tests/listing.rs at f6c51e4): found where the measurement says
 //! and its sha256 checked, a missing one and one of another sha256 each named, and a SELF read
 //! through its unwrapping. Over tiny.c's module, built and placed by the test; never the store.
@@ -106,7 +106,7 @@ fn a_missing_image_gives_the_message_naming_firmware_path_and_hash() {
         "No libSceTiny.sprx for firmware 1.00",
         "system/common/lib/",
         sha,
-        "ps4-abi store add-firmware <dir> --platform ps4 --firmware 1.00",
+        "atlas-cli store add-firmware <dir> --platform ps4 --firmware 1.00",
         "An image from another firmware is not used",
     ] {
         assert!(why.contains(part), "{part:?} in {why}");

@@ -1,7 +1,7 @@
 //! ATL-5.4's first criterion: external/ generated here from the same pins is byte for byte ps4-abi's
 //! committed external/ at the reference commit (atlas_testkit::reference; b2e04c4, whose data is
 //! f6c51e4's, the commit orbatlas's pins were carried from), and every name kept there hashes to its
-//! NID (decision-8). Each check has its control.
+//! NID (ps4-abi decision-8). Each check has its control.
 
 mod support;
 
@@ -109,7 +109,7 @@ fn external_ps4libdoc_is_ps4_abis_byte_for_byte_and_every_kept_name_hashes_to_it
         "system/common/lib/libkernel.sprx.json",
     );
 
-    // decision-8, over what is committed rather than trusted from the tool.
+    // ps4-abi decision-8, over what is committed rather than trusted from the tool.
     let (bad, checked) = unhashed(&committed);
     assert_eq!(bad, Vec::<String>::new());
     assert!(checked > 10_000, "{checked} names checked");

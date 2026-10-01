@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Every subcommand's flags, read one way (ABI-103): a flag the subcommand does not know, a value
+//! Every subcommand's flags, read one way (ps4-abi ABI-103): a flag the subcommand does not know, a value
 //! flag without its value, a flag given twice that takes one value, or two flags that exclude each
 //! other are a usage error, which the command exits 2 on. Nothing is ignored and nothing is quietly
 //! overridden by a later flag.

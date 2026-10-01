@@ -21,7 +21,7 @@ pub fn libraries(names_dir: &std::path::Path) -> Vec<String> {
 }
 
 /// The libraries measured in `measured_dir`, by their files there, sorted: with a names file or
-/// without, each may have declarations from its measurement alone (decision-14).
+/// without, each may have declarations from its measurement alone (ps4-abi decision-14).
 pub fn measured_libraries(measured_dir: &std::path::Path) -> Vec<String> {
     let mut out: Vec<String> = std::fs::read_dir(measured_dir)
         .into_iter()
@@ -89,12 +89,12 @@ pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value,
 }
 
 /// `library`'s measurement as its header is generated from: the image's, with every caller corpus
-/// (decision-10) and a console's measurements (decision-9) laid over it, or refused where they
+/// (ps4-abi decision-10) and a console's measurements (ps4-abi decision-9) laid over it, or refused where they
 /// disagree.
 pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
     let measured_file = format!("{library}.json");
     let measured = image_for(measured_dir, library)?;
-    // Every caller corpus beyond the system modules, beside the image's (decision-10): a
+    // Every caller corpus beyond the system modules, beside the image's (ps4-abi decision-10): a
     // disagreement generates nothing, and a ceiling the image's file lacks comes from the
     // strongest corpus that has one, which its comment names.
     let corpora = crate::inputs::read_corpora(measured_dir, library).map_err(Refused)?;
@@ -115,7 +115,7 @@ pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Val
         ));
     }
     let measured = atlas_choices::measured::corpus_overlay(&measured, &corpora);
-    // A console's measurements of this library, beside the image's (decision-9). Where the two
+    // A console's measurements of this library, beside the image's (ps4-abi decision-9). Where the two
     // disagree nothing is generated; where they agree the console's exact size is used.
     let hardware_file = format!("hardware/{measured_file}");
     match std::fs::read_to_string(measured_dir.join(&hardware_file)) {
@@ -146,8 +146,8 @@ pub fn measured_for(measured_dir: &std::path::Path, library: &str) -> Result<Val
 }
 
 /// As [`generate`], and with `external` — `external/ps4libdoc` — also `<lib>.names.h` per library:
-/// every measured function whose name is known, as a NID and nothing more (decision-8). With `docs`,
-/// a `/** */` block above each declaration something describes (decision-24).
+/// every measured function whose name is known, as a NID and nothing more (ps4-abi decision-8). With `docs`,
+/// a `/** */` block above each declaration something describes (ps4-abi decision-24).
 pub fn generate_with(
     names_dir: &std::path::Path,
     measured_dir: &std::path::Path,
@@ -183,7 +183,7 @@ pub struct Measured {
 }
 
 /// The measurement of each library of `wanted` over a platform's `roots`, oldest first, as
-/// [`generate_roots`] generates from it (decision-29 §3).
+/// [`generate_roots`] generates from it (ps4-abi decision-29 §3).
 pub fn measured_roots(
     roots: &[crate::roots::Root],
     external: Option<&std::path::Path>,
@@ -234,7 +234,7 @@ pub fn measured_roots(
     Ok(out)
 }
 
-/// As [`generate_with`], over a platform's `roots`, oldest first (decision-29 §3): each header
+/// As [`generate_with`], over a platform's `roots`, oldest first (ps4-abi decision-29 §3): each header
 /// declares the newest root's facts, and an older root narrows nothing. It records, on each
 /// declaration, an export an older root lacks (`available since`) and each fact an older root
 /// measured otherwise. One root is exactly [`generate_with`] over it.
@@ -287,7 +287,7 @@ pub fn named(
     external: Option<&std::path::Path>,
 ) -> Result<Named, Refused> {
     let names_file = format!("{library}.yaml");
-    // A library nobody named has an empty names file: its header holds what decision-14 lets
+    // A library nobody named has an empty names file: its header holds what ps4-abi decision-14 lets
     // the measurement declare alone, or is not written.
     let names_doc = match std::fs::read_to_string(names_dir.join(&names_file)) {
         Ok(names_text) => names::read(&names_text)
@@ -334,7 +334,7 @@ pub fn named(
 }
 
 /// What every library's headers in a tree are generated with: `names/`, ps4libdoc's names
-/// (`external/ps4libdoc`), the docs (decision-24) and the pinned headers.
+/// (`external/ps4libdoc`), the docs (ps4-abi decision-24) and the pinned headers.
 #[derive(Clone, Copy)]
 pub struct Tree<'a> {
     pub names_dir: &'a std::path::Path,
@@ -345,8 +345,8 @@ pub struct Tree<'a> {
 
 /// One library's header, and its names header with `external`, from `measured` as read and laid
 /// over, cited as `shown_measured`, into `out`. `older` is each older root's measurement: a `when`
-/// variant is held to the roots (ABI-117), and the header declares the entry covering the newest
-/// firmware and each function's newest SDK arm (decision-29 §3).
+/// variant is held to the roots (ps4-abi ABI-117), and the header declares the entry covering the newest
+/// firmware and each function's newest SDK arm (ps4-abi decision-29 §3).
 pub fn generate_library(
     out: &mut BTreeMap<String, String>,
     tree: &Tree,
@@ -381,7 +381,7 @@ pub fn generate_library(
     if has_names || header.contains("DECLARED FROM MEASUREMENT ALONE") {
         out.insert(format!("{library}.h"), header);
     }
-    // decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
+    // ps4-abi decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
     // names/ at the repository root.
     let hardware = names_dir
         .parent()
@@ -395,7 +395,7 @@ pub fn generate_library(
     if let Some(text) = unprefixed_header_text(&h, &runs)? {
         out.insert(format!("{library}.{UNPREFIXED}.h"), text);
     }
-    // ABI-154: what only a system image exports, in that image's own header.
+    // ps4-abi ABI-154: what only a system image exports, in that image's own header.
     for image in system_images(measured) {
         let stem = crate::roots::stem(image);
         let base_header = out.contains_key(&format!("{library}.h"));

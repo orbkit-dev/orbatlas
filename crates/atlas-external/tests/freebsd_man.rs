@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-44: the prototypes in a manual page's SYNOPSIS, in both of mdoc's spellings, and nothing
+//! ps4-abi ABI-44: the prototypes in a manual page's SYNOPSIS, in both of mdoc's spellings, and nothing
 //! from outside it.
 
 mod support;
@@ -76,7 +76,7 @@ fn a_page_without_a_synopsis_gives_no_prototype() {
     assert!(parse_page(&page, "x.2").is_empty());
 }
 
-/// ABI-147: FreeBSD 9's signal(3) spells its prototype with mdoc's `\*(lp` and `\*(rp`; decoded,
+/// ps4-abi ABI-147: FreeBSD 9's signal(3) spells its prototype with mdoc's `\*(lp` and `\*(rp`; decoded,
 /// its parameter is the function pointer it is, named `func`, and `Ns` is no word of the return
 /// type. The control: an escape this parser does not decode is left as the page wrote it.
 #[test]
@@ -139,7 +139,7 @@ fn a_page_is_held_to_every_fact_measured() {
     );
 }
 
-/// ABI-147: a bare syscall stub for a variadic page (`_open`: `mov rax,5; mov r10,rcx; syscall`)
+/// ps4-abi ABI-147: a bare syscall stub for a variadic page (`_open`: `mov rax,5; mov r10,rcx; syscall`)
 /// reads the `...`'s integer argument from the register a fixed one takes, so a floor above the
 /// named parameters and no save area agree with the page, and a remark says how. The controls: the
 /// same page without `...` disagrees with the floor, a ceiling below the named parameters still
@@ -177,7 +177,7 @@ fn a_variadic_page_over_a_fixed_register_stub_agrees_and_says_how() {
     assert!(remarks(open, &json!({"variadic": {"value": true}})).is_empty());
 }
 
-/// ABI-147: `sig_t` is `__sighandler_t *`, so signal(3)'s second parameter is a pointer and a use
+/// ps4-abi ABI-147: `sig_t` is `__sighandler_t *`, so signal(3)'s second parameter is a pointer and a use
 /// showing one agrees. The control: a typedef the comparison does not know stays an integer, and
 /// disagrees with the same use.
 #[test]
@@ -196,7 +196,7 @@ fn sig_t_is_a_pointer_and_an_unknown_typedef_is_not() {
     );
 }
 
-/// ABI-147: `union sigval` passed by value is one eightbyte of INTEGER class, one integer register,
+/// ps4-abi ABI-147: `union sigval` passed by value is one eightbyte of INTEGER class, one integer register,
 /// so sigqueue(2) has three integer parameters and agrees with a floor and a ceiling of 3, whichever
 /// class a use of the union showed. The controls: a union the comparison does not know is not
 /// worked out, and a floor of 4 disagrees, so the union counts one register and not two.
@@ -228,7 +228,7 @@ fn union_sigval_by_value_is_one_integer_register() {
 }
 
 /// A seventh integer argument goes on the stack: a page with six parameters disagrees with a
-/// measured stack floor of 1 (sceKernelMmap's shape against mmap(2), ABI-75), and a page with seven
+/// measured stack floor of 1 (sceKernelMmap's shape against mmap(2), ps4-abi ABI-75), and a page with seven
 /// agrees with it, the control.
 #[test]
 fn a_page_is_held_to_the_measured_stack_arguments() {
@@ -264,7 +264,7 @@ fn an_array_typedef_is_passed_as_a_pointer() {
     );
 }
 
-/// ABI-75: each rule of `EXPORT_RULES` maps Sony's export name to FreeBSD's, and names itself.
+/// ps4-abi ABI-75: each rule of `EXPORT_RULES` maps Sony's export name to FreeBSD's, and names itself.
 #[test]
 fn a_pthread_export_name_is_freebsds_in_snake_case() {
     use atlas_external::freebsd_man::name_for_sony_export;
@@ -328,7 +328,7 @@ fn a_mapped_name_is_only_a_candidate_until_a_page_has_it() {
     assert_eq!(None, page("sceKernelFooBar"));
 }
 
-/// ABI-75: a return type agrees with the measured returns only where its width is every return's.
+/// ps4-abi ABI-75: a return type agrees with the measured returns only where its width is every return's.
 /// `void` agrees with `by: none` and with a function that never returns (call-ud2). The controls: a
 /// wider or narrower write, a value passed through from a callee, nothing measured, and a type no
 /// list sizes each disagree.

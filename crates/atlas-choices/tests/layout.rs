@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-20, ABI-61: a structure from the pinned FreeBSD trees' headers, laid out for amd64 by the
+//! ps4-abi decision-20, ABI-61: a structure from the pinned FreeBSD trees' headers, laid out for amd64 by the
 //! pinned clang (atlas-external's tests hold that reading), proposed only where a measured layout
 //! agrees with it. ⚠ The pinned trees and LLVM are required: a missing one fails, never skips.
 
@@ -110,7 +110,7 @@ fn the_proposed_fields_pass_check_over_the_layout_they_agree_with() {
     assert_eq!(24, end);
 }
 
-/// decision-21's amendment: a store of zero wider than 8 bytes is a clear and may cross members.
+/// ps4-abi decision-21's amendment: a store of zero wider than 8 bytes is a clear and may cross members.
 /// struct timespec with one 16-byte clear proposes tv_sec and tv_nsec, and check accepts them. The
 /// control: the same 16 bytes stored non-zero straddle tv_sec's end, and nothing is proposed.
 #[test]

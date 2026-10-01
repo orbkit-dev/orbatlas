@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-18: at the return, which instruction last wrote `rax` and at what width. Each fixture's
+//! ps4-abi ABI-18: at the return, which instruction last wrote `rax` and at what width. Each fixture's
 //! answer is known by construction, and each is paired with a control that takes away what it tests
 //! and shows the answer change with it.
 

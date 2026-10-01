@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A constant set's value or binding (ABI-136.21, decision-41).
+//! A constant set's value or binding (ps4-abi ABI-136.21, decision-41).
 
 use super::*;
 

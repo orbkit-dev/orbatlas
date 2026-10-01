@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-72: a value still in its own register at a call proposes the callee's name below the
+//! ps4-abi ABI-72: a value still in its own register at a call proposes the callee's name below the
 //! function's floor or below its callers' ceiling, and the chain says which.
 
 use atlas_app::{NamesPath, Session};

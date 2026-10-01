@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-54: the usage protocol beside the function, per corpus with a sample call site, over tiny.c
+//! ps4-abi ABI-54: the usage protocol beside the function, per corpus with a sample call site, over tiny.c
 //! built with `TINY_ORDER_CALLER` — a caller calling three of tiny's own exports through imports, A,
 //! B, C — and its control, `TINY_ORDER_REVERSED`, calling C, B, A. A usage line points at its sample
 //! call through the cross-references.
@@ -95,7 +95,7 @@ fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
         );
     }
 
-    // A line's detail says what it rests on: ABI-54's method and the window.
+    // A line's detail says what it rests on: ps4-abi ABI-54's method and the window.
     let findings = wb.findings(&nid(B));
     let i = findings
         .iter()

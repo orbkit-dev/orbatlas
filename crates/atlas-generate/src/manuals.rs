@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A manual page for every function the headers declare (decision-33, ABI-133): `man/man3/<name>.3`,
+//! A manual page for every function the headers declare (ps4-abi decision-33, ABI-133): `man/man3/<name>.3`,
 //! in mdoc, from the same inputs as the headers. docs/guide/manual-pages.md is the reader's page.
 //!
 //! ⚠ Prose comes only from names/: a person's `doc`, parameter docs, `returns_doc` and `errors`, and
 //! the sections of the FreeBSD page matched to the function a person chose to `carry`, each marked
-//! as FreeBSD's with its origin, its notice in the source and in [`LICENCE_FILE`] (decision-40).
+//! as FreeBSD's with its origin, its notice in the source and in [`LICENCE_FILE`] (ps4-abi decision-40).
 //! Otherwise FreeBSD's page is referenced with `.Xr`, never copied: it describes FreeBSD's function.
 //! What is measured is said in fixed sentences, and nothing else is said about it.
 
@@ -188,8 +188,8 @@ impl Library<'_> {
     }
 }
 
-/// The FreeBSD page `nid` is matched to (decision-40): a person's `freebsd_page`, else the one the
-/// header's doc block matches (decision-24); none where `freebsd_page` is `none`.
+/// The FreeBSD page `nid` is matched to (ps4-abi decision-40): a person's `freebsd_page`, else the one the
+/// header's doc block matches (ps4-abi decision-24); none where `freebsd_page` is `none`.
 fn freebsd_page(lib: &Library, nid: &str, entry: Option<&Value>) -> Option<Match> {
     atlas_external::freebsd_carry::matched(
         lib.docs?,
@@ -200,7 +200,7 @@ fn freebsd_page(lib: &Library, nid: &str, entry: Option<&Value>) -> Option<Match
     )
 }
 
-/// What `nid`'s page carries from FreeBSD's (decision-40): the page matched, its text, and the
+/// What `nid`'s page carries from FreeBSD's (ps4-abi decision-40): the page matched, its text, and the
 /// sections carried, in [`atlas_external::freebsd_carry::SECTIONS`]' order; `None` where it carries none.
 /// ⚠ A carry from no match, or from a page not transposed, is an error.
 pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> {
@@ -225,7 +225,7 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
             if text.paragraph(s, id).is_none() {
                 return Err(format!(
                     "{nid}: {s} paragraph {id} of {} is neither transposed nor on the page: run \
-                     ps4-abi external-freebsd-man, and ps4-abi check",
+                     ps4-abi external-freebsd-man, and atlas-cli check",
                     m.reference()
                 ));
             }
@@ -315,7 +315,7 @@ impl CarriedFrom {
 }
 
 /// The file beside `man3/` that holds the notice of every FreeBSD page a manual page carries from
-/// (decision-40): its copyright, its conditions and its disclaimer, as the BSD licence asks.
+/// (ps4-abi decision-40): its copyright, its conditions and its disclaimer, as the BSD licence asks.
 pub const LICENCE_FILE: &str = "LICENSE-FreeBSD";
 
 /// [`LICENCE_FILE`]'s text for `pages`, or `None` where none carries anything.
@@ -392,7 +392,7 @@ pub fn see_also(lib: &Library, nid: &str) -> Vec<(String, String)> {
 
 /// The header that declares function `name`, NID `nid`, of `library`, measured in `measured`, as
 /// `#include` names it: `orbis/<lib>.h`, `orbis/<lib>.unprefixed.h` for a name without the sce
-/// prefix (decision-19), or the system image's own header for a function only it exports (ABI-154).
+/// prefix (ps4-abi decision-19), or the system image's own header for a function only it exports (ps4-abi ABI-154).
 pub fn header_of(measured: &Value, library: &str, nid: &str, name: &str) -> String {
     if names::is_sony_api(name) {
         crate::generate::HeaderOf::of(measured, nid).header(library)
@@ -441,7 +441,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         ),
         ".\\\" regenerate with ps4-abi manuals (decision-33).".into(),
     ];
-    // decision-40: the sections carried from FreeBSD's page, and that page's notice in the source.
+    // ps4-abi decision-40: the sections carried from FreeBSD's page, and that page's notice in the source.
     let carried = carried(lib, nid)?;
     if let Some(c) = &carried {
         out.push(format!(
@@ -470,7 +470,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
 
     // LIBRARY: the library, its module, the NID.
     let image = model::read::<Image>(&lib.measured["image"]).unwrap_or_default();
-    // ABI-154: a function only a system image exports is that image's.
+    // ps4-abi ABI-154: a function only a system image exports is that image's.
     let module = match system {
         Some(other) => {
             model::read::<OtherImage>(&lib.measured["other_images"][other])
@@ -513,7 +513,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         out.push(format!(".Fn {name} {}", args.join(" ")));
     }
 
-    // DESCRIPTION: a person's text, then FreeBSD's where it is carried (decision-40).
+    // DESCRIPTION: a person's text, then FreeBSD's where it is carried (ps4-abi decision-40).
     out.push(".Sh DESCRIPTION".into());
     let carries = |s: &str| carried.as_ref().is_some_and(|c| c.carries(s));
     match doc {
@@ -543,7 +543,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     out.extend(carry("DESCRIPTION", after(&out, ".Sh DESCRIPTION")).unwrap_or_default());
 
     // RETURN VALUES: what is measured, then a person's text; never how it was learned. Then
-    // FreeBSD's where it is carried (decision-40).
+    // FreeBSD's where it is carried (ps4-abi decision-40).
     out.push(".Sh RETURN VALUES".into());
     let mut facts = return_facts(record);
     facts.extend(
@@ -559,7 +559,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     }
     out.extend(carry("RETURN VALUES", after(&out, ".Sh RETURN VALUES")).unwrap_or_default());
 
-    // ERRORS: a person's list, then FreeBSD's where it is carried (decision-40).
+    // ERRORS: a person's list, then FreeBSD's where it is carried (ps4-abi decision-40).
     out.push(".Sh ERRORS".into());
     let errors: Vec<(&str, &str)> = entry
         .and_then(|e| e["errors"].as_array())
@@ -611,7 +611,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
             "The export is measured in firmware {since} and every newer root measured."
         )));
     }
-    // ABI-149: the library's other images, each as the header says it.
+    // ps4-abi ABI-149: the library's other images, each as the header says it.
     for line in record.map(crate::roots::image_lines).unwrap_or_default() {
         let mut chars = line.chars();
         let first = chars.next().map(|c| c.to_uppercase().to_string());
@@ -655,7 +655,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
 
 /// The evidence behind `nid`'s page, a sentence each: the header's provenance comment (its first
 /// line, the versions, every sentence) and how the measurement shows SCE's error conversion. The
-/// site's function page lists it; the page states only the facts (ABI-141).
+/// site's function page lists it; the page states only the facts (ps4-abi ABI-141).
 pub fn evidence(lib: &Library, nid: &str) -> Result<Vec<String>, String> {
     let provenance = crate::generate::function_provenance_of(
         lib.measured,
@@ -739,7 +739,7 @@ fn read(
 
 /// Every function one library's headers declare, by name, as [`crate::generate::generate_library`]
 /// writes them: its names entries with the sce prefix and those declared from measurement alone in
-/// `<lib>.h`, and its entries without the prefix in `<lib>.unprefixed.h` (decision-19).
+/// `<lib>.h`, and its entries without the prefix in `<lib>.unprefixed.h` (ps4-abi decision-19).
 fn declared_in(r: &Read) -> Vec<(String, String)> {
     let alone = crate::generate::measured_alone(&r.m.measured, &r.n.names_doc, &r.n.known);
     let entries: Vec<(String, String)> =
@@ -801,7 +801,7 @@ use atlas_choices::see_also::see_also_faults;
 
 /// Every function the headers declare, by name, over every library of `names_dir` and of the newest
 /// root of the platform whose reference root is `measured_dir`, but `except`: what a `see_also` may
-/// name in section 3 (decision-33). `check` reads it with no exception; abi-session leaves out the
+/// name in section 3 (ps4-abi decision-33). `check` reads it with no exception; abi-session leaves out the
 /// library it holds, whose names it has as edited.
 pub fn declared_beside(
     names_dir: &Path,
@@ -838,7 +838,7 @@ pub fn manuals(
     wanted: &[String],
 ) -> Result<BTreeMap<String, String>, Refused> {
     let set = manual_set(names_dir, roots, external, docs, headers, all, wanted)?;
-    // decision-40: the notices of what every page carries, only where every page is written.
+    // ps4-abi decision-40: the notices of what every page carries, only where every page is written.
     let notices = all
         .iter()
         .all(|l| wanted.contains(l))
@@ -852,7 +852,7 @@ pub fn manuals(
     Ok(out)
 }
 
-/// Every FreeBSD page the names of `libraries` in `names_dir` carry from (decision-40), by its
+/// Every FreeBSD page the names of `libraries` in `names_dir` carry from (ps4-abi decision-40), by its
 /// transposed file ([`Match::file`]), with the match and the paragraphs chosen of each section; and
 /// every page a person matched: what `ps4-abi external-freebsd-man` transposes. Only a library
 /// whose names match or carry something is read.
@@ -935,7 +935,7 @@ pub struct Manual {
     pub text: String,
     /// The evidence behind its facts ([`evidence`]), which the page itself does not carry.
     pub evidence: Vec<String>,
-    /// What it carries from FreeBSD's page ([`carried`], decision-40).
+    /// What it carries from FreeBSD's page ([`carried`], ps4-abi decision-40).
     pub carried: Option<CarriedFrom>,
 }
 
@@ -970,7 +970,7 @@ pub fn manual_set(
             &r.m.older,
         )?;
         let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
-        // decision-40: what check refuses of a carry, the manual pages refuse too.
+        // ps4-abi decision-40: what check refuses of a carry, the manual pages refuse too.
         if atlas_choices::carry::has_carry(&r.n.names_doc) {
             faults.extend(atlas_choices::carry::faults(
                 &r.n.names_doc,

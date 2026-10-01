@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The manual page's fields (decision-33, ABI-134): the return doc, an error, a see_also with its
+//! The manual page's fields (ps4-abi decision-33, ABI-134): the return doc, an error, a see_also with its
 //! proposals, each committed through the workbench with the source it asks for, and the page
 //! `ps4-abi manuals` would write from the unsaved edits. On a scratch copy of names/libkernel.yaml,
 //! read back from the file saved.
@@ -106,7 +106,7 @@ fn saved(s: &Scratch) -> Value {
         .clone()
 }
 
-/// `text` set for `target` with its source in one edit (ABI-136.19): the run recorded, as the form
+/// `text` set for `target` with its source in one edit (ps4-abi ABI-136.19): the run recorded, as the form
 /// for `part` offers it. The control: the text alone is refused.
 fn with_source(wb: &mut Workbench, target: Target, text: &str, part: &str) {
     assert!(

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-143: an argument's flow followed through every hop. Every record is written here, so each
+//! ps4-abi ABI-143: an argument's flow followed through every hop. Every record is written here, so each
 //! chain is known by construction: names and types reach a caller through every whole pass, a
 //! narrowing hop ends the chain, a cycle and the depth limit stop it, and an argument that reaches
 //! a proven wrapper's syscall unmoved is not applicable in progress, with the chain as the reason.

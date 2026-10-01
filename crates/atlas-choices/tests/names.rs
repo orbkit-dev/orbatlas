@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Plant one contradiction at a time between names/ and measured/ and require the check to refuse
-//! it. ABI-3 AC5, ported in ABI-14; the names are the Python's.
+//! it. ps4-abi ABI-3 AC5, ported in ps4-abi ABI-14; the names are the Python's.
 //!
 //! ⚠ Paired both ways. The real names/libSceIme.yaml against the real measured/libSceIme.json must
 //! PASS, and so must the shapes the schema deliberately allows. Without those the refusals would
@@ -28,7 +28,7 @@ fn real_measured() -> Value {
 
 /// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over it:
 /// the real file has no ceiling for sceImeParamInit, sceImeOpen or sceImeGetPanelSize, so their
-/// parameter lists are not exact (ABI-97). ⚠ Written here, never under measured/.
+/// parameter lists are not exact (ps4-abi ABI-97). ⚠ Written here, never under measured/.
 fn measured() -> Value {
     exact(real_measured())
 }
@@ -62,7 +62,7 @@ fn real_names() -> Map<String, Value> {
 }
 
 /// A measured document written here rather than measured: the real libSceIme file has no ceiling
-/// and no int-class argument, because ABI-1 measures the callee side only, and two rules can only
+/// and no int-class argument, because ps4-abi ABI-1 measures the callee side only, and two rules can only
 /// be planted against a measurement that has them. `test_the_synthetic_measurements_are_valid`
 /// checks it against the schema.
 fn synthetic() -> Value {
@@ -123,7 +123,7 @@ fn synthetic_names(functions: Value, structures: Value) -> Map<String, Value> {
     doc.as_object().expect("an object").clone()
 }
 
-/// A source of the right shape and no truth, for a document written for a test (decision-18).
+/// A source of the right shape and no truth, for a document written for a test (ps4-abi decision-18).
 fn test_source(parts: &[&str]) -> Value {
     json!({"for": parts, "kind": "reading", "image": "libSceIme.sprx", "at": "0x0",
            "note": "a source written for a test"})
@@ -220,7 +220,7 @@ fn codes(names: &Map<String, Value>, measurements: &Value) -> Vec<&'static str> 
     check(names, measurements).iter().map(|f| f.code).collect()
 }
 
-/// What is pending, waiting for exact arity (ABI-97, option D): not a contradiction.
+/// What is pending, waiting for exact arity (ps4-abi ABI-97, option D): not a contradiction.
 fn waits(names: &Map<String, Value>, measurements: &Value) -> Vec<&'static str> {
     support::report(names, Some(measurements), None, &[])
         .pending
@@ -264,7 +264,7 @@ fn test_the_real_names_file_is_consistent_with_the_real_measurements() {
 }
 
 /// The control for [`exact`]: over the real measurement, the test document's fixed lists rest on
-/// floors alone, which is what ABI-97 refuses.
+/// floors alone, which is what ps4-abi ABI-97 refuses.
 #[test]
 fn the_test_document_is_exact_only_over_the_bounds_the_test_writes() {
     let found = waits(&real_names(), &real_measured());
@@ -335,7 +335,7 @@ fn test_more_parameters_than_the_measured_ceiling() {
 }
 
 /// The control: where the floor equals the ceiling of 2 and nothing else is passed, two parameters
-/// pass. ABI-97: a floor of 1 below the same ceiling leaves the number open, and the list is pending
+/// pass. ps4-abi ABI-97: a floor of 1 below the same ceiling leaves the number open, and the list is pending
 /// — not a contradiction.
 #[test]
 fn test_as_many_parameters_as_the_ceiling_allows_is_not_a_refusal() {
@@ -350,7 +350,7 @@ fn test_as_many_parameters_as_the_ceiling_allows_is_not_a_refusal() {
     assert!(waits(&doc, &synthetic()).contains(&"arity-not-exact"));
 }
 
-// --- a fixed list only where the measurement fixes it (ABI-97, decision-14) ------------------------
+// --- a fixed list only where the measurement fixes it (ps4-abi ABI-97, decision-14) ------------------------
 
 /// A measured bound written for a test.
 fn measured_bound(value: u64) -> Value {
@@ -413,7 +413,7 @@ fn a_fixed_list_needs_every_bound_the_measurement_can_give() {
     assert_eq!(vec!["stack-arity-not-exact"], waits(&two_ints(), &open));
 }
 
-/// ⚠ A floor FreeBSD's syscall table raised and no export corroborates is not exact (decision-28):
+/// ⚠ A floor FreeBSD's syscall table raised and no export corroborates is not exact (ps4-abi decision-28):
 /// the same record with the table's syscall corroborated is the control.
 #[test]
 fn a_floor_only_freebsds_table_gives_does_not_fix_a_list() {
@@ -737,7 +737,7 @@ fn the_nid_of_a_name_is_the_one_the_image_exports() {
     assert_eq!(PARAM_INIT, nid("sceImeParamInit"));
     assert_eq!("ziPDcIjO0Vk", nid("sceImeGetPanelSize"));
     assert_eq!("TmVP8LzcFcY", nid("sceImeClose"));
-    // And tiny.c's, which orbsdk's tools/nids/nid.py computed for ABI-1.
+    // And tiny.c's, which orbsdk's tools/nids/nid.py computed for ps4-abi ABI-1.
     assert_eq!("Rq1xxsMuDjE", nid("fnTwoArgs"));
     assert_eq!("-rgrC7sMLYM", nid("fnBumps"));
 }
@@ -758,7 +758,7 @@ fn test_a_named_field_at_an_offset_no_access_touched() {
     reject(&doc, "field-at-an-unmeasured-offset", &synthetic(), None);
 }
 
-// --- decision-21: a named field begins where an access began --------------------------------------
+// --- ps4-abi decision-21: a named field begins where an access began --------------------------------------
 
 /// SceImeParam's `field0` at 0, and, when `at` is past it, a second named `uint32_t` at `at`, with
 /// filler around it.
@@ -802,7 +802,7 @@ fn test_a_named_field_at_a_wide_clear_alone_is_refused() {
 /// The synthetic layout with its one access replaced by `accesses`, and a 16-byte extent.
 fn synthetic_with(accesses: Value) -> Value {
     let mut m = synthetic();
-    // ABI-151: the access extent is the furthest byte the accesses reach.
+    // ps4-abi ABI-151: the access extent is the furthest byte the accesses reach.
     let reach = accesses
         .as_array()
         .into_iter()
@@ -888,7 +888,7 @@ fn test_filler_may_begin_inside_an_access() {
     }
 }
 
-// --- decision-21's amendment: a field named from a pinned FreeBSD header ---------------------------
+// --- ps4-abi decision-21's amendment: a field named from a pinned FreeBSD header ---------------------------
 
 /// A timespec-shaped layout: `tv_sec` and `tv_nsec`, each backed by `source(line)`.
 fn timespec_fields(source: impl Fn(u64) -> Value) -> Map<String, Value> {
@@ -1049,7 +1049,7 @@ fn a_header_source_is_held_to_the_pinned_tree_and_its_member_boundary() {
     assert!(codes(&timespec_fields(header), &clear).is_empty());
 }
 
-/// ABI-111: a header source is looked up where an access also began at the field. Accesses at 0 and
+/// ps4-abi ABI-111: a header source is looked up where an access also began at the field. Accesses at 0 and
 /// 8 let both fields be named, and still a source citing a commit nobody pinned, or the wrong line,
 /// is refused as a claim the pinned header does not make. The control: the pinned tree's own lines.
 #[test]
@@ -1154,7 +1154,7 @@ fn test_a_structure_may_not_be_marked_unmeasured() {
     reject(&doc, "unmeasured-structure", &measured(), None);
 }
 
-/// Three fields named inside one 16-byte clear pass the coverage rule, and decision-21 refuses
+/// Three fields named inside one 16-byte clear pass the coverage rule, and ps4-abi decision-21 refuses
 /// every one: an unrolled clear says where an extent is, not where a field begins.
 #[test]
 fn fields_inside_one_wide_clear_are_refused() {
@@ -1202,9 +1202,9 @@ fn test_an_unknown_top_level_key_is_refused() {
     reject(&doc, "unknown-key", &measured(), None);
 }
 
-/// ⚠ decision-1 enforced from the names side: a key the schema does not know is refused, so a
+/// ⚠ ps4-abi decision-1 enforced from the names side: a key the schema does not know is refused, so a
 /// measurement cannot be written here at all; and a bare `arity: 2` is not a person's choice either,
-/// which is `{value, sources}` within the measured bounds (decision-39, abi-core/tests/chosen_arity.rs).
+/// which is `{value, sources}` within the measured bounds (ps4-abi decision-39, abi-core/tests/chosen_arity.rs).
 #[test]
 fn test_a_measurement_smuggled_into_a_function_entry_is_refused() {
     let mut doc = real_names();
@@ -1428,7 +1428,7 @@ fn every_committed_names_file_rewrites_to_itself() {
     }
 }
 
-/// ABI-17: a structure declared over a pointer accessed below itself is refused. The control is the
+/// ps4-abi ABI-17: a structure declared over a pointer accessed below itself is refused. The control is the
 /// same declaration over the same record without the kind, which the extent check then judges.
 #[test]
 fn test_a_structure_over_a_below_pointer_record_is_refused() {
@@ -1451,7 +1451,7 @@ fn test_a_structure_over_a_below_pointer_record_is_refused() {
     reject(&names, "below-pointer-record", &below, Some("SceImeParam"));
 }
 
-// --- decision-17: only Sony's own API is named here -----------------------------------------------
+// --- ps4-abi decision-17: only Sony's own API is named here -----------------------------------------------
 
 /// A name without the sce prefix is libc's to declare, and refused with that reason. The control is
 /// the same entry under an sce name, accepted.
@@ -1480,7 +1480,7 @@ fn a_function_without_the_sce_prefix_is_refused() {
     accept(&entry("sceImeThisNameIsInNoMeasurement"), &measured());
 }
 
-/// decision-19: Sony's own export without the sce prefix may be named once a console-run source
+/// ps4-abi decision-19: Sony's own export without the sce prefix may be named once a console-run source
 /// backs the function. The controls: the same entry whose console run backs only the return type,
 /// and one whose function is backed by a reading instead of a run, are both refused as not-sce.
 #[test]
@@ -1514,7 +1514,7 @@ fn a_function_without_the_sce_prefix_is_named_only_with_a_console_run_for_it() {
     );
 }
 
-// --- decision-18: every name and type carries a clean source --------------------------------------
+// --- ps4-abi decision-18: every name and type carries a clean source --------------------------------------
 
 /// One unmeasured function entry, its sources as given.
 fn with_sources(function: Value) -> Map<String, Value> {
@@ -1599,9 +1599,9 @@ fn a_typed_source_reads_into_its_keys() {
     assert!(atlas_choices::names::parse_source(&["name"], "call-site libc.sprx").is_err());
 }
 
-// --- labels: moved to annotations/ (ABI-76, decision-38) -------------------------------------------
+// --- labels: moved to annotations/ (ps4-abi ABI-76, decision-38) -------------------------------------------
 
-/// An unexported function's name lives in annotations/, keyed to its image (decision-38): names/
+/// An unexported function's name lives in annotations/, keyed to its image (ps4-abi decision-38): names/
 /// holds none, and a label left in it is refused, pointing there. The control: the same file
 /// without it is accepted. The label rules themselves are abi-core/tests/annotations.rs's.
 #[test]
@@ -1620,7 +1620,7 @@ fn a_label_in_names_is_refused_and_points_to_annotations() {
     );
 }
 
-// --- decision-22: one structure bound to several layouts (ABI-48) ---------------------------------
+// --- ps4-abi decision-22: one structure bound to several layouts (ps4-abi ABI-48) ---------------------------------
 
 const OPEN: &str = "mJ9TWcl-fMk"; // an argument of another function, measured for these tests
 const STRUCT2: &str = "libSceIme:mJ9TWcl-fMk:arg1";
@@ -1649,7 +1649,7 @@ fn with_second(extent: Option<u64>, stores: &[u64]) -> Value {
     doc
 }
 
-/// The source that binds STRUCT2: a caller passing one object to both (decision-18's call site).
+/// The source that binds STRUCT2: a caller passing one object to both (ps4-abi decision-18's call site).
 fn binding() -> Value {
     json!({"for": ["binding"], "key": STRUCT2, "kind": "call-site", "image": "eboot.bin",
            "at": "0x1234", "note": "passes the object it passes to sceImeParamInit (a test)"})
@@ -1763,7 +1763,7 @@ fn binding_a_contradicting_layout_is_refused() {
     );
 }
 
-/// decision-22, decision-18: binding a second layout needs a source of its own, and a measurement
+/// ps4-abi decision-22, decision-18: binding a second layout needs a source of its own, and a measurement
 /// is not one. The control is the bound entry above, with its call-site source, accepted.
 #[test]
 fn binding_a_second_layout_needs_a_source() {
@@ -1810,7 +1810,7 @@ fn a_list_of_measured_keys_is_written_and_read_back() {
     assert_eq!(doc, read(&written).expect("reads back"));
 }
 
-// --- decision-24: a doc on a function and on a parameter, with a source (ABI-45) -------------------
+// --- ps4-abi decision-24: a doc on a function and on a parameter, with a source (ps4-abi ABI-45) -------------------
 
 type Doc = Option<(Value, Option<Value>)>;
 
@@ -1891,7 +1891,7 @@ fn a_doc_without_a_source_is_refused() {
 }
 
 /// A measurement shows no behaviour, and a call site is a source for a name, not for what a
-/// function does: decision-24 lists the four kinds a doc cites.
+/// function does: ps4-abi decision-24 lists the four kinds a doc cites.
 #[test]
 fn a_doc_backed_by_a_measurement_or_a_call_site_is_refused() {
     for source in [
@@ -1955,7 +1955,7 @@ fn a_parameters_doc_needs_the_parameters_name() {
     reject(&doc, "bad-doc", &measured(), Some("params[0].doc"));
 }
 
-// --- ABI-111: one integer-position rule for names and FreeBSD pages --------------------------------
+// --- ps4-abi ABI-111: one integer-position rule for names and FreeBSD pages --------------------------------
 
 /// A double takes no integer position, and an aggregate passed by value leaves every parameter from
 /// it on without one, on both sides alike: a names entry's `SceFoo` sized as a structure, a page's

@@ -3,11 +3,11 @@
 //!
 //! - [`names`]: `names/<lib>.yaml` read and written, and every refusal of it against measured/;
 //!   [`entries`]: its entries typed, unknown keys kept.
-//! - [`scopes`]: an entry's `when` and `from`, and the check over every version (decision-29).
-//! - [`constant_sets`]: the sets and their bindings (decision-41).
-//! - [`carry`], [`see_also`]: what a manual page a function takes is held to (decision-40, -33).
-//! - [`layout`]: a FreeBSD structure held to a measured layout (decision-20, -21).
-//! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (decision-38).
+//! - [`scopes`]: an entry's `when` and `from`, and the check over every version (ps4-abi decision-29).
+//! - [`constant_sets`]: the sets and their bindings (ps4-abi decision-41).
+//! - [`carry`], [`see_also`]: what a manual page a function takes is held to (ps4-abi decision-40, -33).
+//! - [`layout`]: a FreeBSD structure held to a measured layout (ps4-abi decision-20, -21).
+//! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (ps4-abi decision-38).
 //! - [`sets`]: `sets/<name>.list`, a person's list of functions to work on first, resolved against
 //!   what is measured and ps4libdoc's tables (decision-9).
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models

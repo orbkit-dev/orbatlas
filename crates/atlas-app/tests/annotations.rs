@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-38, ABI-153: a person's names for Sony's code, in annotations/, applied by the
+//! ps4-abi decision-38, ABI-153: a person's names for Sony's code, in annotations/, applied by the
 //! decompiler to the one image the file is keyed to. Over tiny.c's module: a local named and typed
 //! from the C, an unexported function named from a call, each marked as the person's; the file
 //! saved and accepted by the check; the control, the same file with a planted wrong sha256, applied
@@ -279,7 +279,7 @@ fn named(wb: &mut Workbench, shown: &Shown, target: Target, text: &str) {
     wb.commit(on, then, &offered).expect("sourced");
 }
 
-/// ABI-153: a global decomp names by its address (tiny_state, which sceTinyStateSet writes at +0
+/// ps4-abi ABI-153: a global decomp names by its address (tiny_state, which sceTinyStateSet writes at +0
 /// and +8) selected in the C proposes the measured candidate range; the structure and its fields
 /// named over it are held to the measured accesses as they are typed, laid over the data by the
 /// decompiler so the C reads `TinyState.a`, marked as the person's, shown in the findings, saved
@@ -296,7 +296,7 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     let shown = select(&mut wb, &set);
     let on = On::Code(&shown);
 
-    // decomp names tiny_state by its address; selecting it proposes the candidate range ABI-152
+    // decomp names tiny_state by its address; selecting it proposes the candidate range ps4-abi ABI-152
     // measured, which both functions share, and the field the access at +0 begins.
     let (line, token, ghidras, address) = a_global(&wb, &shown);
     assert!(ghidras.contains("Ram"), "{ghidras}");
@@ -330,7 +330,7 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     assert!(wb.global_target(&shown, other.0, other.1).is_err());
 
     // The structure over the range, then its fields: one where no access began is refused by
-    // check's code, as a layout's is (decision-21); a range no access touches is refused.
+    // check's code, as a layout's is (ps4-abi decision-21); a range no access touches is refused.
     let at = p.start;
     let far = Target::Global {
         at: at + 0x1000,

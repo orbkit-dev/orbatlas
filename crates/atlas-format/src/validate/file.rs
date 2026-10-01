@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The file: its top-level keys, the image's globals (ABI-152), its other images (ABI-149), a
+//! The file: its top-level keys, the image's globals (ps4-abi ABI-152), its other images (ps4-abi ABI-149), a
 //! console's corroborations, and what a floor owes FreeBSD's table, memory and operands.
 
 use super::*;
@@ -59,7 +59,7 @@ impl Checker {
                 "image",
                 image,
                 &["name", "source_path", "sha256", "firmware"],
-                // decision-29 §6b: absent means ps4.
+                // ps4-abi decision-29 §6b: absent means ps4.
                 &["platform"],
             ) {
                 for key in ["name", "source_path", "firmware"] {
@@ -124,7 +124,7 @@ impl Checker {
         }
     }
 
-    /// ABI-152: the image's global state. Every access names its function and instruction by
+    /// ps4-abi ABI-152: the image's global state. Every access names its function and instruction by
     /// address, its width (none for an address taken) and its direction, and how the address was
     /// known; the candidates are a proposal with their own method and assumption, never a size.
     pub(super) fn globals(&mut self, at: &str, value: &Value) {
@@ -256,7 +256,7 @@ impl Checker {
         }
     }
 
-    /// ABI-149: each other image of the library, and what it shows of each function and layout,
+    /// ps4-abi ABI-149: each other image of the library, and what it shows of each function and layout,
     /// against this file's image. A verdict names an image `other_images` lists, and says the facts
     /// agree, or lists each that differs, or that the other image lacks it; a record only another
     /// image has names that image in `only_in`.
@@ -288,7 +288,7 @@ impl Checker {
                         ) else {
                             continue;
                         };
-                        // ABI-154: what the image is to a program, which decides the header.
+                        // ps4-abi ABI-154: what the image is to a program, which decides the header.
                         if e["role"]
                             .as_str()
                             .and_then(atlas_shared::images::Role::of)
@@ -387,7 +387,7 @@ impl Checker {
         }
     }
 
-    /// ABI-89, decision-28: an export that corroborates a syscall number in a floor's
+    /// ps4-abi ABI-89, decision-28: an export that corroborates a syscall number in a floor's
     /// `kernel_table` is in this file, and issues that number and no other.
     pub(super) fn corroborations(&mut self, doc: &Map<String, Value>) {
         let Some(functions) = doc.get("functions").and_then(Value::as_object) else {
@@ -421,7 +421,7 @@ impl Checker {
         }
     }
 
-    /// A floor's `kernel_table` (ABI-89): the floor the function's own uses give, and the syscalls
+    /// A floor's `kernel_table` (ps4-abi ABI-89): the floor the function's own uses give, and the syscalls
     /// whose FreeBSD rows raised it to `value`, which the two must together reach exactly.
     pub(super) fn kernel_table(&mut self, at: &str, value: &Value, floor: Option<u64>) {
         let Some(t) = self.obj(
@@ -520,7 +520,7 @@ impl Checker {
         }
     }
 
-    /// A floor's `through_memory` (ABI-125): the floor the uses in registers give, and the arguments
+    /// A floor's `through_memory` (ps4-abi ABI-125): the floor the uses in registers give, and the arguments
     /// only a store passed on by address showed above it, which together reach above the first and
     /// no higher than `own`, the part of the floor the function's own code gave.
     pub(super) fn through_memory(&mut self, at: &str, value: &Value, own: Option<u64>) {
@@ -618,7 +618,7 @@ impl Checker {
         }
     }
 
-    /// A function's `errno_conversion` (ABI-130): four addresses, errno read through __error by its
+    /// A function's `errno_conversion` (ps4-abi ABI-130): four addresses, errno read through __error by its
     /// NID, and never beside the two shapes that already say so.
     pub(super) fn errno_conversion(&mut self, at: &str, value: &Value, func: &Map<String, Value>) {
         let Some(c) = self.obj(
@@ -671,7 +671,7 @@ impl Checker {
         }
     }
 
-    /// A floor's `through_operands` (ABI-130): the floor every other use in a register gives, and the
+    /// A floor's `through_operands` (ps4-abi ABI-130): the floor every other use in a register gives, and the
     /// arguments only a read as an operand showed above it, each with that read, which together reach
     /// above the first and no higher than `register`, the part of the floor uses in registers gave.
     pub(super) fn through_operands(&mut self, at: &str, value: &Value, register: Option<u64>) {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! How complete each function and each structure is (ABI-104): a checklist of elements, the share
+//! How complete each function and each structure is (ps4-abi ABI-104): a checklist of elements, the share
 //! established, and for each missing element the methods that could still establish it. An entry
 //! is exhausted when nothing but a person's choice, or nothing known, is left; a person marks it
 //! `ready: true` in `names/`. `ps4-abi progress` and the workbench read this one API. docs/progress.md.
@@ -38,20 +38,20 @@ pub enum Method {
     /// No caller in the system modules or any corpus: a bound callers give needs a new corpus, or
     /// a console run.
     CorpusOrConsole,
-    /// A FreeBSD page that agrees with the measurement proposes it (decision-15): the page.
+    /// A FreeBSD page that agrees with the measurement proposes it (ps4-abi decision-15): the page.
     FreeBsdPage(String),
-    /// A person's choice, with a clean source (decision-18).
+    /// A person's choice, with a clean source (ps4-abi decision-18).
     Person(String),
     /// Nothing known could establish it, and why.
     NoneKnown(String),
-    /// Context, not a method: the argument reaches a callee's parameter after arithmetic (ABI-144),
+    /// Context, not a method: the argument reaches a callee's parameter after arithmetic (ps4-abi ABI-144),
     /// which says what the value is used as there, weaker than an unmoved flow.
     Derived(String),
     /// Context, not a method: the argument was stored into the structure an ioctl call passed
-    /// (ABI-144), a field of a structure of the command's length.
+    /// (ps4-abi ABI-144), a field of a structure of the command's length.
     IoctlField(String),
     /// Nothing measured it, but names/ gives the parameter a type with a source of this kind
-    /// (ABI-142): a person's choice, which still establishes no measurement.
+    /// (ps4-abi ABI-142): a person's choice, which still establishes no measurement.
     Sourced(String),
     /// Nothing of its own: it follows once the named elements are established.
     Follows(String),
@@ -99,7 +99,7 @@ pub struct Element {
     pub established: bool,
     /// What could still establish it; empty when it is established.
     pub methods: Vec<Method>,
-    /// The version it is about, for a difference across the range (decision-29 §7): its tag. `None`
+    /// The version it is about, for a difference across the range (ps4-abi decision-29 §7): its tag. `None`
     /// for an element of the declared version itself.
     pub across: Option<String>,
 }
@@ -139,7 +139,7 @@ impl Element {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Progress {
     pub elements: Vec<Element>,
-    /// What the checklist leaves out as not applicable, and why: a string argument's size (ABI-109).
+    /// What the checklist leaves out as not applicable, and why: a string argument's size (ps4-abi ABI-109).
     pub not_applicable: Vec<String>,
 }
 
@@ -190,7 +190,7 @@ impl Progress {
     }
 }
 
-// The kinds of row, and which faults contradict one (ABI-111), are the names check's: one rule.
+// The kinds of row, and which faults contradict one (ps4-abi ABI-111), are the names check's: one rule.
 use atlas_choices::names::{contradicts, Kind};
 
 /// One function or one layout, with its checklist.
@@ -211,7 +211,7 @@ pub struct Row {
     /// page says of it, libc-report's own computation. `None` for a row in the naming queue.
     pub libc: Option<Vec<TreeVerdict>>,
     /// The system image a function is only in, or the function a layout is reached from is
-    /// ([`crate::roots::system_image`], ABI-154): out of the naming queue unless a set names it.
+    /// ([`crate::roots::system_image`], ps4-abi ABI-154): out of the naming queue unless a set names it.
     pub system: Option<String>,
 }
 
@@ -247,10 +247,10 @@ pub enum Group {
     Untouched,
     /// Its names entry contradicts the measurement.
     Contradicts,
-    /// An export a pinned FreeBSD tree's page makes libc's to declare (decision-17): linked through
-    /// the NID database and held to its page by libc-report, never in the naming queue (ABI-145).
+    /// An export a pinned FreeBSD tree's page makes libc's to declare (ps4-abi decision-17): linked through
+    /// the NID database and held to its page by libc-report, never in the naming queue (ps4-abi ABI-145).
     Linked,
-    /// An export only a system image has (ABI-154): it resolves only in a system process, and is in
+    /// An export only a system image has (ps4-abi ABI-154): it resolves only in a system process, and is in
     /// no naming queue but a set's that names it.
     System,
 }
@@ -305,8 +305,8 @@ impl Library {
         self.entries.iter().filter(|e| e.group == group).count()
     }
 
-    /// The entries in the naming queue: every one but those linked by libc (ABI-145) and those only
-    /// a system image exports (ABI-154).
+    /// The entries in the naming queue: every one but those linked by libc (ps4-abi ABI-145) and those only
+    /// a system image exports (ps4-abi ABI-154).
     pub fn queue(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.group.queued())
     }
@@ -349,14 +349,14 @@ pub struct Facts<'a> {
     /// What a console run holds per layout key ([`candidates::console_notes`]).
     pub console: &'a BTreeMap<String, Option<String>>,
     pub names: &'a Map<String, Value>,
-    /// ps4libdoc's name per NID, hash-checked (decision-8).
+    /// ps4libdoc's name per NID, hash-checked (ps4-abi decision-8).
     pub known: &'a BTreeMap<String, String>,
-    /// FreeBSD's manual pages, per pinned tree in pins.toml's order (decision-15).
+    /// FreeBSD's manual pages, per pinned tree in pins.toml's order (ps4-abi decision-15).
     pub pages: &'a [(String, BTreeMap<String, Vec<Prototype>>)],
-    /// Every other library an argument's flow may reach (ABI-143); [`flows::Nothing`] where none
+    /// Every other library an argument's flow may reach (ps4-abi ABI-143); [`flows::Nothing`] where none
     /// can be opened.
     pub others: &'a dyn flows::Libraries,
-    /// Where a set's FreeBSD family is read (decision-41): the pinned trees, as check reads them.
+    /// Where a set's FreeBSD family is read (ps4-abi decision-41): the pinned trees, as check reads them.
     pub families: &'a dyn Families,
 }
 
@@ -463,7 +463,7 @@ pub fn is_const_c_string(ty: &str) -> bool {
     )
 }
 
-/// The page that makes layout `record` a string argument (ABI-109), as `<page>:<line>`: the function
+/// The page that makes layout `record` a string argument (ps4-abi ABI-109), as `<page>:<line>`: the function
 /// it is reached through has a pinned FreeBSD page that agrees with the measurement
 /// ([`freebsd_proposal`]), and that page spells the parameter at the layout's integer position
 /// `const char *` ([`is_const_c_string`]). Nothing in `measured/` records a NUL-terminated read, so
@@ -481,7 +481,7 @@ pub fn string_argument(facts: &Facts, record: &Value) -> Option<String> {
 }
 
 /// What the checklist of layout `key` leaves out: a string argument that is not an out-buffer has
-/// no size, no field to name and no console run (ABI-109).
+/// no size, no field to name and no console run (ps4-abi ABI-109).
 fn layout_not_applicable(facts: &Facts, key: &str) -> Option<String> {
     let records = layout_records(facts, key);
     let record = records.first()?;
@@ -591,7 +591,7 @@ fn function_not_applicable(facts: &Facts, nid: &str) -> Vec<String> {
 
 /// Whether layout `key` of `nid` is reached through an integer position at or above the arity the
 /// measurement fixes or bounds from above, or a person's sourced choice within it: a register a
-/// caller left pointing at its own memory, which is no argument (ABI-159).
+/// caller left pointing at its own memory, which is no argument (ps4-abi ABI-159).
 pub fn past_the_arguments(facts: &Facts, nid: &str, key: &str) -> bool {
     let Some(arg) = layout_records(facts, key)
         .first()
@@ -635,7 +635,7 @@ fn not_applicable_arg(facts: &Facts, nid: &str, i: usize) -> Option<String> {
 }
 
 /// What argument `i` of `nid` reaches after arithmetic ([`flows::derived`]) and the ioctl structure
-/// it was stored into ([`flows::ioctl_fields`]), ABI-144.
+/// it was stored into ([`flows::ioctl_fields`]), ps4-abi ABI-144.
 fn derived_arg(facts: &Facts, nid: &str, i: usize) -> Vec<Method> {
     let sources = flows::Sources {
         pages: facts.pages,
@@ -690,8 +690,8 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
             Method::CorpusOrConsole
         }
     };
-    // A name a pinned tree's page makes libc's (decision-17) has no person's part and no declaration
-    // here; every other one, Sony's own without the sce prefix included (decision-19), has.
+    // A name a pinned tree's page makes libc's (ps4-abi decision-17) has no person's part and no declaration
+    // here; every other one, Sony's own without the sce prefix included (ps4-abi decision-19), has.
     let ours = linked_by_libc(facts, nid).is_none();
     let page = freebsd_proposal(nid, record, written, facts.known, facts.pages);
     let mut out = vec![Element::measured(
@@ -719,7 +719,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
         Err(why) => Method::NoneKnown(why.into()),
         Ok(_) => Method::NoneKnown(String::new()),
     };
-    // decision-39: where the measurement leaves the number open, a person may choose it within the
+    // ps4-abi decision-39: where the measurement leaves the number open, a person may choose it within the
     // bounds, with a source; a sourced choice settles it as a person's part, not a measurement.
     let settled = entry.and_then(|e| names::settled_arity(e, function));
     out.push(if exact.is_ok() || !ours {
@@ -822,7 +822,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
         let named = backed.contains("name")
             && param.is_some_and(|p| p["name"].as_str().is_some_and(|n| !n.is_empty()));
         let typed = backed.contains("type");
-        // ABI-142: a type names/ gives with a source is said beside what no measurement showed.
+        // ps4-abi ABI-142: a type names/ gives with a source is said beside what no measurement showed.
         let sourced = param
             .filter(|_| typed)
             .and_then(|p| p["sources"].as_array())
@@ -842,7 +842,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
                 (m, None) => vec![m],
             }
         };
-        // ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
+        // ps4-abi ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
         // passes, has no class or width to measure.
         let kernel = if class && width {
             None
@@ -862,7 +862,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
                 Some(why) if !established => not_applicable.push(format!("{what}: {why}")),
                 _ => {
                     let mut methods = with_sourced(method);
-                    // ABI-144: where it reaches after arithmetic, beside what could establish it.
+                    // ps4-abi ABI-144: where it reaches after arithmetic, beside what could establish it.
                     if !established && what.ends_with("class") {
                         methods.extend(derived_arg(facts, nid, i));
                     }
@@ -877,7 +877,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
                 .map(|e| e.what.clone()),
         );
         out.extend(elements);
-        // decision-41: where a set is bound to it, whether it names every value callers pass.
+        // ps4-abi decision-41: where a set is bound to it, whether it names every value callers pass.
         if let Some(v) = written.or(known).and_then(|f| {
             atlas_choices::constant_sets::argument_values(
                 facts.names,
@@ -992,7 +992,7 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
 /// names/, else ps4libdoc's) has a page in a pinned tree, by the rule generate refuses a names entry
 /// by ([`atlas_choices::libc::libc_page`]), and the verdicts are libc-report's
 /// ([`crate::libc_report::verdicts`]). `None` for a function in the naming queue: an sce name, one
-/// without the prefix that no tree has a page for (decision-19), or one nothing names.
+/// without the prefix that no tree has a page for (ps4-abi decision-19), or one nothing names.
 pub fn linked_by_libc(facts: &Facts, nid: &str) -> Option<Vec<TreeVerdict>> {
     let name = function_entry(facts.names, nid)
         .and_then(|e| e["function"].as_str())
@@ -1073,7 +1073,7 @@ fn unbound_row(entry: &Value) -> Row {
 }
 
 /// The checklist as the names check asks it what a consistent entry marked `ready: true` still
-/// misses (ABI-104): each element of each of the entry's rows, as `<prefix><what>: <methods>`.
+/// misses (ps4-abi ABI-104): each element of each of the entry's rows, as `<prefix><what>: <methods>`.
 pub struct Checklist<'a> {
     pub families: &'a dyn Families,
 }
@@ -1215,7 +1215,7 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
         library: model::read(&facts.measured["library"]).unwrap_or_default(),
         entries,
     };
-    // decision-29 §7: a gated function's other arms are versions of the range too.
+    // ps4-abi decision-29 §7: a gated function's other arms are versions of the range too.
     let image = model::read::<model::Image>(&facts.measured["image"]).unwrap_or_default();
     let platform = image
         .platform
@@ -1229,7 +1229,7 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
         &[],
         true,
     );
-    // ABI-117's pending `differs-in-older-version`: what an arm contradicts of an unscoped entry.
+    // ps4-abi ABI-117's pending `differs-in-older-version`: what an arm contradicts of an unscoped entry.
     let pending = crate::versions::pending(&report.differs, platform);
     over_range(&mut lib, facts.names, &differences, &pending);
     lib
@@ -1246,7 +1246,7 @@ pub fn group_of(row: &Row, faults: &[Fault]) -> Group {
 }
 
 /// A row's group in a naming queue that holds it whatever image exports it: [`group_of`] but for
-/// [`Group::System`], which a set that names the function does not apply (ABI-154).
+/// [`Group::System`], which a set that names the function does not apply (ps4-abi ABI-154).
 fn queue_group(row: &Row, faults: &[Fault]) -> Group {
     if !faults.is_empty() {
         Group::Contradicts
@@ -1263,7 +1263,7 @@ fn queue_group(row: &Row, faults: &[Fault]) -> Group {
     }
 }
 
-/// Count every difference across the range as an element of its row (decision-29 §7): missing
+/// Count every difference across the range as an element of its row (ps4-abi decision-29 §7): missing
 /// unless a `when` variant covers its version, with the method that could establish it. `functions`
 /// is [`crate::versions::differences`]' map; `pending` every `differs-in-older-version` fault, each
 /// about the entry it names. The groups are recomputed; no sixth group is added.
@@ -1339,7 +1339,7 @@ pub struct Inputs<'a> {
     pub pages: &'a [(String, BTreeMap<String, Vec<Prototype>>)],
     /// Where a `freebsd` header source is looked up, as check looks it up.
     pub headers: &'a dyn names::HeaderMembers,
-    /// Every other library an argument's flow may reach (ABI-143).
+    /// Every other library an argument's flow may reach (ps4-abi ABI-143).
     pub others: &'a dyn flows::Libraries,
 }
 
@@ -1440,7 +1440,7 @@ pub fn load(
 
 /// The libraries of `measured_dir`, each read the first time a flow reaches it, as [`load`] reads
 /// one: its measurement with its corpora laid over, its names file and ps4libdoc's names. One that
-/// cannot be read is not reached (ABI-143).
+/// cannot be read is not reached (ps4-abi ABI-143).
 pub struct OnDisk<'p> {
     measured_dir: &'p Path,
     names_dir: &'p Path,
@@ -1515,7 +1515,7 @@ pub fn names_of(names_dir: &Path, name: &str) -> Result<Map<String, Value>, Stri
     }
 }
 
-/// A library's progress over a platform's roots (decision-29 §3, §7): the rows of the declared root,
+/// A library's progress over a platform's roots (ps4-abi decision-29 §3, §7): the rows of the declared root,
 /// which is the newest, the roots each row's facts come from, and what an older root shows otherwise.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rooted {
@@ -1589,7 +1589,7 @@ pub fn load_roots(
             }
         }
     }
-    // decision-29 §7: every difference is a missing element of its row. The arms were counted by
+    // ps4-abi decision-29 §7: every difference is a missing element of its row. The arms were counted by
     // `load`, so only the older roots are laid on here.
     let functions = crate::versions::differences(
         &names_doc,

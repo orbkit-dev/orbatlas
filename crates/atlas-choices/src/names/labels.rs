@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Labels (ABI-76): names for addresses the image does not export.
+//! Labels (ps4-abi ABI-76): names for addresses the image does not export.
 
 use super::*;
 
@@ -15,9 +15,9 @@ pub fn parse_address(text: &str) -> Option<u64> {
 }
 
 /// What [`report_plain`] finds in `names` by the rules that read no more of `measured` than where its
-/// exports are: every label left in names/, and every source, doc and manual field (decision-18,
+/// exports are: every label left in names/, and every source, doc and manual field (ps4-abi decision-18,
 /// -24, -33). The same functions check runs, cheap enough to run at every edit, which is what
-/// abi-session holds an edit to at the moment it is made (decision-35).
+/// abi-session holds an edit to at the moment it is made (ps4-abi decision-35).
 pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
     let mut f = Faults::default();
     check_labels(&mut f, names);
@@ -26,7 +26,7 @@ pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fau
 }
 
 /// A label names an unexported function for a person reading the code: it lives in annotations/,
-/// with the image its address holds for (decision-38, ABI-153), and names/ holds none.
+/// with the image its address holds for (ps4-abi decision-38, ABI-153), and names/ holds none.
 pub(super) fn check_labels(f: &mut Faults, names: &Map<String, Value>) {
     for (i, _) in items(names, "labels").iter().enumerate() {
         f.add(
@@ -38,8 +38,8 @@ pub(super) fn check_labels(f: &mut Faults, names: &Map<String, Value>) {
     }
 }
 
-/// Every source on `entry` held to decision-18's rules, as names/ holds its own, and every name
-/// and type in it backed by one: what annotations/ reuses for its entries (decision-38). `what` is
+/// Every source on `entry` held to ps4-abi decision-18's rules, as names/ holds its own, and every name
+/// and type in it backed by one: what annotations/ reuses for its entries (ps4-abi decision-38). `what` is
 /// the kind of entry, which decides the parts a source must back (`label`, `local`, `field`,
 /// `structure`).
 pub fn source_faults(at: &str, what: &str, entry: &Map<String, Value>) -> Vec<Fault> {

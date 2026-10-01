@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-51, decision-17: include/libc-report.md, every export without the sce prefix held to
+//! ps4-abi ABI-51, decision-17: include/libc-report.md, every export without the sce prefix held to
 //! FreeBSD's manual pages. ⚠ The pinned trees are required: a missing one fails, never skips.
 
 mod support;
@@ -109,7 +109,7 @@ fn a_planted_contradiction_is_reported_with_the_fact_it_contradicts() {
     assert!(text.contains("1 disagree"), "{text}");
 }
 
-/// ABI-147: open measured as a bare stub, not variadic with a floor of 3, agrees with the variadic
+/// ps4-abi ABI-147: open measured as a bare stub, not variadic with a floor of 3, agrees with the variadic
 /// page, and the report says how Sony's function takes the `...`.
 #[test]
 fn a_fixed_register_stub_under_a_variadic_page_agrees_with_a_note() {
@@ -154,7 +154,7 @@ fn signal_h(tree: &atlas_external::Tree) -> String {
         .unwrap_or_else(|e| panic!("{}: {e}; run `cargo xtask bootstrap`", path.display()))
 }
 
-/// ABI-147: every typedef the comparison treats as a pointer for signal.h's sake is one in every
+/// ps4-abi ABI-147: every typedef the comparison treats as a pointer for signal.h's sake is one in every
 /// pinned tree's sys/sys/signal.h. The control: `__sighandler_t`, declared there too, is a function
 /// type, not a pointer, and is not treated as one.
 #[test]
@@ -211,7 +211,7 @@ fn integer_asserts(tag: &str, members: &[String], size: u64) -> String {
     out
 }
 
-/// ABI-147: each aggregate the comparison passes in one integer register is, in every pinned tree,
+/// ps4-abi ABI-147: each aggregate the comparison passes in one integer register is, in every pinned tree,
 /// eight bytes whose every member is an integer or a pointer, as the pinned clang lays it out. The
 /// controls: the same asserts with the size doubled fail that compile, and so do they over a union
 /// planted with a `double` member.
@@ -393,7 +393,7 @@ fn everything() -> String {
     out.join("\n") + "\n"
 }
 
-/// decision-17: include/ declares nothing libc declares, so both compile together in one
+/// ps4-abi decision-17: include/ declares nothing libc declares, so both compile together in one
 /// translation unit, against each pinned tree, in C and C++.
 #[test]
 fn include_compiles_beside_freebsds_libc_headers() {
@@ -410,8 +410,8 @@ fn include_compiles_beside_freebsds_libc_headers() {
     }
 }
 
-/// The control: a declaration from measurement alone of the kind decision-14 made before
-/// decision-17, `int64_t pthread_self(void)`, conflicts with libc's and fails the compile on it.
+/// The control: a declaration from measurement alone of the kind ps4-abi decision-14 made before
+/// ps4-abi decision-17, `int64_t pthread_self(void)`, conflicts with libc's and fails the compile on it.
 #[test]
 fn a_measured_declaration_of_a_libc_name_fails_beside_libc() {
     let source = everything() + "#include <stdint.h>\nint64_t pthread_self(void);\n";
@@ -427,7 +427,7 @@ fn a_measured_declaration_of_a_libc_name_fails_beside_libc() {
     }
 }
 
-// --- ABI-146: against FreeBSD 11 ---------------------------------------------------------------------
+// --- ps4-abi ABI-146: against FreeBSD 11 ---------------------------------------------------------------------
 
 /// The summary's lines: the list under its heading, up to the first library.
 fn differences(text: &str) -> Vec<&str> {
@@ -446,7 +446,7 @@ fn fstat(accesses: Value) -> String {
                         "arity": {"floor": {"value": 2}},
                         "variadic": {"value": false, "method": "a test", "task": "ABI-6"}});
     let key = format!("libkernel:{}:arg1", nid("fstat"));
-    // ABI-151: a structure's write extent and access extent are recorded apart; the 120 bytes are a
+    // ps4-abi ABI-151: a structure's write extent and access extent are recorded apart; the 120 bytes are a
     // write extent, the furthest access its own.
     let reach = accesses
         .as_array()
@@ -496,7 +496,7 @@ fn a_structure_that_differs_from_freebsd_11_is_listed_and_one_that_matches_is_no
 }
 
 /// _open as a proven thin wrapper of syscall 5, FreeBSD's open in both trees, with a floor its page
-/// agrees with (ABI-147 has why a real stub's floor of 3 does not yet): not listed. The
+/// agrees with (ps4-abi ABI-147 has why a real stub's floor of 3 does not yet): not listed. The
 /// control: the same wrapper issuing 6, which is close, is listed with the number open has.
 #[test]
 fn a_syscall_number_other_than_freebsd_11s_is_listed_and_its_own_is_not() {

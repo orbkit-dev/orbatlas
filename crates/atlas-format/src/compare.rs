@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Two measurements of one library side by side (decision-29 §7, ABI-120, decision-9): per function
+//! Two measurements of one library side by side (ps4-abi decision-29 §7, ABI-120; orbatlas decision-9): per function
 //! and per layout, every fact atlas-shared's `facts` compares that differs between them. The
 //! workbench's compare shows these; nothing here is written.
 

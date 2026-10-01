@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-40's refusals of a names file: a FreeBSD page a person matched, and the sections carried
+//! ps4-abi decision-40's refusals of a names file: a FreeBSD page a person matched, and the sections carried
 //! from it, held to the pinned trees and to the measurement. The pages, their paragraphs and the
 //! rule for each section are atlas-external's ([`atlas_external::freebsd_carry`]); the refusals of
 //! a names document are here.
@@ -14,7 +14,7 @@ use atlas_external::freebsd_doc::Docs;
 use crate::names::Fault;
 
 /// Whether any function of `names_doc` names a FreeBSD page or carries a section: only then does
-/// `check` read the pinned trees for them (decision-40).
+/// `check` read the pinned trees for them (ps4-abi decision-40).
 pub fn has_carry(names_doc: &Map<String, Value>) -> bool {
     names_doc
         .get("functions")
@@ -25,7 +25,7 @@ pub fn has_carry(names_doc: &Map<String, Value>) -> bool {
         })
 }
 
-/// Every refusal of decision-40 in `names_doc`, measured as `measured`, with `known` a NID's export
+/// Every refusal of ps4-abi decision-40 in `names_doc`, measured as `measured`, with `known` a NID's export
 /// name: a `freebsd_page` no pinned tree has (`freebsd-page-not-pinned`), a carry from a page
 /// matched neither by measurement nor by a person (`carry-unmatched`), and each
 /// [`section_faults`]. The shapes are `names::check`'s.

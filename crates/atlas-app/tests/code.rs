@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-46: a function's code over tiny.c's module placed in a module cache, and the rule that
+//! ps4-abi ABI-46: a function's code over tiny.c's module placed in a module cache, and the rule that
 //! nothing of the module is written anywhere: the names file saved after reading the code holds no
-//! instruction of it, and nothing else appears on disk. ABI-74, ABI-76: unexported functions are
+//! instruction of it, and nothing else appears on disk. ps4-abi ABI-74, ABI-76: unexported functions are
 //! followed into and labelled.
 
 mod support;
@@ -138,7 +138,7 @@ fn the_code_writes_nothing_and_the_saved_names_file_holds_none_of_it() {
     );
 }
 
-/// doc-5 §4: with no image in the cache the code says what to copy, and the findings still come.
+/// ps4-abi doc-5 §4: with no image in the cache the code says what to copy, and the findings still come.
 #[test]
 fn a_missing_image_says_what_to_copy_in_place_of_the_code() {
     let dir = std::env::temp_dir().join(format!(
@@ -157,7 +157,7 @@ fn a_missing_image_says_what_to_copy_in_place_of_the_code() {
         shown.contains("No libSceTiny.sprx for firmware 1.00"),
         "{shown}"
     );
-    assert!(shown.contains("ps4-abi store add-firmware"), "{shown}");
+    assert!(shown.contains("atlas-cli store add-firmware"), "{shown}");
     // The findings do not need the image.
     assert!(!wb.session.function_evidence(&passes).is_empty());
 }
@@ -170,9 +170,9 @@ fn call_line(wb: &Workbench, shown: &Shown, pick: impl Fn(&Jump) -> bool) -> Opt
         .position(|l| l.jump.as_ref().is_some_and(&pick))
 }
 
-/// ABI-74: in the code of sceTinyErrnoWrapper, the call of the hidden tiny_errno_callee is
+/// ps4-abi ABI-74: in the code of sceTinyErrnoWrapper, the call of the hidden tiny_errno_callee is
 /// `fn_<addr>` with its one caller and followable; it leads to `fn_<addr>` of the same library
-/// (ABI-136.15: answered, never gone to), whose place lists that function, and the caller's place
+/// (ps4-abi ABI-136.15: answered, never gone to), whose place lists that function, and the caller's place
 /// lists the caller again. The control: in tiny built without `.eh_frame_hdr` the same call stays
 /// an address, and leads nowhere.
 #[test]
@@ -244,7 +244,7 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ABI-76: a label for the call of tiny_errno_callee in sceTinyErrnoWrapper's code. The name is
+/// ps4-abi ABI-76: a label for the call of tiny_errno_callee in sceTinyErrnoWrapper's code. The name is
 /// committed, then the source, which offers a reading of the image at the address; the label
 /// replaces `fn_<addr>` on the call and in the listing followed into, and the file saved holds it on
 /// one line. The control: tiny_errno_location, the other unexported callee, keeps its `fn_`.
@@ -319,7 +319,7 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
         wb.current(On::Code(&place), Target::Label { address: callee })
     );
 
-    // decision-38: the name is saved to the image's annotations, and names/ is not written.
+    // ps4-abi decision-38: the name is saved to the image's annotations, and names/ is not written.
     let message = wb.save(&[]).message;
     let saved = std::fs::read_to_string(dir.join("annotations/ps4/1.00/libSceTiny.yaml"))
         .unwrap_or_else(|e| panic!("{e}: {message}"));
@@ -341,7 +341,7 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
     assert!(!saved.contains(&other), "{saved}");
 }
 
-/// ABI-76: the session refuses a label at an export's address and one whose name labels another
+/// ps4-abi ABI-76: the session refuses a label at an export's address and one whose name labels another
 /// address, as `check` would; an empty name removes the label. The control: the same name at a
 /// fresh address, and a label at an address no export has, are taken.
 #[test]

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The function list's rows, their marks and the contradictions (doc-5 §3.1, §6), built once per
-//! revision of a library and read by every view of it (ABI-67, ABI-139). ⚠ Building them hashes every
+//! The function list's rows, their marks and the contradictions (ps4-abi doc-5 §3.1, §6), built once per
+//! revision of a library and read by every view of it (ps4-abi ABI-67, ABI-139). ⚠ Building them hashes every
 //! name and asks FreeBSD about every function, which a request cannot afford on libkernel's thousand
 //! functions: [`crate::workbench::Workbench`] keeps them per revision.
 
@@ -22,15 +22,15 @@ pub struct Row {
     pub name: Option<String>,
     /// The name ps4libdoc gives it, verified by its hash.
     pub known: Option<String>,
-    /// `[F …]` or `[FreeBSD]` (ABI-53).
+    /// `[F …]` or `[FreeBSD]` (ps4-abi ABI-53).
     pub tag: Option<String>,
     /// A contradiction is reported at its entry.
     pub contradiction: bool,
-    /// Its run reaches an SDK gate (ABI-112): its facts depend on the caller's SDK.
+    /// Its run reaches an SDK gate (ps4-abi ABI-112): its facts depend on the caller's SDK.
     pub gated: bool,
-    /// A version in the range differs from the declared one (decision-29 §7): `≠`.
+    /// A version in the range differs from the declared one (ps4-abi decision-29 §7): `≠`.
     pub differs: bool,
-    /// Its group in abi-core's progress model (ABI-105), and its percentage in tenths.
+    /// Its group in abi-core's progress model (ps4-abi ABI-105), and its percentage in tenths.
     pub group: Group,
     pub permille: u32,
 }
@@ -40,7 +40,7 @@ pub fn permille(p: &progress::Progress) -> u32 {
     (p.percent() * 10.0).round() as u32
 }
 
-/// What the evidence panel says of an entry's progress (ABI-105): its percentage, group and next
+/// What the evidence panel says of an entry's progress (ps4-abi ABI-105): its percentage, group and next
 /// step, then every missing element with the methods that could still establish it.
 pub fn progress_lines(entry: &progress::Entry) -> Vec<String> {
     let p = &entry.row.progress;
@@ -76,7 +76,7 @@ pub fn progress_lines(entry: &progress::Entry) -> Vec<String> {
 }
 
 /// `ready R / exhausted E / T · mean M%`: the progress of `p`'s entries in the naming queue in one
-/// line, and how many are linked by libc where any are (ABI-145).
+/// line, and how many are linked by libc where any are (ps4-abi ABI-145).
 pub fn progress_line(p: &progress::Library) -> String {
     format!(
         "ready {} / exhausted {} / {} · mean {:.1}%",
@@ -112,7 +112,7 @@ impl Row {
             .unwrap_or(&self.nid)
     }
 
-    /// Sony's API by its name (decision-17); a row nothing names is not.
+    /// Sony's API by its name (ps4-abi decision-17); a row nothing names is not.
     pub fn is_sce(&self) -> bool {
         self.name
             .as_deref()
@@ -130,7 +130,7 @@ impl Row {
     }
 }
 
-/// What the function list is narrowed to (doc-5 §3.1).
+/// What the function list is narrowed to (ps4-abi doc-5 §3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum View {
@@ -221,7 +221,7 @@ pub fn place(session: &Session, at: &str) -> Option<Place> {
     None
 }
 
-/// The rows and the contradictions of one revision of one library, and its progress (ABI-105).
+/// The rows and the contradictions of one revision of one library, and its progress (ps4-abi ABI-105).
 pub struct Marks {
     pub library: String,
     pub revision: u64,

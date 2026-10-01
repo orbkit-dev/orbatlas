@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-40, ABI-158: sections of the FreeBSD page matched to a function carried into its manual
+//! ps4-abi decision-40, ABI-158: sections of the FreeBSD page matched to a function carried into its manual
 //! page. The page is one this test writes (its notice and its prose are ours, not FreeBSD's), in a
 //! tree of its own, so its answer is known by construction; the function is libkernel's
 //! sceKernelUnlink as measured, which the errno-wrapper template matches to unlink(2). Each check
@@ -104,7 +104,7 @@ is no descriptor.
 }
 
 /// A page with no SYNOPSIS for its name, which only a person can match: its one line comes from
-/// the transposition of the pages persons matched (decision-40's amendment).
+/// the transposition of the pages persons matched (ps4-abi decision-40's amendment).
 const INTRO: &str = ".\\\" Written for this test.
 .Dd September 29, 2026
 .Dt INTRO 2
@@ -415,7 +415,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
     assert_eq!(None, manuals::licence(&[manual]));
 }
 
-/// decision-40's amendment: a person's `freebsd_page` chooses the header's `.Nd` block, marked
+/// ps4-abi decision-40's amendment: a person's `freebsd_page` chooses the header's `.Nd` block, marked
 /// matched by a person with its source in the provenance, from the one line the transposition
 /// reads of the page; `none` removes the block; a carry alone changes nothing. Each against the
 /// header of the entry with neither.
@@ -503,7 +503,7 @@ fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
 
 // --- the owner's example, on the pinned tree -------------------------------------------------------
 
-/// decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
+/// ps4-abi decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
 /// DESCRIPTION's first paragraph and the first list of ERRORS, the paragraphs chosen by default; the
 /// page renders with unlink's text as Sony's and nothing of unlinkat's, and passes the lint. The
 /// control: unlinkat's paragraph of ERRORS, chosen too, is refused naming `fd`.

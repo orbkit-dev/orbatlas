@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! An API structure's steps (ABI-136.9).
+//! An API structure's steps (ps4-abi ABI-136.9).
 
 use super::*;
 

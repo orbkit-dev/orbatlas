@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-125: a planted argument the function stores into memory whose address it then passes to a
+//! ps4-abi ABI-125: a planted argument the function stores into memory whose address it then passes to a
 //! syscall or a call is used, and recorded as such under its own evidence, never as a use in a
 //! register. Every function is assembled here, so what reaches where is known by construction; each
 //! control takes one part away — the pointer, the value, the function's own store, the contiguity
@@ -106,7 +106,7 @@ fn through_memory(sig: &atlas_probe::Signature, index: usize) -> Vec<Evidence> {
 #[test]
 fn a_value_stored_and_passed_to_a_syscall_is_used_with_its_offset_and_receiver() {
     let sig = run(&assemble(|a| sleep_like(a, true, 0, Via::Syscall)));
-    // No kernel table: the syscall alone would establish nothing (decision-1).
+    // No kernel table: the syscall alone would establish nothing (ps4-abi decision-4, sigprobe's decision-1).
     assert_eq!(sig.arity, Arity::AtLeast(1), "{sig:#?}");
     let e = through_memory(&sig, 0);
     assert_eq!(e.len(), 1, "{sig:#?}");

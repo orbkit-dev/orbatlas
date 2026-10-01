@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// The guard-catch control's verdict (ABI-102): the runtime's own read of `bytes`, searched with the
+/// The guard-catch control's verdict (ps4-abi ABI-102): the runtime's own read of `bytes`, searched with the
 /// guarded probe, must bisect to exactly `bytes` in every fill. It is what shows the catch worked in
 /// this run, on this console, before any floor of the run is kept.
 pub(super) fn guard(
@@ -74,7 +74,7 @@ pub(super) fn read_run(
     if manifest.layout == Layout::Dir {
         dir_run(&doc, &lines, calls, dir, external).map_err(e)?;
     }
-    // ABI-126: one header's stamps, the other held to it; the record says which it read.
+    // ps4-abi ABI-126: one header's stamps, the other held to it; the record says which it read.
     let (lines, header) = one_header(&lines).map_err(|w| e(format!("{log_name}: {w}")))?;
     let (context, by_tag) = sort_lines(
         &doc,
@@ -98,7 +98,7 @@ pub(super) fn read_run(
         });
     }
 
-    // A run of a binary that carries its build's nonce (ABI-102): what its runtime prints, and the
+    // A run of a binary that carries its build's nonce (ps4-abi ABI-102): what its runtime prints, and the
     // controls it must state, are held to the runtime of that task. An older run is read as it was.
     let nonce = doc["harness"]["nonce"].is_string();
     let measures = |method: &str| {
@@ -109,7 +109,7 @@ pub(super) fn read_run(
 
     // The controls first. A run whose control fails yields nothing of what that control gates, and
     // says so: two fills are gated by the two-fills control, a page-boundary search by the guard
-    // control when the run states one (ABI-102), and by the two-fills control in a run from before.
+    // control when the run states one (ps4-abi ABI-102), and by the two-fills control in a run from before.
     let control_verdict =
         control_verdict(&doc, manifest.layout, &by_tag, nonce, measures("two-fills")).map_err(e)?;
     let guard_verdict =
@@ -143,7 +143,7 @@ pub(super) fn read_run(
 
     let mut observed = Vec::new();
     let mut libraries = BTreeSet::new();
-    // Tag → a stepped target's control verdict (ABI-55), kept in the run's entry.
+    // Tag → a stepped target's control verdict (ps4-abi ABI-55), kept in the run's entry.
     let mut stepped_verdicts = Map::new();
     let mut known_cache: BTreeMap<
         (String, String),
@@ -172,7 +172,7 @@ pub(super) fn read_run(
                 ))
             })?;
         libraries.insert(library.clone());
-        // A stepped target is gated by its own control steps, whose verdict the run keeps (ABI-55):
+        // A stepped target is gated by its own control steps, whose verdict the run keeps (ps4-abi ABI-55):
         // what a refused call answered is a result, so its steps are kept with their rc.
         let gated = match t["method"].as_str() {
             Some("read-extent-search") => floors_passed,
@@ -309,7 +309,7 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
 type ByTag<'l> = BTreeMap<&'l str, Vec<&'l Line>>;
 
 /// A run's log lines by tag, each held to the record: one header the record says it read
-/// (ABI-126), the stamp's sdk (decision-29 §5), a PS4 platform (§6), and every tag a target, a
+/// (ps4-abi ABI-126), the stamp's sdk (ps4-abi decision-29 §5), a PS4 platform (§6), and every tag a target, a
 /// marker of the run's own or declared context. The context is returned beside them.
 fn sort_lines<'l>(
     doc: &'l Value,
@@ -327,9 +327,9 @@ fn sort_lines<'l>(
                 .into(),
         );
     }
-    // decision-29 §5: the record's sdk is its stamp's, or neither has one; a flat record has none.
+    // ps4-abi decision-29 §5: the record's sdk is its stamp's, or neither has one; a flat record has none.
     sdk_agrees(doc, lines)?;
-    // decision-29 §6: a run here is a PS4 run, and a PS5 run is recorded under hardware/ps5/.
+    // ps4-abi decision-29 §6: a run here is a PS4 run, and a PS5 run is recorded under hardware/ps5/.
     match doc.get("platform") {
         None => {}
         Some(p) if p == atlas_shared::measured::DEFAULT_PLATFORM => {}
@@ -390,7 +390,7 @@ fn with_inputs(value: &mut Value, t: &Map<String, Value>, tag: &str) -> Result<(
 }
 
 /// A run's entry in `measured/hardware/<lib>.json` before its observations: its log and record,
-/// the firmware row it is held to (ABI-90, decision-29 §6), its stamp and its controls' verdicts;
+/// the firmware row it is held to (ps4-abi ABI-90, decision-29 §6), its stamp and its controls' verdicts;
 /// and the root its facts go to.
 fn run_record(
     manifest: &Manifest,
@@ -424,7 +424,7 @@ fn run_record(
     ] {
         record.insert(key.into(), doc[key].clone());
     }
-    // Every run that measures is held to a row of the firmware table (ABI-90, decision-29 §6): by
+    // Every run that measures is held to a row of the firmware table (ps4-abi ABI-90, decision-29 §6): by
     // its record, and by its stamp where it has one. The row decides the root its facts go to.
     let row = atlas_shared::firmware::row_of_record(rows, doc["firmware"].as_str())?;
     if row.platform != atlas_shared::measured::DEFAULT_PLATFORM {
@@ -440,7 +440,7 @@ fn run_record(
         record.insert("firmware_row".into(), json!(row.firmware));
         format!("firmware/{}", row.firmware)
     };
-    // decision-29 §6: only where recorded. A committed run has none, and absent means not recorded
+    // ps4-abi decision-29 §6: only where recorded. A committed run has none, and absent means not recorded
     // (and, for platform, ps4).
     for key in ["sdk", "console", "platform"] {
         if let Some(v) = doc.get(key) {
@@ -480,7 +480,7 @@ fn exported_since(
         .and_then(|k| k.firmware.clone()))
 }
 
-/// The verdict of a run's two-fills control (ABI-102): a control that wrote exactly its bytes once
+/// The verdict of a run's two-fills control (ps4-abi ABI-102): a control that wrote exactly its bytes once
 /// each fill passed. `None` for a directory run that states none and measures nothing by two fills.
 fn control_verdict(
     doc: &Value,
@@ -523,7 +523,7 @@ fn control_verdict(
 }
 
 /// What one target's lines show, by its method: two fills, a page-boundary search, or a stepped
-/// table (ABI-55), whose control verdict goes to `stepped_verdicts`.
+/// table (ps4-abi ABI-55), whose control verdict goes to `stepped_verdicts`.
 fn observe(
     tag: &str,
     t: &Map<String, Value>,
@@ -552,7 +552,7 @@ fn observe(
                 json!({"fills": read_extent(tag, lines, layout, input)?}),
             )
         }
-        // ABI-55: a directory run's only, since its table's steps are compiled into the payload.
+        // ps4-abi ABI-55: a directory run's only, since its table's steps are compiled into the payload.
         "stepped" if layout == Layout::Dir => {
             let obs = stepped(tag, lines, &t["steps"], log_text)?;
             let controls: Vec<Value> = obs["steps"]
@@ -647,14 +647,14 @@ pub(super) fn dir_run(
 ) -> Result<(), String> {
     let markers = declared_calls(lines)?;
     let experiment = strings(&doc["harness"]["experiment"], "harness.experiment")?;
-    // ABI-126: which header the record's stamp was read from. Absent is the opening one.
+    // ps4-abi ABI-126: which header the record's stamp was read from. Absent is the opening one.
     let header = match doc.get("header") {
         None => Header::Opening,
         Some(h) if h == "opening" => Header::Opening,
         Some(h) if h == "closing" => Header::Closing,
         Some(h) => return Err(format!("header {h} is neither \"opening\" nor \"closing\"")),
     };
-    // ABI-127: how the run reached the host. Absent is the console's log, every run before.
+    // ps4-abi ABI-127: how the run reached the host. Absent is the console's log, every run before.
     match doc.get("transport") {
         None => {}
         Some(t) if t == "klog" || t == "server" => {}
@@ -711,7 +711,7 @@ pub(super) fn dir_run(
             lines.len()
         ));
     }
-    // The nonce ties the log to the binary (ABI-102): every marker carries the one the record read
+    // The nonce ties the log to the binary (ps4-abi ABI-102): every marker carries the one the record read
     // out of the binary, or, in a run from before, neither marker and the record carry one.
     let (b, en, c) = (
         markers.begin_nonce.as_deref(),
@@ -875,7 +875,7 @@ pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
 // How a run lies under `hardware/` and every run found there, and what the generator reads of
 // them for display, are atlas-shared's `runs` (decision-3).
 
-/// A run's declarations in its klog (decision-26): the `run.begin` and `run.end` names and, per
+/// A run's declarations in its klog (ps4-abi decision-26): the `run.begin` and `run.end` names and, per
 /// `run.call <tag> <function>` line, the function the program called under that tag.
 pub fn declared_calls(lines: &[Line]) -> Result<RunMarkers, String> {
     let mut out = RunMarkers::default();
@@ -899,7 +899,7 @@ pub fn declared_calls(lines: &[Line]) -> Result<RunMarkers, String> {
                 out.end = Some((line.number, name.to_string()));
                 out.end_nonce = rest.first().map(|n| n.to_string());
             }
-            // ABI-126: the closing header, which only a runtime with a nonce prints.
+            // ps4-abi ABI-126: the closing header, which only a runtime with a nonce prints.
             ("run.close", [name, nonce]) if out.close.is_none() => {
                 out.close = Some((line.number, name.to_string()));
                 out.close_nonce = Some(nonce.to_string());
@@ -934,10 +934,10 @@ pub struct RunMarkers {
     /// The line and the name of `run.begin` and of `run.end`.
     pub begin: Option<(usize, String)>,
     pub end: Option<(usize, String)>,
-    /// The build's nonce each marker carries, since ABI-102; `None` on a marker from before.
+    /// The build's nonce each marker carries, since ps4-abi ABI-102; `None` on a marker from before.
     pub begin_nonce: Option<String>,
     pub end_nonce: Option<String>,
-    /// The line and the name of `run.close`, and its nonce (ABI-126): the closing header's marker.
+    /// The line and the name of `run.close`, and its nonce (ps4-abi ABI-126): the closing header's marker.
     pub close: Option<(usize, String)>,
     pub close_nonce: Option<String>,
     /// Tag → the function `run.call` names.

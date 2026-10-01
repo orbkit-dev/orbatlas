@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-48 AC1: a caller passing one object to two imports in one run is recorded on both layouts,
+//! ps4-abi ABI-48 AC1: a caller passing one object to two imports in one run is recorded on both layouts,
 //! with its call sites. tiny.c built with `TINY_SHARED_CALLER` has the caller, `tiny_opens_one`,
 //! and the control, `tiny_opens_two`, which passes one object to each import. Both imports are named
 //! by NIDs this test chose, as its own library's.

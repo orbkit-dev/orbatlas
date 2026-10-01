@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-28: what a caller does with the value a call left in `rax`, read at its first use. A fixture
+//! ps4-abi ABI-28: what a caller does with the value a call left in `rax`, read at its first use. A fixture
 //! whose every use is known by construction, and controls: a width that moves with the instruction,
 //! and no result where there was no emulated call.
 

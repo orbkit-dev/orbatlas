@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-147: the kernel returns in `rax` and, for a syscall with two results, `rdx`, so a read of
+//! ps4-abi ABI-147: the kernel returns in `rax` and, for a syscall with two results, `rdx`, so a read of
 //! `rdx` after a syscall is the kernel's value, never the caller's third argument. The function is
 //! assembled here, the shape of an old `pipe` stub (`syscall; mov [rdi],eax; mov [rdi+4],edx`),
 //! so which argument it reads is known by construction. The control reads `rdx` before the

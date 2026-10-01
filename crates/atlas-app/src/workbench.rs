@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What a person working through the libraries has in front of them, with no terminal and no HTTP
-//! (ABI-139, decision-36): the session, the entry selected in each list, what narrows the lists (the
+//! (ps4-abi ABI-139, decision-36): the session, the entry selected in each list, what narrows the lists (the
 //! view, the search, a set, the progress groups folded), the places jumped from, the version
 //! compared, and the code and cross-references of the function selected. Every action a front end
 //! offers is a method here that returns what happened in a sentence, or why it was refused; the
@@ -37,7 +37,7 @@ mod source_form;
 mod versions_and_layouts;
 
 /// `rows`, indexes of a list, grouped by progress in [`Group::ALL`]'s order: in progress by
-/// percentage, highest first, every other group in list order (ABI-105).
+/// percentage, highest first, every other group in list order (ps4-abi ABI-105).
 pub fn grouped(
     rows: impl IntoIterator<Item = usize>,
     of: impl Fn(usize) -> (Group, u32),
@@ -57,7 +57,7 @@ pub fn grouped(
 }
 
 /// What a line typed by a person will set when it is committed. A front end sends back the target a
-/// [`Committed`] asked for, as it was serialised (ABI-136.6).
+/// [`Committed`] asked for, as it was serialised (ps4-abi ABI-136.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Target {
@@ -72,27 +72,27 @@ pub enum Target {
         index: usize,
         part: Part,
     },
-    /// The source of what was just typed: the entry, and the part it backs (decision-18), one of
+    /// The source of what was just typed: the entry, and the part it backs (ps4-abi decision-18), one of
     /// [`SOURCE_PARTS`].
     Source {
         what: Sourced,
         part: &'static str,
     },
-    /// The doc of the function (`None`) or of its parameter (decision-24).
+    /// The doc of the function (`None`) or of its parameter (ps4-abi decision-24).
     Doc {
         param: Option<usize>,
     },
-    /// What the manual page says of the return value (decision-33).
+    /// What the manual page says of the return value (ps4-abi decision-33).
     ReturnsDoc,
-    /// One error of the manual page, `<code> <text>` (decision-33).
+    /// One error of the manual page, `<code> <text>` (ps4-abi decision-33).
     Error,
-    /// One `see_also` of the manual page, added or removed (decision-33).
+    /// One `see_also` of the manual page, added or removed (ps4-abi decision-33).
     SeeAlso,
-    /// The integer arity a person chooses within the measured bounds (decision-39).
+    /// The integer arity a person chooses within the measured bounds (ps4-abi decision-39).
     Arity,
-    /// A person's match of the function to a FreeBSD page, `name(section)` or `none` (decision-40).
+    /// A person's match of the function to a FreeBSD page, `name(section)` or `none` (ps4-abi decision-40).
     FreebsdPage,
-    /// A label for the unexported function start at the address (ABI-76).
+    /// A label for the unexported function start at the address (ps4-abi ABI-76).
     Label {
         address: u64,
     },
@@ -101,7 +101,7 @@ pub enum Target {
         address: u64,
     },
     /// The name or the type of the local at `storage` of the function at `function`, in the
-    /// annotations of the image shown (decision-38, ABI-153).
+    /// annotations of the image shown (ps4-abi decision-38, ABI-153).
     Local {
         function: u64,
         storage: Storage,
@@ -114,13 +114,13 @@ pub enum Target {
         part: Part,
     },
     /// The name of the structure a person lays over `[at, at + size)` of the image's data, in
-    /// the annotations of the image shown (decision-38, ABI-153); typed again, it renames it and
+    /// the annotations of the image shown (ps4-abi decision-38, ABI-153); typed again, it renames it and
     /// sets its range.
     Global {
         at: u64,
         size: u64,
     },
-    /// A plain scalar global over `[at, at + size)` (ABI-136.9): one value, no fields; its name,
+    /// A plain scalar global over `[at, at + size)` (ps4-abi ABI-136.9): one value, no fields; its name,
     /// or its type (`part`). Typed again it renames or retypes it; an empty name removes it.
     GlobalScalar {
         at: u64,
@@ -136,7 +136,7 @@ pub enum Target {
     GlobalSource {
         at: u64,
     },
-    /// A structure of the image shown, `size` bytes, a type a local may take (ABI-166): its name.
+    /// A structure of the image shown, `size` bytes, a type a local may take (ps4-abi ABI-166): its name.
     Structure {
         size: u64,
     },
@@ -327,11 +327,11 @@ pub const SOURCE_FORMS: &str = "reading <image> <0xaddr> · call-site <image> <0
     argument-flow <chain> · \
     measurement <fact> (types only)";
 
-/// What a person types for a doc's source (decision-24): a console run is the one expected.
+/// What a person types for a doc's source (ps4-abi decision-24): a console run is the one expected.
 pub const DOC_SOURCE_FORMS: &str = "console-run <run> · reading <image> <0xaddr> · \
     sony-string <image> <0xaddr> <text> · freebsd <commit> <page:line>";
 
-/// What a person types for a chosen arity's source (decision-39).
+/// What a person types for a chosen arity's source (ps4-abi decision-39).
 pub const ARITY_SOURCE_FORMS: &str =
     "freebsd <commit> <page:line> · console-run <run> · reading <image> <0xaddr>";
 
@@ -373,7 +373,7 @@ pub fn source_after(target: Target) -> Option<(Sourced, &'static str)> {
 }
 
 /// What a committed line did: a sentence, and the line to type next with what it is filled with,
-/// where the value needs its source (decision-18).
+/// where the value needs its source (ps4-abi decision-18).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Committed {
     pub message: String,
@@ -416,7 +416,7 @@ pub struct SourceLine {
     pub cited: Cited,
 }
 
-/// Where following a line of the code leads (ABI-136.15): a place, answered and never gone to.
+/// Where following a line of the code leads (ps4-abi ABI-136.15): a place, answered and never gone to.
 /// The front end goes there, and the browser's history is the only way back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -424,7 +424,7 @@ pub enum Followed {
     /// A branch: the line of its target in the same listing.
     Line { line: usize },
     /// A function: its library, and its NID, or `fn_<address>` for a function start the image does
-    /// not export (ABI-74); the message says which.
+    /// not export (ps4-abi ABI-74); the message says which.
     Place {
         library: String,
         function: String,
@@ -432,14 +432,14 @@ pub enum Followed {
     },
 }
 
-/// A function of a library nothing measures, shown read-only (ABI-136.22): its image as the store
+/// A function of a library nothing measures, shown read-only (ps4-abi ABI-136.22): its image as the store
 /// holds it for the firmware shown, found by the image's own export table or `.eh_frame`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Unmeasured {
     pub library: String,
     /// Its NID, or `fn_<address>` for a function start the image does not export.
     pub function: String,
-    /// ps4libdoc's name for it, hashed to its NID (decision-8), else the function as given.
+    /// ps4libdoc's name for it, hashed to its NID (ps4-abi decision-8), else the function as given.
     pub name: String,
     pub firmware: String,
     /// The console path of the image in the store, and its sha256.
@@ -464,7 +464,7 @@ pub enum CardFrom {
     C { line: usize, call: usize },
 }
 
-/// A call's card (ABI-136.23): the callee's declaration as decomp is told it, and what it rests on.
+/// A call's card (ps4-abi ABI-136.23): the callee's declaration as decomp is told it, and what it rests on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
     /// The callee's library, and its NID or `fn_<address>`.
@@ -498,7 +498,7 @@ pub enum CodeView {
     C,
 }
 
-/// What a token of the code offers (ABI-136.24): `local`, `call`, `global`, `constant` or `none`,
+/// What a token of the code offers (ps4-abi ABI-136.24): `local`, `call`, `global`, `constant` or `none`,
 /// a heading, and each thing it offers with its key. Only what applies is listed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TokenMenu {
@@ -562,16 +562,16 @@ fn declared_type(c: &Pseudo, name: &str) -> Option<String> {
     })
 }
 
-/// Why `library` is not measured, and what that leaves of it (ABI-136.22).
+/// Why `library` is not measured, and what that leaves of it (ps4-abi ABI-136.22).
 pub fn unmeasured_banner(library: &str) -> String {
     let why = if atlas_generate::libc_report::LIBC_LIBRARIES.contains(&library) {
-        "libc is FreeBSD's in orbsdk, built over libkernel, so ps4-abi measures and declares none \
-         of it (decision-37)"
+        "libc is FreeBSD's in orbsdk, built over libkernel, so orbatlas measures and declares none \
+         of it (ps4-abi decision-37)"
             .to_string()
     } else {
         format!(
-            "measured/ holds no {library}.json; ps4-abi measures the Sony APIs open source cannot replace \
-             (decision-37), and this library is not among those measured"
+            "measured/ holds no {library}.json; orbatlas measures the Sony APIs open source cannot replace \
+             (ps4-abi decision-37), and this library is not among those measured"
         )
     };
     format!(
@@ -581,14 +581,14 @@ pub fn unmeasured_banner(library: &str) -> String {
 }
 
 /// What a save did: each file, saved or refused, and the files it refused because they changed on
-/// disk since they were read (ABI-98), which only a save confirming them overwrites.
+/// disk since they were read (ps4-abi ABI-98), which only a save confirming them overwrites.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Saved {
     pub results: Vec<(PathBuf, Result<(), String>)>,
     pub changed_on_disk: Vec<PathBuf>,
     pub message: String,
     /// Every contradiction that refused the current library's file, each with the step it is
-    /// fixed in (ABI-136.19).
+    /// fixed in (ps4-abi ABI-136.19).
     pub faults: Vec<SaveFault>,
 }
 
@@ -617,12 +617,12 @@ pub struct Discarded {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Head {
     pub name: Option<String>,
-    /// Marked ready in names/ (ABI-104).
+    /// Marked ready in names/ (ps4-abi ABI-104).
     pub ready: bool,
     pub unsure: bool,
     pub variadic: bool,
     pub doc: Option<String>,
-    /// The manual page's errors, each `{code, text}` as names/ holds it (decision-33).
+    /// The manual page's errors, each `{code, text}` as names/ holds it (ps4-abi decision-33).
     pub errors: Vec<Value>,
     pub see_also: Vec<String>,
     pub returns: Option<String>,
@@ -633,7 +633,7 @@ pub struct Head {
     /// nobody edits ([`atlas_generate::manuals::return_facts`]).
     pub returns_measured: Vec<String>,
     /// Every source of the entry, labelled ([`crate::cite::cite`]); each part a source backs, with
-    /// that source; and the parts written with no source backing them (decision-18, decision-33).
+    /// that source; and the parts written with no source backing them (ps4-abi decision-18, decision-33).
     pub cited: Vec<Cited>,
     pub sourced: BTreeMap<String, Cited>,
     pub unsourced: Vec<String>,
@@ -656,7 +656,7 @@ pub struct Param {
     pub position: usize,
     /// The names entry, `None` for a position measured and not declared yet.
     pub declared: Option<Value>,
-    /// The kinds of source on it, and the parts (name, type, doc) none backs (decision-18).
+    /// The kinds of source on it, and the parts (name, type, doc) none backs (ps4-abi decision-18).
     pub sources: Vec<String>,
     pub unsourced: Vec<String>,
     /// Every source of the parameter, labelled, and each part a source backs, with that source.
@@ -666,7 +666,7 @@ pub struct Param {
     pub measure: String,
     pub suggestions: Vec<crate::Suggestion>,
     /// Where the argument reaches after arithmetic, and the ioctl structure it was stored into
-    /// (ABI-144): context, weaker than a suggestion.
+    /// (ps4-abi ABI-144): context, weaker than a suggestion.
     pub derived: Vec<String>,
 }
 
@@ -725,8 +725,8 @@ fn unbacked(v: &Value, parts: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The kinds of source on a parameter or field, and the parts none backs (decision-18,
-/// decision-24).
+/// The kinds of source on a parameter or field, and the parts none backs (ps4-abi decision-18,
+/// ps4-abi decision-24).
 pub fn sources(v: &Value) -> (Vec<String>, Vec<String>) {
     let list = v["sources"].as_array().cloned().unwrap_or_default();
     let missing = unbacked(v, &["name", "type", "doc"]);
@@ -737,9 +737,9 @@ pub fn sources(v: &Value) -> (Vec<String>, Vec<String>) {
     (kinds, missing)
 }
 
-/// The function the code views show (ABI-136.15): an export of the current library by its NID, an
-/// unexported function start of it (ABI-74), or a function of a library nothing measures, read
-/// only (ABI-136.22). Which one is shown is the front end's; every view of the code is asked with
+/// The function the code views show (ps4-abi ABI-136.15): an export of the current library by its NID, an
+/// unexported function start of it (ps4-abi ABI-74), or a function of a library nothing measures, read
+/// only (ps4-abi ABI-136.22). Which one is shown is the front end's; every view of the code is asked with
 /// it (decision-10).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shown {
@@ -781,16 +781,16 @@ impl On<'_> {
 /// The workbench: a session, its edits, and the caches every answer about it is read from. What a
 /// front end shows, selects, searches and follows is its own (decision-10).
 pub struct Workbench {
-    /// Every library opened; the current one is what every action works on (doc-5 §3.6).
+    /// Every library opened; the current one is what every action works on (ps4-abi doc-5 §3.6).
     pub session: Session,
-    /// The image structure last named, whose source the next line asks (ABI-166).
+    /// The image structure last named, whose source the next line asks (ps4-abi ABI-166).
     structure_named: Option<String>,
     /// Customize variable's C after, per pending value and the revision it was tried over
-    /// (ABI-136.24).
+    /// (ps4-abi ABI-136.24).
     trials: RefCell<BTreeMap<Trial, Result<Arc<Pseudo>, String>>>,
-    /// The code (ABI-46), when an image was looked for.
+    /// The code (ps4-abi ABI-46), when an image was looked for.
     pub code: Option<Code>,
-    /// The cross-references (ABI-65), when an index can be built.
+    /// The cross-references (ps4-abi ABI-65), when an index can be built.
     pub xrefs: Option<Xrefs>,
     /// The list's marks and the contradictions, per library, for one revision of each.
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
@@ -841,7 +841,7 @@ impl Workbench {
     }
 }
 
-/// What the doc and errors steps offer (decision-40, [`Workbench::carry`]): the session's
+/// What the doc and errors steps offer (ps4-abi decision-40, [`Workbench::carry`]): the session's
 /// [`crate::carry::Carry`], each section rendered as the Sony page would show it.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CarryView {
@@ -892,7 +892,7 @@ pub fn rendered_section(lines: &[String], name: &str) -> Vec<String> {
 }
 
 impl Workbench {
-    /// What the doc and errors steps offer for `nid` (decision-40): the matched page and how, and
+    /// What the doc and errors steps offer for `nid` (ps4-abi decision-40): the matched page and how, and
     /// each section as the Sony page would carry it, `width` columns wide, beside what check refuses.
     pub fn carry(&self, nid: &str, width: usize) -> CarryView {
         let c = self.session.carry(nid);

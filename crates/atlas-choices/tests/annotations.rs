@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-38, ABI-153: annotations/<platform>/<firmware>/<library>.yaml, read, written and
+//! ps4-abi decision-38, ABI-153: annotations/<platform>/<firmware>/<library>.yaml, read, written and
 //! checked. Every refusal is planted in a file the check otherwise accepts, which is its control.
-//! The label rules are ABI-76's, moved here from names/.
+//! The label rules are ps4-abi ABI-76's, moved here from names/.
 
 use std::sync::OnceLock;
 
@@ -106,7 +106,7 @@ fn a_well_formed_file_is_accepted_and_rewrites_to_itself() {
     }
 }
 
-/// decision-38: the file is for one image; a sha256 or a path that is not the measured image's is
+/// ps4-abi decision-38: the file is for one image; a sha256 or a path that is not the measured image's is
 /// refused, and nothing of the file applies to an image it is not for.
 #[test]
 fn a_file_for_another_image_is_refused() {
@@ -132,7 +132,7 @@ fn a_file_for_another_image_is_refused() {
     reject(&doc, "wrong-library", "library");
 }
 
-/// ABI-76's rules, now annotations/'s.
+/// ps4-abi ABI-76's rules, now annotations/'s.
 #[test]
 fn an_unexported_functions_name_is_held_to_the_label_rules() {
     let m = measured();
@@ -249,7 +249,7 @@ fn a_local_is_keyed_by_its_storage_and_held_to_its_rules() {
     );
 }
 
-/// tiny.c's measurement as ABI-152's ingest writes its global state (tiny_state: a 4-byte write at
+/// tiny.c's measurement as ps4-abi ABI-152's ingest writes its global state (tiny_state: a 4-byte write at
 /// +0 and an 8-byte write at +8 by sceTinyStateSet, 4-byte reads at +0 and +4 by sceTinyStateGet),
 /// written here in measured/'s shape so it is known by construction: the ingest is atlas-measure's
 /// (ATL-5.7), which this crate may not depend on. ⚠ Written here, never under measured/.
@@ -377,8 +377,8 @@ fn a_global_structure_is_checked_for_its_shape() {
     );
 }
 
-/// ABI-153: a global structure is held to the measured accesses of its range (ABI-152) by the
-/// rules a layout of names/ is held to (decision-21). tiny_state named as tiny.c declares it is
+/// ps4-abi ABI-153: a global structure is held to the measured accesses of its range (ps4-abi ABI-152) by the
+/// rules a layout of names/ is held to (ps4-abi decision-21). tiny_state named as tiny.c declares it is
 /// accepted; each contradiction is planted in it, and taking the measurement away holds nothing.
 #[test]
 fn a_global_structure_is_held_to_the_measured_accesses_of_its_range() {
@@ -451,7 +451,7 @@ fn a_global_structure_is_held_to_the_measured_accesses_of_its_range() {
     assert!(a.global_at(tiny_state() + 16).is_none());
 }
 
-/// A plain scalar global at tiny_state's first byte (ABI-136.9): keyed by `name`, no fields.
+/// A plain scalar global at tiny_state's first byte (ps4-abi ABI-136.9): keyed by `name`, no fields.
 fn tiny_scalar_doc(size: u64) -> Map<String, Value> {
     let m = tiny();
     let mut doc = annotations::empty(
@@ -467,7 +467,7 @@ fn tiny_scalar_doc(size: u64) -> Map<String, Value> {
     doc
 }
 
-/// ABI-136.9: a plain scalar global. One value whose every access begins at its first byte is
+/// ps4-abi ABI-136.9: a plain scalar global. One value whose every access begins at its first byte is
 /// accepted; an access beginning inside it makes it a structure, not a scalar; a structure and a
 /// scalar key, or a scalar with fields, is refused. The control is the structure over the same
 /// range, which a_global_structure_is_held... accepts.

@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A range of module state's steps (ABI-136.9).
+//! A range of module state's steps (ps4-abi ABI-136.9).
 
 use super::*;
 
-/// The steps of the candidate range `[start, end)` of the image shown's module state (ABI-152):
+/// The steps of the candidate range `[start, end)` of the image shown's module state (ps4-abi ABI-152):
 /// the range as measured, whether it is API (a pointer into it a function returns, with a step to
 /// bind it to a names/ structure), the structure a person names over it with decomp's alignment
-/// warned about, a field per measured access, and done. Written to annotations/ (decision-38),
+/// warned about, a field per measured access, and done. Written to annotations/ (ps4-abi decision-38),
 /// never a header. Each step's evidence is the measured accesses that bear on it, by their index in
 /// the range's `accesses`. `hands_out` names the function where the range is API, else `None`.
 pub fn of_range(

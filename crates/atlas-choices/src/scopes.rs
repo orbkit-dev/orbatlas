@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `names/` across versions (decision-29 §2, §2b; ABI-117): an entry's whole-entry `when` variants,
+//! `names/` across versions (ps4-abi decision-29 §2, §2b; ABI-117): an entry's whole-entry `when` variants,
 //! held to every root and every SDK arm they cover, and a PS5 entry's opt-in `from: "ps4"`.
 //! docs/names-schema.md, "One entry across versions".
 //!
@@ -20,13 +20,13 @@ use serde_json::{json, Map, Value};
 use crate::measured::DIFFERS;
 use crate::names::{self, Fault, HeaderMembers, NotAssessed, Readiness, Report};
 
-/// A half-open interval of the raw 32-bit SDK value, `None` for an open end (decision-29 §5).
+/// A half-open interval of the raw 32-bit SDK value, `None` for an open end (ps4-abi decision-29 §5).
 pub type Arm = (Option<u32>, Option<u32>);
 
 /// Every SDK value: the one arm of a function with no gate on its run.
 pub const EVERY_SDK: Arm = (None, None);
 
-/// The only value `from` takes (decision-29 §2b).
+/// The only value `from` takes (ps4-abi decision-29 §2b).
 pub const FROM_PS4: &str = "ps4";
 
 /// What a `when` says: the firmwares it names, or every one; the SDK interval, or every value.
@@ -226,7 +226,7 @@ fn gated_nid(section: &str, entry: &Value) -> Option<String> {
     key.split(':').nth(1).map(str::to_string)
 }
 
-/// The declared arm of the function `nid` in `measured`, the newest (decision-29 §3); [`EVERY_SDK`]
+/// The declared arm of the function `nid` in `measured`, the newest (ps4-abi decision-29 §3); [`EVERY_SDK`]
 /// with no gate on its run.
 pub fn declared_arm(measured: Option<&Value>, nid: Option<&str>) -> Arm {
     measured
@@ -627,7 +627,7 @@ fn arm_record(record: &Value, arm: &model::Arm) -> Value {
     r
 }
 
-/// `ps4-abi check` over every version (decision-29 §2): `names` against `declared`, the newest
+/// `ps4-abi check` over every version (ps4-abi decision-29 §2): `names` against `declared`, the newest
 /// root's measurement of the library (with the console's and the corpora, as today), and against
 /// each of `older`, each older root's `(firmware, measurement)`; and against every arm of each
 /// gated function's run in each. What the declared version contradicts, or what contradicts a
@@ -751,7 +751,7 @@ pub fn report_versions(
 const NOT_INHERITED: &[&str] = &["ready", "note", "when"];
 
 /// A PS5 names document with every `from: "ps4"` entry filled from `ps4`, the PS4 names as they
-/// apply to the PS4 declared version (decision-29 §2b): the PS4 entry of the same name, with the PS5
+/// apply to the PS4 declared version (ps4-abi decision-29 §2b): the PS4 entry of the same name, with the PS5
 /// entry's own keys over it. An entry without `from` takes nothing. Also returned: what is wrong with
 /// a `from`, and the things that inherited, as `functions.<name>` or `structures.<name>`.
 pub fn inherit(
@@ -838,7 +838,7 @@ fn facts_shown(section: &str, entry: &Value, measured: &Value) -> String {
     }
 }
 
-/// `ps4-abi check` of a PS5 names file (decision-29 §2b): `ps5` with its `from: "ps4"` entries filled
+/// `ps4-abi check` of a PS5 names file (ps4-abi decision-29 §2b): `ps5` with its `from: "ps4"` entries filled
 /// from `ps4_names` (the PS4 file, taken as it applies to `ps4_measured`, the PS4 declared version),
 /// checked over the PS5 versions as [`report_versions`] checks a PS4 file. A contradiction of an
 /// inherited entry names both platforms' facts.

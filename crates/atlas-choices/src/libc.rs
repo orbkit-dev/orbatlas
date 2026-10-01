@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Which export libc declares (decision-17) and which is Sony's own (decision-19): the one rule, by
+//! Which export libc declares (ps4-abi decision-17) and which is Sony's own (ps4-abi decision-19): the one rule, by
 //! a pinned FreeBSD tree's page, that the check, the generator and the progress view share.
 
 use atlas_external::freebsd_man::Prototype;
@@ -25,8 +25,8 @@ pub fn page_in<'t>(pages: &'t Pages, name: &str) -> Option<(&'t Prototype, bool)
 }
 
 /// The page that makes `name` libc's to declare, and the index in `trees` of the first tree that
-/// has it: the one rule by which an export without the sce prefix is libc's (decision-17) or Sony's
-/// own (decision-19). `None` for an sce name.
+/// has it: the one rule by which an export without the sce prefix is libc's (ps4-abi decision-17) or Sony's
+/// own (ps4-abi decision-19). `None` for an sce name.
 pub fn libc_page<'t>(
     trees: impl IntoIterator<Item = &'t Pages>,
     name: &str,

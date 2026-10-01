@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-112: a call the probe answers instead of running. A function asks a helper for a value
+//! ps4-abi ABI-112: a call the probe answers instead of running. A function asks a helper for a value
 //! through a pointer and takes one path or the other on it; the answer stored through the pointer
 //! picks the path, so the argument the function reads, and so its floor, moves with it. Controls:
 //! no answer (the helper runs and stores 0), an answer at an address nothing calls, and an answer at
@@ -109,7 +109,7 @@ fn the_entry_itself_is_never_answered() {
     );
 }
 
-/// ABI-144: a run that ends inside the callee of the function's own call names that call and its
+/// ps4-abi ABI-144: a run that ends inside the callee of the function's own call names that call and its
 /// target; answering it lets the run go on past it. Controls: a run that ends in the function's own
 /// code, and one that returns, name none.
 #[test]

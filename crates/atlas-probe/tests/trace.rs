@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-24: at each call, which instruction last wrote each argument register and at what width,
+//! ps4-abi ABI-24: at each call, which instruction last wrote each argument register and at what width,
 //! and what the caller wrote where a pointer argument points. A fixture whose answer is known by
 //! construction, and the control: with tracing off, nothing of it is reported.
 
@@ -200,7 +200,7 @@ fn the_control_without_tracing_reports_none_of_it() {
     assert_eq!(sig, traced);
 }
 
-/// ABI-160: a caller loading constants into argument registers in each form the trace takes as one,
+/// ps4-abi ABI-160: a caller loading constants into argument registers in each form the trace takes as one,
 /// beside values that are not: `mov eax, 0xf; mov edi, eax` (a constant copied), `xor esi, esi`
 /// (zeroed), `mov rdx, -1` (64 bits), `mov r9d, 7` then `add r9d, 1` (computed from a constant: the
 /// control), `lea rcx, [rsp+8]` (an address), `mov r8b, 3` (8 bits, the rest not the load's). Then
@@ -265,7 +265,7 @@ fn with_import(text: Vec<u8>) -> Vec<u8> {
     )
 }
 
-/// ABI-160: each argument register a constant was loaded into names the load and its width, the
+/// ps4-abi ABI-160: each argument register a constant was loaded into names the load and its width, the
 /// value being the register's; every other register names none, and after an emulated call none
 /// does. Kept whether or not calls are traced.
 #[test]

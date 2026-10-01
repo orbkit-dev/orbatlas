@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: the code (ABI-46, ABI-74, ABI-82).
+//! The workbench: the code (ps4-abi ABI-46, ABI-74, ABI-82).
 
 use super::*;
 
@@ -55,7 +55,7 @@ impl Workbench {
         }
     }
 
-    /// The C of the function `shown`, read by the decompiler when it was not yet (decision-25).
+    /// The C of the function `shown`, read by the decompiler when it was not yet (ps4-abi decision-25).
     pub fn decompile(&self, shown: &Shown) -> Result<Arc<Pseudo>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         if let Shown::Unmeasured(u) = shown {
@@ -65,7 +65,7 @@ impl Workbench {
     }
 
     /// The unexported function a label is for: the one line `line` of the listing calls, else the
-    /// one listed (ABI-76); refused where the image lists no function start there it does not
+    /// one listed (ps4-abi ABI-76); refused where the image lists no function start there it does not
     /// export.
     pub fn label_target(&self, shown: &Shown, line: usize) -> Result<u64, String> {
         use atlas_decomp::listing::Jump;
@@ -92,7 +92,7 @@ impl Workbench {
         self.labelable(shown, called)
     }
 
-    /// The local token `token` of line `line` of the C shown names (decision-38): the function it
+    /// The local token `token` of line `line` of the C shown names (ps4-abi decision-38): the function it
     /// is in and where decomp keeps it, which is what a person's name for it is keyed by. Refused
     /// for a parameter, which an export's entry in names/ names, and for a value decomp keeps
     /// nowhere a name can be keyed by.
@@ -124,7 +124,7 @@ impl Workbench {
     }
 
     /// The value the local token `token` of line `line` of the C shown prints, where decomp merged
-    /// its variable from several (ABI-156): the function it is in, and the register and usepoint a
+    /// its variable from several (ps4-abi ABI-156): the function it is in, and the register and usepoint a
     /// name for that value alone is keyed by, which decomp splits out of the variable. Refused for
     /// a variable of one value (its name is [`Self::local_target`]'s), and for a value no register
     /// holds.
@@ -166,7 +166,7 @@ impl Workbench {
     }
 
     /// The address of the image's data token `token` of line `line` of the C shown names
-    /// (ABI-153): a global decomp names by its address, or a person's structure or a field of it;
+    /// (ps4-abi ABI-153): a global decomp names by its address, or a person's structure or a field of it;
     /// and what selecting it proposes, the measured candidate range it lies in and its accesses.
     pub fn global_target(
         &self,

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-98: a save never loses a person's work. names/ cannot be regenerated, so a save that
+//! ps4-abi ABI-98: a save never loses a person's work. names/ cannot be regenerated, so a save that
 //! truncated the file, overwrote somebody else's edit, dropped a comment or wrote another library's
 //! file would lose work for good. Each check has its control. Every test works on a scratch copy.
 
@@ -152,7 +152,7 @@ fn a_concurrent_edit_is_never_overwritten_without_confirmation() {
     assert!(saved.message.starts_with("saved"), "{}", saved.message);
 }
 
-/// ABI-111: a confirmation covers the change the refusal reported and no other. A second edit made
+/// ps4-abi ABI-111: a confirmation covers the change the refusal reported and no other. A second edit made
 /// on disk after the refusal is refused again, and kept; confirmed once more, now that it was
 /// reported, it is overwritten. The control is the first test's: a confirmation right after the
 /// refusal overwrites.
@@ -177,7 +177,7 @@ fn a_confirmation_overwrites_only_the_change_it_was_shown() {
     assert_ne!(second, read(&tree.names()), "confirmed: overwritten");
 }
 
-/// ABI-111: a names path that is a symbolic link is not saved over: the rename would leave a regular
+/// ps4-abi ABI-111: a names path that is a symbolic link is not saved over: the rename would leave a regular
 /// file where the link was. The link and the file it points at are left as they were. The control
 /// is the same edit saved to the file itself, which goes through.
 #[cfg(unix)]

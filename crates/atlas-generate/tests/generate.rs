@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The generated headers: that they are current, that they compile alone, that they claim exactly
-//! what was measured — and that a wrong number fails the build on its own assertion. ABI-4, ported
-//! in ABI-15; the names are the Python's.
+//! what was measured — and that a wrong number fails the build on its own assertion. ps4-abi ABI-4, ported
+//! in ps4-abi ABI-15; the names are the Python's.
 //!
 //! ⚠ The negative control is the point of the file: the compile is required to fail **with the
 //! message of the constant that was perturbed**, matched as a string. orbsdk's first perturbation
@@ -44,7 +44,7 @@ fn header() -> String {
     .expect("the test names document generates")
 }
 
-/// `fields`, each given a source of the right shape and no truth (decision-18).
+/// `fields`, each given a source of the right shape and no truth (ps4-abi decision-18).
 fn sourced_fields(fields: Value) -> Value {
     let mut fields = fields;
     for f in fields.as_array_mut().into_iter().flatten() {
@@ -54,7 +54,7 @@ fn sourced_fields(fields: Value) -> Value {
     fields
 }
 
-/// The LLVM pins.toml pins (scripts/fetch-llvm.sh). ⚠ Missing it is a failure, never a skip: a compile
+/// The LLVM pins.toml pins (`cargo xtask bootstrap` fetches it). ⚠ Missing it is a failure, never a skip: a compile
 /// check that silently does not run is the kind of check this repository exists to avoid.
 fn clang(cxx: bool) -> PathBuf {
     let name = if cxx { "clang++" } else { "clang" };
@@ -67,7 +67,7 @@ fn clang(cxx: bool) -> PathBuf {
     bin.join(name)
 }
 
-/// The console's target, as orbsdk compiles for it (ABI-106). ⚠ The headers are compiled for this
+/// The console's target, as orbsdk compiles for it (ps4-abi ABI-106). ⚠ The headers are compiled for this
 /// and nothing else: the host is not a consumer, and a pass there can hide a size, an alignment or a
 /// builtin type the console build sees differently.
 const TARGET: &str = "x86_64-unknown-freebsd11";
@@ -175,7 +175,7 @@ fn real_measured_doc() -> Value {
 
 /// measured/libSceIme.json with the bounds the test names document's fixed lists need laid over
 /// it: each named function's integer ceiling at its floor, and its float and stack ceilings at 0.
-/// The real file bounds none of them, so their lists are not exact (ABI-97). ⚠ Written here, never
+/// The real file bounds none of them, so their lists are not exact (ps4-abi ABI-97). ⚠ Written here, never
 /// under measured/.
 fn measured_doc() -> Value {
     let mut doc = real_measured_doc();
@@ -222,7 +222,7 @@ fn write_names(path: &Path, doc: &Map<String, Value>) {
                     continue;
                 }
                 match value {
-                    // Several measured keys are one line (decision-22).
+                    // Several measured keys are one line (ps4-abi decision-22).
                     Value::Array(_) if name == "measured" => {
                         lines.push(format!("  {name}: {value}"));
                     }
@@ -322,7 +322,7 @@ fn assertions(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// FreeBSD's descriptions as `ps4-abi generate` reads them (decision-24): every pinned tree, and
+/// FreeBSD's descriptions as `ps4-abi generate` reads them (ps4-abi decision-24): every pinned tree, and
 /// external/freebsd-man. ⚠ Missing either fails, never skips.
 fn docs() -> atlas_external::freebsd_doc::Docs {
     atlas_external::freebsd_doc::Docs::load(
@@ -333,7 +333,7 @@ fn docs() -> atlas_external::freebsd_doc::Docs {
 }
 
 /// Each declaration with the comment blocks above it, as (comments, declaration): the provenance
-/// comment and, after it, a `/** */` block (decision-24).
+/// comment and, after it, a `/** */` block (ps4-abi decision-24).
 fn blocks(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -403,7 +403,7 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
             "include/orbis/{name} is not what the generator writes now"
         );
     }
-    // decision-29 §4: the availability data beside the headers, byte for byte (ABI-118).
+    // ps4-abi decision-29 §4: the availability data beside the headers, byte for byte (ps4-abi ABI-118).
     let roots = atlas_generate::roots::of_platform(
         &root().join("measured"),
         atlas_shared::firmware::REFERENCE,
@@ -449,7 +449,7 @@ fn test_every_header_compiles_on_its_own_in_cxx() {
     }
 }
 
-/// ABI-106: every header in one translation unit, as a port that includes several sees them.
+/// ps4-abi ABI-106: every header in one translation unit, as a port that includes several sees them.
 #[test]
 fn every_header_compiles_with_every_other_for_the_console() {
     let all = headers_on_disk();
@@ -501,7 +501,7 @@ fn the_headers_are_compiled_for_the_console_and_not_for_the_host() {
     );
 }
 
-/// ABI-106 AC2: a type the console's target lacks fails the compile on that type. `__SVInt8_t` is
+/// ps4-abi ABI-106 AC2: a type the console's target lacks fails the compile on that type. `__SVInt8_t` is
 /// AArch64's SVE vector, which clang accepts on an arm64 host and refuses on amd64 — so a
 /// host-target compile on the machine this repository is tested on would have passed it.
 #[test]
@@ -548,7 +548,7 @@ fn test_an_unmeasured_arity_is_unspecified_and_never_void() {
 }
 
 /// Every function `text` declares `(void)` whose record in `measured` does not bound the integer,
-/// float and stack arguments at 0 and say it is not variadic (decision-14).
+/// float and stack arguments at 0 and say it is not variadic (ps4-abi decision-14).
 fn unearned_voids(text: &str, measured: &Value) -> Vec<String> {
     text.lines()
         .filter_map(|l| l.strip_suffix("(void);"))
@@ -582,7 +582,7 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
             continue;
         }
         let text = std::fs::read_to_string(include().join(&name)).expect("readable");
-        // A system image's header (ABI-154) declares functions of the libraries measured beside it.
+        // A system image's header (ps4-abi ABI-154) declares functions of the libraries measured beside it.
         let owners: Vec<String> = if root().join(format!("measured/{library}.json")).is_file() {
             vec![library.to_string()]
         } else {
@@ -661,7 +661,7 @@ fn a_pending_entry_is_written_out_for_a_display_and_unspecified_in_the_header() 
 }
 
 /// AC1: the generator refuses a fixed list the measurement does not fix on its own, not only
-/// behind `ps4-abi check`: the declaration a screen shows is the header's (doc-5 §3.2). The control
+/// behind `ps4-abi check`: the declaration a screen shows is the header's (ps4-abi doc-5 §3.2). The control
 /// is the same entry over the bounds the test writes.
 #[test]
 fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
@@ -737,7 +737,7 @@ fn test_the_cxx_declaration_of_an_unmeasured_function_keeps_the_arguments_unspec
     assert!(header().contains("int32_t sceImeClose(...);"));
 }
 
-/// ABI-15 AC3 made executable: the C++ spelling is what a C++ compiler actually sees, and the C one
+/// ps4-abi ABI-15 AC3 made executable: the C++ spelling is what a C++ compiler actually sees, and the C one
 /// what a C compiler sees. A call with an argument compiles in both, which (void) — or a bare `()`
 /// in C++ — would refuse.
 #[test]
@@ -799,7 +799,7 @@ fn test_every_measured_size_and_offset_is_asserted_with_its_method() {
 }
 
 /// ⚠ Not to the extent: an extent and an access are different measurements with different methods.
-/// Nor to the 32-byte clear at 0, which covers the byte and begins no field (decision-21).
+/// Nor to the 32-byte clear at 0, which covers the byte and begins no field (ps4-abi decision-21).
 #[test]
 fn test_an_offset_is_attributed_to_the_access_that_reached_it() {
     let asserts = assertions(&header());
@@ -896,7 +896,7 @@ fn test_the_header_carries_the_full_sha256_of_the_image_it_was_generated_from() 
 // --- ⚠ the negative controls ----------------------------------------------------------------------
 
 /// The committed measurement with an 8-byte non-zero store planted at `offset` of SceImeParam, so a
-/// named field may begin there (decision-21): the real one begins a field only at 0.
+/// named field may begin there (ps4-abi decision-21): the real one begins a field only at 0.
 fn measured_with_a_store_at(offset: u64) -> Value {
     let mut doc = measured_doc();
     doc["structures"][STRUCT]["accesses"]
@@ -956,7 +956,7 @@ fn test_the_same_layout_laid_out_as_the_measurement_says_compiles() {
 }
 
 /// The other half, and it fails earlier than a compile: perturb the measured extent and the names
-/// file no longer agrees with it, so nothing is generated. ⚠ This is why ABI-4 AC6 as written was
+/// file no longer agrees with it, so nothing is generated. ⚠ This is why ps4-abi ABI-4 AC6 as written was
 /// unreachable; the control above is the reachable and more valuable one.
 #[test]
 fn test_a_perturbed_measured_extent_is_refused_before_a_header_is_written() {
@@ -974,7 +974,7 @@ fn test_a_perturbed_measured_extent_is_refused_before_a_header_is_written() {
 const STRUCT2: &str = "libSceIme:mJ9TWcl-fMk:arg1";
 
 /// The committed measurement with a second layout of `extent` bytes, one 8-byte store at 0, and
-/// the test names document's SceImeParam bound to both, with a call-site source (decision-22).
+/// the test names document's SceImeParam bound to both, with a call-site source (ps4-abi decision-22).
 fn bound_to_two(extent: u64) -> (Map<String, Value>, Value) {
     let mut measured = measured_doc();
     measured["structures"][STRUCT2] = json!({
@@ -995,7 +995,7 @@ fn bound_to_two(extent: u64) -> (Map<String, Value>, Value) {
     (names, measured)
 }
 
-/// AC2 (decision-22): one definition for a structure bound to two layouts, every bound layout's
+/// AC2 (ps4-abi decision-22): one definition for a structure bound to two layouts, every bound layout's
 /// extent asserted, and it compiles. The control: a second layout larger than the fields is refused
 /// before a header is written.
 #[test]
@@ -1036,7 +1036,7 @@ fn a_structure_bound_to_two_layouts_is_one_definition_asserting_every_extent() {
     );
 }
 
-/// ABI-151: a layout read past its writes gives a lower bound, never the size. Bound beside the
+/// ps4-abi ABI-151: a layout read past its writes gives a lower bound, never the size. Bound beside the
 /// layout that sizes SceImeParam, its access extent (64) is asserted as `>=` and its write extent (8)
 /// nowhere as `==`. The controls: the same layout reaching past the size is refused, and the sizing
 /// layout itself read past its writes leaves no measured size, so the header is refused.
@@ -1146,7 +1146,7 @@ fn test_a_measured_ceiling_of_zero_generates_void() {
         "task": "ABI-38"}});
     let mut names = names_doc();
     function_of(&mut names, "sceImeClose")["params"] = json!([]);
-    // ABI-97: an integer ceiling of 0 is not all of (void). Each of the float and the stack ceiling
+    // ps4-abi ABI-97: an integer ceiling of 0 is not all of (void). Each of the float and the stack ceiling
     // missing leaves it pending: sceImeClose(), with the bound it waits for (option D).
     for (have, lacks) in [
         ("float_arity", "stack_arity"),
@@ -1185,7 +1185,7 @@ fn test_a_measured_ceiling_of_zero_generates_void() {
     );
 }
 
-// --- ABI-5: the thin wrappers ---------------------------------------------------------------------
+// --- ps4-abi ABI-5: the thin wrappers ---------------------------------------------------------------------
 
 fn kernel_header() -> String {
     std::fs::read_to_string(include().join("libkernel.h")).expect("the committed header")
@@ -1229,7 +1229,7 @@ fn a_struct_tag_in_a_parameter_is_declared_and_never_defined() {
     assert!(!header().contains("Tags the declarations below name"));
 }
 
-// --- decision-8: the names headers -----------------------------------------------------------------
+// --- ps4-abi decision-8: the names headers -----------------------------------------------------------------
 
 /// Every name in a names header hashes to the NID beside it — checked here over the committed file,
 /// not trusted from the generator.
@@ -1254,7 +1254,7 @@ fn every_name_in_a_names_header_hashes_to_its_nid() {
     assert!(kernel.contains("\"eV9wAD2riIA\"  /* since 1.05 (1.05-9.00) */"));
 }
 
-/// ⚠ A names header declares no function: nothing knows a return type (decision-8).
+/// ⚠ A names header declares no function: nothing knows a return type (ps4-abi decision-8).
 #[test]
 fn a_names_header_declares_no_function() {
     let text = std::fs::read_to_string(include().join("libkernel.names.h")).expect("read");
@@ -1265,11 +1265,11 @@ fn a_names_header_declares_no_function() {
     assert!(stray.is_empty(), "neither a macro nor a comment: {stray:?}");
 }
 
-// --- declarations from measurement alone (decision-14, ABI-39) ------------------------------------
+// --- declarations from measurement alone (ps4-abi decision-14, ABI-39) ------------------------------------
 
 const MEASURED_ONLY: &str = "sceTestMeasuredOnly";
 
-/// A record meeting every condition of decision-14: floor 2 equal to ceiling 2, a pointer then an
+/// A record meeting every condition of ps4-abi decision-14: floor 2 equal to ceiling 2, a pointer then an
 /// integer, not variadic, float ceiling 0, and callers reading the return at 32 bits, as the callee
 /// writes it.
 fn declarable() -> Value {
@@ -1344,7 +1344,7 @@ fn test_a_function_meeting_decision_14_is_declared_from_its_measurement() {
     }
 }
 
-/// `declarable()` with its floor from a run that answered one call instead of running it (ABI-144).
+/// `declarable()` with its floor from a run that answered one call instead of running it (ps4-abi ABI-144).
 fn answered(record: &mut Value) {
     let floor = &mut record["arity"]["floor"];
     floor["planted"] = json!(
@@ -1353,7 +1353,7 @@ fn answered(record: &mut Value) {
     floor["answered_calls"] = json!([{"at": "0x1782f", "target": "0x95a0"}]);
 }
 
-/// ABI-144 safeguard 1: a floor from an answered-call run is declared only with a ceiling it meets,
+/// ps4-abi ABI-144 safeguard 1: a floor from an answered-call run is declared only with a ceiling it meets,
 /// and its comment names the call answered and what the floor then assumes. The control: the same
 /// record with a floor from a plain run carries no such sentence.
 #[test]
@@ -1401,7 +1401,7 @@ fn a_floor_from_answered_calls_is_named_in_the_comment_and_declared_only_at_its_
     );
 }
 
-/// The controls: each condition of decision-14 taken away in turn leaves the function undeclared,
+/// The controls: each condition of ps4-abi decision-14 taken away in turn leaves the function undeclared,
 /// and the header counts it under that condition.
 #[test]
 fn test_each_condition_of_decision_14_taken_away_leaves_the_function_undeclared() {
@@ -1476,13 +1476,13 @@ fn test_each_condition_of_decision_14_taken_away_leaves_the_function_undeclared(
     }
 }
 
-/// What callers passed at `position` (ABI-41), as the ingest records it.
+/// What callers passed at `position` (ps4-abi ABI-41), as the ingest records it.
 fn caller_class(position: u64, class: &str) -> Value {
     json!([{"position": position, "class": class, "sites": 3, "source": "3 call sites",
             "method": "a test", "assumes": "a test", "task": "ABI-41"}])
 }
 
-/// ABI-100: the control of the disagreement above — callers passing what the callee's use showed
+/// ps4-abi ABI-100: the control of the disagreement above — callers passing what the callee's use showed
 /// leave the declaration as it was.
 #[test]
 fn callers_agreeing_with_the_callees_class_leave_the_declaration() {
@@ -1495,7 +1495,7 @@ fn callers_agreeing_with_the_callees_class_leave_the_declaration() {
     );
 }
 
-/// A floor's `kernel_table` (ABI-89): both arguments counted only because they reached syscall
+/// A floor's `kernel_table` (ps4-abi ABI-89): both arguments counted only because they reached syscall
 /// `nr`, which FreeBSD calls `name`, corroborated by the export `by` or by none.
 fn kernel_table(nr: u64, name: &str, by: Option<&str>) -> Value {
     json!({"own_floor": null, "method": "a test", "assumes": "a test", "task": "ABI-89",
@@ -1503,8 +1503,8 @@ fn kernel_table(nr: u64, name: &str, by: Option<&str>) -> Value {
                          "freebsd_name": name, "corroborated_by": by}]})
 }
 
-/// ABI-89 AC2: the floor of 2 rests on a planted Sony-reused number, 538, and the declaration it
-/// would have given is refused (in the controls of decision-14 above). The control: the same floor
+/// ps4-abi ABI-89 AC2: the floor of 2 rests on a planted Sony-reused number, 538, and the declaration it
+/// would have given is refused (in the controls of ps4-abi decision-14 above). The control: the same floor
 /// on 136, corroborated by an export named `mkdir`, is still declared, and says so.
 #[test]
 fn a_floor_the_table_gives_is_declared_only_when_an_export_corroborates_its_number() {
@@ -1558,7 +1558,7 @@ fn test_a_names_entry_wins_over_a_declaration_from_measurement() {
     assert!(!text.contains("DECLARED FROM MEASUREMENT ALONE"));
 }
 
-/// decision-17: a function meeting decision-14 whose name lacks the sce prefix is libc's to declare,
+/// ps4-abi decision-17: a function meeting ps4-abi decision-14 whose name lacks the sce prefix is libc's to declare,
 /// so it is counted and left undeclared. The control is
 /// `test_a_function_meeting_decision_14_is_declared_from_its_measurement`: the same record under an
 /// sce name is declared.
@@ -1589,7 +1589,7 @@ fn a_name_without_the_sce_prefix_is_never_declared_from_its_measurement() {
     );
 }
 
-// --- decision-19: Sony's exports without the sce prefix, after a console run -----------------------
+// --- ps4-abi decision-19: Sony's exports without the sce prefix, after a console run -----------------------
 
 const NONSCE_RUN: &str = "2026-09-27-nonsce-test";
 
@@ -1726,7 +1726,7 @@ fn a_declaration_without_the_sce_prefix_is_refused_unless_a_recorded_run_called_
     result.expect("the control generates");
 }
 
-/// decision-17 still decides a name FreeBSD's libc declares: a console run does not make it ours. The
+/// ps4-abi decision-17 still decides a name FreeBSD's libc declares: a console run does not make it ours. The
 /// pinned trees have a page for getpid and none for getargc, so the same entry and the same run are
 /// refused for one and accepted for the other.
 #[test]
@@ -1775,9 +1775,9 @@ fn declared_functions(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// decision-17 over the committed headers: every function declared outside a `.unprefixed.h` is
+/// ps4-abi decision-17 over the committed headers: every function declared outside a `.unprefixed.h` is
 /// Sony's own API, and every one declared in one lacks the prefix, in a header that cites a console
-/// run (decision-19). The control is `declared_functions` finding a header's functions at all.
+/// run (ps4-abi decision-19). The control is `declared_functions` finding a header's functions at all.
 #[test]
 fn every_committed_declaration_has_the_sce_prefix() {
     assert!(declared_functions(&kernel_header())
@@ -1799,7 +1799,7 @@ fn every_committed_declaration_has_the_sce_prefix() {
     }
 }
 
-// --- decision-18: each name's source travels with its declaration ---------------------------------
+// --- ps4-abi decision-18: each name's source travels with its declaration ---------------------------------
 
 /// Every source in names/ reaches the header beside what it backs. The control: a parameter without
 /// a source in the test document says nothing of one.
@@ -1841,7 +1841,7 @@ fn each_source_is_named_beside_what_it_backs() {
     );
 }
 
-/// ABI-76, decision-38: a name for an unexported function is a reading aid, never a declaration: it
+/// ps4-abi ABI-76, decision-38: a name for an unexported function is a reading aid, never a declaration: it
 /// lives in annotations/, which the generator never reads (its code names no such directory), and
 /// a label left in names/ refuses the header, pointing there. The control: the same names without
 /// it generate the header.
@@ -1883,7 +1883,7 @@ fn labels_live_in_annotations_which_the_generator_never_reads() {
     assert!(refused.0.contains("label-in-names"), "{}", refused.0);
 }
 
-// --- decision-24: documentation above the declarations (ABI-45) -----------------------------------
+// --- ps4-abi decision-24: documentation above the declarations (ps4-abi ABI-45) -----------------------------------
 
 const RUN: &str = "2026-09-24-orb93b";
 
@@ -2123,7 +2123,7 @@ fn freebsds_description_is_carried_with_its_reference_where_the_page_agrees() {
     );
 }
 
-/// ABI-130: sceKernelUsleep converts errno itself, outside the errno-wrapper template and the
+/// ps4-abi ABI-130: sceKernelUsleep converts errno itself, outside the errno-wrapper template and the
 /// errno-return forwarder, and its block carries the errno sentence. The control: the same record
 /// without its errno_conversion carries none.
 #[test]
@@ -2192,7 +2192,7 @@ fn a_page_that_disagrees_with_the_measurement_describes_nothing() {
     );
 }
 
-// --- SDK gates (ABI-112) ---------------------------------------------------------------------------
+// --- SDK gates (ps4-abi ABI-112) ---------------------------------------------------------------------------
 
 fn gated(differs: Value, lower_floor: Value) -> Value {
     json!({"sdk_gates": {

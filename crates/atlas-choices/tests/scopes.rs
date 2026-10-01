@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! names/ across versions (ABI-117, decision-29 §2, §2b): `when` variants over a synthetic second
-//! firmware (tiny.c built twice, -DTINY_VERSIONS) and over the synthetic SDK gates of ABI-112
+//! names/ across versions (ps4-abi ABI-117, decision-29 §2, §2b): `when` variants over a synthetic second
+//! firmware (tiny.c built twice, -DTINY_VERSIONS) and over the synthetic SDK gates of ps4-abi ABI-112
 //! (sceTinySdkGate: 592 below 0x05000000, 659 and a floor of 2 from it); and a PS5 entry's
 //! `from: "ps4"` over a synthetic PS5 root, the same builds again.
 //!

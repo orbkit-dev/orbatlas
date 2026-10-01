@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-159: a function linked by libc (decision-17) is shown with libc's declaration where
+//! ps4-abi ABI-159: a function linked by libc (ps4-abi decision-17) is shown with libc's declaration where
 //! libc-report finds its page agrees with every fact measured: one done step, "declared by libc",
 //! with the page as its source, and a caller's C naming the page's prototype at the call. Nothing of
 //! it is declared here. The control is the same module under a page that disagrees: the step shows

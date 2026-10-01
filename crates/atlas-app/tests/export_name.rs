@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-75: Sony's export name, read by a rule of `EXPORT_RULES`, says which FreeBSD page to propose,
-//! and the page is proposed only where it agrees with the measurement (decision-15).
+//! ps4-abi ABI-75: Sony's export name, read by a rule of `EXPORT_RULES`, says which FreeBSD page to propose,
+//! and the page is proposed only where it agrees with the measurement (ps4-abi decision-15).
 
 mod support;
 
@@ -31,7 +31,7 @@ fn record(name: &str, floor: u64, ceiling: u64) -> Value {
 
 /// libkernel with ps4libdoc's names and every pinned tree's pages:
 /// - scePthreadMutexDestroy is measured as pthread_mutex_destroy's page has it, and forwards to an
-///   unexported callee with SCE's errno return (ABI-71);
+///   unexported callee with SCE's errno return (ps4-abi ABI-71);
 /// - scePthreadEqual as pthread_equal's page has it, with no conversion and a 32-bit return;
 /// - scePthreadMutexUnlock agrees with its page and returns at 64 bits, where the page has `int`;
 /// - scePthreadMutexLock with two arguments, where pthread_mutex_lock's page has one;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Perturb a valid measured/ file one way at a time and require the validator to refuse it — with
-//! the code that names that fault and not some other one. ABI-2 AC5, ported in ABI-12.
+//! the code that names that fault and not some other one. ps4-abi ABI-2 AC5, ported in ps4-abi ABI-12.
 //!
 //! ⚠ The point is the pairing. A test that only checked "the good file passes" would pass against
 //! a validator that accepts everything, and one that only checked "the bad file fails" would pass
@@ -106,7 +106,7 @@ fn test_a_bare_number_is_refused() {
 }
 
 /// The shape a writer reaches for when it has one number and does not want to say which side it
-/// came from. It is the exact collapse decision-1 and this schema forbid.
+/// came from. It is the exact collapse ps4-abi decision-1 and this schema forbid.
 #[test]
 fn test_an_object_with_its_own_value_is_refused() {
     let mut doc = good();
@@ -115,7 +115,7 @@ fn test_an_object_with_its_own_value_is_refused() {
     reject(&doc, "arity-collapsed", &format!("functions.{FN}.arity"));
 }
 
-/// ABI-38: the vector registers' arity is held to the same rule. A floor with its provenance is
+/// ps4-abi ABI-38: the vector registers' arity is held to the same rule. A floor with its provenance is
 /// accepted; one bare number is the collapse, refused the same way.
 #[test]
 fn test_a_float_arity_is_a_floor_or_a_ceiling_too() {
@@ -131,7 +131,7 @@ fn test_a_float_arity_is_a_floor_or_a_ceiling_too() {
     );
 }
 
-/// ABI-97: a floor above the ceiling in one record is a contradiction, for every kind of argument.
+/// ps4-abi ABI-97: a floor above the ceiling in one record is a contradiction, for every kind of argument.
 /// The control is the example's floor of 2 and ceiling of 3, and the two equal.
 #[test]
 fn a_floor_above_the_ceiling_is_refused() {
@@ -159,7 +159,7 @@ fn a_floor_above_the_ceiling_is_refused() {
     );
 }
 
-/// ABI-144: a floor from a run that answered calls, above its callers' ceiling, is its own
+/// ps4-abi ABI-144: a floor from a run that answered calls, above its callers' ceiling, is its own
 /// contradiction, `answered-floor-above-ceiling`. The controls: the same floor at the ceiling is
 /// accepted, and a plain floor above it is `floor-above-ceiling`; `answered_calls` without
 /// `planted`, or naming a call `planted` does not, is refused.
@@ -204,7 +204,7 @@ fn an_answered_floor_above_the_ceiling_is_its_own_contradiction() {
     );
 }
 
-/// ABI-97: the extent is the furthest byte an access reached, so an access past it is refused. The
+/// ps4-abi ABI-97: the extent is the furthest byte an access reached, so an access past it is refused. The
 /// control is the example's last access, which ends exactly at the extent.
 #[test]
 fn an_access_past_the_extent_is_refused() {
@@ -233,7 +233,7 @@ fn an_access_past_the_extent_is_refused() {
     );
 }
 
-/// ABI-152: an image's global state. A record of two addresses validates; the controls are an
+/// ps4-abi ABI-152: an image's global state. A record of two addresses validates; the controls are an
 /// address taken with a width, a relocated access without its slot, an lea access without its lea,
 /// addresses out of order, and a candidate of one address.
 #[test]
@@ -302,7 +302,7 @@ fn a_global_state_record_is_held_to_its_shape() {
     );
 }
 
-/// ABI-151: a read past the writes extends the access extent and not the write extent, and each is
+/// ps4-abi ABI-151: a read past the writes extends the access extent and not the write extent, and each is
 /// held to its own rule. The example's first read is moved to +24: the record with access_extent 32
 /// validates, and the controls are each extent perturbed, and the access extent taken away.
 #[test]
@@ -685,7 +685,7 @@ fn test_a_function_that_does_not_say_whether_a_ceiling_came_from_a_first_call_is
     reject(&doc, "missing-key", &format!("functions.{FN}.assumptions"));
 }
 
-/// ABI-100: a caller class may name the callee's class it contradicts, and only one it does. The
+/// ps4-abi ABI-100: a caller class may name the callee's class it contradicts, and only one it does. The
 /// control is the same entry naming the other class, which is accepted.
 #[test]
 fn test_a_caller_class_names_only_a_callee_class_it_contradicts() {
@@ -745,12 +745,12 @@ fn test_an_unknown_schema_version_is_refused() {
     doc["schema"] = json!("ps4-abi/5");
     reject(&doc, "bad-schema-version", "schema");
     // And the version before this one: /4 dropped three keys a /3 reader requires of a caller
-    // (ABI-96).
+    // (ps4-abi ABI-96).
     doc["schema"] = json!("ps4-abi/3");
     reject(&doc, "bad-schema-version", "schema");
 }
 
-// --- ABI-96: a caller is its id, and a syscall carries no `moved` ---------------------------------
+// --- ps4-abi ABI-96: a caller is its id, and a syscall carries no `moved` ---------------------------------
 
 /// A caller's image, function and address are its id's parts, and the keys that repeated them are
 /// refused; so is `syscalls[].moved`. The controls: the example, which carries neither, passes, and an
@@ -794,7 +794,7 @@ fn test_the_previous_schema_version_is_refused_rather_than_read_hopefully() {
 }
 
 /// Not a general dislike of metadata: a `generated_at` makes two runs over one input produce
-/// different bytes, which is the property that lets a reviewer rerun and diff (ABI-1 AC2). The
+/// different bytes, which is the property that lets a reviewer rerun and diff (ps4-abi ABI-1 AC2). The
 /// strict unknown-key rule is what enforces it.
 #[test]
 fn test_a_timestamp_is_refused_because_it_would_break_reproducibility() {
@@ -879,7 +879,7 @@ fn a_null_in_place_of_callers_is_refused_where_the_python_accepted_it() {
     reject(&doc, "bad-type", &format!("functions.{FN2}.callers"));
 }
 
-// --- forwarders (ABI-71) ---------------------------------------------------------------------------
+// --- forwarders (ps4-abi ABI-71) ---------------------------------------------------------------------------
 
 fn with_forwarder(shape: &str) -> Value {
     let mut doc = good();
@@ -922,7 +922,7 @@ fn errno_wrapper(errno_function: &str) -> Value {
         "assumes": "the code is this function's", "task": "ABI-43"})
 }
 
-/// ABI-92: the template's failure path calls __error, by NID, and the record says so.
+/// ps4-abi ABI-92: the template's failure path calls __error, by NID, and the record says so.
 #[test]
 fn an_errno_wrapper_calling_error_is_accepted() {
     let mut doc = good();
@@ -947,7 +947,7 @@ fn an_errno_wrapper_calling_another_function_or_none_named_is_refused() {
     reject(&doc, "missing-key", "errno_wrapper");
 }
 
-// --- stub calls (ABI-85) ---------------------------------------------------------------------------
+// --- stub calls (ps4-abi ABI-85) ---------------------------------------------------------------------------
 
 fn with_stub_calls(unchanged: Value) -> Value {
     let mut doc = good();
@@ -993,7 +993,7 @@ fn stub_calls_without_a_call_or_a_method_are_refused() {
     reject(&doc, "missing-method", "stub_calls.method");
 }
 
-// --- SDK gates (ABI-112) ---------------------------------------------------------------------------
+// --- SDK gates (ps4-abi ABI-112) ---------------------------------------------------------------------------
 
 fn with_sdk_gates() -> Value {
     let mut doc = good();
@@ -1016,7 +1016,7 @@ fn with_sdk_gates() -> Value {
     doc
 }
 
-/// ABI-125: an arm whose floor only a use through memory gave says which arguments. The controls:
+/// ps4-abi ABI-125: an arm whose floor only a use through memory gave says which arguments. The controls:
 /// an argument at or above the arm's floor, and an empty list, are refused.
 #[test]
 fn an_arms_floor_through_memory_is_accepted_and_a_broken_one_refused() {
@@ -1082,7 +1082,7 @@ fn a_hidden_difference_or_an_older_declared_arm_is_refused() {
     reject(&doc, "sdk-without-gate", "assumptions.compiled_sdk_version");
 }
 
-// --- the thin-wrapper verdict (ABI-5) --------------------------------------------------------------
+// --- the thin-wrapper verdict (ps4-abi ABI-5) --------------------------------------------------------------
 
 fn with_wrapper(value: bool, failing: Value, passthrough: bool) -> Value {
     let mut doc = good();
@@ -1136,7 +1136,7 @@ fn a_wrapper_verdict_with_no_assumption_is_refused() {
     reject(&doc, "missing-assumes", "wrapper");
 }
 
-/// decision-7's per-site readings are optional keys of a caller, and typed.
+/// ps4-abi decision-7's per-site readings are optional keys of a caller, and typed.
 #[test]
 fn a_callers_ceiling_readings_are_accepted_and_typed() {
     let mut doc = good();
@@ -1150,7 +1150,7 @@ fn a_callers_ceiling_readings_are_accepted_and_typed() {
     reject(&doc, "bad-type", "callers[0].accepted");
 }
 
-// --- ABI-24: what callers wrote -------------------------------------------------------------------
+// --- ps4-abi ABI-24: what callers wrote -------------------------------------------------------------------
 
 fn with_caller_writes() -> Value {
     let mut doc = good();
@@ -1201,7 +1201,7 @@ fn test_arg_writers_name_an_instruction_a_callee_or_an_emulated_call() {
     reject(&bad, "bad-value", "arg_writers");
 }
 
-// --- returns (ABI-18): a width from an instruction, and never a type ------------------------------
+// --- returns (ps4-abi ABI-18): a width from an instruction, and never a type ------------------------------
 
 const FN3_RETURN: &str = "functions.CCCCCCCCCCC.returns[0]";
 
@@ -1295,7 +1295,7 @@ fn test_a_return_by_an_unknown_writer_or_an_empty_list_is_refused() {
     reject(&doc, "missing-key", &format!("{FN3_RETURN}.import_value"));
 }
 
-// --- ABI-28: what callers do with the return value ---------------------------------------------
+// --- ps4-abi ABI-28: what callers do with the return value ---------------------------------------------
 
 fn with_return_use() -> Value {
     let mut doc = good();
@@ -1327,7 +1327,7 @@ fn test_return_use_is_counts_never_a_type() {
     reject(&doc, "bad-value", "return_use.reads");
 }
 
-// --- ABI-17: a pointer accessed below itself ------------------------------------------------------
+// --- ps4-abi ABI-17: a pointer accessed below itself ------------------------------------------------------
 
 fn with_below_pointer() -> Value {
     let mut doc = good();
@@ -1364,7 +1364,7 @@ fn test_a_below_pointer_record_keeps_its_signed_offsets_and_no_size() {
     reject(&doc, "bad-value", "offset");
 }
 
-// --- ABI-30: a floor from another path ------------------------------------------------------------
+// --- ps4-abi ABI-30: a floor from another path ------------------------------------------------------------
 
 #[test]
 fn test_a_floor_from_another_path_names_its_run_and_exceeds_the_ordinary_one() {
@@ -1388,7 +1388,7 @@ fn test_a_floor_from_another_path_names_its_run_and_exceeds_the_ordinary_one() {
     reject(&bad, "bad-value", "floor.ordinary_run");
 }
 
-// --- ABI-77: where a field's contents go -----------------------------------------------------------
+// --- ps4-abi ABI-77: where a field's contents go -----------------------------------------------------------
 
 const LAYOUT: &str = "libSceExample:BBBBBBBBBBB:arg2";
 
@@ -1430,7 +1430,7 @@ fn test_field_flows_and_logs_are_accepted_and_a_name_among_them_is_not() {
     reject(&wordless, "missing-key", "field_logs.logs[0]");
 }
 
-/// ABI-89: FN2's floor of 3, of which its own code gives 1 and syscall 136 the rest, corroborated
+/// ps4-abi ABI-89: FN2's floor of 3, of which its own code gives 1 and syscall 136 the rest, corroborated
 /// by an export named `mkdir` that issues 136 and nothing else.
 fn with_kernel_table() -> Value {
     let mut doc = good();
@@ -1447,7 +1447,7 @@ fn with_kernel_table() -> Value {
     doc
 }
 
-/// ABI-125: FN2's floor of 3, of which uses in registers give 1 and arguments 1 and 2, stored into
+/// ps4-abi ABI-125: FN2's floor of 3, of which uses in registers give 1 and arguments 1 and 2, stored into
 /// a stack object whose address a syscall received, the rest.
 fn with_through_memory() -> Value {
     let mut doc = good();
@@ -1504,7 +1504,7 @@ fn a_through_memory_floor_is_accepted_and_each_broken_one_is_refused() {
     reject(&empty, "bad-value", at);
 }
 
-/// ABI-130: FN2's floor of 3, of which the other uses in registers give 1 and arguments 1 and 2, read
+/// ps4-abi ABI-130: FN2's floor of 3, of which the other uses in registers give 1 and arguments 1 and 2, read
 /// as an operand, the rest.
 fn with_through_operands() -> Value {
     let mut doc = good();
@@ -1541,14 +1541,14 @@ fn a_through_operands_floor_is_accepted_and_each_broken_one_is_refused() {
     reject(&empty, "bad-value", at);
 }
 
-/// An errno conversion read through the export named `errno_function` (ABI-130).
+/// An errno conversion read through the export named `errno_function` (ps4-abi ABI-130).
 fn errno_conversion(errno_function: &str) -> Value {
     json!({"errno_function": "0x2c70", "errno_function_nid": atlas_shared::nid(errno_function),
         "call": "0x14c49", "read": "0x14c4e", "convert": "0x14c50", "ret": "0x14c70",
         "error": "0x80020000 | errno", "method": "read", "assumes": "a path", "task": "ABI-130"})
 }
 
-/// ABI-130: an errno conversion through __error is accepted. The controls: through another
+/// ps4-abi ABI-130: an errno conversion through __error is accepted. The controls: through another
 /// function, and beside the errno-wrapper template or an errno-return forwarder, which already say
 /// so, it is refused.
 #[test]

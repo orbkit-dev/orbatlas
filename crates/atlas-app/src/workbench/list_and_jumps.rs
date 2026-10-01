@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: the function list and the jumps (doc-5 §3.1, §3.6, ABI-137).
+//! The workbench: the function list and the jumps (ps4-abi doc-5 §3.1, §3.6, ABI-137).
 
 use super::*;
 
@@ -22,12 +22,12 @@ impl Workbench {
         built
     }
 
-    /// The library's progress in one line (ABI-105): ready / exhausted / total and the mean.
+    /// The library's progress in one line (ps4-abi ABI-105): ready / exhausted / total and the mean.
     pub fn progress_line(&self) -> String {
         self.marks().progress_line()
     }
 
-    // --- jumps (doc-5 §3.6, ABI-137); the way back is the front end's (ABI-136.15) -----------------
+    // --- jumps (ps4-abi doc-5 §3.6, ABI-137); the way back is the front end's (ps4-abi ABI-136.15) -----------------
 
     /// Make `library` current: every edit and answer after is of it.
     pub fn open_library(&mut self, library: &str) -> Result<String, String> {
@@ -35,7 +35,7 @@ impl Workbench {
         Ok(format!("{library} opened"))
     }
 
-    /// Where a call leads, never gone to (ABI-136.15): an export of this library, an import by the
+    /// Where a call leads, never gone to (ps4-abi ABI-136.15): an export of this library, an import by the
     /// library it names, which must measure it, or a function start the image does not export.
     pub fn place_of(
         &self,
@@ -104,7 +104,7 @@ impl Workbench {
                     .clone()
                     .ok_or_else(|| format!("the import {nid} names no library"))?;
                 let Some((measured, names)) = self.session.library_parts(&library) else {
-                    // ABI-136.22: its code is read from the store's image, read-only.
+                    // ps4-abi ABI-136.22: its code is read from the store's image, read-only.
                     return self
                         .unmeasured_place(shown, &library, nid)
                         .map(Self::unmeasured_followed);
@@ -128,9 +128,9 @@ impl Workbench {
         }
     }
 
-    /// What the code views show of `function` of `library` (ABI-136.15): an export by its NID of a
+    /// What the code views show of `function` of `library` (ps4-abi ABI-136.15): an export by its NID of a
     /// library measured, made current, or `fn_<address>`, an unexported function start of it; a
-    /// function of a library nothing measures (ABI-136.22) read-only, at the firmware of the
+    /// function of a library nothing measures (ps4-abi ABI-136.22) read-only, at the firmware of the
     /// current library, which stays current.
     pub fn shown(&mut self, library: &str, function: &str) -> Result<Shown, String> {
         if !self.is_measured(library) {
@@ -178,7 +178,7 @@ impl Workbench {
     }
 
     /// `function` of `library`, which nothing measures, in the image the store holds of it for the
-    /// firmware shown (ABI-136.22): an export found by its NID in the image's own export table, or
+    /// firmware shown (ps4-abi ABI-136.22): an export found by its NID in the image's own export table, or
     /// `fn_<address>` a function start `.eh_frame` lists that it does not export. Refused where the
     /// store holds no such image, or the image no such function.
     /// `from` is what the code shows now, whose firmware the image is read at.
@@ -237,8 +237,8 @@ impl Workbench {
     }
 
     /// Where line `line` of the listing shown leads: a branch to its target's line, a call or a named
-    /// address to its function's place, in another library if it is an import (doc-5 §3.3). Nothing
-    /// changes: the place is answered, not gone to (ABI-136.15).
+    /// address to its function's place, in another library if it is an import (ps4-abi doc-5 §3.3). Nothing
+    /// changes: the place is answered, not gone to (ps4-abi ABI-136.15).
     pub fn follow(&self, shown: &Shown, line: usize) -> Result<Followed, String> {
         use atlas_decomp::listing::Jump;
         let lines = self.code_lines(shown)?;
@@ -301,7 +301,7 @@ impl Workbench {
         }
     }
 
-    /// The card of what a call leads to (ABI-136.23): the callee's declaration as decomp is told
+    /// The card of what a call leads to (ps4-abi ABI-136.23): the callee's declaration as decomp is told
     /// it, by the one precedence ([`Code::function_at`]), in the callee's own library as follow
     /// resolves it, with where it came from, its one line and its state. Nothing changes.
     pub fn card(&self, shown: &Shown, from: CardFrom) -> Result<Card, String> {
@@ -415,7 +415,7 @@ impl Workbench {
         })
     }
 
-    /// What can be done with token `token` of line `line` of the code shown (ABI-136.24), each with
+    /// What can be done with token `token` of line `line` of the code shown (ps4-abi ABI-136.24), each with
     /// its key: a local, a call, a global, a constant, or nothing. The C is read by decomp if it
     /// was not yet; nothing changes.
     pub fn token_menu(
@@ -625,7 +625,7 @@ impl Workbench {
                 out.insert(format!("{n} *"));
             }
         }
-        // ABI-166: this image's own structures, from annotations/.
+        // ps4-abi ABI-166: this image's own structures, from annotations/.
         let image = match shown {
             Shown::Unmeasured(u) => Some(u.image.clone()),
             _ => self.session.shown_measured().ok().cloned(),

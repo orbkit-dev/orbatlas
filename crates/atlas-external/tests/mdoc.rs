@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-66: mdoc rendered to text, on pages built for the test and on FreeBSD's own from the pinned
+//! ps4-abi ABI-66: mdoc rendered to text, on pages built for the test and on FreeBSD's own from the pinned
 //! trees. Each check has its control.
 
 mod support;
@@ -159,7 +159,7 @@ fn an_unknown_escape_is_shown_as_written() {
     assert_eq!("    a \\(zz b — c", page.text(80)[1]);
 }
 
-/// The `.Nd` line is exposed on its own, for ABI-45. The control: a page without one has none.
+/// The `.Nd` line is exposed on its own, for ps4-abi ABI-45. The control: a page without one has none.
 #[test]
 fn the_description_line_is_read_alone() {
     assert_eq!(

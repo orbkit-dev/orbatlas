@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A library shipped as more than one image (ABI-149), on a synthetic pair: tiny.c built twice by
+//! A library shipped as more than one image (ps4-abi ABI-149), on a synthetic pair: tiny.c built twice by
 //! tests/support/sce_module.rs (-DTINY_VERSIONS), the second with one argument more in sceTinyGrows
 //! and an export of its own, sceTinyAddedLater (-DTINY_VERSIONS_NEWER). The base image is laid out
 //! as the store lays out a module, and the second beside it under another name, as
@@ -78,7 +78,7 @@ fn measure(dir: &Scratch, base: &[u8], other: &[u8]) -> Value {
     measure_as(dir, base, other, NEO, false)
 }
 
-/// As [`measure`], the other image named `name`, given as a system image (ABI-154) where `system`.
+/// As [`measure`], the other image named `name`, given as a system image (ps4-abi ABI-154) where `system`.
 fn measure_as(dir: &Scratch, base: &[u8], other: &[u8], name: &str, system: bool) -> Value {
     let lib = dir.join("ps4/firmware/11.00/system/common/lib");
     std::fs::create_dir_all(&lib).expect("mkdir");
@@ -190,7 +190,7 @@ fn a_verdict_that_hides_its_difference_is_refused() {
     assert_eq!(3, doc["functions"][nid(GROWS)]["arity"]["floor"]["value"]);
 }
 
-// --- ABI-154: a system image, and what only it exports --------------------------------------------
+// --- ps4-abi ABI-154: a system image, and what only it exports --------------------------------------------
 
 const SYS: &str = "libSceTiny_sys.sprx";
 

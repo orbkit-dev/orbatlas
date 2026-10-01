@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The bytes a C spelling occupies on this platform (ps4-abi's names.rs, decision-3): what a names
+//! The bytes a C spelling occupies on this platform (decision-3; carried from ps4-abi's names.rs): what a names
 //! file's types are held to and what atlas-external's FreeBSD layouts are spelled with, one table.
 
 use std::collections::BTreeMap;

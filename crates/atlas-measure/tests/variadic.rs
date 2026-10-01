@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The eight-register discriminator, and the naive form it exists to reject. ABI-6, ported in
-//! ABI-13; names are the Python's. The compiler-built check of the same rule is in `ingest.rs`.
+//! The eight-register discriminator, and the naive form it exists to reject. ps4-abi ABI-6, ported in
+//! ps4-abi ABI-13; names are the Python's. The compiler-built check of the same rule is in `ingest.rs`.
 
 use atlas_measure::variadic::{measured_record, scan, Scan, INSTRUCTIONS};
 

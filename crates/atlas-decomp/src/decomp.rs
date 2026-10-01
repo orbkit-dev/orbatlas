@@ -8,11 +8,11 @@
 //! refuses, its own error text) is a [`Failure`] for a person to read, never a panic.
 //!
 //! The output is cached in memory only, per image sha256 and function address, for the commands the
-//! image was opened with. decomp answers in milliseconds, and the commands ABI-80 derives from
+//! image was opened with. decomp answers in milliseconds, and the commands ps4-abi ABI-80 derives from
 //! `names/` and `measured/` change the output whenever those files do, so an on-disk cache would
 //! have to key on both and would buy little.
 //!
-//! Two debug aids, off unless set (ABI-155): `ATLAS_DECOMP_TRACE=<file>` appends every command
+//! Two debug aids, off unless set (ps4-abi ABI-155): `ATLAS_DECOMP_TRACE=<file>` appends every command
 //! sent and decomp's answer to it (answers prefixed `#> `), and `ATLAS_DECOMP_KEEP_XML=<file>`
 //! copies the image's XML there when a process starts, so that a session can be replayed by hand:
 //! `load file <xml>`, then the traced commands, into `decomp` with `SLEIGHHOME` set.
@@ -39,7 +39,7 @@ const PROMPT: &[u8] = b"[decomp]> ";
 pub struct Decomp {
     pub binary: PathBuf,
     pub sleighhome: PathBuf,
-    /// A debug aid (ABI-155): a file every command and its answer are appended to, to replay
+    /// A debug aid (ps4-abi ABI-155): a file every command and its answer are appended to, to replay
     /// decomp by hand. The front end sets it (`ATLAS_DECOMP_TRACE`).
     pub trace: Option<PathBuf>,
     /// A debug aid: where the scratch XML of each image is copied before it is loaded. The front
@@ -201,7 +201,7 @@ pub struct Decompiled {
     /// decomp's warnings while loading and decompiling it, as it printed them.
     pub warnings: Vec<String>,
     /// Every symbol of the function's scope as `print map` lists it: what a name in the C is kept
-    /// in, which is what keys a person's name for it (decision-38).
+    /// in, which is what keys a person's name for it (ps4-abi decision-38).
     pub locals: Vec<MapEntry>,
     /// The names of `renames` decomp took, as they now stand in the C.
     pub renamed: BTreeSet<String>,
@@ -209,12 +209,12 @@ pub struct Decompiled {
     pub retyped: BTreeSet<String>,
     /// Each rename that did not apply, and why, for a person to read.
     pub unapplied: Vec<String>,
-    /// The values of each variable decomp merged from more than one (ABI-156): one per merge group
+    /// The values of each variable decomp merged from more than one (ps4-abi ABI-156): one per merge group
     /// of its `print high`, in the order decomp lists them. Empty where no variable is merged.
     pub values: Vec<Value>,
 }
 
-/// One value of a variable decomp merged from several (ABI-156), as `print high` lists its merge
+/// One value of a variable decomp merged from several (ps4-abi ABI-156), as `print high` lists its merge
 /// group: what keys a person's name for that value alone, and where it is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Value {
@@ -245,20 +245,20 @@ pub struct MapEntry {
 }
 
 /// A person's name for the local at `storage` of one function, and its type in decomp's type
-/// system where they gave one (ABI-153): applied after the function is first decompiled, by
+/// system where they gave one (ps4-abi ABI-153): applied after the function is first decompiled, by
 /// `rename` and `retype` on the symbol `print map` lists there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rename {
     pub storage: Storage,
     pub name: String,
     pub ty: Option<String>,
-    /// An array's count (ABI-166): the local is `ty name[count]`.
+    /// An array's count (ps4-abi ABI-166): the local is `ty name[count]`.
     pub array: Option<u64>,
 }
 
 impl Rename {
     /// `map addr s0x<offset> <type> <name>`: a typed stack local, given to decomp before the
-    /// function is first decompiled, whether or not decomp would make a symbol there (ABI-166).
+    /// function is first decompiled, whether or not decomp would make a symbol there (ps4-abi ABI-166).
     /// `None` for a register's, or a local with no type.
     pub fn stack_map(&self) -> Option<String> {
         let (Storage::Stack { offset }, Some(ty)) = (self.storage, &self.ty) else {
@@ -272,7 +272,7 @@ impl Rename {
     }
 }
 
-/// A person's structure over a range of the image's data (ABI-153), as the commands that lay it
+/// A person's structure over a range of the image's data (ps4-abi ABI-153), as the commands that lay it
 /// there ([`crate::ghidra_facts::global_commands`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Laid {
@@ -280,7 +280,7 @@ pub struct Laid {
     pub commands: Vec<String>,
 }
 
-/// What of annotations/ an image is opened with (decision-38): per function address the names of
+/// What of annotations/ an image is opened with (ps4-abi decision-38): per function address the names of
 /// its locals, and the structures laid over its data.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Annotated {
@@ -345,7 +345,7 @@ pub struct Decompiler {
     print_options: bool,
 }
 
-/// decomp's print options sent to every image (ABI-166): NULL for a null pointer, and `x += y`
+/// decomp's print options sent to every image (ps4-abi ABI-166): NULL for a null pointer, and `x += y`
 /// where decomp can say it. Neither loses anything the C said before.
 pub const PRINT_OPTIONS: &[&str] = &["option nullprinting on", "option inplaceops on"];
 
@@ -370,7 +370,7 @@ impl Decompiler {
     }
 
     /// Makes the image whose bytes hash to `sha256` decompilable, with `commands` run in order after
-    /// it is loaded, before any function is decompiled (ABI-80 fills them: prototypes, types,
+    /// it is loaded, before any function is decompiled (ps4-abi ABI-80 fills them: prototypes, types,
     /// noreturn, syscall fix-ups). Opening an open image with the same commands keeps its process
     /// and its cache; with other commands, both are replaced. decomp starts on the first function.
     pub fn open(&mut self, sha256: &str, image: BinaryImage, commands: Vec<String>) {
@@ -378,7 +378,7 @@ impl Decompiler {
     }
 
     /// [`Decompiler::open`], and each function of `recover` that a function read calls is first
-    /// decompiled on its own and the parameters decomp recovers for it locked (ABI-131). The C says
+    /// decompiled on its own and the parameters decomp recovers for it locked (ps4-abi ABI-131). The C says
     /// which it recovered, as Ghidra's guess.
     pub fn open_recovering(
         &mut self,
@@ -390,7 +390,7 @@ impl Decompiler {
         self.open_annotated(sha256, image, commands, recover, Annotated::default());
     }
 
-    /// [`Decompiler::open_recovering`], and a person's names (ABI-153): per function address its
+    /// [`Decompiler::open_recovering`], and a person's names (ps4-abi ABI-153): per function address its
     /// locals, each given after the function is first decompiled to the symbol decomp keeps at its
     /// storage, the function then decompiled again over them; and the structures laid over the
     /// image's data, whose commands run once the image is loaded, a refused one said beside every
@@ -519,7 +519,7 @@ mod tests {
         );
     }
 
-    /// An unnamed data import's NID is mapped under a name decomp parses (ABI-82). The control: a
+    /// An unnamed data import's NID is mapped under a name decomp parses (ps4-abi ABI-82). The control: a
     /// name that is an identifier already is mapped as it is.
     #[test]
     fn a_data_import_is_mapped_under_an_identifier() {
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!("_1abc", identifier("1abc"));
     }
 
-    /// ABI-153: `print map`'s lines, as decomp printed them for libSceIme's fn_e810, read into
+    /// ps4-abi ABI-153: `print map`'s lines, as decomp printed them for libSceIme's fn_e810, read into
     /// storage a person's name is keyed by. The controls: a temporary and a register outside the
     /// general-purpose ones are kept nowhere a name can be keyed by.
     #[test]
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(5, e.len(), "the scope's own lines are no entries");
     }
 
-    /// ABI-156: `print high`'s varnodes by merge group, as decomp printed them for sceTinyMergedValues,
+    /// ps4-abi ABI-156: `print high`'s varnodes by merge group, as decomp printed them for sceTinyMergedValues,
     /// and `print raw`'s copies into a register. The controls: the header lines, an input, a copy of
     /// a constant and an op with more than one input are none.
     #[test]
@@ -638,7 +638,7 @@ mod tests {
     }
 
     /// A person's name in a register stands only where the C uses it: a declaration alone, which is
-    /// what a symbol decomp took and attached to no value prints (ABI-155), is reported. The
+    /// what a symbol decomp took and attached to no value prints (ps4-abi ABI-155), is reported. The
     /// control: the same name used once stands.
     #[test]
     fn a_name_declared_and_never_used_did_not_apply() {

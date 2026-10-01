@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A function's findings, each line with what it rests on and where in the code it was seen
-//! (doc-5 §3.3, §3.4; ABI-70): a line's detail is its assumption, method and task; a line with an
+//! (ps4-abi doc-5 §3.3, §3.4; ABI-70): a line's detail is its assumption, method and task; a line with an
 //! address points into the listing, and a listing line selects the findings seen at its address.
 
 use atlas_decomp::listing::{Line, SpanKind};
@@ -23,7 +23,7 @@ pub struct Basis {
 }
 
 /// Where a findings line belongs: a fact of the function, what a console run logged, what was seen
-/// at an instruction, or the usage protocol (doc-5 §3.4). The findings are shown in this order, each
+/// at an instruction, or the usage protocol (ps4-abi doc-5 §3.4). The findings are shown in this order, each
 /// section under its heading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,7 +31,7 @@ pub enum Section {
     Fact,
     Run,
     InCode,
-    /// The global state the function touches (ABI-152): each candidate range, or lone address,
+    /// The global state the function touches (ps4-abi ABI-152): each candidate range, or lone address,
     /// and who accesses it.
     Global,
     Usage,
@@ -61,10 +61,10 @@ pub struct Finding {
     pub at: Vec<u64>,
     /// The line is about one instruction of the code, not about the function.
     pub in_code: bool,
-    /// A line of the usage protocol (ABI-54): the corpus it is from, as `x` names it, and its
+    /// A line of the usage protocol (ps4-abi ABI-54): the corpus it is from, as `x` names it, and its
     /// sample call site's id, which Enter opens.
     pub sample: Option<(String, String)>,
-    /// The version its facts were measured at (decision-29 §7): `[ps4 11.00]`, or with the arm a
+    /// The version its facts were measured at (ps4-abi decision-29 §7): `[ps4 11.00]`, or with the arm a
     /// gated function's run planted. `None` for a line no measured fact backs.
     pub scope: Option<String>,
 }
@@ -298,7 +298,7 @@ pub fn of(session: &Session, nid: &str) -> Vec<Finding> {
     out
 }
 
-/// The global state the function touches (ABI-152, ABI-153): a line per measured candidate range
+/// The global state the function touches (ps4-abi ABI-152, ABI-153): a line per measured candidate range
 /// holding an address it accesses, or per such address no candidate holds, with who else accesses
 /// it and the structure a person laid there; seen at the function's own accessing instructions.
 fn globals(session: &Session, nid: &str) -> Vec<Finding> {
@@ -434,7 +434,7 @@ pub(crate) fn function_name(session: &Session, nid: &str) -> String {
         .unwrap_or_else(|| nid.to_string())
 }
 
-/// The usage protocol (ABI-54): per corpus, the system modules' first and then each other corpus
+/// The usage protocol (ps4-abi ABI-54): per corpus, the system modules' first and then each other corpus
 /// strongest first, a line per import its callers called before and after the function.
 fn usage(session: &Session, nid: &str) -> Vec<Finding> {
     let record = session.record(nid);
@@ -483,7 +483,7 @@ fn usage(session: &Session, nid: &str) -> Vec<Finding> {
 /// The label of a console run's lines, which the panel draws under their own heading.
 pub const RUN: &str = "run";
 
-/// One line per line a console run logged under a tag that called `nid` (decision-26): what the
+/// One line per line a console run logged under a tag that called `nid` (ps4-abi decision-26): what the
 /// console printed, never a number the ingest took from it, which is measured/hardware/'s. A tag with
 /// no line says so.
 fn runs(session: &Session, nid: &str) -> Vec<Finding> {
@@ -508,7 +508,7 @@ fn runs(session: &Session, nid: &str) -> Vec<Finding> {
                 at: Vec::new(),
                 in_code: false,
                 sample: None,
-                // A run's record names no firmware row yet (decision-29 §6): no tag is claimed.
+                // A run's record names no firmware row yet (ps4-abi decision-29 §6): no tag is claimed.
                 scope: None,
             });
         }
@@ -622,7 +622,7 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
                 .and_then(|n| n.first())
                 .and_then(Value::as_str)
                 .map(|n| function_name(session, n))
-                // An unexported callee by the label names/ gives it (ABI-76).
+                // An unexported callee by the label names/ gives it (ps4-abi ABI-76).
                 .or_else(|| hex(&e["target"]).and_then(|t| labels.get(&t).cloned()))
                 .or_else(|| text(&e["target"]))
                 .unwrap_or_else(|| "an address".into()),
@@ -673,7 +673,7 @@ pub fn addresses(lines: &[Line]) -> Vec<Option<u64>> {
 }
 
 /// The findings seen at listing line `cursor` of `lines`, as indexes of `findings`: what a mark in
-/// the code selects (doc-5 §3.3).
+/// the code selects (ps4-abi doc-5 §3.3).
 pub fn linked(lines: &[Line], cursor: usize, findings: &[Finding]) -> Vec<usize> {
     let Some(Some(at)) = addresses(lines).get(cursor).copied() else {
         return Vec::new();

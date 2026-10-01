@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A structure FreeBSD's pinned headers define, as the pinned LLVM lays it out for amd64, and whether
-//! a measured layout agrees with it (decision-20, ABI-61). docs/names-schema.md is the specification.
+//! a measured layout agrees with it (ps4-abi decision-20, ABI-61). docs/names-schema.md is the specification.
 //!
 //! ⚠ Nothing here parses C. The pinned clang reads the pinned tree's headers for
 //! `x86_64-unknown-freebsd<N>`, which resolves every `#if` and typedef the way a FreeBSD compile would:
@@ -239,7 +239,7 @@ impl<'t> Compiler<'t> {
     }
 
     /// `path`, a header clang read, relative to the tree, and its text: `None` for a header from
-    /// anywhere else, which is never a source (decision-20).
+    /// anywhere else, which is never a source (ps4-abi decision-20).
     fn in_tree(&self, path: &str) -> Option<(String, String)> {
         let real = std::fs::canonicalize(path).ok()?;
         let root = std::fs::canonicalize(&self.dir).ok()?;
@@ -472,7 +472,7 @@ pub fn read(tree: &Tree, bin: &Path, pointer: &str) -> Result<Layout, String> {
 
 /// As [`read`], but `Ok(Err(why))` where `pointer` points to no structure with a tag (`char *`,
 /// `int[2]`), apart from an error reading one: a layout of such an argument has nothing of
-/// FreeBSD's to be held to (ABI-146).
+/// FreeBSD's to be held to (ps4-abi ABI-146).
 pub fn read_struct(
     tree: &Tree,
     bin: &Path,
@@ -658,7 +658,7 @@ pub fn read_struct(
     }))
 }
 
-// --- a type a manual page names, resolved for the decompiler (ABI-159) -----------------------------
+// --- a type a manual page names, resolved for the decompiler (ps4-abi ABI-159) -----------------------------
 
 /// Each of `names` as the tree's headers declare it, the typedefs at its top resolved for amd64
 /// (`pthread_once_t` is `struct pthread_once`, `socklen_t` is `unsigned int`), or why it has none:
@@ -801,7 +801,7 @@ impl PinnedTypes {
     }
 }
 
-// --- a header source looked up in the pinned tree (decision-21's amendment, ABI-97) ----------------
+// --- a header source looked up in the pinned tree (ps4-abi decision-21's amendment, ABI-97) ----------------
 
 /// The FreeBSD trees `pins.toml` pins, laid out by the pinned clang in `bin`, as `ps4-abi check`
 /// looks up a `freebsd` header source in them. Each structure is laid out once.

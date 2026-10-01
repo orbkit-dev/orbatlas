@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-39, ABI-157: the arity step of the Workbench. sceKernelRename's shape
+//! ps4-abi decision-39, ABI-157: the arity step of the Workbench. sceKernelRename's shape
 //! (`abi-core/tests/synthetic/rename-like.json`, floor 2, ceiling 3) laid over a scratch copy of
 //! libSceIme's measurement; the person chooses 2 from FreeBSD's syscalls.master:270, and the header
 //! declares `rename(from, to)`. The control is the same entry before the choice: `f()`.

@@ -13,7 +13,7 @@ pub enum Entry {
         rc: [i64; 2],
         first: u64,
         end: u64,
-        /// The buffer's size, which the line carries since ABI-102. `None` on an older line.
+        /// The buffer's size, which the line carries since ps4-abi ABI-102. `None` on an older line.
         buffer: Option<u64>,
         holes: u64,
         hole_bytes: u64,
@@ -50,14 +50,14 @@ pub enum Entry {
         fill: u8,
         why: String,
     },
-    /// The probe a ps4-abi search ran with, the first line of each fill (ABI-93), and the input
-    /// `[from, to)` the runtime set before arming the guard, when it set one (ABI-102).
+    /// The probe a ps4-abi search ran with, the first line of each fill (ps4-abi ABI-93), and the input
+    /// `[from, to)` the runtime set before arming the guard, when it set one (ps4-abi ABI-102).
     ProbeUsed {
         fill: u8,
         probe: String,
         input: Option<(u64, u64)>,
     },
-    /// A stepped run's prompt, printed before the step's wait (ABI-55): the table's step as the
+    /// A stepped run's prompt, printed before the step's wait (ps4-abi ABI-55): the table's step as the
     /// runtime compiled it in.
     Step {
         id: String,
@@ -114,7 +114,7 @@ pub(super) fn signed(s: &str) -> Option<i64> {
     s.trim().parse().ok()
 }
 
-/// The host process's SDK a run's stamp printed (`sdk 0x<hex>, rc <rc>`, decision-29 §5), when it
+/// The host process's SDK a run's stamp printed (`sdk 0x<hex>, rc <rc>`, ps4-abi decision-29 §5), when it
 /// printed one and the call succeeded: `Ok(None)` for a run without the line, or whose call failed,
 /// which records no SDK. More than one such line, or a value that is not a 32-bit word, is refused.
 pub fn stamped_sdk(lines: &[Line]) -> Result<Option<String>, String> {
@@ -151,7 +151,7 @@ pub fn stamped_sdk(lines: &[Line]) -> Result<Option<String>, String> {
     Ok(found.and_then(|(_, v)| v))
 }
 
-/// What a run's stamp said of `sceKernelIsNeoMode` (ABI-114 AC5).
+/// What a run's stamp said of `sceKernelIsNeoMode` (ps4-abi ABI-114 AC5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Neo {
     /// Its raw answer, the whole of rax.
@@ -181,7 +181,7 @@ impl Neo {
 }
 
 /// The stamp's `neo 0x<hex>` or `neo unresolved` line, where the run printed one: `Ok(None)` for a
-/// run from before it (ABI-114 AC5). More than one, or an answer that is not a hex word, is refused.
+/// run from before it (ps4-abi ABI-114 AC5). More than one, or an answer that is not a hex word, is refused.
 pub fn stamped_neo(lines: &[Line]) -> Result<Option<Neo>, String> {
     let mut found: Option<(usize, Neo)> = None;
     for line in lines.iter().filter(|l| l.tag == "stamp") {
@@ -220,7 +220,7 @@ pub fn stamped_neo(lines: &[Line]) -> Result<Option<Neo>, String> {
     Ok(found.map(|(_, n)| n))
 }
 
-/// Which of a run's two headers its record's stamp is read from (ABI-126): the stamp lines after
+/// Which of a run's two headers its record's stamp is read from (ps4-abi ABI-126): the stamp lines after
 /// `run.begin`, or the same lines again after `run.close`, just before `run.end`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Header {
@@ -230,7 +230,7 @@ pub enum Header {
 
 impl Header {
     /// As a directory run's record keeps it in `header`. Absent means opening: every run before
-    /// ABI-126 had only that one.
+    /// ps4-abi ABI-126 had only that one.
     pub fn as_str(self) -> &'static str {
         match self {
             Header::Opening => "opening",
@@ -239,7 +239,7 @@ impl Header {
     }
 }
 
-/// A run's lines with the stamps of one header only (ABI-126), and which. Since ABI-126 the runtime
+/// A run's lines with the stamps of one header only (ps4-abi ABI-126), and which. Since ps4-abi ABI-126 the runtime
 /// prints its stamp lines twice, after `run.begin` and after `run.close`; every line from
 /// `run.close` to `run.end` is one of them. With its `run.begin` the run's header is the opening
 /// one, and the closing one must be the same lines. Without it the console's log lost the run's
@@ -302,8 +302,8 @@ pub fn one_header(lines: &[Line]) -> Result<(Vec<Line>, Header), String> {
     Ok((kept, Header::Closing))
 }
 
-/// A run record's `sdk` against its stamp (decision-29 §5): both absent, or both the same value.
-/// And its `console` against the stamp's `neo` line where it has one (ABI-114 AC5): the model that
+/// A run record's `sdk` against its stamp (ps4-abi decision-29 §5): both absent, or both the same value.
+/// And its `console` against the stamp's `neo` line where it has one (ps4-abi ABI-114 AC5): the model that
 /// answer names, which the record must carry. Without the line, `console` is the person's word.
 pub(super) fn sdk_agrees(doc: &Value, lines: &[Line]) -> Result<(), String> {
     if let Some(neo) = stamped_neo(lines)? {
@@ -346,7 +346,7 @@ pub(super) fn sdk_agrees(doc: &Value, lines: &[Line]) -> Result<(), String> {
 
 pub(super) fn entry(data: &str) -> Result<Entry, String> {
     let bad = |what: &str| format!("{what} does not parse: {data:?}");
-    // Since ABI-102 the line carries the buffer's size; the shape before it does not.
+    // Since ps4-abi ABI-102 the line carries the buffer's size; the shape before it does not.
     let sized = scan(
         data,
         "rc {}/{}, wrote [{}, {}) = {} bytes of a {}-byte buffer; {} hole(s) totalling {} bytes; {} \
@@ -467,7 +467,7 @@ pub(super) fn entry(data: &str) -> Result<Entry, String> {
     if let Some(v) = scan(data, "unstable at:{}") {
         return Ok(Entry::Unstable(v[0].trim().to_string()));
     }
-    // ABI-55: ps4abi.h's PS4ABI_STEP_PROMPT and PS4ABI_STEP_READ.
+    // ps4-abi ABI-55: ps4abi.h's PS4ABI_STEP_PROMPT and PS4ABI_STEP_READ.
     if let Some(v) = scan(data, "step {} {}, wait {} ms: {}") {
         if !v[0].contains(' ') && !v[1].contains(' ') {
             return Ok(Entry::Step {

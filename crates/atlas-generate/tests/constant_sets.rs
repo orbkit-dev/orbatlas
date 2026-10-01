@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-161, decision-41: constant sets as the generator and the progress view see them. The gap
-//! between what callers pass (ABI-160) and what a bound set names is shown by progress on the
+//! ps4-abi ABI-161, decision-41: constant sets as the generator and the progress view see them. The gap
+//! between what callers pass (ps4-abi ABI-160) and what a bound set names is shown by progress on the
 //! argument, and a set reaches no header. The sets' refusals and the gap itself are atlas-choices'
 //! (its tests/constant_sets.rs). The measurement is tiny.c built with `TINY_CONSTANT_CALLER` as
-//! ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at two sites), written here in
+//! ps4-abi ABI-160's ingest writes it (sceTinyClockGet's argument 0 passed 15 at two sites), written here in
 //! measured/'s shape: the ingest is atlas-measure's (ATL-5.7).
 
 mod support;
@@ -108,7 +108,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
     assert!(element(&unbound).is_none());
 }
 
-/// AC5, decision-41: a set and its bindings reach no header. libSceIme's header from the test names
+/// AC5, ps4-abi decision-41: a set and its bindings reach no header. libSceIme's header from the test names
 /// document is the same byte for byte with a set bound to a type its parameters spell and one bound
 /// to a parameter. The control: a change that does reach the header, a parameter renamed, changes it.
 #[test]

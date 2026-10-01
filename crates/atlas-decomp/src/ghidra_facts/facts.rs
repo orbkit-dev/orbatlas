@@ -32,7 +32,7 @@ pub fn facts(
 }
 
 /// As [`facts`], with libc's declaration of each function linked by libc whose page libc-report
-/// finds agrees (ABI-159), after names/ and a proven thin wrapper's.
+/// finds agrees (ps4-abi ABI-159), after names/ and a proven thin wrapper's.
 pub fn facts_with(
     image: &Image,
     naming: &Naming,
@@ -43,10 +43,10 @@ pub fn facts_with(
 ) -> Facts {
     let symbols = ghidra_image::symbols(image, naming);
     let mut out = Facts::default();
-    // ABI-166: C's fixed-width and size typedefs first, so every type names one by its name.
+    // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name.
     out.commands.extend(kept_typedefs());
 
-    // decision-41: every constant set names/ binds, an enum decomp knows before anything names it.
+    // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything names it.
     let enums = Enums::of(libraries, libc.families);
     let mut structs = BTreeSet::new();
     let mut aligns = BTreeMap::new();
@@ -122,7 +122,7 @@ pub fn facts_with(
         }
         let nids = nids_of(at);
         // A names/ declaration first, then FreeBSD's through a proven wrapper, then libc's where
-        // libc-report finds its page agrees (ABI-159), then decision-14's.
+        // libc-report finds its page agrees (ps4-abi ABI-159), then ps4-abi decision-14's.
         let declared = declaration(libraries, &nids, naming, declarations);
         let wrapped = match &declared {
             Ok((_, From::Names | From::NamesPending)) => None,
@@ -334,9 +334,9 @@ pub(super) fn addressed(
     (nids_at, code, ambiguous)
 }
 
-/// libc's declaration of each symbol linked by libc whose page libc-report finds agrees (ABI-159),
+/// libc's declaration of each symbol linked by libc whose page libc-report finds agrees (ps4-abi ABI-159),
 /// and the page's declaration, unchecked, of an import from libc itself, which nothing measures,
-/// where ps4libdoc's name hashes to the import's NID (ABI-162, decision-8).
+/// where ps4libdoc's name hashes to the import's NID (ps4-abi ABI-162, decision-8).
 pub(super) fn libc_declarations(
     image: &Image,
     written: &BinaryImage,
@@ -354,8 +354,8 @@ pub(super) fn libc_declarations(
             }
         }
     }
-    // ABI-162: an import from libc itself, which nothing measures: its page's declaration, unchecked,
-    // where ps4libdoc's name hashes to the import's NID (decision-8).
+    // ps4-abi ABI-162: an import from libc itself, which nothing measures: its page's declaration, unchecked,
+    // where ps4libdoc's name hashes to the import's NID (ps4-abi decision-8).
     let mut unchecked: BTreeMap<u64, (LibcDeclaration, String)> = BTreeMap::new();
     if let Some(pages) = libc.pages {
         let mut imported: Vec<(u64, &String, &Option<String>)> = image
@@ -390,7 +390,7 @@ pub(super) fn libc_declarations(
 
 /// Say in the printed C which prototypes are ours, for every function with code whose name is its
 /// own. They are written without the `warning` type: decomp deletes a function's warning comments
-/// whenever its analysis restarts, as it does in unlink's (ABI-131), and a comment command gives a
+/// whenever its analysis restarts, as it does in unlink's (ps4-abi ABI-131), and a comment command gives a
 /// comment every type then printed in the body.
 pub(super) fn prototype_comments(
     out: &mut Facts,
@@ -407,7 +407,7 @@ pub(super) fn prototype_comments(
             "comment instruction r{at:#x} {}",
             f.prototype.said()
         ));
-        // decision-41: each enum its prototype names, with the set it is and its source.
+        // ps4-abi decision-41: each enum its prototype names, with the set it is and its source.
         for (enum_name, words) in &out.enums {
             let named = f.prototype.line().is_some_and(|l| {
                 l.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))

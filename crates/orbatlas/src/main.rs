@@ -60,7 +60,7 @@ fn main() {
     if let (Some(var), Ok(here)) = (given, std::env::current_dir()) {
         locator.store_var = Some(here.join(var).into_os_string());
     }
-    // ABI-136.4: the project is the working directory, so nothing shown names where it lies.
+    // ps4-abi ABI-136.4: the project is the working directory, so nothing shown names where it lies.
     if let Err(e) = std::env::set_current_dir(&a.project) {
         eprintln!("REFUSED  {}: {e}", a.project.display());
         std::process::exit(1)

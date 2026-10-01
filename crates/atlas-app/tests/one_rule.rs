@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-111: the session judges a names document as `ps4-abi check` and `ps4-abi progress` do: over the
+//! ps4-abi ABI-111: the session judges a names document as `ps4-abi check` and `ps4-abi progress` do: over the
 //! image's measurement with every caller corpus and the console's run, not over a measurement with
 //! them already laid in and none of them in hand. Read-only: the repository's libkernel files are
 //! opened and nothing is saved.

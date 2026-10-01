@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-54: how a caller uses a function, from the imports its run called around each call site.
+//! ps4-abi ABI-54: how a caller uses a function, from the imports its run called around each call site.
 //! tiny.c built with `TINY_ORDER_CALLER` has `tiny_uses_in_order`, which calls three of tiny's own
 //! exports through imports, A then B then C; `TINY_ORDER_REVERSED`, the control, calls them C, B, A.
 //! The module is its own caller corpus, so the ingest measures the three and sweeps the call.

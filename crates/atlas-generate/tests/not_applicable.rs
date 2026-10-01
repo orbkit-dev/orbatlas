@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-142: an argument a proven thin wrapper passes unmoved to its syscall has no class or width
+//! ps4-abi ABI-142: an argument a proven thin wrapper passes unmoved to its syscall has no class or width
 //! a measurement of user code could give, and a type names/ sources is said beside what nothing
 //! measured. Every record is written here, so each answer is known by construction; each check is
 //! paired with the control that lacks what it tests.
@@ -235,7 +235,7 @@ impl atlas_generate::flows::Libraries for Others {
     }
 }
 
-/// ABI-143: sceFooUnmap, of another library, passes its first argument whole and unmoved to
+/// ps4-abi ABI-143: sceFooUnmap, of another library, passes its first argument whole and unmoved to
 /// libkernel's sceKernelMunmap, a proven wrapper: through that import it is not applicable, with
 /// the chain as the reason. The controls: its second argument arrives narrowed and stays open, and
 /// with libkernel not to be opened, both stay open.

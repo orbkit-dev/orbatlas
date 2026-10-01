@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Global state (ABI-152, ABI-153): what the measurement of the image shown says of an address of
+//! Global state (ps4-abi ABI-152, ABI-153): what the measurement of the image shown says of an address of
 //! its data — the candidate range it lies in and who accesses it — and a person's structure laid
-//! over it in annotations/ (decision-38), edited here and held at every edit to check's rules.
+//! over it in annotations/ (ps4-abi decision-38), edited here and held at every edit to check's rules.
 
 use atlas_choices::annotations::accesses_touching;
 use atlas_choices::names::{self, parse_address};
@@ -28,7 +28,7 @@ pub struct Access {
     pub at: u64,
 }
 
-/// What selecting an address of the data proposes (ABI-153): the range a structure over it would
+/// What selecting an address of the data proposes (ps4-abi ABI-153): the range a structure over it would
 /// cover — the person's structure where one covers it, else the measured candidate range it lies
 /// in, else the address alone — and the field its accesses begin there, each access listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,10 +49,10 @@ pub struct Proposal {
     pub accesses: Vec<Access>,
 }
 
-/// One candidate range of module state (ABI-152), as the MODULE STATE list shows it: the range,
+/// One candidate range of module state (ps4-abi ABI-152), as the MODULE STATE list shows it: the range,
 /// how many addresses and functions it holds, whether a person laid a structure over it, and
 /// whether it is API — a pointer into it that a function returns, so it reaches a caller
-/// (ABI-136.9).
+/// (ps4-abi ABI-136.9).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RangeRow {
     pub start: u64,
@@ -61,12 +61,12 @@ pub struct RangeRow {
     pub functions: usize,
     /// The structure or scalar a person laid at its first byte, where there is one.
     pub structure: Option<String>,
-    /// It is handed out: a function returns a pointer into it (ABI-136.9).
+    /// It is handed out: a function returns a pointer into it (ps4-abi ABI-136.9).
     pub api: bool,
 }
 
 impl Session {
-    /// Every measured candidate range of the image shown's module state (ABI-152), in address
+    /// Every measured candidate range of the image shown's module state (ps4-abi ABI-152), in address
     /// order, each marked whether it is API and whether a person laid a structure over it. Empty
     /// where the image records no global state.
     pub fn module_ranges(&self) -> Vec<RangeRow> {
@@ -101,7 +101,7 @@ impl Session {
             .collect()
     }
 
-    /// Where a pointer into `[start, end)` is handed out: a function returns it (ABI-136.9). An
+    /// Where a pointer into `[start, end)` is handed out: a function returns it (ps4-abi ABI-136.9). An
     /// address in the range is taken (`lea`) at an instruction that is the return-writer of the
     /// function it lies in, so the callee returns a pointer into the module's own data. `Some` with
     /// the function's name where one does; `None` where none is seen.
@@ -136,7 +136,7 @@ impl Session {
     }
 }
 
-/// A candidate range of `globals` (ABI-152) that holds `address`.
+/// A candidate range of `globals` (ps4-abi ABI-152) that holds `address`.
 fn candidate(globals: &Value, address: u64) -> Option<(u64, u64)> {
     globals["candidates"]["ranges"]
         .as_array()?
@@ -184,7 +184,7 @@ impl Session {
     }
 
     /// What selecting `address` of the image shown's data proposes: see [`Proposal`]. Refused
-    /// where the measurement records no access to it (ABI-152).
+    /// where the measurement records no access to it (ps4-abi ABI-152).
     pub fn global_proposal(&self, address: u64) -> Result<Proposal, Refusal> {
         let measured = self.shown_measured().map_err(Refusal)?;
         let globals = &measured["globals"];
@@ -235,7 +235,7 @@ impl Session {
         };
         let accesses = self.accesses_in(measured, start, end);
         // The field an access begins at `address` would name: the widest such access, where one
-        // begins there (decision-21); else the field the person laid over it.
+        // begins there (ps4-abi decision-21); else the field the person laid over it.
         let width = accesses
             .iter()
             .filter(|a| a.address == address)
@@ -268,13 +268,13 @@ impl Session {
 
     /// The structure over `[at, at + size)` of the image shown named `name`, or renamed and its
     /// range set; an empty name removes it. Held to check's rules, the measured accesses of its
-    /// range among them (ABI-152), as it is typed. Whether it stands now.
+    /// range among them (ps4-abi ABI-152), as it is typed. Whether it stands now.
     pub fn set_global(&mut self, at: u64, size: u64, name: &str) -> Result<bool, Refusal> {
         self.shown_annotations()?.set_global(at, size, name)
     }
 
     /// A plain scalar global over `[at, at + size)` named `name`, its type `ty` where given
-    /// (ABI-136.9): one value, no fields. An empty name removes it. Whether one stands now.
+    /// (ps4-abi ABI-136.9): one value, no fields. An empty name removes it. Whether one stands now.
     pub fn set_global_scalar(
         &mut self,
         at: u64,
@@ -292,7 +292,7 @@ impl Session {
     }
 
     /// The scalar at `at` (`size` bytes): its name or its type (`part`) set to `text`, the other
-    /// kept (ABI-136.9). A type is given to a named scalar; an empty name removes it, an empty
+    /// kept (ps4-abi ABI-136.9). A type is given to a named scalar; an empty name removes it, an empty
     /// type the type. Whether a scalar stands now.
     pub fn set_global_scalar_part(
         &mut self,
@@ -334,7 +334,7 @@ impl Session {
         self.shown_annotations()?.source_global(at, source)
     }
 
-    /// A structure of the image shown, `size` bytes, a type a local may take (ABI-166).
+    /// A structure of the image shown, `size` bytes, a type a local may take (ps4-abi ABI-166).
     pub fn set_image_structure(&mut self, name: &str, size: u64) -> Result<(), Refusal> {
         self.shown_annotations()?.set_structure(name, size)
     }
@@ -363,7 +363,7 @@ impl Session {
 
     /// The field at `offset` (`size` bytes) of the structure at `at`, its `part` (`Part::Name`
     /// or `Part::Type`) set to `text`. Held to check's rules as it is typed: a field begins where
-    /// an access began, and no access crosses it (decision-21). Whether it stands now.
+    /// an access began, and no access crosses it (ps4-abi decision-21). Whether it stands now.
     pub fn set_global_field(
         &mut self,
         at: u64,

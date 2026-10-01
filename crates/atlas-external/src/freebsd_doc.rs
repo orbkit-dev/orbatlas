@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Documentation in the generated headers (decision-24): FreeBSD's one-line description of a function
+//! Documentation in the generated headers (ps4-abi decision-24): FreeBSD's one-line description of a function
 //! (its page's `.Nd`), transposed into `external/freebsd-man/` from the pinned trees, and the `/** */`
 //! block the generator writes above a declaration from it or from a person's `doc` in names/.
 //!
 //! ⚠ Only the `.Nd` line reaches a header, never the page's prose: that describes FreeBSD's
 //! behaviour, which nothing here measures. A manual page may carry sections a person chose, marked
-//! as FreeBSD's ([`crate::freebsd_carry`], decision-40). And it is carried only where the function is matched to the page by
+//! as FreeBSD's ([`crate::freebsd_carry`], ps4-abi decision-40). And it is carried only where the function is matched to the page by
 //! [`crate::freebsd_man::freebsd_name`] — the TUI's own matching — and the page's prototype agrees
-//! with the measurement (decision-15).
+//! with the measurement (ps4-abi decision-15).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -210,7 +210,7 @@ pub struct Tree {
     pub pages: BTreeMap<String, Vec<Prototype>>,
     pub descriptions: BTreeMap<String, Description>,
     /// Every manual page file in the tree, as (name, section): `lib/libc/gen/usleep.3` is
-    /// (`usleep`, `3`). What a `see_also` in names/ may name (decision-33).
+    /// (`usleep`, `3`). What a `see_also` in names/ may name (ps4-abi decision-33).
     pub files: BTreeSet<(String, String)>,
 }
 
@@ -290,11 +290,11 @@ impl Tree {
 #[derive(Debug, Clone, Default)]
 pub struct Docs {
     pub trees: Vec<Tree>,
-    /// The sections transposed into [`DIR`]'s [`crate::freebsd_carry::SUBDIR`] (decision-40), by
+    /// The sections transposed into [`DIR`]'s [`crate::freebsd_carry::SUBDIR`] (ps4-abi decision-40), by
     /// their path under [`DIR`]: what a manual page carries.
     pub carried: BTreeMap<String, String>,
     /// The one-line description of each page a person matched, by (commit, page), as
-    /// [`crate::freebsd_carry::MATCHED`] holds it (decision-40's amendment).
+    /// [`crate::freebsd_carry::MATCHED`] holds it (ps4-abi decision-40's amendment).
     pub matched: BTreeMap<(String, String), Description>,
     /// Whether a carried section not transposed yet is read from its tree instead: serve's preview
     /// and `ps4-abi check`, which hold a person's choice to the pinned tree itself. `ps4-abi
@@ -427,13 +427,13 @@ impl Docs {
     }
 }
 
-/// The sentence a header carries once, at its top, when any block in it is FreeBSD's (decision-24).
+/// The sentence a header carries once, at its top, when any block in it is FreeBSD's (ps4-abi decision-24).
 pub const LICENCE: &str = "Descriptions marked FreeBSD are the one-line descriptions (.Nd) of \
     FreeBSD's manual pages, under the BSD licence, at the pinned commit each names (pins.toml; \
     transposed into external/freebsd-man, decision-24).";
 
 /// The sentence for a function whose measurement shows SCE's error conversion: the header's block and
-/// the manual page's RETURN VALUES state it alike (ABI-141).
+/// the manual page's RETURN VALUES state it alike (ps4-abi ABI-141).
 pub const ERRNO: &str = "On failure it returns 0x80020000 | errno.";
 
 /// The sentence after FreeBSD's text.
@@ -464,7 +464,7 @@ fn wrap(text: &str, first: &str, rest: &str) -> Vec<String> {
     out
 }
 
-/// The `/** */` block clangd shows for a declaration (decision-24), or `None` when nothing
+/// The `/** */` block clangd shows for a declaration (ps4-abi decision-24), or `None` when nothing
 /// describes it: a person's `doc` (which wins), else FreeBSD's description with its reference; a
 /// person's parameter docs as `@param`; the errno sentence where `errno` (the measurement shows SCE's
 /// error conversion). `params` are (name, doc) in order.

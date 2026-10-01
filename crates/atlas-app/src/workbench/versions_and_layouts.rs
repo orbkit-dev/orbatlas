@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The workbench: the version looked at and the layouts (decision-29 §7, doc-5 §7, ABI-68).
+//! The workbench: the version looked at and the layouts (ps4-abi decision-29 §7, doc-5 §7, ABI-68).
 
 use super::*;
 
@@ -11,7 +11,7 @@ impl Workbench {
         crate::versions::bar(&self.session, nid)
     }
 
-    // --- the layouts (doc-5 §7, ABI-68) ------------------------------------------------------------
+    // --- the layouts (ps4-abi doc-5 §7, ABI-68) ------------------------------------------------------------
 
     /// The layout list, built again only when the library changed or was edited.
     pub fn layouts(&self) -> Arc<Layouts> {
@@ -52,7 +52,7 @@ impl Workbench {
         layouts::findings(&self.session, &self.marks(), &m, &proposal)
     }
 
-    /// The steps of layout `key` (ABI-136.9): [`crate::steps::of_layout`] over its model, its
+    /// The steps of layout `key` (ps4-abi ABI-136.9): [`crate::steps::of_layout`] over its model, its
     /// findings and its field rows; `None` for an opaque one bound to none.
     pub fn layout_steps(&self, key: &str) -> Option<crate::steps::Steps> {
         let m = self.layout_model(key)?;
@@ -69,7 +69,7 @@ impl Workbench {
     }
 
     /// The steps of the candidate range `[start, end)` of the image shown's module state
-    /// (ABI-136.9): [`crate::steps::of_range`], with whether the range is API.
+    /// (ps4-abi ABI-136.9): [`crate::steps::of_range`], with whether the range is API.
     pub fn range_steps(&self, start: u64, end: u64) -> Result<crate::steps::Steps, String> {
         let measured = self.session.shown_measured()?;
         let hands_out = self.session.range_hands_out(measured, start, end);
@@ -83,7 +83,7 @@ impl Workbench {
     }
 
     /// Merge the adjacent candidate ranges `[a, b)` and `[b, c)` into one structure over `[a, c)`
-    /// named `name` (ABI-136.9): refused where they are not two measured candidate ranges meeting
+    /// named `name` (ps4-abi ABI-136.9): refused where they are not two measured candidate ranges meeting
     /// at `b`, else written like any structure and held to the accesses by `check`.
     pub fn merge_ranges(
         &mut self,
@@ -165,7 +165,7 @@ impl Workbench {
         })
     }
 
-    /// Name proposal `rank` for the structure or a field taken, with its source (ABI-77).
+    /// Name proposal `rank` for the structure or a field taken, with its source (ps4-abi ABI-77).
     pub fn take_name(&mut self, key: &str, what: Named, rank: usize) -> Result<String, String> {
         self.with_model(key, |s, m| {
             let p = layouts::name_proposals(s, m, what)

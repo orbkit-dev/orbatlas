@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: suggestions per argument (doc-5 §3.4, ABI-62).
+//! The session: suggestions per argument (ps4-abi doc-5 §3.4, ABI-62).
 
 use crate::*;
 
@@ -33,7 +33,7 @@ impl Session {
             let Ok((proto, described)) = proposal else {
                 continue;
             };
-            // ABI-98: argument `position` is an integer register; a page's float parameter takes
+            // ps4-abi ABI-98: argument `position` is an integer register; a page's float parameter takes
             // none, so the page's parameters are counted by class.
             let Some(p) = page_param(&proto.params, position) else {
                 continue;
@@ -198,14 +198,14 @@ impl Session {
     }
 
     /// The whole prototype FreeBSD gives the function at `nid`, where it agrees with the
-    /// measurement: its return type and every parameter, each with its source (decision-15,
-    /// decision-18). The prototype comes from:
-    /// - `syscalls.master`, for a thin wrapper (ABI-5) whose name is the syscall's (`sceKernelMunmap`,
+    /// measurement: its return type and every parameter, each with its source (ps4-abi decision-15,
+    /// ps4-abi decision-18). The prototype comes from:
+    /// - `syscalls.master`, for a thin wrapper (ps4-abi ABI-5) whose name is the syscall's (`sceKernelMunmap`,
     ///   syscall 73 `munmap`), held to the measured stack arguments;
-    /// - the page [`Self::freebsd_name`] finds: by its own name, the errno-wrapper template (ABI-43),
-    ///   a forwarder (ABI-71) or Sony's export name (ABI-75).
+    /// - the page [`Self::freebsd_name`] finds: by its own name, the errno-wrapper template (ps4-abi ABI-43),
+    ///   a forwarder (ps4-abi ABI-71) or Sony's export name (ps4-abi ABI-75).
     ///
-    /// The return type, on every path (ABI-75): `int32_t`, backed by the measured conversion, where
+    /// The return type, on every path (ps4-abi ABI-75): `int32_t`, backed by the measured conversion, where
     /// the measurement shows SCE's error conversion (an errno wrapper, or a forwarder of shape
     /// `errno-return`); everywhere else the prototype's own, and only where its width agrees with
     /// every measured return ([`atlas_external::freebsd_compare::return_disagreement`]).
@@ -336,7 +336,7 @@ impl Session {
                 Some(format!("FreeBSD's {} gives no return type", proto.page)),
             ),
         };
-        // A forwarder whose callee is the page's function keeps its mark (ABI-71).
+        // A forwarder whose callee is the page's function keeps its mark (ps4-abi ABI-71).
         let forwarded = self
             .forwarded_to(nid)
             .filter(|k| k.trim_start_matches('_') == proto.name);
@@ -358,7 +358,7 @@ impl Session {
 
     /// A mark for the function list: `[F syscall 73]` or `[F open]` where `F` copies a whole
     /// prototype, `[FreeBSD]` where a page agrees but cannot be copied (libc's name, or nothing
-    /// measured about the return). A forwarder's is `[F → pthread_exit]` (ABI-71).
+    /// measured about the return). A forwarder's is `[F → pthread_exit]` (ps4-abi ABI-71).
     pub fn origin(&self, nid: &str) -> Option<String> {
         match self.freebsd_whole(nid) {
             Ok(w) if w.from.contains(", forwarded to ") => Some(format!(
@@ -424,8 +424,8 @@ impl Session {
     }
 
     /// The names ps4libdoc gives the exports of `library`, whose image lies at the console path
-    /// `source_path`, each verified by its hash (decision-8): a library nothing measures
-    /// (ABI-136.22). None where the session reads no external/.
+    /// `source_path`, each verified by its hash (ps4-abi decision-8): a library nothing measures
+    /// (ps4-abi ABI-136.22). None where the session reads no external/.
     pub fn known_names_in(
         &self,
         library: &str,
@@ -438,7 +438,7 @@ impl Session {
     }
 
     /// The declaration of `nid` the generator would write now, part by part, or why it writes none
-    /// (doc-5 §3.2). The generator's own code, so the bar cannot drift from the header.
+    /// (ps4-abi doc-5 §3.2). The generator's own code, so the bar cannot drift from the header.
     pub fn declaration(&self, nid: &str) -> Result<atlas_generate::generate::Declaration, String> {
         atlas_generate::generate::function_declaration(
             &self.lib.measured,
@@ -448,9 +448,9 @@ impl Session {
         )
     }
 
-    /// libc's declaration of `nid`, an export a pinned tree's page makes libc's (decision-17): libc-
+    /// libc's declaration of `nid`, an export a pinned tree's page makes libc's (ps4-abi decision-17): libc-
     /// report's own verdicts over this session's pages ([`atlas_generate::libc_report::libc_declaration`],
-    /// ABI-159). `None` for a function in the naming queue. Never a header's: libc declares it.
+    /// ps4-abi ABI-159). `None` for a function in the naming queue. Never a header's: libc declares it.
     pub fn libc_declaration(&self, nid: &str) -> Option<atlas_generate::libc_report::LibcDeclared> {
         let name = self
             .function_entry(nid)
@@ -463,13 +463,13 @@ impl Session {
         )
     }
 
-    /// Each pinned tree's manual pages, by label, in pins.toml's order (decision-15, ABI-49).
+    /// Each pinned tree's manual pages, by label, in pins.toml's order (ps4-abi decision-15, ABI-49).
     pub fn freebsd_pages(&self) -> &[(String, Pages)] {
         &self.freebsd
     }
 
     /// The block the header will carry for `nid`, its provenance comment first, or why it carries
-    /// none (doc-5 §3.2, ABI-70): the generator's own code over this session's names, with the
+    /// none (ps4-abi doc-5 §3.2, ABI-70): the generator's own code over this session's names, with the
     /// inputs named as `ps4-abi generate` names them.
     pub fn header_block(&self, nid: &str) -> Result<Vec<String>, String> {
         let library = self.library();
@@ -496,14 +496,14 @@ impl Session {
     }
 
     /// The manual page `ps4-abi manuals` would write for `nid` from this session's names, unsaved
-    /// edits included, in mdoc, or why it writes none (decision-33): its own code, with the inputs
+    /// edits included, in mdoc, or why it writes none (ps4-abi decision-33): its own code, with the inputs
     /// named as it names them.
     pub fn manual_page(&self, nid: &str) -> Result<String, String> {
         self.manual_page_with(&self.lib.names, nid)
     }
 
     /// As [`Self::manual_page`], from `names_doc` in place of the session's names: what a change not
-    /// made yet would write (decision-40's preview of a carried section).
+    /// made yet would write (ps4-abi decision-40's preview of a carried section).
     pub fn manual_page_with(
         &self,
         names_doc: &Map<String, Value>,
@@ -537,17 +537,17 @@ impl Session {
         atlas_generate::manuals::page(&lib, nid)
     }
 
-    /// FreeBSD's one-line descriptions, loaded as `ps4-abi generate` loads them (decision-24), or
+    /// FreeBSD's one-line descriptions, loaded as `ps4-abi generate` loads them (ps4-abi decision-24), or
     /// why they could not be: `b` then says so.
     pub fn with_docs(mut self, docs: Result<atlas_external::freebsd_doc::Docs, String>) -> Session {
-        // decision-40: a section chosen and not transposed yet is previewed from its tree.
+        // ps4-abi decision-40: a section chosen and not transposed yet is previewed from its tree.
         self.docs = docs.map(|d| atlas_external::freebsd_doc::Docs { live: true, ..d });
         self.lib.revision = next_revision();
         self
     }
 
     /// FreeBSD's one line (`.Nd`) of the page for `name`, from the first pinned tree that describes
-    /// it (decision-24): a call's card (ABI-136.23). `None` where no tree does.
+    /// it (ps4-abi decision-24): a call's card (ps4-abi ABI-136.23). `None` where no tree does.
     pub fn freebsd_one_line(&self, name: &str) -> Option<String> {
         let docs = self.docs.as_ref().ok()?;
         docs.trees
@@ -574,7 +574,7 @@ impl Session {
     }
 
     /// `library`'s measurement and names document, as open in this session or else read from its
-    /// catalog without opening it (ABI-82: the facts decomp is told); `None` when neither can.
+    /// catalog without opening it (ps4-abi ABI-82: the facts decomp is told); `None` when neither can.
     pub fn library_parts(&self, library: &str) -> Option<(Value, Map<String, Value>)> {
         if library == self.library() {
             return Some((self.lib.measured.clone(), self.lib.names.clone()));
@@ -613,7 +613,7 @@ impl Session {
     }
 
     /// How complete each function and layout of the current library is, over the names as edited
-    /// now (ABI-105): abi-core's progress model, the one `ps4-abi progress` prints, with `faults`
+    /// now (ps4-abi ABI-105): abi-core's progress model, the one `ps4-abi progress` prints, with `faults`
     /// what check says of these names.
     pub fn progress(&self, faults: &[Fault]) -> atlas_generate::progress::Library {
         let known: std::collections::BTreeMap<String, String> = self
@@ -638,9 +638,9 @@ impl Session {
                 ..Default::default()
             },
         );
-        // decision-29 §7: over the range. `assess` counted the arms; the older roots are laid on
+        // ps4-abi decision-29 §7: over the range. `assess` counted the arms; the older roots are laid on
         // here, as `ps4-abi progress` lays them (`atlas_generate::progress::load_roots`), with check's
-        // own pending differences over every version (ABI-117).
+        // own pending differences over every version (ps4-abi ABI-117).
         if !self.lib.older.is_empty() {
             let pending = atlas_generate::versions::pending(
                 &self.lib.report(&self.tools).differs,

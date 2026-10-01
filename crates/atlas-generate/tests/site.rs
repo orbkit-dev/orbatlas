@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The public site (decision-34, ABI-135): that nothing decision-34 keeps out reaches it, planted in
+//! The public site (ps4-abi decision-34, ABI-135): that nothing ps4-abi decision-34 keeps out reaches it, planted in
 //! every input the generator reads; that a FreeBSD reference links to man.freebsd.org at its section;
 //! that every page carries the notice and the attribution; that every link is relative and resolves,
 //! with nothing loaded from elsewhere; that a page's address is its identity alone; and that the
@@ -112,7 +112,7 @@ fn the_site_has_every_page_it_promises() {
     assert!(search.iter().any(|e| e["name"] == "sceKernelUsleep"));
 }
 
-/// ABI-141: a function's page lists the evidence the manual page leaves out, each sentence of the
+/// ps4-abi ABI-141: a function's page lists the evidence the manual page leaves out, each sentence of the
 /// reader's, in its own collapsible section. The control: the manual page carries none of it, so it
 /// is the reader's data the site shows, and a page without evidence would show an empty list.
 #[test]
@@ -271,7 +271,7 @@ const HEADER_HOST: &str = "\n/* /home/planted/.cache/ps4-abi-modules/11.00 */\n"
 #[test]
 fn nothing_decision_34_keeps_out_reaches_the_site() {
     let freebsd = freebsd_sentence();
-    // A reading of the image backs a doc (decision-24): the planted prose is sourced like any other.
+    // A reading of the image backs a doc (ps4-abi decision-24): the planted prose is sourced like any other.
     let reading = |parts: &[&str]| json!({"for": parts, "kind": "reading", "image": "libSceIme.sprx", "at": "0x1000"});
     let edit = |doc: &mut serde_json::Map<String, Value>| {
         let open = entry(doc, "sceImeOpen");
@@ -717,7 +717,7 @@ fn the_changelog_lists_only_what_both_versions_measured() {
     assert!(what[0].starts_with("arity floor"), "{what:?}");
 }
 
-/// decision-38: annotations/ describes Sony's code from the inside, so the site never reads it. A
+/// ps4-abi decision-38: annotations/ describes Sony's code from the inside, so the site never reads it. A
 /// canary name in an annotations file beside names/ reaches no file of the site, and neither the
 /// reader nor the site's generator names the directory. The control: the same canary written into
 /// names/, as a function's doc, is published, so the search would find it.
@@ -779,7 +779,7 @@ fn the_site_never_reads_annotations() {
     );
 }
 
-// --- linked by libc (ABI-145) ---------------------------------------------------------------------
+// --- linked by libc (ps4-abi ABI-145) ---------------------------------------------------------------------
 
 /// Every link into the libc report whose anchor the report lacks.
 fn libc_anchor_faults(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
@@ -833,7 +833,7 @@ fn every_export_linked_by_libc_links_to_its_libc_report_entry() {
     let queued: usize = page
         .groups
         .iter()
-        // Neither linked by libc nor, ABI-154, only a system image's.
+        // Neither linked by libc nor, ps4-abi ABI-154, only a system image's.
         .filter(|g| {
             g.group != linked.group && g.group != atlas_generate::progress::Group::System.word()
         })

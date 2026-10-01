@@ -52,7 +52,7 @@ pub(super) fn dumped(lines: &[&Line]) -> Result<Vec<u8>, String> {
 
 /// One `two_fills` target: its extent, with every claim the line makes checked against its dump.
 /// `input`: bytes the harness set itself and left out of the fills, which the dump shows as they were
-/// set rather than as 0xAA. `nonce`: a run of a binary that carries its build's nonce (ABI-102),
+/// set rather than as 0xAA. `nonce`: a run of a binary that carries its build's nonce (ps4-abi ABI-102),
 /// whose runtime prints the buffer's size, so its extent line must carry it.
 pub(super) fn two_fills(
     tag: &str,
@@ -129,7 +129,7 @@ pub(super) fn two_fills(
     };
     // ⚠ An extent that reaches the end of its buffer is not a size: a call that wrote further wrote
     // past the buffer, over the payload's own stack, and the extent was cut off where the buffer
-    // stopped. Nothing of such a run can be trusted, so it is refused (ABI-102).
+    // stopped. Nothing of such a run can be trusted, so it is refused (ps4-abi ABI-102).
     match buffer {
         Some(b) if end >= b => {
             return Err(at(format!(
@@ -222,10 +222,10 @@ pub(super) fn two_fills(
 
 /// One `read_extent_over_fills` target: per fill, the control, every probe, and the floor, with the
 /// floor recomputed from the probes and required to be what the line says. A ps4-abi run's fill names
-/// its probe in its first line and a flat run's names none (ABI-93): that line, not the record, is
+/// its probe in its first line and a flat run's names none (ps4-abi ABI-93): that line, not the record, is
 /// what says which method the floor is of.
 ///
-/// `input`: the `[from, to)` the table says the runtime set before arming the guard (ABI-102). Every
+/// `input`: the `[from, to)` the table says the runtime set before arming the guard (ps4-abi ABI-102). Every
 /// fill must name exactly that input on its probe line, and a target without one must name none.
 pub(super) fn read_extent(
     tag: &str,
@@ -313,7 +313,7 @@ pub(super) fn read_extent(
         let Some(&(control_n, control_faulted, control_rc)) = probes.first() else {
             // A fill voided before its control answered — a stray fault in the control, or a guard
             // an earlier stray fault broke — has its first line and its VOID line and nothing else,
-            // and keeps no number. Only that fill is void; the run goes on (ABI-111).
+            // and keeps no number. Only that fill is void; the run goes on (ps4-abi ABI-111).
             let rest: Vec<&&Line> = lines
                 .iter()
                 .filter(|l| !matches!(l.entry, Entry::ProbeUsed { .. }))
@@ -384,7 +384,7 @@ pub(super) fn read_extent(
                         )));
                     }
                     // The runtime prints a floor only when the control answered after the search as it
-                    // did before; a floor line saying otherwise contradicts itself (ABI-102).
+                    // did before; a floor line saying otherwise contradicts itself (ps4-abi ABI-102).
                     if post_rc.is_some_and(|rc| rc != control_rc) {
                         return Err(here(format!(
                             "line {}: the post-control answered {post_rc:x?} and the control \

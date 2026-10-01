@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The version selected beside a second one (decision-29 §7, ABI-120): another firmware of the
+//! The version selected beside a second one (ps4-abi decision-29 §7, ABI-120): another firmware of the
 //! platform, or another SDK arm of the selected function's gates. What differs per function and per
 //! layout is atlas-format's `compare`, the two listings or readings of C aligned atlas-decomp's;
 //! this holds which two versions, and lays them side by side. Nothing of either is written anywhere.

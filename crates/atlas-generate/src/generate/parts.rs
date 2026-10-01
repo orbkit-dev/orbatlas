@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Which header declares a function (ABI-154), and the section of what a header declares from
+//! Which header declares a function (ps4-abi ABI-154), and the section of what a header declares from
 //! measurement alone.
 
 use super::*;
@@ -12,7 +12,7 @@ pub(super) fn identifier(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Which header of a library declares a function (ABI-154): the base image's, or the header of the
+/// Which header of a library declares a function (ps4-abi ABI-154): the base image's, or the header of the
 /// system image it is only in ([`crate::roots::system_image`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderOf<'m> {
@@ -84,7 +84,7 @@ pub(super) fn alone_candidates<'m>(
     (candidates, not_sony)
 }
 
-/// The functions a header declares from measurement alone (decision-14), as (name, NID) in the
+/// The functions a header declares from measurement alone (ps4-abi decision-14), as (name, NID) in the
 /// header's order: those [`measured_section`] writes.
 pub fn measured_alone(
     measured: &Value,
@@ -106,7 +106,7 @@ pub fn measured_alone(
 }
 
 /// Every function no names entry declares, whose name is known and whose measurement meets
-/// decision-14, declared from the measurement alone; and how many known names did not, and why. The
+/// ps4-abi decision-14, declared from the measurement alone; and how many known names did not, and why. The
 /// flag says whether a block of FreeBSD's is among them.
 pub(super) fn measured_section(
     measured: &Value,

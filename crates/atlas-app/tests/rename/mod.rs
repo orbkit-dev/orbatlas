@@ -4,7 +4,7 @@
 //! sceKernelRename's shape (`abi-core/tests/synthetic/rename-like.json`: floor 2, ceiling 3) laid
 //! over a scratch copy of libSceIme's measurement, and a names entry `int sceKernelRename(char *from,
 //! char *to)` from FreeBSD's syscalls.master:270 with no arity: what the arity and the steps tests
-//! work on (decision-39, ABI-157, ABI-136.17).
+//! work on (ps4-abi decision-39, ABI-157, ABI-136.17).
 #![allow(dead_code)]
 
 use std::path::PathBuf;

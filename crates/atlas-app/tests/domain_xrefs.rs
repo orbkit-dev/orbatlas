@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-65: cross-references over two modules built here — tiny.c's, and tiny_caller.c's, which imports
+//! ps4-abi ABI-65: cross-references over two modules built here — tiny.c's, and tiny_caller.c's, which imports
 //! tiny's exports by NID — laid out as a module cache and a caller corpus. Every site asserted is
 //! chosen in the two C files; fnNoArgs, which nothing calls, is the control.
 

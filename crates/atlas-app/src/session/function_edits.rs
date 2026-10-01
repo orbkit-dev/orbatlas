@@ -20,7 +20,7 @@ impl Session {
     }
 
     /// Whether `name` is the function's at `nid`: the check [`Self::name_function`] makes, asked
-    /// as the name is typed (ABI-136.8). A sentence naming the NID it hashes to, or the refusal
+    /// as the name is typed (ps4-abi ABI-136.8). A sentence naming the NID it hashes to, or the refusal
     /// naming both hashes.
     pub fn name_check(&self, nid: &str, name: &str) -> Result<String, Refusal> {
         let name = name.trim();
@@ -70,7 +70,7 @@ impl Session {
     }
 
     /// What the current library's names are now, for [`Self::restore`]: an edit of several steps
-    /// taken back whole where a later step is refused (ABI-136.19).
+    /// taken back whole where a later step is refused (ps4-abi ABI-136.19).
     pub(crate) fn snapshot(&self) -> (Map<String, Value>, u64, bool) {
         (self.lib.names.clone(), self.lib.revision, self.lib.dirty)
     }
@@ -122,7 +122,7 @@ impl Session {
 
     /// `edit` made, and taken back where it gives the names a contradiction they did not have by
     /// the rules [`names::document_faults`] runs — `check`'s own code, so the refusal is check's
-    /// code and sentence (decision-35). A missing source is not refused here: it is what the next
+    /// code and sentence (ps4-abi decision-35). A missing source is not refused here: it is what the next
     /// step asks for, and a save is refused without it.
     pub(crate) fn checked<R>(
         &mut self,
@@ -155,7 +155,7 @@ impl Session {
 
     /// A source a person typed for `parts` (`reading libSceIme.sprx 0x1a2b`). ⚠ Held to check's
     /// rules for a source: a measurement names nothing, a doc cites a run, a reading, a FreeBSD page
-    /// or a Sony string, and a name from memory is exactly what decision-18 refuses.
+    /// or a Sony string, and a name from memory is exactly what ps4-abi decision-18 refuses.
     pub fn type_source(
         &mut self,
         selected: &str,
@@ -167,7 +167,7 @@ impl Session {
         self.checked(|s| s.set_source(selected, what, source))
     }
 
-    /// Set the doc of the function at `nid`, or of its parameter `param` (decision-24): one line of
+    /// Set the doc of the function at `nid`, or of its parameter `param` (ps4-abi decision-24): one line of
     /// text, which then needs a source. Empty text removes the doc and its source. `Ok(true)` when a
     /// doc was set.
     pub fn set_doc(
@@ -198,7 +198,7 @@ impl Session {
         })
     }
 
-    /// Set what the manual page says of the function's return value (decision-33): one line, which
+    /// Set what the manual page says of the function's return value (ps4-abi decision-33): one line, which
     /// then needs a source. Empty text removes it and its source. `Ok(true)` when one was set.
     pub fn set_returns_doc(&mut self, nid: &str, text: &str) -> Result<bool, Refusal> {
         let text = text.trim();
@@ -215,7 +215,7 @@ impl Session {
         })
     }
 
-    /// One error of the function's manual page (decision-33), typed as `<code> <text>`: it replaces
+    /// One error of the function's manual page (ps4-abi decision-33), typed as `<code> <text>`: it replaces
     /// the error of that code, or is added after the others. A code alone removes its error, the
     /// others keeping their source; every other change asks the errors' source again. `Ok(true)`
     /// when the function has errors afterwards.
@@ -241,7 +241,7 @@ impl Session {
                 (Some(i), false) => list[i] = json!({"code": code, "text": text}),
                 (None, false) => list.push(json!({"code": code, "text": text})),
             }
-            // A change asks the source again; a removal keeps it for the errors left (ABI-136.19).
+            // A change asks the source again; a removal keeps it for the errors left (ps4-abi ABI-136.19).
             if !text.is_empty() || list.is_empty() {
                 unsource(entry, &[json!("errors")]);
             }
@@ -258,7 +258,7 @@ impl Session {
 
     /// Every function the headers declare, by name: every library of the catalog, as `check` reads
     /// them (`atlas_generate::manuals::declared_beside`), with `lib`'s names as edited in place of its
-    /// file's; or `lib`'s alone without a catalog (decision-33).
+    /// file's; or `lib`'s alone without a catalog (ps4-abi decision-33).
     pub(crate) fn declared_functions_of(
         &self,
         lib: &Library,
@@ -301,7 +301,7 @@ impl Session {
     }
 
     /// Add `name(section)` to the function's `see_also`, or remove it where it is there already
-    /// (decision-33). ⚠ It names a function the headers declare or a page in a pinned FreeBSD tree
+    /// (ps4-abi decision-33). ⚠ It names a function the headers declare or a page in a pinned FreeBSD tree
     /// (`atlas_choices::see_also::see_also_fault`, check's rule); anything else is refused. `Ok(true)` when
     /// it was added.
     pub fn toggle_see_also(&mut self, nid: &str, typed: &str) -> Result<bool, Refusal> {
@@ -348,7 +348,7 @@ impl Session {
         })
     }
 
-    /// What `see_also` is offered for `nid`, each accepted only by a keypress (decision-33): the
+    /// What `see_also` is offered for `nid`, each accepted only by a keypress (ps4-abi decision-33): the
     /// FreeBSD page the header's doc block matches, then the declared functions whose names share
     /// the longest start with this one's; none already listed, and never the function itself.
     pub fn see_also_proposals(&self, nid: &str) -> Vec<String> {
@@ -367,7 +367,7 @@ impl Session {
             .filter_map(Value::as_str)
             .collect();
         let mut out = Vec::new();
-        // decision-40: the page matched to the function, a person's match first.
+        // ps4-abi decision-40: the page matched to the function, a person's match first.
         if let Some(m) = self.freebsd_match(nid) {
             out.push(m.reference());
         }
@@ -395,7 +395,7 @@ impl Session {
 
     /// The console runs recorded in hardware/ beside names/ (`hardware/<run>.json` or
     /// `hardware/<run>/run.json`), by id, oldest first: the sources a doc is expected to cite
-    /// (decision-24).
+    /// (ps4-abi decision-24).
     pub fn console_runs(&self) -> Vec<String> {
         atlas_measure::hardware::run_ids(&self.hardware_dir())
     }
@@ -412,7 +412,7 @@ impl Session {
     }
 
     /// Every tag of every console run that called `nid`, oldest run first, with the lines it logged
-    /// (decision-26): matched by the name the record gives hashing to the NID.
+    /// (ps4-abi decision-26): matched by the name the record gives hashing to the NID.
     pub fn runs_calling(&self, nid: &str) -> Vec<&atlas_measure::hardware::RunCall> {
         self.runs
             .get_or_init(|| atlas_measure::hardware::run_calls(&self.hardware_dir()))
@@ -463,7 +463,7 @@ impl Session {
         }
     }
 
-    /// The integer arity a person chooses for the function at `nid` (decision-39), typed as a
+    /// The integer arity a person chooses for the function at `nid` (ps4-abi decision-39), typed as a
     /// number; empty text removes it and its source. ⚠ Refused outside what is measured, by the
     /// range `ps4-abi check` holds it to ([`names::arity_choices`]): a bound believed wrong is a
     /// measurement to fix. A value typed anew drops the old one's source. `Ok(true)` when one was set.
@@ -501,7 +501,7 @@ impl Session {
         Ok(true)
     }
 
-    /// What the arity step offers for the function at `nid` (decision-39): the values within the
+    /// What the arity step offers for the function at `nid` (ps4-abi decision-39): the values within the
     /// measured bounds, the bounds as words, the chosen value and its source, and why the
     /// measurement alone does not fix the number; `None` where nothing measured it.
     pub fn arity_choice(&self, nid: &str) -> Option<ArityChoice> {
@@ -547,7 +547,7 @@ impl Session {
     }
 
     /// Set `flag`, one of [`FUNCTION_FLAGS`], on the function's entry, or clear it; any other word is
-    /// refused, never written as a key names/ does not have (ABI-136.6).
+    /// refused, never written as a key names/ does not have (ps4-abi ABI-136.6).
     pub fn toggle_function_flag(&mut self, nid: &str, flag: &str) -> Result<(), Refusal> {
         if !FUNCTION_FLAGS.contains(&flag) {
             return refuse(format!(
@@ -563,7 +563,7 @@ impl Session {
         let entry = self.function_mut(nid)?;
         let params = entry.entry("params").or_insert_with(|| json!([]));
         if let Some(list) = params.as_array_mut() {
-            // Unnamed: a name needs a source, and a new parameter has none yet (decision-18).
+            // Unnamed: a name needs a source, and a new parameter has none yet (ps4-abi decision-18).
             list.push(json!({"type": "void *"}));
         }
         Ok(())

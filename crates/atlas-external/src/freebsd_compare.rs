@@ -1,25 +1,25 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A FreeBSD prototype held to a measurement (decision-15): where a page's parameters go on
+//! A FreeBSD prototype held to a measurement (ps4-abi decision-15): where a page's parameters go on
 //! x86-64, and each measured fact the page contradicts. [`crate::freebsd_man`] reads the pages;
-//! this module compares them. It is outside the measuring digest (ABI-147): nothing the ingest or
+//! this module compares them. It is outside the measuring digest (ps4-abi ABI-147): nothing the ingest or
 //! the sweep reaches names it, so a fix to the comparison is not a measuring change.
 
 use crate::freebsd_man::{Param, Prototype};
 
 /// Whether a type is passed in a vector register: a `float` or a `double`, not through a pointer.
-/// The one rule a names entry is classed by too (ABI-97, `names::is_vector`).
+/// The one rule a names entry is classed by too (ps4-abi ABI-97, `names::is_vector`).
 pub fn is_float(spelling: &str) -> bool {
     let words: Vec<&str> = spelling.split_whitespace().collect();
     !spelling.contains('*')
         && !spelling.contains('[')
         && words.iter().any(|w| *w == "float" || *w == "double")
-        // `long double` is x87's, passed in memory, never in a vector register (ABI-111).
+        // `long double` is x87's, passed in memory, never in a vector register (ps4-abi ABI-111).
         && !words.contains(&"long")
 }
 
-/// Where a parameter goes, as far as its spelling says (ABI-111): an integer register, a vector
+/// Where a parameter goes, as far as its spelling says (ps4-abi ABI-111): an integer register, a vector
 /// register, or somewhere this tool does not work out — a structure or a union passed by value, whose
 /// registers depend on its members, or a `long double`, passed in memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,9 +48,9 @@ pub fn place(spelling: &str) -> Place {
     }
 }
 
-/// The one integer-position rule, for a FreeBSD page and a names entry alike (ABI-111): which of
+/// The one integer-position rule, for a FreeBSD page and a names entry alike (ps4-abi ABI-111): which of
 /// `places`, a parameter list's in order, is integer argument `position`. The integer parameters
-/// are counted alone, a vector one taking no integer position (ABI-98); from a parameter whose place
+/// are counted alone, a vector one taking no integer position (ps4-abi ABI-98); from a parameter whose place
 /// is unknown on, no parameter has a known position.
 pub fn integer_index_of(places: impl IntoIterator<Item = Place>, position: usize) -> Option<usize> {
     let mut n = 0;
@@ -92,7 +92,7 @@ pub const PTHREAD_POINTERS: &[&str] = &[
 ];
 
 /// The typedefs FreeBSD's `sys/sys/signal.h` makes pointers, the same in every pinned tree (a test
-/// reads them there): `sig_t` is `__sighandler_t *` (ABI-147).
+/// reads them there): `sig_t` is `__sighandler_t *` (ps4-abi ABI-147).
 pub const SIGNAL_POINTERS: &[&str] = &["sig_t"];
 
 /// Whether a type is an address: a pointer, an array, or a function pointer. `jmp_buf`, `sigjmp_buf`
@@ -111,7 +111,7 @@ pub fn is_pointer(ty: &str) -> bool {
 }
 
 /// The aggregates FreeBSD passes by value that are one eightbyte of INTEGER class, so one integer
-/// register on amd64 (ABI-147): `union sigval` is an `int` and a `void *`. Every pinned tree's
+/// register on amd64 (ps4-abi ABI-147): `union sigval` is an `int` and a `void *`. Every pinned tree's
 /// header is held to that by a test, which lays each out with the pinned clang.
 pub const ONE_INTEGER_AGGREGATES: &[&str] = &["union sigval"];
 
@@ -153,7 +153,7 @@ fn stack_lines(ints: &[&Param], record: &serde_json::Value, variadic: bool) -> V
     out
 }
 
-/// What a return type is, for the width check of `F` (ABI-75).
+/// What a return type is, for the width check of `F` (ps4-abi ABI-75).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReturnWidth {
     Void,
@@ -183,10 +183,10 @@ pub fn return_width(ty: &str) -> Option<ReturnWidth> {
     }
 }
 
-/// Whether the return type `ty` agrees with a function's measured `returns` (ABI-18), or why not.
+/// Whether the return type `ty` agrees with a function's measured `returns` (ps4-abi ABI-18), or why not.
 /// A type of N bits agrees where every return measured is the function's own write of N bits.
 /// `void` agrees where every return measured is `by: none`, nothing written since entry, or where
-/// the function never returns (a forwarder of shape `call-ud2`, ABI-71). A return passed through
+/// the function never returns (a forwarder of shape `call-ud2`, ps4-abi ABI-71). A return passed through
 /// from a callee or a syscall has no width measured, so it agrees with nothing.
 pub fn return_disagreement(ty: &str, record: &serde_json::Value) -> Option<String> {
     let Some(width) = return_width(ty) else {
@@ -223,11 +223,11 @@ pub fn return_disagreement(ty: &str, record: &serde_json::Value) -> Option<Strin
 }
 
 /// Where a page's prototype contradicts the measurement of a function, each as a line naming the
-/// fact (decision-15). Empty when every fact measured agrees; a fact not measured contradicts
+/// fact (ps4-abi decision-15). Empty when every fact measured agrees; a fact not measured contradicts
 /// nothing. `record` is a function's record in `measured/`, overlaid with its corpora.
 pub fn disagreements(proto: &Prototype, record: &serde_json::Value) -> Vec<String> {
     let mut out = Vec::new();
-    // ABI-111: a parameter whose place is unknown leaves every register after it unknown, so the
+    // ps4-abi ABI-111: a parameter whose place is unknown leaves every register after it unknown, so the
     // page cannot be held to the measurement at all, and is no proposal.
     if let Some(p) = proto.params.iter().find(|p| place(&p.ty) == Place::Unknown) {
         out.push(format!(
@@ -244,7 +244,7 @@ pub fn disagreements(proto: &Prototype, record: &serde_json::Value) -> Vec<Strin
         .collect();
     let floats = proto.params.len() - ints.len();
     let n = ints.len() as u64;
-    // ABI-147: a floor above a variadic page's named parameters counts what its `...` supplies. On
+    // ps4-abi ABI-147: a floor above a variadic page's named parameters counts what its `...` supplies. On
     // amd64 an argument after `...` travels where a fixed one of its class would, so a callee
     // reading it from that register implements the variadic prototype.
     let variadic = proto.variadic;
@@ -316,7 +316,7 @@ pub fn disagreements(proto: &Prototype, record: &serde_json::Value) -> Vec<Strin
     out
 }
 
-/// What a page that agrees leaves for a person to know, each as a line (ABI-147): today a variadic
+/// What a page that agrees leaves for a person to know, each as a line (ps4-abi ABI-147): today a variadic
 /// page over a callee measured not variadic, which takes the `...` as fixed arguments. Such a callee
 /// is called correctly through the page's prototype on amd64, but it reads no argument past those
 /// its registers hold, and a `va_list` of its own is not there.

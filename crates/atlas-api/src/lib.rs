@@ -452,7 +452,7 @@ pub enum Part {
     Type,
 }
 
-/// A section of a FreeBSD page that may be carried onto the function's manual page (decision-40).
+/// A section of a FreeBSD page that may be carried onto the function's manual page (ps4-abi decision-40).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CarrySection {
@@ -519,7 +519,7 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         also: Vec<String>,
     },
-    /// The integer arity within the measured bounds (decision-39).
+    /// The integer arity within the measured bounds (ps4-abi decision-39).
     Arity {
         function: FunctionId,
         arity: u32,

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `names/<lib>.yaml`: read it, and refuse it when it contradicts a measurement. ABI-3, ported in
-//! ABI-14. `docs/names-schema.md` is the specification, including the table of every refusal.
+//! `names/<lib>.yaml`: read it, and refuse it when it contradicts a measurement. ps4-abi ABI-3, ported in
+//! ps4-abi ABI-14. `docs/names-schema.md` is the specification, including the table of every refusal.
 //!
 //! A names file may **add names**; it may not change a fact. ⚠ A function's name is verified
 //! against the binary, not against a list: the NID Sony's image exports is SHA-1 of the name with a
@@ -51,17 +51,17 @@ const FUNCTION_KEYS: &[&str] = &[
     "freebsd_page",
     "carry",
 ];
-/// An error a function returns, as a person lists it for its manual page (decision-33).
+/// An error a function returns, as a person lists it for its manual page (ps4-abi decision-33).
 const ERROR_KEYS: &[&str] = &["code", "text"];
-/// One section carried from FreeBSD's page, and the paragraphs of it chosen (decision-40).
+/// One section carried from FreeBSD's page, and the paragraphs of it chosen (ps4-abi decision-40).
 const CARRY_KEYS: &[&str] = &["section", "paragraphs"];
-/// A person's exact integer arity, within the measured bounds, with its source (decision-39).
+/// A person's exact integer arity, within the measured bounds, with its source (ps4-abi decision-39).
 const ARITY_KEYS: &[&str] = &["value", "sources"];
-/// The kinds of source a chosen arity may cite (decision-39): a FreeBSD page or `syscalls.master`
+/// The kinds of source a chosen arity may cite (ps4-abi decision-39): a FreeBSD page or `syscalls.master`
 /// line, a console run, or a reading of the code at an address. Never a measurement: a measurement
 /// that fixed the number would make it exact, and one that does not is what the choice is about.
 pub const ARITY_KINDS: &[&str] = &["freebsd", "console-run", "reading"];
-/// The most integer arguments the registers carry: what a chosen arity counts (decision-39), and the
+/// The most integer arguments the registers carry: what a chosen arity counts (ps4-abi decision-39), and the
 /// last value offered where a bound is missing.
 pub const MAX_INTEGER_ARITY: u64 = 6;
 const PARAM_KEYS: &[&str] = &["name", "type", "note", "unsure", "sources", "doc"];

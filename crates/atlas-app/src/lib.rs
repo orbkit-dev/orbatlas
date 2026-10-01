@@ -7,7 +7,7 @@
 //! [`workbench::Workbench`] holds every view of it a front end shows.
 //!
 //! ⚠ The measurement is held as a `Value` this type never hands out mutably, and the only file this
-//! crate writes is a [`NamesPath`], which cannot be built for anything under `measured/`. decision-1:
+//! crate writes is a [`NamesPath`], which cannot be built for anything under `measured/`. ps4-abi decision-1:
 //! a hand-edited measurement is indistinguishable from a guess.
 //!
 //! ⚠ It holds no rule of its own: an edit is refused by the code the check runs
@@ -51,7 +51,7 @@ use serde_json::{json, Map, Value};
 use crate::settings::Tools;
 
 /// A path this crate may write: a `.yaml` file directly inside a directory called `names`, or inside
-/// another platform's directory in it (`names/ps5/`, decision-29 §2b), with no `measured` anywhere
+/// another platform's directory in it (`names/ps5/`, ps4-abi decision-29 §2b), with no `measured` anywhere
 /// in it. The only way to reach [`Session::save`]'s write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamesPath(PathBuf);
@@ -107,7 +107,7 @@ fn refuse<T>(msg: impl Into<String>) -> Result<T, Refusal> {
 }
 
 /// Why a file was not saved: changed on disk since it was read, which the person may confirm
-/// overwriting (ABI-98), or refused for any other reason.
+/// overwriting (ps4-abi ABI-98), or refused for any other reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveRefusal {
     /// `shown` changed on disk since it was read ([`CHANGED_ON_DISK`]).
@@ -143,7 +143,7 @@ impl From<SaveRefusal> for Refusal {
     }
 }
 
-/// Why FreeBSD proposes no layout for a measured key (decision-20).
+/// Why FreeBSD proposes no layout for a measured key (ps4-abi decision-20).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutRefusal {
     /// The key is no measured layout of an argument.
@@ -208,7 +208,7 @@ pub enum Part {
     Offset,
 }
 
-/// An entry of the names file a source is written on (decision-18): the function or structure the
+/// An entry of the names file a source is written on (ps4-abi decision-18): the function or structure the
 /// selection names, or one of its parameters or fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -217,22 +217,22 @@ pub enum Sourced {
     Param(usize),
     Structure,
     Field(usize),
-    /// The function's chosen arity, whose sources live inside `arity` (decision-39).
+    /// The function's chosen arity, whose sources live inside `arity` (ps4-abi decision-39).
     Arity,
 }
 
-/// What the arity step offers (decision-39, [`Session::arity_choice`]).
+/// What the arity step offers (ps4-abi decision-39, [`Session::arity_choice`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ArityChoice {
     /// The values a person may choose: the measured floor to ceiling, 0 or 6 where one is missing.
     pub values: Vec<u64>,
     /// `floor 2 .. ceiling 3`.
     pub bounds: String,
-    /// The number the measurement fixes on its own, where it does (decision-14).
+    /// The number the measurement fixes on its own, where it does (ps4-abi decision-14).
     pub exact: Option<u64>,
     /// Why the measurement does not fix it, where it does not.
     pub open: Option<String>,
-    /// The value names/ gives; its sources as serve labels them (ABI-136.16), each part they back
+    /// The value names/ gives; its sources as serve labels them (ps4-abi ABI-136.16), each part they back
     /// with its source, and `["arity"]` where a chosen value has none.
     pub chosen: Option<u64>,
     pub cited: Vec<crate::cite::Cited>,
@@ -280,42 +280,42 @@ fn unsource(entry: &mut Map<String, Value>, parts: &[Value]) {
     }
 }
 
-/// One library of the session (doc-5 §3.6): its measurement, its names document and where it is
+/// One library of the session (ps4-abi doc-5 §3.6): its measurement, its names document and where it is
 /// written, its export names and its hints. Each is held to its own measurement.
 struct Library {
     /// The measurement as `generate::measured_for` lays it over, or as handed in.
     measured: Value,
     /// The image's measurement as read, before any corpus or console run is laid over it, and the
-    /// console's: what check reads, as `ps4-abi check` reads them (ABI-111). As handed in, the
+    /// console's: what check reads, as `ps4-abi check` reads them (ps4-abi ABI-111). As handed in, the
     /// measurement and no console.
     image: Value,
     hardware: Option<Value>,
     names: Map<String, Value>,
     preamble: String,
-    /// The comments in the body of the file, put back where they were on save (ABI-98).
+    /// The comments in the body of the file, put back where they were on save (ps4-abi ABI-98).
     comments: names::Comments,
     path: NamesPath,
     /// The file as it was when read or last written, `None` where there was none: a save refuses to
-    /// overwrite a file that no longer is this (ABI-98).
+    /// overwrite a file that no longer is this (ps4-abi ABI-98).
     on_disk: Option<String>,
     /// The file as the last save refused over a change on disk found it: what `Y` confirms
-    /// overwriting, and nothing else (ABI-111).
+    /// overwriting, and nothing else (ps4-abi ABI-111).
     reported: Option<Option<String>>,
     dirty: bool,
-    /// Function names from ps4libdoc, each already checked against its NID (decision-8).
+    /// Function names from ps4libdoc, each already checked against its NID (ps4-abi decision-8).
     known: std::collections::BTreeMap<String, atlas_external::ps4libdoc::Known>,
-    /// `ps4-abi hints` output for this library (ABI-42): per NID, the strings naming it and the
+    /// `ps4-abi hints` output for this library (ps4-abi ABI-42): per NID, the strings naming it and the
     /// parameter names its callers' log strings tie to a position.
     hints: Value,
     /// Changes with every edit, and is never the same in two libraries: what a drawing's cache is
-    /// keyed on (ABI-67).
+    /// keyed on (ps4-abi ABI-67).
     revision: u64,
     /// Every caller corpus of the library as read, and what a console run holds per layout: the
-    /// progress model's inputs beyond the overlaid measurement (ABI-105).
+    /// progress model's inputs beyond the overlaid measurement (ps4-abi ABI-105).
     corpora: Vec<Value>,
     console: std::collections::BTreeMap<String, Option<String>>,
     /// The platform's firmwares that hold a root, oldest first; the last is the declared version,
-    /// whose measurement is `measured` (decision-29 §0, §3). Empty for a library handed in, which is
+    /// whose measurement is `measured` (ps4-abi decision-29 §0, §3). Empty for a library handed in, which is
     /// its own reference.
     firmwares: Vec<String>,
     /// Each older root's measurement of the library as the generator reads it, oldest first.
@@ -323,7 +323,7 @@ struct Library {
     /// The platform, and the firmware of its reference root, which a launch selects.
     platform: String,
     reference: String,
-    /// Each image's annotations file (decision-38), where the session was given the directory.
+    /// Each image's annotations file (ps4-abi decision-38), where the session was given the directory.
     annotations: Vec<annotations::File>,
 }
 
@@ -370,7 +370,7 @@ impl Library {
     /// `names_text` of `None` starts an empty document.
     fn new(path: NamesPath, measured: Value, names_text: Option<&str>) -> Result<Library, String> {
         let library = measured["library"].as_str().unwrap_or("").to_string();
-        // ABI-98: a names file is its library's, by its path and by what it says, before any edit.
+        // ps4-abi ABI-98: a names file is its library's, by its path and by what it says, before any edit.
         let stem = path.as_path().file_stem().and_then(|s| s.to_str());
         if library.is_empty() || stem != Some(library.as_str()) {
             return Err(format!(
@@ -425,7 +425,7 @@ impl Library {
         })
     }
 
-    /// Every image's annotations file under `root` (decision-38): the declared version's and each
+    /// Every image's annotations file under `root` (ps4-abi decision-38): the declared version's and each
     /// older root's, each opened for its own image, an absent file as an empty one.
     fn attach_annotations(&mut self, root: &Path) -> Result<(), String> {
         // The image's own firmware, as its measurement records it: the root's where it has one.
@@ -461,7 +461,7 @@ impl Library {
     }
 
     /// `library`'s measurement in the newest root of the platform whose reference root is
-    /// `measured_dir`, as the generator reads it, every older root's beside it (decision-29 §3), and
+    /// `measured_dir`, as the generator reads it, every older root's beside it (ps4-abi decision-29 §3), and
     /// the names file at `path`, which need not exist yet.
     fn open(path: NamesPath, measured_dir: &Path, library: &str) -> Result<Library, String> {
         let (platform, roots) = atlas_generate::roots::of_platform_dir(measured_dir, library)?;
@@ -493,7 +493,7 @@ impl Library {
     }
 
     /// What differs between the names file as it was read or last written and the names now
-    /// (ABI-136.8); a file that does not parse any more counts as the document a new one starts as.
+    /// (ps4-abi ABI-136.8); a file that does not parse any more counts as the document a new one starts as.
     fn unsaved(&self) -> unsaved::File {
         let before = self
             .on_disk
@@ -510,7 +510,7 @@ impl Library {
 
     /// Every unsaved edit dropped: the names file read again as it is on disk now, or an empty
     /// document where there is none, as [`Library::new`] reads it; a new revision, so every view
-    /// built on the edits is built again (ABI-136.6). Nothing is written.
+    /// built on the edits is built again (ps4-abi ABI-136.6). Nothing is written.
     fn discard(&mut self) -> Result<(), String> {
         let now = on_disk(&self.path)?;
         let fresh = Library::new(self.path.clone(), self.measured.clone(), now.as_deref())?;
@@ -524,7 +524,7 @@ impl Library {
         Ok(())
     }
 
-    /// The declared version: the newest root's firmware (decision-29 §3).
+    /// The declared version: the newest root's firmware (ps4-abi decision-29 §3).
     fn declared(&self) -> &str {
         self.firmwares.last().unwrap_or(&self.reference)
     }
@@ -535,9 +535,9 @@ impl Library {
     }
 
     /// What `ps4-abi check` says of the names now: over the image's measurement, every corpus and the
-    /// console's, as the CLI reads them (ABI-111).
+    /// console's, as the CLI reads them (ps4-abi ABI-111).
     ///
-    /// Over every version (decision-29 §2, ABI-117): the declared one, each older root and every
+    /// Over every version (ps4-abi decision-29 §2, ABI-117): the declared one, each older root and every
     /// SDK arm, each entry as it applies there; what an older version contradicts of an unscoped
     /// entry is pending, in `differs`.
     fn report(&self, tools: &Tools) -> names::Report {
@@ -565,7 +565,7 @@ impl Library {
     /// Write the names file, and only when it contradicts nothing measured: a file `ps4-abi check`
     /// refuses would break the build of every header generated from it. ⚠ And only over the file
     /// this library read, unless `overwrite` says the person confirmed overwriting a change made
-    /// since (ABI-98), and then only the change the refusal reported (ABI-111). The one filesystem
+    /// since (ps4-abi ABI-98), and then only the change the refusal reported (ps4-abi ABI-111). The one filesystem
     /// write in this crate, and atomic: see [`write_atomically`]. `faults` is what `check` says of
     /// the names, as [`Session::check_faults`] has it, or why it could not say.
     fn save_checked(
@@ -574,7 +574,7 @@ impl Library {
         faults: Result<Vec<Fault>, String>,
     ) -> Result<(), SaveRefusal> {
         let shown = self.path.as_path().display().to_string();
-        // ABI-111: the rename would put a regular file where the link was, so a link is refused.
+        // ps4-abi ABI-111: the rename would put a regular file where the link was, so a link is refused.
         if std::fs::symlink_metadata(self.path.as_path()).is_ok_and(|m| m.file_type().is_symlink())
         {
             return Err(Refusal(format!(
@@ -598,7 +598,7 @@ impl Library {
         }
         let text = self.render();
         // The disk is read once, after the check and the render and right before the write, so
-        // what is written replaces exactly what was compared (ABI-111). A change since this library
+        // what is written replaces exactly what was compared (ps4-abi ABI-111). A change since this library
         // read the file is overwritten only when it is the change a refusal reported and the person
         // confirmed: a later change is refused again.
         let now = on_disk(&self.path).map_err(Refusal)?;
@@ -634,7 +634,7 @@ fn on_disk_at(path: &Path) -> Result<Option<String>, String> {
 }
 
 /// `text` written to a temporary file beside `path`, flushed to the disk, then renamed over `path`:
-/// a kill or a full disk mid-save leaves the old file whole, never a truncated one (ABI-98). The
+/// a kill or a full disk mid-save leaves the old file whole, never a truncated one (ps4-abi ABI-98). The
 /// temporary file is removed when anything fails.
 fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
@@ -666,7 +666,7 @@ fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The hints `ps4-abi hints` wrote at `path` (ABI-42), refused when they are another library's.
+/// The hints `ps4-abi hints` wrote at `path` (ps4-abi ABI-42), refused when they are another library's.
 fn read_hints(path: &Path, measured: &Value) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let doc: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -680,10 +680,10 @@ fn read_hints(path: &Path, measured: &Value) -> Result<Value, String> {
 struct Catalog {
     names_dir: PathBuf,
     measured_dir: PathBuf,
-    /// `~/.cache/ps4-abi-hints`, when hints are read (ABI-42).
+    /// `~/.cache/ps4-abi-hints`, when hints are read (ps4-abi ABI-42).
     hints_dir: Option<PathBuf>,
     /// PS4's reference root and names directory, which another platform's sit under as `ps5/`
-    /// (decision-29 §1, §2b).
+    /// (ps4-abi decision-29 §1, §2b).
     base: (PathBuf, PathBuf),
 }
 
@@ -696,7 +696,7 @@ pub struct Whole {
     pub params: Vec<(Option<String>, String, Value)>,
 }
 
-/// One of FreeBSD's pages for a function, whole (ABI-66): the trees that give it alike, the page
+/// One of FreeBSD's pages for a function, whole (ps4-abi ABI-66): the trees that give it alike, the page
 /// relative to them, and its mdoc source.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Manual {
@@ -711,7 +711,7 @@ pub struct Manual {
 pub const FUNCTION_FLAGS: &[&str] = &["unsure", "variadic", "ready"];
 
 /// What a FreeBSD page shown for a Sony function is: it agrees with the measurement in shape, not in
-/// behaviour (decision-15).
+/// behaviour (ps4-abi decision-15).
 pub const FREEBSD_AGREES: &str = "⚠ It agrees with the measurement in shape — arity, classes, \
      variadic — not in behaviour: Sony's function may do something else (decision-15).";
 
@@ -720,25 +720,25 @@ type Pages = std::collections::BTreeMap<String, Vec<atlas_external::freebsd_man:
 /// A tree's prototype with its source, where it agrees with the measurement; else what it contradicts.
 pub type Proposal = Result<(atlas_external::freebsd_man::Prototype, String), Vec<String>>;
 
-/// Where a suggested parameter name comes from (doc-5 §3.4), declared in the order the origins
+/// Where a suggested parameter name comes from (ps4-abi doc-5 §3.4), declared in the order the origins
 /// rank: docs/names-schema.md, "One list of suggestions per argument".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Origin {
-    /// FreeBSD's manual page for the function, agreeing with its measurement (decision-15).
+    /// FreeBSD's manual page for the function, agreeing with its measurement (ps4-abi decision-15).
     FreeBsdPage,
-    /// The argument reaches a syscall, whose parameter `syscalls.master` names (ABI-53).
+    /// The argument reaches a syscall, whose parameter `syscalls.master` names (ps4-abi ABI-53).
     FlowSyscall,
     /// The argument reaches a function whose FreeBSD page, agreeing with its measurement, names it.
     FlowPage,
     /// The argument reaches a function whose names entry gives the parameter a sourced name.
     FlowNames,
     /// The argument reaches, whole, an import from libc itself whose FreeBSD page names it; nothing
-    /// measures the import, so nothing checks the page (ABI-163).
+    /// measures the import, so nothing checks the page (ps4-abi ABI-163).
     FlowPageUnchecked,
     /// The argument reaches ioctl's third parameter, whose size and direction the command at the
-    /// call encodes (ABI-163).
+    /// call encodes (ps4-abi ABI-163).
     FlowIoctl,
-    /// A Sony log string ties the word to the argument (ABI-42).
+    /// A Sony log string ties the word to the argument (ps4-abi ABI-42).
     SonyString,
 }
 
@@ -780,7 +780,7 @@ impl Origin {
 }
 
 /// One origin's backing of a suggestion: the source taking it writes, exactly as written
-/// (decision-18), and the note it adds.
+/// (ps4-abi decision-18), and the note it adds.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Backing {
     pub origin: Origin,
@@ -794,7 +794,7 @@ pub struct Backing {
     pub note: Option<String>,
 }
 
-/// One name proposed for an argument, with every origin that proposes it (doc-5 §3.4).
+/// One name proposed for an argument, with every origin that proposes it (ps4-abi doc-5 §3.4).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Suggestion {
     /// 1-based, as shown and as keyed: `1`–`9`.
@@ -817,23 +817,23 @@ impl Suggestion {
     }
 }
 
-/// Several libraries, one of them current (doc-5 §3.6, ABI-64). Every method but those that name a
+/// Several libraries, one of them current (ps4-abi doc-5 §3.6, ABI-64). Every method but those that name a
 /// library works on the current one; the others are opened on demand, when a jump or a call's flow
 /// leads to one, and keep their edits until saved.
 pub struct Session {
     /// The current library.
     lib: Library,
     /// Every other library opened, by name, or why it could not be: loaded lazily, by a jump
-    /// ([`Self::switch_to`]) or by a flow proposal that reaches it (ABI-53).
+    /// ([`Self::switch_to`]) or by a flow proposal that reaches it (ps4-abi ABI-53).
     others: std::cell::RefCell<std::collections::BTreeMap<String, Result<Library, String>>>,
     /// Where an unopened library is found; `None` when the session was built from parts.
     catalog: Option<Catalog>,
-    /// FreeBSD's manual pages at the pinned commit, by function name (decision-15), and the commit.
-    /// Each pinned tree's pages, by label, in pins.toml's order (ABI-49).
+    /// FreeBSD's manual pages at the pinned commit, by function name (ps4-abi decision-15), and the commit.
+    /// Each pinned tree's pages, by label, in pins.toml's order (ps4-abi ABI-49).
     freebsd: Vec<(String, Pages)>,
-    /// Each pinned tree's root, by label, where its pages are read whole (ABI-66).
+    /// Each pinned tree's root, by label, where its pages are read whole (ps4-abi ABI-66).
     freebsd_roots: Vec<(String, PathBuf)>,
-    /// FreeBSD's syscall table from the first pinned tree, with its commit (ABI-53).
+    /// FreeBSD's syscall table from the first pinned tree, with its commit (ps4-abi ABI-53).
     syscalls: Option<(
         String,
         std::collections::BTreeMap<u64, atlas_external::freebsd::Syscall>,
@@ -841,23 +841,23 @@ pub struct Session {
     /// external/ps4libdoc, for the names of another library's exports.
     external: Option<PathBuf>,
     /// ps4libdoc's names for the exports of each library of libc's own nothing measures, read once
-    /// (ABI-163).
+    /// (ps4-abi ABI-163).
     unmeasured_known: std::cell::RefCell<Known>,
     /// The pinned FreeBSD trees whose headers propose a layout's fields, in pins.toml's order, and
-    /// the pinned LLVM's bin directory that lays them out (decision-20).
+    /// the pinned LLVM's bin directory that lays them out (ps4-abi decision-20).
     headers: Option<(Vec<atlas_external::Tree>, PathBuf)>,
     /// The same trees as the decompiler's libc prototypes resolve their types, each read once.
     types: Option<atlas_external::freebsd_layout::PinnedTypes>,
-    /// FreeBSD's one-line descriptions as the generator reads them (decision-24), or why they were
+    /// FreeBSD's one-line descriptions as the generator reads them (ps4-abi decision-24), or why they were
     /// not loaded, which `b` says rather than showing a block the header does not carry.
     docs: Result<atlas_external::freebsd_doc::Docs, String>,
     /// Every tag of every console run in hardware/ that names the function it called, read once
-    /// (decision-26).
+    /// (ps4-abi decision-26).
     runs: std::cell::OnceCell<Vec<atlas_measure::hardware::RunCall>>,
-    /// The version looked at (decision-29 §7): the reference at every launch, kept for the session
+    /// The version looked at (ps4-abi decision-29 §7): the reference at every launch, kept for the session
     /// and across libraries.
     selection: atlas_generate::versions::Selection,
-    /// annotations/ (decision-38): every library opened reads its images' files from there.
+    /// annotations/ (ps4-abi decision-38): every library opened reads its images' files from there.
     annotations_root: Option<PathBuf>,
     /// The pinned tools: the headers and constant families check holds the names to.
     tools: Tools,
@@ -867,10 +867,10 @@ const NO_DOCS: &str =
     "FreeBSD's descriptions (pins.toml's trees, external/freebsd-man) were not loaded";
 
 /// A structure from one pinned tree and the fields it proposes, where the measured layout agrees
-/// with it; else every way it disagrees (decision-20).
+/// with it; else every way it disagrees (ps4-abi decision-20).
 pub type LayoutProposal = Result<(atlas_external::freebsd_layout::Layout, Vec<Value>), Vec<String>>;
 
-/// Why a structure already named may be the type of a pointer parameter (ABI-48), strongest first.
+/// Why a structure already named may be the type of a pointer parameter (ps4-abi ABI-48), strongest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Kinship {
     /// A caller passed one object to this parameter and to a layout the structure binds, in one
@@ -880,7 +880,7 @@ pub enum Kinship {
     SameFreeBsdType,
 }
 
-/// One piece of evidence, with the source binding on it writes (decision-18).
+/// One piece of evidence, with the source binding on it writes (ps4-abi decision-18).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Kin {
     pub kind: Kinship,
@@ -889,7 +889,7 @@ pub struct Kin {
     pub source: Value,
 }
 
-/// A structure already named that may be a pointer parameter's type (ABI-48): its evidence, and
+/// A structure already named that may be a pointer parameter's type (ps4-abi ABI-48): its evidence, and
 /// whether its fields agree with the parameter's layout too, which is a filter and never evidence.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Candidate {
@@ -903,7 +903,7 @@ pub struct Candidate {
     pub contradictions: Vec<String>,
 }
 
-/// The parameter of a FreeBSD prototype that is integer argument `position` (ABI-98).
+/// The parameter of a FreeBSD prototype that is integer argument `position` (ps4-abi ABI-98).
 fn page_param(
     params: &[atlas_external::freebsd_man::Param],
     position: usize,
@@ -912,7 +912,7 @@ fn page_param(
         .and_then(|i| params.get(i))
 }
 
-/// The parameter of a whole prototype that is integer argument `position` (ABI-98).
+/// The parameter of a whole prototype that is integer argument `position` (ps4-abi ABI-98).
 fn whole_param(whole: &Whole, position: usize) -> Option<&(Option<String>, String, Value)> {
     atlas_external::freebsd_compare::integer_index(
         whole.params.iter().map(|p| p.1.as_str()),
@@ -921,7 +921,7 @@ fn whole_param(whole: &Whole, position: usize) -> Option<&(Option<String>, Strin
     .and_then(|i| whole.params.get(i))
 }
 
-/// ` — pending, waiting for exact arity: a; b`, or nothing for no missing bound (ABI-97, option D).
+/// ` — pending, waiting for exact arity: a; b`, or nothing for no missing bound (ps4-abi ABI-97, option D).
 fn pending_words(missing: &[String]) -> String {
     if missing.is_empty() {
         String::new()
@@ -944,7 +944,7 @@ fn fmt_value(v: &Value) -> String {
 /// ps4libdoc's names by library, then by NID.
 type Known = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
-/// The libraries an argument's flow reaches (ABI-143): the current one, and each other opened on
+/// The libraries an argument's flow reaches (ps4-abi ABI-143): the current one, and each other opened on
 /// demand, as a jump opens it.
 impl atlas_generate::flows::Libraries for Session {
     fn with(&self, library: &str, f: &mut dyn FnMut(&atlas_generate::flows::View)) {
@@ -959,7 +959,7 @@ impl atlas_generate::flows::Libraries for Session {
         });
     }
 
-    /// ps4libdoc's name for an export of libc's own (ABI-163), which no measured/ file holds: its
+    /// ps4libdoc's name for an export of libc's own (ps4-abi ABI-163), which no measured/ file holds: its
     /// module in the console's library directories, then the known names, each hashed.
     fn known(&self, library: &str, nid: &str) -> Option<String> {
         if !atlas_generate::libc_report::LIBC_LIBRARIES.contains(&library) {
@@ -1002,7 +1002,7 @@ impl Session {
             .unwrap_or(Path::new("."))
             .to_path_buf();
         let lib = Library::open(path, measured_dir, library)?;
-        // decision-29 §1, §2b: PS4's root and names directory, which another platform's sit under.
+        // ps4-abi decision-29 §1, §2b: PS4's root and names directory, which another platform's sit under.
         let base = if lib.platform == atlas_shared::measured::DEFAULT_PLATFORM {
             (measured_dir.to_path_buf(), names_dir.clone())
         } else {
@@ -1064,7 +1064,7 @@ impl Session {
         })
     }
 
-    /// annotations/ (decision-38): the current library's images' files read from `root` now, and
+    /// annotations/ (ps4-abi decision-38): the current library's images' files read from `root` now, and
     /// every library opened later's from there too.
     pub fn with_annotations(mut self, root: &Path) -> Result<Session, String> {
         self.lib.attach_annotations(root)?;
@@ -1089,7 +1089,7 @@ impl Session {
     }
 
     /// The directory `ps4-abi hints` writes (`~/.cache/ps4-abi-hints`): every library opened later
-    /// reads its hints from there, where it has any (ABI-42).
+    /// reads its hints from there, where it has any (ps4-abi ABI-42).
     pub fn with_hints_dir(mut self, dir: &Path) -> Session {
         if let Some(c) = self.catalog.as_mut() {
             c.hints_dir = Some(dir.to_path_buf());
@@ -1099,7 +1099,7 @@ impl Session {
 }
 
 /// `key` added to the layouts `entry` binds, and `source` as the binding's, replacing an older
-/// source binding the same key (decision-22).
+/// source binding the same key (ps4-abi decision-22).
 fn bind(entry: &mut Map<String, Value>, key: &str, source: Value) {
     let keys: Vec<Value> = match entry.remove("measured") {
         Some(Value::String(k)) => vec![json!(k)],

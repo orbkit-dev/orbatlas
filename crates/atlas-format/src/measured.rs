@@ -108,10 +108,10 @@ pub struct Measured {
     /// The pinned inputs it was measured with.
     #[serde(default)]
     pub pins: Vec<Pin>,
-    /// The library's other images, measured beside this one (ABI-149), by file name.
+    /// The library's other images, measured beside this one (ps4-abi ABI-149), by file name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_images: Option<BTreeMap<String, OtherImage>>,
-    /// The image's global data and the accesses to it (ABI-76).
+    /// The image's global data and the accesses to it (ps4-abi ABI-76).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub globals: Option<Globals>,
     /// `reproduce`, `caller_relocations`.
@@ -139,7 +139,7 @@ pub struct Pin {
     pub rest: Map<String, Value>,
 }
 
-/// An other image of the library (ABI-149, ABI-154): the image, and what it is to a program.
+/// An other image of the library (ps4-abi ABI-149, ABI-154): the image, and what it is to a program.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OtherImage {
     #[serde(flatten)]
@@ -162,7 +162,7 @@ impl OtherImage {
     }
 }
 
-/// The image's global data (ABI-76): each address, and the accesses to it.
+/// The image's global data (ps4-abi ABI-76): each address, and the accesses to it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Globals {
     #[serde(default)]
@@ -241,19 +241,19 @@ pub struct Function {
     /// Every `ret` the run reached, and what it returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub returns: Option<Vec<Return>>,
-    /// How the callers used the return value (ABI-28).
+    /// How the callers used the return value (ps4-abi ABI-28).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_use: Option<ReturnUse>,
-    /// The errno-wrapper template (ABI-43, ABI-92).
+    /// The errno-wrapper template (ps4-abi ABI-43, ABI-92).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errno_wrapper: Option<ErrnoWrapper>,
-    /// The SDK gates the function branches on (ABI-121).
+    /// The SDK gates the function branches on (ps4-abi ABI-121).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sdk_gates: Option<Gates>,
     /// What a use in the function showed each argument to be (`pointer`, `int`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub classes: Option<Vec<Class>>,
-    /// What the callers passed each argument as (ABI-41).
+    /// What the callers passed each argument as (ps4-abi ABI-41).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_classes: Option<Vec<Class>>,
     /// The width each argument was read at.
@@ -286,7 +286,7 @@ pub struct Function {
     /// Where each argument register was used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uses: Option<Uses>,
-    /// The usage protocol: what the callers call before and after it (ABI-54).
+    /// The usage protocol: what the callers call before and after it (ps4-abi ABI-54).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
     /// Each call site the callers' facts rest on, untyped: its readers count them.
@@ -295,18 +295,18 @@ pub struct Function {
     /// What the run did not establish, by fact: a sentence, or a list of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_established: Option<Map<String, Value>>,
-    /// The other image the record comes from, when the base image lacks it (ABI-149).
+    /// The other image the record comes from, when the base image lacks it (ps4-abi ABI-149).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only_in: Option<String>,
-    /// What each other image shows of it (ABI-149).
+    /// What each other image shows of it (ps4-abi ABI-149).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_images: Option<BTreeMap<String, Verdict>>,
-    /// ⚠ Laid over by the generator, never in a measured/ file: what older roots show (decision-29
+    /// ⚠ Laid over by the generator, never in a measured/ file: what older roots show (ps4-abi decision-29
     /// §3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versions: Option<Versions>,
     /// ⚠ Laid over by the checker and the generator, never in a measured/ file: each caller
-    /// corpus's usage protocol, strongest first (ABI-54).
+    /// corpus's usage protocol, strongest first (ps4-abi ABI-54).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_by_corpus: Option<Vec<Value>>,
     #[serde(flatten)]
@@ -315,7 +315,7 @@ pub struct Function {
 
 impl Function {
     /// The class argument `i` was shown to have, `pointer` or `int`: by a use in the callee, or
-    /// where the callee showed nothing, as its callers passed it (ABI-41). Never `unknown`.
+    /// where the callee showed nothing, as its callers passed it (ps4-abi ABI-41). Never `unknown`.
     pub fn class_of(&self, i: u64) -> Option<&str> {
         class_in(&self.classes, i).or_else(|| class_in(&self.caller_classes, i))
     }
@@ -614,7 +614,7 @@ pub struct UseSite {
     pub rest: Map<String, Value>,
 }
 
-/// The usage protocol (ABI-54): what the callers call before and after the function.
+/// The usage protocol (ps4-abi ABI-54): what the callers call before and after the function.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -636,7 +636,7 @@ pub struct Neighbour {
     pub rest: Map<String, Value>,
 }
 
-/// What an other image shows of a function or a layout (ABI-149).
+/// What an other image shows of a function or a layout (ps4-abi ABI-149).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Verdict {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -647,7 +647,7 @@ pub struct Verdict {
     pub rest: Map<String, Value>,
 }
 
-/// What older roots show of a function, as the generator lays it over (decision-29 §3).
+/// What older roots show of a function, as the generator lays it over (ps4-abi decision-29 §3).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Versions {
     /// The lowest firmware that exports it, where an older root lacks it.
@@ -708,17 +708,17 @@ pub struct Floor {
     /// The route the fact came by (a forwarder's callee, a thin wrapper's syscall).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
-    /// FreeBSD's syscall table raised it (ABI-89, decision-28): see
+    /// FreeBSD's syscall table raised it (ps4-abi ABI-89, decision-28): see
     /// [`corroborated_floor`](atlas_shared::measured::corroborated_floor).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_table: Option<KernelTable>,
-    /// What of it uses through memory give (ABI-125).
+    /// What of it uses through memory give (ps4-abi ABI-125).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub through_memory: Option<ThroughMemory>,
-    /// What of it reads as an operand give (ABI-130).
+    /// What of it reads as an operand give (ps4-abi ABI-130).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub through_operands: Option<ThroughOperands>,
-    /// A run that answered calls instead of running them (ABI-144): the calls it answered.
+    /// A run that answered calls instead of running them (ps4-abi ABI-144): the calls it answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered_calls: Option<Vec<AnsweredCall>>,
     /// The ordinary run's floor beside the planted one, `null` where it saw none.
@@ -734,7 +734,7 @@ pub struct Floor {
     pub rest: Map<String, Value>,
 }
 
-/// What a floor owes FreeBSD's syscall table (ABI-89, decision-28).
+/// What a floor owes FreeBSD's syscall table (ps4-abi ABI-89, decision-28).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KernelTable {
     /// What the function's own code gives, `null` where it gives none.
@@ -774,7 +774,7 @@ pub struct KernelSyscall {
     pub rest: Map<String, Value>,
 }
 
-/// What a floor owes stores passed on by address (ABI-125).
+/// What a floor owes stores passed on by address (ps4-abi ABI-125).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThroughMemory {
     /// What the uses in registers give.
@@ -820,7 +820,7 @@ pub struct UseTarget {
     pub rest: Map<String, Value>,
 }
 
-/// What a floor owes reads as an operand (ABI-130).
+/// What a floor owes reads as an operand (ps4-abi ABI-130).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThroughOperands {
     /// What the other uses in registers give.
@@ -851,7 +851,7 @@ pub struct OperandArgument {
     pub rest: Map<String, Value>,
 }
 
-/// A call a run answered with 0 instead of running it (ABI-144).
+/// A call a run answered with 0 instead of running it (ps4-abi ABI-144).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnsweredCall {
     pub at: String,
@@ -918,7 +918,7 @@ impl Return {
     }
 }
 
-/// How the callers used the return value (ABI-28).
+/// How the callers used the return value (ps4-abi ABI-28).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReturnUse {
     /// By width in bits, how many sites read rax at it.
@@ -935,7 +935,7 @@ pub struct ReturnUse {
     pub rest: Map<String, Value>,
 }
 
-/// The errno-wrapper template (ABI-43): the callee's result, or `0x80020000 | errno`.
+/// The errno-wrapper template (ps4-abi ABI-43): the callee's result, or `0x80020000 | errno`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ErrnoWrapper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -950,7 +950,7 @@ pub struct ErrnoWrapper {
     pub rest: Map<String, Value>,
 }
 
-/// The SDK gates a function branches on, and what each arm does (ABI-121).
+/// The SDK gates a function branches on, and what each arm does (ps4-abi ABI-121).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Gates {
     #[serde(default)]
@@ -1040,13 +1040,13 @@ pub struct Structure {
     pub accesses: Vec<Access>,
     #[serde(default)]
     pub holes: Vec<Hole>,
-    /// How far the call wrote (ABI-151).
+    /// How far the call wrote (ps4-abi ABI-151).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_extent: Option<Extent>,
-    /// How far any access reached (ABI-151).
+    /// How far any access reached (ps4-abi ABI-151).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_extent: Option<Extent>,
-    /// Pairs of layouts one object was passed to (ABI-48).
+    /// Pairs of layouts one object was passed to (ps4-abi ABI-48).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_objects: Option<SharedObjects>,
     /// `below_pointer` for accesses that end below the pointer, which give no size.
@@ -1055,7 +1055,7 @@ pub struct Structure {
     /// What the callers wrote into the object before the call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_writes: Option<CallerWrites>,
-    /// The other image the layout comes from, when the base image lacks it (ABI-149).
+    /// The other image the layout comes from, when the base image lacks it (ps4-abi ABI-149).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only_in: Option<String>,
     /// ⚠ Laid over from a console's run (atlas-choices' `hardware_overlay`), never in a measured/
@@ -1188,14 +1188,14 @@ pub struct Extent {
     #[serde(flatten)]
     pub basis: Basis,
     /// ⚠ Laid over from a console's run (atlas-choices' `hardware_overlay`), never in a measured/
-    /// file: the runs that sized it, for an exact size a console measured (decision-9).
+    /// file: the runs that sized it, for an exact size a console measured (ps4-abi decision-9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub console: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
 
-/// The layouts one object was passed to (ABI-48).
+/// The layouts one object was passed to (ps4-abi ABI-48).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SharedObjects {
     #[serde(default)]

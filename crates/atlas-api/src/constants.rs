@@ -1,4 +1,4 @@
-//! ATL-2.6: the constants view's types (decision-41 of ps4-abi). A set names the values of a type,
+//! ATL-2.6: the constants view's types (ps4-abi decision-41 of ps4-abi). A set names the values of a type,
 //! a parameter, a field or a return; its values come from a FreeBSD header by prefix or are a
 //! person's, each with its source; a value callers pass that no name covers is a gap.
 

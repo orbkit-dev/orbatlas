@@ -72,7 +72,7 @@ pub struct Expect {
 }
 
 /// Supplied by the caller, not observed: how many arguments the kernel reads for a syscall
-/// number. See decision-1 for why a syscall alone establishes nothing without it.
+/// number. See ps4-abi decision-4 (sigprobe's decision-1) for why a syscall alone establishes nothing without it.
 pub type KernelArity = &'static [(u64, usize)];
 
 pub struct Fixture {

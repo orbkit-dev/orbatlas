@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-162: a call of an import from libc itself (libSceLibcInternal), which nothing measures, gets
+//! ps4-abi ABI-162: a call of an import from libc itself (libSceLibcInternal), which nothing measures, gets
 //! FreeBSD's page's prototype in the C, marked as not checked against a measurement. The controls:
 //! the same import from another library, and a name for its NID that does not hash to it, keep
 //! Ghidra's guess. ⚠ A missing decomp, the toolchain or the pinned FreeBSD tree is a failure, never

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/callers/<id>/<lib>.json` (schema `ps4-abi-callers/2`, decision-10) as a reader reads
+//! `measured/callers/<id>/<lib>.json` (schema `ps4-abi-callers/2`, ps4-abi decision-10) as a reader reads
 //! it: what one caller corpus beyond the system modules shows of a library's functions. What a
 //! model does not type it keeps in `rest`.
 
@@ -35,7 +35,7 @@ pub struct Corpus {
 pub struct Id {
     /// `npxs`, or `cusa-<titleid>` for a retail title.
     pub id: String,
-    /// The decision that admits it: a retail title's names decision-13.
+    /// The decision that admits it: a retail title's names ps4-abi decision-13.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
     #[serde(flatten)]
@@ -65,10 +65,10 @@ pub struct Callers {
     pub stack_arity: Option<Bounds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_use: Option<ReturnUse>,
-    /// What the callers passed each argument as (ABI-41).
+    /// What the callers passed each argument as (ps4-abi ABI-41).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_classes: Option<Vec<Class>>,
-    /// The usage protocol in this corpus (ABI-54).
+    /// The usage protocol in this corpus (ps4-abi ABI-54).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
     #[serde(flatten)]

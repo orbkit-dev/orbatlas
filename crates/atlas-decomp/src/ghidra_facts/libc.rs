@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! libc's prototypes (ABI-159): a page's declaration carried as decomp's, its types resolved in
+//! libc's prototypes (ps4-abi ABI-159): a page's declaration carried as decomp's, its types resolved in
 //! the pinned trees.
 
 use super::*;
@@ -37,16 +37,16 @@ pub(super) type Carried = Result<(String, Vec<String>, Option<String>), String>;
 /// A parameter as FreeBSD spells it: its type and its name, where it has one.
 pub(super) type Param = (String, Option<String>);
 
-/// The types a FreeBSD prototype spells, carried into decomp (ABI-159): the one path libc's
+/// The types a FreeBSD prototype spells, carried into decomp (ps4-abi ABI-159): the one path libc's
 /// agreeing pages and a proven thin wrapper's syscalls.master row take. Each type decomp knows as
 /// it is; a function pointer as `code *`; a typedef the pinned tree's headers resolve to a scalar
 /// or a pointer as that typedef; a structure (a tag, or a typedef of one) laid out from the headers
-/// by the pinned clang (decision-20), its members at their offsets; any other type through a
+/// by the pinned clang (ps4-abi decision-20), its members at their offsets; any other type through a
 /// pointer as a named opaque type (`typedef xunknown1 <name>`), which claims no size and no field.
 /// A type is carried once per image, under its own name unless decomp knows a function by it.
 pub struct Carrier<'a> {
     types: &'a dyn HeaderTypes,
-    /// The constant sets bound in names/, as enums (decision-41): known to decomp as types.
+    /// The constant sets bound in names/, as enums (ps4-abi decision-41): known to decomp as types.
     pub enums: Enums,
     structs: BTreeSet<String>,
     aligns: BTreeMap<String, u64>,
@@ -336,7 +336,7 @@ pub(super) fn libc_line(
         .as_deref()
         .ok_or("the page gives no return type")?;
     let params = carrier.enums.params(name, &d.params);
-    // ABI-165: a set bound to what it returns, where that is a 4-byte int, as decomp's enums are.
+    // ps4-abi ABI-165: a set bound to what it returns, where that is a 4-byte int, as decomp's enums are.
     let returns = match carrier.enums.returns(name) {
         Some(e) if matches!(returns, "int" | "int32_t" | "unsigned int" | "uint32_t") => {
             e.to_string()

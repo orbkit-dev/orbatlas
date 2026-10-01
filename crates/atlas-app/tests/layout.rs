@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-20, ABI-61: a measured layout's fields proposed from the structure FreeBSD's prototype
+//! ps4-abi decision-20, ABI-61: a measured layout's fields proposed from the structure FreeBSD's prototype
 //! says the argument points to, and accepted with their `freebsd` sources. ⚠ The pinned trees and
 //! LLVM are required: a missing one fails, never skips.
 
@@ -34,7 +34,7 @@ fn rmtp(zero: bool) -> Value {
                          "evidence": "a test", "at": "0x10"}]})
 }
 
-/// sceKernelFstat measured as a thin wrapper over syscall 189 (ABI-5), whose second argument is
+/// sceKernelFstat measured as a thin wrapper over syscall 189 (ps4-abi ABI-5), whose second argument is
 /// measured twice: once agreeing with struct stat, once with a 4-byte store across st_dev's end.
 fn session(dir: &std::path::Path) -> Session {
     let fstat = nid("sceKernelFstat");
@@ -148,7 +148,7 @@ fn a_structure_is_proposed_where_every_access_agrees_and_accepted_with_its_sourc
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// decision-21's amendment, ABI-69 AC2: sceKernelNanosleep's `rmtp` with one 16-byte clear gets
+/// ps4-abi decision-21's amendment, ps4-abi ABI-69 AC2: sceKernelNanosleep's `rmtp` with one 16-byte clear gets
 /// struct timespec's tv_sec and tv_nsec from syscalls.master's `struct timespec *`, and check
 /// accepts them, though no access began at tv_nsec. The control: a 16-byte store of something else
 /// straddles tv_sec's end, and nothing is proposed.

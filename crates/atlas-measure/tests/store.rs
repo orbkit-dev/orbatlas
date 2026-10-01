@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-132, decision-32: where the store lies never reaches a measurement. The firmware and the
+//! ps4-abi ABI-132, decision-32: where the store lies never reaches a measurement. The firmware and the
 //! console path are read from the part of an image's path below `<platform>/firmware/`, and the
 //! sweep cache is keyed by what lies below the corpus's root, so tiny.c's module ingested from two
 //! stores at different places gives the same bytes and the second reads the first's cache entries.
@@ -229,7 +229,7 @@ fn libkernel(names: &[&str]) -> (Module, Vec<u64>) {
 /// plan.md §2's table on the real module, with the kernel arities of the pinned FreeBSD 11 tree.
 /// sceKernelStat: syscall 188 reads two, so a floor of two. sceKernelDebugOutText: truth 2, but only
 /// the first is observable (moved to rdx before the vendor syscall 601, in no table), so a floor of
-/// one. The control: without the table, sceKernelStat's floor falls, as decision-1 says it must.
+/// one. The control: without the table, sceKernelStat's floor falls, as ps4-abi decision-4 (sigprobe's decision-1) says it must.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn the_regression_table_on_libkernel() {

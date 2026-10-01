@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The session: versions (decision-29 §7, ABI-119).
+//! The session: versions (ps4-abi decision-29 §7, ABI-119).
 
 use crate::*;
 
@@ -52,12 +52,12 @@ impl Session {
         }
     }
 
-    /// The declared version's firmware: the newest (decision-29 §3).
+    /// The declared version's firmware: the newest (ps4-abi decision-29 §3).
     pub fn declared(&self) -> String {
         self.lib.declared().to_string()
     }
 
-    /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (decision-29 §1).
+    /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (ps4-abi decision-29 §1).
     pub fn platforms(&self) -> Vec<String> {
         let mut out = vec![atlas_shared::measured::DEFAULT_PLATFORM.to_string()];
         if let Some(c) = &self.catalog {
@@ -134,7 +134,7 @@ impl Session {
     }
 
     /// The tag of the facts [`Self::record`] holds: the selected firmware's, and the declared arm's
-    /// where the function is gated, since those are the facts its run planted (decision-29 §5).
+    /// where the function is gated, since those are the facts its run planted (ps4-abi decision-29 §5).
     pub fn fact_tag(&self, nid: &str) -> String {
         atlas_generate::versions::tag(
             &self.lib.platform,
@@ -165,7 +165,7 @@ impl Session {
     }
 
     /// Change the selection. A firmware must be one this platform's roots measured; another
-    /// platform opens the current library from its root and its names file (decision-29 §2b), and
+    /// platform opens the current library from its root and its names file (ps4-abi decision-29 §2b), and
     /// is refused while an edit is not saved.
     pub fn select(&mut self, to: atlas_generate::versions::Selection) -> Result<(), String> {
         if to.platform != self.lib.platform {
@@ -231,7 +231,7 @@ impl Session {
     }
 
     /// `W`: copy the entry of function `nid` that applies now into a `when` variant for the
-    /// selection (decision-29 §7). Refused at the declared version with every SDK, where the
+    /// selection (ps4-abi decision-29 §7). Refused at the declared version with every SDK, where the
     /// unscoped entry applies, and when check refuses the variant.
     pub fn scope_function(&mut self, nid: &str) -> Result<String, Refusal> {
         let when = self.when_to_scope(nid)?;

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-40, ABI-158: the sections of the FreeBSD page matched to a function that a names file
+//! ps4-abi decision-40, ABI-158: the sections of the FreeBSD page matched to a function that a names file
 //! carries, held to the pinned trees and to the measurement. The page is one this test writes (its
 //! notice and its prose are ours, not FreeBSD's), in a tree of its own, so its answer is known by
 //! construction; the function is libkernel's sceKernelUnlink as ps4-abi's committed measurement has
@@ -82,7 +82,7 @@ is no descriptor.
 }
 
 /// A page with no SYNOPSIS for its name, which only a person can match: its one line comes from
-/// the transposition of the pages persons matched (decision-40's amendment).
+/// the transposition of the pages persons matched (ps4-abi decision-40's amendment).
 const INTRO: &str = ".\\\" Written for this test.
 .Dd September 29, 2026
 .Dt INTRO 2
@@ -370,7 +370,7 @@ fn a_carry_is_written_as_it_is_read() {
 
 // --- the owner's example, on the pinned tree -------------------------------------------------------
 
-/// decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
+/// ps4-abi decision-40's amendment, on FreeBSD 11's unlink(2) as pinned: sceKernelUnlink carries
 /// DESCRIPTION's first paragraph and the first list of ERRORS, the paragraphs chosen by default; the
 /// check accepts them (how the page renders is atlas-generate's). The control: unlinkat's paragraph of ERRORS, chosen too, is refused naming `fd`.
 #[test]

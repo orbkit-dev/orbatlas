@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Naming through the workbench (ABI-16): each value committed as a person types it, each asking
+//! Naming through the workbench (ps4-abi ABI-16): each value committed as a person types it, each asking
 //! for its source, the measurement beside every parameter and field, and only names/ written.
 //!
 //! Every test works on a scratch copy of names/ and measured/: the committed files are never
@@ -46,7 +46,7 @@ impl Tree {
         }
         for (sub, file) in [("names", "libSceIme.yaml"), ("measured", "libSceIme.json")] {
             let from = match sub {
-                // The pre-ABI-52 document, whose names the tests edit (decision-18).
+                // The pre-ABI-52 document, whose names the tests edit (ps4-abi decision-18).
                 "names" => atlas_testkit::synthetic("libSceIme.names.yaml"),
                 _ => root().join(sub).join(file),
             };
@@ -81,7 +81,7 @@ impl Drop for Tree {
     }
 }
 
-/// Answer the source a committed name or type asks for (decision-18) with a source of the right
+/// Answer the source a committed name or type asks for (ps4-abi decision-18) with a source of the right
 /// shape for its part, and require nothing more to be asked.
 fn cite(wb: &mut Workbench, on: On, committed: Committed) {
     let Some((then @ Target::Source { part, .. }, _)) = committed.then else {
@@ -175,7 +175,7 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
     assert!(
         names::check_all(&doc, Some(&measured), None, &[], support::tools().headers()).is_empty()
     );
-    // Its floor of 2 has no ceiling measured, so the list is pending (ABI-97, option D): the header
+    // Its floor of 2 has no ceiling measured, so the list is pending (ps4-abi ABI-97, option D): the header
     // declares it () and names the list the file proposes.
     let header = generate_header(&tree);
     assert!(header.contains("int32_t sceImeKeyboardOpen();"), "{header}");
@@ -444,7 +444,7 @@ fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
 /// session's, the workbench's and the views' modules) but commands/ (the front ends' commands,
 /// which write what they generate where they are told) and tiny.rs (the synthetic
 /// project the recording is asked of, laid out in a scratch directory its caller gives, never by a
-/// front end): the editing model, and its one write (decision-35, ABI-136.2).
+/// front end): the editing model, and its one write (ps4-abi decision-35, ABI-136.2).
 fn sources() -> Vec<(PathBuf, String)> {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = Vec::new();
@@ -478,15 +478,15 @@ fn count(needle: &str) -> usize {
         .sum()
 }
 
-/// ⚠ decision-1, by construction rather than by care: one filesystem write in this crate, through a
-/// `NamesPath` or an `AnnotationsPath` (decision-38),
-/// atomic (ABI-98): `write_atomically` creates a temporary file beside
+/// ⚠ ps4-abi decision-1, by construction rather than by care: one filesystem write in this crate, through a
+/// `NamesPath` or an `AnnotationsPath` (ps4-abi decision-38),
+/// atomic (ps4-abi ABI-98): `write_atomically` creates a temporary file beside
 /// the names file, renames it over it, and removes it when that fails; nothing else in the crate
 /// creates, renames, copies or removes a file.
 #[test]
 fn the_crate_writes_one_file_and_it_is_the_names_file() {
     assert_eq!(0, count("fs::write("), "no write but the atomic one");
-    // decision-38: called twice, over a NamesPath and over an AnnotationsPath.
+    // ps4-abi decision-38: called twice, over a NamesPath and over an AnnotationsPath.
     assert_eq!(3, count("write_atomically("), "defined once, called twice");
     let annotations = sources()
         .into_iter()
@@ -549,14 +549,14 @@ fn the_source_scan_can_see_what_it_counts() {
 // --- AC6: nothing is suggested from a header ----------------------------------------------------------
 
 /// No autocomplete and no suggestion from a header: the crate reads the files it is given — the
-/// measurement, the names file, when there is one the hints `ps4-abi hints` wrote (ABI-42), and the
-/// pinned tree's syscalls.master (ABI-53), whose every proposal carries its source, and the pinned
-/// tree's manual page for a function, shown and never saved (ABI-66) — and never looks at a header
-/// or lists a directory. The console runs a doc's source offers (decision-24) are listed by
+/// measurement, the names file, when there is one the hints `ps4-abi hints` wrote (ps4-abi ABI-42), and the
+/// pinned tree's syscalls.master (ps4-abi ABI-53), whose every proposal carries its source, and the pinned
+/// tree's manual page for a function, shown and never saved (ps4-abi ABI-66) — and never looks at a header
+/// or lists a directory. The console runs a doc's source offers (ps4-abi decision-24) are listed by
 /// atlas_measure::hardware::run_ids, from hardware/ and nowhere else, and the sets by atlas_choices::sets.
 #[test]
 fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
-    // "glob(" and "glob::": a directory searched by pattern; the word in `globals` is data (ABI-152).
+    // "glob(" and "glob::": a directory searched by pattern; the word in `globals` is data (ps4-abi ABI-152).
     for forbidden in [
         ".h\"",
         "include/",
@@ -572,8 +572,8 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
         );
     }
     // The measurement is read by atlas_generate::generate::measured_for, as the generator reads it
-    // (ABI-64), and the image's as read by generate::image_for (ABI-111), so neither is among these.
-    // ABI-136.19: and the file of a pinned tree a source form offers and quotes, a page or
+    // (ps4-abi ABI-64), and the image's as read by generate::image_for (ps4-abi ABI-111), so neither is among these.
+    // ps4-abi ABI-136.19: and the file of a pinned tree a source form offers and quotes, a page or
     // syscalls.master. ATL-5.10b: and the manual view's page (api/), a FreeBSD page the session
     // lists by name and the project's man/ page, each by the path the page names.
     assert_eq!(
@@ -585,7 +585,7 @@ fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     assert_eq!(1, count("generate::measured_for("), "the measurement");
 }
 
-// --- decision-8: a function's name from ps4libdoc ------------------------------------------------
+// --- ps4-abi decision-8: a function's name from ps4libdoc ------------------------------------------------
 
 /// The verified name is offered for a function — the hash leaves no choice in it — and given with
 /// the dumps that list it. It is still committed through the same check, so nothing is written
@@ -618,7 +618,7 @@ fn a_known_function_name_is_offered_and_still_checked() {
     assert_eq!("", wb.current(on, param(0, Part::Name)));
 }
 
-// --- ABI-42: a parameter name proposed from Sony's log strings, with its source ------------------
+// --- ps4-abi ABI-42: a parameter name proposed from Sony's log strings, with its source ------------------
 
 /// The hint names parameter 1 of PANEL_SIZE "width" from a log string: it is suggested for the
 /// parameter, accepted, and the note says where it came from. The control: parameter 0 has no hint,
@@ -675,7 +675,7 @@ fn a_hint_is_proposed_with_its_source_and_accepted_only_when_taken() {
         note.contains("NPXS20001") && note.contains("ABI-42"),
         "{note}"
     );
-    // decision-18: the name's source is the string, at its address, and the check accepts it.
+    // ps4-abi decision-18: the name's source is the string, at its address, and the check accepts it.
     let source = param["sources"]
         .as_array()
         .expect("sources")
@@ -698,7 +698,7 @@ fn a_hint_is_proposed_with_its_source_and_accepted_only_when_taken() {
     );
 }
 
-// --- decision-15: FreeBSD's manual page proposes names and types where it agrees -----------------
+// --- ps4-abi decision-15: FreeBSD's manual page proposes names and types where it agrees -----------------
 
 /// A page for sceImeGetPanelSize, built for this test, agrees with its measurement (floor 3, three
 /// pointers): its parameter is suggested for each one and accepted, name and type, with the page in
@@ -745,7 +745,7 @@ fn a_freebsd_page_proposes_only_where_it_agrees() {
         note.contains("sceImeGetPanelSize.2:3 at FreeBSD 11 @ abc123abc123"),
         "{note}"
     );
-    // decision-18: the name and type's source is the page at its line, in the tree's commit.
+    // ps4-abi decision-18: the name and type's source is the page at its line, in the tree's commit.
     assert_eq!(
         json!([{"for": ["name", "type"], "kind": "freebsd", "commit": "abc123abc123",
                 "at": "lib/libc/sys/sceImeGetPanelSize.2:3"}]),
@@ -768,7 +768,7 @@ fn a_freebsd_page_proposes_only_where_it_agrees() {
     assert_eq!(before, wb.session.names()["functions"]);
 }
 
-/// ABI-49: two pinned trees whose pages agree with the measurement but name a parameter differently
+/// ps4-abi ABI-49: two pinned trees whose pages agree with the measurement but name a parameter differently
 /// are both suggested, each with its tree; accepting FreeBSD's takes the first in pins.toml's order
 /// and its note names that tree. The control: where both trees name it alike, it is suggested once.
 #[test]
@@ -829,7 +829,7 @@ fn two_trees_that_differ_are_both_suggested_and_the_first_is_taken() {
     assert!(param["note"]
         .as_str()
         .is_some_and(|n| n.contains("FreeBSD 9 @ 9")));
-    // ABI-62: the second suggestion, FreeBSD 11's, with its tree in the note; a third, which is no
+    // ps4-abi ABI-62: the second suggestion, FreeBSD 11's, with its tree in the note; a third, which is no
     // suggestion, changes nothing.
     wb.session.take_suggestion(PANEL_SIZE, 1, 2).expect("taken");
     let param = wb.session.names()["functions"][i]["params"][1].clone();
@@ -842,7 +842,7 @@ fn two_trees_that_differ_are_both_suggested_and_the_first_is_taken() {
     assert_eq!(before, wb.session.names()["functions"]);
 }
 
-// --- decision-18: a typed name needs a clean source ------------------------------------------------
+// --- ps4-abi decision-18: a typed name needs a clean source ------------------------------------------------
 
 /// A committed parameter name asks for its source; a measurement is refused there, because nothing
 /// measured gives a name. The control: an address is accepted, and the check has nothing left to
@@ -898,7 +898,7 @@ fn a_name_left_without_its_source_is_not_saved() {
     assert_eq!(before, std::fs::read(tree.names()).expect("read"));
 }
 
-// --- ABI-66: FreeBSD's whole page -------------------------------------------------------------------
+// --- ps4-abi ABI-66: FreeBSD's whole page -------------------------------------------------------------------
 
 /// A page for sceImeGetPanelSize built for this test, long enough to scroll: its prototype takes
 /// `params`, and `marker` tells one tree's page from another's.
@@ -1021,7 +1021,7 @@ fn trees_whose_pages_differ_offer_both() {
     assert_eq!(vec!["FreeBSD 9 @ 9", "FreeBSD 11 @ 11"], manuals[0].trees);
 }
 
-// --- decision-24: a doc, sourced by a console run (ABI-45) ------------------------------------------
+// --- ps4-abi decision-24: a doc, sourced by a console run (ps4-abi ABI-45) ------------------------------------------
 
 /// Console runs recorded in the scratch tree's hardware/, as `hardware/<run>.json`.
 fn with_runs(tree: &Tree, runs: &[&str]) {
@@ -1036,7 +1036,7 @@ fn with_runs(tree: &Tree, runs: &[&str]) {
     }
 }
 
-/// A console run's pick, as the form sends it (ABI-136.19).
+/// A console run's pick, as the form sends it (ps4-abi ABI-136.19).
 fn run_pick(run: &str) -> serde_json::Map<String, Value> {
     json!({"kind": "console-run", "run": run})
         .as_object()
@@ -1045,7 +1045,7 @@ fn run_pick(run: &str) -> serde_json::Map<String, Value> {
 }
 
 /// A doc for the function and one for a parameter, each set with a console run in one edit
-/// (ABI-136.19); the file saves, the check agrees, and the header carries the block.
+/// (ps4-abi ABI-136.19); the file saves, the check agrees, and the header carries the block.
 #[test]
 fn a_doc_is_set_with_a_console_run_in_one_edit() {
     let tree = Tree::new("doc");
@@ -1105,7 +1105,7 @@ fn a_doc_is_set_with_a_console_run_in_one_edit() {
 }
 
 /// The controls: a doc alone is refused, and with a measurement for its source, and with a run
-/// hardware/ does not hold: nothing of it is kept (ABI-136.19). An empty doc removes the doc and its
+/// hardware/ does not hold: nothing of it is kept (ps4-abi ABI-136.19). An empty doc removes the doc and its
 /// source.
 #[test]
 fn a_doc_without_a_run_address_or_page_is_not_kept() {
@@ -1165,7 +1165,7 @@ fn a_doc_without_a_run_address_or_page_is_not_kept() {
     assert!(wb.session.names()["functions"][i].get("doc").is_none());
 }
 
-// --- decision-26: the console runs that called a function (ABI-83) --------------------------------
+// --- ps4-abi decision-26: the console runs that called a function (ps4-abi ABI-83) --------------------------------
 
 /// A run recorded by `ps4-abi record` in the scratch tree's hardware/, as `hardware/<run>/`: its
 /// record names `function` under `tag`, and its log carries `lines` under that tag.
@@ -1251,7 +1251,7 @@ fn a_function_has_the_console_runs_that_called_it_with_their_lines() {
 }
 
 /// A doc's form offers the runs that called the function, not a later run that did not
-/// (ABI-136.19). The control: a function no run called is offered none, and told how one is made.
+/// (ps4-abi ABI-136.19). The control: a function no run called is offered none, and told how one is made.
 #[test]
 fn a_run_that_called_the_function_is_offered_as_its_console_run_source() {
     let tree = Tree::new("runs-source");

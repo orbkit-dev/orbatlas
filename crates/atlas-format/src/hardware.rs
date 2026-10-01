@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`, decision-9): what the writer
+//! `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`, ps4-abi decision-9): what the writer
 //! (atlas-measure's `hardware`) and the validator ([`crate::validate::hardware`]) both compute a
 //! file by, the spellings of its bytes and a stepped record's changes, and the file as a reader
 //! reads it ([`Hardware`]).
@@ -27,7 +27,7 @@ pub fn hex8(s: &str) -> Option<u8> {
     (s.len() == 2).then(|| u8::from_str_radix(s, 16).ok())?
 }
 
-/// A console model as a person states it in the settings file (decision-29 §6), e.g. `ps4-pro` or
+/// A console model as a person states it in the settings file (ps4-abi decision-29 §6), e.g. `ps4-pro` or
 /// `ps4`: lower-case letters and digits in words joined by `-`. Nothing is read from it.
 pub fn is_console(s: &str) -> bool {
     !s.is_empty()
@@ -59,7 +59,7 @@ pub struct StepBytes {
     pub dump: Vec<u8>,
 }
 
-/// What a stepped observation's steps show against its first, the reference control (ABI-55): the
+/// What a stepped observation's steps show against its first, the reference control (ps4-abi ABI-55): the
 /// bytes a later control step changed with nothing done, as `[{offset, bytes}]`, and per step the
 /// runs of bytes that differ from the reference, `[{offset, bytes, control, step, xor,
 /// without_input}]`. A step whose call did not return 0 is not compared (`None`), and no step is when
@@ -156,7 +156,7 @@ pub struct Run {
 
 impl Run {
     /// The run as a provenance line names it: the binary's sha256 for a run ps4-abi recorded
-    /// (decision-26), else orbsdk's commit, and the firmware.
+    /// (ps4-abi decision-26), else orbsdk's commit, and the firmware.
     pub fn shown(&self, id: &str) -> String {
         let by = match &self.harness.binary_sha256 {
             Some(sha) => format!("ps4-abi binary {}", &sha[..sha.len().min(12)]),

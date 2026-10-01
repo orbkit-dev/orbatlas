@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Two listings or two readings of C of one function aligned after what only an address makes
-//! different is taken out (decision-29 §7, ABI-120, decision-9). The workbench's compare shows
+//! different is taken out (ps4-abi decision-29 §7, ABI-120; orbatlas decision-9). The workbench's compare shows
 //! these; nothing here is written.
 //!
 //! ⚠ The alignment is a reading aid, like the listing it aligns: a line it marks as differing is one
@@ -156,7 +156,7 @@ pub fn range(lines: &[Line]) -> (u64, u64) {
 }
 
 /// The lines of a gated function's listing (`record`'s) that hold one of its own gates' compare or
-/// branch: what comparing its arms highlights (decision-29 §7).
+/// branch: what comparing its arms highlights (ps4-abi decision-29 §7).
 pub fn gate_lines(lines: &[Line], record: &Value) -> Vec<usize> {
     let hex = |v: &Value| {
         v.as_str()

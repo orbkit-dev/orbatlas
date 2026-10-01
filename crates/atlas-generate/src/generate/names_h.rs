@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `<lib>.names.h`: every measured export with a known name, as its NID (decision-8).
+//! `<lib>.names.h`: every measured export with a known name, as its NID (ps4-abi decision-8).
 
 use super::*;
 
-/// Where a library's part of a system image's header or names.h begins (ABI-154).
+/// Where a library's part of a system image's header or names.h begins (ps4-abi ABI-154).
 pub(super) const SECTION: &str = "/* === ";
 
 /// `text` as the file `name`, a system image's header or names.h; where another library began it,
-/// `text`'s includes and its section added to that file, before its closing lines (ABI-154).
+/// `text`'s includes and its section added to that file, before its closing lines (ps4-abi ABI-154).
 pub(super) fn put(
     out: &mut BTreeMap<String, String>,
     name: String,
@@ -50,8 +50,8 @@ pub(super) fn put(
 
 /// `<lib>.names.h`: every measured export with a known name, as `ORBIS_NID_<name>`, with the first
 /// ps4libdoc dump that lists it. ⚠ No prototype: nothing here knows a return type, and a guessed one
-/// compiles (decision-8, option 2 of 2026-09-24). A function declared in `<lib>.h` says so. With
-/// `part` a system image's (ABI-154), `<image stem>.names.h`: the exports only that image has, or
+/// compiles (ps4-abi decision-8, option 2 of 2026-09-24). A function declared in `<lib>.h` says so. With
+/// `part` a system image's (ps4-abi ABI-154), `<image stem>.names.h`: the exports only that image has, or
 /// `None` where it has none.
 pub(super) fn names_header(
     library: &str,
@@ -150,7 +150,7 @@ pub(super) fn names_header(
             " * Known names that are not C identifiers, and so cannot be a macro's name: {not_identifiers}."
         ),
     ]);
-    // ABI-149: the library's other images, measured beside this one.
+    // ps4-abi ABI-149: the library's other images, measured beside this one.
     let others: BTreeMap<String, OtherImage> =
         model::read(&measured["other_images"]).unwrap_or_default();
     for (name, other) in others.iter().filter(|_| part == HeaderOf::Base) {

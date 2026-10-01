@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ABI-104: the completeness model. Every input is the repository's own libSceIme measurement and
+//! ps4-abi ABI-104: the completeness model. Every input is the repository's own libSceIme measurement and
 //! names file, read and never written, with one thing planted per test; each check is paired with
 //! the control that lacks the plant and shows the answer move.
 
@@ -403,7 +403,7 @@ fn page_for(name: &str) -> Vec<(String, BTreeMap<String, Vec<Prototype>>)> {
     )]
 }
 
-/// ABI-145: an unprefixed export a pinned tree has a page for is linked by libc: out of the naming
+/// ps4-abi ABI-145: an unprefixed export a pinned tree has a page for is linked by libc: out of the naming
 /// queue's counts and mean, no person's part, and the tree's verdict is libc-report's own.
 #[test]
 fn a_name_a_pinned_page_makes_libcs_is_linked_by_libc_and_leaves_the_queue() {
@@ -452,7 +452,7 @@ fn a_name_a_pinned_page_makes_libcs_is_linked_by_libc_and_leaves_the_queue() {
     assert!(sce.row.progress.person().1 > 0);
 }
 
-/// AC4's control: the same unprefixed export with no page in any tree is Sony's own (decision-19),
+/// AC4's control: the same unprefixed export with no page in any tree is Sony's own (ps4-abi decision-19),
 /// in the naming queue with a person's part and a declaration to reach.
 #[test]
 fn an_unprefixed_name_no_tree_has_a_page_for_stays_in_the_naming_queue() {
@@ -665,7 +665,7 @@ fn only_const_char_pointer_is_a_string() {
     }
 }
 
-/// ABI-111: one rule for what contradicts an entry, in check's `ready` and in the progress groups,
+/// ps4-abi ABI-111: one rule for what contradicts an entry, in check's `ready` and in the progress groups,
 /// over the corpora and the console as well as the names. A corpus whose callers bound
 /// sceImeGetPanelSize below its floor, and a console run that wrote fewer bytes of SceImeParam than
 /// the image did, each make its entry, marked ready, refused by check and grouped Contradicts. The

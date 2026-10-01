@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-40 in the session (ABI-136.18): the FreeBSD page matched to a function and how, a
+//! ps4-abi decision-40 in the session (ps4-abi ABI-136.18): the FreeBSD page matched to a function and how, a
 //! person's match, the sections carried and the paragraphs chosen of each, and each section as the
 //! Sony page would carry it with what check would refuse of it. Nothing is decided here: the match,
 //! the paragraphs, the default choice and the refusals are [`atlas_external::freebsd_carry`]'s, and the
@@ -54,7 +54,7 @@ pub struct CarrySection {
     pub refused: Vec<CarryRefusal>,
 }
 
-/// What the doc and errors steps offer (decision-40).
+/// What the doc and errors steps offer (ps4-abi decision-40).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Carry {
     /// The person's `freebsd_page`, as written, or `None`.
@@ -108,7 +108,7 @@ impl Session {
             .map(|i| &self.lib.names["functions"][i])
     }
 
-    /// The page `nid` is matched to (decision-40): the person's `freebsd_page`, else the measurement's.
+    /// The page `nid` is matched to (ps4-abi decision-40): the person's `freebsd_page`, else the measurement's.
     pub fn freebsd_match(&self, nid: &str) -> Option<Match> {
         let docs = self.docs.as_ref().ok()?;
         freebsd_carry::matched(
@@ -120,7 +120,7 @@ impl Session {
         )
     }
 
-    /// check's refusals of the entry of `nid` in `names_doc` (decision-40), those of its carry.
+    /// check's refusals of the entry of `nid` in `names_doc` (ps4-abi decision-40), those of its carry.
     fn carry_refusals(&self, names_doc: &Map<String, Value>, nid: &str) -> Vec<CarryRefusal> {
         let Ok(docs) = &self.docs else {
             return Vec::new();
@@ -334,7 +334,7 @@ impl Session {
             .collect()
     }
 
-    /// A person's match of `nid` to a FreeBSD page (decision-40): `name(section)`, `none` to remove
+    /// A person's match of `nid` to a FreeBSD page (ps4-abi decision-40): `name(section)`, `none` to remove
     /// a wrong automatic match, empty to take the person's match back. ⚠ A page no pinned tree has
     /// is refused, as check refuses it. `Ok(true)` when one was set, which then needs its source.
     pub fn set_freebsd_page(&mut self, nid: &str, text: &str) -> Result<bool, Refusal> {
@@ -388,7 +388,7 @@ impl Session {
     }
 
     /// `section` carried from the page matched to `nid`, with the paragraphs chosen by default
-    /// (decision-40), or no longer. ⚠ Refused where check would refuse it, and where no paragraph
+    /// (ps4-abi decision-40), or no longer. ⚠ Refused where check would refuse it, and where no paragraph
     /// is chosen by default: then one is ticked by hand. `Ok(true)` when it is carried afterwards.
     pub fn toggle_carry(&mut self, nid: &str, section: &str) -> Result<bool, Refusal> {
         let section = self.section_named(section)?;
@@ -416,7 +416,7 @@ impl Session {
         Ok(true)
     }
 
-    /// Paragraph `id` of `section` ticked, or no longer (decision-40): a section not carried yet is
+    /// Paragraph `id` of `section` ticked, or no longer (ps4-abi decision-40): a section not carried yet is
     /// carried with it and the paragraphs chosen by default; the last dropped drops the section.
     /// ⚠ Refused where check would refuse it. `Ok(true)` when it is ticked afterwards.
     pub fn toggle_paragraph(
@@ -478,7 +478,7 @@ impl Session {
             })
     }
 
-    /// The paragraphs of `section` chosen by default for `nid` (decision-40).
+    /// The paragraphs of `section` chosen by default for `nid` (ps4-abi decision-40).
     fn defaults(&self, nid: &str, section: &str) -> Vec<String> {
         self.carry(nid)
             .sections

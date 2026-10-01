@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! A source of names/ or annotations/ as a front end shows it (ABI-136.16): a short label read at a
+//! A source of names/ or annotations/ as a front end shows it (ps4-abi ABI-136.16): a short label read at a
 //! glance, derived from the source's own fields, beside the whole of it as `ps4-abi generate`
 //! writes it ([`atlas_choices::names::describe_source`]), so nothing of the source is lost. The one place
 //! a source's label is made: serve serialises it, and no front end builds one.
@@ -116,7 +116,7 @@ const THAT_PARAMETER: &str = "; that parameter is ";
 
 /// An `argument-flow` chain as `flow → <callee> → … → <where the name came from>`: each hop's
 /// callee as [`atlas_generate::flows::Hop::text`] writes it, joined by `; then `, and the tail
-/// [`atlas_generate::flows::proposal_chain`] writes. A chain in other words (a structure's, ABI-77's
+/// [`atlas_generate::flows::proposal_chain`] writes. A chain in other words (a structure's, ps4-abi ABI-77's
 /// `the layout is …`) is its first words.
 fn flow(chain: &str, trees: &[Tree]) -> String {
     let (hops, tail) = match chain.find(THAT_PARAMETER) {

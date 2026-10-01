@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! What the generator reads beside a library's measured file: the caller corpora
-//! (`measured/callers/<id>/<lib>.json`, decision-10) and the console's runs under `hardware/`
-//! (decision-9, -26), read for display. ⚠ Nothing here checks a run the way the klog ingest does;
+//! (`measured/callers/<id>/<lib>.json`, ps4-abi decision-10) and the console's runs under `hardware/`
+//! (ps4-abi decision-9, -26), read for display. ⚠ Nothing here checks a run the way the klog ingest does;
 //! that is atlas-measure's. The run readers both need are atlas-shared's `runs` (decision-3).
 
 use std::path::{Path, PathBuf};

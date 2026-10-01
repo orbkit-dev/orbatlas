@@ -15,11 +15,11 @@ pub(super) struct Session {
     pub(super) file: Option<PathBuf>,
     pub(super) cache: HashMap<u64, Arc<Decompiled>>,
     /// The functions whose parameters decomp may recover from their own code when a caller is
-    /// read, and lock for every later reading (ABI-131): Ghidra's guess, said so in the C.
+    /// read, and lock for every later reading (ps4-abi ABI-131): Ghidra's guess, said so in the C.
     pub(super) recover: BTreeSet<String>,
     /// Those this process has recovered and locked, or tried to.
     pub(super) locked: BTreeSet<String>,
-    /// A person's names for locals and structures over data (ABI-153).
+    /// A person's names for locals and structures over data (ps4-abi ABI-153).
     pub(super) annotated: Annotated,
     /// Each structure of `annotated` decomp refused, in its words, since the process started.
     pub(super) unlaid: Vec<String>,
@@ -58,7 +58,7 @@ impl Session {
         if self.print_options {
             out.extend(PRINT_OPTIONS.iter().map(|o| o.to_string()));
         }
-        // ABI-166: the typedefs every type may name, before a person's structures use them; the
+        // ps4-abi ABI-166: the typedefs every type may name, before a person's structures use them; the
         // caller's copy of each is not sent again.
         out.extend(crate::ghidra_facts::kept_typedefs());
         for (at, name) in &self.data_imports {
@@ -121,7 +121,7 @@ impl Session {
             for c in own {
                 check(c, p.run(c, deadline)?)?;
             }
-            // ABI-153: a person's structures over the data, each on its own; one decomp refuses
+            // ps4-abi ABI-153: a person's structures over the data, each on its own; one decomp refuses
             // is said, and the image reads on without it. ⚠ Before the caller's commands: those
             // load functions, and `map addr` maps into the scope of the function loaded last.
             self.unlaid.clear();
@@ -201,7 +201,7 @@ impl Session {
             &renames,
             Deadline::new(budget),
         );
-        // ABI-166: forced locals that overlap, or that decomp cannot keep, cost the whole C; it is
+        // ps4-abi ABI-166: forced locals that overlap, or that decomp cannot keep, cost the whole C; it is
         // read again, in a fresh process, without them, and they are reported against themselves.
         let mut lost = Vec::new();
         let (first, renames) = match tried {
@@ -242,7 +242,7 @@ impl Session {
             first.values,
         );
 
-        // ABI-131: each callee whose parameters decomp may recover, decompiled on its own and its
+        // ps4-abi ABI-131: each callee whose parameters decomp may recover, decompiled on its own and its
         // prototype locked; then this function is read again over them.
         let fresh: BTreeSet<String> = called(&tokens, &name)
             .filter(|c| self.recover.contains(*c) && !self.locked.contains(*c))

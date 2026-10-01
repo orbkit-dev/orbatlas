@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! The image a measured file was measured from, looked up in the store (ABI-46, doc-5 §4,
-//! decision-32): `<store>/ps4/firmware/<firmware>/<console path>`, and only that image. Its sha256
+//! The image a measured file was measured from, looked up in the store (ps4-abi ABI-46, doc-5 §4,
+//! ps4-abi decision-32): `<store>/ps4/firmware/<firmware>/<console path>`, and only that image. Its sha256
 //! must be the one `measured/` records; an image from another firmware, or another dump, is refused
 //! with a message that says what to copy and from where. Nothing here writes a file.
 
@@ -71,14 +71,14 @@ impl Wanted {
 
     fn advice(&self) -> String {
         format!(
-            "Copy it from your own console, firmware {fw}, then run:  ps4-abi store \
+            "Copy it from your own console, firmware {fw}, then run:  atlas-cli store \
              add-firmware <dir> --platform ps4 --firmware {fw}\nAn image from another firmware is not used: \
              its offsets differ, and its code is not what was measured.",
             fw = self.firmware
         )
     }
 
-    /// doc-5 §4: no file where the image has to be.
+    /// ps4-abi doc-5 §4: no file where the image has to be.
     pub fn missing(&self) -> String {
         format!(
             "No {} for firmware {} in {}.\nmeasured/{}.json was measured from that image (sha256 \
@@ -92,7 +92,7 @@ impl Wanted {
         )
     }
 
-    /// doc-5 §4: a file with the right name and another sha256.
+    /// ps4-abi doc-5 §4: a file with the right name and another sha256.
     pub fn different(&self, found: &str) -> String {
         format!(
             "The {} for firmware {} in {} has sha256 {found}, not {}.\nmeasured/{}.json was \
@@ -112,7 +112,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
     atlas_shared::sha256(bytes)
 }
 
-/// The bytes of the image `measured` was measured from, as they lie in `cache`, or doc-5 §4's
+/// The bytes of the image `measured` was measured from, as they lie in `cache`, or ps4-abi doc-5 §4's
 /// message saying why not, with `home` written `~`.
 pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u8>, String> {
     let wanted = Wanted::of(cache, home, measured)?;
@@ -140,7 +140,7 @@ pub fn open(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Image
 pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system/priv/lib"];
 
 /// Which image of `library`, a library nothing measures, the store holds for `firmware`
-/// (ABI-136.22): `{"library", "image": {"firmware", "source_path", "sha256"}, "functions": {},
+/// (ps4-abi ABI-136.22): `{"library", "image": {"firmware", "source_path", "sha256"}, "functions": {},
 /// "unmeasured": true}`, in the shape [`open`] and the code read, its sha256 the file's own, since
 /// no measurement records one; or why the store holds none. It holds no measurement and is never
 /// written anywhere.
@@ -180,7 +180,7 @@ pub fn unmeasured(
     Err(format!(
         "No {file} for firmware {firmware} in {} or its system/priv/lib/.\n{library} is not \
          measured, so its code is read from the store's image of the firmware shown, and the store \
-         holds none. Copy it from your own console, firmware {firmware}, then run:  ps4-abi store \
+         holds none. Copy it from your own console, firmware {firmware}, then run:  atlas-cli store \
          add-firmware <dir> --platform ps4 --firmware {firmware}",
         wanted.shown_dir(),
     ))
