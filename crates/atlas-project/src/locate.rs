@@ -1,6 +1,7 @@
 //! Where a person's store is: `ORBATLAS_STORE`, else `store = "<path>"` in
-//! `~/.config/orbatlas/config.toml`. The store's path is the person's, so it lives in neither the
-//! project file nor any repository. The environment is read once, into a [`Locator`], so a test
+//! `~/.config/orbatlas/config.toml`; and the project orbatlas opens when given none,
+//! `project = "<path>"` in the same file (ATL-10). Both paths are the person's, so they live in
+//! neither the project file nor any repository. The environment is read once, into a [`Locator`], so a test
 //! passes its own and nothing reads the person's store by accident.
 
 use std::ffi::OsString;
@@ -38,6 +39,18 @@ impl Locator {
 
     /// The store the configuration file names, if it names one.
     pub fn configured(&self) -> Result<Option<PathBuf>> {
+        self.configured_path("store")
+    }
+
+    /// The project the configuration file names, if it names one: what orbatlas opens when given
+    /// no project.
+    pub fn configured_project(&self) -> Result<Option<PathBuf>> {
+        self.configured_path("project")
+    }
+
+    /// The path `key = "<path>"` names in the configuration file. No file, no key and an empty
+    /// string are none; a value that is not a string is refused.
+    fn configured_path(&self, key: &str) -> Result<Option<PathBuf>> {
         let config = self.config_path()?;
         let text = match std::fs::read_to_string(&config) {
             Ok(text) => text,
@@ -47,12 +60,12 @@ impl Locator {
         let table: toml::Table = text
             .parse()
             .map_err(|e| Error(format!("{}: {e}", config.display())))?;
-        match table.get("store") {
+        match table.get(key) {
             None => Ok(None),
             Some(toml::Value::String(s)) if s.is_empty() => Ok(None),
             Some(toml::Value::String(s)) => Ok(Some(PathBuf::from(s))),
             Some(_) => Err(Error(format!(
-                "{}: store is not a string (`store = \"<path>\"`)",
+                "{}: {key} is not a string (`{key} = \"<path>\"`)",
                 config.display()
             ))),
         }

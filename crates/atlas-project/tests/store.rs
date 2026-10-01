@@ -296,3 +296,43 @@ fn verify_accepts_a_hand_made_manifest_and_fails_on_each_planted_fault() {
     write(&root.join("MANIFEST.tsv"), b"path\tsha\n");
     assert!(store.verify().is_err());
 }
+
+#[test]
+fn a_project_is_configured_beside_the_store_and_the_controls_refuse_what_is_not_a_path() {
+    let s = Scratch::new("configured-project");
+    let config = s.home().join(".config/orbatlas/config.toml");
+    // No file, then a file that names only a store: no project.
+    assert_eq!(Ok(None), s.locator().configured_project());
+    write(&config, b"store = \"/a/store\"\n");
+    assert_eq!(Ok(None), s.locator().configured_project());
+    // Named beside the store, each read as its own key.
+    write(&config, b"store = \"/a/store\"\nproject = \"/a/project\"\n");
+    assert_eq!(
+        Ok(Some("/a/project".into())),
+        s.locator().configured_project()
+    );
+    assert_eq!(Ok(Some("/a/store".into())), s.locator().configured());
+    // Control: an empty string is unset, a number is refused and says how to write it.
+    write(&config, b"project = \"\"\n");
+    assert_eq!(Ok(None), s.locator().configured_project());
+    write(&config, b"project = 7\n");
+    let refused = s.locator().configured_project().expect_err("not a string");
+    assert!(
+        refused
+            .0
+            .contains("project is not a string (`project = \"<path>\"`)"),
+        "{refused}"
+    );
+    // And configuring a store keeps the project.
+    write(&config, b"project = \"/a/project\"\n");
+    let store = Store::init(&s.store()).expect("made");
+    s.locator().configure(&store).expect("configured");
+    assert_eq!(
+        Ok(Some("/a/project".into())),
+        s.locator().configured_project()
+    );
+    // A home that is not set is an error, not none.
+    assert!(atlas_project::Locator::default()
+        .configured_project()
+        .is_err());
+}

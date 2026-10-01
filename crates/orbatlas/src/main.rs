@@ -1,20 +1,22 @@
-//! The desktop application: atlas-ui over atlas-app (ATL-5.11). `orbatlas <project>` opens the
-//! data repository at `<project>` (its orbatlas.toml, docs/project-file.md) over the store
-//! (`ORBATLAS_STORE`, else ~/.config/orbatlas/config.toml) and shows it in a window.
+//! The desktop application: atlas-ui over atlas-app (ATL-5.11). `orbatlas [<project>]` opens the
+//! data repository at `<project>` (its orbatlas.toml, docs/project-file.md), else the one
+//! `project = "<path>"` names in ~/.config/orbatlas/config.toml (ATL-10), over the store
+//! (`ORBATLAS_STORE`, else that file's `store`) and shows it in a window.
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
 
 use atlas_api::Atlas;
 
-const USAGE: &str = "usage: orbatlas <project> [--library <name>] [--no-window]
-  <project>        a data repository holding orbatlas.toml (docs/project-file.md)
+const USAGE: &str = "usage: orbatlas [<project>] [--library <name>] [--no-window]
+  <project>        a data repository holding orbatlas.toml (docs/project-file.md); else
+                   project = \"<path>\" in ~/.config/orbatlas/config.toml
   --library        the library open first; else the first names/ names
   --no-window      open it, print what the window would show first, and exit
 the store is $ORBATLAS_STORE, else store = \"<path>\" in ~/.config/orbatlas/config.toml";
 
 struct Args {
-    project: PathBuf,
+    project: Option<PathBuf>,
     library: Option<String>,
     window: bool,
 }
@@ -39,10 +41,35 @@ fn args(given: &[String]) -> Result<Args, String> {
         }
     }
     Ok(Args {
-        project: project.ok_or("orbatlas needs a project")?,
+        project,
         library,
         window,
     })
+}
+
+/// The project given, else the configured one. Neither is a usage error (2) that says how to
+/// configure one; a configuration that cannot be read is refused (1).
+fn project(
+    given: Option<PathBuf>,
+    locator: &atlas_app::commands::Locator,
+) -> Result<PathBuf, (i32, String)> {
+    if let Some(p) = given {
+        return Ok(p);
+    }
+    match locator.configured_project() {
+        Ok(Some(p)) => Ok(p),
+        Ok(None) => Err((
+            2,
+            format!(
+                "orbatlas needs a project: give one, or name it with project = \"<path>\" in {}",
+                locator.config_path().map_or_else(
+                    |_| "~/.config/orbatlas/config.toml".into(),
+                    |p| p.display().to_string()
+                )
+            ),
+        )),
+        Err(e) => Err((1, format!("REFUSED  {e}"))),
+    }
 }
 
 fn main() {
@@ -55,14 +82,24 @@ fn main() {
         }
     };
     let mut locator = atlas_app::commands::Locator::from_process();
+    let project = match project(a.project, &locator) {
+        Ok(p) => p,
+        Err((code, why)) => {
+            eprintln!("{why}");
+            if code == 2 {
+                eprintln!("{USAGE}");
+            }
+            std::process::exit(code)
+        }
+    };
     // A relative ORBATLAS_STORE is the directory it was given from, not the project's.
     let given = locator.store_var.clone().filter(|v| !v.is_empty());
     if let (Some(var), Ok(here)) = (given, std::env::current_dir()) {
         locator.store_var = Some(here.join(var).into_os_string());
     }
     // ps4-abi ABI-136.4: the project is the working directory, so nothing shown names where it lies.
-    if let Err(e) = std::env::set_current_dir(&a.project) {
-        eprintln!("REFUSED  {}: {e}", a.project.display());
+    if let Err(e) = std::env::set_current_dir(&project) {
+        eprintln!("REFUSED  {}: {e}", project.display());
         std::process::exit(1)
     }
     let settings = atlas_app::settings::Settings::located();

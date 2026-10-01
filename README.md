@@ -1,0 +1,101 @@
+# orbatlas
+
+orbatlas measures a platform's API from its own binaries, lets a person name what a measurement
+cannot give, with the evidence beside every field, and generates the headers. Today the platform is
+the PlayStation 4. The data it works on is a **project**: a data repository with an `orbatlas.toml`
+at its root, such as [orbdata](https://github.com/orbkit-dev/orbdata). The binaries that data was
+measured from live in your **store**, outside every repository. orbatlas is the tool half of ps4-abi,
+split out of it.
+
+## What it needs
+
+- [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
+  the first build.
+- The pinned inputs that are not Rust crates (LLVM, Ghidra's decompiler, mandoc, the FreeBSD trees,
+  ps4libdoc), fetched, built and verified by
+
+  ```sh
+  cargo xtask bootstrap            # --verify checks them and fetches nothing
+  ```
+
+- The commit hooks, once per clone:
+
+  ```sh
+  cargo xtask setup
+  ```
+
+`cargo test --workspace` runs every test. A missing input fails a test; it is never skipped.
+
+## The configuration file
+
+`~/.config/orbatlas/config.toml` names your store and, if you like, the project orbatlas opens when
+given none:
+
+```toml
+store = "<store>"      # the store's directory, absolute
+project = "<orbdata>"  # a project's directory, absolute
+```
+
+Both are optional, and an empty string is the same as leaving the key out. `ORBATLAS_STORE` names the
+store in place of the file.
+
+## The store
+
+A store is one directory holding the console's modules, caller corpora and raw log captures, with a
+manifest of every file. Make one and fill it with atlas-cli:
+
+```sh
+cargo run --release -p atlas-cli -- store init <store>     # also names it in config.toml
+cargo run --release -p atlas-cli -- store add-firmware <dump> --platform ps4 --firmware 11.00
+cargo run --release -p atlas-cli -- store add-callers <dir> [--id <id>]
+cargo run --release -p atlas-cli -- store list | verify | path
+```
+
+[docs/project-file.md](docs/project-file.md) has its layout and the rules of each command.
+
+## The desktop application
+
+```sh
+cargo run --release -p orbatlas                        # the configured project
+cargo run --release -p orbatlas -- <orbdata>           # this one; a given project wins
+cargo run --release -p orbatlas -- <orbdata> --library libkernel
+```
+
+`--library <name>` chooses the library open first (else the first one `names/` names);
+`--no-window` prints what the window would show first and exits.
+
+## atlas-cli
+
+The command line runs in the project's directory, over the same store:
+
+```sh
+cd <orbdata>
+cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <command>
+```
+
+- `check <names/lib.yaml> [<measured/lib.json>]`: hold a names file (or an annotations file) to the
+  measurement.
+- `generate [--library <name>]... [--check]`: the headers; `manuals` the manual pages, `site` the
+  site, `libc-report` the libc report. `--check` compares with what is there instead of writing.
+- `measure --image <elf> --library <name>`: measure one image of a library into `measured/`.
+- `validate`, `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog`, `hints` and `store`.
+
+`atlas-cli` with no arguments prints every command and its options.
+
+## The front end over recorded answers
+
+The desktop front end runs without a backend over recorded answers:
+
+```sh
+ORBATLAS_SPIKE_DIR=<dir holding recording.json> cargo run -p atlas-ui --example spike
+```
+
+`ORBATLAS_SPIKE_DIR` defaults to `~/.cache/orbatlas-spike`. `ORBATLAS_STORE=<store> cargo xtask
+record-spike` records them from the pinned reference data over a store.
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): the layers, what may depend on what, the API and the
+  front end.
+- [docs/project-file.md](docs/project-file.md): `orbatlas.toml`, the store and opening a project.
+- [docs/](docs/): the rest.

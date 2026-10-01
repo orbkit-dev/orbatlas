@@ -120,9 +120,11 @@ manifest by hand, then add it again.
 
 ## Opening a project
 
-`orbatlas <project> [--library <name>]` opens the project over the located store in a window
-(`--no-window` prints what it would show first and exits); the project becomes the working
-directory, so nothing it shows names where it lies. What `Project::check` finds is printed as a
+`orbatlas [<project>] [--library <name>]` opens the project over the located store in a window
+(`--no-window` prints what it would show first and exits). Given no project, it opens the one
+`project = "<path>"` names in `~/.config/orbatlas/config.toml`, beside `store` (ATL-10); a given one
+wins, an empty string is unset and a value that is not a string is refused. Opened, the project
+becomes the working directory, so nothing it shows names where it lies. What `Project::check` finds is printed as a
 note and does not stop it. atlas-cli's `measure`, `check`, `generate`, `manuals`, `libc-report`,
 `site`, `validate` and `store` are ps4-abi's commands of those names (`measure` was `ingest`), run
 in the project as ps4-abi's ran in its repository.
