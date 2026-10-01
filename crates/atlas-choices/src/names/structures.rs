@@ -1,0 +1,476 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! The structure entries held to the layouts they bind: every field begins where an access
+//! began, and every byte of it was touched (decision-21, decision-22).
+
+use super::*;
+
+pub(super) fn check_structures(
+    f: &mut Faults,
+    names: &Map<String, Value>,
+    measured: &Value,
+    headers: &dyn HeaderMembers,
+) {
+    let mut seen = BTreeSet::new();
+    // A layout is one structure: the entry that bound each key first.
+    let mut bound: BTreeMap<&str, &str> = BTreeMap::new();
+    for (i, entry) in items(names, "structures").iter().enumerate() {
+        let name = entry["structure"].as_str().unwrap_or("?");
+        for key in bound_keys(entry).into_iter().collect::<BTreeSet<_>>() {
+            if let Some(first) = bound.insert(key, name) {
+                f.add(
+                    format!("structures[{i}].measured"),
+                    "layout-bound-twice",
+                    format!(
+                        "{key} is bound to {first} and to {name}: a layout is one structure. \
+                         Bind both keys to one entry (decision-22)"
+                    ),
+                );
+            }
+        }
+    }
+    for (i, entry) in items(names, "structures").iter().enumerate() {
+        let (Some(entry), Some(name)) = (
+            entry.as_object(),
+            entry.get("structure").and_then(Value::as_str),
+        ) else {
+            f.add(
+                format!("structures[{i}]"),
+                "bad-entry",
+                "a structure entry begins `- structure: \"<name>\"`",
+            );
+            continue;
+        };
+        let at = format!("structures.{name}");
+        f.unknown_keys(&at, entry, STRUCTURE_KEYS, "a structure entry");
+        if !seen.insert(name) {
+            f.add(&at, "duplicate", format!("{name} is named twice"));
+        }
+        if !is_ident(name) {
+            f.add(&at, "bad-name", format!("{name:?} is not a C identifier"));
+        }
+        if entry.get("opaque") == Some(&Value::Bool(true)) {
+            // The honest output for a layout nobody measured: a forward declaration.
+            if entry.contains_key("fields") {
+                f.add(
+                    format!("{at}.fields"),
+                    "opaque-with-fields",
+                    "an opaque structure has no fields: that is what makes it opaque",
+                );
+            }
+            continue;
+        }
+        if entry.get("unmeasured") == Some(&Value::Bool(true)) {
+            f.add(
+                &at,
+                "unmeasured-structure",
+                "a structure is not `unmeasured: true`. A layout nobody measured is `opaque: \
+                 true`, which generates a forward declaration, because a struct emitted as \
+                 complete with invented fields is the one mistake that corrupts a consumer's memory",
+            );
+            continue;
+        }
+        // decision-22: one key, or a list of distinct keys, every one of them measured.
+        let keys = keys_of(entry.get("measured"));
+        let shaped = match entry.get("measured") {
+            Some(Value::String(_)) => true,
+            Some(Value::Array(list)) => {
+                !list.is_empty()
+                    && list.len() == keys.len()
+                    && keys.iter().collect::<BTreeSet<_>>().len() == keys.len()
+            }
+            _ => false,
+        };
+        if !shaped {
+            f.add(
+                format!("{at}.measured"),
+                "bad-measured",
+                format!(
+                    "{} is neither a measured key nor a list of distinct ones (decision-22)",
+                    entry.get("measured").unwrap_or(&Value::Null)
+                ),
+            );
+            continue;
+        }
+        let mut records = Vec::new();
+        for key in keys {
+            let Some(record) = measured["structures"]
+                .get(key)
+                .filter(|r| r.is_object())
+                .map(|r| r.structure().into_owned())
+            else {
+                f.add(
+                    format!("{at}.measured"),
+                    "unknown-measured-key",
+                    format!(
+                        "{key:?} is in no measured structure of this library. The key is where a \
+                         layout was observed, `<library>:<nid>:arg<N>`; a name has no place in it"
+                    ),
+                );
+                continue;
+            };
+            // ABI-17: what a pointer accessed below itself points to does not begin at the
+            // pointer. A layout declared over it compiles and means nothing.
+            if record.kind.as_deref() == Some("below_pointer") {
+                f.add(
+                    format!("{at}.measured"),
+                    "below-pointer-record",
+                    format!(
+                        "{key}: this argument was accessed below the pointer, so what it points to \
+                         does not begin there: a stack top or an interior pointer. No structure \
+                         may be declared over it; an opaque declaration is the honest one"
+                    ),
+                );
+                continue;
+            }
+            records.push((key, record));
+        }
+        if records.len() == keys_of(entry.get("measured")).len() {
+            let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
+            check_fields(f, &at, entry, &records, headers);
+        }
+    }
+}
+
+pub(super) fn check_fields(
+    f: &mut Faults,
+    at: &str,
+    entry: &Map<String, Value>,
+    records: &[(&str, &Structure)],
+    headers: &dyn HeaderMembers,
+) {
+    let Some(fields) = entry
+        .get("fields")
+        .and_then(Value::as_array)
+        .filter(|v| !v.is_empty())
+    else {
+        f.add(
+            format!("{at}.fields"),
+            "bad-entry",
+            "a structure that is not opaque has fields. If nothing is known, say `opaque: true`",
+        );
+        return;
+    };
+    let Some(measured_size) = measured_size(f, at, records) else {
+        return;
+    };
+    let reached = reached(f, at, records, measured_size);
+    let none = BTreeMap::new();
+    let mut end = 0u64;
+    for (i, field) in fields.iter().enumerate() {
+        let here = format!("{at}.fields[{i}]");
+        let Some(field) = field.as_object() else {
+            f.add(
+                &here,
+                "bad-entry",
+                "a field is {\"offset\": ..., \"name\": ..., \"type\": ...}",
+            );
+            continue;
+        };
+        f.unknown_keys(&here, field, FIELD_KEYS, "a field");
+        let Some(offset) = field.get("offset").and_then(Value::as_u64) else {
+            f.add(
+                &here,
+                "bad-offset",
+                format!(
+                    "{} is not an offset",
+                    field.get("offset").unwrap_or(&Value::Null)
+                ),
+            );
+            continue;
+        };
+        let name = field.get("name");
+        if !name.and_then(Value::as_str).is_some_and(is_ident) {
+            f.add(
+                &here,
+                "bad-name",
+                format!("{} is not a C identifier", name.unwrap_or(&Value::Null)),
+            );
+        }
+        let spelling = field.get("type").and_then(Value::as_str);
+        let Some((spelling, size)) = spelling.and_then(|s| Some((s, type_size(s, &none)?))) else {
+            f.add(
+                format!("{here}.type"),
+                "unknown-type",
+                format!(
+                    "{} is not a type this tool can size; an unmeasured run of bytes is uint8_t[N]",
+                    field.get("type").unwrap_or(&Value::Null)
+                ),
+            );
+            continue;
+        };
+        let named = format!("{here} ({})", name.and_then(Value::as_str).unwrap_or("?"));
+        match offset.cmp(&end) {
+            std::cmp::Ordering::Less => f.add(
+                &named,
+                "fields-overlap",
+                format!("this field begins at {offset} and the one before it ends at {end}"),
+            ),
+            // ⚠ A gap between two fields is not expressible in C: the compiler puts the next
+            // member straight after the one before, and the offsets declared here would be wrong.
+            std::cmp::Ordering::Greater => f.add(
+                &named,
+                "fields-leave-a-gap",
+                format!(
+                    "this field begins at {offset} and the one before it ends at {end}. A C \
+                     structure has no gaps: declare the {} byte(s) between them as uint8_t[N] \
+                     filler, which is what they are",
+                    offset - end
+                ),
+            ),
+            std::cmp::Ordering::Equal => {}
+        }
+        let Some(field_end) = offset.checked_add(size).filter(|e| *e <= measured_size) else {
+            f.add(
+                &named,
+                "past-the-measured-extent",
+                format!(
+                    "this field of {size} bytes begins at {offset}, past the end of the measured \
+                     extent of {measured_size} bytes"
+                ),
+            );
+            end = offset.saturating_add(size);
+            continue;
+        };
+        end = field_end;
+        // Two rules for a named field: it BEGINS where an access began (decision-21), and every
+        // byte of it was TOUCHED by some access. Filler may begin anywhere.
+        if !is_filler(spelling) {
+            let field = Field {
+                named: &named,
+                name: name.and_then(Value::as_str),
+                sources: field
+                    .get("sources")
+                    .and_then(Value::as_array)
+                    .map_or(&[][..], Vec::as_slice),
+                offset,
+                end,
+                size,
+            };
+            check_named_field(f, &field, &reached, records.len(), headers);
+        }
+    }
+    if end != measured_size {
+        f.add(
+            format!("{at}.fields"),
+            "size-differs-from-the-measured-extent",
+            format!(
+                "the fields declared here cover {end} bytes and the measured extent is \
+                 {measured_size}"
+            ),
+        );
+    }
+}
+
+/// The size of a structure bound to `records` (decision-22): the largest extent measured, or a
+/// console's exact size, every other extent within it; `None`, with the fault, where there is none.
+fn measured_size(f: &mut Faults, at: &str, records: &[(&str, &Structure)]) -> Option<u64> {
+    match bound_size(records) {
+        Ok(Some((size, _))) => Some(size),
+        Ok(None) => {
+            f.add(
+                at,
+                "no-measured-size",
+                "the measurement of this layout has no extent, so a complete structure cannot be \
+                 checked against it. `opaque: true` is the honest declaration until ABI-8 or ABI-9 \
+                 measures one",
+            );
+            None
+        }
+        Err(wrong) => {
+            for why in wrong {
+                f.add(
+                    format!("{at}.measured"),
+                    "bound-extents-disagree",
+                    format!("{why}: the layouts bound here are not one structure (decision-22)"),
+                );
+            }
+            None
+        }
+    }
+}
+
+/// What the accesses of every bound layout, and a console's writes, reach of a structure of
+/// `size` bytes.
+struct Reached<'r> {
+    /// Each byte some access or console write touched.
+    touched: Vec<bool>,
+    /// Where a named field may begin (decision-21).
+    starts: BTreeSet<u64>,
+    /// Every access, with the key of its layout.
+    accesses: Vec<(&'r str, &'r Access)>,
+}
+
+/// What `records` reach of a structure of `size` bytes, each access past it a fault.
+fn reached<'r>(
+    f: &mut Faults,
+    at: &str,
+    records: &[(&'r str, &'r Structure)],
+    size: u64,
+) -> Reached<'r> {
+    let measured_size = size;
+    let mut touched = vec![false; usize::try_from(measured_size).unwrap_or(0)];
+    // Where a named field may begin (decision-21): the first byte of an access, except a store of
+    // zero wider than 8 bytes, which is a clear and the evidence of an extent only. Every bound
+    // layout's accesses count, and every one is held to the fields (decision-22).
+    let mut starts = BTreeSet::new();
+    let accesses: Vec<(&str, &Access)> = records
+        .iter()
+        .flat_map(|(key, r)| r.accesses.iter().map(move |a| (*key, a)))
+        .collect();
+    for (key, access) in &accesses {
+        let (Ok(offset), width) = (u64::try_from(access.offset), access.width) else {
+            continue;
+        };
+        if !access.is_wide_clear() {
+            starts.insert(offset);
+        }
+        if offset.checked_add(width).is_none_or(|e| e > measured_size) {
+            f.add(
+                format!("{at}.measured"),
+                "access-past-the-size",
+                format!(
+                    "the {width}-byte {} at +{offset} of {key} ends past the structure's \
+                     {measured_size} bytes: that layout is not this structure (decision-22)",
+                    access.access
+                ),
+            );
+        }
+        for byte in offset..offset.saturating_add(width).min(measured_size) {
+            if let Some(t) = touched.get_mut(byte as usize) {
+                *t = true;
+            }
+        }
+    }
+    // A byte a console run saw written is touched too (decision-9), and a written run begins where
+    // a write began. Its values are the call's, not a width, so it is never taken for a clear.
+    for (_, record) in records {
+        for &[start, end] in record.console_written.iter().flatten() {
+            starts.insert(start);
+            for byte in start..end.min(measured_size) {
+                if let Some(t) = touched.get_mut(byte as usize) {
+                    *t = true;
+                }
+            }
+        }
+    }
+    Reached {
+        touched,
+        starts,
+        accesses,
+    }
+}
+
+/// A named field, as [`check_named_field`] holds it.
+struct Field<'a> {
+    /// Where it is, as a fault names it.
+    named: &'a str,
+    name: Option<&'a str>,
+    sources: &'a [Value],
+    offset: u64,
+    end: u64,
+    size: u64,
+}
+
+/// Two rules for a named field: it BEGINS where an access began (decision-21), or at the member
+/// boundary of the FreeBSD header it cites (decision-21's amendment), and every byte of it was
+/// TOUCHED by some access.
+fn check_named_field(
+    f: &mut Faults,
+    field: &Field,
+    reached: &Reached,
+    layouts: usize,
+    headers: &dyn HeaderMembers,
+) {
+    let Field {
+        named,
+        name,
+        sources,
+        offset,
+        end,
+        size,
+    } = *field;
+    let (starts, accesses, touched) = (&reached.starts, &reached.accesses, &reached.touched);
+    // decision-21's amendment: a field named from a pinned FreeBSD header begins at the
+    // header's member boundary. A wide clear may cross it; every other access lies inside
+    // it. The header is looked up in the pinned tree wherever a field cites one, an access
+    // having begun there or not: the citation is a claim of its own (ABI-111).
+    let cited = sources.iter().any(is_freebsd_header_source);
+    let at_access = starts.contains(&offset);
+    let unverified = cited
+        .then(|| header_boundary(sources, name.unwrap_or(""), offset, size, headers))
+        .flatten();
+    let from_header = cited && unverified.is_none();
+    if let Some(why) = &unverified {
+        let field_name = name.unwrap_or("?");
+        if at_access {
+            f.add(
+                named,
+                "header-source-not-in-the-header",
+                format!(
+                    "the FreeBSD header this field cites puts no member {field_name} of \
+                     {size} bytes at byte {offset} in the pinned tree: {why}. An access \
+                     began there, so the field may be named; its source may not say the \
+                     pinned header gives it"
+                ),
+            );
+        } else {
+            f.add(
+                named,
+                "field-not-at-a-header-member",
+                format!(
+                    "no access began at byte {offset}, and the FreeBSD header this field \
+                     cites puts no member {field_name} of {size} bytes there in the pinned \
+                     tree: {why}. A field from a header begins at a member boundary the \
+                     pinned header gives (decision-21's amendment); else where an access \
+                     began"
+                ),
+            );
+        }
+    }
+    if from_header {
+        for (key, access) in accesses {
+            if let Some((o, w)) = crosses_field(offset, end, access) {
+                let of = if layouts > 1 {
+                    format!(" of {key}")
+                } else {
+                    String::new()
+                };
+                f.add(
+                    named,
+                    "access-across-a-header-field",
+                    format!(
+                        "the {w}-byte {} at +{o}{of} crosses a boundary of this field, \
+                         which begins at {offset} and ends at {end}. A field named from a \
+                         FreeBSD header may begin where no access began, but only a store \
+                         of zero wider than 8 bytes may cross it (decision-21)",
+                        access.access
+                    ),
+                );
+            }
+        }
+    } else if unverified.is_none() && !starts.contains(&offset) {
+        f.add(
+            named,
+            FIELD_NOT_AT_AN_ACCESS_START,
+            format!(
+                "{}: what lies here is uint8_t[N] filler until another access begins at \
+                 it",
+                not_at_an_access_start(offset)
+            ),
+        );
+    }
+    let untouched: Vec<u64> = (offset..end).filter(|b| !touched[*b as usize]).collect();
+    if let (Some(first), Some(last)) = (untouched.first(), untouched.last()) {
+        f.add(
+            named,
+            "field-at-an-unmeasured-offset",
+            format!(
+                "no access reached byte(s) {first}..{last} of this field. A run of bytes \
+                 nobody measured is uint8_t[N] filler, never a named type: a wrong type \
+                 compiles and fails somewhere else"
+            ),
+        );
+    }
+}

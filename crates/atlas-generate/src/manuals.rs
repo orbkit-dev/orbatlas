@@ -955,16 +955,19 @@ pub fn manual_set(
     let mut out = Vec::new();
     for r in read.iter().filter(|r| wanted.contains(&r.m.library)) {
         // The same refusals as the headers'.
+        let tree = crate::generate::Tree {
+            names_dir,
+            external: Some(external),
+            docs: Some(docs),
+            headers,
+        };
         crate::generate::generate_library(
             &mut BTreeMap::new(),
-            names_dir,
+            &tree,
             &r.m.library,
             &r.m.measured,
             &r.m.shown,
             &r.m.older,
-            Some(external),
-            Some(docs),
-            headers,
         )?;
         let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
         // decision-40: what check refuses of a carry, the manual pages refuse too.

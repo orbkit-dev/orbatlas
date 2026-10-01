@@ -1,0 +1,651 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Sources (decision-18): what backs each name and type, a person's prose for the manual page
+//! (decision-33, decision-40) and the provenance every entry carries.
+
+use super::*;
+
+/// The kinds of clean source decision-18 lists, each with the keys it requires. The list is closed:
+/// a kind is added by a decision, never by writing it here.
+pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
+    ("measurement", &["fact"]),
+    ("sony-string", &["image", "at", "text"]),
+    ("freebsd", &["commit", "at"]),
+    ("console-run", &["run"]),
+    ("call-site", &["image", "at"]),
+    ("argument-flow", &["chain"]),
+    ("reading", &["image", "at"]),
+];
+/// The kinds of source a `doc` may cite (decision-24): a console run is the one expected. Never a
+/// measurement, which shows no behaviour a sentence could describe.
+pub const DOC_KINDS: &[&str] = &["console-run", "reading", "freebsd", "sony-string"];
+/// The parts of an entry that are a person's prose, each backed by a source of [`DOC_KINDS`]: the
+/// `doc` (decision-24), the manual page's `returns_doc` and `errors` (decision-33), and a person's
+/// match of a FreeBSD page, `freebsd_page` (decision-40).
+pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page"];
+pub(super) const SOURCE_KEYS: &[&str] = &[
+    "for", "key", "kind", "fact", "image", "at", "text", "commit", "run", "chain", "note",
+];
+
+/// Each source on `entry` as a line a header's reader can follow: what it backs, its kind, and where
+/// to look (decision-18). A person's `freebsd_page` is among them: it chooses the header's `.Nd`
+/// block (decision-40's amendment).
+pub fn describe_sources(entry: &Value) -> Vec<String> {
+    entry["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(describe_source)
+        .collect()
+}
+
+/// One source as [`describe_sources`] writes it: what it backs, then every key its kind requires,
+/// whole.
+pub fn describe_source(s: &Value) -> String {
+    let parts: Vec<&str> = s["for"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let kind = s["kind"].as_str().unwrap_or("?");
+    let keys = SOURCE_KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or(&[][..], |(_, keys)| *keys);
+    let detail: Vec<String> = keys
+        .iter()
+        .filter_map(|k| s[*k].as_str())
+        .map(str::to_string)
+        .collect();
+    // A binding says which layout it binds (decision-22).
+    let of = s["key"]
+        .as_str()
+        .map_or_else(String::new, |k| format!(" of {k}"));
+    format!("{}{of}: {kind} {}", parts.join(" and "), detail.join(" "))
+}
+
+/// A source as a person types it, backing `parts`: the kind, then its keys in [`SOURCE_KINDS`]'
+/// order, the last taking the rest of the line (`sony-string libc.sprx 0x1f20 open failed: %s`).
+pub fn parse_source(parts: &[&str], text: &str) -> Result<Value, String> {
+    let text = text.trim();
+    let (kind, mut rest) = text.split_once(' ').unwrap_or((text, ""));
+    let kinds: Vec<&str> = SOURCE_KINDS.iter().map(|(k, _)| *k).collect();
+    let Some((kind, keys)) = SOURCE_KINDS.iter().find(|(k, _)| *k == kind) else {
+        return Err(format!(
+            "{kind:?} is not a kind of clean source; one of {}",
+            kinds.join(", ")
+        ));
+    };
+    let mut out = Map::new();
+    out.insert("for".into(), Value::from(parts.to_vec()));
+    out.insert("kind".into(), Value::from(*kind));
+    for (i, key) in keys.iter().enumerate() {
+        rest = rest.trim_start();
+        let value = if i + 1 == keys.len() {
+            std::mem::take(&mut rest)
+        } else {
+            let (word, tail) = rest.split_once(' ').unwrap_or((rest, ""));
+            rest = tail;
+            word
+        };
+        if value.trim().is_empty() {
+            return Err(format!("a {kind} source is: {kind} {}", keys.join(" ")));
+        }
+        out.insert((*key).into(), Value::from(value.trim()));
+    }
+    Ok(Value::Object(out))
+}
+
+/// Whether `entry` is a field named by its offset alone: `field<offset>`, or `unmeasured<offset>`
+/// over filler.
+pub(super) fn is_mechanical(entry: &Map<String, Value>) -> bool {
+    let (Some(offset), Some(name)) = (
+        entry.get("offset").and_then(Value::as_u64),
+        entry.get("name").and_then(Value::as_str),
+    ) else {
+        return false;
+    };
+    is_mechanical_name(name, offset)
+}
+
+/// Whether `name` is the one a field at `offset` gets from its offset alone, `field8` or
+/// `unmeasured8`: the measurement's, not a person's choice.
+pub fn is_mechanical_name(name: &str, offset: u64) -> bool {
+    name == format!("field{offset}") || name == format!("unmeasured{offset}")
+}
+
+/// decision-21's refusal: a named field where no access began.
+pub const FIELD_NOT_AT_AN_ACCESS_START: &str = "field-not-at-an-access-start";
+
+/// Why a field at `offset` is refused where no access began there (decision-21).
+pub fn not_at_an_access_start(offset: u64) -> String {
+    format!(
+        "no access began at byte {offset}. A named field begins where an access began, and a store \
+         of zero wider than 8 bytes is a clear, not a boundary (decision-21)"
+    )
+}
+
+/// The offset and width of `access` where it crosses a boundary of the field `[start, end)`: it
+/// overlaps the field and does not lie inside it. A wide clear crosses none (decision-21).
+pub fn crosses_field(start: u64, end: u64, access: &Access) -> Option<(u64, u64)> {
+    let (o, w) = (u64::try_from(access.offset).ok()?, access.width);
+    let overlaps = o < end && start < o.saturating_add(w);
+    let inside = start <= o && o.saturating_add(w) <= end;
+    (overlaps && !inside && !access.is_wide_clear()).then_some((o, w))
+}
+
+/// Every offset of `accesses`, a measured layout's, where an access began, with the first access
+/// that began there: the offsets a field may begin at (decision-21). A wide clear begins none.
+pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
+    let mut out: Vec<(u64, &Access)> = Vec::new();
+    for access in accesses {
+        if let Some(offset) = u64::try_from(access.offset)
+            .ok()
+            .filter(|_| !access.is_wide_clear())
+        {
+            if !out.iter().any(|(o, _)| *o == offset) {
+                out.push((offset, access));
+            }
+        }
+    }
+    out
+}
+
+/// The parts of `entry` a source must back, by what the entry is: every name and type in it.
+pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'static str> {
+    let has = |k: &str| entry.contains_key(k);
+    match what {
+        // A measured function's name is backed by its hash (decision-8); an unmeasured one's is not.
+        "function" => [
+            ("returns", has("returns")),
+            (
+                "function",
+                entry.get("unmeasured") == Some(&Value::Bool(true)),
+            ),
+            ("doc", has("doc")),
+            ("returns_doc", has("returns_doc")),
+            ("errors", has("errors")),
+            ("freebsd_page", has("freebsd_page")),
+        ]
+        .into_iter()
+        .filter_map(|(p, needed)| needed.then_some(p))
+        .collect(),
+        "structure" => vec!["structure"],
+        "arity" => vec!["arity"],
+        "param" => [
+            ("name", has("name")),
+            ("type", has("type")),
+            ("doc", has("doc")),
+        ]
+        .into_iter()
+        .filter_map(|(p, needed)| needed.then_some(p))
+        .collect(),
+        _ => [("name", has("name")), ("type", has("type"))]
+            .into_iter()
+            .filter_map(|(p, needed)| needed.then_some(p))
+            .collect(),
+    }
+}
+
+/// The parts of `entry` (`name`, `type`, `returns`, ...) a source on it backs, as [`check`] counts
+/// them: a part missing here is one [`check`] reports as `missing-source` where the part is required.
+pub fn backed_parts(what: &str, entry: &Value) -> BTreeSet<String> {
+    match entry.as_object() {
+        Some(entry) => check_entry_sources(&mut Faults::default(), "", what, entry),
+        None => BTreeSet::new(),
+    }
+}
+
+/// Every source on one entry checked against [`SOURCE_KINDS`], and every name and type in the entry
+/// backed by one (decision-18). Returns the parts its sources back.
+pub(super) fn check_entry_sources(
+    f: &mut Faults,
+    at: &str,
+    what: &str,
+    entry: &Map<String, Value>,
+) -> BTreeSet<String> {
+    let mut backed: BTreeSet<String> = BTreeSet::new();
+    let sources = match entry.get("sources") {
+        None => &[][..],
+        Some(Value::Array(list)) => list.as_slice(),
+        Some(_) => {
+            f.add(
+                format!("{at}.sources"),
+                "bad-source",
+                "sources is a list of {\"for\": [...], \"kind\": ...}",
+            );
+            &[][..]
+        }
+    };
+    for (i, source) in sources.iter().enumerate() {
+        let here = format!("{at}.sources[{i}]");
+        let Some(source) = source.as_object() else {
+            f.add(&here, "bad-source", "a source is a JSON object");
+            continue;
+        };
+        f.unknown_keys(&here, source, SOURCE_KEYS, "a source");
+        let kind = source.get("kind").and_then(Value::as_str).unwrap_or("");
+        let Some((_, required)) = SOURCE_KINDS.iter().find(|(k, _)| *k == kind) else {
+            let kinds: Vec<&str> = SOURCE_KINDS.iter().map(|(k, _)| *k).collect();
+            f.add(
+                &here,
+                "bad-source",
+                format!(
+                    "{kind:?} is not a kind of clean source; decision-18 lists {}",
+                    kinds.join(", ")
+                ),
+            );
+            continue;
+        };
+        for key in *required {
+            if source
+                .get(*key)
+                .and_then(Value::as_str)
+                .is_none_or(|v| v.trim().is_empty())
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!("a {kind} source names its {key}"),
+                );
+            }
+        }
+        if let Some(address) = source.get("at").and_then(Value::as_str) {
+            let hex = address.strip_prefix("0x").unwrap_or("");
+            if kind != "freebsd" && (hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()))
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!("{address:?} is not an address: 0x followed by hex digits"),
+                );
+            }
+        }
+        if let Some(commit) = source.get("commit").and_then(Value::as_str) {
+            if commit.len() < 12 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!("{commit:?} is not a commit: at least 12 hex digits"),
+                );
+            }
+        }
+        let parts: Vec<&str> = match source.get("for") {
+            Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        if parts.is_empty() {
+            f.add(
+                &here,
+                "bad-source",
+                "a source says what it backs: \"for\": [\"name\"], [\"type\"], ...",
+            );
+        }
+        // decision-22: a source that binds a layout names the key it binds, and only such a source
+        // names a key.
+        let binds = parts.contains(&"binding");
+        let key = source.get("key").and_then(Value::as_str);
+        if binds
+            && (what != "structure"
+                || key.is_none_or(|k| !keys_of(entry.get("measured")).contains(&k)))
+        {
+            f.add(
+                &here,
+                "bad-source",
+                "a binding source is on a structure and names, as `key`, a key its `measured` binds",
+            );
+        } else if !binds && source.contains_key("key") {
+            f.add(
+                &here,
+                "bad-source",
+                "only a source that backs a `binding` names a `key`",
+            );
+        }
+        for part in parts {
+            // decision-24: a doc says what a function does, which no measurement shows; it cites a
+            // run, a reading, a FreeBSD page or a Sony string.
+            // decision-33: so does what a manual page says of the return value and the errors.
+            if PROSE_PARTS.contains(&part) && !DOC_KINDS.contains(&kind) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a {kind} source backs no {part}: a {part} cites one of {} (decision-24, \
+                         decision-33)",
+                        DOC_KINDS.join(", ")
+                    ),
+                );
+                continue;
+            }
+            // decision-39: a chosen arity cites a FreeBSD line, a run or a reading, and only the
+            // arity's own sources back it.
+            if part == "arity" && (what != "arity" || !ARITY_KINDS.contains(&kind)) {
+                f.add(
+                    &here,
+                    "bad-source",
+                    if what == "arity" {
+                        format!(
+                            "a {kind} source backs no arity: a chosen arity cites one of {} \
+                             (decision-39)",
+                            ARITY_KINDS.join(", ")
+                        )
+                    } else {
+                        "an arity is backed by the sources inside `arity`, never by the entry's \
+                         (decision-39)"
+                            .to_string()
+                    },
+                );
+                continue;
+            }
+            // ⚠ A measurement gives a width, a class, an extent; never a name, except a field's
+            // mechanical one, which is its measured offset and claims nothing else. Nor a binding:
+            // two layouts that do not contradict each other may still be two structures.
+            if kind == "measurement" && part == "binding" {
+                f.add(
+                    &here,
+                    "bad-source",
+                    "a measurement binds no layout: a layout that agrees with the fields is a \
+                     filter, not evidence that it is this structure (decision-22)",
+                );
+                continue;
+            }
+            if kind == "measurement"
+                && matches!(part, "name" | "function" | "structure")
+                && !(part == "name" && is_mechanical(entry))
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a measurement backs no {part}: nothing measured gives a name. A name \
+                         cites an address, a run or a commit, or writes out a chain: one of {}",
+                        SOURCE_KINDS
+                            .iter()
+                            .map(|(k, _)| *k)
+                            .filter(|k| *k != "measurement")
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                );
+                continue;
+            }
+            backed.insert(part.to_string());
+        }
+    }
+    for part in parts_to_source(what, entry) {
+        if !backed.contains(part) {
+            f.add(
+                format!("{at}.sources"),
+                "missing-source",
+                format!(
+                    "no source backs the {part}: every name and type carries a clean source \
+                     (decision-18)"
+                ),
+            );
+        }
+    }
+    backed
+}
+
+/// A `doc` is text, and nothing more can be checked of it (decision-24): one line of it, which ends no
+/// C comment. Its source is [`check_entry_sources`]'.
+pub(super) fn check_doc(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
+    let Some(doc) = entry.get("doc") else {
+        return;
+    };
+    let why = match doc.as_str() {
+        None => "a doc is a string",
+        Some(s) if s.trim().is_empty() => "a doc says something: an empty one is no doc",
+        Some(s) if s.chars().any(char::is_control) => "a doc is one line of text",
+        Some(s) if s.contains("*/") => {
+            "a doc cannot hold `*/`, which would end the header's comment"
+        }
+        Some(_) => return,
+    };
+    f.add(format!("{at}.doc"), "bad-doc", why);
+}
+
+/// Why `text` is no line of prose, or `None`: a string, not empty, one line.
+pub(super) fn prose_fault(text: &Value) -> Option<&'static str> {
+    match text.as_str() {
+        None => Some("a string"),
+        Some(s) if s.trim().is_empty() => Some("not empty"),
+        Some(s) if s.chars().any(char::is_control) => Some("one line of text"),
+        Some(_) => None,
+    }
+}
+
+/// Whether `code` can name an error: an identifier (`EINVAL`, `SCE_KERNEL_ERROR_EINVAL`) or a hex
+/// value (`0x80020016`).
+pub fn is_error_code(code: &str) -> bool {
+    let identifier = code.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let hex = code
+        .strip_prefix("0x")
+        .is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()));
+    identifier || hex
+}
+
+/// decision-33: a function's manual fields as far as the file alone can check them. `returns_doc` is a
+/// line of prose; `errors` a list of `{code, text}`, each code once; `see_also` a list of
+/// `name(section)`, each once. Whether a `see_also` names a declared function or a FreeBSD page in a
+/// pinned tree is `ps4-abi check`'s, which reads those ([`crate::see_also::see_also_faults`]).
+pub(super) fn check_manual(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
+    check_carry(f, at, entry);
+    if let Some(why) = entry.get("returns_doc").and_then(prose_fault) {
+        f.add(
+            format!("{at}.returns_doc"),
+            "bad-doc",
+            format!("a returns_doc is {why}"),
+        );
+    }
+    if let Some(errors) = entry.get("errors") {
+        let Some(list) = errors.as_array().filter(|l| !l.is_empty()) else {
+            f.add(
+                format!("{at}.errors"),
+                "bad-doc",
+                "errors is a list of {\"code\": ..., \"text\": ...}, not empty",
+            );
+            return;
+        };
+        let mut seen = BTreeSet::new();
+        for (i, e) in list.iter().enumerate() {
+            let here = format!("{at}.errors[{i}]");
+            let Some(e) = e.as_object() else {
+                f.add(&here, "bad-doc", "an error is a JSON object");
+                continue;
+            };
+            f.unknown_keys(&here, e, ERROR_KEYS, "an error");
+            match e.get("code").and_then(Value::as_str) {
+                Some(code) if is_error_code(code) => {
+                    if !seen.insert(code.to_string()) {
+                        f.add(&here, "bad-doc", format!("{code} is listed twice"));
+                    }
+                }
+                _ => f.add(
+                    &here,
+                    "bad-doc",
+                    "an error's code is an identifier (EINVAL) or a hex value (0x80020016)",
+                ),
+            }
+            if let Some(why) = prose_fault(e.get("text").unwrap_or(&Value::Null)) {
+                f.add(&here, "bad-doc", format!("an error's text is {why}"));
+            }
+        }
+    }
+    if let Some(see) = entry.get("see_also") {
+        let Some(list) = see.as_array().filter(|l| !l.is_empty()) else {
+            f.add(
+                format!("{at}.see_also"),
+                "bad-see-also",
+                "see_also is a list of \"name(section)\", not empty",
+            );
+            return;
+        };
+        let mut seen = BTreeSet::new();
+        for (i, s) in list.iter().enumerate() {
+            let here = format!("{at}.see_also[{i}]");
+            match s.as_str().and_then(atlas_external::page_ref) {
+                Some(_) => {
+                    if !seen.insert(s.as_str().unwrap_or_default()) {
+                        f.add(&here, "bad-see-also", format!("{s} is listed twice"));
+                    }
+                }
+                None => f.add(
+                    &here,
+                    "bad-see-also",
+                    format!("{s} is not \"name(section)\": sceKernelNanosleep(3), nanosleep(2)"),
+                ),
+            }
+        }
+    }
+}
+
+/// decision-40: `freebsd_page` and `carry` as far as the file alone can check them. `freebsd_page` is
+/// `name(section)` or `none`; `carry` a list of the sections [`atlas_external::freebsd_carry::SECTIONS`], each
+/// once. Whether the page exists, what is matched and what the measurement contradicts is
+/// [`atlas_external::freebsd_carry::faults`]'.
+pub(super) fn check_carry(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
+    if let Some(page) = entry.get("freebsd_page") {
+        let ok = page.as_str().is_some_and(|p| {
+            p == atlas_external::freebsd_carry::NONE || atlas_external::page_ref(p).is_some()
+        });
+        if !ok {
+            f.add(
+                format!("{at}.freebsd_page"),
+                "bad-freebsd-page",
+                format!("{page} is neither \"name(section)\", unlink(2), nor \"none\""),
+            );
+        }
+    }
+    let Some(carry) = entry.get("carry") else {
+        return;
+    };
+    let sections = atlas_external::freebsd_carry::SECTIONS.join(", ");
+    let Some(list) = carry.as_array().filter(|l| !l.is_empty()) else {
+        f.add(
+            format!("{at}.carry"),
+            "bad-carry",
+            format!(
+                "carry is a list of {{\"section\": ..., \"paragraphs\": [...]}}, a section one of \
+                 {sections}, not empty"
+            ),
+        );
+        return;
+    };
+    let mut seen = BTreeSet::new();
+    for (i, c) in list.iter().enumerate() {
+        let here = format!("{at}.carry[{i}]");
+        let Some(c) = c.as_object() else {
+            f.add(&here, "bad-carry", "a carried section is a JSON object");
+            continue;
+        };
+        f.unknown_keys(&here, c, CARRY_KEYS, "a carried section");
+        match c
+            .get("section")
+            .and_then(Value::as_str)
+            .filter(|s| atlas_external::freebsd_carry::SECTIONS.contains(s))
+        {
+            Some(s) if !seen.insert(s) => f.add(&here, "bad-carry", format!("{s} is listed twice")),
+            Some(_) => {}
+            None => f.add(
+                &here,
+                "bad-carry",
+                format!("a carried section is one of {sections}"),
+            ),
+        }
+        let ids: Vec<&str> = c
+            .get("paragraphs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let count = c
+            .get("paragraphs")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        let shaped = ids
+            .iter()
+            .all(|p| atlas_external::freebsd_carry::is_paragraph_id(p));
+        let once = ids.iter().collect::<BTreeSet<_>>().len() == ids.len();
+        if ids.is_empty() || ids.len() != count || !shaped || !once {
+            f.add(
+                &here,
+                "bad-carry",
+                "paragraphs is a list of the chosen paragraphs' ids, 8 hex digits each, each once, \
+                 not empty",
+            );
+        }
+    }
+}
+
+/// decision-18 over the whole file: every function, parameter, structure and field.
+pub(super) fn check_provenance(f: &mut Faults, names: &Map<String, Value>) {
+    for entry in items(names, "functions")
+        .iter()
+        .filter_map(Value::as_object)
+    {
+        let name = entry.get("function").and_then(Value::as_str).unwrap_or("?");
+        let at = format!("functions.{name}");
+        check_entry_sources(f, &at, "function", entry);
+        if let Some(arity) = entry.get("arity").and_then(Value::as_object) {
+            check_entry_sources(f, &format!("{at}.arity"), "arity", arity);
+        }
+        check_doc(f, &at, entry);
+        check_manual(f, &at, entry);
+        for (i, p) in items(entry, "params").iter().enumerate() {
+            if let Some(p) = p.as_object() {
+                let at = format!("{at}.params[{i}]");
+                check_entry_sources(f, &at, "param", p);
+                check_doc(f, &at, p);
+                if p.contains_key("doc") && !p.contains_key("name") {
+                    f.add(
+                        format!("{at}.doc"),
+                        "bad-doc",
+                        "a parameter's doc describes a named parameter: `@param` needs its name",
+                    );
+                }
+            }
+        }
+    }
+    for entry in items(names, "structures")
+        .iter()
+        .filter_map(Value::as_object)
+    {
+        let name = entry
+            .get("structure")
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        let at = format!("structures.{name}");
+        check_entry_sources(f, &at, "structure", entry);
+        // decision-22: every key after the first is bound by a source of its own.
+        let keys = keys_of(entry.get("measured"));
+        for key in keys.iter().skip(1) {
+            let backed = items(entry, "sources").iter().any(|s| {
+                s["key"] == **key
+                    && s["kind"] != "measurement"
+                    && s["for"]
+                        .as_array()
+                        .is_some_and(|p| p.iter().any(|p| p == "binding"))
+            });
+            if !backed {
+                f.add(
+                    format!("{at}.sources"),
+                    "missing-source",
+                    format!(
+                        "no source binds {key} to {name}: binding a second layout to a structure \
+                         is a choice, and needs a source (decision-22, decision-18)"
+                    ),
+                );
+            }
+        }
+        for (i, field) in items(entry, "fields").iter().enumerate() {
+            if let Some(field) = field.as_object() {
+                check_entry_sources(f, &format!("{at}.fields[{i}]"), "field", field);
+            }
+        }
+    }
+}

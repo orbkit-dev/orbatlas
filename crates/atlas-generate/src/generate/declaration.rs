@@ -1,0 +1,880 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! One declaration, part by part (doc-5 §3.2, ABI-63): a names entry's over its measurement, and
+//! its provenance comment.
+
+use super::*;
+
+/// A prototype that claims nothing about its arguments, in both languages. ⚠ `f()` means
+/// UNSPECIFIED arguments in C and exactly `f(void)` in C++; `extern "C"` changes the linkage, not
+/// that rule. C++ says what C's `f()` says with an ellipsis-only list.
+pub(super) fn unspecified(returns: &str, name: &str, declared: &Declaration) -> Vec<String> {
+    vec![
+        "#ifdef __cplusplus".into(),
+        format!("{returns} {name}(...);  /* unspecified: in C++, {name}() would mean (void) */"),
+        "#else".into(),
+        format!(
+            "{}     /* unspecified arguments: NOT (void), which would claim none */",
+            declared.text()
+        ),
+        "#endif".into(),
+    ]
+}
+
+// --- one declaration, part by part (doc-5 §3.2, ABI-63) -------------------------------------------
+
+/// How one part of a declaration is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// A fact of measured/ fixes it: a declaration from measurement alone (decision-14), `(void)`
+    /// from a measured ceiling of 0, the ellipsis, a name that hashes to a measured NID.
+    Measured,
+    /// A names/ value a decision-18 source backs.
+    Sourced,
+    /// A names/ value no source backs: a contradiction `ps4-abi check` reports.
+    Unsourced,
+    /// Nothing says: unspecified arguments, an unnamed parameter.
+    Unknown,
+}
+
+impl Status {
+    /// The mark drawn before a part, so the status reads without colour.
+    pub fn mark(self) -> char {
+        match self {
+            Status::Measured => '◐',
+            Status::Sourced => '●',
+            Status::Unsourced => '✗',
+            Status::Unknown => '○',
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Status::Measured => "measured",
+            Status::Sourced => "sourced",
+            Status::Unsourced => "unsourced",
+            Status::Unknown => "unknown",
+        }
+    }
+}
+
+/// A status is written as its word and its mark, so a front end shows the marks a screen does.
+impl serde::Serialize for Status {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut out = s.serialize_struct("Status", 2)?;
+        out.serialize_field("word", self.word())?;
+        out.serialize_field("mark", &self.mark())?;
+        out.end()
+    }
+}
+
+/// One piece of a declaration.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Part {
+    /// As the header spells it; empty for what the header leaves out.
+    pub text: String,
+    /// ⚠ What a screen shows instead, and nothing ever writes: `arg0` for an unnamed parameter.
+    pub shown: Option<String>,
+    /// `None` for punctuation.
+    pub status: Option<Status>,
+}
+
+/// A function's declaration as the generator writes it, part by part.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Declaration {
+    pub parts: Vec<Part>,
+}
+
+impl Declaration {
+    /// The declaration exactly as the header carries it.
+    pub fn text(&self) -> String {
+        self.parts.iter().map(|p| p.text.as_str()).collect()
+    }
+
+    /// As a screen shows it: an unnamed parameter as `argN`.
+    pub fn shown(&self) -> String {
+        self.parts
+            .iter()
+            .map(|p| p.shown.as_deref().unwrap_or(&p.text))
+            .collect()
+    }
+
+    /// As [`Self::shown`], each part with a status after its [`Status::mark`].
+    pub fn marked(&self) -> String {
+        self.parts.iter().map(Part::marked).collect()
+    }
+
+    /// Whether the argument list is unspecified, `sceFoo()`: a declaration that claims nothing
+    /// about its arguments, as opposed to a fixed list, `(void)` or a variadic one.
+    pub fn is_unspecified(&self) -> bool {
+        self.parts
+            .iter()
+            .skip_while(|p| p.text != "(")
+            .nth(1)
+            .is_some_and(|p| p.text.is_empty() && p.shown.is_none())
+    }
+}
+
+impl Part {
+    /// As a screen shows it, after its status's [`Status::mark`] if it has one.
+    pub fn marked(&self) -> String {
+        let shown = self.shown.as_deref().unwrap_or(&self.text);
+        let rest = shown.trim_start();
+        let gap = &shown[..shown.len() - rest.len()];
+        match self.status {
+            Some(s) => format!("{gap}{}{rest}", s.mark()),
+            None => shown.to_string(),
+        }
+    }
+}
+
+pub(super) fn syntax(text: &str) -> Part {
+    Part {
+        text: text.into(),
+        shown: None,
+        status: None,
+    }
+}
+
+pub(super) fn part(text: &str, status: Status) -> Part {
+    Part {
+        text: text.into(),
+        shown: None,
+        status: Some(status),
+    }
+}
+
+/// A part the header leaves out and a screen shows as `shown`.
+pub(super) fn on_screen(shown: String, status: Status) -> Part {
+    Part {
+        text: String::new(),
+        shown: Some(shown),
+        status: Some(status),
+    }
+}
+
+/// `spelling name`, as C spells it: an array's count after the name, a pointer's stars against the
+/// type. An unnamed parameter `i` is `argN` on screen and nothing in the text.
+pub(super) fn declarator(
+    spelling: &str,
+    name: Option<&str>,
+    i: usize,
+    ty: Status,
+    named: Status,
+) -> Vec<Part> {
+    let spelling = spelling.trim();
+    let name = name.filter(|n| !n.is_empty());
+    if let Some((base, count)) = atlas_shared::types::array(spelling) {
+        let name = match name {
+            Some(n) => part(n, named),
+            None => on_screen(format!("arg{i}"), Status::Unknown),
+        };
+        return vec![
+            part(base.trim(), ty),
+            syntax(" "),
+            name,
+            part(&format!("[{count}]"), ty),
+        ];
+    }
+    let gap = if spelling.ends_with('*') { "" } else { " " };
+    match name {
+        Some(n) => vec![part(spelling, ty), syntax(gap), part(n, named)],
+        None => vec![
+            part(spelling, ty),
+            on_screen(format!("{gap}arg{i}"), Status::Unknown),
+        ],
+    }
+}
+
+/// The declaration a names entry gives, over its measurement if there is one. A fixed parameter
+/// list, `(void)` among them, is refused where the measurement does not fix it (decision-14's
+/// conditions, ABI-97); `sizes` sizes the structures the entry's types may name.
+pub(super) fn named_declaration(
+    entry: &Value,
+    record: Option<&Function>,
+    sizes: &BTreeMap<String, u64>,
+) -> Result<Declaration, Refused> {
+    named_declaration_as(entry, record, sizes, false)
+}
+
+/// [`named_declaration`], or with `written` the list exactly as the entry writes it even where it
+/// waits for exact arity (ABI-97 option D): what a display may show as the person's, never a header.
+pub(super) fn named_declaration_as(
+    entry: &Value,
+    record: Option<&Function>,
+    sizes: &BTreeMap<String, u64>,
+    written: bool,
+) -> Result<Declaration, Refused> {
+    let name = entry["function"].as_str().unwrap_or("");
+    let returns = entry["returns"].as_str().unwrap_or("");
+    let backed = names::backed_parts("function", entry);
+    let chosen = |p: &str| {
+        if backed.contains(p) {
+            Status::Sourced
+        } else {
+            Status::Unsourced
+        }
+    };
+    // A measured function's name is the one that hashes to its NID (decision-8).
+    let name_status = if record.is_some() {
+        Status::Measured
+    } else {
+        chosen("function")
+    };
+    let mut parts = vec![
+        part(returns, chosen("returns")),
+        syntax(" "),
+        part(name, name_status),
+        syntax("("),
+    ];
+    let params = entry.get("params").and_then(Value::as_array);
+    if let (Some(record), Some(params), false) = (record, params, entry["variadic"] == true) {
+        let chosen = names::chosen_arity(entry);
+        let (waiting, wrong): (Vec<_>, Vec<_>) = names::not_exact(params, chosen, record, sizes)
+            .into_iter()
+            .partition(|(code, _)| names::is_pending(code));
+        // A list that contradicts the measurement is drawn as written, for a screen to mark: no
+        // header carries it, since `ps4-abi check` refuses the file first.
+        if !written && wrong.is_empty() && !waiting.is_empty() {
+            // Option D: pending, waiting for exact arity. Unspecified, which claims nothing.
+            parts.push(part("", Status::Unknown));
+            parts.push(syntax(");"));
+            return Ok(Declaration { parts });
+        }
+    }
+    match (record, params) {
+        (Some(_), Some(params)) if params.is_empty() => {
+            // (void): every argument register, vector register and stack slot bounded at 0.
+            parts.push(part("void", Status::Measured));
+        }
+        (Some(_), Some(params)) => {
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    parts.push(syntax(", "));
+                }
+                let backed = names::backed_parts("param", p);
+                let status = |k: &str| {
+                    if backed.contains(k) {
+                        Status::Sourced
+                    } else {
+                        Status::Unsourced
+                    }
+                };
+                parts.extend(declarator(
+                    p["type"].as_str().unwrap_or(""),
+                    p["name"].as_str(),
+                    i,
+                    status("type"),
+                    status("name"),
+                ));
+            }
+            if entry["variadic"] == true {
+                // The ellipsis is measured (ABI-6); the fixed parameters before it are the names file's.
+                parts.push(syntax(", "));
+                parts.push(part("...", Status::Measured));
+            }
+        }
+        // Nothing measured, or no parameter declared: unspecified, which claims nothing.
+        _ => parts.push(part("", Status::Unknown)),
+    }
+    parts.push(syntax(");"));
+    Ok(Declaration { parts })
+}
+
+/// A declaration from the measurement alone (decision-14): unnamed parameters, `void *` for a
+/// measured pointer and `int64_t` for every other integer argument.
+pub(super) fn measured_only_declaration(
+    name: &str,
+    nid: &str,
+    record: &Function,
+) -> Result<Declaration, Refused> {
+    let (returns, _) =
+        return_type(record).ok_or_else(|| Refused(format!("{nid}: no return type")))?;
+    let count = ceiling_value(record, "arity").unwrap_or(0) as usize;
+    let mut parts = vec![
+        part(&returns, Status::Measured),
+        syntax(" "),
+        part(name, Status::Measured),
+        syntax("("),
+    ];
+    if count == 0 {
+        parts.push(part("void", Status::Measured));
+    }
+    for i in 0..count {
+        if i > 0 {
+            parts.push(syntax(", "));
+        }
+        let spelling = match param_class(record, i) {
+            Some("pointer") => "void *",
+            _ => "int64_t",
+        };
+        parts.extend(declarator(
+            spelling,
+            None,
+            i,
+            Status::Measured,
+            Status::Unknown,
+        ));
+    }
+    parts.push(syntax(");"));
+    Ok(Declaration { parts })
+}
+
+/// The declaration of `nid` that the header for `measured`'s library carries now, from `names_doc`,
+/// or from the measurement alone under `known`, the export's name (ps4libdoc). The error says why
+/// the header carries none.
+/// The declaration of `nid` as a names entry writes it, and whether the header waits (option D):
+/// the list a person wrote reaches a display (the decompiler, decision-25) while the header still
+/// declares it unspecified. Without a names entry, [`function_declaration`]'s own.
+pub fn function_declaration_as_written(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: Option<&str>,
+) -> Result<(Declaration, bool), String> {
+    let record = record_of(measured, nid);
+    let record = record.as_ref();
+    let entry = names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
+    if let Some(entry) = entry {
+        let sizes = names::structure_sizes(names_doc, measured);
+        let header = named_declaration(entry, record, &sizes).map_err(|r| r.0)?;
+        let written = named_declaration_as(entry, record, &sizes, true).map_err(|r| r.0)?;
+        let pending = header.text() != written.text();
+        return Ok((written, pending));
+    }
+    function_declaration(measured, names_doc, nid, known).map(|d| (d, false))
+}
+
+pub fn function_declaration(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: Option<&str>,
+) -> Result<Declaration, String> {
+    let record = record_of(measured, nid);
+    let record = record.as_ref();
+    let entry = names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
+    if let Some(entry) = entry {
+        return named_declaration(entry, record, &names::structure_sizes(names_doc, measured))
+            .map_err(|r| r.0);
+    }
+    let record = record.ok_or_else(|| format!("{nid} is not measured and not named"))?;
+    let name = known.ok_or("not declared: no names entry, and no known name")?;
+    if !identifier(name) {
+        return Err(format!("not declared: {name} is not a C identifier"));
+    }
+    if !names::is_sony_api(name) {
+        return Err("not declared here: no sce prefix, libc declares it (decision-17)".into());
+    }
+    if let Some(why) = not_declarable(record) {
+        return Err(format!(
+            "not declared from measurement alone: {why} (decision-14)"
+        ));
+    }
+    measured_only_declaration(name, nid, record).map_err(|r| r.0)
+}
+
+/// The block the header for `measured`'s library carries for `nid` — its provenance comment and
+/// its declaration, with the `/** */` block above it that `docs` and the names give (decision-24) —
+/// by the code [`header_text_with`] writes it with, or why the header carries none (doc-5 §3.2,
+/// ABI-70). `known` is every export name by NID; `names_path` and `measured_path` are as
+/// [`input_path`] spells them. In ASCII, as the header spells it ([`crate::ascii::plain`]).
+pub fn function_block(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: &BTreeMap<String, String>,
+    names_path: &str,
+    measured_path: &str,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+) -> Result<Vec<String>, String> {
+    block_lines(
+        measured,
+        names_doc,
+        nid,
+        known,
+        names_path,
+        measured_path,
+        docs,
+    )
+    .map(|lines| lines.iter().map(|l| crate::ascii::plain(l)).collect())
+}
+
+pub(super) fn block_lines(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: &BTreeMap<String, String>,
+    names_path: &str,
+    measured_path: &str,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+) -> Result<Vec<String>, String> {
+    let entry = names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
+    let doc = doc_block(nid, entry, measured, known, docs);
+    let doc = doc.as_ref().map(|d| d.0.as_slice());
+    if let Some(entry) = entry {
+        return function_text(
+            entry,
+            measured,
+            &names::structure_sizes(names_doc, measured),
+            names_path,
+            measured_path,
+        )
+        .map(|lines| with_doc(lines, doc))
+        .map_err(|r| r.0);
+    }
+    let own = known.get(nid).map(String::as_str);
+    // The same refusals as the declaration's, which are measured_section's conditions.
+    function_declaration(measured, names_doc, nid, own)?;
+    let record = record_of(measured, nid).ok_or_else(|| format!("{nid} is not measured"))?;
+    let name = own.ok_or("not declared: no names entry, and no known name")?;
+    measured_declaration(name, nid, &record, measured)
+        .map(|lines| with_doc(lines, doc))
+        .map_err(|r| r.0)
+}
+
+/// The provenance comment [`function_block`] writes above `nid`'s declaration, unwrapped: what a
+/// manual page's PROVENANCE lists (decision-33). The error says why the header carries none.
+pub fn function_provenance_of(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: &BTreeMap<String, String>,
+    names_path: &str,
+    measured_path: &str,
+) -> Result<Provenance, String> {
+    let entry = names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == nid)
+        });
+    if let Some(entry) = entry {
+        return function_provenance(
+            entry,
+            measured,
+            &names::structure_sizes(names_doc, measured),
+            names_path,
+            measured_path,
+        )
+        .map_err(|r| r.0);
+    }
+    let own = known.get(nid).map(String::as_str);
+    function_declaration(measured, names_doc, nid, own)?;
+    let record = record_of(measured, nid).ok_or_else(|| format!("{nid} is not measured"))?;
+    let name = own.ok_or("not declared: no names entry, and no known name")?;
+    measured_provenance(name, nid, &record, measured).map_err(|r| r.0)
+}
+
+/// A declaration's provenance comment before it is wrapped: its first line, each sentence of its
+/// body, and the lines after it, the declaration or the `#ifdef` pair of one. The header wraps the
+/// sentences ([`Provenance::lines`]); a manual page lists them (decision-33).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provenance {
+    pub head: String,
+    pub sentences: Vec<String>,
+    pub after: Vec<String>,
+}
+
+impl Provenance {
+    /// As the header carries it.
+    pub fn lines(self) -> Vec<String> {
+        let mut out = vec![self.head];
+        for s in &self.sentences {
+            out.extend(wrap(s, 108, " * "));
+        }
+        out.push(" */".into());
+        out.extend(self.after);
+        out
+    }
+}
+
+pub(super) fn function_text(
+    entry: &Value,
+    measured: &Value,
+    sizes: &BTreeMap<String, u64>,
+    names_path: &str,
+    measured_path: &str,
+) -> Result<Vec<String>, Refused> {
+    function_provenance(entry, measured, sizes, names_path, measured_path).map(Provenance::lines)
+}
+
+pub(super) fn function_provenance(
+    entry: &Value,
+    measured: &Value,
+    sizes: &BTreeMap<String, u64>,
+    names_path: &str,
+    measured_path: &str,
+) -> Result<Provenance, Refused> {
+    let name = entry["function"].as_str().unwrap_or("");
+    let returns = entry["returns"].as_str().unwrap_or("");
+    let nid = atlas_shared::nid(name);
+    let head = format!("/* {name} — NID {nid}.");
+    let mut lines: Vec<String> = Vec::new();
+    let w = |s: String| [s];
+    if let Some(line) = ready_line(entry, names_path) {
+        lines.extend(w(line));
+    }
+
+    let Some(record) = record_of(measured, &nid) else {
+        lines.extend(w(format!(
+            "NOT MEASURED: nothing in the measurements of this library is {nid}. The declaration \
+             below makes no claim about its arguments."
+        )));
+        lines.extend(w(format!(
+            "The name is a choice from {names_path} and is verified against the image only by its \
+             NID, which nothing here measured."
+        )));
+        return Ok(Provenance {
+            head,
+            sentences: lines,
+            after: unspecified(returns, name, &named_declaration(entry, None, sizes)?),
+        });
+    };
+
+    let record = &record;
+    lines.extend(measured_sentences(&nid, record, measured, measured_path)?);
+
+    let Some(params) = entry.get("params").and_then(Value::as_array) else {
+        lines.extend(w(
+            "⚠ No parameter is declared, and that is deliberate: this prototype has \
+                        UNSPECIFIED arguments and claims nothing about them. It is not (void), \
+                        which would claim there are none."
+                .into(),
+        ));
+        for s in names::describe_sources(entry) {
+            lines.extend(w(format!("source of the {s}")));
+        }
+        return Ok(Provenance {
+            head,
+            sentences: lines,
+            after: unspecified(
+                returns,
+                name,
+                &named_declaration(entry, Some(record), sizes)?,
+            ),
+        });
+    };
+
+    if entry["unsure"] == true {
+        lines.extend(w(
+            "⚠ UNSURE: the person who wrote this declaration marked the whole of it \
+                        as a guess."
+                .into(),
+        ));
+    }
+    lines.extend(w(format!(
+        "⚠ Every parameter name and type below, and the return type, are choices from \
+         {names_path}. Nothing here measures a name or a return type."
+    )));
+    for s in names::describe_sources(entry) {
+        lines.extend(w(format!("source of the {s}")));
+    }
+    for (i, param) in params.iter().enumerate() {
+        let mut marks = Vec::new();
+        if param["unsure"] == true {
+            marks.push("⚠ UNSURE: this type is a guess and may be wrong".to_string());
+        }
+        if let Some(note) = param["note"].as_str().filter(|n| !n.is_empty()) {
+            marks.push(note.to_string());
+        }
+        marks.extend(
+            names::describe_sources(param)
+                .into_iter()
+                .map(|s| format!("source of the {s}")),
+        );
+        if !marks.is_empty() {
+            lines.extend(w(format!(
+                "param {i} ({}): {}",
+                param["name"].as_str().unwrap_or("unnamed"),
+                marks.join("; ")
+            )));
+        }
+    }
+    if let Some(n) = names::chosen_arity(entry) {
+        // decision-39: the person's number, beside the bounds recorded above, never over them.
+        lines.extend(w(format!(
+            "⚠ ARITY CHOSEN BY A PERSON: {names_path} gives {n} integer argument(s), within the \
+             measured {}, which do not fix the number alone. The list below is declared on that \
+             choice (decision-39); the bounds above stay the measurement.",
+            names::bounds_phrase(record)
+        )));
+        for s in names::describe_sources(&entry["arity"]) {
+            lines.extend(w(format!("source of the {s}")));
+        }
+    }
+    let waiting = pending(entry, record, sizes);
+    if !waiting.is_empty() {
+        // Option D (ABI-97): the person's list is kept in names/ and shown here, and the
+        // declaration claims nothing until the measurement fixes the list.
+        lines.extend(w(format!(
+            "⚠ PENDING, waiting for exact arity: {names_path} proposes {name}({}), and the \
+             declaration below has UNSPECIFIED arguments until the measurement fixes that list. \
+             Missing: {}. Once measured, it is declared exactly with no edit to {names_path}.",
+            proposed(params),
+            waiting
+                .iter()
+                .map(|(code, _)| names::pending_phrase(code, record))
+                .collect::<Vec<_>>()
+                .join("; ")
+        )));
+        return Ok(Provenance {
+            head,
+            sentences: lines,
+            after: unspecified(
+                returns,
+                name,
+                &named_declaration(entry, Some(record), sizes)?,
+            ),
+        });
+    }
+    Ok(Provenance {
+        head,
+        sentences: lines,
+        after: vec![named_declaration(entry, Some(record), sizes)?.text()],
+    })
+}
+
+/// What the measurement of `record` says, a sentence each, as a named declaration's provenance
+/// comment carries it: the integer, float and stack bounds with their methods, the variadic and
+/// thin-wrapper verdicts, the return width, what was not established, the SDK gates, and the image
+/// and tasks it all rests on.
+pub(super) fn measured_sentences(
+    nid: &str,
+    record: &Function,
+    measured: &Value,
+    measured_path: &str,
+) -> Result<Vec<String>, Refused> {
+    let mut lines: Vec<String> = Vec::new();
+    let w = |s: String| [s];
+    let arity = record.arity.as_ref();
+    let floor = arity.and_then(|a| a.floor.as_ref());
+    let ceiling = arity.and_then(|a| a.ceiling.as_ref());
+    let mut tasks = BTreeSet::new();
+    if let Some(floor) = floor {
+        let (method, task) = fact(
+            &format!("{nid}.arity.floor"),
+            Some(&floor.basis),
+            "the arity floor",
+        )?;
+        tasks.insert(task);
+        lines.extend(w(format!(
+            "arity floor {} — {}.",
+            floor.value,
+            said(&floor.basis.source)
+        )));
+        lines.extend(w(format!("floor method: {method}")));
+        lines.extend(w(format!("floor assumes: {}", said(&floor.basis.assumes))));
+        if let Some(line) = kernel_table_line(floor) {
+            tasks.insert("ABI-89".to_string());
+            lines.extend(w(line));
+        }
+        if let Some(line) = through_memory_line(floor) {
+            tasks.insert("ABI-125".to_string());
+            lines.extend(w(line));
+        }
+        if let Some(line) = through_operands_line(floor) {
+            tasks.insert("ABI-130".to_string());
+            lines.extend(w(line));
+        }
+        if let Some(line) = answered_calls_line(floor) {
+            tasks.insert("ABI-144".to_string());
+            lines.extend(w(line));
+        }
+    }
+    if let Some(ceiling) = ceiling {
+        let (method, task) = fact(
+            &format!("{nid}.arity.ceiling"),
+            Some(&ceiling.basis),
+            "the arity ceiling",
+        )?;
+        tasks.insert(task);
+        lines.extend(w(format!(
+            "arity ceiling {} — {}, from {} call site(s): {}.",
+            ceiling.value,
+            said(&ceiling.basis.source),
+            ceiling.callers.len(),
+            ceiling.callers.join(", ")
+        )));
+        lines.extend(w(format!("ceiling method: {method}")));
+        lines.extend(w(format!(
+            "ceiling assumes: {}",
+            said(&ceiling.basis.assumes)
+        )));
+    }
+    // The vector and stack arguments, which a fixed parameter list rests on too (ABI-97).
+    for (key, what) in [("float_arity", "float"), ("stack_arity", "stack")] {
+        let bounds = names::bounds_of(record, key);
+        let floor = bounds
+            .and_then(|b| b.floor.as_ref())
+            .map(|f| (f.value, &f.basis));
+        let ceiling = bounds
+            .and_then(|b| b.ceiling.as_ref())
+            .map(|c| (c.value, &c.basis));
+        for (bound, fact_value) in [("floor", floor), ("ceiling", ceiling)] {
+            let Some((value, basis)) = fact_value else {
+                continue;
+            };
+            let (method, task) = fact(
+                &format!("{nid}.{key}.{bound}"),
+                Some(basis),
+                &format!("the {what} {bound}"),
+            )?;
+            tasks.insert(task);
+            lines.extend(w(format!(
+                "{what} {bound} {value} — {}.",
+                said(&basis.source)
+            )));
+            lines.extend(w(format!("{what} {bound} method: {method}")));
+        }
+    }
+    if let Some(verdict) = &record.variadic {
+        let (method, task) = attributed(
+            &format!("{nid}.variadic"),
+            verdict.method.as_deref(),
+            verdict.task.as_deref(),
+            "the variadic verdict",
+        )?;
+        let yes = if verdict.value { "YES" } else { "no" };
+        lines.extend(w(format!("variadic: {yes}.")));
+        lines.extend(w(format!("variadic method: {method}")));
+        tasks.insert(task);
+    }
+    if let Some(wrapper) = &record.wrapper {
+        let (method, task) = fact(
+            &format!("{nid}.wrapper"),
+            Some(&wrapper.basis),
+            "the thin-wrapper verdict",
+        )?;
+        let pins: Vec<Pin> = model::read(&measured["pins"]).unwrap_or_default();
+        let commit = pins
+            .iter()
+            .find(|p| p.name == "freebsd/sys/kern/syscalls.master")
+            .map_or_else(
+                || "an unpinned table".to_string(),
+                |p| format!("FreeBSD {}", said(&p.revision)),
+            );
+        if wrapper.value == Some(true) {
+            lines.extend(w(format!(
+                "thin wrapper: YES, over syscall {} as sys/kern/syscalls.master at {commit} numbers \
+                 it — one syscall, every argument unmoved, floor equal to its arity.",
+                wrapper
+                    .syscall
+                    .flatten()
+                    .map_or_else(|| "null".to_string(), |n| n.to_string())
+            )));
+        } else {
+            let failing = wrapper.failing.clone().unwrap_or_default();
+            lines.extend(w(format!("thin wrapper: no — {}.", failing.join("; "))));
+        }
+        lines.extend(w(format!("wrapper method: {method}")));
+        lines.extend(w(format!(
+            "wrapper assumes: {}",
+            said(&wrapper.basis.assumes)
+        )));
+        tasks.insert(task);
+    }
+    // The return width the names entry's return type is held to (ABI-97), where one is established.
+    if let Some((_, basis)) = measured_return(record) {
+        lines.extend(w(format!("return width held to: {basis}.")));
+    }
+    let not_established = record.not_established.as_ref();
+    for key in ["arity", "ceiling", "variadic", "end"] {
+        if let Some(value) = not_established.and_then(|n| n.get(key)) {
+            lines.extend(w(format!("not established — {key}: {}", text(value))));
+        }
+    }
+    if let Some(gate) = gate_lines(record) {
+        tasks.insert("ABI-112".to_string());
+        lines.extend(gate.into_iter().flat_map(w));
+    }
+    let attribution = if tasks.is_empty() {
+        format!(
+            "no fact of this declaration is measured; the absences above are what the run \
+             recorded in {measured_path} did not establish"
+        )
+    } else {
+        tasks.into_iter().collect::<Vec<_>>().join(", ")
+    };
+    lines.extend(w(format!(
+        "{}. {attribution}.",
+        image_line_of(measured, record.only_in.as_deref())
+    )));
+    Ok(lines)
+}
+
+/// What keeps a names entry's fixed list, `(void)` among them, pending (ABI-97, option D): each
+/// bound the measurement has not yet given, as a code and a sentence. Empty for an exact list, a
+/// variadic one, or an entry with no `params`.
+pub fn pending(
+    entry: &Value,
+    record: &impl FunctionRecord,
+    sizes: &BTreeMap<String, u64>,
+) -> Vec<(&'static str, String)> {
+    match entry["params"].as_array() {
+        Some(params) if entry["variadic"] != true => {
+            names::not_exact(params, names::chosen_arity(entry), record, sizes)
+                .into_iter()
+                .filter(|(code, _)| names::is_pending(code))
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A names entry's parameter list as C spells it: `void *, uint32_t *`, `char *from`, or `void`.
+pub fn proposed(params: &[Value]) -> String {
+    if params.is_empty() {
+        return "void".into();
+    }
+    params
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            Declaration {
+                parts: declarator(
+                    p["type"].as_str().unwrap_or(""),
+                    p["name"].as_str(),
+                    i,
+                    Status::Sourced,
+                    Status::Sourced,
+                ),
+            }
+            .text()
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}

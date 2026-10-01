@@ -1847,7 +1847,19 @@ fn each_source_is_named_beside_what_it_backs() {
 /// it generate the header.
 #[test]
 fn labels_live_in_annotations_which_the_generator_never_reads() {
-    assert!(!include_str!("../src/generate.rs").contains("annotations"));
+    // The generator's code: generate.rs and each of its parts, every one read.
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("generate.rs")];
+    files.extend(
+        std::fs::read_dir(src.join("generate"))
+            .expect("src/generate/")
+            .map(|e| e.expect("an entry").path()),
+    );
+    assert!(files.len() > 5, "{files:?}");
+    for file in &files {
+        let code = std::fs::read_to_string(file).expect("a source file");
+        assert!(!code.contains("annotations"), "{}", file.display());
+    }
     let measured = measured_doc();
     let generate = |doc: &Map<String, Value>| {
         atlas_generate::generate::header_text(
@@ -2034,16 +2046,16 @@ fn kernel_generated(names: &Map<String, Value>, with_docs: bool) -> String {
     .into_iter()
     .map(|(nid, k)| (nid, k.name))
     .collect();
-    atlas_generate::generate::header_text_with(
-        "libkernel",
-        &measured,
-        names,
-        "names/libkernel.yaml",
-        "measured/libkernel.json",
-        &known,
-        with_docs.then(shared_docs),
-        support::pinned().headers(),
-    )
+    atlas_generate::generate::header_text_with(&atlas_generate::generate::Header {
+        library: "libkernel",
+        measured: &measured,
+        names_doc: names,
+        names_path: "names/libkernel.yaml",
+        measured_path: "measured/libkernel.json",
+        known: &known,
+        docs: with_docs.then(shared_docs),
+        headers: support::pinned().headers(),
+    })
     .expect("libkernel generates")
 }
 
@@ -2130,16 +2142,17 @@ fn an_errno_conversion_found_anywhere_carries_the_errno_sentence() {
     .collect();
     let usleep = atlas_shared::nid("sceKernelUsleep");
     let block = |measured: &Value| {
-        let text = atlas_generate::generate::header_text_with(
-            "libkernel",
+        let names = kernel_names();
+        let text = atlas_generate::generate::header_text_with(&atlas_generate::generate::Header {
+            library: "libkernel",
             measured,
-            &kernel_names(),
-            "names/libkernel.yaml",
-            "measured/libkernel.json",
-            &known,
-            Some(shared_docs()),
-            support::pinned().headers(),
-        )
+            names_doc: &names,
+            names_path: "names/libkernel.yaml",
+            measured_path: "measured/libkernel.json",
+            known: &known,
+            docs: Some(shared_docs()),
+            headers: support::pinned().headers(),
+        })
         .expect("libkernel generates");
         let lines = above(&text, "int32_t sceKernelUsleep(");
         let open = lines.iter().position(|l| *l == "/**").expect("a block");

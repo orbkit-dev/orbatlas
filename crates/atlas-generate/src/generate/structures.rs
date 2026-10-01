@@ -1,0 +1,387 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Structures: a complete struct with an assertion per measured size and offset, or an opaque
+//! declaration (decision-21, decision-22).
+
+use super::*;
+
+/// `uint8_t[92] x` is not C: an array spells its count after the name, and a pointer keeps its stars
+/// against the type, which is the spelling the names file uses.
+pub(super) fn declaration(spelling: &str, name: &str) -> String {
+    let parts = declarator(spelling, Some(name), 0, Status::Sourced, Status::Sourced);
+    Declaration { parts }.text()
+}
+
+/// A complete struct with an assertion per measured size and offset, or an opaque declaration.
+pub(super) fn structure_text(
+    entry: &Value,
+    measured: &Value,
+    names_path: &str,
+) -> Result<(Vec<String>, Vec<String>), Refused> {
+    let name = entry["structure"].as_str().unwrap_or("");
+    let mut lines = Vec::new();
+    let ready = ready_line(entry, names_path).map(|l| wrap(&l, 108, " * "));
+    if entry["opaque"] == true {
+        lines.push(format!(
+            "/* {name}: no measured extent, so this is an opaque declaration on purpose."
+        ));
+        lines.extend(ready.into_iter().flatten());
+        lines.extend(wrap(
+            &format!(
+                "A consumer that needs the size gets a compile error rather than a wrong number, \
+                 and nothing here invents a field. {}",
+                image_line(measured)
+            ),
+            108,
+            " * ",
+        ));
+        lines.push(" */".into());
+        lines.push(format!("typedef struct {name} {name};"));
+        return Ok((lines, Vec::new()));
+    }
+
+    // decision-22: every layout bound, the size from the largest extent or a console's exact size.
+    let keys = names::bound_keys(entry);
+    let owned: Vec<(&str, Structure)> = keys
+        .iter()
+        .map(|k| (*k, measured["structures"][*k].structure().into_owned()))
+        .collect();
+    let records: Vec<(&str, &Structure)> = owned.iter().map(|(k, r)| (*k, r)).collect();
+    let key = match names::bound_size(&records) {
+        Ok(Some((_, key))) => key,
+        Ok(None) => return refuse(format!("{name}: no layout bound to it has an extent")),
+        Err(wrong) => return refuse(format!("{name}: {}", wrong.join("; "))),
+    };
+    let key = key.as_str();
+    let Some(record) = records.iter().find(|(k, _)| *k == key).map(|(_, r)| *r) else {
+        return refuse(format!("{name}: {key} is not among its layouts"));
+    };
+    let Some(size) = &record.write_extent else {
+        return refuse(format!("{name}: {key} has no write extent"));
+    };
+    let bytes = size.bytes;
+    let (method, task) = fact(
+        &format!("{key}.write_extent"),
+        Some(&size.basis),
+        "the measured extent",
+    )?;
+    lines.push(format!("/* {name}: {bytes} bytes, from {key}."));
+    lines.extend(ready.into_iter().flatten());
+    lines.extend(wrap(&format!("method: {method}"), 108, " * "));
+    lines.extend(wrap(
+        &format!("assumes: {}", said(&size.basis.assumes)),
+        108,
+        " * ",
+    ));
+    // A size a console run established cites the run, not the image (decision-9).
+    let source = size
+        .console
+        .clone()
+        .unwrap_or_else(|| image_line_of(measured, record.only_in.as_deref()));
+    lines.extend(wrap(&format!("{source}. {task}."), 108, " * "));
+    // Every other layout bound to it, each extent within the size and asserted below.
+    let mut others = Vec::new();
+    for (other, r) in records.iter().filter(|(k, _)| *k != key) {
+        // ABI-151: a layout read past its writes, or only read, gives a lower bound and never the
+        // size: its access extent, asserted as one.
+        let (extent, what, basis) = match names::sizing_extent(*r) {
+            Some(e) => (Some(e), "write_extent", r.write_extent.as_ref()),
+            None => (
+                names::access_extent(*r),
+                "access_extent",
+                r.access_extent.as_ref(),
+            ),
+        };
+        match extent {
+            Some(extent) => {
+                let (m, t) = fact(
+                    &format!("{other}.{what}"),
+                    basis.map(|b| &b.basis),
+                    "the measured extent",
+                )?;
+                let kind = if what == "access_extent" {
+                    "an access extent (a lower bound)"
+                } else {
+                    "an extent"
+                };
+                lines.extend(wrap(
+                    &format!(
+                        "also {other}: {kind} of {extent} bytes, within it. method: {m}. {t}."
+                    ),
+                    108,
+                    " * ",
+                ));
+                others.push((*other, extent, m, t));
+            }
+            None => lines.extend(wrap(
+                &format!("also {other}: no extent measured; its accesses lie within it."),
+                108,
+                " * ",
+            )),
+        }
+    }
+    for c in record.corroboration.iter().flatten() {
+        lines.extend(wrap(
+            &format!(
+                "corroborated: at offset {}, {} = {}, in run {}",
+                c.offset,
+                said(&c.reads_as),
+                said(&c.matches),
+                said(&c.run)
+            ),
+            108,
+            " * ",
+        ));
+    }
+    lines.extend(wrap(
+        &format!(
+            "⚠ Every field name and every type below is a choice from {names_path}, not a \
+             measurement. A field spelled uint8_t[N] is a run of bytes nobody has measured a type \
+             for."
+        ),
+        108,
+        " * ",
+    ));
+    for s in names::describe_sources(entry) {
+        lines.extend(wrap(&format!("source of the {s}"), 108, " * "));
+    }
+    lines.push(" */".into());
+    lines.push(format!("struct {name} {{"));
+    let mut asserts = assertion(
+        &format!("sizeof({name}) == {bytes}"),
+        &format!("{name} is {bytes} bytes. {method}. {task}."),
+    );
+    for (other, extent, m, t) in &others {
+        asserts.extend(assertion(
+            &format!("sizeof({name}) >= {extent}"),
+            &format!("{name} holds the {extent}-byte extent measured at {other}. {m}. {t}."),
+        ));
+    }
+    let (fields, field_asserts) = field_lines(
+        entry,
+        &StructSize {
+            name,
+            key,
+            bytes,
+            method: &method,
+            task: &task,
+        },
+        &records,
+    )?;
+    lines.extend(fields);
+    asserts.extend(field_asserts);
+    lines.push("};".into());
+    lines.push(format!("typedef struct {name} {name};"));
+    Ok((lines, asserts))
+}
+
+/// A structure's size as [`field_lines`] cites it: the layout that gives it and how it was measured.
+pub(super) struct StructSize<'s> {
+    name: &'s str,
+    key: &'s str,
+    bytes: u64,
+    method: &'s str,
+    task: &'s str,
+}
+
+/// Each field of `entry` as the struct declares it, and the `_Static_assert` of its offset, which
+/// names the access that began there, the FreeBSD header that puts the member there, or the
+/// console run that wrote there (decision-9, decision-21).
+pub(super) fn field_lines(
+    entry: &Value,
+    size: &StructSize,
+    records: &[(&str, &Structure)],
+) -> Result<(Vec<String>, Vec<String>), Refused> {
+    let StructSize {
+        name,
+        key,
+        bytes,
+        method,
+        task,
+    } = *size;
+    let Some(record) = records.iter().find(|(k, _)| *k == key).map(|(_, r)| *r) else {
+        return refuse(format!("{name}: {key} is not among its layouts"));
+    };
+    let (mut lines, mut asserts) = (Vec::new(), Vec::new());
+    // Which access began at which offset, so an offset is attributed to the access that established
+    // it (decision-21) and not to one that merely covers it, nor to the extent, which is a different
+    // measurement. A wide clear begins no field. The layout that gives the size first, then every
+    // other bound layout in the order the entry binds them. A console's written run begins one too.
+    let mut began: BTreeMap<u64, (&str, &Access)> = BTreeMap::new();
+    let mut console_began: BTreeMap<u64, &str> = BTreeMap::new();
+    let ordered =
+        std::iter::once((key, record)).chain(records.iter().copied().filter(|(k, _)| *k != key));
+    for (k, r) in ordered {
+        for (offset, access) in names::access_starts(&r.accesses) {
+            began.entry(offset).or_insert((k, access));
+        }
+        let run = r.write_extent.as_ref().and_then(|e| e.console.as_deref());
+        for [start, _] in r.console_written.iter().flatten() {
+            console_began.entry(*start).or_insert(run.unwrap_or(k));
+        }
+    }
+    for field in entry["fields"].as_array().into_iter().flatten() {
+        let spelling = field["type"].as_str().unwrap_or("");
+        let field_name = field["name"].as_str().unwrap_or("");
+        let offset = field["offset"].as_u64().unwrap_or(0);
+        let filler = names::is_filler(spelling);
+        let mut notes = Vec::new();
+        if filler {
+            notes.push("no measured type; filler".to_string());
+        }
+        if field["unsure"] == true {
+            notes.push("⚠ UNSURE: this type is a guess and may be wrong".to_string());
+        }
+        if let Some(note) = field["note"].as_str().filter(|n| !n.is_empty()) {
+            notes.push(note.to_string());
+        }
+        notes.extend(
+            names::describe_sources(field)
+                .into_iter()
+                .map(|s| format!("source of the {s}")),
+        );
+        let suffix = if notes.is_empty() {
+            format!("  /* +0x{offset:02x} */")
+        } else {
+            format!("  /* +0x{offset:02x}: {} */", notes.join("; "))
+        };
+        lines.push(format!("\t{};{suffix}", declaration(spelling, field_name)));
+        let header = field["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|s| names::is_freebsd_header_source(s));
+        let why = match (began.get(&offset), filler) {
+            (Some((key, access)), false) => {
+                let (access_method, access_task) = fact(
+                    &format!("{key}.accesses at {offset}"),
+                    Some(&access.basis),
+                    &format!("the access at offset {offset}"),
+                )?;
+                format!(
+                    "{name}.{field_name} is at offset {offset}, where an access of {} byte(s) \
+                     began. {access_method}. {access_task}.",
+                    access.width
+                )
+            }
+            (None, false) if header.is_some() => {
+                let h = header.unwrap_or(&Value::Null);
+                format!(
+                    "{name}.{field_name} is at offset {offset}, where FreeBSD's header {} at {} \
+                     puts the member, in the pinned tree (decision-21's amendment). The \
+                     {bytes}-byte extent it lies inside was measured: {method}. {task}.",
+                    text(&h["at"]),
+                    short(h["commit"].as_str().unwrap_or(""))
+                )
+            }
+            (None, false) => match console_began.get(&offset) {
+                Some(run) => format!(
+                    "{name}.{field_name} is at offset {offset}, where a write a console run saw \
+                     began: {run} (decision-9)."
+                ),
+                None => {
+                    return refuse(format!(
+                        "{name}.{field_name}: no access began at offset {offset}, and nothing \
+                         else establishes a field there (decision-21)"
+                    ))
+                }
+            },
+            (_, true) => format!(
+                "{name}.{field_name} is at offset {offset}: no access established a type there, so \
+                 it is filler, and its place follows the fields declared before it. The \
+                 {bytes}-byte extent it lies inside was measured: {method}. {task}."
+            ),
+        };
+        asserts.extend(assertion(
+            &format!("offsetof({name}, {field_name}) == {offset}"),
+            &why,
+        ));
+    }
+    Ok((lines, asserts))
+}
+
+/// The line a header carries for an entry a person marked `ready: true` (ABI-104): a judgement, not
+/// a measurement, and it changes nothing else the comment says.
+pub(super) fn ready_line(entry: &Value, names_path: &str) -> Option<String> {
+    (entry["ready"] == true).then(|| {
+        format!(
+            "MARKED READY in {names_path}: a person judged this entry finished (ABI-104). A \
+             judgement, not a measurement: every fact below still says what it rests on."
+        )
+    })
+}
+
+/// The structure entry of `names_doc` called `name`.
+pub(super) fn structure_entry<'d>(
+    names_doc: &'d Map<String, Value>,
+    name: &str,
+) -> Option<&'d Value> {
+    names_doc
+        .get("structures")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| e["structure"].as_str() == Some(name))
+}
+
+/// The definition of structure `name` the header carries now, on one line and part by part
+/// (doc-5 §7.3): a filler type and a name by its offset alone are the measurement's, every other
+/// name and type is sourced or not. An opaque structure is its forward declaration.
+pub fn structure_definition(
+    names_doc: &Map<String, Value>,
+    name: &str,
+) -> Result<Declaration, String> {
+    let entry = structure_entry(names_doc, name).ok_or_else(|| format!("no structure {name}"))?;
+    let named = if names::backed_parts("structure", entry).contains("structure") {
+        Status::Sourced
+    } else {
+        Status::Unsourced
+    };
+    let mut parts = vec![syntax("struct "), part(name, named)];
+    if entry["opaque"] == true {
+        parts.push(syntax(";"));
+        return Ok(Declaration { parts });
+    }
+    parts.push(syntax(" { "));
+    for field in entry["fields"].as_array().into_iter().flatten() {
+        let spelling = field["type"].as_str().unwrap_or("");
+        let field_name = field["name"].as_str().unwrap_or("");
+        let offset = field["offset"].as_u64().unwrap_or(0);
+        let backed = names::backed_parts("field", field);
+        let mechanical = names::is_mechanical_name(field_name, offset);
+        let status = |part: &str, measured: bool| match (backed.contains(part), measured) {
+            (true, true) => Status::Measured,
+            (true, false) => Status::Sourced,
+            (false, _) => Status::Unsourced,
+        };
+        parts.extend(declarator(
+            spelling,
+            Some(field_name),
+            0,
+            status("type", names::is_filler(spelling)),
+            status("name", mechanical),
+        ));
+        parts.push(syntax("; "));
+    }
+    parts.push(syntax("};"));
+    Ok(Declaration { parts })
+}
+
+/// The block the header carries for structure `name`, its provenance comment first and every
+/// `_Static_assert` of its size and offsets after it, by the code [`header_text`] writes it with
+/// (doc-5 §7.3), or why it carries none.
+pub fn structure_block(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    name: &str,
+    names_path: &str,
+) -> Result<Vec<String>, String> {
+    let entry = structure_entry(names_doc, name).ok_or_else(|| format!("no structure {name}"))?;
+    let (mut lines, asserts) = structure_text(entry, measured, names_path).map_err(|r| r.0)?;
+    if !asserts.is_empty() {
+        lines.push(String::new());
+        lines.extend(asserts);
+    }
+    Ok(lines)
+}

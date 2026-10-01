@@ -55,9 +55,6 @@ pub enum Method {
     Sourced(String),
     /// Nothing of its own: it follows once the named elements are established.
     Follows(String),
-    /// The function is an export ps4libdoc lists and nothing here measured: ingest one of the
-    /// libraries named (ABI-129, a set's entry).
-    Ingest(String),
 }
 
 impl Method {
@@ -70,7 +67,6 @@ impl Method {
                 | Method::ConsoleReadExtent
                 | Method::CorpusOrConsole
                 | Method::FreeBsdPage(_)
-                | Method::Ingest(_)
         )
     }
 
@@ -90,9 +86,6 @@ impl Method {
             Method::Derived(context) => format!("derived: {context}"),
             Method::IoctlField(context) => format!("ioctl field: {context}"),
             Method::Follows(what) => format!("follows from: {what}"),
-            Method::Ingest(libraries) => {
-                format!("not measured: ingest {libraries} (docs/guide/measuring-a-library.md)")
-            }
         }
     }
 }
@@ -1171,35 +1164,6 @@ pub fn rows(facts: &Facts) -> Vec<Row> {
     out
 }
 
-/// A set's entry that nothing here measured (ABI-129): an export ps4libdoc lists in `libraries`.
-/// Its checklist is not known until it is measured, so it has one element, the measurement, missing,
-/// and ingesting a library that exports it is the method: 0%, whatever its name.
-pub fn unmeasured_entry(nid: &str, name: Option<&str>, libraries: &[String]) -> Entry {
-    let row = Row {
-        kind: Kind::Function,
-        key: nid.to_string(),
-        name: name.map(str::to_string),
-        ready: false,
-        reached_from: None,
-        libc: None,
-        system: None,
-        progress: Progress {
-            elements: vec![Element::measured(
-                "measurement",
-                false,
-                vec![Method::Ingest(libraries.join(" or "))],
-            )],
-            not_applicable: Vec::new(),
-        },
-    };
-    let group = group_of(&row, &[]);
-    Entry {
-        row,
-        faults: Vec::new(),
-        group,
-    }
-}
-
 /// The prefixes check writes a fault about `row`'s names entry under.
 fn fault_prefixes(names: &Map<String, Value>, row: &Row) -> Vec<String> {
     let mut out = Vec::new();
@@ -1283,7 +1247,7 @@ pub fn group_of(row: &Row, faults: &[Fault]) -> Group {
 
 /// A row's group in a naming queue that holds it whatever image exports it: [`group_of`] but for
 /// [`Group::System`], which a set that names the function does not apply (ABI-154).
-pub fn queue_group(row: &Row, faults: &[Fault]) -> Group {
+fn queue_group(row: &Row, faults: &[Fault]) -> Group {
     if !faults.is_empty() {
         Group::Contradicts
     } else if row.libc.is_some() {

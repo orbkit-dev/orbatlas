@@ -1,0 +1,217 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Types: a names/ spelling as decomp's C parser reads it, and the typedefs it keeps.
+
+use super::*;
+
+/// decomp's core type names (sleigh_arch.cc), which a parameter may not be named.
+pub(super) const CORE: &[&str] = &[
+    "void",
+    "bool",
+    "uint1",
+    "uint2",
+    "uint4",
+    "uint8",
+    "int1",
+    "int2",
+    "int4",
+    "int8",
+    "float4",
+    "float8",
+    "float10",
+    "float16",
+    "xunknown1",
+    "xunknown2",
+    "xunknown4",
+    "xunknown8",
+    "code",
+    "char",
+    "wchar2",
+    "wchar4",
+];
+
+/// C spellings whose width is fixed on LP64, and decomp's name for each.
+pub(super) const SCALARS: &[(&str, &str)] = &[
+    ("void", "void"),
+    ("bool", "bool"),
+    ("_Bool", "bool"),
+    ("char", "char"),
+    ("signed char", "int1"),
+    ("int8_t", "int1"),
+    ("unsigned char", "uint1"),
+    ("uint8_t", "uint1"),
+    ("u_char", "uint1"),
+    ("short", "int2"),
+    ("short int", "int2"),
+    ("int16_t", "int2"),
+    ("unsigned short", "uint2"),
+    ("uint16_t", "uint2"),
+    ("u_short", "uint2"),
+    ("wchar_t", "wchar4"),
+    ("int", "int4"),
+    ("signed", "int4"),
+    ("signed int", "int4"),
+    ("int32_t", "int4"),
+    ("unsigned", "uint4"),
+    ("unsigned int", "uint4"),
+    ("uint32_t", "uint4"),
+    ("u_int", "uint4"),
+    ("long", "int8"),
+    ("long int", "int8"),
+    ("long long", "int8"),
+    ("int64_t", "int8"),
+    ("ssize_t", "int8"),
+    ("intptr_t", "int8"),
+    ("ptrdiff_t", "int8"),
+    ("unsigned long", "uint8"),
+    ("unsigned long long", "uint8"),
+    ("uint64_t", "uint8"),
+    ("size_t", "uint8"),
+    ("uintptr_t", "uint8"),
+    ("u_long", "uint8"),
+    ("float", "float4"),
+    ("double", "float8"),
+];
+
+/// A spelling decomp takes as it is, or with a substitution to list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mapped {
+    pub text: String,
+    pub substituted: Option<String>,
+}
+
+pub(super) fn words(spelling: &str) -> String {
+    spelling
+        .replace('*', " * ")
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "const" | "volatile" | "restrict" | "__restrict"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// C's fixed-width and size typedefs, which decomp is told under their own names, each a typedef
+/// of its core type ([`kept_typedefs`], ABI-166): the C reads `size_t len`, not `uint8 len`.
+pub const KEPT: &[&str] = &[
+    "int8_t",
+    "uint8_t",
+    "int16_t",
+    "uint16_t",
+    "int32_t",
+    "uint32_t",
+    "int64_t",
+    "uint64_t",
+    "size_t",
+    "ssize_t",
+    "intptr_t",
+    "uintptr_t",
+    "ptrdiff_t",
+];
+
+/// The commands that give decomp each [`KEPT`] typedef, sent before any type names one.
+pub fn kept_typedefs() -> Vec<String> {
+    KEPT.iter()
+        .filter_map(|n| {
+            let core = SCALARS.iter().find(|(c, _)| c == n)?.1;
+            Some(format!("parse line typedef {core} {n};"))
+        })
+        .collect()
+}
+
+/// A [`KEPT`] typedef's core type in decomp: its size.
+pub(super) fn kept_core(name: &str) -> Option<&'static str> {
+    KEPT.contains(&name)
+        .then(|| SCALARS.iter().find(|(c, _)| *c == name).map(|(_, d)| *d))
+        .flatten()
+}
+
+/// `spelling` in decomp's type system, `structs` being the structures already sent; the error says
+/// why it has none (see the module's comment). A [`KEPT`] typedef keeps its name (ABI-166); an array
+/// is the pointer it decays to, as a parameter's is ([`local_type`] keeps a local's).
+pub fn decomp_type(spelling: &str, structs: &BTreeSet<String>) -> Result<Mapped, String> {
+    decomp_type_as(spelling, structs, true)
+}
+
+/// As [`decomp_type`], with `keep` false the mapping before ABI-166: every typedef its core type.
+pub fn decomp_type_as(
+    spelling: &str,
+    structs: &BTreeSet<String>,
+    keep: bool,
+) -> Result<Mapped, String> {
+    let original = spelling.trim();
+    let substitute = |text: String| Mapped {
+        substituted: Some(format!("{original} → {text}")),
+        text,
+    };
+    if original.contains("(*") {
+        return Ok(substitute("void *".into()));
+    }
+    // An array parameter is the pointer it decays to.
+    if let Some(open) = original.find('[') {
+        let base = decomp_type_as(&format!("{} *", &original[..open]), structs, keep)?;
+        return Ok(Mapped {
+            substituted: Some(format!("{original} → {}", base.text)),
+            ..base
+        });
+    }
+    let text = words(original);
+    let stars = text.matches('*').count();
+    let base = text.replace('*', " ");
+    let base = base.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tag = base
+        .strip_prefix("struct ")
+        .or_else(|| base.strip_prefix("union "))
+        .unwrap_or(&base);
+    let known = SCALARS
+        .iter()
+        .find(|(c, _)| *c == base)
+        .map(|(c, d)| if keep && KEPT.contains(c) { c } else { d }.to_string())
+        .or_else(|| structs.contains(tag).then(|| tag.to_string()));
+    let pointer = |b: &str| format!("{b} {}", "*".repeat(stars));
+    match (known, stars) {
+        (Some(b), 0) => Ok(Mapped {
+            text: b,
+            substituted: None,
+        }),
+        (Some(b), _) => Ok(Mapped {
+            text: pointer(&b),
+            substituted: None,
+        }),
+        (None, 0) => Err(format!(
+            "`{original}` has a width only a header can give, and decomp is told none"
+        )),
+        (None, _) => Ok(substitute(pointer("void"))),
+    }
+}
+
+/// A local's type in decomp's words, an array kept as the array it is (ABI-166): its element type
+/// and its count, where it is one. A parameter's decays ([`decomp_type`]); a local's does not.
+pub fn local_type(
+    spelling: &str,
+    structs: &BTreeSet<String>,
+) -> Result<(String, Option<u64>), String> {
+    match atlas_shared::types::array(&words(spelling)) {
+        Some((base, count)) => Ok((decomp_type(base, structs)?.text, Some(count))),
+        None => Ok((decomp_type(spelling, structs)?.text, None)),
+    }
+}
+
+/// `ty name` as C writes it.
+pub(super) fn declare(ty: &str, name: Option<&str>) -> String {
+    match name {
+        Some(n) if ty.ends_with('*') => format!("{ty}{n}"),
+        Some(n) => format!("{ty} {n}"),
+        None => ty.to_string(),
+    }
+}
+
+pub(super) fn usable_name(name: &str, structs: &BTreeSet<String>) -> bool {
+    names::is_c_identifier(name)
+        && !CORE.contains(&name)
+        && !structs.contains(name)
+        && !SCALARS.iter().any(|(c, _)| *c == name)
+        && !matches!(
+            name,
+            "struct" | "union" | "enum" | "const" | "extern" | "static" | "typedef" | "syscall"
+        )
+}

@@ -1,0 +1,165 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Which prototype a function gets: a names/ declaration, a proven thin wrapper's FreeBSD row,
+//! or libc's.
+
+use super::*;
+
+pub(super) fn hex(v: &Value) -> Option<u64> {
+    v.as_str().and_then(address)
+}
+
+/// An address as measured/ writes it, `0x<hex>`.
+pub(super) fn address(s: &str) -> Option<u64> {
+    s.strip_prefix("0x")
+        .and_then(|h| u64::from_str_radix(h, 16).ok())
+}
+
+pub(super) fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The first declaration any library gives one of `nids`, or why none does.
+pub(super) fn declaration(
+    libraries: &[Library],
+    nids: &[String],
+    naming: &Naming,
+    declarations: &dyn Declarations,
+) -> Result<(Declared, From), String> {
+    let mut why = Vec::new();
+    for nid in nids {
+        for lib in libraries {
+            let named = lib
+                .names
+                .get("functions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|e| {
+                    e["function"]
+                        .as_str()
+                        .is_some_and(|n| atlas_shared::nid(n) == *nid)
+                });
+            if !named && lib.measured["functions"].get(nid).is_none() {
+                continue;
+            }
+            let known = naming.name(nid);
+            match declarations.declaration(lib, nid, known.as_deref()) {
+                Ok((d, pending)) => {
+                    let from = match (named, pending) {
+                        (true, true) => From::NamesPending,
+                        (true, false) => From::Names,
+                        _ => From::Measured,
+                    };
+                    return Ok((d, from));
+                }
+                Err(e) => why.push(e),
+            }
+        }
+    }
+    Err(match why.first() {
+        Some(w) => one_line(w),
+        None => "no names entry and no measurement".into(),
+    })
+}
+
+/// FreeBSD's row for syscall `nr` and where it is (`<label>: sys/kern/syscalls.master:<line>`), from
+/// the first pinned table that has it, unless the number is one Sony reused or added.
+pub(super) fn freebsd_row<'a>(
+    naming: &'a Naming,
+    nr: u64,
+) -> Option<(&'a Syscall, String, &'a str)> {
+    let (_, reused) = naming.syscall(nr);
+    if reused.is_some() {
+        return None;
+    }
+    naming.syscalls.iter().find_map(|(label, t)| {
+        t.get(&nr).map(|s| {
+            (
+                s,
+                format!("{label}: sys/kern/syscalls.master:{}", s.line),
+                label.as_str(),
+            )
+        })
+    })
+}
+
+/// A syscalls.master prototype read into its return type and its parameters, as FreeBSD spells
+/// them.
+pub(super) fn row_pieces(prototype: &str) -> Option<(String, Vec<Param>)> {
+    let open = prototype.find('(')?;
+    let close = prototype.rfind(')')?;
+    let head = split_param(&prototype[..open]);
+    head.name.as_ref()?;
+    let inner = prototype[open + 1..close].trim();
+    let mut params = Vec::new();
+    if inner != "void" && !inner.is_empty() {
+        for p in inner.split(',') {
+            let p = split_param(p);
+            params.push((p.ty, p.name));
+        }
+    }
+    Some((head.ty, params))
+}
+
+/// FreeBSD's prototype for the first of `nids` whose measurement is a thin wrapper (ABI-5 verdict
+/// `true`), under `name`, the name decomp knows it by; `None` where none is, and the error where one
+/// is but the prototype cannot be sent.
+pub(super) fn wrapper(
+    libraries: &[Library],
+    nids: &[String],
+    naming: &Naming,
+    name: &str,
+    carrier: &mut Carrier,
+) -> Option<Result<(Prototype, Vec<String>), String>> {
+    let (nid, record, verdict) = nids.iter().find_map(|nid| {
+        libraries.iter().find_map(|lib| {
+            let record = lib.measured["functions"].get(nid)?;
+            let verdict = model::read::<Wrapper>(&record["wrapper"])?;
+            (verdict.value == Some(true)).then_some((nid, record, verdict))
+        })
+    })?;
+    let Some(nr) = verdict.syscall.flatten() else {
+        return Some(Err(format!(
+            "{nid} is a thin wrapper whose verdict names no syscall"
+        )));
+    };
+    let Some((row, source, tree)) = freebsd_row(naming, nr) else {
+        return Some(Err(format!(
+            "a thin wrapper of syscall {nr}, which no pinned table prototypes as FreeBSD's"
+        )));
+    };
+    if !names::is_c_identifier(name) {
+        return Some(Err(format!(
+            "a thin wrapper of syscall {nr}, but decomp knows it as {name}, which its C parser \
+             cannot read"
+        )));
+    }
+    let Some((returns, params)) = row_pieces(&row.prototype) else {
+        return Some(Err(format!("`{}` could not be read", row.prototype)));
+    };
+    // ABI-159: its types carried as libc's are, one path; a type with none is a register's.
+    let params = carrier.enums.params(name, &params);
+    let (line, types, _) = match carrier.line(tree, name, &returns, &params, false, true) {
+        Ok(done) => done,
+        Err(why) => return Some(Err(why)),
+    };
+    let floor = model::read::<Floor>(&record["arity"]["floor"]);
+    let corroborated_by = floor
+        .iter()
+        .flat_map(|f| &f.kernel_table)
+        .flat_map(|t| &t.syscalls)
+        .find(|s| s.nr == nr)
+        .and_then(|s| s.corroborated_by.clone().flatten())
+        .map(|by| naming.function(&by));
+    Some(Ok((
+        Prototype::Wrapper {
+            nr,
+            line,
+            source,
+            corroborated_by,
+        },
+        types,
+    )))
+}

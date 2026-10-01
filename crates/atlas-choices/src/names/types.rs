@@ -1,0 +1,535 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Types: how a spelling is passed and sized, and what a fixed parameter list claims of the
+//! measurement (decision-14, decision-39, ABI-97).
+
+use super::*;
+
+/// Whether `s` is a C identifier, as every name in a names file must be.
+pub fn is_c_identifier(s: &str) -> bool {
+    is_ident(s)
+}
+
+pub(super) fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// How the x86-64 System V ABI passes a parameter: in an integer register, in a vector register, or
+/// as an aggregate, whose registers depend on its members' classes (ABI-97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passing {
+    /// A pointer or an integer: one of rdi..r9, then one stack eightbyte.
+    Integer,
+    /// A `float` or a `double`: one of xmm0..xmm7, then one stack eightbyte.
+    Vector,
+    /// A structure or an array passed by value. ⚠ Nothing here classifies its members, so nothing can
+    /// say which registers it takes.
+    Aggregate,
+}
+
+/// How a parameter of this spelling is passed, or `None` for a type this tool cannot size.
+pub fn passing(spelling: &str, structures: &BTreeMap<String, u64>) -> Option<Passing> {
+    if is_pointer(spelling) {
+        return Some(Passing::Integer);
+    }
+    let text = collapse(&without_qualifiers(spelling));
+    if array(&text).is_some() {
+        return type_size(&text, structures).map(|_| Passing::Aggregate);
+    }
+    if is_vector(&text) {
+        return Some(Passing::Vector);
+    }
+    match SIZES.iter().find(|(name, _)| *name == text) {
+        Some((_, None)) => None,
+        Some(_) => Some(Passing::Integer),
+        None => structures.get(&text).map(|_| Passing::Aggregate),
+    }
+}
+
+/// Whether a spelling is passed in a vector register: a `float` or a `double`, not through a
+/// pointer. The one rule for a names entry ([`passing`]) and for a FreeBSD page's parameters
+/// (`freebsd_compare::integer_index`), so a float takes no integer position on either side.
+pub fn is_vector(spelling: &str) -> bool {
+    atlas_external::freebsd_compare::is_float(spelling)
+}
+
+/// Where [`passing`] puts a spelling, in the terms of the one integer-position rule
+/// (`freebsd_compare::integer_index_of`, ABI-111): an aggregate or a type this tool cannot size has no
+/// known place, and nothing after it has one either.
+pub(super) fn place(
+    spelling: &str,
+    structures: &BTreeMap<String, u64>,
+) -> atlas_external::freebsd_compare::Place {
+    use atlas_external::freebsd_compare::Place;
+    match passing(spelling, structures) {
+        Some(Passing::Integer) => Place::Integer,
+        Some(Passing::Vector) => Place::Vector,
+        Some(Passing::Aggregate) | None => Place::Unknown,
+    }
+}
+
+/// The integer argument `position` is, as an index into `types`, a parameter list's types in order,
+/// by the rule a FreeBSD page is read by too: the integer-class parameters counted alone, a vector
+/// one taking no integer position, and none known from an aggregate on.
+pub fn integer_index<'t>(
+    types: impl IntoIterator<Item = &'t str>,
+    position: usize,
+    structures: &BTreeMap<String, u64>,
+) -> Option<usize> {
+    atlas_external::freebsd_compare::integer_index_of(
+        types.into_iter().map(|t| place(t, structures)),
+        position,
+    )
+}
+
+/// A pending code of [`not_exact`] as a few words naming the bound it waits for, with the numbers
+/// `record` holds: `no float ceiling`, `integer floor 2 ≠ ceiling 3`.
+pub fn pending_phrase(code: &str, record: &impl FunctionRecord) -> String {
+    let record = record.function();
+    let record = record.as_ref();
+    let value = |key: &str, bound: &str| {
+        let v = match bound {
+            "floor" => floor_of(record, key),
+            _ => ceiling_of(record, key),
+        };
+        v.map_or_else(|| "none".to_string(), |v| v.to_string())
+    };
+    let open = |key: &str, what: &str| {
+        let floor = floor_of(record, key);
+        let corroborated = if key == "arity" {
+            crate::measured::corroborated_floor(record)
+        } else {
+            floor
+        };
+        let uncorroborated = corroborated < floor;
+        format!(
+            "{what} floor {}{} ≠ ceiling {}",
+            value(key, "floor"),
+            if uncorroborated {
+                format!(
+                    " (uncorroborated, {} without FreeBSD's table)",
+                    corroborated.map_or_else(|| "none".into(), |v| v.to_string())
+                )
+            } else {
+                String::new()
+            },
+            value(key, "ceiling")
+        )
+    };
+    match code {
+        "no-arity-ceiling" => "no integer ceiling".into(),
+        "no-float-ceiling" => "no float ceiling".into(),
+        "no-stack-ceiling" => "no stack ceiling".into(),
+        "arity-not-exact" => open("arity", "integer"),
+        "float-arity-not-exact" => open("float_arity", "float"),
+        "stack-arity-not-exact" => open("stack_arity", "stack"),
+        "variadic-not-measured" => "no variadic verdict".into(),
+        other => other.into(),
+    }
+}
+
+/// Whether a code of [`not_exact`] says the measurement has not yet fixed a list, rather than that
+/// it contradicts it: the entry is pending, waiting for exact arity (ABI-97, option D).
+pub fn is_pending(code: &str) -> bool {
+    matches!(
+        code,
+        "no-arity-ceiling"
+            | "no-float-ceiling"
+            | "no-stack-ceiling"
+            | "arity-not-exact"
+            | "float-arity-not-exact"
+            | "stack-arity-not-exact"
+            | "variadic-not-measured"
+    )
+}
+
+/// The integer arity a person chose for a function entry (decision-39): its `arity.value`, whether
+/// or not [`check`] accepts it.
+pub fn chosen_arity(entry: &Value) -> Option<u64> {
+    model::read::<ChosenArity>(&entry["arity"]).map(|a| a.value)
+}
+
+/// The bounds `record` measures of `key`: `arity`, `float_arity` or `stack_arity`.
+pub fn bounds_of<'r>(record: &'r Function, key: &str) -> Option<&'r Bounds> {
+    match key {
+        "arity" => record.arity.as_ref(),
+        "float_arity" => record.float_arity.as_ref(),
+        "stack_arity" => record.stack_arity.as_ref(),
+        _ => None,
+    }
+}
+
+/// The floor `record` measures of `key` (decision-8).
+pub(super) fn floor_of(record: &Function, key: &str) -> Option<u64> {
+    bounds_of(record, key)?.floor.as_ref().map(|f| f.value)
+}
+
+/// The ceiling `record` measures of `key`, as [`floor_of`] reads a floor: a separate fact, on its
+/// own basis, never folded into the floor.
+pub(super) fn ceiling_of(record: &Function, key: &str) -> Option<u64> {
+    bounds_of(record, key)?.ceiling.as_ref().map(|c| c.value)
+}
+
+/// The integer arities a person may choose for the function `record` measures (decision-39): its
+/// floor to its ceiling, 0 where no floor was measured and [`MAX_INTEGER_ARITY`] where no ceiling
+/// was. The raw floor, as `fewer-than-the-floor` reads it: the function was seen using that many.
+pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u64> {
+    let record = record.function();
+    let floor = floor_of(&record, "arity").unwrap_or(0);
+    let ceiling = ceiling_of(&record, "arity")
+        .unwrap_or(MAX_INTEGER_ARITY)
+        .min(MAX_INTEGER_ARITY);
+    floor..=ceiling
+}
+
+/// The arity `entry` chose where it settles the list (decision-39): within [`arity_choices`] and
+/// backed by a source of [`ARITY_KINDS`]. What progress counts as settled by a person.
+pub fn settled_arity(entry: &Value, record: &impl FunctionRecord) -> Option<u64> {
+    let n = chosen_arity(entry)?;
+    (arity_choices(record).contains(&n) && backed_parts("arity", &entry["arity"]).contains("arity"))
+        .then_some(n)
+}
+
+/// `floor 2 .. ceiling 3`, `no floor .. ceiling 3`: the integer bounds `record` measures, as the
+/// header and a refusal say them.
+pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
+    let record = record.function();
+    let bound = |b: &str| {
+        let v = match b {
+            "floor" => floor_of(&record, "arity"),
+            _ => ceiling_of(&record, "arity"),
+        };
+        v.map_or_else(|| format!("no {b}"), |v| format!("{b} {v}"))
+    };
+    format!("{} .. {}", bound("floor"), bound("ceiling"))
+}
+
+/// The integer register each parameter of `params` is passed in, by position in the list: the
+/// `position` of `widths[]` and `classes[]`. `None` for a parameter passed otherwise, and for every
+/// parameter from an aggregate on, by the rule of [`integer_index`] (ABI-111).
+pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -> Vec<Option<u64>> {
+    let types: Vec<&str> = params
+        .iter()
+        .map(|p| p["type"].as_str().unwrap_or(""))
+        .collect();
+    (0..params.len())
+        .map(|i| {
+            (0..params.len())
+                .find(|&n| integer_index(types.iter().copied(), n, structures) == Some(i))
+                .map(|n| n as u64)
+        })
+        .collect()
+}
+
+/// Every way a fixed parameter list — `params` of a function not declared variadic, `[]` for
+/// `(void)` — claims more than `record` measures, as a code and a sentence; empty when the
+/// measurement fixes it (decision-14's conditions, ABI-97). The integer floor, taken as FreeBSD's
+/// syscall table corroborates it (decision-28), equals the ceiling or the ceiling is 0; the float and
+/// the stack arguments are bounded the same way; the function is measured not to be variadic; and
+/// every parameter's type is passed in the registers those counts are of. A parameter's type this
+/// tool cannot size is `unknown-type`.
+///
+/// `chosen` is the integer arity a person chose within the measured bounds (decision-39,
+/// [`chosen_arity`]): it settles what the integer floor and ceiling leave open, and a list of
+/// another number of integer parameters contradicts it. The bounds still hold: a count outside them
+/// is refused as before, and [`check`] refuses a chosen value outside them.
+pub fn not_exact(
+    params: &[Value],
+    chosen: Option<u64>,
+    record: &impl FunctionRecord,
+    structures: &BTreeMap<String, u64>,
+) -> Vec<(&'static str, String)> {
+    let record = record.function();
+    let record = record.as_ref();
+    let mut out = Vec::new();
+    let (mut ints, mut vectors) = (0u64, 0u64);
+    for (i, p) in params.iter().enumerate() {
+        let spelling = p["type"].as_str().unwrap_or("");
+        match passing(spelling, structures) {
+            Some(Passing::Integer) => ints += 1,
+            Some(Passing::Vector) => vectors += 1,
+            Some(Passing::Aggregate) => out.push((
+                "by-value-aggregate",
+                format!(
+                    "parameter {i} is {spelling:?}, an aggregate passed by value: which registers \
+                     it takes depends on its members' classes, which nothing here classifies, so \
+                     no parameter after it has a known place. Pass it by pointer, or leave params \
+                     out"
+                ),
+            )),
+            None => out.push((
+                "unknown-type",
+                format!("parameter {i} is {spelling:?}, which this tool cannot size"),
+            )),
+        }
+    }
+    if record.variadic.is_none() {
+        out.push((
+            "variadic-not-measured",
+            "nothing measured whether this function is variadic, so a fixed parameter list is a \
+             claim nothing supports (ABI-6 reads the prologue)"
+                .into(),
+        ));
+    }
+    if let Some(n) = chosen.filter(|n| *n != ints) {
+        out.push((
+            "not-the-chosen-arity",
+            format!(
+                "{ints} integer parameter(s) listed where the arity chosen is {n}: the list has as \
+                 many integer parameters as the arity a person chose (decision-39)"
+            ),
+        ));
+    }
+    let stack = ints.saturating_sub(6) + vectors.saturating_sub(8);
+    let kinds = [
+        ("arity", "integer", ints.min(6), true),
+        ("float_arity", "float", vectors.min(8), false),
+        ("stack_arity", "stack", stack, false),
+    ];
+    for (key, what, count, integer) in kinds {
+        let floor = floor_of(record, key);
+        let exact_floor = if integer {
+            crate::measured::corroborated_floor(record)
+        } else {
+            floor
+        };
+        // A floor holds whether or not a ceiling was measured: a count below it contradicts.
+        if let Some(floor) = floor.filter(|f| count < *f) {
+            out.push((
+                match what {
+                    "integer" => "fewer-than-the-floor",
+                    "float" => "fewer-floats-than-the-floor",
+                    _ => "fewer-stack-than-the-floor",
+                },
+                format!(
+                    "{count} {what} argument(s) declared where the measured {what} floor is \
+                     {floor}: the function was seen using {floor}"
+                ),
+            ));
+        }
+        // decision-39: a chosen arity settles what the integer bounds leave open, never more.
+        let settled = integer && chosen.is_some();
+        let Some(ceiling) = ceiling_of(record, key) else {
+            if settled {
+                continue;
+            }
+            out.push((
+                match what {
+                    "integer" => "no-arity-ceiling",
+                    "float" => "no-float-ceiling",
+                    _ => "no-stack-ceiling",
+                },
+                format!(
+                    "no {what} ceiling was measured, so nothing bounds how many {what} arguments \
+                     this function takes, and a fixed parameter list would claim a number nothing measured. \
+                     Until it is measured the header declares sceFoo(), which claims nothing"
+                ),
+            ));
+            continue;
+        };
+        if count > ceiling {
+            out.push((
+                match what {
+                    "integer" => "more-than-the-ceiling",
+                    "float" => "more-floats-than-the-ceiling",
+                    _ => "more-stack-than-the-ceiling",
+                },
+                format!(
+                    "{count} {what} argument(s) declared where the measured {what} ceiling is \
+                     {ceiling}: no caller was seen passing more"
+                ),
+            ));
+        }
+        if ceiling > 0 && exact_floor != Some(ceiling) && !settled {
+            let floor_text = match (floor, exact_floor) {
+                (None, _) => "no floor".to_string(),
+                (Some(f), Some(e)) if e < f => format!(
+                    "a floor of {f}, of which only {e} stands without FreeBSD's syscall table \
+                     uncorroborated (decision-28),"
+                ),
+                (Some(f), _) => format!("a floor of {f}"),
+            };
+            out.push((
+                match what {
+                    "integer" => "arity-not-exact",
+                    "float" => "float-arity-not-exact",
+                    _ => "stack-arity-not-exact",
+                },
+                format!(
+                    "{floor_text} and a ceiling of {ceiling} {what} argument(s): the number lies \
+                     between them, and a fixed parameter list claims one of them"
+                ),
+            ));
+        }
+    }
+    out
+}
+
+/// A measured return, as far as it fixes the return type: an address, or a width in bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasuredReturn {
+    Address,
+    Bits(u64),
+}
+
+/// Why the return type `spelling` contradicts the return `record` establishes (decision-14's rule,
+/// the one the generator declares from the measurement alone by), or `None` where it agrees or
+/// nothing establishes one (ABI-97).
+pub fn return_disagreement(
+    spelling: &str,
+    record: &impl FunctionRecord,
+    structures: &BTreeMap<String, u64>,
+) -> Option<String> {
+    let (measured, basis) = crate::measured::measured_return(record)?;
+    let size = type_size(spelling, structures);
+    match measured {
+        MeasuredReturn::Address if is_pointer(spelling) => None,
+        MeasuredReturn::Address => Some(format!("{spelling:?} is not a pointer, and {basis}")),
+        MeasuredReturn::Bits(bits) if size.and_then(|s| s.checked_mul(8)) == Some(bits) => None,
+        MeasuredReturn::Bits(bits) => Some(format!(
+            "{spelling:?} is {} and the measured return is {bits} bits: {basis}",
+            match size {
+                Some(s) => format!("{} bits", s.saturating_mul(8)),
+                None => "no width".to_string(),
+            }
+        )),
+    }
+}
+
+/// Whether `name` is Sony's own API, which the headers declare: a name with the `sce` prefix.
+/// Every other export is declared by libc and only linked and checked here (decision-17).
+pub fn is_sony_api(name: &str) -> bool {
+    name.starts_with("sce")
+}
+
+/// The runs a function entry's `console-run` sources for its `function` cite: what lets names/ declare
+/// a Sony export without the sce prefix (decision-19). Empty when none does.
+pub fn console_runs(entry: &Map<String, Value>) -> Vec<&str> {
+    entry
+        .get("sources")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|s| s["kind"] == "console-run")
+        .filter(|s| {
+            s["for"]
+                .as_array()
+                .is_some_and(|p| p.iter().any(|p| p == "function"))
+        })
+        .filter_map(|s| s["run"].as_str())
+        .filter(|r| !r.trim().is_empty())
+        .collect()
+}
+
+/// `uint8_t[N]` and its two spellings: honest filler for bytes nobody measured, never a type.
+pub fn is_filler(spelling: &str) -> bool {
+    let text = collapse(spelling);
+    array(&text).is_some_and(|(base, _)| FILLER_BASES.contains(&base.trim()))
+}
+
+/// A measured access that is a clear: a store of zero wider than 8 bytes. It is the evidence of an
+/// extent, and a named field may not begin at it on its account alone (decision-21).
+pub fn is_wide_clear(access: &Value) -> bool {
+    model::read::<Access>(access).is_some_and(|a| a.is_wide_clear())
+}
+
+/// A `freebsd` source that cites a pinned header: its `at` is `<path>.h:<line>`, as ABI-61's layout
+/// proposal writes it. `syscalls.master` and a manual page (`.2`, `.3`, ...) are not headers. A
+/// field whose name such a source backs may begin at the header's member boundary where no access
+/// began (decision-21's amendment).
+pub fn is_freebsd_header_source(source: &Value) -> bool {
+    let backs_name = source["for"]
+        .as_array()
+        .is_some_and(|parts| parts.iter().any(|p| p == "name"));
+    let header_line = source["at"].as_str().and_then(|at| at.rsplit_once(':'));
+    source["kind"] == "freebsd"
+        && backs_name
+        && header_line.is_some_and(|(path, line)| {
+            path.ends_with(".h") && !line.is_empty() && line.chars().all(|c| c.is_ascii_digit())
+        })
+}
+
+/// One member of a structure a pinned FreeBSD header declares, as the pinned clang lays it out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderMember {
+    pub name: String,
+    pub offset: u64,
+    pub size: u64,
+}
+
+/// What a `freebsd` header source cites, looked up in the pinned tree (decision-21's amendment,
+/// ABI-97): the source's shape alone lets any commit and any `x.h:N` through.
+pub trait HeaderMembers {
+    /// The member declared at `at`, `<path>.h:<line>`, in the FreeBSD tree pinned at `commit`, or why
+    /// there is none: an unpinned commit, a file or line the tree lacks, a line no member is on.
+    fn member(&self, commit: &str, at: &str) -> Result<HeaderMember, String>;
+
+    /// The `#define`s of `header` in the tree named `tree` whose names begin with `prefix`, for a
+    /// constant set's family (decision-41). None where no pinned headers are given.
+    fn family(
+        &self,
+        _tree: &str,
+        _header: &str,
+        _prefix: &str,
+    ) -> Result<atlas_external::constants::Family, String> {
+        Err("no pinned FreeBSD headers were given".into())
+    }
+
+    /// Whether a pinned tree's headers declare the type `name`, as a binding of a constant set to
+    /// it asks (decision-41). False where no pinned headers are given.
+    fn declares_type(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// The parameter names the pinned page of the libc function `function` gives, where a pinned
+    /// tree has one ([`crate::libc::libc_page`]), as a binding to a libc function asks
+    /// (ABI-165). None where no pinned pages are given.
+    fn libc_params(&self, _function: &str) -> Option<Vec<Option<String>>> {
+        None
+    }
+}
+
+/// A names check's [`HeaderMembers`] as the families a constant set reads (decision-41): the one
+/// lookup both use.
+pub struct FamiliesOf<'h>(pub &'h dyn HeaderMembers);
+
+impl atlas_external::constants::Families for FamiliesOf<'_> {
+    fn family(
+        &self,
+        tree: &str,
+        header: &str,
+        prefix: &str,
+    ) -> Result<atlas_external::constants::Family, String> {
+        self.0.family(tree, header, prefix)
+    }
+}
+
+/// Why no `freebsd` header source among `sources` puts a member named `name` of `size` bytes at
+/// `offset` in its pinned tree, or `None` where one does.
+pub(super) fn header_boundary(
+    sources: &[Value],
+    name: &str,
+    offset: u64,
+    size: u64,
+    headers: &dyn HeaderMembers,
+) -> Option<String> {
+    let mut why = Vec::new();
+    for source in sources.iter().filter(|s| is_freebsd_header_source(s)) {
+        let commit = source["commit"].as_str().unwrap_or("");
+        let at = source["at"].as_str().unwrap_or("");
+        match headers.member(commit, at) {
+            Ok(m) if m.name == name && m.offset == offset && m.size == size => return None,
+            Ok(m) => why.push(format!(
+                "{at} at {commit:.12} declares {} at +{} of {} bytes",
+                m.name, m.offset, m.size
+            )),
+            Err(e) => why.push(format!("{at} at {commit:.12}: {e}")),
+        }
+    }
+    Some(why.join("; "))
+}
