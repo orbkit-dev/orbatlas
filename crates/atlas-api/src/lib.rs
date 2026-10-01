@@ -688,6 +688,28 @@ pub enum Edit {
     /// The structure bound to the layout declared opaque, its fields dropped, or laid out again
     /// from filler (ATL-6).
     Opaque { layout: String, opaque: bool },
+    /// The structure bound to the layout judged ready, or no longer ([`Layout::ready`]): a
+    /// person's judgement, it takes no source (ATL-8).
+    StructureReady { layout: String, ready: bool },
+    /// The structure bound to the layout marked unsure, or no longer ([`Layout::unsure`]): a
+    /// person's doubt, it takes no source (ATL-8).
+    StructureUnsure { layout: String, unsure: bool },
+    /// Field `index` of the structure bound to the layout removed (ATL-8).
+    RemoveField { layout: String, index: usize },
+    /// FreeBSD's layout ([`Layout::freebsd`]) written over the structure bound to the layout, each
+    /// field with its `freebsd` source, the header's line (ps4-abi decision-20, ATL-8).
+    TakeFreebsd { layout: String },
+    /// The adjacent candidate ranges `[start, middle)` and `[middle, end)` of the image's module
+    /// state merged into one structure over `[start, end)` named `name` (ps4-abi ABI-136.9, ATL-8);
+    /// `function` selects the image, as [`Edit::Global`]'s does.
+    MergeRanges {
+        function: FunctionId,
+        start: u64,
+        middle: u64,
+        end: u64,
+        name: String,
+        source: Source,
+    },
     /// Every file with edits written, and those changed on disk that the person chose to overwrite.
     Save { confirmed: Vec<String> },
     /// The last edit of the session since the last save taken back (ATL-2.8).
@@ -700,7 +722,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 39] = [
+    pub const FAMILIES: [&'static str; 44] = [
         "function_name",
         "param",
         "returns",
@@ -736,6 +758,11 @@ impl Edit {
         "bind_structure",
         "add_field",
         "opaque",
+        "structure_ready",
+        "structure_unsure",
+        "remove_field",
+        "take_freebsd",
+        "merge_ranges",
         "save",
         "undo",
         "redo",
@@ -780,6 +807,11 @@ impl Edit {
             Edit::BindStructure { .. } => "bind_structure",
             Edit::AddField { .. } => "add_field",
             Edit::Opaque { .. } => "opaque",
+            Edit::StructureReady { .. } => "structure_ready",
+            Edit::StructureUnsure { .. } => "structure_unsure",
+            Edit::RemoveField { .. } => "remove_field",
+            Edit::TakeFreebsd { .. } => "take_freebsd",
+            Edit::MergeRanges { .. } => "merge_ranges",
             Edit::Save { .. } => "save",
             Edit::Undo => "undo",
             Edit::Redo => "redo",

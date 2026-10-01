@@ -83,16 +83,16 @@ impl Workbench {
     }
 
     /// Merge the adjacent candidate ranges `[a, b)` and `[b, c)` into one structure over `[a, c)`
-    /// named `name` (ps4-abi ABI-136.9): refused where they are not two measured candidate ranges meeting
-    /// at `b`, else written like any structure and held to the accesses by `check`.
+    /// named `name`, of the image `shown` is of, with its source (ps4-abi ABI-136.9): refused
+    /// where they are not two measured candidate ranges meeting at `b`, else written like any
+    /// structure and held to the accesses by `check`.
     pub fn merge_ranges(
         &mut self,
-        a: u64,
-        b: u64,
-        c: u64,
+        shown: &Shown,
+        (a, b, c): (u64, u64, u64),
         name: &str,
-    ) -> Result<Committed, String> {
-        let measured = self.session.shown_measured()?;
+        with: &SourceWith,
+    ) -> Result<AnnotationCommitted, crate::source_form::FieldRefusal> {
         let ranges: Vec<(u64, u64)> = self
             .session
             .module_ranges()
@@ -100,14 +100,15 @@ impl Workbench {
             .map(|r| (r.start, r.end))
             .collect();
         if !ranges.contains(&(a, b)) || !ranges.contains(&(b, c)) {
-            return Err(format!(
-                "{a:#x}..{b:#x} and {b:#x}..{c:#x} are not two adjacent candidate ranges of \
-                 measured/ (ABI-152): only adjacent ranges merge into one structure"
+            return Err(crate::source_form::FieldRefusal::on(
+                "middle",
+                format!(
+                    "{a:#x}..{b:#x} and {b:#x}..{c:#x} are not two adjacent candidate ranges of \
+                     measured/ (ABI-152): only adjacent ranges merge into one structure"
+                ),
             ));
         }
-        let _ = measured;
-        let here = Shown::Unexported { start: a, end: a };
-        self.commit(On::Code(&here), Target::Global { at: a, size: c - a }, name)
+        self.commit_annotation(shown, Target::Global { at: a, size: c - a }, name, with)
     }
 
     /// The byte grid of layout `key`.

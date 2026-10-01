@@ -3,8 +3,9 @@
 //! image's candidate ranges, and the steps of a structure, a range or a set.
 
 use atlas_api::{
-    Evidence, GridCell, GridRow, Layout, LayoutField, LayoutRow, Layouts, NameProposal, Proposals,
-    Range, Source, SourceLine, StepItem, StepKind, StepList, StructureCandidate, TypeProposal,
+    Evidence, FreebsdField, FreebsdLayout, GridCell, GridRow, Layout, LayoutField, LayoutRow,
+    Layouts, NameProposal, Proposals, Range, Source, SourceLine, StepItem, StepKind, StepList,
+    StructureCandidate, TypeProposal,
 };
 
 use super::function::{cited, group_id, open, state};
@@ -163,9 +164,29 @@ pub fn layout(
                     contradictions: c.contradictions.clone(),
                 })
                 .collect(),
+            ready: false,
+            unsure: false,
+            freebsd: None,
         },
         findings.iter().map(|f| f.text.clone()).collect(),
     )
+}
+
+/// What FreeBSD proposes for a layout, where every access agrees with it (ps4-abi decision-20).
+pub fn freebsd(proposal: &crate::layouts::Proposal) -> Option<FreebsdLayout> {
+    let (layout, fields) = proposal.as_ref().ok()?;
+    Some(FreebsdLayout {
+        structure: format!("struct {}", layout.tag),
+        at: format!("{} at {}", layout.at(layout.line), layout.tree),
+        fields: fields
+            .iter()
+            .map(|f| FreebsdField {
+                offset: f["offset"].as_u64().unwrap_or(0),
+                name: f["name"].as_str().unwrap_or("").into(),
+                ty: f["type"].as_str().unwrap_or("").into(),
+            })
+            .collect(),
+    })
 }
 
 /// What is proposed for a structure's name or a field's, and a field's types.

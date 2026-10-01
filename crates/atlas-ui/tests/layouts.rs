@@ -300,7 +300,14 @@ fn reshapable() -> (Recording, Range) {
         Ok("planted by the test: after".into()),
     ));
     r.commands.push((
-        global(first.start, 12, "TinyStart", &source),
+        Edit::MergeRanges {
+            function: image.clone(),
+            start: first.start,
+            middle: first.end,
+            end: after.end,
+            name: "TinyStart".into(),
+            source: source.clone(),
+        },
         Ok("planted by the test: merged".into()),
     ));
     (r, after)

@@ -215,6 +215,42 @@ impl App {
                 wb.session.toggle_opaque(key).map_err(|r| refused(r.0))?;
                 Ok("opaque toggled: a judgement in names/, saved with a save".into())
             }),
+            Req::StructureReady { lib, key } => self.on_layout(lib, key, |wb| {
+                wb.session
+                    .toggle_structure_ready(key)
+                    .map_err(|r| refused(r.0))?;
+                Ok("ready toggled: a judgement in names/, saved with a save".into())
+            }),
+            Req::StructureUnsure { lib, key } => self.on_layout(lib, key, |wb| {
+                wb.session
+                    .toggle_structure_unsure(key)
+                    .map_err(|r| refused(r.0))?;
+                Ok("unsure toggled: a doubt in names/, saved with a save".into())
+            }),
+            Req::RemoveField { lib, key, index } => self.on_layout(lib, key, |wb| {
+                wb.session
+                    .remove_field(key, *index)
+                    .map_err(|r| refused(r.0))?;
+                Ok(format!("field {index} removed"))
+            }),
+            Req::TakeFreebsd { lib, key } => {
+                self.on_layout(lib, key, |wb| wb.take_freebsd(key).map_err(refused))
+            }
+            Req::MergeRanges {
+                lib,
+                nid,
+                range,
+                text,
+                source,
+            } => {
+                let with = SourceWith::Pick(pick_map(source));
+                self.on(lib, |wb| {
+                    let shown = show(wb, lib, nid)?;
+                    wb.merge_ranges(&shown, *range, text, &with)
+                        .map(|c| c.committed.message)
+                        .map_err(field_refused)
+                })
+            }
             Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
                 let edit = constant_edit(&wb.session, set, ask)?;
                 wb.session.edit_constants(&edit).map_err(|r| refused(r.0))?;

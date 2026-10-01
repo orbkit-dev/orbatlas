@@ -667,7 +667,7 @@ impl App {
                 Some((nid, position)) => wb.session.structure_candidates(&nid, position),
                 None => Vec::new(),
             };
-            Ok(layouts::layout(
+            let (mut layout, findings) = layouts::layout(
                 key,
                 name,
                 (block, m.opaque),
@@ -675,7 +675,16 @@ impl App {
                 &fields,
                 &findings,
                 &candidates,
-            ))
+            );
+            let entry = wb
+                .session
+                .structure_entry(key)
+                .map(|i| wb.session.names()["structures"][i].clone());
+            let judged = |flag: &str| entry.as_ref().is_some_and(|e| e[flag] == true);
+            layout.ready = judged("ready");
+            layout.unsure = judged("unsure");
+            layout.freebsd = layouts::freebsd(&wb.proposal(&m.keys[0]));
+            Ok((layout, findings))
         })
     }
 

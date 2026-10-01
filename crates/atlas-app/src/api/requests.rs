@@ -125,6 +125,31 @@ pub(crate) enum Req {
         lib: String,
         key: String,
     },
+    StructureReady {
+        lib: String,
+        key: String,
+    },
+    StructureUnsure {
+        lib: String,
+        key: String,
+    },
+    RemoveField {
+        lib: String,
+        key: String,
+        index: usize,
+    },
+    TakeFreebsd {
+        lib: String,
+        key: String,
+    },
+    /// Two adjacent candidate ranges `(start, middle, end)` merged into one structure.
+    MergeRanges {
+        lib: String,
+        nid: String,
+        range: (u64, u64, u64),
+        text: String,
+        source: Source,
+    },
 }
 
 /// Where a name for an unexported function is typed from: a line of the C, or none, the function
@@ -164,6 +189,7 @@ impl Req {
             Req::Value { .. } => Some("name"),
             Req::Split { .. } => Some("at"),
             Req::Merge { .. } => Some("index"),
+            Req::MergeRanges { .. } => Some("name"),
             _ => None,
         }
     }
@@ -188,7 +214,12 @@ impl Req {
             | Req::AcceptFlow { lib, .. }
             | Req::BindStructure { lib, .. }
             | Req::AddField { lib, .. }
-            | Req::Opaque { lib, .. } => lib,
+            | Req::Opaque { lib, .. }
+            | Req::StructureReady { lib, .. }
+            | Req::StructureUnsure { lib, .. }
+            | Req::RemoveField { lib, .. }
+            | Req::TakeFreebsd { lib, .. }
+            | Req::MergeRanges { lib, .. } => lib,
         }
     }
 }
@@ -230,14 +261,19 @@ impl App {
             | Edit::Merge { .. }
             | Edit::BindStructure { .. }
             | Edit::AddField { .. }
-            | Edit::Opaque { .. } => self.layout_requests(edit),
+            | Edit::Opaque { .. }
+            | Edit::StructureReady { .. }
+            | Edit::StructureUnsure { .. }
+            | Edit::RemoveField { .. }
+            | Edit::TakeFreebsd { .. } => self.layout_requests(edit),
             Edit::Local(_)
             | Edit::Value { .. }
             | Edit::ImageStructure { .. }
             | Edit::Label { .. }
             | Edit::Global { .. }
             | Edit::GlobalScalar { .. }
-            | Edit::GlobalField { .. } => self.code_requests(edit),
+            | Edit::GlobalField { .. }
+            | Edit::MergeRanges { .. } => self.code_requests(edit),
             Edit::ConstantValue { .. }
             | Edit::ConstantNew { .. }
             | Edit::ConstantKind { .. }
@@ -651,6 +687,56 @@ impl App {
                     key: layout.clone(),
                 }]
             }
+            Edit::StructureReady { layout, ready } => {
+                let now = self.layout(self.revision(), layout)?.ready;
+                if now == *ready {
+                    return Err(Refusal::Refused {
+                        field: Some("ready".into()),
+                        why: format!(
+                            "{layout} is {} already",
+                            if *ready { "ready" } else { "not ready" }
+                        ),
+                    });
+                }
+                vec![Req::StructureReady {
+                    lib: layout_library(layout)?.library,
+                    key: layout.clone(),
+                }]
+            }
+            Edit::StructureUnsure { layout, unsure } => {
+                let now = self.layout(self.revision(), layout)?.unsure;
+                if now == *unsure {
+                    return Err(Refusal::Refused {
+                        field: Some("unsure".into()),
+                        why: format!(
+                            "{layout} is {} already",
+                            if *unsure { "unsure" } else { "not unsure" }
+                        ),
+                    });
+                }
+                vec![Req::StructureUnsure {
+                    lib: layout_library(layout)?.library,
+                    key: layout.clone(),
+                }]
+            }
+            Edit::RemoveField { layout, index } => {
+                let l = self.layout(self.revision(), layout)?;
+                if l.name.is_some() && !l.fields.iter().any(|f| f.index == *index) {
+                    return Err(Refusal::Refused {
+                        field: Some("index".into()),
+                        why: format!("the structure has no field {index}"),
+                    });
+                }
+                vec![Req::RemoveField {
+                    lib: layout_library(layout)?.library,
+                    key: layout.clone(),
+                    index: *index,
+                }]
+            }
+            Edit::TakeFreebsd { layout } => vec![Req::TakeFreebsd {
+                lib: layout_library(layout)?.library,
+                key: layout.clone(),
+            }],
             _ => return Err(refused("not a layout's edit")),
         })
     }
@@ -835,6 +921,23 @@ impl App {
                     text: text.clone(),
                     source: source.clone(),
                     field: Some(words(*part)),
+                }]
+            }
+            Edit::MergeRanges {
+                function,
+                start,
+                middle,
+                end,
+                name,
+                source,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::MergeRanges {
+                    lib,
+                    nid,
+                    range: (*start, *middle, *end),
+                    text: name.clone(),
+                    source: source.clone(),
                 }]
             }
             _ => return Err(refused("not an edit of the code")),

@@ -393,8 +393,23 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         layout: layout.clone(),
     }));
     plans.push(plan(Edit::Opaque {
-        layout,
+        layout: layout.clone(),
         opaque: true,
+    }));
+    // ATL-8: ready, unsure, a field removed, FreeBSD's layout taken, ranges merged.
+    plans.extend(
+        crate::record::structure_edits(r, &layout)
+            .into_iter()
+            .map(plan),
+    );
+    // libSceRandom has no candidate ranges: a merge of two that are not there is refused.
+    plans.push(plan(Edit::MergeRanges {
+        function: function.clone(),
+        start: address,
+        middle: address + 8,
+        end: address + 16,
+        name: "atlas_merged".into(),
+        source: read.clone(),
     }));
 
     // annotations/: a label of the first unexported call, else of the function shown; a global

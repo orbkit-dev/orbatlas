@@ -13,7 +13,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_app::steps::{Kind, State};
-use atlas_app::workbench::{On, Shown, Target, Workbench};
+use atlas_app::workbench::{On, Shown, SourceWith, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::Value;
@@ -215,11 +215,75 @@ fn a_person_reshapes_a_range_into_annotations() {
         .expect_err("a split inside an access is refused");
     assert!(refused.contains("access-across-the-range"), "{refused}");
 
-    // A merge of ranges that are not adjacent is refused before anything is written.
+    // A merge of ranges that are not adjacent is refused before anything is written, naming the
+    // boundary.
+    let before = wb.session.global(start);
     let bad = wb
-        .merge_ranges(start, start + 1, end, "Merged")
+        .merge_ranges(&here, (start, start + 1, end), "Merged", &SourceWith::Read)
         .expect_err("start+1 is no candidate boundary");
-    assert!(bad.contains("adjacent candidate ranges"), "{bad}");
+    assert!(bad.message.contains("adjacent candidate ranges"), "{bad:?}");
+    assert_eq!(bad.field.as_deref(), Some("middle"));
+    assert_eq!(before, wb.session.global(start), "a refused merge wrote");
+}
+
+/// ATL-8: two adjacent candidate ranges merged into one structure over both, its source the
+/// reading of the image; tiny_state's range measured as two, at its +4 access (the test's own
+/// input). The control: the same merge over tiny_state measured as one range is refused.
+#[test]
+fn two_adjacent_ranges_merge_into_one_structure() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-merge-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let (_, mut measured) = session(&dir);
+    let (start, end) = state_range(&measured);
+    let middle = start + 4;
+    let ranges = measured["globals"]["candidates"]["ranges"]
+        .as_array_mut()
+        .expect("candidates");
+    let i = ranges
+        .iter()
+        .position(|r| {
+            r["start"]
+                .as_str()
+                .and_then(atlas_choices::names::parse_address)
+                == Some(start)
+        })
+        .expect("tiny_state's range");
+    let mut second = ranges[i].clone();
+    ranges[i]["end"] = serde_json::json!(format!("{middle:#x}"));
+    second["start"] = serde_json::json!(format!("{middle:#x}"));
+    ranges.insert(i + 1, second);
+    let path = NamesPath::new(dir.join("names/libSceTiny.yaml")).expect("a names path");
+    let split = Session::from_parts(path, measured, None)
+        .expect("opens")
+        .with_tools(support::tools().clone())
+        .with_annotations(&dir.join("annotations"))
+        .expect("annotations/");
+    let mut wb = Workbench::new(split);
+    assert!(wb
+        .session
+        .module_ranges()
+        .iter()
+        .any(|r| (r.start, r.end) == (start, middle)));
+    let here = Shown::Export(wb.marks().rows[0].nid.clone());
+    let merged = wb
+        .merge_ranges(&here, (start, middle, end), "TinyState", &SourceWith::Read)
+        .unwrap_or_else(|e| panic!("merged: {e:?}"));
+    assert!(merged.sourced.is_some(), "{merged:?}");
+    assert_eq!(
+        Some(("TinyState".to_string(), end - start)),
+        wb.session.global(start)
+    );
+
+    // Control: tiny_state measured as one range has no boundary at +4.
+    let (session, _) = session(&dir.join("one"));
+    let mut wb = Workbench::new(session);
+    let here = Shown::Export(wb.marks().rows[0].nid.clone());
+    let refused = wb
+        .merge_ranges(&here, (start, middle, end), "TinyState", &SourceWith::Read)
+        .expect_err("one range");
+    assert_eq!(refused.field.as_deref(), Some("middle"));
+    assert_eq!(None, wb.session.global(start));
 }
 
 /// AC #2: an API structure's steps. sceTinyPassesField's arg0 layout, unnamed, has a Structure

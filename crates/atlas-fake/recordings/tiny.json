@@ -15050,6 +15050,210 @@
     ],
     [
       {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "ready": true
+      },
+      {
+        "Ok": "ready toggled: a judgement in names/, saved with a save"
+      }
+    ],
+    [
+      {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "ready": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "ready",
+            "why": "libSceTiny:pl1SObUN+Jg:arg0 is not ready already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "unsure": true
+      },
+      {
+        "Ok": "unsure toggled: a doubt in names/, saved with a save"
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "unsure": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "unsure",
+            "why": "libSceTiny:pl1SObUN+Jg:arg0 is not unsure already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "remove_field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 0
+      },
+      {
+        "Ok": "field 0 removed"
+      }
+    ],
+    [
+      {
+        "edit": "remove_field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 99
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "index",
+            "why": "the structure has no field 99"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_freebsd",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "no FreeBSD prototype that agrees with the measurement gives this argument a type"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0",
+        "ready": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the structure first"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0",
+        "ready": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "ready",
+            "why": "libSceTiny:MJ0kZzetO8g:arg0 is not ready already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0",
+        "unsure": true
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the structure first"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0",
+        "unsure": false
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "unsure",
+            "why": "libSceTiny:MJ0kZzetO8g:arg0 is not unsure already"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "remove_field",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0",
+        "index": 99
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the structure first"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "take_freebsd",
+        "layout": "libSceTiny:MJ0kZzetO8g:arg0"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "name the structure first: FreeBSD's tag is libc's, and a second definition beside libc's would not compile (decision-17)"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "merge_ranges",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "start": 65572,
+        "middle": 65580,
+        "end": 65600,
+        "name": "atlas_merged",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10024"
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "middle",
+            "why": "0x10024..0x1002c and 0x1002c..0x10040 are not two adjacent candidate ranges of measured/ (ABI-152): only adjacent ranges merge into one structure"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "local",
         "local": {
           "function": {
@@ -15915,7 +16119,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:pl1SObUN+Jg:arg0",
@@ -16144,7 +16351,10 @@
         }
       ],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:6RLHf-iTGKM:arg2",
@@ -16225,7 +16435,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:6omtaPcmRII:arg2",
@@ -16306,7 +16519,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:A8cHHZjjV1k:arg0",
@@ -16456,7 +16672,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:Rq1xxsMuDjE:arg1",
@@ -16606,7 +16825,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:TfhEONtxobc:arg1",
@@ -16687,7 +16909,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:WB66evu8bsU:arg0",
@@ -16768,7 +16993,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:1VW3SlNoMFo:arg0",
@@ -16849,7 +17077,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:1ZoQ5gVVHjk:arg1",
@@ -16930,7 +17161,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:E3Rp6g2v5Mw:arg1",
@@ -17011,7 +17245,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:N9l1zhDrtjs:arg1",
@@ -17092,7 +17329,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:NQu40oVObbY:arg0",
@@ -17173,7 +17413,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:VGUlPSE6xJA:arg0",
@@ -17254,7 +17497,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:gQkZ4joSvXk:arg1",
@@ -17335,7 +17581,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:lk0q4r+hjVM:arg1",
@@ -17416,7 +17665,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     },
     {
       "key": "libSceTiny:y8KQ-PJxzxI:arg0",
@@ -17497,7 +17749,10 @@
       ],
       "fields": [],
       "opaque": false,
-      "candidates": []
+      "candidates": [],
+      "ready": false,
+      "unsure": false,
+      "freebsd": null
     }
   ],
   "layout_steps": [

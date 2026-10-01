@@ -747,6 +747,9 @@ fn commands(a: &dyn Atlas, r: &Recording) -> Result<Vec<Edit>, String> {
     for e in shape_edits(r, &layout) {
         add(e);
     }
+    for e in structure_edits(r, &layout) {
+        add(e);
+    }
 
     // annotations/: each local named, one refused, one typed as a structure of the image; each
     // value of a merged variable named alone; a label; a global structure, a scalar, a field.
@@ -1054,6 +1057,96 @@ pub fn shape_edits(r: &Recording, layout: &str) -> Vec<Edit> {
         push(Edit::AddField {
             layout: unbound.key.clone(),
         });
+    }
+    out
+}
+
+/// ATL-8's edits of a recording: a structure judged ready and unsure, and back, each refused where
+/// it is so already; a field removed and one it has not; FreeBSD's layout taken where it proposes
+/// one; each of the first layout bound, the first unbound and `layout`; and two candidate ranges
+/// merged where they are adjacent, and two that are not.
+pub fn structure_edits(r: &Recording, layout: &str) -> Vec<Edit> {
+    let mut out: Vec<Edit> = Vec::new();
+    let mut push = |e: Edit| {
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    };
+    let bound = r.layout.iter().find(|l| l.name.is_some());
+    for l in r.layout.iter().filter(|l| l.freebsd.is_some()) {
+        push(Edit::TakeFreebsd {
+            layout: l.key.clone(),
+        });
+    }
+    let judged = |l: &atlas_api::Layout| {
+        (
+            l.key.clone(),
+            l.ready,
+            l.unsure,
+            l.fields.first().map(|f| f.index),
+        )
+    };
+    let shown = bound
+        .into_iter()
+        .chain(r.layout.iter().find(|l| l.name.is_none()))
+        .map(judged);
+    let given = r
+        .layout
+        .iter()
+        .find(|l| l.key == layout)
+        .map(judged)
+        .unwrap_or((layout.to_string(), false, false, None));
+    for (key, ready, unsure, first) in shown.chain([given]) {
+        for ready in [!ready, ready] {
+            push(Edit::StructureReady {
+                layout: key.clone(),
+                ready,
+            });
+        }
+        for unsure in [!unsure, unsure] {
+            push(Edit::StructureUnsure {
+                layout: key.clone(),
+                unsure,
+            });
+        }
+        for index in first.into_iter().chain([99]) {
+            push(Edit::RemoveField {
+                layout: key.clone(),
+                index,
+            });
+        }
+        push(Edit::TakeFreebsd { layout: key });
+    }
+    for (library, ranges) in &r.module_state {
+        let Some((function, _)) = r.functions.iter().find(|(f, _)| f.library == *library) else {
+            continue;
+        };
+        let source = |start: u64| {
+            r.range_steps
+                .iter()
+                .find(|((l, s, _), _)| l == library && *s == start)
+                .and_then(|(_, steps)| steps.sources.first())
+                .map(|line| line.pick.clone())
+        };
+        // The first pair that is adjacent merges; the first that is not names the boundary that
+        // is not there.
+        for adjacent in [true, false] {
+            let pair = ranges
+                .windows(2)
+                .find(|p| (p[0].end == p[1].start) == adjacent);
+            let Some([a, b]) = pair else { continue };
+            let Some(source) = source(a.start) else {
+                continue;
+            };
+            push(Edit::MergeRanges {
+                function: function.clone(),
+                start: a.start,
+                middle: a.end,
+                end: b.end,
+                name: "atlas_merged".into(),
+                source,
+            });
+        }
     }
     out
 }

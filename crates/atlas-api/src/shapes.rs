@@ -161,6 +161,35 @@ pub struct Layout {
     /// bound yet (ATL-6).
     #[serde(default)]
     pub candidates: Vec<StructureCandidate>,
+    /// The structure bound to it is judged ready, a person's judgement in names/ (ATL-8).
+    #[serde(default)]
+    pub ready: bool,
+    /// The structure bound to it is marked unsure (ATL-8).
+    #[serde(default)]
+    pub unsure: bool,
+    /// What FreeBSD's headers propose for it, where every measured access and the extent agree
+    /// with the structure its prototype names (ps4-abi decision-20, ATL-8).
+    #[serde(default)]
+    pub freebsd: Option<FreebsdLayout>,
+}
+
+/// A FreeBSD structure proposed for a layout: its tag, where it is declared, and its members as
+/// taking it would write them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreebsdLayout {
+    /// `struct timespec`.
+    pub structure: String,
+    /// The header's line and the tree: `sys/sys/_timespec.h:46 at FreeBSD 11`.
+    pub at: String,
+    pub fields: Vec<FreebsdField>,
+}
+
+/// A member of a FreeBSD structure, laid out for amd64 by the pinned clang.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreebsdField {
+    pub offset: u64,
+    pub name: String,
+    pub ty: String,
 }
 
 /// A structure already named that may be the type of the argument a layout is of: its evidence,

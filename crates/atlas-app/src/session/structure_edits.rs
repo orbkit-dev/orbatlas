@@ -103,17 +103,19 @@ impl Session {
         Ok(())
     }
 
+    /// Field `i` of the structure bound to `key` removed; refused where it has none.
     pub fn remove_field(&mut self, key: &str, i: usize) -> Result<(), Refusal> {
-        if let Some(list) = self
+        match self
             .structure_mut(key)?
             .get_mut("fields")
             .and_then(Value::as_array_mut)
         {
-            if i < list.len() {
+            Some(list) if i < list.len() => {
                 list.remove(i);
+                Ok(())
             }
+            _ => refuse(format!("the structure has no field {i}")),
         }
-        Ok(())
     }
 
     pub fn set_field(

@@ -396,7 +396,7 @@ impl LayoutsView {
                 proposals_of(ui, t, atlas, rev, key, None, d, status);
             }
             StepKind::Field => {
-                let Some(f) = field else {
+                let Some(f) = field.clone() else {
                     ui.label(RichText::new("no field of the layout at this offset").color(t.dim));
                     return;
                 };
@@ -473,10 +473,31 @@ impl LayoutsView {
                     .color(t.dim),
                 );
             }
+            StepKind::Ready => match layout {
+                Some(l) => judged(ui, t, atlas, l, d, status),
+                None => {
+                    ui.label(RichText::new("the layout is not read").color(t.dim));
+                }
+            },
             _ => {
                 ui.label(
                     RichText::new("A judgement in names/, when the rest is done.").color(t.dim),
                 );
+            }
+        }
+        if matches!(step.kind, StepKind::Field | StepKind::Filler) {
+            if let Some(f) = &field {
+                if ui
+                    .button("Remove the field")
+                    .on_hover_text(format!("{} at +{}, from the structure", f.name, f.offset))
+                    .clicked()
+                {
+                    let e = Edit::RemoveField {
+                        layout: key.into(),
+                        index: f.index,
+                    };
+                    run(atlas, vec![e], &mut self.draft, status);
+                }
             }
         }
         if !matches!(step.kind, StepKind::Structure | StepKind::Field) {
@@ -563,7 +584,46 @@ fn proposals_of(
     }
 }
 
-/// The definition, the bytes and the fields of an API structure.
+/// The ready step of an API structure: a person's judgement and a person's doubt, in names/, no
+/// source (ATL-8).
+fn judged(
+    ui: &mut Ui,
+    t: &Theme,
+    atlas: &mut dyn Atlas,
+    l: &Layout,
+    d: &mut Draft,
+    status: &mut Option<String>,
+) {
+    let (mut ready, mut unsure) = (l.ready, l.unsure);
+    let mut edit = None;
+    if ui
+        .checkbox(&mut ready, "ready: the structure says what it can")
+        .changed()
+    {
+        edit = Some(Edit::StructureReady {
+            layout: l.key.clone(),
+            ready,
+        });
+    }
+    if ui
+        .checkbox(&mut unsure, "unsure: a doubt to come back to")
+        .changed()
+    {
+        edit = Some(Edit::StructureUnsure {
+            layout: l.key.clone(),
+            unsure,
+        });
+    }
+    ui.label(
+        RichText::new("judgements in names/, saved with a save")
+            .size(t.small)
+            .color(t.dim),
+    );
+    if let Some(e) = edit {
+        run(atlas, vec![e], d, status);
+    }
+}
+
 /// What shapes the structure bound to a layout (ATL-6): a field added, opaque or laid out again,
 /// and the named structures that may be its type, each bound by its rank; the edit asked, and the
 /// last refusal under it.
@@ -574,7 +634,7 @@ fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Ed
         ui,
         t,
         "shape",
-        "a field added · opaque · bound to a named structure",
+        "a field added · opaque · FreeBSD's layout · bound to a named structure",
     );
     ui.horizontal_wrapped(|ui| {
         if ui.button("Add a field").clicked() {
@@ -594,6 +654,30 @@ fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Ed
             });
         }
     });
+    if let Some(p) = &l.freebsd {
+        ui.label(
+            RichText::new(format!("FreeBSD proposes {} ({})", p.structure, p.at))
+                .size(t.small)
+                .color(t.soft),
+        );
+        for f in &p.fields {
+            ui.label(
+                RichText::new(format!("  +{:<4} {} {}", f.offset, f.ty, f.name))
+                    .monospace()
+                    .size(t.small)
+                    .color(t.dim),
+            );
+        }
+        if ui
+            .button(format!("Take FreeBSD's {}", p.structure))
+            .on_hover_text("its fields written over the structure, each with its freebsd source")
+            .clicked()
+        {
+            edit = Some(Edit::TakeFreebsd {
+                layout: l.key.clone(),
+            });
+        }
+    }
     for c in &l.candidates {
         ui.horizontal_wrapped(|ui| {
             if ui.button(format!("Bind to {}", c.structure)).clicked() {
@@ -923,11 +1007,16 @@ impl RangesView {
                         .clicked()
                     {
                         if let Some(s) = d.picked() {
-                            let lo = start.min(other.start);
-                            let e = Edit::Global {
+                            let (lo, middle, hi) = if other.end == start {
+                                (other.start, start, end)
+                            } else {
+                                (start, end, other.end)
+                            };
+                            let e = Edit::MergeRanges {
                                 function: image.clone(),
-                                at: lo,
-                                size: end.max(other.end) - lo,
+                                start: lo,
+                                middle,
+                                end: hi,
                                 name: d.name.trim().into(),
                                 source: s.clone(),
                             };
