@@ -26,8 +26,6 @@ pub mod variadic;
 pub mod wrappers;
 pub mod xrefs;
 
-// decision-3: the firmware table and the roots' platforms, which atlas-generate reads too.
-pub use atlas_shared::{firmware, roots};
 // What a call through an import leaves in rax: an ingest option a caller names (atlas-app's
 // `measure --import-return`), which may not hold atlas-probe itself.
 pub use atlas_probe::ImportReturn;

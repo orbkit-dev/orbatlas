@@ -34,7 +34,7 @@ depend on what, and the order of work.
   prek, or that prek does not exist, so a clone without hooks is caught by its first test run.
   check-deps also refuses a repository with core.bare = true or core.worktree set (ATL-4).
 - ⚠ A test that runs git or prek runs it in a temporary directory with every GIT_* variable cleared
-  (`atlas_project::git`, re-exported as `atlas_testkit::git`); a hook's GIT_DIR once reinitialised this repository as bare.
+  (`atlas_shared::git`, re-exported as `atlas_testkit::git`); a hook's GIT_DIR once reinitialised this repository as bare.
 - ⚠ **The allowed dependencies change only with a decision.** They are written twice, on purpose:
   `FENCES` in `xtask/src/deps.rs` and the `wrappers` of `deny.toml`'s `[bans] deny` (each fenced crate
   names the only crates that may depend on it directly). check-deps and a test hold the two lists

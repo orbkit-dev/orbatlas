@@ -40,8 +40,11 @@ fn declared() -> &'static BTreeMap<String, manuals::Declared> {
 }
 
 fn roots() -> Vec<atlas_generate::roots::Root> {
-    atlas_generate::roots::of_platform(&root().join("measured"), atlas_shared::firmware::REFERENCE)
-        .expect("the roots")
+    atlas_generate::roots::of_platform(
+        &root().join("measured"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("the roots")
 }
 
 fn external() -> PathBuf {

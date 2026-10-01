@@ -41,3 +41,17 @@ A crate atlas-format holds the measured/ and hardware schema as typed read model
   copy held equal to atlas-format's by atlas-measure's tests/format.rs, with a control.
   atlas-shared's `measured` and `runs` are re-exported from atlas-format until ATL-7.7 moves their
   source.
+
+## Amendment (ATL-7.7, 2026-10-01)
+
+- Done in the digest batch: atlas-shared's `measured` (as `conventions`), `facts`, `firmware`,
+  `roots`, `images` and `runs` are atlas-format's, and every caller names them there. The writer's
+  copies are gone: atlas-measure writes by `schema`'s MEASURED, CALLERS, RETAIL_DECISION,
+  `valid_corpus_id`, ERRNO_FUNCTION, USAGE_WINDOW, `direction_name`, `arms_differ` and ARM_FACTS,
+  and tests/format.rs, which held the copies equal, is gone. `conventions::address` is the one
+  reader of a `0x` address.
+- The atlas-format modules the ingest and the sweep reach (`conventions`, `schema`, `images`,
+  `facts`) are in the measuring digest (build.rs' MODULES, derived by tests/measuring_sources.rs).
+- A measured record that does not read as its model is reported, never read as an empty record:
+  `measured::unreadable` names each; the checker reports `unreadable-record` and checks nothing
+  more against that measurement, and the generator refuses the library.

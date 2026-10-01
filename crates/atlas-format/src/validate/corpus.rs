@@ -102,8 +102,7 @@ pub fn check_corpus(doc: &Value) -> Vec<Fault> {
                 "lower-case letters, digits and dashes",
             );
         }
-        let expected =
-            atlas_shared::measured::is_retail(id).then_some(crate::schema::RETAIL_DECISION);
+        let expected = crate::conventions::is_retail(id).then_some(crate::schema::RETAIL_DECISION);
         if expected != corpus.get("decision").map(|d| d.as_str().unwrap_or("")) {
             c.fault(
                 "corpus.decision",

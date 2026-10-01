@@ -150,8 +150,8 @@ impl Checker {
             );
         }
         // A fact that differs between arms is named, never hidden (ps4-abi ABI-112).
-        // Where two arms both measured it (atlas_shared::measured::measured_differ).
-        let differs = crate::schema::arms_differ(arms, &["floor", "syscalls", "stub_calls", "end"]);
+        // Where two arms both measured it (crate::conventions::measured_differ).
+        let differs = crate::schema::arms_differ(arms, crate::schema::ARM_FACTS);
         let said: Option<Vec<&str>> = g["differs"]
             .as_array()
             .map(|l| l.iter().filter_map(Value::as_str).collect());

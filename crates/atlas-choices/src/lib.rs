@@ -11,7 +11,7 @@
 //! - [`sets`]: `sets/<name>.list`, a person's list of functions to work on first, resolved against
 //!   what is measured and ps4libdoc's tables (decision-9).
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
-//!   (decision-8; the comparison is atlas_shared::facts);
+//!   (decision-8; the comparison is atlas_format::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees and the clang through

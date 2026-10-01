@@ -159,10 +159,10 @@ pub fn recognise(module: &Module, address: u64) -> Option<ErrnoWrapper> {
     })
 }
 
-/// The function the template's failure path must call: `__error`, which returns the address of the
-/// calling thread's errno. Checked by its NID, the hash of this name (ps4-abi decision-8), so an export that
-/// merely sits at the address and hashes from another name is refused (ps4-abi ABI-92).
-pub const ERRNO_FUNCTION: &str = "__error";
+// The function the template's failure path must call: `__error`, which returns the address of the
+// calling thread's errno. Checked by its NID, the hash of this name (ps4-abi decision-8), so an export that
+// merely sits at the address and hashes from another name is refused (ps4-abi ABI-92).
+use atlas_format::schema::ERRNO_FUNCTION;
 
 /// `__error`'s NID, if it is among `nids_at`, the NIDs exported at the address the failure path
 /// calls. Anything else, no export included, is not the template: what it returns would not be

@@ -681,7 +681,12 @@ fn the_changelog_lists_only_what_both_versions_measured() {
         .as_u64()
         .expect("floor");
     older["functions"][&changed]["arity"]["floor"]["value"] = json!(floor + 1);
-    older["functions"][&dropped]["variadic"]["value"] = Value::Null;
+    // Not measured in the older version: the fact absent (a null where the model holds a boolean
+    // is a record that does not read, and generates nothing, ATL-7.5).
+    older["functions"][&dropped]
+        .as_object_mut()
+        .expect("a record")
+        .remove("variadic");
     older["functions"][&dropped]["arity"]["floor"] = Value::Null;
     std::fs::create_dir_all(dir.join("measured/firmware/9.00")).expect("mkdir");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
@@ -693,7 +698,7 @@ fn the_changelog_lists_only_what_both_versions_measured() {
     .expect("write");
     let roots = atlas_generate::roots::of_platform(
         &dir.join("measured"),
-        atlas_shared::firmware::REFERENCE,
+        atlas_format::conventions::REFERENCE,
     )
     .expect("two roots");
     assert_eq!(2, roots.len());

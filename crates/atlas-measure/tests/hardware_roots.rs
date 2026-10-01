@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use atlas_measure::firmware::{self, Row};
+use atlas_format::firmware::{self, Row};
 use atlas_measure::hardware;
 use serde_json::{json, Value};
 

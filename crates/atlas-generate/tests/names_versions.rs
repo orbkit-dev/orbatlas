@@ -94,9 +94,11 @@ fn header(names: &str, with_older: bool) -> Result<String, String> {
     } else {
         std::fs::remove_dir_all(s.join("measured/firmware")).expect("rm");
     }
-    let roots =
-        atlas_generate::roots::of_platform(&s.join("measured"), atlas_shared::firmware::REFERENCE)
-            .expect("roots");
+    let roots = atlas_generate::roots::of_platform(
+        &s.join("measured"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("roots");
     atlas_generate::generate::generate_roots(
         &s.join("names"),
         &roots,
@@ -196,7 +198,7 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
         .expect("write");
         let roots = atlas_generate::roots::of_platform(
             &s.join("measured"),
-            atlas_shared::firmware::REFERENCE,
+            atlas_format::conventions::REFERENCE,
         )
         .expect("roots");
         assert_eq!(2, roots.len());

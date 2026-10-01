@@ -62,8 +62,7 @@ pub struct Row {
     pub differs: bool,
 }
 
-/// The facts of an arm that are compared: those the gate's `differs` can name.
-const ARM_FACTS: [&str; 4] = ["floor", "syscalls", "stub_calls", "end"];
+use atlas_format::schema::ARM_FACTS;
 
 /// The versions the selection can be compared with — the platform's other firmwares, then function
 /// `nid`'s other arms — or why there is none.
@@ -150,7 +149,7 @@ pub fn start(session: &Session, b: Selection, nid: Option<&str>) -> Result<Compa
             .filter_map(|k| {
                 let (x, y) = (fa?.get(*k)?, fb?.get(*k)?);
                 // Only a fact both arms measured can differ.
-                atlas_measure::gates::measured_differ(x, y)
+                atlas_format::conventions::measured_differ(x, y)
                     .then(|| format!("{k}: {x} at {}, {y} at {}", tag(arm_a), tag(b.arm)))
             })
             .collect();

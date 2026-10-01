@@ -397,7 +397,7 @@ impl Session {
     /// `hardware/<run>/run.json`), by id, oldest first: the sources a doc is expected to cite
     /// (ps4-abi decision-24).
     pub fn console_runs(&self) -> Vec<String> {
-        atlas_measure::hardware::run_ids(&self.hardware_dir())
+        atlas_format::runs::run_ids(&self.hardware_dir())
     }
 
     /// hardware/ beside names/.
@@ -413,9 +413,9 @@ impl Session {
 
     /// Every tag of every console run that called `nid`, oldest run first, with the lines it logged
     /// (ps4-abi decision-26): matched by the name the record gives hashing to the NID.
-    pub fn runs_calling(&self, nid: &str) -> Vec<&atlas_measure::hardware::RunCall> {
+    pub fn runs_calling(&self, nid: &str) -> Vec<&atlas_format::runs::RunCall> {
         self.runs
-            .get_or_init(|| atlas_measure::hardware::run_calls(&self.hardware_dir()))
+            .get_or_init(|| atlas_format::runs::run_calls(&self.hardware_dir()))
             .iter()
             .filter(|c| atlas_shared::nid(&c.function) == nid)
             .collect()

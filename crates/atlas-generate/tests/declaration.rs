@@ -11,8 +11,8 @@ use std::path::PathBuf;
 
 use atlas_choices::names;
 use atlas_generate::generate::{
-    function_declaration, generate_with, header_text, libraries, measured_for, measured_libraries,
-    Declaration, Status,
+    function_declaration, generate_with, header_text, image_for, libraries, measured_for,
+    measured_libraries, Declaration, Status,
 };
 use serde_json::{json, Map, Value};
 
@@ -266,4 +266,26 @@ fn a_declaration_from_measurement_alone_is_measured_with_unnamed_parameters() {
         .all(|p| p.status.is_none_or(|s| s == Status::Measured)));
     assert!(d.shown().contains("arg0"), "{}", d.shown());
     assert!(!d.text().contains("arg"), "{}", d.text());
+}
+
+/// ATL-7.5: a measured record that does not read as its model generates nothing, and the refusal
+/// names it; it is never read as an empty record. The control: the record well typed is read.
+#[test]
+fn a_measured_record_that_does_not_read_as_its_model_is_refused() {
+    let dir =
+        std::env::temp_dir().join(format!("atlas-generate-unreadable-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let good = json!({"library": "libX", "functions": {"AAAA": {"widths": [
+        {"position": 0, "bits": 64, "method": "m"}]}}});
+    std::fs::write(dir.join("libX.json"), good.to_string()).expect("write");
+    assert_eq!(
+        image_for(&dir, "libX").expect("a well-typed record reads"),
+        good
+    );
+    let mut bad = good.clone();
+    bad["functions"]["AAAA"]["widths"][0]["bits"] = json!("wide");
+    std::fs::write(dir.join("libX.json"), bad.to_string()).expect("write");
+    let refused = image_for(&dir, "libX").expect_err("an ill-typed record is refused");
+    assert!(refused.0.contains("functions.AAAA"), "{}", refused.0);
+    std::fs::remove_dir_all(&dir).ok();
 }

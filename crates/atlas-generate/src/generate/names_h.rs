@@ -155,11 +155,11 @@ pub(super) fn names_header(
         model::read(&measured["other_images"]).unwrap_or_default();
     for (name, other) in others.iter().filter(|_| part == HeaderOf::Base) {
         let only_there = match other.role() {
-            atlas_shared::images::Role::System => format!(
+            atlas_format::images::Role::System => format!(
                 " What only it exports is named in <{}>, for system processes only.",
                 crate::roots::system_header(name).replace(".h", ".names.h")
             ),
-            atlas_shared::images::Role::Variant => String::new(),
+            atlas_format::images::Role::Variant => String::new(),
         };
         out.extend(wrap(
             &format!(

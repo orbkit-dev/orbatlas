@@ -163,8 +163,3 @@ pub fn is_nonce(nonce: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
-
-/// Lower-case hex, as the run records write it.
-pub fn sha256(bytes: &[u8]) -> String {
-    atlas_shared::sha256(bytes)
-}

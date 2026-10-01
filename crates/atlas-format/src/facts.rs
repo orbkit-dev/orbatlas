@@ -4,8 +4,8 @@
 //! What is compared of one function, or of one layout, between two measurements of it, and how a
 //! difference is worded: two firmwares' roots (ps4-abi decision-29 §3), two versions side by side
 //! (atlas-generate's compare), two images of one library (ps4-abi ABI-149, atlas-measure's images). One rule
-//! for all of them, in atlas-shared because atlas-choices and atlas-measure both hold to it
-//! (decision-3).
+//! for all of them, in atlas-format because atlas-choices and atlas-measure both hold to it
+//! (decision-8).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -68,7 +68,7 @@ pub fn facts(record: &Value) -> BTreeMap<String, String> {
 
 /// Each fact both versions measured and `then` measured otherwise than `here`, the declared
 /// version's, as `<fact> <then> (declared: <here>)`. [`facts`] leaves a null out, so a fact one side
-/// did not measure is never a difference (crate::measured::measured_differ).
+/// did not measure is never a difference (crate::conventions::measured_differ).
 pub fn differences(
     here: &BTreeMap<String, String>,
     then: &BTreeMap<String, String>,

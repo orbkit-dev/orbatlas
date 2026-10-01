@@ -1220,7 +1220,7 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
     let platform = image
         .platform
         .as_deref()
-        .unwrap_or(atlas_shared::measured::DEFAULT_PLATFORM);
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
     let differences = crate::versions::differences(
         facts.names,
         facts.measured,
@@ -1575,7 +1575,7 @@ pub fn load_roots(
     );
     let platform = model::read::<model::Image>(&measured["image"])
         .and_then(|i| i.platform)
-        .unwrap_or_else(|| atlas_shared::measured::DEFAULT_PLATFORM.to_string());
+        .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string());
     let pending = crate::versions::pending(&report.differs, &platform);
     let mut differs = Vec::new();
     for f in report.differs {

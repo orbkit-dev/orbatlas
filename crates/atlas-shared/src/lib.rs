@@ -1,20 +1,15 @@
 //! What more than one layer computes, written once (decision-3): a symbol's NID ([`nid`]), Sony's
 //! base64 alphabet it is written in ([`SCE_ALPHABET`]), sha256 in hex ([`sha256`], [`sha256_file`]),
-//! the bytes a C spelling occupies ([`types`]), an ioctl command as FreeBSD's `ioccom.h` reads it
-//! ([`ioccom`]), and what atlas-measure writes measured/ by and atlas-choices and atlas-generate
-//! read it by: its conventions ([`measured`]), the comparison of two measurements ([`facts`]), the
-//! firmware table ([`firmware`]), the roots' platforms and firmwares ([`roots`]), a library's other
-//! images ([`images`]) and a console's runs under hardware/ ([`runs`]). It depends on nothing of
-//! ours, and atlas-probe, which holds no platform knowledge, never depends on it.
+//! the export names of a FreeBSD syscall ([`syscall_export_names`]), the bytes a C spelling occupies
+//! ([`types`]), an ioctl command as FreeBSD's `ioccom.h` reads it ([`ioccom`]), the SCE values of
+//! an ELF ([`sce`]) and git without the GIT_* variables ([`git`]). measured/'s conventions and
+//! models are atlas-format's (decision-8). It depends on nothing of ours, and atlas-probe, which
+//! holds no platform knowledge, never depends on it.
 #![forbid(unsafe_code)]
 
-pub mod facts;
-pub mod firmware;
-pub mod images;
+pub mod git;
 pub mod ioccom;
-pub mod measured;
-pub mod roots;
-pub mod runs;
+pub mod sce;
 pub mod types;
 
 /// Appended to a name before hashing (orbsdk ORB-12, `tools/nids/nid.py`).
@@ -42,6 +37,24 @@ pub fn nid(name: &str) -> String {
         .collect();
     out.push(char::from(SCE_ALPHABET[((v & 15) << 2) as usize]));
     out
+}
+
+/// The export names that are the syscall FreeBSD's `syscalls.master` calls `name`: the name without
+/// `sys_` and its leading underscores, bare or after `_`, `__` or `__sys_` (ps4-abi ABI-89). What a
+/// kernel-table floor's `corroborated_by` NID must hash from: atlas-external's syscall table names
+/// them and atlas-format's validator holds a file to them.
+pub fn syscall_export_names(name: &str) -> Vec<String> {
+    let core = name
+        .strip_prefix("sys_")
+        .unwrap_or(name)
+        .trim_start_matches('_');
+    if core.is_empty() {
+        return Vec::new();
+    }
+    ["", "_", "__", "__sys_"]
+        .iter()
+        .map(|p| format!("{p}{core}"))
+        .collect()
 }
 
 /// The sha256 of `bytes`, as 64 lowercase hex digits.

@@ -116,7 +116,7 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
     let mut run = record();
     run["log"] = json!("r.klog");
     run["raw_capture"] =
-        json!({"file": "cap.log", "sha256": hardware::sha256(RAW.as_bytes()), "lines": [1, 9]});
+        json!({"file": "cap.log", "sha256": atlas_shared::sha256(RAW.as_bytes()), "lines": [1, 9]});
     run["corroboration"] = json!([]);
     std::fs::write(hw.join("r.json"), run.to_string()).expect("write");
     std::fs::write(hw.join("r.klog"), cut(RAW, 1, 9, &run)).expect("write");

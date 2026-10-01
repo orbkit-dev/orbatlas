@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+// The reader's own values, not atlas_shared::sce's, which the builder writes by: a wrong value there
+// would otherwise be read back as right.
 const ET_SCE_DYNAMIC: u16 = 0xFE18;
 const PT_DYNAMIC: u32 = 2;
 const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;

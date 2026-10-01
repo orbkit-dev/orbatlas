@@ -478,10 +478,9 @@ fn a_wrong_nid_a_wrong_library_or_a_misread_container_is_seen() {
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn an_import_never_resolves_through_an_export_librarys_id() {
-    const DT_SCE_MODULE_INFO: u64 = 0x6100_000d;
-    const DT_SCE_NEEDED_MODULE: u64 = 0x6100_000f;
-    const DT_SCE_EXPORT_LIB: u64 = 0x6100_0013;
-    const DT_SCE_IMPORT_LIB: u64 = 0x6100_0015;
+    use atlas_shared::sce::{
+        DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
+    };
     let elf = module("libSceIme.sprx");
     let clean = callsites::Image::parse(&elf).expect("parses");
     let import = clean

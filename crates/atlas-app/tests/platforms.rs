@@ -29,7 +29,7 @@ fn differences(a: &[&str], b: &[&str]) -> Vec<String> {
 fn the_stores_platforms_are_measureds() {
     let (store, measured) = (
         atlas_project::store::PLATFORMS,
-        atlas_shared::roots::PLATFORMS,
+        atlas_format::roots::PLATFORMS,
     );
     assert_eq!(differences(store, measured), Vec::<String>::new());
     assert_eq!(

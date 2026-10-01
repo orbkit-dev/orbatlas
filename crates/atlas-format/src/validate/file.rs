@@ -68,15 +68,15 @@ impl Checker {
                 self.string_if("image", image, "sha256", Shape::Hex64);
                 if image
                     .get("platform")
-                    .is_some_and(|p| !p.as_str().is_some_and(atlas_shared::roots::is_platform))
+                    .is_some_and(|p| !p.as_str().is_some_and(crate::roots::is_platform))
                 {
                     self.fault(
                         "image.platform",
                         "bad-value",
                         format!(
                             "a platform is one of {} (absent: {})",
-                            atlas_shared::roots::PLATFORMS.join(", "),
-                            atlas_shared::measured::DEFAULT_PLATFORM
+                            crate::roots::PLATFORMS.join(", "),
+                            crate::conventions::DEFAULT_PLATFORM
                         ),
                     );
                 }
@@ -291,7 +291,7 @@ impl Checker {
                         // ps4-abi ABI-154: what the image is to a program, which decides the header.
                         if e["role"]
                             .as_str()
-                            .and_then(atlas_shared::images::Role::of)
+                            .and_then(crate::images::Role::of)
                             .is_none()
                         {
                             self.fault(
@@ -488,7 +488,7 @@ impl Checker {
                 Value::Null => {}
                 Value::String(by) => {
                     let named = name
-                        .map(crate::schema::syscall_export_names)
+                        .map(atlas_shared::syscall_export_names)
                         .unwrap_or_default()
                         .iter()
                         .any(|n| atlas_shared::nid(n) == *by);

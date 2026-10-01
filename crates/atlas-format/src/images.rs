@@ -4,7 +4,7 @@
 //! A library shipped as more than one image (ps4-abi ABI-149, ABI-154), as a measured file records
 //! it: what an other image is to a program ([`Role`]) and what it showed of a function or a layout
 //! ([`verdicts`], [`only_in`], [`role`]). atlas-measure records them and atlas-generate declares
-//! from them (decision-3); measuring and recording is atlas-measure's `images`.
+//! from them (decision-8); measuring and recording is atlas-measure's `images`.
 
 use serde_json::Value;
 

@@ -81,3 +81,18 @@ shared logic, "ugly, but better than keeping copies".
   reads by them, and each was a copy in both. atlas-generate's `firmware`, `roots`, `images` and
   `inputs` re-export them; its `ioccom` copy is gone for ATL-5.8's.
 - atlas-shared now depends on serde_json, since all of these work on measured/'s JSON.
+
+## Amendment (ATL-7.7, 2026-10-01)
+
+- `measured`, `facts`, `firmware`, `roots`, `images` and `runs` leave for atlas-format
+  (decision-8): `measured` as `atlas_format::conventions`, the others under their names. atlas-shared
+  no longer depends on serde_json.
+- `sce` joins it: the SCE values of an ELF's header, program headers and dynamic tags, which
+  atlas-image reads an image by, atlas-measure finds a caller's process param by and atlas-testkit
+  builds the synthetic modules with (one copy; the testkit's own reader keeps its values, so a wrong
+  one is not read back as right).
+- `git` joins it, from atlas-project (which used none of it): git without the GIT_* variables, for
+  atlas-app, atlas-external's ps4libdoc clone, xtask and the tests (through atlas-testkit).
+- `syscall_export_names` joins it, from atlas-external's `freebsd::export_names` and atlas-format's
+  copy: the export names a FreeBSD syscall goes by, which the syscall table and the validator hold
+  a kernel-table floor's corroboration to.

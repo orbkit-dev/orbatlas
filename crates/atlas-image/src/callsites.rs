@@ -13,6 +13,10 @@
 //! titles a corpus may hold is the measurement's rule (ps4-abi decision-10, -13), not a fact of an image,
 //! and moves with the corpora (atlas-measure).
 
+use atlas_shared::sce::{
+    DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_NEEDED_MODULE, DT_SCE_PLTRELSZ, DT_SCE_RELA,
+    DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB, DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, OpKind};
@@ -21,7 +25,6 @@ const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
 const PF_X: u32 = 1;
 const PT_GNU_EH_FRAME: u32 = 0x6474_e550;
-const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;
 
 const DT_PLTRELSZ: u64 = 2;
 const DT_STRTAB: u64 = 5;
@@ -30,16 +33,6 @@ const DT_RELA: u64 = 7;
 const DT_RELASZ: u64 = 8;
 const DT_STRSZ: u64 = 10;
 const DT_JMPREL: u64 = 23;
-const DT_SCE_NEEDED_MODULE: u64 = 0x6100_000f;
-const DT_SCE_IMPORT_LIB: u64 = 0x6100_0015;
-const DT_SCE_JMPREL: u64 = 0x6100_0029;
-const DT_SCE_PLTRELSZ: u64 = 0x6100_002d;
-const DT_SCE_RELA: u64 = 0x6100_002f;
-const DT_SCE_RELASZ: u64 = 0x6100_0031;
-const DT_SCE_STRTAB: u64 = 0x6100_0035;
-const DT_SCE_STRSZ: u64 = 0x6100_0037;
-const DT_SCE_SYMTAB: u64 = 0x6100_0039;
-const DT_SCE_SYMTABSZ: u64 = 0x6100_003f;
 
 const R_X86_64_64: u32 = 1;
 const R_X86_64_GLOB_DAT: u32 = 6;

@@ -20,8 +20,7 @@ pub const SCHEMA: &str = "ps4-abi-availability/1";
 /// Where the file lies beside a platform's headers.
 pub const FILE: &str = "availability.json";
 
-/// The arm facts compared across a gate, as `sdk_gates.differs` names them (ps4-abi ABI-112).
-const ARM_FACTS: &[&str] = &["floor", "syscalls", "stub_calls", "end"];
+use atlas_format::schema::ARM_FACTS;
 
 /// One gate of a record's `sdk_gates`, as the file writes it: its threshold, where, and whether the
 /// arms on either side of the threshold differ in any of [`ARM_FACTS`], with what differs.
@@ -34,7 +33,7 @@ pub fn gate(sdk_gates: &Gates, g: &Gate) -> Value {
         // Each arm's facts as the file writes them, compared by the one rule for a difference.
         let (b, a) = (json!(b), json!(a));
         for key in ARM_FACTS {
-            if atlas_shared::measured::measured_differ(&b[*key], &a[*key]) {
+            if atlas_format::conventions::measured_differ(&b[*key], &a[*key]) {
                 what.push(Value::from(format!(
                     "{key} {} below {}, {} from it",
                     b[*key], g.threshold, a[*key]
@@ -59,7 +58,7 @@ fn export(
     nid: &str,
     library: &str,
     docs: &[(&Root, Option<&Value>)],
-    rows: &[atlas_shared::firmware::Row],
+    rows: &[atlas_format::firmware::Row],
     platform: &str,
     known: &BTreeMap<String, atlas_external::ps4libdoc::Known>,
 ) -> Value {
@@ -72,7 +71,7 @@ fn export(
         return Value::Null;
     };
     let declared = record_in(docs.last().and_then(|(_, d)| *d)).unwrap_or(Value::Null);
-    let here = atlas_shared::facts::facts(&declared);
+    let here = atlas_format::facts::facts(&declared);
     let exists = docs
         .iter()
         .find(|(_, d)| record_in(*d).is_some())
@@ -86,7 +85,7 @@ fn export(
     let mut agrees = BTreeMap::new();
     for (root, doc) in older {
         if let Some(old) = record_in(*doc) {
-            let whats = atlas_shared::facts::differences(&here, &atlas_shared::facts::facts(&old));
+            let whats = atlas_format::facts::differences(&here, &atlas_format::facts::facts(&old));
             agrees.insert(root.firmware.clone(), whats.is_empty());
             for what in whats {
                 differs.push(json!({"firmware": root.firmware, "what": what}));
@@ -106,7 +105,7 @@ fn export(
         .find(|r| r.platform == platform && r.firmware == exists.firmware)
         .and_then(|r| r.sdk)
         .map_or(Value::Null, |v| {
-            Value::from(atlas_shared::measured::hex32(v))
+            Value::from(atlas_format::conventions::hex32(v))
         });
     let sdk_gates = read::<Gates>(&declared["sdk_gates"]);
     let gates: Vec<Value> = sdk_gates
@@ -140,7 +139,7 @@ pub fn availability(
     roots: &[Root],
     libraries: &[String],
     external: Option<&Path>,
-    rows: &[atlas_shared::firmware::Row],
+    rows: &[atlas_format::firmware::Row],
     platform: &str,
 ) -> Result<Value, String> {
     let Some(newest) = roots.last() else {
@@ -205,7 +204,7 @@ pub fn availability(
             "sdk": rows.iter()
                 .find(|row| row.platform == platform && row.firmware == r.firmware)
                 .and_then(|row| row.sdk)
-                .map(atlas_shared::measured::hex32),
+                .map(atlas_format::conventions::hex32),
         })).collect::<Vec<_>>(),
         "lowest_measured": lowest,
         "libraries": libs,

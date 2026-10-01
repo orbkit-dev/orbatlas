@@ -22,7 +22,7 @@ use crate::names;
 pub const DIFFERS: &str = "differs-in-older-version";
 
 // decision-3 (amended, ATL-5.7): the conventions atlas-measure writes measured/ by, one copy.
-use atlas_shared::measured::rank;
+use atlas_format::conventions::rank;
 
 const CODE: &str = "corpus-contradicts-measured";
 
@@ -333,7 +333,7 @@ pub fn corroborated_floor(record: &Function) -> Option<u64> {
 
 /// [`corroborated_floor`] of an integer floor read on its own.
 pub fn corroborated(floor: Option<&Floor>) -> Option<u64> {
-    atlas_shared::measured::corroborated_floor(&serde_json::to_value(floor?).ok()?)
+    atlas_format::conventions::corroborated_floor(&serde_json::to_value(floor?).ok()?)
 }
 
 // --- the return a measurement establishes (ps4-abi ABI-18, ABI-28, ABI-43) ------------------------------

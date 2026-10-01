@@ -6,7 +6,6 @@
 //! with its layout and manifest unchanged, so a store ps4-abi filled opens here.
 #![forbid(unsafe_code)]
 
-pub mod git;
 pub mod locate;
 pub mod pins;
 pub mod project;

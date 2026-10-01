@@ -84,8 +84,23 @@ pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value,
                 measured_dir.join(&measured_file).display()
             ))
         })?;
-    serde_json::from_str(&measured_text)
-        .or_else(|e| refuse(format!("{}: {e}", shown(measured_dir, &measured_file))))
+    let doc: Value = serde_json::from_str(&measured_text)
+        .or_else(|e| refuse(format!("{}: {e}", shown(measured_dir, &measured_file))))?;
+    // A record that does not read as its model generates nothing, rather than reading as an empty
+    // record that establishes nothing (ATL-7.5).
+    let unreadable = atlas_format::measured::unreadable(&doc);
+    if !unreadable.is_empty() {
+        let detail: Vec<String> = unreadable
+            .iter()
+            .map(|(at, why)| format!("  {at}: {why}"))
+            .collect();
+        return refuse(format!(
+            "{}: a record does not read as its model:\n{}",
+            shown(measured_dir, &measured_file),
+            detail.join("\n")
+        ));
+    }
+    Ok(doc)
 }
 
 /// `library`'s measurement as its header is generated from: the image's, with every caller corpus
@@ -387,8 +402,8 @@ pub fn generate_library(
         .parent()
         .map_or_else(|| "hardware".into(), |p| p.join("hardware"));
     // Only a run whose record is of a run schema: what `ingest-klog` holds to its raw capture.
-    let recorded = atlas_shared::runs::run_ids(&hardware);
-    let runs: Vec<atlas_shared::runs::RunCall> = atlas_shared::runs::run_calls(&hardware)
+    let recorded = atlas_format::runs::run_ids(&hardware);
+    let runs: Vec<atlas_format::runs::RunCall> = atlas_format::runs::run_calls(&hardware)
         .into_iter()
         .filter(|c| recorded.contains(&c.run))
         .collect();

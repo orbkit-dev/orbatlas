@@ -15,8 +15,8 @@ use atlas_measure::gates::process_param_sdk;
 use atlas_testkit::elf::{build, Seg};
 use serde_json::{json, Value};
 
-const PT_SCE_PROCPARAM: u32 = 0x6100_0001;
-const PT_SCE_MODULEPARAM: u32 = 0x6100_0002;
+use atlas_shared::sce::{PT_SCE_MODULEPARAM, PT_SCE_PROCPARAM};
+
 const ORBI: u32 = 0x4942_524f;
 
 /// A process param block: size, magic, the word at +0xc, the SDK.

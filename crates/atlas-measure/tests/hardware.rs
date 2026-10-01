@@ -371,7 +371,7 @@ fn the_raw_check_refuses_a_klog_that_is_not_its_range() {
     std::fs::create_dir_all(&raw).expect("mkdir");
     let capture = "x\n00:00:00.000 <118>sce.users rc 0/0\nnoise\n00:00:00.001 <118>sce.pad ok\n";
     std::fs::write(raw.join("cap.log"), capture).expect("write");
-    let sha = hardware::sha256(capture.as_bytes());
+    let sha = atlas_shared::sha256(capture.as_bytes());
     let record = json!({"log": "r.klog", "raw_capture": {"file": "cap.log", "sha256": sha, "lines": [2, 4]}, "corroboration": []});
     std::fs::write(hw.join("r.json"), record.to_string()).expect("write");
     std::fs::write(hw.join("r.klog"), hardware::extract(capture, 2, 4)).expect("write");
@@ -559,12 +559,12 @@ fn a_stamp_that_disagrees_with_its_record_is_refused() {
 
 // --- ps4-abi ABI-90: every run is held to the reference firmware --------------------------------------------
 
-use atlas_measure::firmware;
+use atlas_format::firmware;
 
 /// The mapping, stated: the reference row maps to 11.00, and nothing else maps to anything.
 #[test]
 fn the_reference_stamp_and_only_it_maps_to_11_00() {
-    assert_eq!("11.00", firmware::REFERENCE);
+    assert_eq!("11.00", atlas_format::conventions::REFERENCE);
     assert_eq!(("11.008.001", 0x1100_8001), firmware::REFERENCE_STAMP);
     assert_eq!(Ok("11.00"), firmware::of_stamp("11.008.001", "11008001"));
     // The controls: another version, and each field of the reference row alone.

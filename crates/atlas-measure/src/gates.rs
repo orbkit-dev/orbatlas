@@ -20,6 +20,7 @@
 //! same compare included, is not a gate here: incomplete, never wrong. Which facts differ between
 //! the arms is the run's, not this reading's (ingest).
 
+use atlas_shared::sce::PT_SCE_PROCPARAM;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_probe::Module;
@@ -415,26 +416,6 @@ pub fn planted(arm: (Option<u32>, Option<u32>)) -> u32 {
     }
 }
 
-// The one rule for a difference, and the raw value's spelling, are atlas-shared's (decision-3).
-pub use atlas_shared::measured::{hex32, measured_differ};
-
-/// The facts of `ARM_FACTS` in which two of `arms` differ by [`measured_differ`], in that order.
-pub fn arms_differ<'k>(arms: &[serde_json::Value], facts: &[&'k str]) -> Vec<&'k str> {
-    facts
-        .iter()
-        .copied()
-        .filter(|k| {
-            arms.iter().enumerate().any(|(i, a)| {
-                arms[i + 1..]
-                    .iter()
-                    .any(|b| measured_differ(&a[*k], &b[*k]))
-            })
-        })
-        .collect()
-}
-
-/// The program header the loader maps an executable's process param from (ps4-abi ABI-121).
-const PT_SCE_PROCPARAM: u32 = 0x6100_0001;
 /// The magic libkernel's `sceKernelGetCompiledSdkVersion` (0x1a920 at 11.00) requires at +8: `ORBI`.
 const PROCPARAM_MAGIC: u32 = 0x4942_524f;
 

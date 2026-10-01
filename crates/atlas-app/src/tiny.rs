@@ -193,7 +193,7 @@ function of the synthetic test module returns where its error number is kept.
 /// only.
 fn run() -> (String, String) {
     let record = serde_json::json!({
-        "schema": atlas_shared::runs::RUN_SCHEMA,
+        "schema": atlas_format::runs::RUN_SCHEMA,
         "run": RUN,
         "log": format!("{RUN}.klog"),
         "firmware": "11.00",

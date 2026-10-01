@@ -182,7 +182,7 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
     let roots = atlas_measure::hardware::ingest_roots(
         &theirs.join("hardware"),
         &theirs.join("external/ps4libdoc"),
-        atlas_measure::firmware::ROWS,
+        atlas_format::firmware::ROWS,
     )
     .expect("ingest-klog");
     assert_eq!(
@@ -194,8 +194,10 @@ fn measured_regenerated_from_the_store_is_ps4_abis_byte_for_byte() {
     std::fs::create_dir_all(&hardware).expect("mkdir");
     for (name, text) in &roots[""] {
         let doc: Value = serde_json::from_str(text).expect("JSON");
-        let faults =
-            atlas_format::validate::hardware::validate_at(&doc, atlas_measure::firmware::REFERENCE);
+        let faults = atlas_format::validate::hardware::validate_at(
+            &doc,
+            atlas_format::conventions::REFERENCE,
+        );
         assert!(faults.is_empty(), "hardware/{name}: {faults:?}");
         std::fs::write(hardware.join(name), text).expect("write");
     }

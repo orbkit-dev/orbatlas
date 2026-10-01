@@ -136,6 +136,21 @@ pub fn report_plain(
     readiness: &dyn Readiness,
 ) -> Report {
     let mut f = Faults::default();
+    // A record that does not read as its model is reported, and the measurement is not checked
+    // against: an ill-typed record would otherwise read as an empty one (ATL-7.5).
+    let unreadable = measured
+        .map(atlas_format::measured::unreadable)
+        .unwrap_or_default();
+    if !unreadable.is_empty() {
+        for (at, why) in unreadable {
+            f.add(
+                format!("measured.{at}"),
+                "unreadable-record",
+                format!("the measurement's record does not read as its model: {why}"),
+            );
+        }
+        return f.report();
+    }
     let with_corpora = measured.map(|m| {
         for corpus in corpora {
             for (at, code, why) in crate::measured::corpus_contradictions(m, corpus) {

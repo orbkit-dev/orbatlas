@@ -2043,3 +2043,22 @@ fn test_the_synthetic_measurements_are_valid() {
         check_value(&bad, false)
     );
 }
+
+/// ATL-7.5: a measured record that does not read as its model is a fault naming the record, and
+/// nothing else is checked against that measurement; it is never read as an empty record. The
+/// control: the same measurement, well typed, has no such fault.
+#[test]
+fn a_measured_record_that_does_not_read_as_its_model_is_reported() {
+    let names = synthetic_names(json!({}), json!({}));
+    let good = synthetic();
+    assert!(!codes(&names, &good).contains(&"unreadable-record"));
+    let mut bad = good.clone();
+    bad["functions"][PARAM_INIT]["widths"][0]["position"] = json!("zero");
+    reject(
+        &names,
+        "unreadable-record",
+        &bad,
+        Some(&format!("measured.functions.{PARAM_INIT}")),
+    );
+    assert_eq!(codes(&names, &bad), ["unreadable-record"]);
+}

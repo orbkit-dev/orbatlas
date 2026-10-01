@@ -553,7 +553,7 @@ fn the_source_scan_can_see_what_it_counts() {
 /// pinned tree's syscalls.master (ps4-abi ABI-53), whose every proposal carries its source, and the pinned
 /// tree's manual page for a function, shown and never saved (ps4-abi ABI-66) — and never looks at a header
 /// or lists a directory. The console runs a doc's source offers (ps4-abi decision-24) are listed by
-/// atlas_measure::hardware::run_ids, from hardware/ and nowhere else, and the sets by atlas_choices::sets.
+/// atlas_format::runs::run_ids, from hardware/ and nowhere else, and the sets by atlas_choices::sets.
 #[test]
 fn nothing_is_read_from_any_header_and_no_directory_is_searched() {
     // "glob(" and "glob::": a directory searched by pattern; the word in `globals` is data (ps4-abi ABI-152).

@@ -59,9 +59,9 @@ impl Session {
 
     /// The platforms with a root: PS4, and PS5 where `measured/ps5/` is (ps4-abi decision-29 §1).
     pub fn platforms(&self) -> Vec<String> {
-        let mut out = vec![atlas_shared::measured::DEFAULT_PLATFORM.to_string()];
+        let mut out = vec![atlas_format::conventions::DEFAULT_PLATFORM.to_string()];
         if let Some(c) = &self.catalog {
-            for p in atlas_shared::roots::PLATFORMS.iter().skip(1) {
+            for p in atlas_format::roots::PLATFORMS.iter().skip(1) {
                 if c.base.0.join(p).is_dir() {
                     out.push(p.to_string());
                 }
@@ -186,10 +186,10 @@ impl Session {
     /// Open the current library on `platform`, from `measured/<platform>/` and `names/<platform>/`
     /// (PS4's from the directories the session was opened on).
     pub fn select_platform(&mut self, platform: &str) -> Result<(), String> {
-        if !atlas_shared::roots::is_platform(platform) {
+        if !atlas_format::roots::is_platform(platform) {
             return Err(format!(
                 "{platform} is no platform: one of {}",
-                atlas_shared::roots::PLATFORMS.join(", ")
+                atlas_format::roots::PLATFORMS.join(", ")
             ));
         }
         if self.any_dirty() {
@@ -198,7 +198,7 @@ impl Session {
         let Some(c) = self.catalog.as_ref() else {
             return Err("this session has no directory to open another platform from".into());
         };
-        let (measured, names_dir) = if platform == atlas_shared::measured::DEFAULT_PLATFORM {
+        let (measured, names_dir) = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
             c.base.clone()
         } else {
             (c.base.0.join(platform), c.base.1.join(platform))

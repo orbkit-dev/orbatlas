@@ -734,7 +734,7 @@ fn corroborations(facts: &Facts, measured: &serde_json::Value) -> BTreeMap<u64, 
         if s.prototype.is_none() {
             continue;
         }
-        let by = atlas_external::freebsd::export_names(&s.name)
+        let by = atlas_shared::syscall_export_names(&s.name)
             .into_iter()
             .find(|name| {
                 functions

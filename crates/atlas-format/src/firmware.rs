@@ -4,12 +4,11 @@
 //! The firmware table (ps4-abi decision-29 §6): every firmware this repository measures, as the stated way a
 //! console run names it (ps4-abi ABI-90). The reference row is ps4-abi decision-23's. `ingest-klog` holds every run
 //! to a row and routes its facts by it; docs/hardware-schema.md, "The firmware table". In
-//! atlas-shared (decision-3) because atlas-measure routes a run by it and atlas-generate reads it.
+//! atlas-format (decision-8) because atlas-measure routes a run by it and atlas-generate reads it.
 
 use serde_json::{json, Value};
 
-/// The firmware everything in `measured/` itself describes.
-pub use crate::measured::REFERENCE;
+use crate::conventions::REFERENCE;
 
 /// One firmware, as a person stated it from the first stamp its console printed. ⚠ A stated row, not
 /// a derivation: no rule from the stamp's string to the firmware's name is claimed, so a stamp that
@@ -54,7 +53,7 @@ pub fn row_of_stamp<'r>(rows: &'r [Row], string: &str, hex: &str) -> Result<&'r 
             format!(
                 "the stamp says firmware {string} (0x{value:08x}), which is not the reference \
                  firmware {REFERENCE} nor any other row of the firmware table: {}. A new console's \
-                 row is stated in crates/atlas-shared/src/firmware.rs (decision-29 §6)",
+                 row is stated in crates/atlas-format/src/firmware.rs (decision-29 §6)",
                 stated(rows)
             )
         })

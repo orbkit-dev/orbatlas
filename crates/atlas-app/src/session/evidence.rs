@@ -224,7 +224,7 @@ impl Session {
             ));
         }
         let value = floor["value"].as_u64();
-        let exact = atlas_measure::ingest::corroborated_floor(floor);
+        let exact = atlas_format::conventions::corroborated_floor(floor);
         if exact < value {
             out.push(format!(
                 "  ⚠ only {} of this floor is exact: the generator declares nothing above it from \
@@ -264,7 +264,8 @@ impl Session {
                     .as_str()
                     .map_or(String::new(), |w| format!(" via {w}"));
                 if side == "floor" && v["floor"]["kernel_table"].is_object() {
-                    let exact = atlas_measure::ingest::corroborated_floor(&v["floor"]).unwrap_or(0);
+                    let exact =
+                        atlas_format::conventions::corroborated_floor(&v["floor"]).unwrap_or(0);
                     if Some(exact) < floor {
                         s.push_str(&format!(
                             " (FreeBSD's table raised it; {exact} exact, uncorroborated above)"

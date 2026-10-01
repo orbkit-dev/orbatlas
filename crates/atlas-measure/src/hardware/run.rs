@@ -45,7 +45,7 @@ pub(super) fn guard(
 pub(super) fn read_run(
     manifest: &Manifest,
     external: &Path,
-    rows: &[atlas_shared::firmware::Row],
+    rows: &[atlas_format::firmware::Row],
 ) -> Result<Run, String> {
     let dir = manifest.dir.as_path();
     let shown = manifest.path.display().to_string();
@@ -332,7 +332,7 @@ fn sort_lines<'l>(
     // ps4-abi decision-29 §6: a run here is a PS4 run, and a PS5 run is recorded under hardware/ps5/.
     match doc.get("platform") {
         None => {}
-        Some(p) if p == atlas_shared::measured::DEFAULT_PLATFORM => {}
+        Some(p) if p == atlas_format::conventions::DEFAULT_PLATFORM => {}
         Some(p) => {
             return Err(format!(
                 "platform {p}: a run under hardware/ is a PS4 run, and a PS5 run is recorded \
@@ -396,14 +396,14 @@ fn run_record(
     manifest: &Manifest,
     doc: &Value,
     (log_name, log_bytes): (&str, &[u8]),
-    rows: &[atlas_shared::firmware::Row],
+    rows: &[atlas_format::firmware::Row],
     stamp_lines: Option<&Vec<&Line>>,
     control: Option<&Value>,
     guard: Option<&Value>,
 ) -> Result<(Map<String, Value>, String), String> {
     let mut record = Map::new();
     record.insert("log".into(), json!(manifest.shown(log_name)));
-    record.insert("log_sha256".into(), json!(sha256(log_bytes)));
+    record.insert("log_sha256".into(), json!(atlas_shared::sha256(log_bytes)));
     record.insert(
         "record".into(),
         json!(manifest.shown(
@@ -426,14 +426,14 @@ fn run_record(
     }
     // Every run that measures is held to a row of the firmware table (ps4-abi ABI-90, decision-29 §6): by
     // its record, and by its stamp where it has one. The row decides the root its facts go to.
-    let row = atlas_shared::firmware::row_of_record(rows, doc["firmware"].as_str())?;
-    if row.platform != atlas_shared::measured::DEFAULT_PLATFORM {
+    let row = atlas_format::firmware::row_of_record(rows, doc["firmware"].as_str())?;
+    if row.platform != atlas_format::conventions::DEFAULT_PLATFORM {
         return Err(format!(
             "the record's firmware is the {} row {}, and a run under hardware/ is a PS4 run",
             row.platform, row.firmware
         ));
     }
-    let root = if row.firmware == atlas_shared::measured::REFERENCE {
+    let root = if row.firmware == atlas_format::conventions::REFERENCE {
         record.insert("reference_firmware".into(), json!(row.firmware));
         String::new()
     } else {
@@ -839,7 +839,7 @@ pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
         };
         let path = raw_dir.join(file);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if sha256(&bytes) != want {
+        if atlas_shared::sha256(&bytes) != want {
             return Err(format!("{}: sha256 is not {want}", path.display()));
         }
         let text = String::from_utf8_lossy(&bytes);

@@ -17,7 +17,7 @@ pub fn unprefixed_fault(
     entry: &Value,
     names_path: &str,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
-    runs: &[atlas_shared::runs::RunCall],
+    runs: &[atlas_format::runs::RunCall],
 ) -> Option<String> {
     let name = entry["function"].as_str().unwrap_or("");
     let object = entry.as_object().cloned().unwrap_or_default();
@@ -53,7 +53,7 @@ pub fn unprefixed_fault(
 /// none. Refused wherever [`unprefixed_fault`] finds one, or where the names contradict `measured`.
 pub fn unprefixed_header_text(
     h: &Header,
-    runs: &[atlas_shared::runs::RunCall],
+    runs: &[atlas_format::runs::RunCall],
 ) -> Result<Option<String>, Refused> {
     let Header {
         library,

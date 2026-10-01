@@ -306,7 +306,7 @@ fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let (root, platform, firmware, library) = parts().ok_or_else(|| {
         "not annotations/<platform>/<firmware>/<library>.yaml: name its <measured.json>".to_string()
     })?;
-    let base = if platform == atlas_shared::measured::DEFAULT_PLATFORM {
+    let base = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
         root.join("measured")
     } else {
         root.join("measured").join(&platform)

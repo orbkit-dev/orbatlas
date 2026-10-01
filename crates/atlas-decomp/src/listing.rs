@@ -220,11 +220,7 @@ impl FormatterOutput for Output {
     }
 }
 
-/// An address as measured/ writes it, `0x<hex>`.
-fn address(s: &str) -> Option<u64> {
-    s.strip_prefix("0x")
-        .and_then(|h| u64::from_str_radix(h, 16).ok())
-}
+use atlas_format::conventions::address;
 
 /// [`address`] of an optional one.
 fn at(s: &Option<String>) -> Option<u64> {

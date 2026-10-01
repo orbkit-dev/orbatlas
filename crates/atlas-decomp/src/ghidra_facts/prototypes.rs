@@ -10,11 +10,7 @@ pub(super) fn hex(v: &Value) -> Option<u64> {
     v.as_str().and_then(address)
 }
 
-/// An address as measured/ writes it, `0x<hex>`.
-pub(super) fn address(s: &str) -> Option<u64> {
-    s.strip_prefix("0x")
-        .and_then(|h| u64::from_str_radix(h, 16).ok())
-}
+pub(super) use atlas_format::conventions::address;
 
 pub(super) fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")

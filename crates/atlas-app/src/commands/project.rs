@@ -52,7 +52,7 @@ pub const PS4_ABI_DATA: &[&str] = &[
 
 /// `git` in `checkout`, every GIT_* variable of this process cleared.
 fn git(checkout: &Path) -> std::process::Command {
-    let mut c = atlas_project::git::git();
+    let mut c = atlas_shared::git::git();
     c.arg("-C").arg(checkout);
     c
 }

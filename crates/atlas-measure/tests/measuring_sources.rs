@@ -3,8 +3,9 @@
 
 //! ps4-abi ABI-99: the measuring digest (build.rs) covers every module the ingest and the sweep
 //! reach. The reach is derived from the code, the `crate::<module>` paths each reached module names
-//! outside its tests and its string literals, and the `atlas_shared::`, `atlas_external::`,
-//! `atlas_image::` and `atlas_probe::` paths into the crates beside it, so a module that starts to
+//! outside its tests and its string literals, and the `atlas_shared::`, `atlas_format::`,
+//! `atlas_external::`, `atlas_image::` and `atlas_probe::` paths into the crates beside it, and a
+//! module's parts in files of their own, so a module that starts to
 //! decide a measurement cannot stay out of the digest. atlas-probe and atlas-image are hashed whole.
 
 use std::collections::BTreeSet;
@@ -20,6 +21,7 @@ const ROOTS: &[&str] = &["ingest", "ceilings", "corpus"];
 /// The crates of ours a path may name, as written in code and as a directory.
 const CRATES: &[(&str, &str)] = &[
     ("atlas_shared", "atlas-shared"),
+    ("atlas_format", "atlas-format"),
     ("atlas_external", "atlas-external"),
     ("atlas_image", "atlas-image"),
     ("atlas_probe", "atlas-probe"),
@@ -132,13 +134,36 @@ fn named(krate: &str, source: &str) -> BTreeSet<Module> {
     out
 }
 
+/// The submodules `source`, a module other than a crate's root, declares in a file of their own
+/// (`mod gates;` in ingest.rs is ingest/gates.rs): a part of the module, reached with it. A crate
+/// root's are not, since each is reached only by a path that names it.
+fn parts((krate, m): &Module, source: &str) -> Vec<Module> {
+    if m == "lib" {
+        return Vec::new();
+    }
+    outside_tests(source)
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let l = l
+                .strip_prefix("pub(crate) ")
+                .or(l.strip_prefix("pub "))
+                .unwrap_or(l);
+            let name = l.strip_prefix("mod ")?.strip_suffix(';')?;
+            Some((krate.clone(), format!("{m}/{name}")))
+        })
+        .collect()
+}
+
 /// Every module reached from `roots`, reading each module's source through `read`.
 fn reach(roots: &[Module], read: &dyn Fn(&Module) -> String) -> BTreeSet<Module> {
     let mut seen = BTreeSet::new();
     let mut todo: Vec<Module> = roots.to_vec();
     while let Some(m) = todo.pop() {
         if seen.insert(m.clone()) {
-            todo.extend(named(&m.0, &read(&m)));
+            let source = read(&m);
+            todo.extend(parts(&m, &source));
+            todo.extend(named(&m.0, &source));
         }
     }
     seen
@@ -254,8 +279,8 @@ fn a_reached_module_left_out_of_the_digest_is_caught() {
     }
 }
 
-/// The derivation follows paths through modules and crates, and ignores those in tests, comments
-/// and strings.
+/// The derivation follows paths through modules and crates, and a module's parts in files of their
+/// own, and ignores those in tests, comments and strings.
 #[test]
 fn the_reach_follows_code_and_not_tests_comments_or_strings() {
     let files = |m: &Module| -> String {
@@ -264,7 +289,10 @@ fn the_reach_follows_code_and_not_tests_comments_or_strings() {
                 "use crate::ceilings;\n// crate::corpus\nconst S: &str = \"crate::gates\";\n\
                  #[cfg(test)]\nmod tests {\n    use crate::hints;\n}\n"
             }
-            ("atlas-measure", "ceilings") => "fn f() { atlas_shared::nid(\"x\"); }\n",
+            ("atlas-measure", "ceilings") => {
+                "mod cache;\nfn f() { atlas_shared::nid(\"x\"); }\n#[cfg(test)]\nmod tests {\n    mod t;\n}\n"
+            }
+            ("atlas-measure", "ceilings/cache") => "fn g() { crate::variadic::f(); }\n",
             _ => "",
         }
         .to_string()
@@ -276,6 +304,8 @@ fn the_reach_follows_code_and_not_tests_comments_or_strings() {
     let want: BTreeSet<Module> = [
         ("atlas-measure", "ingest"),
         ("atlas-measure", "ceilings"),
+        ("atlas-measure", "ceilings/cache"),
+        ("atlas-measure", "variadic"),
         ("atlas-shared", "lib"),
     ]
     .iter()

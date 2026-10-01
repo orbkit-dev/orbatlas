@@ -16,22 +16,10 @@ use serde_json::{json, Map, Value};
 
 use crate::ceilings::Corpus;
 
-pub const SCHEMA: &str = "ps4-abi-callers/2";
-
-/// The decision that admits PS4 retail titles as a class; every retail corpus file names it.
-pub const RETAIL_DECISION: &str = "decision-13";
-
-/// Whether `id` names a corpus the way ps4-abi decision-10 lays them out: lower-case letters, digits and
-/// dashes. A retail title's corpus is `cusa-<titleid>`.
-pub fn valid_id(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-// Whether a corpus is a retail title's, and how strong its evidence is: atlas-shared's (decision-3).
-pub use atlas_shared::measured::{is_retail, rank};
+// The callers schema, a corpus id's spelling and the retail decision (decision-8), and whether a
+// corpus is a retail title's.
+use atlas_format::conventions::is_retail;
+use atlas_format::schema::{valid_corpus_id, CALLERS, RETAIL_DECISION};
 
 /// Refuse a title by its path when it is neither Sony's application (`NPXS`) nor a PS4 retail
 /// title (`CUSA`, ps4-abi decision-13): a component that is a title id with any other prefix, alone or
@@ -65,7 +53,7 @@ pub struct Request<'a> {
 /// `measured/callers/<id>/<lib>.json` for the callee measured in `measured`.
 pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
     let id = request.id;
-    if !valid_id(id) {
+    if !valid_corpus_id(id) {
         return Err(format!(
             "{id:?} is not a corpus id: lower-case letters, digits and dashes"
         ));
@@ -114,7 +102,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
             let sdk = sdks.get(&s.image).copied().flatten();
             (
                 s.id(),
-                json!(sdk.map_or_else(|| "unknown".to_string(), atlas_shared::measured::hex32)),
+                json!(sdk.map_or_else(|| "unknown".to_string(), atlas_format::conventions::hex32)),
             )
         })
         .collect();
@@ -180,7 +168,7 @@ pub fn ingest(measured: &Value, request: &Request) -> Result<Value, String> {
         corpus["decision"] = json!(RETAIL_DECISION);
     }
     Ok(json!({
-        "schema": SCHEMA,
+        "schema": CALLERS,
         "library": library,
         "corpus": corpus,
         "callee": {

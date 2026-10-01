@@ -27,9 +27,9 @@ const ASSUMES: &str = "a fact only one image measured is no difference: a run th
     contradicts nothing. What callers show (ceilings, caller writes) is the callers' and the NID's, \
     measured once for the library, and not compared. The header declares the base image";
 
-// What an other image is, and what a measured file records of it, read: atlas-shared's
-// (decision-3), which atlas-generate reads by.
-pub use atlas_shared::images::{only_in, role, verdicts, Role, Verdict};
+// What an other image is, and what a measured file records of it, read: atlas-format's
+// (decision-8), which atlas-generate reads by.
+use atlas_format::images::Role;
 
 /// Lay over `doc`, the base image's measurement, what `there` — another image of the same library,
 /// measured from the callee alone, of role `role` — shows against `here`, the base image measured
@@ -46,9 +46,9 @@ pub fn record(doc: &mut Value, here: &Value, there: &Value, role: Role) {
         let (a, b) = (&here["functions"][&nid], &there["functions"][&nid]);
         let verdict = match (a.is_object(), b.is_object()) {
             (true, true) => {
-                let what = atlas_shared::facts::differences(
-                    &atlas_shared::facts::facts(a),
-                    &atlas_shared::facts::facts(b),
+                let what = atlas_format::facts::differences(
+                    &atlas_format::facts::facts(a),
+                    &atlas_format::facts::facts(b),
                 );
                 if what.is_empty() {
                     ("same", json!({"equal": true}))
@@ -87,10 +87,10 @@ pub fn record(doc: &mut Value, here: &Value, there: &Value, role: Role) {
         let verdict = match (in_here.contains(key), in_there.contains(key)) {
             (true, true) => {
                 let (fa, fb) = (
-                    atlas_shared::facts::layout(&here["structures"][key]),
-                    atlas_shared::facts::layout(&there["structures"][key]),
+                    atlas_format::facts::layout(&here["structures"][key]),
+                    atlas_format::facts::layout(&there["structures"][key]),
                 );
-                let what = atlas_shared::facts::differences(&fa, &fb);
+                let what = atlas_format::facts::differences(&fa, &fb);
                 if what.is_empty() {
                     ("same", json!({"equal": true}))
                 } else {

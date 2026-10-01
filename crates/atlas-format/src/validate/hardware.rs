@@ -69,7 +69,7 @@ fn fault(at: impl Into<String>, code: &'static str, message: impl Into<String>) 
 
 /// Every fault in a `ps4-abi-hw/1` document of the reference root. Empty means valid.
 pub fn validate(doc: &Value) -> Vec<Fault> {
-    validate_at(doc, atlas_shared::measured::REFERENCE)
+    validate_at(doc, crate::conventions::REFERENCE)
 }
 
 /// Every fault in a `ps4-abi-hw/1` document of the root of `firmware` (ps4-abi decision-29 §6): a run in the
@@ -129,8 +129,8 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
         }
         // ps4-abi ABI-90: every run of the reference root is of the reference firmware, and what the stamp
         // read is marked a reading. ps4-abi decision-29 §6: another root's runs are of its row.
-        if firmware == atlas_shared::measured::REFERENCE {
-            if run["reference_firmware"] != atlas_shared::measured::REFERENCE
+        if firmware == crate::conventions::REFERENCE {
+            if run["reference_firmware"] != crate::conventions::REFERENCE
                 || run.get("firmware_row").is_some()
             {
                 f.push(fault(
@@ -150,21 +150,21 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
         // ps4-abi decision-29 §6: optional, and a present one is well formed.
         if run
             .get("platform")
-            .is_some_and(|v| !v.as_str().is_some_and(atlas_shared::roots::is_platform))
+            .is_some_and(|v| !v.as_str().is_some_and(crate::roots::is_platform))
         {
             f.push(fault(
                 format!("runs.{id}.platform"),
                 "bad-value",
                 format!(
                     "a platform is one of {} (absent: {})",
-                    atlas_shared::roots::PLATFORMS.join(", "),
-                    atlas_shared::measured::DEFAULT_PLATFORM
+                    crate::roots::PLATFORMS.join(", "),
+                    crate::conventions::DEFAULT_PLATFORM
                 ),
             ));
         }
         if run
             .get("firmware_row")
-            .is_some_and(|v| !v.as_str().is_some_and(atlas_shared::measured::is_firmware))
+            .is_some_and(|v| !v.as_str().is_some_and(crate::conventions::is_firmware))
         {
             f.push(fault(
                 format!("runs.{id}.firmware_row"),

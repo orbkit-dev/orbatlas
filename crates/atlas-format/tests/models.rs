@@ -99,7 +99,7 @@ fn every_reference_file_is_valid() {
             let firmware = path
                 .strip_prefix("measured/firmware/")
                 .and_then(|p| p.split('/').next())
-                .unwrap_or(measured::REFERENCE);
+                .unwrap_or(atlas_format::conventions::REFERENCE);
             validate::hardware::validate_at(&doc, firmware)
         } else if doc["schema"] == schema::CALLERS {
             validate::check_corpus(&doc)
@@ -217,4 +217,25 @@ fn a_record_held_as_a_value_reads_as_the_model() {
     let read: Wrapper = serde_json::from_value(null.clone()).expect("a wrapper");
     assert_eq!((read.syscall, read.wrapped()), (Some(None), None));
     assert_eq!(round_trip::<Wrapper>(&null), Ok(null));
+}
+
+/// ATL-7.5: a record that does not read as its model is named with the reason, so a reader reports
+/// it instead of reading an empty record. The control: the same document with the record well typed
+/// names nothing, and an absent `functions` is not a fault.
+#[test]
+fn a_record_that_does_not_read_as_its_model_is_named() {
+    use atlas_format::measured::unreadable;
+    let good = json!({
+        "functions": {"AAAA": {"classes": [{"position": 0, "class": "int", "method": "m", "task": "t"}]}},
+        "structures": {"lib:AAAA:arg0": {"from": {"function_nid": "AAAA", "arg": 0}, "accesses": []}},
+    });
+    assert_eq!(unreadable(&good), Vec::<(String, String)>::new());
+    assert_eq!(unreadable(&json!({})), Vec::<(String, String)>::new());
+    let mut bad = good.clone();
+    bad["functions"]["AAAA"]["classes"][0]["position"] = json!("zero");
+    bad["structures"]["lib:AAAA:arg0"]["accesses"] = json!(7);
+    let found = unreadable(&bad);
+    let at: Vec<&str> = found.iter().map(|(at, _)| at.as_str()).collect();
+    assert_eq!(at, ["functions.AAAA", "structures.lib:AAAA:arg0"]);
+    assert!(found.iter().all(|(_, why)| !why.is_empty()), "{found:?}");
 }

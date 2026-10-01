@@ -35,8 +35,8 @@ impl Selection {
     /// The reference: PS4 at ps4-abi decision-23's firmware, every SDK. Every launch starts here (owner).
     pub fn reference() -> Selection {
         Selection {
-            platform: atlas_shared::measured::DEFAULT_PLATFORM.into(),
-            firmware: atlas_shared::firmware::REFERENCE.into(),
+            platform: atlas_format::conventions::DEFAULT_PLATFORM.into(),
+            firmware: atlas_format::conventions::REFERENCE.into(),
             arm: None,
         }
     }
@@ -80,7 +80,8 @@ fn gates(record: &Value) -> Option<Gates> {
 
 /// An arm as the files write it.
 pub fn arm_json(arm: Arm) -> Value {
-    let hex = |v: Option<u32>| v.map_or(Value::Null, |v| json!(atlas_shared::measured::hex32(v)));
+    let hex =
+        |v: Option<u32>| v.map_or(Value::Null, |v| json!(atlas_format::conventions::hex32(v)));
     json!({"from": hex(arm.0), "below": hex(arm.1)})
 }
 
@@ -220,7 +221,7 @@ pub fn function_differences(
     let scoped = whens(names, nid);
     let covered = |fw: &str, arm: Arm| scoped.iter().any(|w| covers(w, fw, arm));
     let mut out = Vec::new();
-    let here = atlas_shared::facts::facts(record);
+    let here = atlas_format::facts::facts(record);
     for (fw, doc) in older {
         let version = tag(platform, fw, None);
         let Some(old) = doc["functions"].get(nid) else {
@@ -235,7 +236,7 @@ pub fn function_differences(
         // The one rule for a fact that differs between roots: `crate::roots::differences`, which
         // the headers' comments and `ps4-abi progress` use too.
         let arm = atlas_choices::scopes::declared_arm(Some(doc), Some(nid));
-        for what in atlas_shared::facts::differences(&here, &atlas_shared::facts::facts(old)) {
+        for what in atlas_format::facts::differences(&here, &atlas_format::facts::facts(old)) {
             let key = here
                 .keys()
                 .find(|k| what.starts_with(&format!("{k} ")))
@@ -265,7 +266,7 @@ pub fn function_differences(
         };
         for fact in &differs {
             let (was, now) = (&facts[fact.as_str()], &declared_facts[fact.as_str()]);
-            if !atlas_shared::measured::measured_differ(was, now) {
+            if !atlas_format::conventions::measured_differ(was, now) {
                 continue;
             }
             out.push(Difference {

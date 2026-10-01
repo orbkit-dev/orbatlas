@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Roots (ps4-abi decision-29 §0, §1), as far as both atlas-measure and atlas-generate need them
-//! (decision-3): the platforms a file may name, firmwares compared, and the other firmwares' roots
+//! (decision-8): the platforms a file may name, firmwares compared, and the other firmwares' roots
 //! under `measured/firmware/`. Carried from ps4-abi's `abi-core/src/roots.rs`; the readers of
 //! several roots together (generate, check, progress) are atlas-generate's.
 

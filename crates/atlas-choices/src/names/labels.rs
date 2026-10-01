@@ -5,14 +5,9 @@
 
 use super::*;
 
-/// An address as a names file or a measured file writes it: `0x` and hex digits.
-pub fn parse_address(text: &str) -> Option<u64> {
-    let hex = text.strip_prefix("0x")?;
-    if hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    u64::from_str_radix(hex, 16).ok()
-}
+/// An address as a names file or a measured file writes it: `0x` and hex digits. atlas-format's
+/// one reader, under the name the checker's callers know it by.
+pub use atlas_format::conventions::address as parse_address;
 
 /// What [`report_plain`] finds in `names` by the rules that read no more of `measured` than where its
 /// exports are: every label left in names/, and every source, doc and manual field (ps4-abi decision-18,

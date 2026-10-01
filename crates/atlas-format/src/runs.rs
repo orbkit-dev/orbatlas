@@ -4,7 +4,7 @@
 //! A console's runs as they lie under `hardware/` (ps4-abi decision-9, -26): every run's record and
 //! where the files it names are, and what a run called, read for display. atlas-measure's klog
 //! ingest reads the runs by [`manifests`] and holds each to its log; atlas-generate reads them for
-//! display (decision-3).
+//! display (decision-8).
 
 use std::path::{Path, PathBuf};
 

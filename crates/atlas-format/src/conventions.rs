@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The conventions measured/ is written in, which atlas-measure writes by and atlas-choices reads by
-//! (decision-3, amended in ATL-5.7): the reference firmware and the default platform, what a firmware
+//! (decision-8, moved from atlas-shared in ATL-7.7): the reference firmware and the default platform, what a firmware
 //! is, the one rule for a difference, the raw value's spelling, the floor that rests on the
 //! function's own code, and how strong a caller corpus is.
 
@@ -32,6 +32,16 @@ pub fn is_firmware(s: &str) -> bool {
 /// behaviour difference, and never counts as one.
 pub fn measured_differ(a: &Value, b: &Value) -> bool {
     !a.is_null() && !b.is_null() && a != b
+}
+
+/// An address or a value as the files write it, `0x` and hex digits, read; `None` for anything
+/// else. The one reader of it.
+pub fn address(s: &str) -> Option<u64> {
+    let hex = s.strip_prefix("0x")?;
+    if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u64::from_str_radix(hex, 16).ok()
 }
 
 /// The raw value as the files write it: `0x` and eight hex digits.
@@ -100,6 +110,16 @@ mod tests {
             {"arguments": [2]}]}});
         assert_eq!(corroborated_floor(&bare), Some(1));
         assert_eq!(corroborated_floor(&json!({"value": 2})), Some(2));
+    }
+
+    #[test]
+    fn an_address_is_0x_and_hex_digits() {
+        assert_eq!(address("0x1a920"), Some(0x1a920));
+        assert_eq!(address("0xFFFFFFFFFFFFFFFF"), Some(u64::MAX));
+        // The controls: no prefix, no digits, a sign, a non-hex digit, too wide.
+        for bad in ["1a920", "0x", "0x+1", "0xg", "0x10000000000000000"] {
+            assert_eq!(address(bad), None, "{bad}");
+        }
     }
 
     #[test]

@@ -31,12 +31,7 @@ pub struct Branch {
 /// `git --git-dir <repo>` with every GIT_* variable of this process cleared: a hook's GIT_DIR or
 /// GIT_INDEX_FILE must never point git at another repository than the clone.
 fn git_command(repo: &Path) -> Command {
-    let mut command = Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(&key);
-        }
-    }
+    let mut command = atlas_shared::git::git();
     command.arg("--git-dir").arg(repo);
     command
 }

@@ -108,10 +108,6 @@ impl Wanted {
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    atlas_shared::sha256(bytes)
-}
-
 /// The bytes of the image `measured` was measured from, as they lie in `cache`, or ps4-abi doc-5 §4's
 /// message saying why not, with `home` written `~`.
 pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u8>, String> {
@@ -121,7 +117,7 @@ pub fn find(cache: &Path, home: Option<&Path>, measured: &Value) -> Result<Vec<u
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(wanted.missing()),
         Err(e) => return Err(format!("{}: {e}", wanted.path.display())),
     };
-    let found = sha256_hex(&raw);
+    let found = atlas_shared::sha256(&raw);
     if found != wanted.sha256 {
         return Err(wanted.different(&found));
     }
@@ -163,7 +159,7 @@ pub fn unmeasured(
             "image": {
                 "firmware": firmware,
                 "source_path": format!("/{dir}/{file}"),
-                "sha256": sha256_hex(&raw),
+                "sha256": atlas_shared::sha256(&raw),
             },
             "functions": {},
             "unmeasured": true,

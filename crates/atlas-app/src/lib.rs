@@ -62,8 +62,8 @@ impl NamesPath {
         let dir = path.parent();
         let named = |p: Option<&Path>, n: &str| p.and_then(Path::file_name).is_some_and(|d| d == n);
         let platform = dir.and_then(Path::file_name).is_some_and(|d| {
-            d != atlas_shared::measured::DEFAULT_PLATFORM
-                && d.to_str().is_some_and(atlas_shared::roots::is_platform)
+            d != atlas_format::conventions::DEFAULT_PLATFORM
+                && d.to_str().is_some_and(atlas_format::roots::is_platform)
         });
         let in_names =
             named(dir, "names") || (platform && named(dir.and_then(Path::parent), "names"));
@@ -419,8 +419,8 @@ impl Library {
             console: Default::default(),
             firmwares: Vec::new(),
             older: Vec::new(),
-            platform: atlas_shared::measured::DEFAULT_PLATFORM.into(),
-            reference: atlas_shared::firmware::REFERENCE.into(),
+            platform: atlas_format::conventions::DEFAULT_PLATFORM.into(),
+            reference: atlas_format::conventions::REFERENCE.into(),
             annotations: Vec::new(),
         })
     }
@@ -466,7 +466,7 @@ impl Library {
     fn open(path: NamesPath, measured_dir: &Path, library: &str) -> Result<Library, String> {
         let (platform, roots) = atlas_generate::roots::of_platform_dir(measured_dir, library)?;
         let reference = roots.iter().find(|r| r.dir == measured_dir).map_or_else(
-            || atlas_shared::firmware::REFERENCE.into(),
+            || atlas_format::conventions::REFERENCE.into(),
             |r| r.firmware.clone(),
         );
         let newest = roots
@@ -853,7 +853,7 @@ pub struct Session {
     docs: Result<atlas_external::freebsd_doc::Docs, String>,
     /// Every tag of every console run in hardware/ that names the function it called, read once
     /// (ps4-abi decision-26).
-    runs: std::cell::OnceCell<Vec<atlas_measure::hardware::RunCall>>,
+    runs: std::cell::OnceCell<Vec<atlas_format::runs::RunCall>>,
     /// The version looked at (ps4-abi decision-29 §7): the reference at every launch, kept for the session
     /// and across libraries.
     selection: atlas_generate::versions::Selection,
@@ -1003,7 +1003,7 @@ impl Session {
             .to_path_buf();
         let lib = Library::open(path, measured_dir, library)?;
         // ps4-abi decision-29 §1, §2b: PS4's root and names directory, which another platform's sit under.
-        let base = if lib.platform == atlas_shared::measured::DEFAULT_PLATFORM {
+        let base = if lib.platform == atlas_format::conventions::DEFAULT_PLATFORM {
             (measured_dir.to_path_buf(), names_dir.clone())
         } else {
             let up = |p: &Path| p.parent().unwrap_or(Path::new(".")).to_path_buf();

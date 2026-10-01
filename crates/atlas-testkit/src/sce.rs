@@ -18,6 +18,13 @@
 //! - `.got` must be non-empty for `.got.plt` to start a page of its own, which is why tiny.c reads an
 //!   external variable through the GOT.
 
+use atlas_shared::sce::{
+    DT_SCE_EXPORT_LIB, DT_SCE_EXPORT_LIB_ATTR, DT_SCE_FINGERPRINT, DT_SCE_HASH, DT_SCE_HASHSZ,
+    DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_ATTR, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
+    DT_SCE_ORIGINAL_FILENAME, DT_SCE_PLTGOT, DT_SCE_PLTREL, DT_SCE_PLTRELSZ, DT_SCE_RELA,
+    DT_SCE_RELAENT, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMENT, DT_SCE_SYMTAB,
+    DT_SCE_SYMTABSZ, ET_SCE_DYNAMIC, PT_SCE_DYNLIBDATA, PT_SCE_MODULEPARAM, PT_SCE_RELRO,
+};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,7 +105,6 @@ struct Spec<'a> {
 
 const PAGE: u64 = 0x4000;
 const ET_DYN: u16 = 3;
-const ET_SCE_DYNAMIC: u16 = 0xFE18;
 const EM_X86_64: u16 = 62;
 const SCE_ABIVERSION: u8 = 9;
 const PT_LOAD: u32 = 1;
@@ -107,9 +113,6 @@ const PT_INTERP: u32 = 3;
 const PT_TLS: u32 = 7;
 const PT_GNU_EH_FRAME: u32 = 0x6474_E550;
 const PT_GNU_RELRO: u32 = 0x6474_E552;
-const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;
-const PT_SCE_MODULEPARAM: u32 = 0x6100_0002;
-const PT_SCE_RELRO: u32 = 0x6100_0010;
 const SHT_NOBITS: u32 = 8;
 const SHF_ALLOC: u64 = 0x2;
 const SHF_TLS: u64 = 0x400;
@@ -132,30 +135,6 @@ const DT_FINI_ARRAY: u64 = 26;
 const DT_INIT_ARRAYSZ: u64 = 27;
 const DT_FINI_ARRAYSZ: u64 = 28;
 const DT_FLAGS: u64 = 30;
-const DT_SCE_FINGERPRINT: u64 = 0x6100_0007;
-const DT_SCE_ORIGINAL_FILENAME: u64 = 0x6100_0009;
-const DT_SCE_MODULE_INFO: u64 = 0x6100_000D;
-const DT_SCE_MODULE_ATTR: u64 = 0x6100_0011;
-const DT_SCE_EXPORT_LIB: u64 = 0x6100_0013;
-const DT_SCE_EXPORT_LIB_ATTR: u64 = 0x6100_0017;
-const DT_SCE_NEEDED_MODULE: u64 = 0x6100_000F;
-const DT_SCE_IMPORT_LIB: u64 = 0x6100_0015;
-const DT_SCE_HASH: u64 = 0x6100_0025;
-const DT_SCE_PLTGOT: u64 = 0x6100_0027;
-const DT_SCE_JMPREL: u64 = 0x6100_0029;
-// ⚠ 0x6100002b carries DT_PLTREL's value and 0x6100002d DT_PLTRELSZ's: the opposite of what the
-// numbering suggests, measured in orbsdk doc-22 §9.
-const DT_SCE_PLTREL: u64 = 0x6100_002B;
-const DT_SCE_PLTRELSZ: u64 = 0x6100_002D;
-const DT_SCE_RELA: u64 = 0x6100_002F;
-const DT_SCE_RELASZ: u64 = 0x6100_0031;
-const DT_SCE_RELAENT: u64 = 0x6100_0033;
-const DT_SCE_STRTAB: u64 = 0x6100_0035;
-const DT_SCE_STRSZ: u64 = 0x6100_0037;
-const DT_SCE_SYMTAB: u64 = 0x6100_0039;
-const DT_SCE_SYMENT: u64 = 0x6100_003B;
-const DT_SCE_HASHSZ: u64 = 0x6100_003D;
-const DT_SCE_SYMTABSZ: u64 = 0x6100_003F;
 
 use crate::SCE_ALPHABET;
 

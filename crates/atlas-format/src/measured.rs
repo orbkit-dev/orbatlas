@@ -16,12 +16,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-/// The conventions measured/ is written in (decision-3, amended in ATL-5.7): the reference firmware,
-/// the default platform, a firmware's spelling, the rule for a difference, the raw value's spelling,
-/// the corroborated floor and a corpus's rank. ⚠ Still atlas-shared's, whose `measured` is hashed
-/// into the measuring digest; the source moves here in the digest batch (ATL-7.7).
-pub use atlas_shared::measured::*;
-
 /// A key that is either absent (`None`), written as `null` (`Some(None)`), or a value.
 pub type Nullable<T> = Option<Option<T>>;
 
@@ -43,9 +37,37 @@ pub fn read<'v, T: Deserialize<'v>>(fragment: &'v Value) -> Option<T> {
     T::deserialize(fragment).ok()
 }
 
+/// Every function and layout record of a measured document that does not read as its model, as
+/// `(where, why)`: `functions.<nid>` or `structures.<key>`, and the reason serde gives. A reader
+/// reports each as a fault and takes nothing of the document (the checker, the generator), so an
+/// ill-typed record is never read as an empty one that establishes nothing (ATL-7.5).
+pub fn unreadable(doc: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut each = |key: &str, why: &dyn Fn(&Value) -> Option<String>| {
+        for (at, record) in doc
+            .get(key)
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(why) = why(record) {
+                out.push((format!("{key}.{at}"), why));
+            }
+        }
+    };
+    each("functions", &|r| {
+        Function::deserialize(r).err().map(|e| e.to_string())
+    });
+    each("structures", &|r| {
+        Structure::deserialize(r).err().map(|e| e.to_string())
+    });
+    out
+}
+
 /// A function's record as a reader holds it: the typed model, or a document's fragment read into it
 /// ([`read`]), so a reader that still indexes a `Value` and one that holds the model call one rule.
-/// A fragment that is absent or not a record reads as an empty one, which establishes nothing.
+/// An absent fragment reads as an empty record, which establishes nothing; a document whose records
+/// do not read as the model is refused before a rule sees it ([`unreadable`]).
 pub trait FunctionRecord {
     fn function(&self) -> Cow<'_, Function>;
 }
@@ -144,7 +166,7 @@ pub struct Pin {
 pub struct OtherImage {
     #[serde(flatten)]
     pub image: Image,
-    /// `variant` or `system` ([`atlas_shared::images::Role`]); a variant where absent.
+    /// `variant` or `system` ([`crate::images::Role`]); a variant where absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     /// By what was compared (`same`, `differ`, `only_there`), how many.
@@ -154,11 +176,11 @@ pub struct OtherImage {
 
 impl OtherImage {
     /// What the image is to a program: a variant where none is recorded.
-    pub fn role(&self) -> atlas_shared::images::Role {
+    pub fn role(&self) -> crate::images::Role {
         self.role
             .as_deref()
-            .and_then(atlas_shared::images::Role::of)
-            .unwrap_or(atlas_shared::images::Role::Variant)
+            .and_then(crate::images::Role::of)
+            .unwrap_or(crate::images::Role::Variant)
     }
 }
 
@@ -709,7 +731,7 @@ pub struct Floor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
     /// FreeBSD's syscall table raised it (ps4-abi ABI-89, decision-28): see
-    /// [`corroborated_floor`](atlas_shared::measured::corroborated_floor).
+    /// [`corroborated_floor`](crate::conventions::corroborated_floor).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kernel_table: Option<KernelTable>,
     /// What of it uses through memory give (ps4-abi ABI-125).

@@ -43,7 +43,7 @@ pub fn ps5_records(dir: &Path) -> Result<usize, String> {
 /// file name → text. A run on another row of the firmware table is refused here: its facts belong
 /// to another root, which [`ingest_roots`] writes.
 pub fn ingest(dir: &Path, external: &Path) -> Result<BTreeMap<String, String>, String> {
-    let mut roots = ingest_roots(dir, external, atlas_shared::firmware::ROWS)?;
+    let mut roots = ingest_roots(dir, external, atlas_format::firmware::ROWS)?;
     let reference = roots.remove("").unwrap_or_default();
     match roots.keys().next() {
         Some(other) => Err(format!(
@@ -59,7 +59,7 @@ pub fn ingest(dir: &Path, external: &Path) -> Result<BTreeMap<String, String>, S
 pub fn ingest_roots(
     dir: &Path,
     external: &Path,
-    rows: &[atlas_shared::firmware::Row],
+    rows: &[atlas_format::firmware::Row],
 ) -> Result<BTreeMap<String, BTreeMap<String, String>>, String> {
     ps5_records(dir)?;
     let runs: Vec<Run> = manifests(dir)?
@@ -328,8 +328,8 @@ pub(super) fn floor(from: &Value, task: &str, list: &[&Observed]) -> Value {
 pub(super) fn stamp(
     lines: &[&Line],
     record: &Value,
-    rows: &[atlas_shared::firmware::Row],
-    row: &atlas_shared::firmware::Row,
+    rows: &[atlas_format::firmware::Row],
+    row: &atlas_format::firmware::Row,
 ) -> Result<Value, String> {
     let mut out = Map::new();
     for line in lines {
@@ -366,7 +366,7 @@ pub(super) fn stamp(
             // firmware from this very line. The record is held to the reference by the caller, so
             // the two agree once both pass (ps4-abi ABI-90).
             let firmware = v[0].trim();
-            let stamped = atlas_shared::firmware::row_of_stamp(rows, firmware, v[1].trim())?;
+            let stamped = atlas_format::firmware::row_of_stamp(rows, firmware, v[1].trim())?;
             if stamped != row {
                 return Err(format!(
                     "the stamp says firmware {firmware}, the row of {}, and the record names the \
@@ -379,7 +379,7 @@ pub(super) fn stamp(
             out.insert("rc".into(), json!(v[2].trim()));
             out.insert(
                 "read_as".into(),
-                atlas_shared::firmware::sw_version_reading(),
+                atlas_format::firmware::sw_version_reading(),
             );
         } else if scan(text, "sdk 0x{}, rc {}").is_some() {
             // ps4-abi decision-29 §5: held to the record's `sdk` by `sdk_agrees`, and kept as `runs[].sdk`.
@@ -391,7 +391,7 @@ pub(super) fn stamp(
                 "the stamp could not read the firmware ({}), so nothing holds the run to the \
                  reference firmware {} (decision-23)",
                 v[0].trim(),
-                atlas_shared::measured::REFERENCE
+                atlas_format::conventions::REFERENCE
             ));
         } else {
             return Err(format!(

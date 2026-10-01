@@ -140,7 +140,7 @@ pub fn measure(m: &Measure, io: &mut Io<'_>) -> i32 {
         out.display(),
         doc["functions"].as_object().map_or(0, |m| m.len()),
         doc["structures"].as_object().map_or(0, |m| m.len()),
-        atlas_measure::ingest::SCHEMA
+        atlas_format::schema::MEASURED
     ));
     0
 }

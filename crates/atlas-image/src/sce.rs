@@ -11,22 +11,13 @@
 
 use atlas_probe::sandbox::RelocSummary;
 use atlas_probe::{LoadSpec, Module, RelocKind, RelocTable, Sandbox, TableBase};
+use atlas_shared::sce::{
+    DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_INFO, DT_SCE_PLTRELSZ,
+    DT_SCE_RELA, DT_SCE_RELASZ, DT_SCE_STRSZ, DT_SCE_STRTAB, DT_SCE_SYMTAB, DT_SCE_SYMTABSZ,
+    PT_SCE_DYNLIBDATA, PT_SCE_RELRO,
+};
 
 const PT_DYNAMIC: u32 = 2;
-const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;
-const PT_SCE_RELRO: u32 = 0x6100_0010;
-
-const DT_SCE_MODULE_INFO: u64 = 0x6100_000d;
-const DT_SCE_EXPORT_LIB: u64 = 0x6100_0013;
-const DT_SCE_IMPORT_LIB: u64 = 0x6100_0015;
-const DT_SCE_STRTAB: u64 = 0x6100_0035;
-const DT_SCE_STRSZ: u64 = 0x6100_0037;
-const DT_SCE_SYMTAB: u64 = 0x6100_0039;
-const DT_SCE_SYMTABSZ: u64 = 0x6100_003f;
-const DT_SCE_RELA: u64 = 0x6100_002f;
-const DT_SCE_RELASZ: u64 = 0x6100_0031;
-const DT_SCE_JMPREL: u64 = 0x6100_0029;
-const DT_SCE_PLTRELSZ: u64 = 0x6100_002d;
 
 const STT_FUNC: u8 = 2;
 

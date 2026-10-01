@@ -25,7 +25,7 @@ pub fn caller_listing(
     naming: &Naming,
 ) -> Result<Vec<Line>, String> {
     let raw = std::fs::read(&image.path).map_err(|e| format!("{}: {e}", image.path.display()))?;
-    let found = xrefs::sha256(&raw);
+    let found = atlas_shared::sha256(&raw);
     if found != image.sha256 {
         return Err(format!(
             "{} has changed since it was indexed (sha256 {found}, not {}): reopen the project to index it again",

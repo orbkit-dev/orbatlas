@@ -40,7 +40,9 @@ impl Syscall {
     /// `sys_` prefix or leading underscores, and that with `_`, `__` and `__sys_` before it.
     /// `sys_exit` gives `exit`, `_exit`, `__exit` and `__sys_exit`; `__sysctl` gives `sysctl`, ….
     pub fn export_names(&self) -> Vec<String> {
-        self.name().map(export_names).unwrap_or_default()
+        self.name()
+            .map(atlas_shared::syscall_export_names)
+            .unwrap_or_default()
     }
 
     /// Parameter `i`'s name, as the prototype writes it: `path` in `int stat(char *path, ...)`.
@@ -53,21 +55,6 @@ impl Syscall {
         }
         crate::freebsd_man::split_param(param).name
     }
-}
-
-/// The export names that are the syscall FreeBSD calls `name`: see [`Syscall::export_names`].
-pub fn export_names(name: &str) -> Vec<String> {
-    let core = name
-        .strip_prefix("sys_")
-        .unwrap_or(name)
-        .trim_start_matches('_');
-    if core.is_empty() {
-        return Vec::new();
-    }
-    ["", "_", "__", "__sys_"]
-        .iter()
-        .map(|p| format!("{p}{core}"))
-        .collect()
 }
 
 /// Every entry that carries a prototype, by number. Entries without one — `OBSOL`, `UNIMPL`,

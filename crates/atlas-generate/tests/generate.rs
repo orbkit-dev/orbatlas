@@ -406,14 +406,14 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     // ps4-abi decision-29 §4: the availability data beside the headers, byte for byte (ps4-abi ABI-118).
     let roots = atlas_generate::roots::of_platform(
         &root().join("measured"),
-        atlas_shared::firmware::REFERENCE,
+        atlas_format::conventions::REFERENCE,
     )
     .expect("the roots");
     let doc = atlas_generate::availability::availability(
         &roots,
         &atlas_generate::generate::measured_libraries(&root().join("measured")),
         Some(&root().join("external/ps4libdoc")),
-        atlas_shared::firmware::ROWS,
+        atlas_format::firmware::ROWS,
         "ps4",
     )
     .expect("the committed roots give availability");
@@ -1631,7 +1631,7 @@ fn generated_with_runs(
     for (run, function) in runs {
         let dir = scratch.0.join("hardware").join(run);
         std::fs::create_dir_all(&dir).expect("mkdir");
-        let record = json!({"schema": atlas_shared::runs::RUN_DIR_SCHEMA, "run": run,
+        let record = json!({"schema": atlas_format::runs::RUN_DIR_SCHEMA, "run": run,
                             "log": "run.klog", "targets": {},
                             "calls": {"init": {"function": function, "library": "libSceIme"}}});
         std::fs::write(dir.join("run.json"), record.to_string()).expect("write");
@@ -1735,7 +1735,7 @@ fn a_console_run_does_not_make_a_name_libc_declares_ours() {
         json!({"function": name, "returns": "int32_t",
                "sources": [console_run(&["function", "returns"], NONSCE_RUN)]})
     };
-    let call = |function: &str| atlas_shared::runs::RunCall {
+    let call = |function: &str| atlas_format::runs::RunCall {
         run: NONSCE_RUN.into(),
         tag: "t".into(),
         function: function.into(),

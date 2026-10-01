@@ -29,7 +29,7 @@ fn headers(data: &Scratch) -> BTreeMap<String, String> {
     atlas_generate::outputs::headers(
         &paths(data),
         support::pinned(),
-        atlas_shared::firmware::ROWS,
+        atlas_format::firmware::ROWS,
     )
     .unwrap_or_else(|e| panic!("{e}"))
 }

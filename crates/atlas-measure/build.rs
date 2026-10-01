@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The digest of everything that decides a number in `measured/`: atlas-probe and atlas-image whole,
-//! the modules of atlas-measure, atlas-shared and atlas-external the ingest and the sweep reach,
+//! the modules of atlas-measure, atlas-format, atlas-shared and atlas-external the ingest and the sweep reach,
 //! Cargo.lock's pins of the crates that decode an image or write the record, and the compiler
 //! (ps4-abi ABI-99, carried from its abi-core/build.rs). It is the ingest's revision, so a file
 //! regenerated at a later commit that changed none of these is byte-identical, and the sweep's cache
@@ -22,24 +22,47 @@ use sha2::{Digest, Sha256};
 pub const CRATES_WHOLE: &[&str] = &["atlas-probe", "atlas-image"];
 
 /// The modules of the other crates the ingest (`ingest`, `corpus`) and the sweep (`ceilings`)
-/// reach, as `<crate>/<module>`; `lib` is the crate's root.
+/// reach, as `<crate>/<module>`, a module's parts in files of their own as `<crate>/<module>/<part>`;
+/// `lib` is the crate's root.
 pub const MODULES: &[&str] = &[
     "atlas-external/freebsd",
     "atlas-external/freebsd_man",
+    "atlas-format/conventions",
+    "atlas-format/facts",
+    "atlas-format/images",
+    "atlas-format/schema",
     "atlas-measure/ceilings",
+    "atlas-measure/ceilings/cache",
+    "atlas-measure/ceilings/image",
+    "atlas-measure/ceilings/progress",
+    "atlas-measure/ceilings/readings",
     "atlas-measure/corpus",
     "atlas-measure/gates",
     "atlas-measure/globals",
     "atlas-measure/hints",
     "atlas-measure/images",
     "atlas-measure/ingest",
+    "atlas-measure/ingest/caller_sdk",
+    "atlas-measure/ingest/callers",
+    "atlas-measure/ingest/constants",
+    "atlas-measure/ingest/derived",
+    "atlas-measure/ingest/field_flow",
+    "atlas-measure/ingest/flow",
+    "atlas-measure/ingest/gates",
+    "atlas-measure/ingest/ioctl",
+    "atlas-measure/ingest/paths",
+    "atlas-measure/ingest/record",
+    "atlas-measure/ingest/render",
+    "atlas-measure/ingest/returns",
+    "atlas-measure/ingest/stack",
+    "atlas-measure/ingest/structures",
+    "atlas-measure/ingest/syscalls",
+    "atlas-measure/ingest/uses",
     "atlas-measure/variadic",
     "atlas-measure/wrappers",
-    "atlas-shared/facts",
-    "atlas-shared/images",
     "atlas-shared/ioccom",
     "atlas-shared/lib",
-    "atlas-shared/measured",
+    "atlas-shared/sce",
 ];
 
 /// The crates whose pinned version in Cargo.lock decides a measurement: they decode the image and

@@ -254,7 +254,7 @@ pub struct LibraryChanges {
 }
 
 /// The changelog: only what both sides measured and measured otherwise ([`crate::roots::differences`],
-/// [`atlas_shared::measured::measured_differ`]).
+/// [`atlas_format::conventions::measured_differ`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Changelog {
     /// Every firmware measured, oldest first; with one there is nothing to compare between firmwares.
@@ -435,7 +435,7 @@ pub fn library_changes(
     let names = progress::names_of(names_dir, library)?;
     let platform = model::read::<model::Image>(&measured["image"])
         .and_then(|i| i.platform)
-        .unwrap_or_else(|| atlas_shared::measured::DEFAULT_PLATFORM.to_string());
+        .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string());
     let platform = platform.as_str();
     let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
     let changes = |with: &[(String, Value)], arms: bool| -> Vec<FunctionChanges> {
@@ -507,7 +507,7 @@ fn download(url: &str, bytes: &[u8]) -> Download {
 /// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
 /// manuals` would refuse.
 pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
-    let roots = crate::roots::of_platform(&paths.measured, atlas_shared::firmware::REFERENCE)?;
+    let roots = crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
     let newest = roots.last().ok_or("no root to read")?.clone();
     let all = crate::manuals::libraries(&paths.names, &newest.dir);
     let named: BTreeSet<String> = crate::generate::libraries(&paths.names)
@@ -753,7 +753,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
 
     Ok(Site {
         index: Index {
-            platform: atlas_shared::measured::DEFAULT_PLATFORM.to_string(),
+            platform: atlas_format::conventions::DEFAULT_PLATFORM.to_string(),
             declared: newest.firmware.clone(),
             firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
             libraries: summaries,

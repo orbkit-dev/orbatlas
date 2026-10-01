@@ -11,7 +11,7 @@ use serde_json::Value;
 
 /// Per NID, every way function `nid` differs between `a` and `b` (each a library's measurement,
 /// named `a_is` and `b_is` in the text): exported in one only, or a fact
-/// [`atlas_shared::facts::facts`] compares measured otherwise. Functions alike are left out.
+/// [`crate::facts::facts`] compares measured otherwise. Functions alike are left out.
 pub fn functions(a: &Value, b: &Value, a_is: &str, b_is: &str) -> BTreeMap<String, Vec<String>> {
     let nids: BTreeSet<&String> = [a, b]
         .iter()
@@ -31,11 +31,8 @@ pub fn functions(a: &Value, b: &Value, a_is: &str, b_is: &str) -> BTreeMap<Strin
             (false, true) => what.push(format!("exported at {a_is}, absent at {b_is}")),
             (true, false) => what.push(format!("absent at {a_is}, exported at {b_is}")),
             _ => {
-                let (fa, fb) = (
-                    atlas_shared::facts::facts(ra),
-                    atlas_shared::facts::facts(rb),
-                );
-                // Only a fact both measured can differ (atlas_measure::gates::measured_differ).
+                let (fa, fb) = (crate::facts::facts(ra), crate::facts::facts(rb));
+                // Only a fact both measured can differ (crate::conventions::measured_differ).
                 for (k, x) in &fa {
                     if let Some(y) = fb.get(k).filter(|y| *y != x) {
                         what.push(format!("{k}: {x} at {a_is}, {y} at {b_is}"));
@@ -71,10 +68,7 @@ pub fn layouts(a: &Value, b: &Value, a_is: &str, b_is: &str) -> BTreeMap<String,
             (false, true) => what.push(format!("measured at {a_is}, not at {b_is}")),
             (true, false) => what.push(format!("not measured at {a_is}, measured at {b_is}")),
             _ => {
-                let (fa, fb) = (
-                    atlas_shared::facts::layout(la),
-                    atlas_shared::facts::layout(lb),
-                );
+                let (fa, fb) = (crate::facts::layout(la), crate::facts::layout(lb));
                 for (k, x) in &fa {
                     if let Some(y) = fb.get(k).filter(|y| *y != x) {
                         what.push(format!("{k}: {x} at {a_is}, {y} at {b_is}"));

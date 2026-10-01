@@ -157,7 +157,7 @@ pub fn system_images(measured: &Value) -> Vec<&str> {
         .into_iter()
         .flat_map(|m| m.keys())
         .map(String::as_str)
-        .filter(|name| other_image(measured, name).role() == atlas_shared::images::Role::System)
+        .filter(|name| other_image(measured, name).role() == atlas_format::images::Role::System)
         .collect()
 }
 

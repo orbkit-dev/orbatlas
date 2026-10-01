@@ -94,7 +94,7 @@ pub fn sources(
             .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
             .filter(|(_, p)| p.is_dir())
             .collect();
-        ids.sort_by_key(|(id, _)| crate::corpus::rank(id));
+        ids.sort_by_key(|(id, _)| atlas_format::conventions::rank(id));
         for (id, root) in ids {
             let corpus = Corpus::scan(&root, &id)?;
             out.push(Source { id, corpus });
@@ -195,7 +195,7 @@ impl Index {
             let i = &self.images[s.image as usize];
             (
                 u8::from(i.corpus != SYSTEM),
-                crate::corpus::rank(&i.corpus),
+                atlas_format::conventions::rank(&i.corpus),
                 i.label.clone(),
                 s.at,
             )
@@ -325,15 +325,6 @@ fn key(digest: &str, corpus: &str, label: &str, sha: &str) -> String {
     atlas_shared::sha256(material.as_bytes())
 }
 
-/// The sha256 of `bytes` in hex, as [`Image::sha256`] records it.
-pub fn sha256(bytes: &[u8]) -> String {
-    atlas_shared::sha256(bytes)
-}
-
-fn sha256_file(path: &Path) -> Result<String, String> {
-    atlas_shared::sha256_file(path)
-}
-
 /// One image's sites, from the cache or read. A failure to read the file is not kept; a failure to
 /// parse it is, since the same bytes fail the same way.
 fn entry(corpus: &str, label: &str, path: &Path, cache: Option<&Path>, digest: &str) -> Entry {
@@ -346,7 +337,7 @@ fn entry(corpus: &str, label: &str, path: &Path, cache: Option<&Path>, digest: &
         return failed(e);
     }
     // Hashed as it is read, so an image whose entry is cached is never held whole.
-    let sha256 = match sha256_file(path) {
+    let sha256 = match atlas_shared::sha256_file(path) {
         Ok(s) => s,
         Err(e) => return failed(e),
     };

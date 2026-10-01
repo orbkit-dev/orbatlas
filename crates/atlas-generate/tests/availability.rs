@@ -11,9 +11,9 @@ use std::sync::OnceLock;
 
 mod support;
 
+use atlas_format::firmware;
 use atlas_generate::availability::{self, availability};
 use atlas_generate::roots;
-use atlas_shared::firmware;
 use serde_json::Value;
 
 const LIBRARY: &str = "libSceTiny";
@@ -53,7 +53,11 @@ impl Drop for Scratch {
 // --- the committed file, over the one reference root ------------------------------------------------
 
 fn committed() -> Value {
-    let roots = roots::of_platform(&root().join("measured"), firmware::REFERENCE).expect("roots");
+    let roots = roots::of_platform(
+        &root().join("measured"),
+        atlas_format::conventions::REFERENCE,
+    )
+    .expect("roots");
     let doc = availability(
         &roots,
         &atlas_generate::generate::measured_libraries(&root().join("measured")),
@@ -206,7 +210,8 @@ fn over(newer: &Value, older: Option<&Value>) -> Value {
         )
         .expect("write");
     }
-    let roots = roots::of_platform(&s.join("measured"), firmware::REFERENCE).expect("roots");
+    let roots = roots::of_platform(&s.join("measured"), atlas_format::conventions::REFERENCE)
+        .expect("roots");
     let doc =
         availability(&roots, &[LIBRARY.into()], None, firmware::ROWS, "ps4").expect("availability");
     // The rendering is the document, one export a line.

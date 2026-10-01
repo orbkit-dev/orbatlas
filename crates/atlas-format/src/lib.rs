@@ -20,12 +20,13 @@
 
 pub mod callers;
 pub mod compare;
+pub mod conventions;
+pub mod facts;
+pub mod firmware;
 pub mod hardware;
+pub mod images;
 pub mod measured;
+pub mod roots;
+pub mod runs;
 pub mod schema;
 pub mod validate;
-
-/// A console's runs under hardware/: the manifests, the run ids and the calls each declares.
-/// ⚠ Still atlas-shared's (its lib.rs is hashed into the measuring digest); it moves here in the
-/// digest batch (ATL-7.7).
-pub use atlas_shared::runs;

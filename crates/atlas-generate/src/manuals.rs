@@ -809,7 +809,7 @@ pub fn declared_beside(
     external: &Path,
     except: Option<&str>,
 ) -> Result<BTreeSet<String>, String> {
-    let roots = crate::roots::of_platform(measured_dir, atlas_shared::firmware::REFERENCE)?;
+    let roots = crate::roots::of_platform(measured_dir, atlas_format::conventions::REFERENCE)?;
     let newest = roots
         .last()
         .map_or_else(|| measured_dir.to_path_buf(), |r| r.dir.clone());
