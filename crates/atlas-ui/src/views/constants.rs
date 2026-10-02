@@ -82,7 +82,8 @@ pub struct ConstantsView {
     chosen: bool,
     pub filter: Filter,
     search: String,
-    dialog: MakeSet,
+    /// The dialog that makes a set; public for a test's control (ATL-21).
+    pub dialog: MakeSet,
     opening: Option<Opening>,
     removing: bool,
 }

@@ -93,6 +93,13 @@ impl SourceFormState {
         self.form = Some((rev, answer));
     }
 
+    /// Whether the form's answer is still Loading.
+    pub fn loading(&self) -> bool {
+        self.form
+            .as_ref()
+            .is_some_and(|(_, a)| crate::cache::loading(a))
+    }
+
     pub fn form(&self) -> Option<&SourceForm> {
         match &self.form {
             Some((_, Ok(f))) => Some(f),
@@ -566,6 +573,11 @@ impl SourceChoice {
         if self.of != of || self.offered != offered {
             *self = SourceChoice::new(of, offered);
         }
+    }
+
+    /// Whether the form is open and its answer still Loading: the source is not known yet.
+    pub fn loading(&self) -> bool {
+        self.form.as_ref().is_some_and(SourceFormState::loading)
     }
 
     /// The source the edit writes and the parts it backs too: the form's pick where it is open,

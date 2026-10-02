@@ -7,9 +7,9 @@
 
 mod support;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atlas_api::{FunctionId, PageId};
 use atlas_fake::{Fake, Recording};
@@ -80,19 +80,7 @@ fn slow(fake: Fake, dock: DockState<Tab>, first: FunctionId, record_first: bool)
 impl Slow {
     /// Frames until nothing shows Loading and nothing reached the project for three delays.
     fn quiet(&mut self) {
-        let start = Instant::now();
-        let mut last = (self.asked.load(Ordering::SeqCst), Instant::now());
-        while start.elapsed() < Duration::from_secs(90) {
-            self.h.run_steps(1);
-            std::thread::sleep(Duration::from_millis(20));
-            let now = self.asked.load(Ordering::SeqCst);
-            if now != last.0 {
-                last = (now, Instant::now());
-            } else if last.1.elapsed() > SLOW * 3 && !has(&self.h, "Loading…") {
-                return;
-            }
-        }
-        panic!("still asking after 90 s");
+        support::probe::quiet(&mut self.h, &self.asked, SLOW);
     }
 
     fn pick(&mut self, f: FunctionId) {

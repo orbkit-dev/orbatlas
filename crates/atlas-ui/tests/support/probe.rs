@@ -3,10 +3,12 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atlas_api::*;
 use atlas_fake::Fake;
+use atlas_ui::AtlasUi;
+use egui_kittest::Harness;
 
 pub struct Probe {
     pub inner: Fake,
@@ -32,6 +34,33 @@ impl Probe {
             std::thread::sleep(self.delay);
         }
     }
+}
+
+/// Frames until nothing shows Loading and nothing reached the project for three delays.
+pub fn quiet(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration) {
+    wait(h, asked, delay, true);
+}
+
+/// Frames until nothing reached the project for three delays, whatever shows Loading: a control
+/// that leaves a Loading… said waits so.
+pub fn settle(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration) {
+    wait(h, asked, delay, false);
+}
+
+fn wait(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration, unloaded: bool) {
+    let start = Instant::now();
+    let mut last = (asked.load(Ordering::SeqCst), Instant::now());
+    while start.elapsed() < Duration::from_secs(90) {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+        let now = asked.load(Ordering::SeqCst);
+        if now != last.0 {
+            last = (now, Instant::now());
+        } else if last.1.elapsed() > delay * 3 && !(unloaded && super::has(h, "Loading…")) {
+            return;
+        }
+    }
+    panic!("still asking after 90 s");
 }
 
 macro_rules! via {

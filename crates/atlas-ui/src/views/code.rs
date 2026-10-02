@@ -76,6 +76,23 @@ struct Menu {
     rect: Option<Rect>,
 }
 
+/// What a queued action runs again: a token action, or a call card's click that follows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Again {
+    Act(Action, TokenAt),
+    Follow(CallAt),
+}
+
+/// An action clicked while its answer was Loading (ATL-21): run again each frame until it answers,
+/// dropped once the revision or the selection it was clicked on is no longer the one shown.
+#[derive(Clone, Debug)]
+struct Queued {
+    again: Again,
+    rev: Revision,
+    function: Option<FunctionId>,
+    token: Option<TokenAt>,
+}
+
 /// The view's own menu, on a right click away from a token.
 struct ViewMenu {
     pos: Pos2,
@@ -182,6 +199,10 @@ pub struct CodeView {
     rects: Vec<(TokenPos, Rect)>,
     /// The text the view last put on the clipboard.
     pub copied: Option<String>,
+    /// The actions clicked while their answer was Loading, one per action (ATL-21).
+    queued: Vec<Queued>,
+    /// Whether such an action is queued; a test turns it off as its control.
+    pub queue: bool,
 }
 
 impl Default for CodeView {
@@ -211,6 +232,8 @@ impl Default for CodeView {
             anchor: None,
             rects: Vec::new(),
             copied: None,
+            queued: Vec::new(),
+            queue: true,
         }
     }
 }
@@ -455,14 +478,17 @@ impl CodeView {
     }
 
     /// Where a call leads, gone to: another function, the way back kept; or a line of this one.
+    /// Whether its answer is still Loading.
     fn follow(
         &mut self,
         at: CallAt,
         atlas: &dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
-    ) {
-        match atlas.follow(atlas.revision(), self.view, &at) {
+    ) -> bool {
+        let answer = atlas.follow(atlas.revision(), self.view, &at);
+        let loading = crate::cache::loading(&answer);
+        match answer {
             Ok(Followed::Place { function, message }) => {
                 self.back.push(Place {
                     function: at.function.clone(),
@@ -486,6 +512,60 @@ impl CodeView {
                 *status = Some(format!("line {}", line + 1));
             }
             Err(r) => *status = Some(r.to_string()),
+        }
+        loading
+    }
+
+    /// `again` queued to run once its answer is in, in place of one queued for the same action.
+    fn enqueue(&mut self, again: Again, rev: Revision, sel: &Selection) {
+        if !self.queue {
+            return;
+        }
+        let same = |q: &Queued| match (&q.again, &again) {
+            (Again::Act(a, _), Again::Act(b, _)) => a == b,
+            (Again::Follow(_), Again::Follow(_)) => true,
+            _ => false,
+        };
+        self.queued.retain(|q| !same(q));
+        self.queued.push(Queued {
+            again,
+            rev,
+            function: sel.function.clone(),
+            token: sel.token.clone(),
+        });
+    }
+
+    /// How many actions clicked are waiting for their answer.
+    pub fn queued(&self) -> usize {
+        self.queued.len()
+    }
+
+    /// The actions queued run again: each one whose revision and selection are still the ones
+    /// shown, queued again by itself while its answer is Loading; the others dropped.
+    fn run_queued(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        ctx: &egui::Context,
+        status: &mut Option<String>,
+    ) {
+        let rev = atlas.revision();
+        for q in std::mem::take(&mut self.queued) {
+            // The Loading… it said: said again below while it still is, gone once it is dropped.
+            if status.as_deref() == Some(&Refusal::Loading.to_string()) {
+                *status = None;
+            }
+            if q.rev != rev || q.function != sel.function || q.token != sel.token {
+                continue;
+            }
+            match q.again {
+                Again::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
+                Again::Follow(at) => {
+                    if self.follow(at.clone(), atlas, sel, status) {
+                        self.enqueue(Again::Follow(at), rev, sel);
+                    }
+                }
+            }
         }
     }
 
@@ -762,6 +842,7 @@ impl CodeView {
             status,
         );
 
+        self.run_queued(atlas, sel, &ctx, status);
         self.dialogs(&ctx, t, atlas, sel, status);
     }
 
@@ -1031,7 +1112,9 @@ impl CodeView {
         if let Some(at) = follow_card {
             self.card = None;
             self.hover = None;
-            self.follow(at, atlas, sel, status);
+            if self.follow(at.clone(), atlas, sel, status) {
+                self.enqueue(Again::Follow(at), rev, sel);
+            }
         }
     }
 
@@ -1252,11 +1335,17 @@ impl CodeView {
             function: token.function.clone(),
             storage: storage.clone(),
         };
+        // Whether the answer the action needs is still Loading: it is queued, not dropped.
+        let mut loading = false;
+        let mut refused = |r: Refusal, status: &mut Option<String>| {
+            loading = matches!(r, Refusal::Loading);
+            *status = Some(r.to_string());
+        };
         match (action, &tok.subject) {
             (Action::Customize, Some(Subject::Local { storage })) => {
                 match atlas.customize_form(rev, &local_of(storage)) {
                     Ok(form) => self.customize = Some(Customize::new(form, rev)),
-                    Err(r) => *status = Some(r.to_string()),
+                    Err(r) => refused(r, status),
                 }
             }
             (Action::Uses, Some(Subject::Local { storage })) => {
@@ -1265,7 +1354,7 @@ impl CodeView {
                         *status = Some(format!("{}: {} line(s)", form.name, form.uses.len()));
                         self.uses = form.uses;
                     }
-                    Err(r) => *status = Some(r.to_string()),
+                    Err(r) => refused(r, status),
                 }
             }
             (Action::Value, Some(Subject::Local { storage })) => {
@@ -1281,13 +1370,13 @@ impl CodeView {
                     Ok(form) => {
                         self.value = ValueDialog::new(token.function.clone(), k, v, &all, form, rev)
                     }
-                    Err(r) => *status = Some(r.to_string()),
+                    Err(r) => refused(r, status),
                 }
             }
             (Action::Global, Some(Subject::Global { .. })) => {
                 match atlas.global_proposal(rev, &token) {
                     Ok(p) => self.global = Some(GlobalDialog::new(token.function.clone(), p, rev)),
-                    Err(r) => *status = Some(r.to_string()),
+                    Err(r) => refused(r, status),
                 }
             }
             (Action::Card, Some(Subject::Call { call })) => {
@@ -1317,7 +1406,7 @@ impl CodeView {
                     line: token.line,
                     call,
                 };
-                self.follow(at, atlas, sel, status);
+                loading = self.follow(at, atlas, sel, status);
             }
             (Action::Name, Some(Subject::Call { call })) => {
                 let target = lines
@@ -1341,6 +1430,9 @@ impl CodeView {
                 *status = Some(format!("copied {:?}", tok.text));
             }
             (other, _) => *status = Some(format!("{other:?}: not in atlas-ui yet")),
+        }
+        if loading {
+            self.enqueue(Again::Act(action, token), rev, sel);
         }
     }
 }

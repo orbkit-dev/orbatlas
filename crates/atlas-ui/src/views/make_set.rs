@@ -44,7 +44,13 @@ pub struct MakeSet {
     source: Option<SourceChoice>,
     /// The last refusal: the field it is about, and why.
     refusal: Option<(Option<String>, String)>,
+    /// Make enabled while what the edit carries is Loading, and the family's source dropped when
+    /// it is: a test turns it on as its control (ATL-21).
+    pub early: bool,
 }
+
+/// What Make waits for while the family or the source is Loading.
+pub const READING: &str = "reading the family…";
 
 /// What the dialog did when it closed with an edit.
 pub struct Made {
@@ -93,6 +99,7 @@ impl MakeSet {
                 .and_then(|t| d.make.targets.iter().position(|(x, _)| x == t)),
             source: None,
             refusal: None,
+            early: self.early,
         };
     }
 
@@ -104,6 +111,7 @@ impl MakeSet {
             about: format!("in {library}"),
             kind: Some(SetKind::Enum),
             tree: "11".into(),
+            early: self.early,
             ..MakeSet::default()
         };
     }
@@ -114,6 +122,25 @@ impl MakeSet {
             header: self.header.trim().into(),
             prefix: self.prefix.trim().into(),
         }
+    }
+
+    /// Whether anything the edit would carry is still Loading: the family's yield, which holds
+    /// its source, or the source form of the person's own values.
+    fn reading(&self, atlas: &dyn Atlas) -> bool {
+        if self.own {
+            return self.source.as_ref().is_some_and(SourceChoice::loading);
+        }
+        let family = self.family();
+        if family.header.is_empty() || family.prefix.is_empty() {
+            return false;
+        }
+        let y = atlas.constant_family(
+            atlas.revision(),
+            &self.library,
+            &family,
+            self.argument.as_ref(),
+        );
+        crate::cache::loading(&y)
     }
 
     /// The refusal about `field`, drawn under it.
@@ -263,14 +290,22 @@ impl MakeSet {
             .target
             .and_then(|i| self.targets.get(i))
             .map(|(_, w)| w.clone());
+        let reading = !self.early && self.reading(atlas);
+        if reading {
+            ui.label(RichText::new(READING).color(t.dim));
+        }
         ui.horizontal_wrapped(|ui| {
             let mut act = None;
             if let Some(words) = &bind {
-                if ui.button(format!("Make and bind to {words}")).clicked() {
+                let make = egui::Button::new(format!("Make and bind to {words}"));
+                if ui.add_enabled(!reading, make).clicked() {
                     act = Some(Act::Make { bind: true });
                 }
             }
-            if ui.button("Make").clicked() {
+            if ui
+                .add_enabled(!reading, egui::Button::new("Make"))
+                .clicked()
+            {
                 act = Some(Act::Make { bind: false });
             }
             if ui.button("Cancel").clicked() {
@@ -527,10 +562,21 @@ impl MakeSet {
         } else {
             let family = self.family();
             let rev = atlas.revision();
-            let source: Option<Source> = atlas
-                .constant_family(rev, &self.library, &family, self.argument.as_ref())
-                .ok()
-                .and_then(|y| y.source);
+            let y = atlas.constant_family(rev, &self.library, &family, self.argument.as_ref());
+            let source: Option<Source> = match y {
+                Ok(y) => y.source,
+                // The control's old way: an answer not in yet is taken as no source.
+                Err(_) if self.early => None,
+                // Never sent without the family's source: Make waits for it.
+                Err(Refusal::Loading) => {
+                    self.refusal = Some((None, READING.into()));
+                    return None;
+                }
+                Err(r) => {
+                    self.refuse(r);
+                    return None;
+                }
+            };
             (Some(family), Vec::new(), source)
         };
         let set = self.name.trim().to_string();
