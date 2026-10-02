@@ -332,6 +332,20 @@ pub struct Step {
     /// What progress leaves out as not applicable.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Its value's best proposal, taken in one click from the Steps list (ATL-22).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<StepTake>,
+}
+
+/// A step's best proposal (ATL-22): the value, where it comes from, and the one edit that takes
+/// it with its source: ps4libdoc's name hashing to the NID (its NID is its evidence, as
+/// [`Edit::FunctionName`] says), or a parameter's first suggestion ([`Edit::TakeSuggestion`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepTake {
+    pub value: String,
+    /// Where it comes from, in words: ps4libdoc's file and firmware, a suggestion's origins.
+    pub from: Vec<String>,
+    pub edit: Edit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

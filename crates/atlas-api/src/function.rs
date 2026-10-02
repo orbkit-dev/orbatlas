@@ -326,6 +326,10 @@ pub struct FillIn {
     /// The first name the parameter's argument flow proposes, where one does (ATL-6).
     #[serde(default)]
     pub flow: Option<String>,
+    /// The step's best proposal, as its row in the Steps list offers it (ATL-22): the name step's
+    /// field is prefilled with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<crate::StepTake>,
 }
 
 /// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.

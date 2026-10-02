@@ -862,3 +862,44 @@ fn libkernels_canary_reads_stack_chk_guard() {
     assert!(said.is_some_and(|w| w.contains("by a person")));
     assert!(guard(&wb, "__stack_chk_guard").is_none());
 }
+
+// --- ATL-22 -------------------------------------------------------------------------------------
+
+/// ATL-22: sceKernelGetProcessTime, which names/ does not name and ps4libdoc does, has its name
+/// step's proposal: ps4libdoc's name hashing to its NID, from libkernel's module table with the
+/// firmware listing it; taken, the step is done. The control: sceKernelMunmap, named already, has
+/// none.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
+    let s = Scratch::new("take");
+    let mut wb = open(&s);
+    let steps_of = |wb: &Workbench, n: &str| {
+        let marks = wb.marks();
+        atlas_app::steps::of(&wb.session, n, marks.function_progress(n), &wb.findings(n))
+    };
+    let time = nid("sceKernelGetProcessTime");
+    let st = steps_of(&wb, &time);
+    let take = st.steps[0].take.clone().expect("the name's proposal");
+    assert_eq!(take.value, "sceKernelGetProcessTime");
+    assert!(
+        take.from
+            .iter()
+            .any(|x| x.contains("libkernel") && x.contains("firmware")),
+        "{:?}",
+        take.from
+    );
+    eprintln!(
+        "sceKernelGetProcessTime: Take {} — {:?}",
+        take.value, take.from
+    );
+    let munmap = nid("sceKernelMunmap");
+    assert!(steps_of(&wb, &munmap)
+        .steps
+        .iter()
+        .all(|x| x.take.is_none()));
+    wb.session.name_function(&time, &take.value).expect("named");
+    let st = steps_of(&wb, &time);
+    assert_eq!(st.steps[0].state, atlas_app::steps::State::Done);
+    assert!(st.steps[0].take.is_none());
+}

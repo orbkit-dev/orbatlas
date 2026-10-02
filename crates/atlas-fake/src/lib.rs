@@ -375,6 +375,50 @@ impl Fake {
             }
         }
         self.recording.function_views.apply(edit);
+        self.took(edit);
+    }
+
+    /// ATL-22: a step's best proposal taken is gone from its row and its Fill in; a function
+    /// named has its name step done.
+    fn took(&mut self, edit: &Edit) {
+        let function = match edit {
+            Edit::FunctionName { function, .. } | Edit::TakeSuggestion { function, .. } => function,
+            _ => return,
+        };
+        for steps in self
+            .recording
+            .steps
+            .iter_mut()
+            .filter(|s| s.function == *function)
+        {
+            for step in &mut steps.steps {
+                if step.take.as_ref().is_some_and(|t| t.edit == *edit) {
+                    step.take = None;
+                }
+                if let (Edit::FunctionName { name, .. }, "name") = (edit, step.kind.as_str()) {
+                    step.take = None;
+                    step.state = atlas_api::StepState::Done;
+                    step.text = format!("{name} — hashes to {}", function.function);
+                }
+            }
+            if let Edit::FunctionName { name, .. } = edit {
+                steps.name.clone_from(name);
+            }
+            steps.done = steps
+                .steps
+                .iter()
+                .filter(|s| s.state == atlas_api::StepState::Done)
+                .count();
+        }
+        for (at, fill) in &mut self.recording.function_views.fill_ins {
+            let Ok(fill) = fill else { continue };
+            let named = matches!(edit, Edit::FunctionName { .. });
+            if at.function == *function
+                && (named || fill.take.as_ref().is_some_and(|t| t.edit == *edit))
+            {
+                fill.take = None;
+            }
+        }
     }
 
     /// The tokens printing one value of a merged variable renamed: that value alone.

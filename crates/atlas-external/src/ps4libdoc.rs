@@ -472,6 +472,8 @@ pub struct Known {
     /// Ranges over `source.json`'s firmware order; `None` when the name comes only from ps4libdoc's
     /// list of known names and no dump lists the export.
     pub firmware: Option<String>,
+    /// The file of external/ps4libdoc it is read from, relative to it (ATL-22).
+    pub file: String,
 }
 
 /// Names for the NIDs `library` exports: from the transposed module at `source_path` (a console
@@ -483,7 +485,8 @@ pub fn known_names(
     external: &Path,
 ) -> Result<BTreeMap<String, Known>, String> {
     let mut out = BTreeMap::new();
-    let module_file = external.join(format!("{}.json", source_path.trim_start_matches('/')));
+    let module = format!("{}.json", source_path.trim_start_matches('/'));
+    let module_file = external.join(&module);
     if let Ok(text) = std::fs::read_to_string(&module_file) {
         let doc: Table = read_json(&module_file, &text)?;
         for lib in &doc.libraries {
@@ -500,6 +503,7 @@ pub fn known_names(
                         Known {
                             name: name.clone(),
                             firmware: row.firmware.clone(),
+                            file: module.clone(),
                         },
                     );
                 }
@@ -516,6 +520,7 @@ pub fn known_names(
                     Known {
                         name: name.to_string(),
                         firmware: None,
+                        file: "known-names.json".into(),
                     },
                 );
             }

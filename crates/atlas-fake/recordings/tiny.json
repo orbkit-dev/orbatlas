@@ -14556,7 +14556,21 @@
           "position": null,
           "form": true,
           "open": [],
-          "notes": []
+          "notes": [],
+          "take": {
+            "value": "sceTinyPassesSecond",
+            "from": [
+              "ps4libdoc: external/ps4libdoc/known-names.json, its list of known names; no firmware dump lists it; it hashes to 1ZoQ5gVVHjk"
+            ],
+            "edit": {
+              "edit": "function_name",
+              "function": {
+                "library": "libSceTiny",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "name": "sceTinyPassesSecond"
+            }
+          }
         },
         {
           "label": "returns",
@@ -16011,6 +16025,37 @@
       },
       {
         "Ok": "errors set, citing reading libSceTiny.sprx 0x0"
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "name": "sceTinyPassesSecond"
+      },
+      {
+        "Ok": "set"
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "name": "sceTinyPassesSecondWrong"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "name",
+            "why": "\"sceTinyPassesSecondWrong\" hashes to Kv3dI5h8AG4, not 1ZoQ5gVVHjk: that is not this function's name"
+          }
+        }
       }
     ],
     [
@@ -18750,6 +18795,27 @@
             "parts": [
               "functions Zvyo9tPRsR8 errors",
               "functions Zvyo9tPRsR8 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "name": "sceTinyPassesSecond"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions 1ZoQ5gVVHjk function"
             ]
           }
         ]
@@ -29523,7 +29589,21 @@
             "see_also": null,
             "ready": null,
             "suggestions": [],
-            "flow": null
+            "flow": null,
+            "take": {
+              "value": "sceTinyPassesSecond",
+              "from": [
+                "ps4libdoc: external/ps4libdoc/known-names.json, its list of known names; no firmware dump lists it; it hashes to 1ZoQ5gVVHjk"
+              ],
+              "edit": {
+                "edit": "function_name",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "1ZoQ5gVVHjk"
+                },
+                "name": "sceTinyPassesSecond"
+              }
+            }
           }
         }
       ],

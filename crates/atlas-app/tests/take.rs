@@ -1,0 +1,248 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-22: a step whose value has a best proposal carries it, with the one edit that takes it:
+//! ps4libdoc's name hashing to the NID for a function with no names entry, the first suggestion
+//! for an argument the entry does not name. Taken, it is one edit and one undo step. Over a
+//! project of atlas_app::tiny of this test's own. Every check with its control.
+
+mod support;
+
+use std::path::PathBuf;
+
+use atlas_api::{Atlas, Command, Edit, FunctionId, Refusal, StepAt, StepState, Steps};
+use atlas_app::tiny;
+
+/// The project, built in a directory of this test's own.
+fn project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("atlas-app-take-{tag}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let out = dir.join("build");
+    let (flags, also) = tiny::flags();
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let apart = out.join("unmeasured");
+    let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
+    let modules = tiny::Modules {
+        tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
+        caller: sce(support::sce_module::build_caller(&out)),
+        unmeasured: sce(support::sce_module::build_exporting_as(
+            &apart,
+            &[],
+            &[],
+            tiny::TINY_UNMEASURED,
+        )),
+        outer: sce(support::sce_module::build_caller_as(
+            &apart,
+            tiny::TINY_OUTER,
+            tiny::TINY_UNMEASURED,
+        )),
+    };
+    tiny::build(&dir, &modules, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    dir
+}
+
+/// ⚠ One test: a project open is the working directory (atlas_app::tiny), so the two run in turn.
+#[test]
+fn a_step_s_best_proposal_is_taken_in_one_edit() {
+    a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo();
+    an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step();
+}
+
+fn f(name: &str) -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(name),
+    }
+}
+
+fn steps(app: &atlas_app::api::App, f: &FunctionId) -> Steps {
+    app.steps(app.revision(), f)
+        .unwrap_or_else(|r| panic!("{r}"))
+}
+
+fn run(app: &mut atlas_app::api::App, edit: Edit) -> Result<String, Refusal> {
+    let against = app.revision();
+    app.command(Command { against, edit }).map(|a| a.message)
+}
+
+fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
+    let dir = project("name");
+    let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    let second = f(tiny::TINY_FUNCTION);
+
+    // ps4libdoc's name, on the name step: the edit names the function, and says where it is from.
+    let s = steps(&app, &second);
+    let name = &s.steps[0];
+    assert_eq!(name.kind, "name");
+    let take = name.take.clone().expect("the name step's proposal");
+    assert_eq!(take.value, tiny::TINY_FUNCTION);
+    assert_eq!(
+        take.edit,
+        Edit::FunctionName {
+            function: second.clone(),
+            name: tiny::TINY_FUNCTION.into()
+        }
+    );
+    assert!(
+        take.from.iter().any(|x| x.contains("ps4libdoc")
+            && x.contains("known-names.json")
+            && x.contains(&second.function)),
+        "{:?}",
+        take.from
+    );
+    // Its Fill in carries the same proposal.
+    let fill = app
+        .fill_in(
+            app.revision(),
+            &StepAt {
+                function: second.clone(),
+                step: 0,
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(fill.take.as_ref(), Some(&take));
+    // No argument proposal before the names entry the parameters hang on.
+    assert!(s
+        .steps
+        .iter()
+        .filter(|x| x.kind == "param")
+        .all(|x| x.take.is_none()));
+    // Control: a function ps4libdoc does not know has no proposal anywhere.
+    let unknown = app
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .find(|g| {
+            g.library == tiny::TINY
+                && steps(&app, g)
+                    .steps
+                    .first()
+                    .is_some_and(|x| x.text == "unnamed")
+        })
+        .expect("a function ps4libdoc does not name");
+    assert!(steps(&app, &unknown).steps.iter().all(|x| x.take.is_none()));
+    // Control: a function named already has no proposal for its name.
+    let paged = steps(&app, &f(tiny::TINY_PAGE));
+    assert!(paged.steps.iter().all(|x| x.take.is_none()), "{paged:?}");
+
+    // Taken: one edit, the name step done, its proposal gone; one undo restores it.
+    let before = app.history(app.revision()).expect("history").undo.len();
+    run(&mut app, take.edit.clone()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        app.history(app.revision()).expect("history").undo.len(),
+        before + 1
+    );
+    let s = steps(&app, &second);
+    assert_eq!(s.steps[0].state, StepState::Done);
+    assert!(s.steps[0].take.is_none());
+    assert_eq!(s.name, tiny::TINY_FUNCTION);
+
+    // Control: the entry just written holds no parameter, so no suggestion is offered to take
+    // into one.
+    assert!(s.steps.iter().all(|x| x.take.is_none()), "{s:?}");
+
+    // One undo: the name's proposal back.
+    run(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    let s = steps(&app, &second);
+    assert_eq!(s.steps[0].take.as_ref(), Some(&take));
+    assert_ne!(s.steps[0].state, StepState::Done);
+
+    // Control: a name that does not hash to the NID is refused at the name field.
+    let wrong = run(
+        &mut app,
+        Edit::FunctionName {
+            function: second.clone(),
+            name: format!("{}Wrong", tiny::TINY_FUNCTION),
+        },
+    );
+    assert!(
+        matches!(&wrong, Err(Refusal::Refused { field: Some(f), .. }) if f == "name"),
+        "{wrong:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The names file of the project with sceTinyTakesPath's parameter left unnamed, its type kept.
+fn unnamed_path(dir: &std::path::Path) {
+    let file = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}"));
+    let named = r#"{"name": "path", "type": "const char *", "sources": [{"for": ["name", "type"]"#;
+    assert_eq!(text.matches(named).count(), 1, "{text}");
+    let unnamed = r#"{"type": "const char *", "sources": [{"for": ["type"]"#;
+    std::fs::write(&file, text.replace(named, unnamed)).unwrap_or_else(|e| panic!("{e}"));
+}
+
+fn an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step() {
+    let dir = project("param");
+    let paged = f(tiny::TINY_PAGE);
+    // Control first: named, the parameter's step has no proposal.
+    {
+        let app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+        let s = steps(&app, &paged);
+        assert!(s.steps.iter().all(|x| x.take.is_none()), "{s:?}");
+    }
+    unnamed_path(&dir);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+    let s = steps(&app, &paged);
+    let arg = s
+        .steps
+        .iter()
+        .find(|x| x.take.is_some())
+        .expect("the unnamed parameter's proposal");
+    assert_eq!((arg.kind.as_str(), arg.position), ("param", Some(0)));
+    let p = arg.take.clone().expect("the proposal");
+    assert_eq!(p.value, "path");
+    assert_eq!(
+        p.edit,
+        Edit::TakeSuggestion {
+            function: paged.clone(),
+            index: 0,
+            rank: 1
+        }
+    );
+    assert!(p.from.iter().any(|x| x.contains("FreeBSD")), "{:?}", p.from);
+    // The same suggestion its Fill in lists first.
+    let fill = app
+        .fill_in(
+            app.revision(),
+            &StepAt {
+                function: paged.clone(),
+                step: s.steps.iter().position(|x| x == arg).expect("its index"),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        fill.suggestions.first().map(|x| x.name.as_str()),
+        Some("path")
+    );
+
+    let before = app.history(app.revision()).expect("history").undo.len();
+    run(&mut app, p.edit.clone()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        app.history(app.revision()).expect("history").undo.len(),
+        before + 1
+    );
+    let s = steps(&app, &paged);
+    let named = s
+        .steps
+        .iter()
+        .find(|x| x.kind == "param" && x.position == Some(0))
+        .expect("the parameter's step");
+    assert!(named.take.is_none(), "{named:?}");
+    assert!(named.text.starts_with("path"), "{}", named.text);
+    // Its source is the suggestion's own: FreeBSD's page, on the name.
+    let d = app
+        .declaration(app.revision(), &paged)
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert!(
+        d.sources.iter().any(|c| c.kind == "freebsd"),
+        "{:?}",
+        d.sources
+    );
+    run(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    let s = steps(&app, &paged);
+    assert!(s.steps.iter().any(|x| x.take.as_ref() == Some(&p)));
+    std::fs::remove_dir_all(&dir).ok();
+}

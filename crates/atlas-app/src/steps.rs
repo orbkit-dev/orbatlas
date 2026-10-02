@@ -164,6 +164,25 @@ pub struct Step {
     /// where one is bound or callers pass constants.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub values: Option<crate::constants::ArgValues>,
+    /// Its value's best proposal, where one is and the step is still to do (ATL-22).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub take: Option<Take>,
+}
+
+/// A step's best proposal (ATL-22): the value, where it comes from in words, and what takes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Take {
+    pub value: String,
+    pub from: Vec<String>,
+    pub taking: Taking,
+}
+
+/// What takes a [`Take`]: the function's name, or suggestion `rank` of an argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Taking {
+    Name,
+    Suggestion { position: usize, rank: usize },
 }
 
 /// A function's steps, and where it stands as progress says.
@@ -489,6 +508,52 @@ impl FunctionSteps<'_> {
                 (Kind::Param, Some(p)) => crate::constants::arg_values(self.session, self.nid, p),
                 _ => None,
             },
+            take: self.take(kind, position),
+        }
+    }
+
+    /// The best proposal of a step still to do (ATL-22): ps4libdoc's name for a function with no
+    /// names entry, which hashes to its NID ([`Session::known_name`] holds no other); the first
+    /// suggestion for a parameter the names entry holds and does not name.
+    fn take(&self, kind: Kind, position: Option<usize>) -> Option<Take> {
+        match (kind, position) {
+            (Kind::Name, _) if self.names_entry.is_none() && !self.linked => {
+                let k = self.session.known_name(self.nid)?;
+                let firmware = match &k.firmware {
+                    Some(f) => format!("firmware {f}"),
+                    None => "its list of known names; no firmware dump lists it".to_string(),
+                };
+                Some(Take {
+                    value: k.name.clone(),
+                    from: vec![format!(
+                        "ps4libdoc: external/ps4libdoc/{}, {firmware}; it hashes to {}",
+                        k.file, self.nid
+                    )],
+                    taking: Taking::Name,
+                })
+            }
+            (Kind::Param, Some(p)) => {
+                // Only a parameter the entry holds and does not name: a suggestion is taken
+                // into it (Session::take_suggestion), never into one it lacks.
+                let (param, _) = self
+                    .params
+                    .iter()
+                    .zip(self.positions)
+                    .find(|(_, at)| **at == Some(p as u64))?;
+                if param["name"].is_string() {
+                    return None;
+                }
+                let best = self.session.suggestions(self.nid, p).into_iter().next()?;
+                Some(Take {
+                    from: best.backing.iter().map(|b| b.cited.label.clone()).collect(),
+                    value: best.name,
+                    taking: Taking::Suggestion {
+                        position: p,
+                        rank: best.rank,
+                    },
+                })
+            }
+            _ => None,
         }
     }
 
@@ -735,6 +800,7 @@ pub fn step(kind: Kind, label: impl Into<String>, text: impl Into<String>, state
         cited: Vec::new(),
         libc: None,
         values: None,
+        take: None,
     }
 }
 

@@ -718,6 +718,19 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
             _ => {}
         }
     }
+    // ATL-22: every step's best proposal taken from its row; a name taken so, misspelt at the
+    // field, is refused.
+    for steps in &r.steps {
+        for t in steps.steps.iter().filter_map(|s| s.take.as_ref()) {
+            add(t.edit.clone());
+            if let Edit::FunctionName { function, name } = &t.edit {
+                add(Edit::FunctionName {
+                    function: function.clone(),
+                    name: format!("{name}Wrong"),
+                });
+            }
+        }
+    }
     // A name hashing to the NID, and one that does not.
     let paged = f(tiny::TINY_PAGE);
     for name in [

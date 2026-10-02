@@ -4,10 +4,10 @@
 
 use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
-    Declaration, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor, FunctionId,
-    Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused, Refusal, Reuse,
-    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, Steps, Suggested, TextAsk,
-    Typed,
+    Declaration, Edit, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor,
+    FunctionId, Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused, Refusal, Reuse,
+    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, StepTake, Steps, Suggested,
+    TextAsk, Typed,
 };
 use atlas_choices::entries::Entry;
 use atlas_generate::libc_report::LibcDeclared;
@@ -125,6 +125,7 @@ pub fn steps(function: &FunctionId, s: &crate::steps::Steps) -> Steps {
                 form: x.form,
                 open: x.open.iter().map(open).collect(),
                 notes: x.notes.clone(),
+                take: x.take.as_ref().map(|t| take(function, t)),
             })
             .collect(),
         done: s.done,
@@ -133,6 +134,26 @@ pub fn steps(function: &FunctionId, s: &crate::steps::Steps) -> Steps {
         group: group_id(s.group).into(),
         percent: s.percent.round() as u32,
         current: s.current,
+    }
+}
+
+/// A step's best proposal as atlas-api carries it: the one edit that takes it (ATL-22).
+pub fn take(function: &FunctionId, t: &crate::steps::Take) -> StepTake {
+    let edit = match t.taking {
+        crate::steps::Taking::Name => Edit::FunctionName {
+            function: function.clone(),
+            name: t.value.clone(),
+        },
+        crate::steps::Taking::Suggestion { position, rank } => Edit::TakeSuggestion {
+            function: function.clone(),
+            index: position,
+            rank: rank as u32,
+        },
+    };
+    StepTake {
+        value: t.value.clone(),
+        from: t.from.clone(),
+        edit,
     }
 }
 
@@ -523,6 +544,7 @@ pub fn fill_in(
         ready: None,
         suggestions: vec![],
         flow: None,
+        take: step.take.as_ref().map(|t| take(&at.function, t)),
     };
     if !fill.form {
         return Ok(fill);

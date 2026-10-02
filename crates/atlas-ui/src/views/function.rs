@@ -47,6 +47,9 @@ pub struct FunctionView {
     shown: Option<FunctionId>,
     /// A page typed to add under SEE ALSO.
     pub see_also: String,
+    /// A step's proposal taken (ATL-22): once the steps after the edit answer, the selection
+    /// moves to the next open step after this one of this function.
+    advance: Option<(FunctionId, usize)>,
 }
 
 impl FunctionView {
@@ -60,6 +63,39 @@ impl FunctionView {
             Some(i) if i < n => i,
             _ => steps.current.filter(|c| *c < n).unwrap_or(0),
         })
+    }
+
+    /// The first open step after `after`, else the first open one; `None` (the current) where
+    /// none is open.
+    pub fn next_open(steps: &Steps, after: usize) -> Option<usize> {
+        let open = |s: &atlas_api::Step| {
+            matches!(
+                s.state,
+                StepState::Current | StepState::Todo | StepState::Unsourced
+            )
+        };
+        let all = steps.steps.iter().enumerate();
+        all.clone()
+            .find(|(i, s)| *i > after && open(s))
+            .or_else(|| all.clone().find(|(_, s)| open(s)))
+            .map(|(i, _)| i)
+    }
+
+    /// A step's proposal taken (ATL-22): its one edit, its refusal kept under the list; taken, the
+    /// selection moves on once the steps answer again.
+    fn take(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        f: &FunctionId,
+        step: usize,
+        edit: Edit,
+        status: &mut Option<String>,
+    ) {
+        self.send(atlas, "take", edit, status);
+        if !self.carry_refused.contains_key("take") {
+            self.editing = None;
+            self.advance = Some((f.clone(), step));
+        }
     }
 
     /// The declaration as text, its marks left out: what Copy copies.
@@ -84,6 +120,7 @@ impl FunctionView {
             self.shown = Some(f.clone());
             self.editing = None;
             self.carry_refused.clear();
+            self.advance = None;
         }
         let rev = atlas.revision();
         let line = sel.line.clone();
@@ -104,6 +141,9 @@ impl FunctionView {
                         return;
                     }
                 };
+                if let Some((_, after)) = self.advance.take().filter(|(g, _)| *g == f) {
+                    sel.step = Self::next_open(&steps, after);
+                }
                 let shown = Self::step_shown(&steps, sel);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&steps.name).color(t.bright).strong());
@@ -118,14 +158,24 @@ impl FunctionView {
                     ui.label(RichText::new(format!("{}%", steps.percent)).color(t.green));
                 });
                 ui.spacing_mut().item_spacing.y = 2.0;
+                let mut took = None;
                 for (i, step) in steps.steps.iter().enumerate() {
-                    let r = step_row(ui, t, step, shown == Some(i));
+                    let (r, take) = step_row(ui, t, step, shown == Some(i));
                     if r.clicked() {
                         sel.step = Some(i);
                         self.editing = None;
                     }
+                    if let (true, Some(p)) = (take, &step.take) {
+                        took = Some((i, p.edit.clone()));
+                    }
                 }
                 ui.spacing_mut().item_spacing.y = 6.0;
+                if let Some((i, edit)) = took {
+                    self.take(atlas, &f, i, edit, status);
+                }
+                if let Some(why) = self.carry_refused.get("take") {
+                    ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+                }
                 let Some(i) = shown else {
                     ui.label(RichText::new("no steps").color(t.dim));
                     return;
@@ -313,6 +363,18 @@ impl FunctionView {
         if !fill.suggestions.is_empty() || fill.flow.is_some() {
             self.suggestions(ui, t, atlas, fill, status);
         }
+        // The name step's proposal (ATL-22): taken here as from its row; its field opens with it.
+        let name = fill.fields.iter().position(|x| x.of == FieldOf::Name);
+        if let (Some(p), Some(_)) = (&fill.take, name) {
+            ui.horizontal_wrapped(|ui| {
+                let words = format!("Take {}", p.value);
+                if ui.button(&words).on_hover_text(p.from.join("\n")).clicked() {
+                    let f = fill.at.function.clone();
+                    self.take(atlas, &f, fill.at.step, p.edit.clone(), status);
+                }
+                ui.label(RichText::new(p.from.join("; ")).size(t.small).color(t.dim));
+            });
+        }
         if let Some(a) = &fill.arity {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("measured").size(t.small).color(t.dim));
@@ -455,7 +517,12 @@ impl FunctionView {
                 let r = ui.add(egui::Button::new(RichText::new("change").size(t.small)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
                 if r.clicked() {
-                    self.open(fill, index, field.value.clone());
+                    // An empty name opens with the step's proposal (ATL-22).
+                    let text = match (&field.of, &fill.take) {
+                        (FieldOf::Name, Some(p)) if field.value.is_empty() => vec![p.value.clone()],
+                        _ => field.value.clone(),
+                    };
+                    self.open(fill, index, text);
                 }
             }
         });
