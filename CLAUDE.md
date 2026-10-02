@@ -8,6 +8,8 @@ depend on what, and the order of work.
   change that breaks one is wrong, whatever it fixes.
 - The front end must run and be tested without a backend, over `atlas-fake`.
 - No console binary and no data of anybody's enters this repository. Tests build their inputs.
+- ⚠ Tests never carry a real console's id (a user id, an account id, a serial) or a line copied from
+  a console's log; they use invented values of the same shape (ATL-9.11).
 - Every check is paired with a control that shows it failing when what it tests is taken away.
 - ps4-abi's working rules (measurement vs choice, report do not infer, provenance, pinned inputs)
   hold here too. They are carried over as the domain crates move.

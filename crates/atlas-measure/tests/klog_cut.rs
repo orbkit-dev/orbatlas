@@ -17,14 +17,14 @@ use serde_json::Value;
 /// A raw capture as the console's klog client saves it: the shell's lines around a run's, the id in
 /// both forms the harness prints it, and the same digits where they are not a user id.
 const RAW: &str = "\
-23:12:04.187 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]
-23:12:10.185 <118>sce.usinit  sceUserServiceInitialize rc 0x00000000   <- want 0x00000000
-23:12:10.185 <118>sce.users     rc 0/0, wrote [0, 16) = 16 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- want rc 0/0 and 16 bytes = 4 x int32
-23:12:10.185 <118>sce.users     0000: 00 1d ed 5e ff ff ff ff  12 34 56 78 ff ff ff ff  00 1d ed 5e aa aa aa aa  aa aa aa aa aa aa aa aa
-23:12:10.185 <118>sce.pad     scePadInit rc 0x00000000, user id 1592597760, handle 1592597760   <- want rc 0, a real user id (not -1), and a handle > 0
-23:12:10.185 <118>sce.pad2    scePadInit rc 0x00000000, user id -1, handle 62784768   <- want rc 0, a real user id (not -1)
-23:12:10.185 <118>sce.padstate  0000: 00 1d ed 5e 00 00 00 00  00 00 00 00 00 00 00 00  00 00 80 3f 00 00 00 00  00 00 00 00 00 00 00 00
-23:12:11.000 <118>[Shell/I] : not the harness's
+09:30:01.250 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]
+09:30:07.500 <118>sce.usinit  sceUserServiceInitialize rc 0x00000000   <- want 0x00000000
+09:30:07.500 <118>sce.users     rc 0/0, wrote [0, 16) = 16 bytes; 0 hole(s) totalling 0 bytes; 0 byte(s) in the 0xAA run only, 0 in the 0x55 run only   <- want rc 0/0 and 16 bytes = 4 x int32
+09:30:07.500 <118>sce.users     0000: 00 1d ed 5e ff ff ff ff  12 34 56 78 ff ff ff ff  00 1d ed 5e aa aa aa aa  aa aa aa aa aa aa aa aa
+09:30:07.500 <118>sce.pad     scePadInit rc 0x00000000, user id 1592597760, handle 1592597760   <- want rc 0, a real user id (not -1), and a handle > 0
+09:30:07.500 <118>sce.pad2    scePadInit rc 0x00000000, user id -1, handle 50397184   <- want rc 0, a real user id (not -1)
+09:30:07.500 <118>sce.padstate  0000: 00 1d ed 5e 00 00 00 00  00 00 00 00 00 00 00 00  00 00 80 3f 00 00 00 00  00 00 00 00 00 00 00 00
+09:30:08.000 <118>[Shell/I] : not the harness's
 ";
 
 /// The record of the run RAW holds: `users` is the list, `padstate` is not.
@@ -41,12 +41,12 @@ fn the_cut_masks_both_forms_of_the_user_id() {
     let lines: Vec<&str> = kept.lines().collect();
     assert_eq!(6, lines.len(), "{kept}");
     assert_eq!(
-        "23:12:10.185 <118>sce.users     0000: <user> ff ff ff ff  <user> ff ff ff ff  00 1d ed 5e aa aa aa aa  aa aa aa aa aa aa aa aa",
+        "09:30:07.500 <118>sce.users     0000: <user> ff ff ff ff  <user> ff ff ff ff  00 1d ed 5e aa aa aa aa  aa aa aa aa aa aa aa aa",
         lines[2]
     );
     assert!(
         lines[3].starts_with(
-            "23:12:10.185 <118>sce.pad     scePadInit rc 0x00000000, user id <user>, handle 1592597760   <- "
+            "09:30:07.500 <118>sce.pad     scePadInit rc 0x00000000, user id <user>, handle 1592597760   <- "
         ),
         "{}",
         lines[3]
@@ -130,7 +130,7 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
 }
 
 /// The reference's committed klogs (orbdata's, cut with the rule, ATL-9.2): each is its own mask,
-/// no record holds an id, and not one of the owner's console's ids is left in either form. The
+/// and neither a record nor a klog holds an id in a form the text rules read. The
 /// control: the six runs whose klogs held the id hold the token, and one of them with the id put
 /// back is masked again, only on the line that held it.
 #[test]
@@ -163,9 +163,11 @@ fn no_user_id_is_left_in_the_references_klogs() {
         let tags = user_id_tags(&record);
         assert_eq!(mask_user_ids(&klog, &tags), klog, "{}", path.display());
         seen += 1;
-        for id in ["1592597760", "00 1d ed 5e"] {
-            assert!(!klog.contains(id), "{}: {id}", path.display());
-        }
+        assert!(
+            !atlas_format::hardware::holds_user_id(&klog),
+            "{}",
+            path.display()
+        );
         if klog.contains(USER_TOKEN) {
             masked_runs += 1;
             if klog.contains(&format!("user id {USER_TOKEN}")) {
@@ -275,9 +277,7 @@ fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
             .map(|f| f.code.to_string())
             .collect::<Vec<_>>()
     );
-    for id in ["1592597760", "00 1d ed 5e", "5eed1d00"] {
-        assert!(!text.contains(id), "{id}");
-    }
+    assert!(!atlas_format::hardware::holds_user_id(text), "{text}");
     refused(
         ingest_run(
             &klog.replace("user id <user>", "user id 1592597760"),
@@ -390,7 +390,7 @@ fn the_klogs_are_cut_again_from_their_captures_and_the_quotes_held_masked() {
         json!({"file": "cap.log", "sha256": atlas_shared::sha256(RAW.as_bytes()), "lines": [1, 9]});
     let quote = |text: &str| json!([{"source": {"raw_line": 1, "text": text}}]);
     run["corroboration"] =
-        quote("23:12:04.187 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = <user>)]");
+        quote("09:30:01.250 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = <user>)]");
     std::fs::write(hw.join("r.json"), run.to_string()).expect("write");
     std::fs::write(hw.join("r.klog"), extract(RAW, 1, 9)).expect("write");
     assert_eq!(Ok(1), hardware::cut_from_raw(&hw, &raw));
@@ -400,7 +400,7 @@ fn the_klogs_are_cut_again_from_their_captures_and_the_quotes_held_masked() {
     );
     assert_eq!(Ok(1), hardware::verify_raw(&hw, &raw));
     run["corroboration"] =
-        quote("23:12:04.187 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]");
+        quote("09:30:01.250 <118>[Theme/I] : ActiveUserChanged : From : [BLUE(userId = 5eed1d00)]");
     std::fs::write(hw.join("r.json"), run.to_string()).expect("write");
     let e = hardware::verify_raw(&hw, &raw).expect_err("the quote holds the id");
     assert!(e.contains("is not the text quoted"), "{e}");
