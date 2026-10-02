@@ -44,5 +44,63 @@ pub struct HeaderPreview {
 pub struct PreviewFile {
     pub path: String,
     pub content_type: String,
-    pub body: String,
+    /// Its bytes: a page's text, or the headers' archive (ATL-18). Recorded as a string where they
+    /// are UTF-8, else as a list of bytes ([`body`]).
+    #[serde(with = "body")]
+    pub body: Vec<u8>,
+}
+
+/// [`PreviewFile::body`] as a recording holds it: text as text, anything else byte by byte.
+mod body {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Body {
+        Text(String),
+        Bytes(Vec<u8>),
+    }
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => text.serialize(s),
+            Err(_) => bytes.serialize(s),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        Ok(match Body::deserialize(d)? {
+            Body::Text(t) => t.into_bytes(),
+            Body::Bytes(b) => b,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PreviewFile;
+
+    /// Text is recorded as text and binary as bytes, and each reads back; the control: the same
+    /// bytes recorded the other way are not the text form.
+    #[test]
+    fn a_body_reads_back_as_text_or_bytes() {
+        let file = |body: Vec<u8>| PreviewFile {
+            path: "p".into(),
+            content_type: "t".into(),
+            body,
+        };
+        let text = serde_json::to_value(file(b"<p>".to_vec())).expect("written");
+        assert_eq!(text["body"], "<p>");
+        let binary = file(vec![0x1f, 0x8b, 0xff]);
+        let v = serde_json::to_value(&binary).expect("written");
+        assert_eq!(v["body"], serde_json::json!([0x1f, 0x8b, 0xff]));
+        assert_eq!(
+            serde_json::from_value::<PreviewFile>(v).expect("read"),
+            binary
+        );
+        assert_eq!(
+            serde_json::from_value::<PreviewFile>(text).expect("read"),
+            file(b"<p>".to_vec())
+        );
+    }
 }

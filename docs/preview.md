@@ -27,7 +27,8 @@ session's names as they are now, unsaved edits included, by atlas-generate's own
 atlas-app keeps each library's part by the revision of its names (`Session::open_revisions`; a
 library not open has its file on disk) and generates it again only when that moves; its pages also
 when the functions every library declares change. The roots, FreeBSD's descriptions, the libc
-report and the availability are read once. ⚠ A library's progress reads the names of the libraries
+report and the availability are read once; the headers' archive is made again only when a header
+changes. ⚠ A library's progress reads the names of the libraries
 an argument's flow reaches; those are read again only with the library's own revision, so a flow
 row of another library can lag until that library changes.
 
@@ -52,7 +53,8 @@ dependency rule changes.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, and an `Origin`, where a request sends
   one, `http://` and the same; anything else is 403. GET only (405); a path with `..` is 400.
 - `/<path>` is the site's file, asked of the project through atlas-ui's `Asker` (the window's
-  worker); `/.preview/go/<library>/<nid>` redirects to a function's page; `/.preview/revision` is
+  worker), `orbis-headers.tar.gz` (ATL-18) among them: the headers generated now and the libc
+  report, archived as `atlas-cli site` archives them, as `application/gzip`; `/.preview/go/<library>/<nid>` redirects to a function's page; `/.preview/revision` is
   the project's revision.
 - Every HTML page carries a script that polls `/.preview/revision` each second and reloads the page
   when it moves. A refusal is a page that says it, and reloads the same way.

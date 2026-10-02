@@ -241,6 +241,8 @@ dependencies = [
  "atlas-format",
  "atlas-shared",
  "atlas-testkit",
+ "crc32fast",
+ "miniz_oxide 0.9.1",
  "serde",
  "serde_json",
 ]

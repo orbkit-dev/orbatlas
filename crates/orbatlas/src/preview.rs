@@ -294,16 +294,18 @@ pub fn answer(request: &str, port: u16, pages: &dyn Pages) -> Response {
         Ok(file) => {
             let mut body = file.body;
             if file.content_type.starts_with("text/html") {
+                let mut page = String::from_utf8_lossy(&body).into_owned();
                 let script = reloader(at);
-                match body.rfind("</body>") {
-                    Some(i) => body.insert_str(i, &script),
-                    None => body.push_str(&script),
+                match page.rfind("</body>") {
+                    Some(i) => page.insert_str(i, &script),
+                    None => page.push_str(&script),
                 }
+                body = page.into_bytes();
             }
             Response {
                 status: 200,
                 headers: vec![("Content-Type".into(), file.content_type)],
-                body: body.into_bytes(),
+                body,
             }
         }
         Err(r) => refusal(at, &r),
@@ -457,6 +459,56 @@ mod tests {
             answer(&get("/nothing.html", "127.0.0.1:1"), 1, &p).status,
             404
         );
+    }
+
+    /// The site's files as given, by path, at revision 7.
+    struct Files(Vec<(&'static str, &'static str, Vec<u8>)>);
+
+    impl Pages for Files {
+        fn revision(&self) -> Revision {
+            Revision(7)
+        }
+        fn page(&self, path: &str) -> (Revision, Result<PreviewFile, Refusal>) {
+            let found = self
+                .0
+                .iter()
+                .find(|(p, _, _)| *p == path)
+                .map(|(p, t, b)| PreviewFile {
+                    path: p.to_string(),
+                    content_type: t.to_string(),
+                    body: b.clone(),
+                });
+            (
+                Revision(7),
+                found.ok_or(Refusal::NotFound { why: path.into() }),
+            )
+        }
+        fn url(&self, _: &FunctionId) -> Result<String, Refusal> {
+            Err(Refusal::NotFound { why: "none".into() })
+        }
+    }
+
+    /// ATL-18: the headers' archive is served byte for byte as application/gzip, bytes that are
+    /// not UTF-8 among them; the control, an HTML page, is the one given what reloads it.
+    #[test]
+    fn the_archive_is_served_byte_for_byte() {
+        let gz = vec![0x1f, 0x8b, 8, 0, 0xff, 0xfe, 0x80, b'<', b'/'];
+        let files = Files(vec![
+            ("orbis-headers.tar.gz", "application/gzip", gz.clone()),
+            (
+                "index.html",
+                "text/html; charset=utf-8",
+                b"<body></body>".to_vec(),
+            ),
+        ]);
+        let r = answer(&get("/orbis-headers.tar.gz", "127.0.0.1:1"), 1, &files);
+        assert_eq!(r.status, 200);
+        assert_eq!(r.body, gz);
+        assert!(r
+            .headers
+            .contains(&("Content-Type".to_string(), "application/gzip".to_string())));
+        let page = answer(&get("/index.html", "127.0.0.1:1"), 1, &files);
+        assert!(String::from_utf8_lossy(&page.body).contains(REVISION));
     }
 
     /// Over a socket: the server binds the loopback, answers its own address and refuses

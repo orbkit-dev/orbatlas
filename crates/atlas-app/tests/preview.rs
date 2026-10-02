@@ -82,6 +82,13 @@ fn written() -> &'static Written {
             atlas_app::commands::generate::generate(&g, &settings, io)
         });
         let g = Generate {
+            out: Some(w.include.join("libc-report.md")),
+            ..Generate::default()
+        };
+        cli("libc-report", |io| {
+            atlas_app::commands::generate::libc_report(&g, &settings, io)
+        });
+        let g = Generate {
             out: Some(w.man.clone()),
             ..Generate::default()
         };
@@ -98,6 +105,13 @@ fn written() -> &'static Written {
         });
         w
     })
+}
+
+const ARCHIVE: &str = "orbis-headers.tar.gz";
+
+/// The files a `.tar.gz` holds.
+fn atlas_generate_archive(gz: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    atlas_generate::archive::read(gz).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// An atlas-cli command run, which must succeed.
@@ -145,6 +159,7 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
     let header = header_text(&a);
     let file =
         |p: PathBuf| std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let bytes = |p: PathBuf| std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let cli_header = file(w.include.join(format!("orbis/{}.h", tiny::TINY)));
     assert_eq!(header, cli_header);
     let caller = file(w.include.join(format!("orbis/{}.names.h", tiny::TINY)));
@@ -173,12 +188,32 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
     assert_eq!(url, format!("{}/{}.html", tiny::TINY, tiny::TINY_PAGE));
     let served = a.preview_page(a.revision(), &url).expect("the page");
     assert_eq!(served.content_type, "text/html; charset=utf-8");
-    assert_eq!(served.body, file(w.site.join(&url)));
+    assert_eq!(served.body, bytes(w.site.join(&url)));
     let index = a
         .preview_page(a.revision(), "index.html")
         .expect("the index");
-    assert_eq!(index.body, file(w.site.join("index.html")));
+    assert_eq!(index.body, bytes(w.site.join("index.html")));
     assert_ne!(served.body, index.body, "control: another page differs");
+    // ATL-18: the headers' archive, served from the session, is the one atlas-cli writes, and holds
+    // include/ as atlas-cli generate and libc-report write it.
+    let archive = a.preview_page(a.revision(), ARCHIVE).expect("the archive");
+    assert_eq!(archive.content_type, "application/gzip");
+    assert_eq!(archive.body, bytes(w.site.join(ARCHIVE)));
+    let held = atlas_generate_archive(&archive.body);
+    let own = format!("include/orbis/{}.h", tiny::TINY);
+    assert_eq!(held[&own], cli_header.as_bytes());
+    assert_eq!(
+        held["include/libc-report.md"],
+        bytes(w.include.join("libc-report.md"))
+    );
+    assert_eq!(
+        held.len(),
+        std::fs::read_dir(w.include.join("orbis"))
+            .expect("include")
+            .count()
+            + 1,
+        "every file of include/"
+    );
     // A path the site has no file at is not found.
     assert!(matches!(
         a.preview_page(a.revision(), "nothing.html"),
@@ -228,6 +263,7 @@ fn a_rename_not_saved_changes_the_header_and_the_page() {
         .preview_url(a.revision(), &f(tiny::TINY_PAGE))
         .expect("url");
     let site_before = a.preview_page(a.revision(), &url).expect("site page").body;
+    let archive_before = a.preview_page(a.revision(), ARCHIVE).expect("archive").body;
     assert!(before.contains("const char *path"), "{before}");
     assert!(!before.contains("renamedpath"));
     let read = a.previews_generated();
@@ -248,7 +284,17 @@ fn a_rename_not_saved_changes_the_header_and_the_page() {
     );
     let site_after = a.preview_page(a.revision(), &url).expect("site page").body;
     assert_ne!(site_after, site_before);
-    assert!(site_after.contains("renamedpath"));
+    assert!(String::from_utf8_lossy(&site_after).contains("renamedpath"));
+    // ATL-18: the archive holds the header as it is now; the control, before the rename, did not.
+    let archive_after = a.preview_page(a.revision(), ARCHIVE).expect("archive").body;
+    assert_ne!(archive_after, archive_before);
+    let own = format!("include/orbis/{}.h", tiny::TINY);
+    let held = atlas_generate_archive(&archive_after);
+    assert_eq!(held[&own], after.as_bytes());
+    assert!(
+        !String::from_utf8_lossy(&atlas_generate_archive(&archive_before)[&own])
+            .contains("renamedpath")
+    );
     // Only the library renamed in was read again.
     let again: Vec<String> = a.previews_generated()[read.len()..].to_vec();
     assert_eq!(again, vec![tiny::TINY.to_string()]);

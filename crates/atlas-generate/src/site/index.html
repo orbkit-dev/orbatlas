@@ -9,7 +9,11 @@
 </tbody>
 </table></div>
 <h2>Downloads</h2>
-<p class="lede">The headers and <code>availability.json</code> exactly as <code>include/orbis/</code> holds them. Each function's page links its manual page's mdoc source, <code>man/man3/&lt;function&gt;.3</code>.</p>
+<p class="lede"><a href="{{root}}{{archive_url}}" download><code>{{archive_url}}</code></a> holds the whole <code>include/</code>: every header, <code>orbis/availability.json</code> and <code>libc-report.md</code>. <span class="faint">{{archive_bytes}} bytes, sha256 <code>{{archive_sha256}}</code></span></p>
+<pre class="usage"><code>tar -xzf {{archive_url}}            # include/orbis/*.h, include/libc-report.md
+cc -I"$PWD/include" ...             # #include &lt;orbis/libkernel.h&gt;</code></pre>
+<p class="lede">The same bytes from the same headers on every host: the paths in order, no timestamp, no owner. <code>sha256sum {{archive_url}}</code> (or <code>shasum -a 256</code>) gives the sum above.</p>
+<p class="lede">Each file alone: the headers and <code>availability.json</code> exactly as <code>include/orbis/</code> holds them. Each function's page links its manual page's mdoc source, <code>man/man3/&lt;function&gt;.3</code>.</p>
 <ul class="plain">
 {{downloads}}
 </ul>

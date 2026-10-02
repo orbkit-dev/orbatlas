@@ -5,7 +5,7 @@
   --link: #7aa7ff; --link-hover: #a9c6ff; --sel: #1a2733;
   --ready: #7ccf7c; --exhausted: #56c2c6; --progress: #7aa7ff; --untouched: #4a5460; --contradicts: #ef6f6c; --linked: #b39ddb;
   --measured: #56c2c6; --note-bg: #111a26; --note-line: #243246; --note-text: #9dbdff;
-  --badge-bg: #13231d; --badge-line: #2f5a4a; --badge-text: #9fe3b9; --bar: #232a33;
+  --bar: #232a33;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -15,7 +15,7 @@
     --link: #2458c6; --link-hover: #173d8f; --sel: #e2ebf7;
     --ready: #2e8b3e; --exhausted: #1f8589; --progress: #2458c6; --untouched: #9aa4af; --contradicts: #c73835; --linked: #6a4fa3;
     --measured: #1f8589; --note-bg: #eef3fb; --note-line: #c7d6ee; --note-text: #2a4f93;
-    --badge-bg: #e7f5ec; --badge-line: #9fd0b1; --badge-text: #1f6b3b; --bar: #e1e6ec;
+    --bar: #e1e6ec;
     color-scheme: light;
   }
 }
@@ -44,10 +44,6 @@ h2 { margin: 28px 0 8px; font-size: 12px; letter-spacing: 0.08em; color: var(--s
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--strong); }
 .brand svg { color: var(--ready); }
 .brand:hover { text-decoration: none; color: var(--strong); }
-.badge {
-  padding: 1px 8px; border: 1px solid var(--badge-line); border-radius: 4px; background: var(--badge-bg);
-  color: var(--badge-text); font-size: 11px; letter-spacing: 0.04em;
-}
 .search {
   display: flex; align-items: center; gap: 8px; width: 320px; max-width: 100%; height: 32px; padding: 0 10px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--dim);
@@ -58,6 +54,11 @@ h2 { margin: 28px 0 8px; font-size: 12px; letter-spacing: 0.08em; color: var(--s
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line);
   border-radius: 6px; color: var(--strong); font-size: 12px; white-space: nowrap;
 }
+pre.usage {
+  margin: 8px 0 12px; padding: 10px 12px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; color: var(--soft);
+}
+.button .faint { font-size: 11px; }
 .button:hover { text-decoration: none; background: var(--sel); color: var(--strong); }
 .results {
   position: fixed; z-index: 3; top: 56px; right: 24px; width: 460px; max-width: calc(100vw - 32px); max-height: 60vh;

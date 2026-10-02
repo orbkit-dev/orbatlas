@@ -58,6 +58,8 @@ pub struct Preview {
     docs: Option<Result<atlas_external::freebsd_doc::Docs, String>>,
     fixed: Option<Result<Fixed, String>>,
     availability: Option<Result<String, String>>,
+    /// The headers' archive, by a hash of what it holds: made again only when a header changes.
+    archive: Option<(u64, Result<Vec<u8>, String>)>,
     libs: BTreeMap<String, Lib>,
     /// Each library read again, in order: what a test counts.
     pub generated: Vec<String>,
@@ -299,6 +301,27 @@ impl Preview {
         Ok(out)
     }
 
+    /// The headers' archive as `atlas-cli site` makes it: `include`, and the libc report, which no
+    /// names file changes.
+    fn archive(
+        &mut self,
+        g: &Given,
+        include: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Vec<u8>, String> {
+        let report = self.fixed(g)?.libc_markdown.clone();
+        let mut h = DefaultHasher::new();
+        include.hash(&mut h);
+        let sig = h.finish();
+        if let Some((s, a)) = &self.archive {
+            if *s == sig {
+                return a.clone();
+            }
+        }
+        let a = atlas_generate::reader::archive_of(include, report.as_bytes());
+        self.archive = Some((sig, a.clone()));
+        a
+    }
+
     /// The site as `atlas-cli site` reads it, over the headers generated now.
     pub fn site(&mut self, g: &Given) -> Result<Site, String> {
         let libraries = self.libraries(g)?;
@@ -308,6 +331,7 @@ impl Preview {
             parts.push(self.part(g, library)?);
         }
         let include = atlas_generate::reader::include_of(&self.include(g)?);
+        let archive = self.archive(g, &include)?;
         let named: BTreeSet<String> = atlas_generate::generate::libraries(g.names())
             .into_iter()
             .collect();
@@ -317,6 +341,7 @@ impl Preview {
             &named,
             &declared,
             include,
+            archive,
             &parts.iter().collect::<Vec<_>>(),
         )
     }
@@ -329,6 +354,7 @@ pub fn content_type(path: &str) -> &'static str {
         "css" => "text/css; charset=utf-8",
         "js" => "text/javascript; charset=utf-8",
         "json" => "application/json",
+        "gz" => "application/gzip",
         _ => "text/plain; charset=utf-8",
     }
 }

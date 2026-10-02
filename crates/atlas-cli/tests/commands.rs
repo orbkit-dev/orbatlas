@@ -563,7 +563,8 @@ fn cut_from_writes_and_so_refuses_check() {
 /// ATL-9.4: an outputs tree laid out as orbabi's (include/orbis, include/libc-report.md, man/,
 /// site/) written from a project with `--out` is what the four `--check` lines, pointed at that
 /// tree, call current; nothing is written into the project. The controls: a perturbed header, a
-/// changed report, a changed page and a planted site file are each stale.
+/// changed report, a changed page and a planted site file are each stale; the header also makes
+/// the site's archive of include/ stale (ATL-18), as does the archive changed.
 #[test]
 fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     let p = support::project();
@@ -631,6 +632,10 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
         &checks[0],
         "libSceRandom.h: not what generate would write now",
     );
+    stale(
+        &checks[3],
+        "orbis-headers.tar.gz: not what site would write now",
+    );
     std::fs::write(&header, &text).expect("restored");
     // The report changed.
     let report = tree.join("include/libc-report.md");
@@ -638,6 +643,17 @@ fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
     std::fs::write(&report, b"changed\n").expect("w");
     stale(&checks[1], "not what libc-report would write now");
     std::fs::write(&report, &saved).expect("restored");
+    // The archive itself changed by one byte.
+    let archive = tree.join("site/orbis-headers.tar.gz");
+    let saved = std::fs::read(&archive).expect("the archive");
+    let mut changed = saved.clone();
+    changed[9] ^= 1;
+    std::fs::write(&archive, &changed).expect("w");
+    stale(
+        &checks[3],
+        "orbis-headers.tar.gz: not what site would write now",
+    );
+    std::fs::write(&archive, &saved).expect("restored");
     // A manual page changed.
     let page = tree.join("man/man3/sceRandomGetRandomNumber.3");
     let saved = std::fs::read(&page).expect("a page");

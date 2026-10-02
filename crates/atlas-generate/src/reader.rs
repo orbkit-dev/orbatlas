@@ -34,6 +34,9 @@ pub const SEARCH: &str = "search.json";
 /// The libc report as a page: every export without the sce prefix held to FreeBSD's pages
 /// ([`crate::libc_report`]), each at its [`crate::libc_report::anchor`].
 pub const LIBC_REPORT: &str = "libc-report.html";
+/// Every file of `include/` as one `.tar.gz` ([`crate::archive`], ATL-18): what the site offers to
+/// download whole.
+pub const ARCHIVE: &str = "orbis-headers.tar.gz";
 /// FreeBSD's manual pages on the web, which a FreeBSD reference links to (ps4-abi decision-34 §5).
 pub const FREEBSD_MAN: &str = "https://man.freebsd.org/cgi/man.cgi";
 
@@ -82,6 +85,14 @@ pub struct Download {
     pub bytes: usize,
 }
 
+/// The headers as one archive ([`ARCHIVE`]): where it is served, its size and its sha256.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Archive {
+    pub url: String,
+    pub bytes: usize,
+    pub sha256: String,
+}
+
 /// How many rows of a library are in one group.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GroupCount {
@@ -118,6 +129,9 @@ pub struct Index {
     pub firmwares: Vec<String>,
     pub libraries: Vec<LibrarySummary>,
     pub downloads: Vec<Download>,
+    /// Every file of `include/`, the libc report too, as one archive; always there on the site,
+    /// `None` only where no site was read (the launcher's summary without one).
+    pub archive: Option<Archive>,
 }
 
 /// One row of a library's progress.
@@ -291,7 +305,7 @@ pub struct Site {
     /// The libc report ([`LIBC_REPORT`]), as `include/libc-report.md` holds it.
     pub libc: crate::libc_report::Report,
     /// Every file offered to download, by its address: the headers and availability.json as
-    /// `include/` holds them, and each manual page's source.
+    /// `include/` holds them, each manual page's source, and [`ARCHIVE`].
     #[serde(skip)]
     pub downloads: BTreeMap<String, Vec<u8>>,
     /// The file of every FreeBSD page a manual page references: what may not be copied (ps4-abi decision-34 §5).
@@ -496,6 +510,18 @@ fn include_files(include: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     Ok(out)
 }
 
+/// [`ARCHIVE`]: `include` ([`include_of`]: the headers and availability.json) and `libc_report`,
+/// `include/libc-report.md` ([`Fixed::libc_markdown`]), the whole `include/` as `atlas-cli
+/// generate` and `libc-report` write it, each at its path under `include/`.
+pub fn archive_of(
+    include: &BTreeMap<String, Vec<u8>>,
+    libc_report: &[u8],
+) -> Result<Vec<u8>, String> {
+    let mut files = include.clone();
+    files.insert(header_url("libc-report.md"), libc_report.to_vec());
+    crate::archive::tar_gz(&files)
+}
+
 fn download(url: &str, bytes: &[u8]) -> Download {
     Download {
         url: url.to_string(),
@@ -671,6 +697,8 @@ pub struct Fixed {
         BTreeMap<String, Vec<atlas_external::freebsd_man::Prototype>>,
     )>,
     pub libc: crate::libc_report::Report,
+    /// [`Self::libc`] as `include/libc-report.md` holds it: what the archive carries (ATL-18).
+    pub libc_markdown: String,
 }
 
 impl Fixed {
@@ -678,22 +706,24 @@ impl Fixed {
     pub fn load(paths: &Paths, pinned: &crate::Pinned) -> Result<Fixed, String> {
         let roots =
             crate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)?;
-        let newest = roots.last().ok_or("no root to read")?.clone();
+        roots.last().ok_or("no root to read")?;
         let docs = atlas_external::freebsd_doc::Docs::load(&pinned.trees, &paths.freebsd_man)?;
-        // The libc report, as `ps4-abi libc-report` computes it, over the declared root's libraries.
+        // The libc report, as `atlas-cli libc-report` computes it (libc_report::current): over every
+        // library of measured/, the reference root.
         let trees: Vec<(&str, &atlas_choices::libc::Pages)> = docs
             .trees
             .iter()
             .map(|t| (t.label.as_str(), &t.pages))
             .collect();
         let libc = crate::libc_report::compute(
-            &newest.dir,
+            &paths.measured,
             &paths.external,
-            &crate::generate::measured_libraries(&newest.dir),
+            &crate::generate::measured_libraries(&paths.measured),
             &trees,
             crate::libc_versions::Versions::load(&pinned.trees, &pinned.bin)?.as_ref(),
         )?;
         Ok(Fixed {
+            libc_markdown: crate::libc_report::markdown(&libc),
             prototypes: docs.prototypes(),
             roots,
             docs,
@@ -773,12 +803,13 @@ pub fn include_of(headers: &BTreeMap<String, String>) -> BTreeMap<String, Vec<u8
 
 /// The site from its parts, each library's in `parts` in the order of every library: `named` the
 /// libraries with a names file, `declared` every function declared, `include` the headers offered
-/// ([`include_of`]).
+/// ([`include_of`]) and `archive` all of `include/` ([`archive_of`]).
 pub fn assemble(
     fixed: &Fixed,
     named: &BTreeSet<String>,
     declared: &BTreeMap<String, crate::manuals::Declared>,
     include: BTreeMap<String, Vec<u8>>,
+    archive: Vec<u8>,
     parts: &[&Part],
 ) -> Result<Site, String> {
     let newest = fixed.newest()?;
@@ -793,6 +824,12 @@ pub fn assemble(
     };
 
     let mut downloads = include.clone();
+    let archive_shown = Archive {
+        url: ARCHIVE.to_string(),
+        bytes: archive.len(),
+        sha256: atlas_shared::sha256(&archive),
+    };
+    downloads.insert(ARCHIVE.to_string(), archive);
     for m in &manuals {
         downloads.insert(manual_url(&m.name), m.text.clone().into_bytes());
     }
@@ -867,6 +904,7 @@ pub fn assemble(
             firmwares: roots.iter().map(|r| r.firmware.clone()).collect(),
             libraries: summaries,
             downloads: include.iter().map(|(u, b)| download(u, b)).collect(),
+            archive: Some(archive_shown),
         },
         libraries,
         functions,
@@ -897,6 +935,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         .map_err(|r| r.0)?;
     let declared = crate::manuals::declared_of(&reads).map_err(|r| r.0)?;
     let include = include_files(&paths.include)?;
+    let archive = archive_of(&include, fixed.libc_markdown.as_bytes())?;
     let pages = crate::manuals::Pages {
         names,
         external: &paths.external,
@@ -921,6 +960,7 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         &named,
         &declared,
         include,
+        archive,
         &parts.iter().collect::<Vec<_>>(),
     )
 }

@@ -114,9 +114,29 @@ struct Page<'a> {
     downloads: String,
 }
 
+/// The link to [`reader::ARCHIVE`] every page's header carries: its size and sha256 beside it.
+fn archive_link(root: &str, a: &reader::Archive) -> String {
+    format!(
+        "<a class=\"button\" href=\"{}{}\" download title=\"{} · {} bytes · sha256 {}\">↓ Download the headers <span class=\"faint\">{} bytes · sha256 {}…</span></a>",
+        esc(root),
+        esc(&a.url),
+        esc(&a.url),
+        a.bytes,
+        esc(&a.sha256),
+        a.bytes,
+        esc(a.sha256.get(..12).unwrap_or(&a.sha256))
+    )
+}
+
 fn frame(site: &Site, p: Page) -> Result<String, String> {
     let root = root_of(p.path);
     let nav = nav(site, &root, p.library, p.current);
+    let archive = site
+        .index
+        .archive
+        .as_ref()
+        .map(|a| archive_link(&root, a))
+        .unwrap_or_default();
     fill(
         FRAME,
         &[
@@ -125,6 +145,7 @@ fn frame(site: &Site, p: Page) -> Result<String, String> {
             ("nav", &nav),
             ("main", &p.main),
             ("aside", &p.aside),
+            ("archive", &archive),
             ("downloads", &p.downloads),
         ],
     )
@@ -225,6 +246,7 @@ fn index(site: &Site) -> Result<String, String> {
             headers.join("<br>")
         ));
     }
+    let archive = i.archive.as_ref().ok_or("no archive of the headers")?;
     let mut downloads = String::new();
     for d in &i.downloads {
         downloads.push_str(&format!(
@@ -242,6 +264,9 @@ fn index(site: &Site) -> Result<String, String> {
             ("firmwares", &esc(&i.firmwares.join(", "))),
             ("rows", &rows),
             ("downloads", &downloads),
+            ("archive_url", &esc(&archive.url)),
+            ("archive_bytes", &archive.bytes.to_string()),
+            ("archive_sha256", &esc(&archive.sha256)),
         ],
     )?;
     frame(
@@ -914,6 +939,8 @@ pub const INSTRUCTION_BYTES: &str = "instruction bytes";
 pub const HOST_PATH: &str = "a host path";
 pub const RAW_KLOG: &str = "a raw console capture";
 pub const FREEBSD_TEXT: &str = "FreeBSD's page text";
+/// An archive [`crate::archive::read`] refuses: nothing it holds could be checked.
+pub const UNREAD_ARCHIVE: &str = "an archive that does not unpack";
 
 /// An HTML page's text as a reader sees it: tags taken out, character references read.
 pub fn visible(html: &str) -> String {
@@ -1198,46 +1225,68 @@ fn freebsd_text(text: &str, forbidden: &Forbidden) -> Option<String> {
 /// code (a listing's lines, Ghidra's C, instruction bytes), a host's path, a raw capture's line, and
 /// FreeBSD's prose. ⚠ The headers under `include/` are exempt from the last only: they carry
 /// FreeBSD's one-line descriptions, under its licence and attributed (ps4-abi decision-24).
+/// [`reader::ARCHIVE`] is held by what it holds, each file at `<archive>:<path>` by its own path's
+/// rules; an archive that does not unpack is a leak, never a file passed unread (ATL-18).
 pub fn leaks(files: &BTreeMap<String, Vec<u8>>, forbidden: &Forbidden) -> Vec<Leak> {
     let mut out = Vec::new();
     for (path, bytes) in files {
-        let raw = String::from_utf8_lossy(bytes);
-        let mut texts = vec![raw.to_string()];
-        if path.ends_with(".html") {
-            texts.push(visible(&raw));
+        if path != reader::ARCHIVE {
+            leaks_of(path, path, bytes, forbidden, &mut out);
+            continue;
         }
-        let mut found: BTreeMap<&'static str, String> = BTreeMap::new();
-        for text in &texts {
-            let tokens: Vec<&str> = text.split_whitespace().collect();
-            let checks: [(&'static str, Option<String>); 6] = [
-                (DISASSEMBLY, disassembly(&tokens)),
-                (GHIDRA_C, ghidra(text)),
-                (INSTRUCTION_BYTES, instruction_bytes(&tokens, text)),
-                (HOST_PATH, host_path(text, &forbidden.host)),
-                (RAW_KLOG, raw_klog(text)),
-                (
-                    FREEBSD_TEXT,
-                    (!path.starts_with("include/"))
-                        .then(|| freebsd_text(text, forbidden))
-                        .flatten(),
-                ),
-            ];
-            for (kind, hit) in checks {
-                if let Some(excerpt) = hit {
-                    found.entry(kind).or_insert(excerpt);
+        match crate::archive::read(bytes) {
+            Ok(held) => {
+                for (member, b) in &held {
+                    leaks_of(&format!("{path}:{member}"), member, b, forbidden, &mut out);
                 }
             }
-        }
-        for (kind, excerpt) in found {
-            let excerpt: String = excerpt.chars().take(120).collect();
-            out.push(Leak {
+            Err(why) => out.push(Leak {
                 path: path.clone(),
-                kind,
-                excerpt,
-            });
+                kind: UNREAD_ARCHIVE,
+                excerpt: why,
+            }),
         }
     }
     out
+}
+
+/// The leaks of one file, `bytes`, reported at `shown` and judged by `path`'s rules.
+fn leaks_of(shown: &str, path: &str, bytes: &[u8], forbidden: &Forbidden, out: &mut Vec<Leak>) {
+    let raw = String::from_utf8_lossy(bytes);
+    let mut texts = vec![raw.to_string()];
+    if path.ends_with(".html") {
+        texts.push(visible(&raw));
+    }
+    let mut found: BTreeMap<&'static str, String> = BTreeMap::new();
+    for text in &texts {
+        let tokens: Vec<&str> = text.split_whitespace().collect();
+        let checks: [(&'static str, Option<String>); 6] = [
+            (DISASSEMBLY, disassembly(&tokens)),
+            (GHIDRA_C, ghidra(text)),
+            (INSTRUCTION_BYTES, instruction_bytes(&tokens, text)),
+            (HOST_PATH, host_path(text, &forbidden.host)),
+            (RAW_KLOG, raw_klog(text)),
+            (
+                FREEBSD_TEXT,
+                (!path.starts_with("include/"))
+                    .then(|| freebsd_text(text, forbidden))
+                    .flatten(),
+            ),
+        ];
+        for (kind, hit) in checks {
+            if let Some(excerpt) = hit {
+                found.entry(kind).or_insert(excerpt);
+            }
+        }
+    }
+    for (kind, excerpt) in found {
+        let excerpt: String = excerpt.chars().take(120).collect();
+        out.push(Leak {
+            path: shown.to_string(),
+            kind,
+            excerpt,
+        });
+    }
 }
 
 #[cfg(test)]

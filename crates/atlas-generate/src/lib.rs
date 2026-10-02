@@ -10,6 +10,7 @@
 //! - [`libc_report`], [`libc_versions`]: include/libc-report.md, the unprefixed exports against
 //!   FreeBSD's pages (ps4-abi decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
+//! - [`archive`]: the headers as one reproducible tar.gz, which the site offers (ATL-18).
 //! - [`reader`], [`site`]: the public site, which never carries Sony's code (ps4-abi decision-34).
 //! - [`names_dir`]: names/ with the files a session holds edited read in place of the disk's (ATL-17).
 //! - [`roots`], [`inputs`]: measured/ as the generator reads it (the firmware table, the other
@@ -19,6 +20,7 @@
 //! ([`Pinned`]). Nothing here reads pins.toml or knows where the cache is (decision-2).
 #![forbid(unsafe_code)]
 
+pub mod archive;
 pub mod ascii;
 pub mod availability;
 pub mod candidates;

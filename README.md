@@ -88,6 +88,10 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   measurement.
 - `generate [--library <name>]... [--check]`: the headers; `manuals` the manual pages, `site` the
   site, `libc-report` the libc report. `--check` compares with what is there instead of writing.
+  The site offers the whole `include/` as `orbis-headers.tar.gz`: `--include`'s `orbis/` (the
+  headers and availability.json) and libc-report.md as `libc-report` writes it. The same files
+  give the same bytes on every host: paths in order, mtime 0, uid and gid 0, no user names, gzip
+  with no timestamp.
 - `measure --library <name>`: measure a library of the project, its image and every other input
   found in `orbatlas.toml` and the store; `measure --all` regenerates every file of `measured/`
   (`--check` compares instead of writing). `measure --image <elf> --library <name>` measures one

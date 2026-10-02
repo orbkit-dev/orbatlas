@@ -82,6 +82,28 @@ fn the_site_has_every_page_it_promises() {
     }
     assert!(files.contains_key("include/orbis/availability.json"));
     assert!(files.contains_key("include/orbis/libkernel.h"));
+    // ATL-18: the archive holds include/ whole, each file as include/ holds it.
+    let held = atlas_generate::archive::read(&files[reader::ARCHIVE]).expect("the archive");
+    let include = root().join("include");
+    let mut on_disk = BTreeMap::new();
+    for f in std::fs::read_dir(include.join("orbis"))
+        .expect("include/orbis")
+        .flatten()
+    {
+        let name = f.file_name().to_string_lossy().into_owned();
+        on_disk.insert(
+            format!("include/orbis/{name}"),
+            std::fs::read(f.path()).expect("read"),
+        );
+    }
+    on_disk.insert(
+        "include/libc-report.md".to_string(),
+        std::fs::read(include.join("libc-report.md")).expect("the libc report"),
+    );
+    assert_eq!(held, on_disk);
+    let shown = site.index.archive.as_ref().expect("the archive shown");
+    assert_eq!(shown.bytes, files[reader::ARCHIVE].len());
+    assert_eq!(shown.sha256, atlas_testkit::sha256(&files[reader::ARCHIVE]));
     assert!(!site.libraries.is_empty() && !site.functions.is_empty());
     for l in &site.libraries {
         assert!(files.contains_key(&reader::library_url(&l.summary.library)));
@@ -110,6 +132,49 @@ fn the_site_has_every_page_it_promises() {
     let search: Vec<Value> =
         serde_json::from_slice(&files[reader::SEARCH]).expect("search.json is JSON");
     assert!(search.iter().any(|e| e["name"] == "sceKernelUsleep"));
+}
+
+/// ATL-18: every page's header links the headers' archive, relative to the page, with its size and
+/// its sha256; the READ-ONLY badge is gone; the index says how to use it. The control: the same
+/// page with no archive shown carries no link, so the link is the reader's data.
+#[test]
+fn every_page_links_the_headers_archive() {
+    let (site, files) = committed();
+    let a = site.index.archive.as_ref().expect("the archive shown");
+    let mut pages = 0;
+    for (path, page) in html(files) {
+        let root = site::root_of(path);
+        let link = format!("href=\"{root}{}\" download", reader::ARCHIVE);
+        assert!(page.contains(&link), "{path}: no link to the archive");
+        assert!(page.contains("Download the headers"), "{path}");
+        assert!(
+            page.contains(&format!("{} bytes", a.bytes)),
+            "{path}: no size"
+        );
+        assert!(page.contains(&a.sha256), "{path}: no sha256");
+        assert!(
+            !page.contains("READ-ONLY") && !page.contains("class=\"badge\""),
+            "{path}"
+        );
+        pages += 1;
+    }
+    assert!(pages > 100, "{pages}");
+    assert!(
+        !site::STYLE_CSS.contains("badge"),
+        "the badge's style is left"
+    );
+    let index = text(files, reader::INDEX);
+    assert!(
+        index.contains(&format!("tar -xzf {}", reader::ARCHIVE)),
+        "{index}"
+    );
+    assert!(index.contains("-I\"$PWD/include\""), "{index}");
+    let mut without = site.clone();
+    without.index.archive = None;
+    let page = site::page(&without, &mandoc(), reader::CHANGELOG)
+        .expect("the changelog")
+        .expect("rendered");
+    assert!(!String::from_utf8_lossy(&page).contains(reader::ARCHIVE));
 }
 
 /// ps4-abi ABI-141: a function's page lists the evidence the manual page leaves out, each sentence of the
@@ -217,6 +282,11 @@ fn scratch(
         }
         std::fs::write(dir.join("include/orbis").join(f.file_name()), bytes).expect("copy");
     }
+    std::fs::copy(
+        r.join("include/libc-report.md"),
+        dir.join("include/libc-report.md"),
+    )
+    .expect("copy the libc report");
     let paths = Paths {
         measured: dir.join("measured"),
         names: dir.join("names"),
@@ -315,6 +385,11 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
         (site::RAW_KLOG, "libSceIme/sceImeClose.html"),
         (site::HOST_PATH, "libSceIme/sceImeClose.html"),
         (site::HOST_PATH, "include/orbis/libSceIme.h"),
+        // ATL-18: and the archive of include/ that holds it.
+        (
+            site::HOST_PATH,
+            "orbis-headers.tar.gz:include/orbis/libSceIme.h",
+        ),
         (site::RAW_KLOG, "man/man3/sceImeClose.3"),
     ] {
         assert!(
@@ -338,6 +413,11 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
         .collect::<Vec<_>>()
         .join("\n");
     let flat = everything.split_whitespace().collect::<Vec<_>>().join(" ");
+    let held = atlas_generate::archive::read(&files[reader::ARCHIVE]).expect("the archive");
+    assert!(
+        String::from_utf8_lossy(&held["include/orbis/libSceIme.h"]).contains(HEADER_HOST.trim()),
+        "control: the archive holds the planted header"
+    );
     for planted in [
         LISTING,
         GHIDRA,

@@ -684,6 +684,11 @@ pub fn report(
 ) -> Result<String, String> {
     let refs: Vec<(&str, &Pages)> = trees.iter().map(|t| (t.label.as_str(), &t.pages)).collect();
     let r = compute(measured_dir, external, libraries, &refs, versions)?;
+    Ok(markdown(&r))
+}
+
+/// `r` written as `include/libc-report.md` holds it.
+pub fn markdown(r: &Report) -> String {
     let mut out = vec![
         "# libc's names against the measurement".to_string(),
         String::new(),
@@ -725,7 +730,7 @@ pub fn report(
             out.push(String::new());
         }
     }
-    Ok(crate::ascii::plain(&out.join("\n")))
+    crate::ascii::plain(&out.join("\n"))
 }
 
 #[cfg(test)]

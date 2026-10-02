@@ -16,6 +16,9 @@ atlas-external = { path = "../atlas-external" }
 atlas-shared = { path = "../atlas-shared" }
 # decision-8: measured/ and hardware facts as typed read models, and the validator.
 atlas-format = { path = "../atlas-format" }
+# ATL-18: the headers' tar.gz, deflated and its CRC taken in Rust, the same bytes on every host.
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+crc32fast = { version = "1", default-features = false }
 
 [dev-dependencies]
 atlas-testkit = { path = "../atlas-testkit" }

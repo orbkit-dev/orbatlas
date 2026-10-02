@@ -469,6 +469,7 @@ impl Atlas for App {
                         firmwares: wb.session.firmwares(),
                         libraries: Vec::new(),
                         downloads: Vec::new(),
+                        archive: None,
                     }
                 }
             };
@@ -700,7 +701,7 @@ impl Atlas for App {
         Ok(PreviewFile {
             path: path.to_string(),
             content_type: crate::preview::content_type(path).to_string(),
-            body: String::from_utf8(body).map_err(|e| unread(format!("{path}: {e}")))?,
+            body,
         })
     }
 
