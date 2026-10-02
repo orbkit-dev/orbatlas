@@ -302,14 +302,23 @@ fn c_line(wb: &Workbench, at: &Shown, text: &str) -> usize {
 /// libkernel over a scratch copy of names/libkernel.yaml, with the code over the image in the
 /// store, the pinned trees' syscalls, ps4libdoc's names and the decompiler `g`.
 fn libkernel(s: &Scratch, g: Ghidra) -> Workbench {
+    libkernel_with(s, g, false)
+}
+
+/// As [`libkernel`], with the pinned FreeBSD headers where `headers` is set, as the application
+/// opens it (launch.rs).
+fn libkernel_with(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
     let path = NamesPath::new(s.names("libkernel")).expect("a names path");
-    let session = Session::open(path, &root().join("measured/libkernel.json"))
+    let mut session = Session::open(path, &root().join("measured/libkernel.json"))
         .expect("opens")
         .with_tools(support::tools().clone())
         .with_external(&root().join("external/ps4libdoc"))
         .expect("external/ps4libdoc reads")
         .with_annotations(&s.0.join("annotations"))
         .expect("annotations/");
+    if headers {
+        session = session.with_freebsd_headers(support::settings().trees, support::settings().bin);
+    }
     let mut code = Code::open(&modules(), session.measured()).with_ghidra(g);
     for tree in support::settings().trees {
         code = code.with_syscalls(&tree.label(), tree.syscalls().expect("the tree's table"));
@@ -902,4 +911,74 @@ fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
     let st = steps_of(&wb, &time);
     assert_eq!(st.steps[0].state, atlas_app::steps::State::Done);
     assert!(st.steps[0].take.is_none());
+}
+
+/// ATL-23 on the console's own libkernel, with the pinned FreeBSD headers as the application opens
+/// it: sceKernelGetProcessTime's C names `timespec`, the type clock_gettime's syscalls.master
+/// prototype carries, and reads its field `tv_nsec`, at 8 of it. The type's card is FreeBSD's
+/// layout, each field's type as decomp is told it beside the header's spelling, from the header's
+/// file and line; `tv_nsec`'s type links to the kept typedef `int64_t`. The controls: without the
+/// headers the same type is the named opaque type it is sent as, and a type nothing describes says
+/// so.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn process_times_timespec_has_freebsds_layout_on_its_card() {
+    use atlas_api::{Subject, TypeShape};
+    let s = Scratch::new("timespec");
+    let card_of = |wb: &Workbench, at: &Shown, name: &str| {
+        atlas_app::api::code::type_card(name, |n| wb.type_described(at, n)).expect("a card")
+    };
+    let mut wb = libkernel_with(&s, ghidra(), true);
+    let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
+    let p = wb.decompile(&at).expect("the C");
+    let id = atlas_api::FunctionId {
+        library: "libkernel".into(),
+        function: nid("sceKernelGetProcessTime"),
+    };
+    let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
+    let subjects: Vec<&Subject> = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter_map(|t| t.subject.as_ref())
+        .collect();
+    let text = shown(&wb, &at, 0);
+    assert!(
+        subjects.contains(&&Subject::Type {
+            name: "timespec".into()
+        }),
+        "{text}"
+    );
+    assert!(
+        subjects.contains(&&Subject::Field {
+            structure: "timespec".into(),
+            offset: 8
+        }),
+        "{text}"
+    );
+    let ts = card_of(&wb, &at, "timespec");
+    println!("timespec: {ts:#?}");
+    assert_eq!(TypeShape::Structure, ts.shape);
+    assert_eq!(Some(16), ts.size);
+    let nsec = ts.field(8, "tv_nsec").expect("tv_nsec at 8");
+    assert_eq!(("int64_t", 8), (nsec.ty.as_str(), nsec.size));
+    assert_eq!(Some("int64_t"), nsec.link.as_deref());
+    assert!(ts.field(0, "tv_sec").is_some());
+    assert!(
+        ts.from.contains("FreeBSD 11 @") && ts.from.contains("sys/sys/_timespec.h:"),
+        "{}",
+        ts.from
+    );
+    let long = card_of(&wb, &at, "int64_t");
+    println!("int64_t: {long:#?}");
+    assert_eq!((TypeShape::Typedef, Some(8)), (long.shape, long.size));
+
+    // The controls: a name nothing describes, and the same type with no headers to lay it out.
+    assert_eq!(
+        TypeShape::Unknown,
+        card_of(&wb, &at, "atlas_no_such_type").shape
+    );
+    let mut bare = libkernel(&s, ghidra());
+    let at = select(&mut bare, &nid("sceKernelGetProcessTime"));
+    assert_eq!(TypeShape::Opaque, card_of(&bare, &at, "timespec").shape);
 }

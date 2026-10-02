@@ -37,6 +37,8 @@ pub const TINY_OBJECT_READER: &str = "fnBumps";
 pub const TINY_OBJECT: &str = "gTinyCounter";
 /// The function whose C reads a datum tiny imports through its GOT slot (ATL-16).
 pub const TINY_IMPORT_READER: &str = "fnReadsExternal";
+/// The function whose C holds a local of a structure annotations/ lays out (ATL-23).
+pub const TINY_STRUCTURE_LOCAL: &str = "sceTinyStoresPair";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -136,6 +138,50 @@ pub fn tiny_names() -> String {
         filler(0, 4),
         filler(8, 24),
     )
+}
+
+/// The structure the local of [`TINY_STRUCTURE_LOCAL`] is, as a person lays it out over tiny.c's
+/// `struct TinyPair` (ATL-23).
+pub const TINY_PAIR: &str = "TinyPair";
+
+/// tiny's annotations/ (ATL-23): a structure of the image, [`TINY_PAIR`], and the stack local of
+/// [`TINY_STRUCTURE_LOCAL`] it types, each from a reading of the image; for the image `measured`
+/// names.
+pub fn tiny_annotations(measured: &serde_json::Value) -> Result<String, String> {
+    let reading = |parts: &str| {
+        serde_json::json!([{"for": serde_json::from_str::<serde_json::Value>(parts)
+            .unwrap_or_default(), "kind": "reading", "image": "libSceTiny.sprx", "at": "0x0"}])
+    };
+    let mut doc = atlas_choices::annotations::empty(
+        TINY,
+        measured["image"]["source_path"].as_str().unwrap_or(""),
+        measured["image"]["sha256"]
+            .as_str()
+            .ok_or("tiny's measurement records no sha256")?,
+    );
+    let field = |offset: u64, name: &str| {
+        serde_json::json!({"offset": offset, "size": 8, "name": name, "type": "uint64_t",
+                           "sources": reading("[\"name\", \"type\"]")})
+    };
+    doc.insert(
+        "structures".into(),
+        serde_json::json!([{"name": TINY_PAIR, "size": 16,
+                            "fields": [field(0, "first"), field(8, "second")],
+                            "sources": reading("[\"structure\"]")}]),
+    );
+    let at = measured["functions"][nid(TINY_STRUCTURE_LOCAL)]["address"]
+        .as_str()
+        .ok_or("tiny's measurement records no address of sceTinyStoresPair")?;
+    doc.insert(
+        "locals".into(),
+        serde_json::json!([{"function": at, "stack": "-0x18", "name": "pair",
+                            "type": format!("struct {TINY_PAIR}"),
+                            "sources": reading("[\"name\", \"type\"]")}]),
+    );
+    Ok(atlas_choices::annotations::write(
+        &doc,
+        &atlas_choices::annotations::default_preamble(TINY),
+    ))
 }
 
 fn tiny_functions() -> String {
@@ -393,6 +439,10 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         &atlas_measure::ingest::render(&outer),
     )?;
     write(&format!("names/{TINY}.yaml"), &tiny_names())?;
+    write(
+        &format!("annotations/ps4/11.00/{TINY}.yaml"),
+        &tiny_annotations(&measured)?,
+    )?;
     write(
         &format!("sets/{SET}.list"),
         &format!(

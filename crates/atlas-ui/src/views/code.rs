@@ -8,13 +8,13 @@ use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
     Action, Atlas, CallAt, CallCard, CodeLine, Followed, FunctionC, FunctionId, Listing, LocalId,
-    MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, View,
+    MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
 use super::global::GlobalDialog;
-use crate::components::{call_card, code_line, token_menu, TokenLook};
+use crate::components::{call_card, code_line, token_menu, type_card, TokenLook};
 use crate::keys::KeyMap;
 use crate::shell::action_command;
 use crate::theme::Theme;
@@ -51,19 +51,49 @@ const CARD_ROOM: f32 = 260.0;
 pub const COPY_LINE: &str = "Copy line";
 pub const COPY_FUNCTION: &str = "Copy function";
 
+/// What a rest of the pointer opens a card of: a call, or a type the C names (ATL-23), a field's
+/// being its structure's with the field (its name and offset) marked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rest {
+    Call(CallAt),
+    Type {
+        at: TypeAt,
+        field: Option<(String, u64)>,
+    },
+}
+
+/// A type card open, as last answered, and the field it marks.
+pub type TypeCardShown<'a> = (&'a Result<TypeCard, Refusal>, Option<&'a (String, u64)>);
+
+/// A card's answer: a call's, or a type's.
+#[derive(Clone, Debug)]
+enum Answer {
+    Call(Result<CallCard, Refusal>),
+    Type(Result<TypeCard, Refusal>),
+}
+
+impl Answer {
+    fn loading(&self) -> bool {
+        match self {
+            Answer::Call(a) => crate::cache::loading(a),
+            Answer::Type(a) => crate::cache::loading(a),
+        }
+    }
+}
+
 struct Hover {
-    at: CallAt,
+    at: Rest,
     since: f64,
     rect: Rect,
 }
 
 struct Card {
-    at: CallAt,
+    at: Rest,
     pos: Pos2,
     /// Where its top left is drawn: `pos`, or above it by the card's height.
     shown: Pos2,
     pivot: Align2,
-    answer: Result<CallCard, Refusal>,
+    answer: Answer,
     rect: Option<Rect>,
     /// Opened from the menu rather than by hovering: it stays until Esc or a press outside.
     pinned: bool,
@@ -249,12 +279,37 @@ fn extras(line: Option<usize>, name: &str) -> Vec<(String, String, Option<String
 }
 
 /// What the pointer did on the lines drawn: the token clicked and right-clicked (with where), and
-/// the call it rests on; and the area they were drawn in.
+/// what it rests on that has a card (a call, a type, a field); and the area they were drawn in.
 struct Drawn {
     area: Rect,
     clicked: Option<TokenPos>,
     secondary: Option<(usize, usize, Pos2)>,
-    hovered_call: Option<(usize, usize, Rect)>,
+    hovered: Option<(Rest, Rect)>,
+}
+
+/// What resting on a token of `subject`, text `text`, on line `line` of `function`'s C opens a
+/// card of, where it opens one.
+fn rest_of(function: &FunctionId, line: usize, text: &str, subject: &Subject) -> Option<Rest> {
+    let ty = |name: &str| TypeAt {
+        function: function.clone(),
+        name: name.to_string(),
+    };
+    match subject {
+        Subject::Call { call } => Some(Rest::Call(CallAt {
+            function: function.clone(),
+            line,
+            call: *call,
+        })),
+        Subject::Type { name } => Some(Rest::Type {
+            at: ty(name),
+            field: None,
+        }),
+        Subject::Field { structure, offset } => Some(Rest::Type {
+            at: ty(structure),
+            field: Some((text.trim().to_string(), *offset)),
+        }),
+        Subject::Local { .. } | Subject::Global { .. } => None,
+    }
 }
 
 impl CodeView {
@@ -268,6 +323,18 @@ impl CodeView {
 
     pub fn card_open(&self) -> bool {
         self.card.is_some()
+    }
+
+    /// The type card open, as last answered, and the field it marks (ATL-23).
+    pub fn type_card_shown(&self) -> Option<TypeCardShown<'_>> {
+        match self.card.as_ref()? {
+            Card {
+                answer: Answer::Type(a),
+                at: Rest::Type { field, .. },
+                ..
+            } => Some((a, field.as_ref())),
+            _ => None,
+        }
     }
 
     pub fn customize_open(&self) -> bool {
@@ -601,15 +668,8 @@ impl CodeView {
             self.range = None;
         }
         // A card or a menu opened while its answer was loading is asked again (ATL-13).
-        if let Some(card) = self
-            .card
-            .as_mut()
-            .filter(|c| crate::cache::loading(&c.answer))
-        {
-            card.answer = match self.view {
-                View::C => atlas.call_card(rev, &card.at),
-                View::Listing => atlas.listing_card(rev, &card.at),
-            };
+        if let Some(card) = self.card.as_mut().filter(|c| c.answer.loading()) {
+            card.answer = Self::answer_of(self.view, &card.at, rev, atlas);
         }
         if let Some(at) = self
             .menu
@@ -732,7 +792,7 @@ impl CodeView {
             area,
             clicked,
             secondary,
-            hovered_call,
+            hovered,
         } = self.lines_ui(ui, t, sel);
         let at = |line, token| TokenAt {
             function: function.clone(),
@@ -829,18 +889,8 @@ impl CodeView {
         }
         self.view_menu_ui(&ctx, t, keys, &c.name, status);
 
-        // The call card: after the pointer rests on a call, until it leaves the call and the card.
-        self.call_card_ui(
-            ui,
-            &ctx,
-            t,
-            hovered_call,
-            &function,
-            (now, rev),
-            atlas,
-            sel,
-            status,
-        );
+        // The card: after the pointer rests on a call or a type, until it leaves it and the card.
+        self.card_ui(ui, &ctx, t, hovered, (now, rev), atlas, sel, status);
 
         self.run_queued(atlas, sel, &ctx, status);
         self.dialogs(&ctx, t, atlas, sel, status);
@@ -852,7 +902,8 @@ impl CodeView {
         let lines = self.lines();
         let mut clicked = None;
         let mut secondary = None;
-        let mut hovered_call = None;
+        let mut hovered = None;
+        let function = self.shown().map(|c| c.function.clone());
         let menu_at = self.menu.as_ref().map(|m| m.at.clone());
         let query = self.find.clone().filter(|q| !q.trim().is_empty());
         let mut selected_rect = None;
@@ -909,8 +960,14 @@ impl CodeView {
                         secondary = Some((i, j, pos));
                     }
                     if let Some((j, rect)) = ev.hovered {
-                        if let Some(Subject::Call { call }) = &line.tokens[j].subject {
-                            hovered_call = Some((i, *call, rect));
+                        let tok = &line.tokens[j];
+                        let rest = tok
+                            .subject
+                            .as_ref()
+                            .zip(function.as_ref())
+                            .and_then(|(s, f)| rest_of(f, i, &tok.text, s));
+                        if let Some(rest) = rest {
+                            hovered = Some((rest, rect));
                         }
                     }
                 }
@@ -921,7 +978,7 @@ impl CodeView {
             area: scrolled.inner_rect,
             clicked,
             secondary,
-            hovered_call,
+            hovered,
         }
     }
 
@@ -1016,36 +1073,30 @@ impl CodeView {
         }
     }
 
-    /// The call card of `hovered_call`, opened after the pointer rests on it, `(now, rev)`, and
-    /// followed when clicked.
+    /// The card of what the pointer rests on (`hovered`), opened after it rests there, `(now,
+    /// rev)`: a call's, followed when clicked; a type's, whose links open the type they name.
     #[allow(clippy::too_many_arguments)]
-    fn call_card_ui(
+    fn card_ui(
         &mut self,
         ui: &Ui,
         ctx: &egui::Context,
         t: &Theme,
-        hovered_call: Option<(usize, usize, Rect)>,
-        function: &FunctionId,
+        hovered: Option<(Rest, Rect)>,
         (now, rev): (f64, Revision),
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
     ) {
         if self.menu.is_none() && self.view_menu.is_none() && !self.customize_open() {
-            match hovered_call {
-                Some((line, call, rect)) => {
-                    let call_at = CallAt {
-                        function: function.clone(),
-                        line,
-                        call,
-                    };
-                    let same = self.hover.as_ref().is_some_and(|h| h.at == call_at);
+            match hovered {
+                Some((rest, rect)) => {
+                    let same = self.hover.as_ref().is_some_and(|h| h.at == rest);
                     if !same {
-                        if self.card.as_ref().is_some_and(|c| c.at != call_at) {
+                        if self.card.as_ref().is_some_and(|c| c.at != rest) {
                             self.card = None;
                         }
                         self.hover = Some(Hover {
-                            at: call_at,
+                            at: rest,
                             since: now,
                             rect,
                         });
@@ -1097,16 +1148,48 @@ impl CodeView {
             }
         }
         let mut follow_card = None;
+        let mut linked = None;
         if let Some(card) = &mut self.card {
             if card.pivot == Align2::LEFT_BOTTOM {
                 // Over the call: its bottom 6 points above the call's top, by its last height.
                 let height = card.rect.map_or(CARD_ROOM, |r| r.height());
                 card.shown = card.pos - egui::vec2(0.0, height);
             }
-            let r = call_card(ctx, t, Id::new("call-card"), card.shown, &card.answer);
-            card.rect = Some(r.rect);
-            if r.clicked() && card.answer.as_ref().is_ok_and(|c| c.followable) {
-                follow_card = Some(card.at.clone());
+            match (&card.answer, &card.at) {
+                (Answer::Call(answer), Rest::Call(at)) => {
+                    let r = call_card(ctx, t, Id::new("call-card"), card.shown, answer);
+                    card.rect = Some(r.rect);
+                    if r.clicked() && answer.as_ref().is_ok_and(|c| c.followable) {
+                        follow_card = Some(at.clone());
+                    }
+                }
+                (Answer::Type(answer), Rest::Type { at, field }) => {
+                    let r = type_card(
+                        ctx,
+                        t,
+                        Id::new("type-card"),
+                        card.shown,
+                        answer,
+                        field.as_ref(),
+                    );
+                    card.rect = Some(r.rect);
+                    if let Some(name) = r.link {
+                        linked = Some(TypeAt {
+                            function: at.function.clone(),
+                            name,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        // A link of a type card: that type's card in its place, kept until the pointer leaves.
+        if let Some(at) = linked {
+            if let Some(card) = &mut self.card {
+                card.at = Rest::Type { at, field: None };
+                card.answer = Self::answer_of(self.view, &card.at, rev, atlas);
+                card.pinned = true;
+                self.hover = None;
             }
         }
         if let Some(at) = follow_card {
@@ -1213,7 +1296,7 @@ impl CodeView {
                 );
             }
             ui.label(
-                RichText::new("hover a call · right click a token · drag to select")
+                RichText::new("hover a call or a type · right click a token · drag to select")
                     .size(t.small)
                     .color(t.dim),
             );
@@ -1281,10 +1364,21 @@ impl CodeView {
         });
     }
 
-    /// The card under the call, or over it where the page has no room below.
+    /// The answer of the card of `at`, in the reading `view`.
+    fn answer_of(view: View, at: &Rest, rev: Revision, atlas: &dyn Atlas) -> Answer {
+        match at {
+            Rest::Call(call) => Answer::Call(match view {
+                View::C => atlas.call_card(rev, call),
+                View::Listing => atlas.listing_card(rev, call),
+            }),
+            Rest::Type { at, .. } => Answer::Type(atlas.type_card(rev, at)),
+        }
+    }
+
+    /// The card under the token, or over it where the page has no room below.
     fn open_card(
         &mut self,
-        at: CallAt,
+        at: Rest,
         rect: Rect,
         rev: Revision,
         atlas: &dyn Atlas,
@@ -1297,10 +1391,7 @@ impl CodeView {
         } else {
             (rect.left_bottom() + egui::vec2(0.0, 6.0), Align2::LEFT_TOP)
         };
-        let answer = match self.view {
-            View::C => atlas.call_card(rev, &at),
-            View::Listing => atlas.listing_card(rev, &at),
-        };
+        let answer = Self::answer_of(self.view, &at, rev, atlas);
         self.card = Some(Card {
             answer,
             at,
@@ -1388,7 +1479,7 @@ impl CodeView {
                 let pos = ctx.input(|i| i.pointer.hover_pos()).unwrap_or_default();
                 let screen = ctx.content_rect();
                 self.open_card(
-                    at,
+                    Rest::Call(at),
                     Rect::from_min_size(pos, egui::Vec2::ZERO),
                     rev,
                     atlas,

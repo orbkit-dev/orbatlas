@@ -45,6 +45,9 @@ pub fn facts_with(
     let mut out = Facts::default();
     // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name.
     out.commands.extend(kept_typedefs());
+    for d in kept_described() {
+        out.described.insert(d.name.clone(), d);
+    }
 
     // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything names it.
     let enums = Enums::of(libraries, libc.families);
@@ -54,6 +57,17 @@ pub fn facts_with(
     for (name, (command, words)) in &enums.commands {
         out.commands.push(command.clone());
         out.enums.insert(name.clone(), words.clone());
+        out.described.insert(
+            name.clone(),
+            Described {
+                name: name.clone(),
+                shape: Shape::Enum {
+                    size: 4,
+                    values: enums.values.get(name).cloned().unwrap_or_default(),
+                },
+                from: words.clone(),
+            },
+        );
         structs.insert(name.clone());
         aligns.insert(name.clone(), 4);
         sizes.insert(name.clone(), 4);
@@ -172,6 +186,9 @@ pub fn facts_with(
     }
 
     out.types = carrier.names();
+    for (name, d) in carrier.described.clone() {
+        out.described.entry(name).or_insert(d);
+    }
     syscalls(image, naming, libraries, written, &mut out);
     noreturn(image, libraries, &nids_at, &ambiguous, &mut out);
 
@@ -269,7 +286,16 @@ pub(super) fn structure_lines(
         for (entry, measured) in pending {
             let name = entry["structure"].as_str().unwrap_or("").to_string();
             match structure_line(&entry, measured, structs, aligns, sizes) {
-                Ok((line, align, size)) => {
+                Ok((line, align, size, members)) => {
+                    let library = measured["library"].as_str().unwrap_or("?");
+                    out.described.insert(
+                        name.clone(),
+                        Described {
+                            name: name.clone(),
+                            shape: Shape::Structure { size, members },
+                            from: format!("names/{library}.yaml"),
+                        },
+                    );
                     out.commands.push(line.clone());
                     structs.insert(name.clone());
                     aligns.insert(name.clone(), align);

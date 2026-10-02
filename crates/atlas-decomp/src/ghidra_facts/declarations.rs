@@ -28,6 +28,7 @@ pub fn names_prototype(
         bindings: Vec::new(),
         names: Vec::new(),
         commands: BTreeMap::new(),
+        values: BTreeMap::new(),
     };
     prototype_line_as(d, name, structs, &enums, keep)
 }

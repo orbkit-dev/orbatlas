@@ -203,6 +203,9 @@ pub struct CToken {
     /// The address of the instruction the token prints an op of (ATL-5.8); `None` for a token of
     /// no op.
     pub address: Option<u64>,
+    /// A field's structure, as decomp names the type, and its offset there (ATL-23); `None` for
+    /// any other token.
+    pub field: Option<(String, u64)>,
 }
 
 impl CToken {
@@ -216,6 +219,7 @@ impl CToken {
             person: false,
             value: None,
             address: None,
+            field: None,
         }
     }
 }
@@ -404,6 +408,8 @@ pub struct Given {
     pub labels: BTreeSet<String>,
     /// The structures laid over its data.
     pub globals: Vec<Global>,
+    /// Each structure of it decomp is told, as a person reads it (ATL-23).
+    pub described: Vec<ghidra_facts::Described>,
 }
 
 /// What an image's annotations give decomp and the C: `annotations` as
@@ -440,12 +446,17 @@ pub fn given(
         a.globals.len()
     )];
     let mut laid = Vec::new();
+    let mut described = Vec::new();
+    let from = format!("{path} (decision-38)");
     for g in &a.globals {
         match ghidra_facts::global_commands(g, facts) {
-            Ok(commands) => laid.push(Laid {
-                structure: g.structure.clone(),
-                commands,
-            }),
+            Ok(commands) => {
+                described.extend(ghidra_facts::global_described(g, facts, &from));
+                laid.push(Laid {
+                    structure: g.structure.clone(),
+                    commands,
+                })
+            }
             Err(why) => notes.push(format!("not applied: {}: {why}", g.structure)),
         }
     }
@@ -454,6 +465,7 @@ pub fn given(
     for s in &a.structures {
         match ghidra_facts::image_structure_command(s, facts) {
             Ok(command) => {
+                described.extend(ghidra_facts::image_structure_described(s, facts, &from));
                 structs.insert(s.name.clone());
                 laid.push(Laid {
                     structure: s.name.clone(),
@@ -521,6 +533,7 @@ pub fn given(
         notes,
         labels: a.labels.into_values().collect(),
         globals: a.globals,
+        described,
     }
 }
 
@@ -905,6 +918,7 @@ fn pseudo(
         };
         let mut token = CToken::plain(t.kind, t.text.clone(), said);
         token.address = t.address;
+        token.field = t.field.clone();
         token.value = t
             .varref
             .filter(|_| t.kind == TokenKind::Variable)

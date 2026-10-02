@@ -22,21 +22,21 @@ pub(super) fn align_of(text: &str, aligns: &BTreeMap<String, u64>) -> Option<(u6
 
 /// `struct <name> { … };` for a `names/` entry over its measurement, with every byte range between
 /// its fields an `unnamed<offset>` member, or why it is not sent. Returns the line, the
-/// structure's alignment and its size.
+/// structure's alignment, its size and its members as sent.
 pub(super) fn structure_line(
     entry: &Value,
     measured: &Value,
     structs: &BTreeSet<String>,
     aligns: &BTreeMap<String, u64>,
     sizes: &BTreeMap<String, u64>,
-) -> Result<(String, u64, u64), String> {
+) -> Result<(String, u64, u64, Vec<Member>), String> {
     let name = entry["structure"].as_str().unwrap_or("");
     if entry["opaque"] == true {
         return Err("opaque: its layout is not declared".into());
     }
     let size = names::structure_size(entry, measured);
     let fields: Vec<&Value> = entry["fields"].as_array().into_iter().flatten().collect();
-    layout_line(name, &fields, size, structs, aligns, sizes)
+    layout_of(name, &fields, size, structs, aligns, sizes)
 }
 
 /// The decomp type of a field of `name`: its type as names/ spells it, told in decomp's words, or,
@@ -73,6 +73,20 @@ pub(super) fn layout_line(
     aligns: &BTreeMap<String, u64>,
     sizes: &BTreeMap<String, u64>,
 ) -> Result<(String, u64, u64), String> {
+    layout_of(name, fields, size, structs, aligns, sizes).map(|(l, a, s, _)| (l, a, s))
+}
+
+/// As [`layout_line`], with each field as it was sent (ATL-23): its type in decomp's words and,
+/// where a field's `spelled` or `type` says otherwise, as its source spells it.
+pub(super) fn layout_of(
+    name: &str,
+    fields: &[&Value],
+    size: Option<u64>,
+    structs: &BTreeSet<String>,
+    aligns: &BTreeMap<String, u64>,
+    sizes: &BTreeMap<String, u64>,
+) -> Result<(String, u64, u64, Vec<Member>), String> {
+    let mut described = Vec::new();
     let mut fields = fields.to_vec();
     fields.sort_by_key(|f| f["offset"].as_u64().unwrap_or(0));
     let mut members = Vec::new();
@@ -115,6 +129,22 @@ pub(super) fn layout_line(
             Some(n) => format!("{text} {field}[{n}];"),
             None => format!("{};", declare(&text, Some(field))),
         });
+        let ty = match count {
+            Some(n) => format!("{text} [{n}]"),
+            None => text.clone(),
+        };
+        let spelled = f["spelled"]
+            .as_str()
+            .or_else(|| f["type"].as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| words(s) != words(&ty) && words(s) != text);
+        described.push(Member {
+            name: field.to_string(),
+            offset,
+            size: unit * count.unwrap_or(1),
+            ty,
+            spelled,
+        });
         cursor = offset + unit * count.unwrap_or(1);
         align = align.max(a);
     }
@@ -141,6 +171,7 @@ pub(super) fn layout_line(
         format!("parse line struct {name} {{ {} }};", members.join(" ")),
         align,
         cursor,
+        described,
     ))
 }
 
@@ -188,6 +219,62 @@ pub fn image_structure_command(
         .collect();
     let refs: Vec<&Value> = fields.iter().collect();
     layout_line(&s.name, &refs, Some(s.size), &structs, &aligns, &sizes).map(|(line, _, _)| line)
+}
+
+/// An image structure of annotations/ as decomp is told it ([`image_structure_command`]), what it
+/// is and `from` where it comes from (ATL-23); `None` where it is not sent.
+pub fn image_structure_described(
+    s: &atlas_choices::annotations::ImageStructure,
+    facts: &Facts,
+    from: &str,
+) -> Option<Described> {
+    let (structs, aligns, sizes) = sized(facts);
+    if !usable_name(&s.name, &structs) {
+        return None;
+    }
+    let fields: Vec<Value> = s
+        .fields
+        .iter()
+        .map(|f| {
+            let mut v = serde_json::json!({"offset": f.offset, "size": f.size, "name": f.name});
+            if let Some(t) = &f.ty {
+                v["type"] = Value::from(t.as_str());
+            }
+            v
+        })
+        .collect();
+    let refs: Vec<&Value> = fields.iter().collect();
+    let (_, _, size, members) =
+        layout_of(&s.name, &refs, Some(s.size), &structs, &aligns, &sizes).ok()?;
+    Some(Described {
+        name: s.name.clone(),
+        shape: Shape::Structure { size, members },
+        from: from.to_string(),
+    })
+}
+
+/// A person's structure over global state as decomp is told it ([`global_commands`]), under its
+/// type's name (`<structure>_<at>`), `from` where it comes from (ATL-23); `None` for a scalar, or
+/// a structure not sent.
+pub fn global_described(
+    global: &atlas_choices::annotations::Global,
+    facts: &Facts,
+    from: &str,
+) -> Option<Described> {
+    if global.scalar {
+        return None;
+    }
+    let (structs, aligns, sizes) = sized(facts);
+    let fields = global_fields(global);
+    let refs: Vec<&Value> = fields.iter().collect();
+    let tag = format!("{}_{:x}", global.structure, global.at);
+    let (_, _, size, members) =
+        layout_of(&tag, &refs, Some(global.size), &structs, &aligns, &sizes).ok()?;
+    Some(Described {
+        name: tag,
+        shape: Shape::Structure { size, members },
+        from: from.to_string(),
+    })
 }
 
 /// A global structure's fields as a names/ structure's are, for [`layout_line`].

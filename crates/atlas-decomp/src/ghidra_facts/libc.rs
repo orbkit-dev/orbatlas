@@ -57,6 +57,8 @@ pub struct Carrier<'a> {
     carried: BTreeMap<(String, String, bool), Carried>,
     /// The names sent as opaque types.
     opaque: BTreeSet<String>,
+    /// Each type carried, as a person reads it (ATL-23).
+    pub described: BTreeMap<String, Described>,
 }
 
 impl<'a> Carrier<'a> {
@@ -73,6 +75,7 @@ impl<'a> Carrier<'a> {
                 bindings: Vec::new(),
                 names: Vec::new(),
                 commands: BTreeMap::new(),
+                values: BTreeMap::new(),
             },
             structs,
             aligns,
@@ -81,6 +84,7 @@ impl<'a> Carrier<'a> {
             resolved: BTreeMap::new(),
             carried: BTreeMap::new(),
             opaque: BTreeSet::new(),
+            described: BTreeMap::new(),
         }
     }
 
@@ -205,12 +209,13 @@ impl<'a> Carrier<'a> {
             let fields: Vec<Value> = layout
                 .members
                 .iter()
-                .map(
-                    |m| serde_json::json!({"offset": m.offset, "name": m.name, "type": m.spelling}),
-                )
+                .map(|m| {
+                    serde_json::json!({"offset": m.offset, "name": m.name, "type": m.spelling,
+                                       "spelled": m.freebsd})
+                })
                 .collect();
             let refs: Vec<&Value> = fields.iter().collect();
-            let (line, align, size) = layout_line(
+            let (line, align, size, members) = layout_of(
                 name,
                 &refs,
                 Some(layout.size),
@@ -220,21 +225,34 @@ impl<'a> Carrier<'a> {
             )?;
             self.aligns.insert(name.to_string(), align);
             self.sizes.insert(name.to_string(), size);
-            return Ok((
+            let how = format!(
+                "struct {tag} laid out from {} {}",
+                layout.tree,
+                layout.at(layout.line)
+            );
+            self.described.insert(
                 name.to_string(),
-                vec![line],
-                Some(format!(
-                    "struct {tag} laid out from {} {}",
-                    layout.tree,
-                    layout.at(layout.line)
-                )),
-            ));
+                Described {
+                    name: name.to_string(),
+                    shape: Shape::Structure { size, members },
+                    from: format!("{how} by the pinned clang (decision-20)"),
+                },
+            );
+            return Ok((name.to_string(), vec![line], Some(how)));
         }
         let text = match decomp_type(&c, &self.structs) {
             Ok(m) if m.substituted.is_none() => m.text,
             _ if c.ends_with('*') => "void *".to_string(),
             _ => return Err(format!("`{canonical}` has no carried form")),
         };
+        self.described.insert(
+            name.to_string(),
+            Described {
+                name: name.to_string(),
+                shape: Shape::Typedef { to: text.clone() },
+                from: format!("{tree}'s headers resolve it to `{canonical}`"),
+            },
+        );
         Ok((
             name.to_string(),
             vec![format!(
@@ -256,6 +274,18 @@ impl<'a> Carrier<'a> {
             return Err(format!("{base} is no name decomp can give a type"));
         }
         self.opaque.insert(name.clone());
+        self.described.insert(
+            name.clone(),
+            Described {
+                name: name.clone(),
+                shape: Shape::Opaque {
+                    why: why.to_string(),
+                },
+                from: "a named opaque type, carried through a pointer for a FreeBSD prototype \
+                       (ABI-159)"
+                    .into(),
+            },
+        );
         Ok((
             name.clone(),
             vec![format!("parse line typedef xunknown1 {name};")],

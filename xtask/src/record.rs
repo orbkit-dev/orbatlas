@@ -168,6 +168,7 @@ fn whole() -> Vec<FunctionId> {
         "sceTinyTakesMode",
         tiny::TINY_OBJECT_READER,
         tiny::TINY_IMPORT_READER,
+        tiny::TINY_STRUCTURE_LOCAL,
     ]
     .iter()
     .map(|n| f(n))
@@ -406,6 +407,10 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                 token: j,
             };
             q.menus.push(token.clone());
+            // ATL-23: the card of each type a token names.
+            if let Some(ty) = atlas_fake::type_of(g, &t.subject) {
+                once(&mut q.types, ty);
+            }
             match &t.subject {
                 Some(Subject::Local { storage }) => once(
                     &mut q.forms,
@@ -451,6 +456,26 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+    // ATL-23: and of each type those cards link to, followed to the end.
+    let mut k = 0;
+    while k < q.types.len() {
+        let ty = q.types[k].clone();
+        k += 1;
+        if ty.function != *g {
+            continue;
+        }
+        if let Ok(card) = a.type_card(at, &ty) {
+            for name in card.links() {
+                once(
+                    &mut q.types,
+                    atlas_api::TypeAt {
+                        function: g.clone(),
+                        name,
+                    },
+                );
             }
         }
     }

@@ -101,6 +101,10 @@ pub enum Subject {
     Call { call: usize },
     /// An address of the image's data.
     Global { address: u64 },
+    /// A type, by the name the decompiler prints it by (ATL-23).
+    Type { name: String },
+    /// A field after `.` or `->`: the structure it is of, by its type's name, and its offset.
+    Field { structure: String, offset: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1012,6 +1016,9 @@ pub trait Atlas: Send {
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
     /// What a global token proposes: its range and its field.
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal>;
+    /// What a type the C names is, as the decompiler is told it, and where that comes from
+    /// (ATL-23); a field's card is its structure's.
+    fn type_card(&self, at: Revision, ty: &TypeAt) -> Result<TypeCard, Refusal>;
     // ATL-17, the live preview.
     /// A library's headers generated from the names as they are now, unsaved edits included.
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;

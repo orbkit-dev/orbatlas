@@ -17,7 +17,7 @@ use atlas_api::{
     FunctionList, FunctionPages, GlobalProposal, HeaderPreview, HeaderProposal, History, JobId,
     Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId, PreviewFile, Project,
     Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt, StepList, Steps,
-    TokenAt, TokenMenu, TrialAsk, Versions, View,
+    TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -641,6 +641,11 @@ impl Atlas for Cached {
         self.ask(key!("global_proposal", token), at, move |a| {
             a.global_proposal(at, &t)
         })
+    }
+
+    fn type_card(&self, at: Revision, ty: &TypeAt) -> Result<TypeCard, Refusal> {
+        let t = ty.clone();
+        self.ask(key!("type_card", ty), at, move |a| a.type_card(at, &t))
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {

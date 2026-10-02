@@ -670,6 +670,18 @@ impl Atlas for App {
         Ok(code::global(&g, source))
     }
 
+    fn type_card(
+        &self,
+        at: Revision,
+        ty: &atlas_api::TypeAt,
+    ) -> Result<atlas_api::TypeCard, Refusal> {
+        self.at(at)?;
+        let f = &ty.function;
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            code::type_card(&ty.name, |n| wb.type_described(shown, n)).map_err(refused)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         self.at(at)?;
         self.with_preview(|p, g| {

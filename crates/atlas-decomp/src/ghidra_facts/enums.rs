@@ -15,6 +15,8 @@ pub struct Enums {
     pub(super) names: Vec<String>,
     /// Enum name → its command and what it rests on.
     pub commands: BTreeMap<String, (String, String)>,
+    /// Enum name → its values as decomp is told them (ATL-23).
+    pub values: BTreeMap<String, Vec<(String, i64)>>,
 }
 
 impl Enums {
@@ -23,6 +25,7 @@ impl Enums {
             bindings: Vec::new(),
             names: Vec::new(),
             commands: BTreeMap::new(),
+            values: BTreeMap::new(),
         };
         for lib in libraries {
             let sets = constant_sets::sets(lib.names, families);
@@ -46,6 +49,17 @@ impl Enums {
                     .collect();
                 if members.is_empty() || !usable_name(&name, &BTreeSet::new()) {
                     continue;
+                }
+                if !out.commands.contains_key(&name) {
+                    let told = set
+                        .members
+                        .iter()
+                        .filter(|m| {
+                            u32::try_from(m.value).is_ok() || i32::try_from(m.value).is_ok()
+                        })
+                        .map(|m| (m.name.clone(), m.value))
+                        .collect();
+                    out.values.insert(name.clone(), told);
                 }
                 out.commands.entry(name.clone()).or_insert_with(|| {
                     (

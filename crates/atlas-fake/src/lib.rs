@@ -11,7 +11,7 @@ mod code;
 mod function;
 pub mod replay;
 
-pub use code::CodeViews;
+pub use code::{type_of, CodeViews};
 
 pub use function::{source_subjects, FunctionViews};
 
@@ -306,6 +306,7 @@ impl Fake {
         r.function_views.gaps(r, &mut gaps);
         gaps.extend(self.constant_gaps());
         r.code_views.gaps(r, &mut gaps);
+        r.code_views.link_gaps(&mut gaps);
         Previews::gaps(r, &mut gaps);
         // Undo and Redo are the fake's own, over its history: serve has none to record.
         for family in Edit::FAMILIES
@@ -887,6 +888,15 @@ impl Atlas for Fake {
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
         self.at(at)?;
         self.recording.code_views.global(token)
+    }
+
+    fn type_card(
+        &self,
+        at: Revision,
+        ty: &atlas_api::TypeAt,
+    ) -> Result<atlas_api::TypeCard, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.type_card(ty)
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {

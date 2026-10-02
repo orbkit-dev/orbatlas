@@ -124,6 +124,7 @@ pub fn tokens(markup: &str) -> Option<Vec<Token>> {
                     varref: None,
                     op: None,
                     address: None,
+                    field: None,
                 });
             }
             continue;
@@ -153,6 +154,16 @@ pub fn tokens(markup: &str) -> Option<Vec<Token>> {
             op: attribute(attrs, "opref")
                 .and_then(|v| u64::from_str_radix(v.strip_prefix("0x")?, 16).ok()),
             address: None,
+            field: (element == "field")
+                .then(|| {
+                    let name = unescape(attribute(attrs, "name")?);
+                    let off = attribute(attrs, "off")?;
+                    let off = off
+                        .strip_prefix("0x")
+                        .map_or_else(|| off.parse().ok(), |h| u64::from_str_radix(h, 16).ok())?;
+                    Some((name, off))
+                })
+                .flatten(),
         });
     }
     let first = out.iter().position(|t| t.kind != TokenKind::Break)?;

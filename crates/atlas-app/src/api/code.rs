@@ -1,11 +1,14 @@
 //! The code view's answers (ATL-2.4) in atlas-api's types, from the session's own: decomp's C, the
 //! listing, a call's card, a token's menu, where a call leads, what a global proposes.
 
+use atlas_api::type_link;
 use atlas_api::{
-    Access, Action, Call, CallCard, CodeLine, CustomizeForm, Followed, FunctionC, FunctionId,
-    GlobalProposal, Listing, ListingLine, LocalId, MenuItem, MenuKind, MergedValue, Param, Said,
-    Signature, Source, SourceLine, Storage, Subject, Token, TokenKind, TokenMenu,
+    Access, Action, Call, CallCard, CodeLine, CustomizeForm, EnumValue, Followed, FunctionC,
+    FunctionId, GlobalProposal, Listing, ListingLine, LocalId, MenuItem, MenuKind, MergedValue,
+    Param, Said, Signature, Source, SourceLine, Storage, Subject, Token, TokenKind, TokenMenu,
+    TypeCard, TypeField, TypeShape, TypeStep,
 };
+use atlas_decomp::ghidra_facts::{Described, Shape};
 use atlas_decomp::listing::{Jump, SpanKind};
 
 /// A local's storage as atlas-api names it: the register and the address that writes it, or the
@@ -103,12 +106,22 @@ pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<Func
         for t in &l.tokens {
             let kind = token_kind(t.kind)?;
             // A call's token is the call of the same name.
-            let subject = if let Some(s) = &t.local {
+            let subject = if let Some(a) = t.global {
+                Some(Subject::Global { address: a })
+            } else if let Some((structure, offset)) = &t.field {
+                // ATL-23: a field is no local, whatever a local of its name is.
+                Some(Subject::Field {
+                    structure: structure.clone(),
+                    offset: *offset,
+                })
+            } else if let Some(s) = &t.local {
                 Some(Subject::Local {
                     storage: storage(s),
                 })
-            } else if let Some(a) = t.global {
-                Some(Subject::Global { address: a })
+            } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
+                Some(Subject::Type {
+                    name: t.text.trim().to_string(),
+                })
             } else if kind == TokenKind::Function {
                 calls
                     .iter()
@@ -423,5 +436,188 @@ pub fn global(g: &crate::globals::Proposal, source: Option<SourceLine>) -> Globa
             from: o.from.clone(),
             reading_at: o.reading_at,
         }),
+    }
+}
+
+/// What nothing describes is said to be.
+pub fn undescribed(name: &str) -> String {
+    format!(
+        "nothing the decompiler was told describes `{name}`: it is its own reading, and no \
+         layout or size is known"
+    )
+}
+
+/// The card of the type decomp knows as `name`, each type it names described by `lookup` as
+/// decomp is told it (ATL-23); a typedef followed down to its base, one that loops or names
+/// nothing described ending there.
+pub fn type_card(
+    name: &str,
+    lookup: impl Fn(&str) -> Result<Option<Described>, String>,
+) -> Result<TypeCard, String> {
+    let mut card = TypeCard {
+        name: name.to_string(),
+        shape: TypeShape::Unknown,
+        size: None,
+        fields: Vec::new(),
+        chain: Vec::new(),
+        base: None,
+        values: Vec::new(),
+        from: undescribed(name),
+        why: None,
+    };
+    let Some(d) = lookup(name)? else {
+        return Ok(card);
+    };
+    card.from = d.from.clone();
+    match d.shape {
+        Shape::Structure { size, members } => {
+            card.shape = TypeShape::Structure;
+            card.size = Some(size);
+            card.fields = members
+                .into_iter()
+                .map(|m| TypeField {
+                    link: type_link(&m.ty),
+                    name: m.name,
+                    offset: m.offset,
+                    size: m.size,
+                    ty: m.ty,
+                    spelled: m.spelled,
+                })
+                .collect();
+        }
+        Shape::Enum { size, values } => {
+            card.shape = TypeShape::Enum;
+            card.size = Some(size);
+            card.values = values
+                .into_iter()
+                .map(|(name, value)| EnumValue { name, value })
+                .collect();
+        }
+        Shape::Opaque { why } => {
+            card.shape = TypeShape::Opaque;
+            card.why = Some(why);
+        }
+        Shape::Core { size } => {
+            card.shape = TypeShape::Base;
+            card.size = size;
+        }
+        Shape::Typedef { to } => {
+            card.shape = TypeShape::Typedef;
+            let mut step = (name.to_string(), to, d.from);
+            loop {
+                let (n, to, from) = step;
+                card.chain.push(TypeStep {
+                    name: n,
+                    to: to.clone(),
+                    from,
+                });
+                let link = type_link(&to);
+                let next = match &link {
+                    Some(l) if to.trim() == l => lookup(l)?,
+                    // A pointer, or an array: as big as it is, whatever it points to.
+                    _ => None,
+                };
+                let looped = card.chain.iter().any(|s| s.name == to.trim());
+                match next {
+                    Some(Described {
+                        shape: Shape::Typedef { to: further },
+                        from,
+                        ..
+                    }) if !looped && card.chain.len() < 16 => {
+                        step = (to.trim().to_string(), further, from)
+                    }
+                    other => {
+                        card.size = match other.map(|d| d.shape) {
+                            Some(Shape::Structure { size, .. })
+                            | Some(Shape::Enum { size, .. }) => Some(size),
+                            Some(Shape::Core { size }) => size,
+                            _ if to.trim().ends_with('*') => Some(8),
+                            _ => None,
+                        };
+                        card.base = Some(to.trim().to_string());
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(card)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_decomp::ghidra_facts::Member;
+
+    fn described(name: &str, shape: Shape) -> Option<Described> {
+        Some(Described {
+            name: name.into(),
+            shape,
+            from: format!("{name}'s source"),
+        })
+    }
+
+    /// The types `lookup` knows: a structure, a chain of typedefs down to a core type, and a loop.
+    fn lookup(name: &str) -> Result<Option<Described>, String> {
+        Ok(match name {
+            "timespec" => described(
+                "timespec",
+                Shape::Structure {
+                    size: 16,
+                    members: vec![Member {
+                        name: "tv_nsec".into(),
+                        offset: 8,
+                        size: 8,
+                        ty: "int64_t".into(),
+                        spelled: Some("long".into()),
+                    }],
+                },
+            ),
+            "clockid_t" => described(
+                "clockid_t",
+                Shape::Typedef {
+                    to: "int32_t".into(),
+                },
+            ),
+            "int32_t" => described("int32_t", Shape::Typedef { to: "int4".into() }),
+            "int4" => described("int4", Shape::Core { size: Some(4) }),
+            "a" => described("a", Shape::Typedef { to: "b".into() }),
+            "b" => described("b", Shape::Typedef { to: "a".into() }),
+            _ => None,
+        })
+    }
+
+    /// ATL-23: a structure's card lists its fields, each type a link; a typedef's follows its chain
+    /// to the base type and its size; a loop ends. The control: a name nothing describes says so,
+    /// with no size and no field.
+    #[test]
+    fn a_type_card_says_what_decomp_is_told_and_nothing_else() {
+        let s = type_card("timespec", lookup).expect("a card");
+        assert_eq!(TypeShape::Structure, s.shape);
+        assert_eq!(Some(16), s.size);
+        let f = s.field(8, "tv_nsec").expect("the field");
+        assert_eq!(
+            ("int64_t", Some("long"), Some("int64_t")),
+            (f.ty.as_str(), f.spelled.as_deref(), f.link.as_deref())
+        );
+        assert_eq!("timespec's source", s.from);
+
+        let c = type_card("clockid_t", lookup).expect("a card");
+        assert_eq!(TypeShape::Typedef, c.shape);
+        let chain: Vec<(&str, &str)> = c
+            .chain
+            .iter()
+            .map(|s| (s.name.as_str(), s.to.as_str()))
+            .collect();
+        assert_eq!(vec![("clockid_t", "int32_t"), ("int32_t", "int4")], chain);
+        assert_eq!((Some("int4"), Some(4)), (c.base.as_deref(), c.size));
+
+        let l = type_card("a", lookup).expect("a card");
+        assert!(l.chain.len() <= 3, "{:?}", l.chain);
+
+        let u = type_card("timeval", lookup).expect("a card");
+        assert_eq!(TypeShape::Unknown, u.shape);
+        assert_eq!((None, true), (u.size, u.fields.is_empty()));
+        assert_eq!(undescribed("timeval"), u.from);
     }
 }

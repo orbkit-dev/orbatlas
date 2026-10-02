@@ -50,6 +50,8 @@ pub struct Questions {
     pub follows: Vec<(View, CallAt)>,
     pub trials: Vec<TrialAsk>,
     pub globals: Vec<TokenAt>,
+    /// ATL-23: the types the C names and their cards link to.
+    pub types: Vec<atlas_api::TypeAt>,
     /// ATL-12: the jobs, each started of a fresh Atlas after the commands, in order.
     pub jobs: Vec<Job>,
     /// ATL-17: the libraries whose headers, the site's paths and the functions whose address.
@@ -125,6 +127,7 @@ impl Questions {
             follows: keys(&c.follows),
             trials: keys(&c.trials),
             globals: keys(&c.globals),
+            types: keys(&c.types),
             jobs: keys(&r.jobs),
             preview_headers: keys(&r.previews.headers),
             preview_pages: keys(&r.previews.pages),
@@ -381,6 +384,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.globals {
         c.globals.push((k.clone(), a.global_proposal(at, k)));
+    }
+    for k in &q.types {
+        c.types.push((k.clone(), a.type_card(at, k)));
     }
     let p = &mut r.previews;
     for k in &q.preview_headers {

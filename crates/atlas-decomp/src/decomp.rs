@@ -183,6 +183,9 @@ pub struct Token {
     /// The address of the instruction that op was lifted from (ATL-5.8): the op's `opref` looked up
     /// in `print raw`'s listing of the function. What a line of the C is tied to the listing by.
     pub address: Option<u64>,
+    /// For a field after `.` or `->`, the structure decomp printed it of and its offset there, as
+    /// the markup's `<field name=… off=…>` says (ATL-23). `None` for any other token.
+    pub field: Option<(String, u64)>,
 }
 
 /// One function as decomp printed it.
@@ -486,6 +489,21 @@ mod tests {
         );
     }
 
+    /// ATL-23: a field after `.` names the structure decomp printed it of and its offset there, as
+    /// the markup's `<field>` says. The controls: a variable before it, and a field element with
+    /// no structure, name none.
+    #[test]
+    fn a_field_names_its_structure_and_offset() {
+        let markup = "<function>\n  <variable color=\"0x4\" varref=\"0x2\">ts</variable>\n  \
+            <op>.</op>\n  <field color=\"0x4\" name=\"timespec\" id=\"0x9\" off=\"8\" \
+            opref=\"0x3\">tv_nsec</field>\n  <field color=\"0x4\">bare</field>\n</function>\n";
+        let t = tokens(markup).expect("tokens");
+        let field = |text: &str| t.iter().find(|t| t.text == text).map(|t| t.field.clone());
+        assert_eq!(Some(Some(("timespec".to_string(), 8))), field("tv_nsec"));
+        assert_eq!(Some(None), field("ts"));
+        assert_eq!(Some(None), field("bare"));
+    }
+
     /// ATL-5.8: a token's `opref` is the sequence number `print raw` lists its op under, and the
     /// op's address is its instruction's. The controls: a token of no op, and an op `print raw`
     /// does not list, keep no address.
@@ -665,6 +683,7 @@ mod tests {
             varref,
             op: None,
             address: None,
+            field: None,
         };
         let declared = vec![token(None)];
         let (named, _, unapplied) = outcome(&locals, &renames, &BTreeMap::new(), &declared);

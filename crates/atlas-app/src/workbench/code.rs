@@ -55,6 +55,21 @@ impl Workbench {
         }
     }
 
+    /// What decomp is told the type it knows as `name` is, in the image of the function `shown`
+    /// (ATL-23), by [`Code::described`]; `None` where nothing describes it. Nothing changes.
+    pub fn type_described(
+        &self,
+        shown: &Shown,
+        name: &str,
+    ) -> Result<Option<atlas_decomp::ghidra_facts::Described>, String> {
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let image = match shown {
+            Shown::Unmeasured(u) => u.image.clone(),
+            _ => self.session.shown_measured()?.clone(),
+        };
+        code.described(&self.session, &image, name)
+    }
+
     /// The C of the function `shown`, read by the decompiler when it was not yet (ps4-abi decision-25).
     pub fn decompile(&self, shown: &Shown) -> Result<Arc<Pseudo>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;

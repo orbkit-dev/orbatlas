@@ -464,11 +464,15 @@ pub struct Facts {
     pub objects: Vec<crate::objects::Object>,
     /// What of them decomp is not told, and why.
     pub object_notes: Vec<String>,
+    /// Every type decomp is told, by the name it knows it by: what it is and where it comes from
+    /// (ATL-23).
+    pub described: BTreeMap<String, Described>,
 }
 
 // --- the parts, a module each --------------------------------------------------------------------
 
 mod declarations;
+mod described;
 mod enums;
 mod facts;
 mod libc;
@@ -477,6 +481,7 @@ mod structures;
 mod syscalls;
 mod types;
 pub use declarations::*;
+pub use described::*;
 pub use enums::*;
 pub use facts::*;
 pub use libc::*;
@@ -582,6 +587,49 @@ mod tests {
         // A tag decomp knows a function by is renamed, and no parameter takes a type's name.
         let (l, _) = line(false, &[("struct f *", "f2"), ("struct g *", "g")], false).expect("x");
         assert_eq!("parse line extern int4 f(struct_f *f2, g *);", l);
+    }
+
+    /// ATL-23: each type carried is described as decomp is told it: a laid-out structure's members
+    /// at their offsets with the header's line, a scalar typedef's type. The control: with no
+    /// layout, the same structure is described as the opaque type it is sent as.
+    #[test]
+    fn a_carried_type_is_described_as_it_is_sent() {
+        let described = |lays: bool| {
+            let fake = Fake { lays };
+            let mut c = Carrier::new(&fake, Default::default(), BTreeSet::from(["f".into()]));
+            let params = vec![
+                ("pthread_once_t *".to_string(), Some("o".to_string())),
+                ("clockid_t".to_string(), Some("id".to_string())),
+            ];
+            c.line("t", "f", "int", &params, false, false)
+                .expect("carried");
+            c.described
+        };
+        let d = described(true);
+        let once = &d["pthread_once_t"];
+        assert!(
+            once.from
+                .contains("struct pthread_once laid out from t include/pthread.h:1"),
+            "{}",
+            once.from
+        );
+        match &once.shape {
+            Shape::Structure { size, members } => {
+                assert_eq!(16, *size);
+                let m: Vec<(&str, u64, u64, &str)> = members
+                    .iter()
+                    .map(|m| (m.name.as_str(), m.offset, m.size, m.ty.as_str()))
+                    .collect();
+                assert_eq!(
+                    vec![("state", 0, 4, "int32_t"), ("mutex", 8, 8, "void *")],
+                    m
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(Shape::Typedef { to: "int4".into() }, d["clockid_t"].shape);
+        let bare = described(false);
+        assert!(matches!(bare["pthread_once_t"].shape, Shape::Opaque { .. }));
     }
 
     fn mapped(spelling: &str) -> Result<(String, bool), String> {

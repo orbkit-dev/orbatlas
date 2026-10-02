@@ -134,3 +134,135 @@ pub struct DataObject {
     /// The address a reading of it cites.
     pub reading_at: u64,
 }
+
+/// A type the C of `function` names, by the name the decompiler prints it by (ATL-23).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TypeAt {
+    pub function: FunctionId,
+    pub name: String,
+}
+
+/// What a type is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TypeShape {
+    Structure,
+    /// A typedef: its chain down to a base type.
+    Typedef,
+    Enum,
+    /// Named, through a pointer, with no size and no field.
+    Opaque,
+    /// One of the decompiler's own types.
+    Base,
+    /// Nothing the decompiler was told describes it.
+    Unknown,
+}
+
+/// A field of a structure, as the decompiler is told it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypeField {
+    pub name: String,
+    pub offset: u64,
+    pub size: u64,
+    /// Its type as the decompiler is told it, an array's count after it.
+    pub ty: String,
+    /// The type as its source spells it, where that is not `ty`.
+    pub spelled: Option<String>,
+    /// The type a click on `ty` opens: its name without pointers and counts. `None` for `void`.
+    pub link: Option<String>,
+}
+
+/// One step of a typedef's chain: a name and the type it names, in the decompiler's words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypeStep {
+    pub name: String,
+    pub to: String,
+    /// Where this step comes from.
+    pub from: String,
+}
+
+/// A value of an enum.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnumValue {
+    pub name: String,
+    pub value: i64,
+}
+
+/// A type's card: what the decompiler was told it is, and where that came from (ATL-23). A type
+/// nothing describes says so ([`TypeShape::Unknown`]) and nothing else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypeCard {
+    pub name: String,
+    pub shape: TypeShape,
+    /// Its size in bytes, where it is known; a typedef's, its base type's.
+    pub size: Option<u64>,
+    /// A structure's fields, in the order of their offsets.
+    pub fields: Vec<TypeField>,
+    /// A typedef's chain, this one first, down to `base`.
+    pub chain: Vec<TypeStep>,
+    /// A typedef's base type, and the type a click on it opens.
+    pub base: Option<String>,
+    /// An enum's values.
+    pub values: Vec<EnumValue>,
+    /// Where it comes from: names/, annotations/, a FreeBSD header with its line, a constant set,
+    /// the decompiler's own; or, for a type nothing describes, that nothing does.
+    pub from: String,
+    /// Why an opaque type has no layout, where it is one.
+    pub why: Option<String>,
+}
+
+impl TypeCard {
+    /// The field at `offset` named `name`, where it has one.
+    pub fn field(&self, offset: u64, name: &str) -> Option<&TypeField> {
+        self.fields
+            .iter()
+            .find(|f| f.offset == offset && f.name == name)
+    }
+}
+
+/// The type a click on `ty` opens: its name without qualifiers, pointers and an array's count;
+/// `None` for `void` and for nothing (ATL-23).
+pub fn type_link(ty: &str) -> Option<String> {
+    let base = ty.split('[').next().unwrap_or("").replace('*', " ");
+    let base = base
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "const" | "volatile" | "struct" | "union" | "enum"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!base.is_empty() && base != "void").then_some(base)
+}
+
+impl TypeCard {
+    /// The types the card links to: its fields' types and a typedef's base, once each.
+    pub fn links(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let all = self
+            .fields
+            .iter()
+            .filter_map(|f| f.link.clone())
+            .chain(self.base.as_deref().and_then(type_link));
+        for l in all {
+            if !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A link is the type's name without what qualifies it; the controls, `void` and an empty
+    /// spelling, link nowhere.
+    #[test]
+    fn a_type_links_to_its_name() {
+        assert_eq!(Some("int64_t".to_string()), type_link("int64_t"));
+        assert_eq!(Some("char".to_string()), type_link("const char *"));
+        assert_eq!(Some("uint1".to_string()), type_link("uint1 [4]"));
+        assert_eq!(Some("timespec".to_string()), type_link("struct timespec *"));
+        assert_eq!(None, type_link("void *"));
+        assert_eq!(None, type_link(""));
+    }
+}

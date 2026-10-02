@@ -525,25 +525,67 @@ impl Code {
                 return Ok(open.facts.functions.get(&address).cloned());
             }
         }
+        let facts = self.facts_of(session, measured)?;
+        Ok(facts.functions.get(&address).cloned())
+    }
+
+    /// What decomp is told the type it knows as `name` is, in the image `measured` names (ATL-23):
+    /// a type of the facts, else a structure of the image's annotations/, else one of decomp's own
+    /// types; `None` where nothing describes it. The facts of the image open in decomp are read;
+    /// else they are made as [`Self::function_at`] makes them. Nothing is decompiled.
+    pub fn described(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        name: &str,
+    ) -> Result<Option<ghidra_facts::Described>, String> {
+        let library = image_key(measured);
+        let of = |facts: &Facts, given: &atlas_decomp::c::Given| {
+            facts
+                .described
+                .get(name)
+                .cloned()
+                .or_else(|| given.described.iter().find(|d| d.name == name).cloned())
+                .or_else(|| ghidra_facts::core(name))
+        };
+        if let Some((key, Ok(open))) = self.reader.borrow().open.get(&library) {
+            if Self::is_current(session, measured, key) {
+                return Ok(of(&open.facts, &open.given));
+            }
+        }
+        let facts = self.facts_of(session, measured)?;
+        let path = session
+            .annotations_path(measured)
+            .map(|p| p.display().to_string());
+        let given =
+            atlas_decomp::c::given(session.annotations_for(measured), path.as_deref(), &facts);
+        Ok(of(&facts, &given))
+    }
+
+    /// The facts decomp would be told of the image `measured` names, made when they were not, and
+    /// kept until what they rest on changes.
+    fn facts_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+    ) -> Result<Arc<Facts>, String> {
+        let library = image_key(measured);
         let fresh = self
             .facts
             .borrow()
             .get(&library)
             .filter(|(key, _)| Self::is_current(session, measured, key))
             .map(|(_, f)| Arc::clone(f));
-        let facts = match fresh {
-            Some(f) => f,
-            None => {
-                let (_, facts, imports) = self.facts_for(session, measured)?;
-                let facts = Arc::new(facts);
-                let key = Self::key(session, measured, &imports);
-                self.facts
-                    .borrow_mut()
-                    .insert(library, (key, Arc::clone(&facts)));
-                facts
-            }
-        };
-        Ok(facts.functions.get(&address).cloned())
+        if let Some(f) = fresh {
+            return Ok(f);
+        }
+        let (_, facts, imports) = self.facts_for(session, measured)?;
+        let facts = Arc::new(facts);
+        let key = Self::key(session, measured, &imports);
+        self.facts
+            .borrow_mut()
+            .insert(library, (key, Arc::clone(&facts)));
+        Ok(facts)
     }
 
     /// Open the current library's image in decomp with the facts, in place of an older opening.

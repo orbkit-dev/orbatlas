@@ -2,8 +2,8 @@
 //! and menus, where each call leads, the C after a trial, what a global proposes).
 
 use atlas_api::{
-    CallAt, CallCard, CodeLine, Followed, FunctionId, GlobalProposal, Listing, Refusal, TokenAt,
-    TokenMenu, TrialAsk, View,
+    CallAt, CallCard, CodeLine, Followed, FunctionId, GlobalProposal, Listing, Refusal, Subject,
+    TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, View,
 };
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,23 @@ pub struct CodeViews {
     pub follows: Vec<((View, CallAt), Result<Followed, Refusal>)>,
     pub trials: Vec<(TrialAsk, Result<Vec<CodeLine>, Refusal>)>,
     pub globals: Vec<(TokenAt, Result<GlobalProposal, Refusal>)>,
+    /// ATL-23: each type the C names, and each its cards link to.
+    #[serde(default)]
+    pub types: Vec<(TypeAt, Result<TypeCard, Refusal>)>,
+}
+
+/// The type a token of the C is about, where it is about one: a type by its name, a field by
+/// its structure's.
+pub fn type_of(function: &FunctionId, subject: &Option<Subject>) -> Option<TypeAt> {
+    let name = match subject {
+        Some(Subject::Type { name }) => name.clone(),
+        Some(Subject::Field { structure, .. }) => structure.clone(),
+        _ => return None,
+    };
+    Some(TypeAt {
+        function: function.clone(),
+        name,
+    })
 }
 
 fn find<K: PartialEq, V: Clone>(
@@ -68,10 +85,35 @@ impl CodeViews {
         })
     }
 
+    pub fn type_card(&self, at: &TypeAt) -> Result<TypeCard, Refusal> {
+        find(&self.types, at, || {
+            format!("the card of the type {}", at.name)
+        })
+    }
+
     pub fn global(&self, at: &TokenAt) -> Result<GlobalProposal, Refusal> {
         find(&self.globals, at, || {
             format!("the global of line {} token {}", at.line, at.token)
         })
+    }
+
+    /// Every type a recorded type card links to that has no card of its own (ATL-23).
+    pub fn link_gaps(&self, gaps: &mut Vec<String>) {
+        for (at, card) in &self.types {
+            let Ok(card) = card else { continue };
+            for name in card.links() {
+                let to = TypeAt {
+                    function: at.function.clone(),
+                    name,
+                };
+                if !self.types.iter().any(|(k, _)| *k == to) {
+                    gaps.push(format!(
+                        "no card of the type {} {} links to",
+                        to.name, at.name
+                    ));
+                }
+            }
+        }
     }
 
     /// Every query of the code view the recorded functions call for that has no answer: each
@@ -122,6 +164,11 @@ impl CodeViews {
                     }
                 }
                 for (j, t) in line.tokens.iter().enumerate() {
+                    if let Some(ty) = type_of(f, &t.subject) {
+                        if !self.types.iter().any(|(k, _)| *k == ty) {
+                            gaps.push(format!("no card of the type {} of {}", ty.name, c.name));
+                        }
+                    }
                     if !matches!(t.subject, Some(atlas_api::Subject::Global { .. })) {
                         continue;
                     }
