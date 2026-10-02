@@ -27,9 +27,9 @@ fn external() -> PathBuf {
     root().join("external/ps4libdoc")
 }
 
-/// The reference's hardware/ as orbdata holds it, the user id masked (decision-14).
+/// The reference's hardware/, the user id masked (decision-14).
 fn runs() -> PathBuf {
-    atlas_testkit::reference::masked_hardware().0.clone()
+    root().join("hardware")
 }
 
 struct Scratch(PathBuf);
@@ -94,9 +94,15 @@ fn refused(result: Result<BTreeMap<String, String>, String>, want: &str) {
     }
 }
 
-/// The reference's measured/hardware/<name>, as its masked runs give it (decision-14).
+/// The reference's measured/hardware/<name>.
+fn committed_text(name: &str) -> String {
+    let path = root().join("measured/hardware").join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// [`committed_text`], read.
 fn committed(name: &str) -> Value {
-    let text = atlas_testkit::reference::masked_measured_hardware(name);
+    let text = committed_text(name);
     serde_json::from_str(&text).expect("JSON")
 }
 
@@ -114,19 +120,27 @@ fn the_committed_files_are_exactly_what_the_klogs_give() {
         .collect();
     assert_eq!(files.len(), on_disk.len(), "{on_disk:?}");
     for (name, text) in &files {
-        // The committed file as orbatlas writes it (decision-11).
-        let committed = atlas_testkit::reference::masked_measured_hardware(name);
-        assert!(dir.join(name).is_file(), "{name}");
         assert_eq!(
-            atlas_testkit::rename::renamed(&committed),
+            committed_text(name),
             *text,
             "{name} is stale: run `atlas-cli ingest-klog`"
         );
-        assert_ne!(
-            committed, *text,
-            "the control: ps4-abi's file names ps4-abi"
-        );
     }
+    // The control: one run left out, what the rest give is not every committed file.
+    let s = Scratch::new("one-run-less");
+    for entry in std::fs::read_dir(runs()).expect("hardware/").flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.path().is_file() && !name.starts_with(RUN) {
+            std::fs::copy(entry.path(), s.0.join(&name)).expect("copied");
+        }
+    }
+    let fewer = ingest(&s.0, &external()).expect("ingests");
+    assert!(
+        fewer
+            .iter()
+            .any(|(name, text)| committed_text(name) != *text),
+        "the control: without {RUN}, the files are not the committed ones"
+    );
 }
 
 #[test]
@@ -512,11 +526,7 @@ fn a_committed_hardware_file_is_found_by_path() {
     let scratch = Scratch::new("by-path");
     let path = scratch.0.join("measured/hardware/libScePad.json");
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
-    std::fs::write(
-        &path,
-        atlas_testkit::reference::masked_measured_hardware("libScePad.json"),
-    )
-    .expect("write");
+    std::fs::write(&path, committed_text("libScePad.json")).expect("write");
     assert!(atlas_format::validate::check_file(Path::new(&path), None).is_empty());
 }
 

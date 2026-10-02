@@ -66,11 +66,11 @@ fn committed() -> Value {
         "ps4",
     )
     .expect("availability");
-    // The committed file as orbatlas writes it (decision-11).
-    let on_disk: Value = serde_json::from_str(&atlas_testkit::rename::renamed_output(
+    // The committed file, generated beside the reference (support::root).
+    let on_disk: Value = serde_json::from_str(
         &std::fs::read_to_string(root().join("include/orbis/availability.json"))
             .expect("include/orbis/availability.json"),
-    ))
+    )
     .expect("JSON");
     assert_eq!(on_disk, doc, "the committed file is the generator's");
     doc

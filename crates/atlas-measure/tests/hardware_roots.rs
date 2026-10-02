@@ -62,8 +62,8 @@ const NINE: Row = Row {
 /// The stamped flat run, copied, its stamp and its record moved to `stamp`/`record_fw`.
 fn stamped_run(stamp: &str, value: &str, record_fw: &str) -> Scratch {
     let s = Scratch::new("hw");
-    // The runs as orbdata holds them, the user id masked (decision-14).
-    let dir = atlas_testkit::reference::masked_hardware().0.clone();
+    // The reference's runs, the user id masked (decision-14).
+    let dir = atlas_testkit::reference::root().join("hardware");
     let log = std::fs::read_to_string(dir.join(format!("{STAMPED}.klog"))).expect("committed");
     let edited = log.replace(
         "firmware 11.008.001 (0x11008001)",

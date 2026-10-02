@@ -397,10 +397,8 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     on_disk.sort();
     assert_eq!(files.keys().cloned().collect::<Vec<_>>(), on_disk);
     for (name, text) in files {
-        // The committed header as orbatlas writes it (decision-11).
-        let current = atlas_testkit::rename::renamed_output(
-            &std::fs::read_to_string(include().join(&name)).expect("readable"),
-        );
+        // The committed header, generated beside the reference (support::root).
+        let current = std::fs::read_to_string(include().join(&name)).expect("readable");
         assert!(
             current == text,
             "include/orbis/{name} is not what the generator writes now"
@@ -421,9 +419,7 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
     )
     .expect("the committed roots give availability");
     assert!(
-        std::fs::read_to_string(include().join(atlas_generate::availability::FILE))
-            .ok()
-            .map(|t| atlas_testkit::rename::renamed_output(&t))
+        std::fs::read_to_string(include().join(atlas_generate::availability::FILE)).ok()
             == Some(atlas_generate::availability::render(&doc)),
         "include/orbis/availability.json is not what the generator writes now"
     );

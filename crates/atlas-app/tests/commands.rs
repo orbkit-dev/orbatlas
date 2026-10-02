@@ -1,16 +1,15 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-5.11: a project made from ps4-abi's committed data (`commands::project::import_ps4_abi`) holds
-//! that commit's data byte for byte and an orbatlas.toml recording the commit and the measuring
-//! digest its measured/ names; what the import and the desktop's open refuse, each with its
-//! control. No store is read.
+//! ATL-5.11, ATL-9.6: a project checked out from the reference data (`commands::project::checkout`)
+//! holds that commit's files byte for byte, its orbatlas.toml among them;
+//! what the checkout and the desktop's open refuse, each with its control. No store is read.
 
 mod support;
 
 use std::path::PathBuf;
 
-use atlas_app::commands::project::{import_ps4_abi, open, PROJECT_FILE};
+use atlas_app::commands::project::{checkout, open, PROJECT_FILE};
 use atlas_app::commands::Locator;
 
 struct Scratch(PathBuf);
@@ -31,31 +30,28 @@ impl Drop for Scratch {
 }
 
 #[test]
-fn an_imported_project_holds_the_commits_data_and_records_where_it_came_from() {
-    let s = Scratch::new("import");
-    let project = import_ps4_abi(
+fn a_checked_out_project_holds_the_commits_files_and_its_project_file() {
+    let s = Scratch::new("checkout");
+    let project = checkout(
         atlas_testkit::reference::dir(),
         atlas_testkit::reference::commit(),
         &s.0,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    assert!(project
-        .file
-        .orbatlas
-        .commit
-        .starts_with(atlas_testkit::reference::commit()));
-    assert_eq!(project.file.orbatlas.commit.len(), 40);
+    // The project file is the commit's, and names this orbatlas's measuring digest.
+    assert_eq!(
+        std::fs::read(s.0.join(PROJECT_FILE)).expect("orbatlas.toml"),
+        atlas_testkit::reference::file(PROJECT_FILE).expect("the commit's orbatlas.toml")
+    );
     assert_eq!(
         project.file.orbatlas.measuring_digest,
-        "559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159"
+        atlas_app::commands::project::running().measuring_digest
     );
     // The data is the commit's, as the tests' own extraction reads it.
     for rel in [
         "measured/libSceRandom.json",
         "names/libkernel.yaml",
         "external/ps4libdoc/source.json",
-        "include/orbis/libSceRandom.h",
-        "man/man3/sceRandomGetRandomNumber.3",
     ] {
         assert_eq!(
             std::fs::read(s.0.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")),
@@ -63,9 +59,13 @@ fn an_imported_project_holds_the_commits_data_and_records_where_it_came_from() {
             "{rel}"
         );
     }
-    assert!(!s.0.join(".ps4-abi.tar").exists(), "the archive is removed");
-    // The controls: a directory that holds something, and a commit the checkout lacks.
-    let Err(again) = import_ps4_abi(
+    assert!(
+        !s.0.join(".checkout.tar").exists(),
+        "the archive is removed"
+    );
+    // The controls: a directory that holds something, a commit the clone lacks, and a commit of
+    // the clone that is no project (its first, from before orbatlas.toml).
+    let Err(again) = checkout(
         atlas_testkit::reference::dir(),
         atlas_testkit::reference::commit(),
         &s.0,
@@ -74,10 +74,22 @@ fn an_imported_project_holds_the_commits_data_and_records_where_it_came_from() {
     };
     assert!(again.contains("not empty"), "{again}");
     let t = Scratch::new("nocommit");
-    let Err(why) = import_ps4_abi(atlas_testkit::reference::dir(), "0000000000000000", &t.0) else {
+    let Err(why) = checkout(atlas_testkit::reference::dir(), "0000000000000000", &t.0) else {
         panic!("no such commit is refused");
     };
     assert!(why.contains("git rev-parse"), "{why}");
+    let first = String::from_utf8(atlas_testkit::reference::git(&[
+        "rev-list",
+        "--max-parents=0",
+        atlas_testkit::reference::commit(),
+    ]))
+    .expect("UTF-8");
+    let first = first.lines().next().expect("a first commit");
+    let Err(why) = checkout(atlas_testkit::reference::dir(), first, &t.0) else {
+        panic!("a commit without orbatlas.toml is refused");
+    };
+    assert!(why.contains("not a project"), "{why}");
+    assert!(!t.0.exists(), "nothing is written for a refusal");
 }
 
 #[test]
@@ -93,7 +105,7 @@ fn open_refuses_what_is_not_a_project_and_a_layout_it_does_not_read() {
         .expect("no orbatlas.toml");
     assert!(why.contains("is not a project"), "{why}");
     let p = Scratch::new("open-project");
-    import_ps4_abi(
+    checkout(
         atlas_testkit::reference::dir(),
         atlas_testkit::reference::commit(),
         &p.0,

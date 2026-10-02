@@ -1,12 +1,12 @@
-//! `record-spike`: ATL-1's recording, asked of atlas-app over a project made from ps4-abi's
-//! committed data at the commit pins.toml's `[reference]` pins and the owner's store (`$ORBATLAS_STORE`, read
+//! `record-spike`: ATL-1's recording, asked of atlas-app over a project made from the reference
+//! data (orbdata) at the commit pins.toml's `[reference]` pins and the owner's store (`$ORBATLAS_STORE`, read
 //! only), as `cargo xtask record` asks it over tiny.c (record.rs): the questions are found by
 //! asking, and asked again, each command of a fresh atlas-app after the edits it is made over. It
 //! holds Sony's code as decompiled C, so it is written under `~/.cache/orbatlas-spike/`
 //! (atlas_fake::spike_dir) and never into this repository.
 //!
 //! The project is a scratch copy (`git archive` of the checkout at that commit), so the commands
-//! recorded write the copy's names/ and annotations/, never ps4-abi's; it is removed after.
+//! recorded write the copy's names/ and annotations/, never the clone's; it is removed after.
 
 use std::path::{Path, PathBuf};
 
@@ -72,7 +72,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         std::process::id()
     )));
     let _ = std::fs::remove_dir_all(&scratch.0);
-    atlas_app::commands::project::import_ps4_abi(&reference, &commit, &scratch.0)?;
+    atlas_app::commands::project::checkout(&reference, &commit, &scratch.0)?;
     // As the desktop opens it: the project the working directory, so nothing names where it lies.
     let back = std::env::current_dir().map_err(|e| e.to_string())?;
     std::env::set_current_dir(&scratch.0).map_err(|e| format!("{}: {e}", scratch.0.display()))?;
@@ -156,7 +156,7 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
         library: LIBRARY.into(),
         whole: whole.clone(),
         recorded_from: format!(
-            "atlas-app over ps4-abi's data at {} and the owner's store (`cargo xtask \
+            "atlas-app over the reference data at {} and the owner's store (`cargo xtask \
              record-spike`): {}",
             commit.get(..7).unwrap_or(commit),
             FUNCTIONS

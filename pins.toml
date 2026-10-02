@@ -98,18 +98,22 @@ channel = "1.95"
 path = "crates/atlas-testkit/synthetic/sce.ld"
 sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
 
-# The reference data the tests hold orbatlas's outputs to: a data repository's committed files at one
-# commit, read with git from its clone at `path` under $HOME (`$ORBATLAS_REFERENCE` names another
-# clone), never its working tree, and nothing of it copied into this repository
-# (atlas_testkit::reference). Today ps4-abi's data commit of 2026-09-30.
+# The reference data the tests read: a data repository's committed files at one commit, read with git
+# from its clone at `path` under $HOME (`$ORBATLAS_REFERENCE` names another clone), never its working
+# tree, and nothing of it copied into this repository (atlas_testkit::reference). orbdata's data
+# commit of 2026-10-01 (ATL-9.6): measured/ at the measuring digest below, every file in the
+# orbatlas-* schemas, the user id masked (decision-14). `source` is where the clone comes from:
+# orbdata has no remote until ATL-9.8, so for now the clone at `path` is the owner's local
+# repository and nothing fetches `source`; once the remote exists, a clone of it at `path` is the same.
 [reference]
-repository = "ps4-abi"
-path = "src/orbis-ports/ps4-abi"
-commit = "b2e04c426651584873d21ef33fa48676371f5191"
+repository = "orbdata"
+source = "https://github.com/orbkit-dev/orbdata"
+path = "src/orbkit-dev/orbdata"
+commit = "64523d0affd58a2106bba2ecb5992591ff1bbde2"
 
 # The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
-# store is held to (ATL-5.7's parity with ps4-abi's b2e04c4, renamed by decision-11 since ATL-7.9;
-# since ATL-11 atlas-cli's store test of `measure --all --check`). A change to that code changes it:
+# store is held to (atlas-cli's store test of `measure --all --check`, ATL-11), and the reference's
+# measured/ names. A change to that code changes it:
 # regenerate measured/, and pin the new one here.
 [orbatlas]
 measuring_digest = "828aff419013095c236e8d171747c3584ec29ff733a6e6603f8f1c9679cd232c"

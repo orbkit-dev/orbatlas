@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! decision-11 (ATL-7.9): one list of ps4-abi's schema names and orbatlas's, atlas-format's
-//! `schema::RENAMED`, is the list the parity tests rename by (atlas_testkit::rename::SCHEMAS), and
-//! every schema a crate writes is a new name in it. atlas-probe's is held in atlas-measure's tests.
+//! `schema::RENAMED`, which the readers accept and the recorded measurements are renamed by
+//! (atlas_testkit::rename::SCHEMAS); every schema a crate writes is a new name in it, and the
+//! reference data (orbdata, ATL-9.6) names no old one. atlas-probe's is held in atlas-measure's
+//! tests.
 
 use atlas_format::schema::{accepts, RENAMED};
 
@@ -28,22 +30,56 @@ fn every_schema_written_is_an_orbatlas_name_the_one_list_holds() {
             "{schema} is in no pair"
         );
     }
-    // The schema pairs are among the phrases the parity tests rename, where a file writes them.
-    for (old, new) in RENAMED.iter().filter(|(o, _)| {
-        !o.contains("hw-run")
-            && !o.contains("names")
-            && !o.contains("annotations")
-            && !o.contains("set/")
-    }) {
+    // The measured/ schemas are among the phrases the recorded measurements are renamed by.
+    for (old, new) in RENAMED
+        .iter()
+        .filter(|(o, _)| ["ps4-abi/4", "ps4-abi-callers/2", "ps4-abi-hw/1"].contains(o))
+    {
         let pair = (format!("\"{old}\""), format!("\"{new}\""));
         assert!(
             atlas_testkit::rename::MEASURED
                 .iter()
-                .chain(atlas_testkit::rename::OUTPUTS)
                 .any(|(o, n)| o.contains(&pair.0) && n.contains(&pair.1)),
             "{old}"
         );
     }
     // The control: a name no pair holds is not read as any of them.
     assert!(!written.iter().any(|s| accepts("ps4-abi-names/2", s)));
+}
+
+/// The old names in `text`: each of RENAMED's that it names as a schema.
+fn old_schemas(text: &str) -> Vec<&'static str> {
+    RENAMED
+        .iter()
+        .map(|(old, _)| *old)
+        .filter(|old| {
+            text.contains(&format!("\"{old}\""))
+                || text.contains(&format!("schema {old}"))
+                || text.contains(&format!("schema: {old}"))
+        })
+        .collect()
+}
+
+/// Every file of the reference names orbatlas's schemas: none of ps4-abi's is left. The control:
+/// one file with its schema put back under ps4-abi's name is found.
+#[test]
+fn the_reference_names_no_old_schema() {
+    let mut paths = Vec::new();
+    for dir in atlas_testkit::reference::DATA {
+        paths.extend(atlas_testkit::reference::listed(dir));
+    }
+    assert!(paths.len() > 500, "{}", paths.len());
+    let texts = atlas_testkit::reference::files(&paths);
+    let mut old = Vec::new();
+    for (path, bytes) in &texts {
+        let found = old_schemas(&String::from_utf8_lossy(bytes));
+        if !found.is_empty() {
+            old.push(format!("{path}: {found:?}"));
+        }
+    }
+    assert_eq!(old, Vec::<String>::new());
+    let random = String::from_utf8_lossy(&texts["measured/libSceRandom.json"]).into_owned();
+    let planted = random.replace("\"orbatlas/1\"", "\"ps4-abi/4\"");
+    assert_ne!(planted, random);
+    assert_eq!(old_schemas(&planted), ["ps4-abi/4"]);
 }

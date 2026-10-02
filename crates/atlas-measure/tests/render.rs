@@ -116,7 +116,9 @@ fn every_measured_file_is_what_render_writes() {
 // --- the regeneration (ps4-abi ABI-96) -------------------------------------------------------------------
 
 /// The last commit whose measured/ was written before ps4-abi ABI-96: ps4-abi/3, ps4-abi-callers/1.
-const BEFORE: &str = "e6ab86012d2bc783aecbfc8e05efeb43df415dcc";
+/// orbdata's, the reference's history (ps4-abi's e6ab860 as git filter-repo rewrote it, ATL-9.1:
+/// the same measured/ tree).
+const BEFORE: &str = "3869b5853671aecd96641a531bd286a9f6400d17";
 /// The measuring digests before and after ps4-abi ABI-96: the regeneration's only other difference.
 const BEFORE_DIGEST: &str =
     "sha256:998bf7cb0fa1aed3cb089f59b0efb164310cc023afad2e476dde8cec21c4de96";

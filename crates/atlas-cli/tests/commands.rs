@@ -1,22 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-5.11: atlas-cli's check, generate, manuals, libc-report and validate over a project made
-//! from ps4-abi's committed data at b2e04c4 reproduce ps4-abi's outputs and verdicts (carried from
+//! ATL-5.11: atlas-cli's check, generate, manuals, libc-report and validate over the project the
+//! reference data commits (orbdata, ATL-9.6) give the recorded outputs and ps4-abi's verdicts (carried from
 //! ps4-abi's probe-cli tests check_command.rs, validate_command.rs and usage.rs at f6c51e4). Each
 //! command runs in the project, as ps4-abi's ran in its repository; each check has its control.
 
 #[path = "../../orbatlas/tests/support/mod.rs"]
 mod support;
-// decision-11's rename, which the reference's outputs are held to (atlas-testkit's, by its path:
-// a front end's tests may not hold atlas-testkit).
-#[path = "../../atlas-testkit/src/rename.rs"]
-#[allow(dead_code)]
-mod rename;
-// decision-14's mask, which the reference's runs predate (atlas-testkit's, by its path).
-#[path = "../../atlas-testkit/src/mask.rs"]
-#[allow(dead_code)]
-mod mask;
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -96,7 +87,7 @@ fn every_committed_names_and_annotations_file_is_consistent() {
         assert_eq!(Some(0), o.status.code(), "{lib}: {}", err(&o));
         assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
     }
-    // b2e04c4 holds no annotations file: one written here, for libSceRandom's image at 11.00, is
+    // The reference holds no annotations file: one written here, for libSceRandom's image at 11.00, is
     // held to measured/libSceRandom.json, found beside annotations/ (ps4-abi decision-38).
     let s = support::Scratch::project("annotations");
     let m: serde_json::Value = serde_json::from_str(
@@ -105,7 +96,7 @@ fn every_committed_names_and_annotations_file_is_consistent() {
     .expect("JSON");
     let file = |sha: &str| {
         format!(
-            "schema: \"ps4-abi-annotations/1\"\nlibrary: \"libSceRandom\"\nimage: {}\n",
+            "schema: \"orbatlas-annotations/1\"\nlibrary: \"libSceRandom\"\nimage: {}\n",
             serde_json::json!({"path": m["image"]["source_path"], "sha256": sha})
         )
     };
@@ -140,70 +131,88 @@ fn every_committed_names_and_annotations_file_is_consistent() {
     );
 }
 
-/// Every file under `dir` rewritten by `rename`: ps4-abi's files as orbatlas writes them
-/// (decision-11).
-fn rename_under(dir: &Path, rename: &dyn Fn(&str) -> String) {
-    for entry in std::fs::read_dir(dir).expect("a directory").flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            rename_under(&path, rename);
-        } else {
-            let text = std::fs::read_to_string(&path).expect("text");
-            std::fs::write(&path, rename(&text)).expect("written");
-        }
+/// The sha256 of every output atlas-generate's tests hold the generator to, by path
+/// (atlas-generate's tests/recorded/outputs.sha256: include/, man/ and the site from the reference).
+fn recorded() -> std::collections::BTreeMap<String, String> {
+    include_str!("../../atlas-generate/tests/recorded/outputs.sha256")
+        .lines()
+        .map(|l| {
+            let (sha, path) = l.split_once("  ").expect("sha256  path");
+            (path.to_string(), sha.to_string())
+        })
+        .collect()
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
+/// `generate`, `manuals` and `libc-report` run in `dir`, writing the outputs into the project.
+fn write_outputs(dir: &Path) {
+    for line in [&["generate"][..], &["manuals"], &["libc-report"]] {
+        let o = cli(dir, line);
+        assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
     }
 }
 
+/// In a project the reference commits, which holds no outputs (they are orbabi's), `generate`,
+/// `manuals` and `libc-report` write include/ and man/, each file what atlas-generate's tests
+/// recorded, and each `--check` then passes. The control: before they are written, each check
+/// fails.
 #[test]
-fn generate_manuals_and_libc_report_reproduce_ps4_abis_files() {
-    // The reference's outputs as orbatlas writes them: renamed, and nothing else.
-    let s = support::Scratch::project("renamed");
-    rename_under(&s.join("include"), &rename::renamed_output);
-    rename_under(&s.join("man"), &rename::renamed_output);
-    for line in [
+fn generate_manuals_and_libc_report_write_the_recorded_outputs() {
+    let s = support::Scratch::project("outputs");
+    assert!(!s.join("include").exists() && !s.join("man").exists());
+    let checks = [
         &["generate", "--check"][..],
         &["manuals", "--check"],
         &["libc-report", "--check"],
-    ] {
+    ];
+    for line in checks {
+        let o = cli(&s.0, line);
+        assert_eq!(Some(1), o.status.code(), "{line:?} on nothing: {}", err(&o));
+    }
+    write_outputs(&s.0);
+    for line in checks {
         let o = cli(&s.0, line);
         assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
     }
-    // What generate writes into an empty directory is the committed include/orbis renamed, file
-    // by file.
-    let p = support::project();
-    let into = s.join("written");
-    let o = cli(p, &["generate", "--out", into.to_str().unwrap()]);
-    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    let committed = std::fs::read_dir(p.join("include/orbis")).expect("include/orbis");
+    let recorded = recorded();
     let mut n = 0;
-    for f in committed.flatten() {
-        let written = std::fs::read_to_string(into.join(f.file_name())).expect("written");
-        let theirs = std::fs::read_to_string(f.path()).expect("committed");
-        assert_eq!(
-            written,
-            rename::renamed_output(&theirs),
-            "{:?}",
-            f.file_name()
-        );
+    for (path, sha) in recorded
+        .iter()
+        .filter(|(p, _)| p.starts_with("include/") || p.starts_with("man/"))
+    {
+        let bytes = std::fs::read(s.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+        assert_eq!(*sha, sha256(&bytes), "{path} is not the recorded one");
         n += 1;
     }
-    assert!(n > 40, "{n}");
-    // Every header names atlas-cli, and still says what the measurement it read names.
-    let random = std::fs::read_to_string(into.join("libSceRandom.h")).expect("a header");
+    assert!(n > 160, "{n}");
+    // Every header names atlas-cli.
+    let random = std::fs::read_to_string(s.join("include/orbis/libSceRandom.h")).expect("a header");
     assert!(
         random.contains("GENERATED by atlas-cli generate"),
         "{random}"
     );
-    assert!(!random.contains("ps4-abi generate"), "{random}");
-    // The control: the committed header, not renamed, is not what generate writes.
-    let theirs =
-        std::fs::read_to_string(p.join("include/orbis/libSceRandom.h")).expect("committed");
-    assert_ne!(random, theirs);
+    // What generate writes into an empty directory is the same, file by file.
+    let into = s.join("written");
+    let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    for f in std::fs::read_dir(&into).expect("written").flatten() {
+        let path = format!("include/orbis/{}", f.file_name().to_string_lossy());
+        assert_eq!(
+            recorded.get(&path),
+            Some(&sha256(&std::fs::read(f.path()).expect("written"))),
+            "{path}"
+        );
+    }
 }
 
 #[test]
 fn control_a_changed_names_file_or_a_stale_header_is_reported() {
     let s = support::Scratch::project("stale");
+    write_outputs(&s.0);
     let names = s.join("names/libSceRandom.yaml");
     let text = std::fs::read_to_string(&names).expect("the names file");
     let renamed = text.replacen(r#""name": "buf""#, r#""name": "bytes""#, 1);
@@ -252,7 +261,7 @@ fn validate_accepts_every_measured_file_and_rejects_a_planted_fault() {
     std::fs::create_dir_all(&s.0).expect("mkdir");
     let bad = s.join("libSceRandom.json");
     let text = std::fs::read_to_string(p.join("measured/libSceRandom.json")).expect("read");
-    std::fs::write(&bad, text.replace("\"ps4-abi/4\"", "\"ps4-abi/0\"")).expect("write");
+    std::fs::write(&bad, text.replace("\"orbatlas/1\"", "\"orbatlas/0\"")).expect("write");
     let o = cli(p, &["validate", "--measured", bad.to_str().unwrap()]);
     assert_eq!(Some(1), o.status.code(), "{}", out(&o));
     assert!(err(&o).contains("1 file(s) rejected"), "{}", err(&o));
@@ -354,50 +363,39 @@ fn a_malformed_line_exits_two_and_the_same_line_without_the_fault_does_not() {
     }
 }
 
-/// `ingest-klog`, `external-freebsd-man` and `external-ps4libdoc` (ATL-7.9): over a project made from
-/// the reference, each `--check` passes against the reference's files renamed (decision-11), and
-/// writing gives those files. The controls: the files as ps4-abi wrote them, and a planted file,
-/// are stale.
+/// `ingest-klog`, `external-freebsd-man` and `external-ps4libdoc` (ATL-7.9): over the project the
+/// reference commits, each `--check` passes against the reference's files, and writing gives those
+/// files. The controls: a file changed by a byte, and a planted file, are stale.
 #[test]
-fn ingest_klog_and_the_external_commands_reproduce_ps4_abis_files_renamed() {
+fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
     let s = support::Scratch::project("external");
-    // The runs as orbdata holds them, the user id masked (decision-14), and measured/hardware as
-    // they give it.
-    let masked = s.join("hardware-masked");
-    let shas = mask::hardware(&s.join("hardware"), &masked, &|b| {
-        use sha2::Digest;
-        format!("{:x}", sha2::Sha256::digest(b))
-    })
-    .expect("masked");
-    std::fs::remove_dir_all(s.join("hardware")).expect("removed");
-    std::fs::rename(&masked, s.join("hardware")).expect("moved");
-    rename_under(&s.join("measured/hardware"), &|t| mask::measured(t, &shas));
-    let measured: &dyn Fn(&str) -> String = &rename::renamed;
-    let output: &dyn Fn(&str) -> String = &rename::renamed_output;
-    for (dir, line, rename) in [
+    for (dir, line, file) in [
         (
             "measured/hardware",
             &["ingest-klog", "--check"][..],
-            measured,
+            "libkernel.json",
         ),
         (
             "external/freebsd-man",
             &["external-freebsd-man", "--check"],
-            output,
+            "README.md",
         ),
     ] {
         let o = cli(&s.0, line);
-        assert_eq!(Some(1), o.status.code(), "{line:?}, unrenamed: {}", err(&o));
-        rename_under(&s.join(dir), rename);
-        let o = cli(&s.0, line);
         assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));
+        let path = s.join(dir).join(file);
+        let text = std::fs::read_to_string(&path).expect("read");
+        std::fs::write(&path, format!("{text} ")).expect("changed");
+        let o = cli(&s.0, line);
+        assert_eq!(Some(1), o.status.code(), "{line:?}, changed: {}", err(&o));
+        std::fs::write(&path, text).expect("restored");
         let planted = s.join(dir).join("planted.json");
         std::fs::write(&planted, "{}").expect("planted");
         let o = cli(&s.0, line);
         assert_eq!(Some(1), o.status.code(), "{line:?}, planted: {}", err(&o));
         std::fs::remove_file(&planted).expect("removed");
     }
-    // Written, ingest-klog gives the renamed files back unchanged.
+    // Written, ingest-klog gives the files back unchanged.
     let before = std::fs::read_to_string(s.join("measured/hardware/libkernel.json")).expect("read");
     let o = cli(&s.0, &["ingest-klog"]);
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
@@ -415,8 +413,7 @@ fn ingest_klog_and_the_external_commands_reproduce_ps4_abis_files_renamed() {
     let readme = std::fs::read_to_string(out.join("README.md")).expect("README.md");
     let theirs =
         std::fs::read_to_string(s.join("external/ps4libdoc/README.md")).expect("README.md");
-    assert_eq!(readme, rename::renamed_output(&theirs));
-    assert_ne!(readme, theirs);
+    assert_eq!(readme, theirs);
     let o = cli(
         &s.0,
         &[
@@ -427,7 +424,7 @@ fn ingest_klog_and_the_external_commands_reproduce_ps4_abis_files_renamed() {
         ],
     );
     assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    std::fs::write(out.join("README.md"), theirs).expect("ps4-abi's README");
+    std::fs::write(out.join("README.md"), format!("{theirs} ")).expect("changed");
     let o = cli(
         &s.0,
         &[
@@ -458,10 +455,28 @@ fn texts(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
     }
 }
 
-/// `resave` (ATL-9.3): over a project made from the reference, every names file, set and run
-/// record is written again under orbatlas's schema name, its schema line the one change, and
-/// check's verdict on each names file is what it was. The controls: a second resave changes
-/// nothing, and a names file check refuses is not written.
+/// The schema lines resave rewrites, `(ps4-abi's, orbatlas's)`, as a names file, a set and a run
+/// record write them.
+const SCHEMA_LINES: &[(&str, &str)] = &[
+    (
+        "schema: \"ps4-abi-names/1\"",
+        "schema: \"orbatlas-names/1\"",
+    ),
+    ("schema ps4-abi-set/1", "schema orbatlas-set/1"),
+    (
+        "\"schema\": \"ps4-abi-hw-run/1\"",
+        "\"schema\": \"orbatlas-hw-run/1\"",
+    ),
+    (
+        "\"schema\": \"ps4-abi-hw-run/2\"",
+        "\"schema\": \"orbatlas-hw-run-dir/1\"",
+    ),
+];
+
+/// `resave` (ATL-9.3): over the project the reference commits with every names file, set and run
+/// record put back under ps4-abi's schema name, each is written again under orbatlas's, the
+/// reference's file byte for byte, and check's verdict on each names file is what it was. The
+/// controls: a second resave changes nothing, and a names file check refuses is not written.
 #[test]
 fn resave_renames_the_schemas_and_changes_nothing_else() {
     let s = support::Scratch::project("resave");
@@ -482,38 +497,33 @@ fn resave_renames_the_schemas_and_changes_nothing_else() {
             .collect()
     };
     let before_verdicts = verdicts(&s);
-    let mut before = Vec::new();
+    let mut reference = Vec::new();
     for dir in ["names", "sets", "hardware"] {
-        texts(&s.join(dir), &s.0, &mut before);
+        texts(&s.join(dir), &s.0, &mut reference);
     }
-    let o = cli(&s.0, &["resave"]);
-    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
-    let mut changed = 0;
-    for (rel, text) in &before {
-        let now = std::fs::read_to_string(s.join(rel)).expect("read");
-        let want = text
-            .replace(
-                "schema: \"ps4-abi-names/1\"",
-                "schema: \"orbatlas-names/1\"",
-            )
-            .replace("schema ps4-abi-set/1", "schema orbatlas-set/1")
-            .replace(
-                "\"schema\": \"ps4-abi-hw-run/1\"",
-                "\"schema\": \"orbatlas-hw-run/1\"",
-            )
-            .replace(
-                "\"schema\": \"ps4-abi-hw-run/2\"",
-                "\"schema\": \"orbatlas-hw-run-dir/1\"",
-            );
-        assert_eq!(want, now, "{rel}");
-        changed += usize::from(now != *text);
-        assert!(
-            !now.contains("\"ps4-abi-") && !now.contains(" ps4-abi-set"),
-            "{rel}"
-        );
+    let mut planted = 0;
+    for (rel, text) in &reference {
+        let old = SCHEMA_LINES
+            .iter()
+            .fold(text.clone(), |t, (old, new)| t.replace(new, old));
+        if old != *text {
+            std::fs::write(s.join(rel), old).expect("planted");
+            planted += 1;
+        }
     }
     // 3 names files, 3 sets, 16 records.
-    assert_eq!(22, changed, "{}", out(&o));
+    assert_eq!(22, planted);
+    let o = cli(&s.0, &["resave"]);
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    assert!(
+        err(&o).contains("22 file(s) saved, 0 refused"),
+        "{}",
+        err(&o)
+    );
+    for (rel, text) in &reference {
+        let now = std::fs::read_to_string(s.join(rel)).expect("read");
+        assert_eq!(*text, now, "{rel}");
+    }
     assert_eq!(before_verdicts, verdicts(&s));
     // The controls.
     let o = cli(&s.0, &["resave"]);

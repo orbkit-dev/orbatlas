@@ -427,7 +427,7 @@ fn a_contradiction_is_not_saved() {
 #[test]
 fn a_names_path_cannot_be_made_for_anything_but_names_yaml() {
     assert!(NamesPath::new("names/libSceIme.yaml").is_ok());
-    assert!(NamesPath::new("/somewhere/ps4-abi/names/libSceIme.yaml").is_ok());
+    assert!(NamesPath::new("/somewhere/orbdata/names/libSceIme.yaml").is_ok());
     for bad in [
         "measured/libSceIme.json",
         "measured/names/libSceIme.yaml",

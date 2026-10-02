@@ -18,6 +18,9 @@ split out of it.
   cargo xtask bootstrap            # --verify checks them and fetches nothing
   ```
 
+- A clone of [orbdata](https://github.com/orbkit-dev/orbdata) at `~/src/orbkit-dev/orbdata` (or
+  wherever `ORBATLAS_REFERENCE` names) holding the commit `pins.toml`'s `[reference]` pins: the
+  tests read it there with git, at that commit and never its working tree.
 - The commit hooks, once per clone:
 
   ```sh

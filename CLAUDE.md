@@ -15,8 +15,8 @@ depend on what, and the order of work.
   `cargo xtask bootstrap` (`--verify` fetches nothing) where ps4-abi's scripts put it
   (`~/.cache/ps4-abi-*`), so their cache is reused. Nothing of that cache is ever deleted. Tests
   find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
-  when one is missing. The reference data the outputs are held to (a data repository at the commit
-  `[reference]` pins, today ps4-abi's) is read only through `atlas_testkit::reference`.
+  when one is missing. The reference data the tests read (a data repository at the commit
+  `[reference]` pins, orbdata's) is read only through `atlas_testkit::reference`.
 - ⚠ A test that reads the owner's store (the console's modules) lives in its crate's
   `tests/store.rs`, `#[ignore = "reads the store: cargo xtask store-tests"]`, so `cargo test
   --workspace` needs no store. `cargo xtask store-tests` runs every one with `ORBATLAS_STORE` set

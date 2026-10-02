@@ -9,7 +9,6 @@
 
 use std::collections::BTreeSet;
 
-use atlas_format::hardware::mask_text;
 use atlas_format::validate::hardware::validate;
 use atlas_measure::hardware::{self, cut, extract, mask_user_ids, user_id_tags, USER_TOKEN};
 use serde_json::json;
@@ -130,10 +129,12 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// ps4-abi's committed klogs (b2e04c4), which predate the rule: masked by their records, not one of
-/// the owner's console's ids is left in either form, and only the lines that held it changed.
+/// The reference's committed klogs (orbdata's, cut with the rule, ATL-9.2): each is its own mask,
+/// no record holds an id, and not one of the owner's console's ids is left in either form. The
+/// control: the six runs whose klogs held the id hold the token, and one of them with the id put
+/// back is masked again, only on the line that held it.
 #[test]
-fn no_user_id_is_left_in_ps4_abis_klogs_once_masked() {
+fn no_user_id_is_left_in_the_references_klogs() {
     let dir = atlas_testkit::reference::root().join("hardware");
     let mut masked_runs = 0;
     let mut seen = 0;
@@ -146,76 +147,58 @@ fn no_user_id_is_left_in_ps4_abis_klogs_once_masked() {
             records.push(path);
         }
     }
+    let mut unmasked = None;
     for path in records {
-        let record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).expect("a record")).expect("JSON");
+        let text = std::fs::read_to_string(&path).expect("a record");
+        let record: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert!(
+            !atlas_format::hardware::holds_user_id(&text),
+            "{}",
+            path.display()
+        );
         let Some(log) = record["log"].as_str() else {
             continue;
         };
-        let text = std::fs::read_to_string(path.parent().expect("a dir").join(log)).expect("klog");
-        let masked = mask_user_ids(&text, &user_id_tags(&record));
-        // atlas-testkit's copy of the reference as orbdata holds it is the tool's cut, and its
-        // records hold no id (decision-14).
-        assert_eq!(
-            masked,
-            atlas_testkit::mask::klog(&text),
-            "{}",
-            path.display()
-        );
-        let masked_record =
-            atlas_testkit::mask::record(&std::fs::read_to_string(&path).expect("a record"));
-        assert!(
-            !atlas_format::hardware::holds_user_id(&masked_record),
-            "{}",
-            path.display()
-        );
+        let klog = std::fs::read_to_string(path.parent().expect("a dir").join(log)).expect("klog");
+        let tags = user_id_tags(&record);
+        assert_eq!(mask_user_ids(&klog, &tags), klog, "{}", path.display());
         seen += 1;
         for id in ["1592597760", "00 1d ed 5e"] {
-            assert!(!masked.contains(id), "{}: {id}", path.display());
+            assert!(!klog.contains(id), "{}: {id}", path.display());
         }
-        let changed = text
-            .lines()
-            .zip(masked.lines())
-            .filter(|(a, b)| a != b)
-            .count();
-        let held = text
-            .lines()
-            .filter(|l| l.contains("1592597760") || l.contains("00 1d ed 5e"))
-            .count();
-        assert_eq!(held, changed, "{}", path.display());
-        masked_runs += usize::from(changed > 0);
+        if klog.contains(USER_TOKEN) {
+            masked_runs += 1;
+            if klog.contains(&format!("user id {USER_TOKEN}")) {
+                unmasked.get_or_insert((klog, tags));
+            }
+        }
     }
     assert!(seen >= 15, "{seen} runs");
-    // The control: the six runs ps4-abi cut with the id in them.
     assert_eq!(6, masked_runs);
+    let (klog, tags) = unmasked.expect("a run with the decimal masked");
+    let planted = klog.replacen(&format!("user id {USER_TOKEN}"), "user id 1592597760", 1);
+    let again = mask_user_ids(&planted, &tags);
+    assert_eq!(again, klog);
+    let changed = planted
+        .lines()
+        .zip(again.lines())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(1, changed);
 }
 
 // --- decision-14: a masked run ingests, and an unmasked id is refused ---------------------------
 
-/// ps4-abi's run that measured the login list (b2e04c4), whose klog and record hold the id.
+/// The reference's run that measured the login list, its klog and record masked (decision-14).
 const LIST_RUN: &str = "2026-09-24-abi89b";
 
 /// `LIST_RUN`'s klog and record as the reference holds them.
-fn list_run() -> (String, String) {
+fn masked_run() -> (String, String) {
     let dir = atlas_testkit::reference::root().join("hardware");
     let read = |ext: &str| {
         std::fs::read_to_string(dir.join(format!("{LIST_RUN}.{ext}"))).expect("committed")
     };
     (read("klog"), read("json"))
-}
-
-/// The run as orbdata holds it: its klog cut with the rule, its record's corroboration masked as
-/// decision-14 says a person writes it.
-fn masked_run() -> (String, String) {
-    let (klog, record) = list_run();
-    let doc: Value = serde_json::from_str(&record).expect("JSON");
-    let klog = mask_user_ids(&klog, &user_id_tags(&doc));
-    let record: String = record
-        .split_inclusive('\n')
-        .map(mask_text)
-        .collect::<String>()
-        .replace("\"bytes\": \"00 1d ed 5e\"", "\"bytes\": \"<user>\"");
-    (klog, record)
 }
 
 /// The run's two files in a scratch hardware/, ingested over the reference's external/ps4libdoc.
@@ -250,7 +233,7 @@ fn refused(got: Result<std::collections::BTreeMap<String, String>, String>, want
 
 /// A masked group is four written bytes of unknown value: the extent, the size and the corroboration
 /// are what the unmasked run gave, `first_fill_dump` keeps `<user>`, and the file is valid with no id
-/// in it. The control: the run as ps4-abi cut it, id and all, is refused.
+/// in it. The control: the klog with the id put back is refused.
 #[test]
 fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
     let (klog, record) = masked_run();
@@ -295,15 +278,20 @@ fn a_masked_run_ingests_to_the_same_numbers_and_holds_no_id() {
     for id in ["1592597760", "00 1d ed 5e", "5eed1d00"] {
         assert!(!text.contains(id), "{id}");
     }
-    let (klog, record) = list_run();
-    refused(ingest_run(&klog, &record), "the record quotes a user id");
+    refused(
+        ingest_run(
+            &klog.replace("user id <user>", "user id 1592597760"),
+            &record,
+        ),
+        "its klog holds a user id",
+    );
 }
 
 /// Each place an id could stay unmasked is refused, each beside the masked run passing above.
 #[test]
 fn an_unmasked_id_in_the_record_or_the_klog_is_refused() {
     let (klog, record) = masked_run();
-    // The record's reads_as, as ps4-abi's record wrote it.
+    // The record's reads_as, as ps4-abi's record wrote it before decision-14.
     refused(
         ingest_run(
             &klog,

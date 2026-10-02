@@ -25,13 +25,7 @@ fn reference() -> BTreeMap<String, Value> {
     atlas_testkit::reference::files(&paths)
         .into_iter()
         .map(|(p, bytes)| {
-            // decision-14: measured/hardware as the reference's runs give it with the id masked.
             let text = String::from_utf8(bytes).unwrap_or_else(|e| panic!("{p}: {e}"));
-            let text = if p.contains("hardware/") {
-                atlas_testkit::mask::measured(&text, &atlas_testkit::reference::masked_hardware().1)
-            } else {
-                text
-            };
             let v = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{p}: {e}"));
             (p, v)
         })

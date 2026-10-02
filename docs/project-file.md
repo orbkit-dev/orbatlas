@@ -135,10 +135,10 @@ in the project as ps4-abi's ran in its repository. In a project, `measure --libr
 a library's inputs in `store.needs`, the pins and the store, and `measure --all` regenerates
 measured/ (docs/measure.md).
 
-A project can be made from ps4-abi's committed data: `cargo xtask ps4-abi-project [--out <dir>]`
-extracts its data directories at b2e04c4 with `git archive` (never the working tree) into the
-temporary directory and writes an orbatlas.toml recording that commit and the measuring digest
-its measured/ names (`atlas_app::commands::project::import_ps4_abi`).
+orbdata is a project: its clone opens as it is. The tests read the commit pins.toml's `[reference]`
+pins as a scratch project, its files at that commit by `git archive` (never the working tree),
+its orbatlas.toml among them (`atlas_app::commands::project::checkout`, ATL-9.6); a commit without
+an orbatlas.toml is refused.
 
 ## Tests
 

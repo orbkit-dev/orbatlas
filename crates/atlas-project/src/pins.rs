@@ -66,8 +66,10 @@ pub struct Ps4libdoc {
 /// `[reference]`: the data repository whose committed files the tests hold the outputs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference {
-    /// The repository's name: `ps4-abi`.
+    /// The repository's name: `orbdata`.
     pub repository: String,
+    /// Where a clone comes from (orbdata's remote once ATL-9.8 makes it; nothing fetches it yet).
+    pub source: String,
     /// Its clone, relative to the home directory.
     pub path: String,
     /// A full 40-digit commit.
@@ -196,6 +198,7 @@ impl Pins {
         let r = table(&t, "reference")?;
         let reference = Reference {
             repository: string(r, "reference", "repository")?,
+            source: string(r, "reference", "source")?,
             path: string(r, "reference", "path")?,
             commit: hex(r, "reference", "commit", 40)?,
         };

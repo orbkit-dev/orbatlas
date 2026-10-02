@@ -222,9 +222,8 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
         &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("committed"),
     )
     .expect("JSON");
-    let committed = atlas_testkit::rename::renamed_output(
-        &std::fs::read_to_string(root.join("include/orbis/libSceIme.h")).expect("committed"),
-    );
+    let committed =
+        std::fs::read_to_string(root.join("include/orbis/libSceIme.h")).expect("committed");
     assert_eq!(committed, generated(&as_older(&measured)));
     // The control: 9.00 measured sceImeOpen's floor one lower.
     let mut differs = as_older(&measured);

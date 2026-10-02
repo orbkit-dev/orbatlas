@@ -1,8 +1,8 @@
-//! What the tests of the front ends read: a project made by atlas-app's own import
-//! (`import_ps4_abi`) from the reference data pins.toml's `[reference]` pins
-//! (`atlas_app::commands::project::reference`, never the clone's working tree) into the temporary
-//! directory, and the owner's store, `$ORBATLAS_STORE`, read only. ⚠ A missing input is a failure,
-//! never a skip.
+//! What the tests of the front ends read: the project the reference data commits (orbdata's, at the
+//! commit pins.toml's `[reference]` pins, `atlas_app::commands::project::reference`), checked out
+//! by atlas-app's own `checkout` (never the clone's working tree) into the temporary directory,
+//! and the owner's store, `$ORBATLAS_STORE`, read only. ⚠ A missing input is a failure, never a
+//! skip.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -27,8 +27,7 @@ pub fn reference() -> &'static (PathBuf, String) {
 
 fn import(into: &Path) {
     let (dir, commit) = reference();
-    atlas_app::commands::project::import_ps4_abi(dir, commit, into)
-        .unwrap_or_else(|e| panic!("{e}"));
+    atlas_app::commands::project::checkout(dir, commit, into).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// The project made from the reference, once, shared by every test after. ⚠ Read only: a test that
@@ -64,7 +63,7 @@ impl Scratch {
         Scratch(dir)
     }
 
-    /// With the project imported into it.
+    /// With the project checked out into it.
     pub fn project(name: &str) -> Scratch {
         let s = Scratch::new(name);
         import(&s.0);

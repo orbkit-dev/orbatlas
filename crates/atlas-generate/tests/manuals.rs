@@ -205,10 +205,8 @@ fn man_is_exactly_what_the_generator_writes_now() {
         dir.join(manuals::LICENCE_FILE).is_file()
     );
     for (name, text) in pages {
-        // The committed page as orbatlas writes it (decision-11).
-        let current = atlas_testkit::rename::renamed_output(
-            &std::fs::read_to_string(dir.join(name)).expect("readable"),
-        );
+        // The committed page, generated beside the reference (support::root).
+        let current = std::fs::read_to_string(dir.join(name)).expect("readable");
         assert!(
             current == *text,
             "man/{name} is not what the generator writes now"

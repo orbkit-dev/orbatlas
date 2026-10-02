@@ -1,12 +1,6 @@
-//! `cargo xtask ps4-abi-project [--out <dir>]`: a scratch project made from the reference data
-//! pins.toml's `[reference]` pins, today ps4-abi's committed data (atlas_app::commands::project's
-//! `reference` and `import_ps4_abi`), by default under the temporary directory, for `orbatlas` to
-//! open over the store (ATL-5.11). Never the clone's working tree.
-//!
 //! `cargo xtask store-tests`: the tests that read the owner's store (`$ORBATLAS_STORE`, required),
 //! each a crate's `tests/store.rs`, ignored by `cargo test` and run here with `--ignored`.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 /// The crates whose tests/store.rs read the store, in the order they are run (a test holds it to
@@ -21,33 +15,6 @@ pub const STORE_TESTS: &[&str] = &[
 ];
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let (reference, commit) =
-        atlas_app::commands::project::reference(&atlas_testkit::pins::Cache::from_env()?)?;
-    let out = match args {
-        [] => std::env::temp_dir().join(format!(
-            "orbatlas-ps4-abi-{}",
-            commit.get(..7).unwrap_or(&commit)
-        )),
-        [flag, dir] if flag == "--out" => PathBuf::from(dir),
-        _ => return Err("usage: cargo xtask ps4-abi-project [--out <dir>]".into()),
-    };
-    if out
-        .join(atlas_app::commands::project::PROJECT_FILE)
-        .is_file()
-    {
-        println!("{}", out.display());
-        eprintln!(
-            "ps4-abi-project: {} is a project already; kept",
-            out.display()
-        );
-        return Ok(());
-    }
-    atlas_app::commands::project::import_ps4_abi(&reference, &commit, &out)?;
-    println!("{}", out.display());
-    Ok(())
-}
-
-pub fn store_tests(args: &[String]) -> Result<(), String> {
     if !args.is_empty() {
         return Err("usage: cargo xtask store-tests".into());
     }

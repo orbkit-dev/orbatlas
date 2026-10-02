@@ -27,10 +27,9 @@ fn the_committed_report_is_what_the_tool_writes_now() {
         support::pinned(),
     )
     .expect("the pinned trees are fetched");
-    // The committed report as orbatlas writes it (decision-11).
-    let committed = atlas_testkit::rename::renamed_output(
-        &std::fs::read_to_string(root().join("include/libc-report.md")).expect("committed"),
-    );
+    // The committed report, generated beside the reference (support::root).
+    let committed =
+        std::fs::read_to_string(root().join("include/libc-report.md")).expect("committed");
     assert!(
         committed == text,
         "include/libc-report.md is not what atlas-cli libc-report writes now"

@@ -243,8 +243,8 @@ fn nothing_is_filled_that_was_not_committed_and_a_refusal_writes_nothing() {
     assert_eq!(before, std::fs::read(s.names()).expect("read"));
 }
 
-/// The page `ps4-abi manuals` writes: before an edit, the committed man/ page rendered by the pinned
-/// mandoc; after one, the unsaved text is on it.
+/// The page `atlas-cli manuals` writes: before an edit, the recorded man/ page (atlas-generate's
+/// tests/recorded/outputs.sha256) rendered by the pinned mandoc; after one, the unsaved text is on it.
 #[test]
 fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     let bin = support::settings().mandoc;
@@ -255,11 +255,12 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
     );
     let s = Scratch::new("preview");
     let mut wb = wb(&s);
-    // The committed page as orbatlas writes it (decision-11).
-    let committed = atlas_testkit::rename::renamed_output(
-        &std::fs::read_to_string(root().join("man/man3/sceKernelUnlink.3")).expect("man/"),
-    );
-    assert_eq!(Ok(committed.clone()), wb.session.manual_page(&unlink()));
+    let committed = wb.session.manual_page(&unlink()).expect("a page");
+    let recorded = include_str!("../../atlas-generate/tests/recorded/outputs.sha256")
+        .lines()
+        .find_map(|l| l.strip_suffix("  man/man3/sceKernelUnlink.3"))
+        .expect("recorded");
+    assert_eq!(recorded, atlas_testkit::sha256(committed.as_bytes()));
 
     let shown = wb.manual_page(&unlink(), 78);
     assert_eq!(

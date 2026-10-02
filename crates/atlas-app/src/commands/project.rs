@@ -38,18 +38,6 @@ pub fn running() -> Tool {
     }
 }
 
-/// The data directories a ps4-abi checkout holds, as a project reads them (ps4-abi decision-42 there).
-pub const PS4_ABI_DATA: &[&str] = &[
-    "measured",
-    "names",
-    "external",
-    "annotations",
-    "hardware",
-    "sets",
-    "include",
-    "man",
-];
-
 /// `git` in `checkout`, every GIT_* variable of this process cleared.
 fn git(checkout: &Path) -> std::process::Command {
     let mut c = atlas_shared::git::git();
@@ -59,7 +47,7 @@ fn git(checkout: &Path) -> std::process::Command {
 
 /// The reference data's clone in `cache` and its commit, as the pins this orbatlas was built with
 /// pin them (`[reference]`; the clone the cache's `reference`, else under its home): what
-/// [`import_ps4_abi`] is handed by `cargo xtask ps4-abi-project` and the front ends' tests.
+/// [`checkout`] is handed by the front ends' tests and `cargo xtask record-spike`.
 pub fn reference(cache: &atlas_project::pins::Cache) -> Result<(PathBuf, String), String> {
     let pins = atlas_project::pins::Pins::built()?;
     Ok((cache.reference(&pins.reference), pins.reference.commit))
@@ -81,40 +69,34 @@ fn git_out(checkout: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(out.stdout)
 }
 
-/// A project at `into` made from ps4-abi's committed data at `commit` in the checkout `checkout`:
-/// its data directories as that commit holds them (by `git archive`, never the working tree), and
-/// an orbatlas.toml recording that commit and the measuring digest its measured/ names. `into`
-/// must not exist or be empty. Nothing is written into the checkout.
-pub fn import_ps4_abi(checkout: &Path, commit: &str, into: &Path) -> Result<Project, String> {
+/// The project a data repository commits, at `commit` in its clone `clone`, written to `into`: the
+/// commit's files (by `git archive`, never the working tree), its orbatlas.toml among them. A commit
+/// without an orbatlas.toml at its root is not a project and is refused. `into` must not exist or
+/// be empty. Nothing is written into the clone.
+pub fn checkout(clone: &Path, commit: &str, into: &Path) -> Result<Project, String> {
     if std::fs::read_dir(into).is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!("{}: not empty", into.display()));
     }
-    std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
     let full = String::from_utf8_lossy(&git_out(
-        checkout,
+        clone,
         &["rev-parse", "--verify", &format!("{commit}^{{commit}}")],
     )?)
     .trim()
     .to_string();
-    let top = String::from_utf8_lossy(&git_out(checkout, &["ls-tree", "--name-only", &full])?)
+    let top = String::from_utf8_lossy(&git_out(clone, &["ls-tree", "--name-only", &full])?)
         .lines()
         .map(str::to_string)
         .collect::<Vec<_>>();
-    let dirs: Vec<&str> = PS4_ABI_DATA
-        .iter()
-        .copied()
-        .filter(|d| top.iter().any(|t| t == d))
-        .collect();
-    if !dirs.contains(&"measured") {
-        return Err(format!("{commit}: ps4-abi's tree holds no measured/"));
+    if !top.iter().any(|t| t == PROJECT_FILE) {
+        return Err(format!(
+            "{commit} in {}: no {PROJECT_FILE}, so not a project",
+            clone.display()
+        ));
     }
-    let tar = into.join(".ps4-abi.tar");
-    let mut args = vec!["archive", "--format=tar", "-o"];
+    std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
+    let tar = into.join(".checkout.tar");
     let tar_arg = tar.display().to_string();
-    args.push(&tar_arg);
-    args.push(&full);
-    args.extend(dirs.iter().copied());
-    git_out(checkout, &args)?;
+    git_out(clone, &["archive", "--format=tar", "-o", &tar_arg, &full])?;
     let status = std::process::Command::new("tar")
         .arg("-xf")
         .arg(&tar)
@@ -126,48 +108,7 @@ pub fn import_ps4_abi(checkout: &Path, commit: &str, into: &Path) -> Result<Proj
     if !status.success() {
         return Err(format!("tar -xf {}: {status}", tar.display()));
     }
-    let digest = measuring_digest_of(&into.join("measured"))?;
-    Project::create(
-        into,
-        Tool {
-            commit: full,
-            measuring_digest: digest,
-        },
-    )
-    .map_err(|e| e.to_string())
-}
-
-/// The one measuring digest every file directly under `measured` names as its tool's revision.
-fn measuring_digest_of(measured: &Path) -> Result<String, String> {
-    let mut digests = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(measured).map_err(|e| format!("{}: {e}", measured.display()))? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if path.extension().is_none_or(|e| e != "json") || !path.is_file() {
-            continue;
-        }
-        let doc: serde_json::Value = std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        // The measuring tool's revision is its digest (`sha256:`); x86jit's is a git commit.
-        for tool in doc["tools"].as_array().into_iter().flatten() {
-            if let Some(d) = tool["revision"]
-                .as_str()
-                .and_then(|r| r.strip_prefix("sha256:"))
-            {
-                digests.insert(d.to_string());
-            }
-        }
-    }
-    match digests.len() {
-        1 => Ok(digests.into_iter().next().unwrap_or_default()),
-        0 => Err(format!("{}: no measured file", measured.display())),
-        _ => Err(format!(
-            "{}: its files name {} measuring digests: {digests:?}",
-            measured.display(),
-            digests.len()
-        )),
-    }
+    Project::open(into).map_err(|e| e.to_string())
 }
 
 /// The libraries `root` holds a names file for, in order: what opens first unless one is named.

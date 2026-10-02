@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use atlas_external::Tree;
+use atlas_generate::reader::Paths;
 use atlas_generate::Pinned;
 
 /// The pinned inputs, located once.
@@ -30,15 +31,6 @@ pub fn committed_under(dir: &str) -> BTreeMap<String, String> {
     atlas_testkit::reference::under(dir)
         .into_iter()
         .map(|(p, b)| (p, String::from_utf8(b).expect("UTF-8")))
-        .collect()
-}
-
-/// [`committed_under`], every file as orbatlas writes it: decision-11's rename
-/// (atlas_testkit::rename), and nothing else.
-pub fn renamed_under(dir: &str) -> BTreeMap<String, String> {
-    committed_under(dir)
-        .into_iter()
-        .map(|(p, t)| (p, atlas_testkit::rename::renamed_output(&t)))
         .collect()
 }
 
@@ -125,21 +117,99 @@ pub fn differing<V: PartialEq>(
     let mut out: Vec<String> = ours
         .iter()
         .filter(|(p, v)| theirs.get(*p) != Some(v))
-        .map(|(p, _)| format!("{p}: not ps4-abi's"))
+        .map(|(p, _)| format!("{p}: not the recorded one"))
         .collect();
     out.extend(
         theirs
             .keys()
             .filter(|p| !ours.contains_key(*p))
-            .map(|p| format!("{p}: ps4-abi's only")),
+            .map(|p| format!("{p}: recorded only")),
     );
     out
 }
 
-/// The reference data's directories, extracted once (atlas_testkit::reference::root). ⚠ Read
-/// only: a test that changes a file copies it into a [`Scratch`] first.
+/// The reference data's directories (atlas_testkit::reference::root) beside the outputs this
+/// generator writes from them, include/ (the headers, availability.json, libc-report.md) and man/,
+/// as orbabi lays them out: a data repository holds no outputs (ATL-9.6). Made once per test
+/// binary, its data directories links to the reference's extraction, under a name that is the
+/// sha256 of what it holds, so test binaries that generate the same share it. That they are the
+/// recorded outputs is parity.rs's to hold. ⚠ Read only: a test that changes a file copies it into a
+/// [`Scratch`] first.
 pub fn root() -> &'static Path {
-    atlas_testkit::reference::root()
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    ROOT.get_or_init(|| {
+        let reference = atlas_testkit::reference::root();
+        let paths = Paths {
+            measured: reference.join("measured"),
+            names: reference.join("names"),
+            external: reference.join("external/ps4libdoc"),
+            freebsd_man: reference.join("external/freebsd-man"),
+            include: reference.join("include"),
+        };
+        let outputs = outputs(&paths);
+        let key: String = outputs
+            .iter()
+            .map(|(p, b)| format!("{}  {p}\n", atlas_testkit::sha256(b)))
+            .collect();
+        let name = format!(
+            "atlas-generate-outputs-{}",
+            &atlas_testkit::sha256(key.as_bytes())[..16]
+        );
+        let dir = std::env::temp_dir().join(&name);
+        if dir.join(".complete").is_file() {
+            return dir;
+        }
+        let part = std::env::temp_dir().join(format!("{name}.{}", std::process::id()));
+        std::fs::remove_dir_all(&part).ok();
+        std::fs::create_dir_all(&part).expect("mkdir");
+        for d in atlas_testkit::reference::DATA {
+            if reference.join(d).is_dir() {
+                std::os::unix::fs::symlink(reference.join(d), part.join(d)).expect("a link");
+            }
+        }
+        write_all(&part, outputs);
+        std::fs::write(part.join(".complete"), key).expect("written");
+        // Another test binary may have finished first: its copy is the same.
+        if std::fs::rename(&part, &dir).is_err() {
+            std::fs::remove_dir_all(&part).ok();
+        }
+        assert!(dir.join(".complete").is_file(), "{}", dir.display());
+        dir
+    })
+}
+
+/// include/ and man/ as this generator writes them from `paths`, by path under the repository
+/// orbabi lays out: the headers and availability.json under include/orbis, include/libc-report.md,
+/// and the manual pages under man/, each lint-clean.
+pub fn outputs(paths: &Paths) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let headers = atlas_generate::outputs::headers(paths, pinned(), atlas_format::firmware::ROWS)
+        .unwrap_or_else(|e| panic!("{e}"));
+    for (name, text) in headers {
+        out.insert(format!("include/orbis/{name}"), text.into_bytes());
+    }
+    let report =
+        atlas_generate::outputs::libc_report(paths, pinned()).unwrap_or_else(|e| panic!("{e}"));
+    out.insert("include/libc-report.md".into(), report.into_bytes());
+    let (pages, lint) =
+        atlas_generate::outputs::manuals(paths, pinned()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(lint, Vec::<String>::new());
+    for (path, text) in pages {
+        out.insert(format!("man/{path}"), text.into_bytes());
+    }
+    out
+}
+
+/// The sha256 of every output the generator is held to, by path (tests/recorded/outputs.sha256:
+/// include/, man/ and site/, from the reference; parity.rs).
+pub fn recorded() -> BTreeMap<String, String> {
+    include_str!("../recorded/outputs.sha256")
+        .lines()
+        .map(|l| {
+            let (sha, path) = l.split_once("  ").expect("sha256  path");
+            (path.to_string(), sha.to_string())
+        })
+        .collect()
 }
 
 /// Every contradiction of `names` with `measured`, as `ps4-abi check` found them: the pinned trees

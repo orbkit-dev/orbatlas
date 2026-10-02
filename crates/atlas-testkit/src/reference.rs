@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! The reference data every crate's tests hold orbatlas's outputs to: a data repository's committed
-//! files at the commit pins.toml's `[reference]` pins (today ps4-abi's b2e04c4), read with git from
+//! files at the commit pins.toml's `[reference]` pins (orbdata's, ATL-9.6), read with git from
 //! its clone (`[reference] path` under `$HOME`, or `$ORBATLAS_REFERENCE`), never from its working
 //! tree, every GIT_* variable cleared ([`crate::git`]). Nothing of it is copied into this
 //! repository. ⚠ A missing clone or commit is a failure, never a skip.
@@ -18,7 +18,8 @@ use std::sync::OnceLock;
 
 use crate::pins::{Cache, Pins};
 
-/// The data directories [`root`] holds, those of them the commit has.
+/// The data directories [`root`] holds, those of them the commit has. A data repository holds no
+/// outputs (include/, man/ and the site are orbabi's): a test that needs them generates them.
 pub const DATA: &[&str] = &[
     "measured",
     "names",
@@ -26,8 +27,6 @@ pub const DATA: &[&str] = &[
     "annotations",
     "hardware",
     "sets",
-    "include",
-    "man",
 ];
 
 struct Pinned {
@@ -43,9 +42,10 @@ fn pinned() -> &'static Pinned {
         let dir = cache.reference(&pins.reference);
         assert!(
             dir.join(".git").exists(),
-            "{}: no clone of {}; clone it there or set ORBATLAS_REFERENCE to one holding {}",
+            "{}: no clone of {} ({}); clone it there or set ORBATLAS_REFERENCE to one holding {}",
             dir.display(),
             pins.reference.repository,
+            pins.reference.source,
             pins.reference.commit
         );
         Pinned {
@@ -211,49 +211,4 @@ pub fn root() -> &'static Path {
         assert!(dir.join(".complete").is_file(), "{}", dir.display());
         dir
     })
-}
-
-/// The reference's hardware/ as orbdata holds it, its console's user id masked (decision-14,
-/// [`crate::mask`]), made once per test binary in its own directory; and each klog the mask changed,
-/// as `(sha256 before, sha256 after)`, for [`crate::mask::measured`].
-pub fn masked_hardware() -> &'static (PathBuf, Vec<(String, String)>) {
-    static MASKED: OnceLock<(PathBuf, Vec<(String, String)>)> = OnceLock::new();
-    MASKED.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("orbatlas-reference-masked-{}", commit()));
-        let read = |dir: &Path| -> Option<Vec<(String, String)>> {
-            let text = std::fs::read_to_string(dir.join(".complete")).ok()?;
-            Some(
-                text.lines()
-                    .filter_map(|l| l.split_once(' '))
-                    .map(|(a, b)| (a.to_string(), b.to_string()))
-                    .collect(),
-            )
-        };
-        if let Some(shas) = read(&dir) {
-            return (dir, shas);
-        }
-        let part = std::env::temp_dir().join(format!(
-            "orbatlas-reference-masked-{}.{}",
-            commit(),
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&part).ok();
-        let shas = crate::mask::hardware(&root().join("hardware"), &part, &|b| crate::sha256(b))
-            .unwrap_or_else(|e| panic!("{}: {e}", part.display()));
-        let listed: String = shas.iter().map(|(a, b)| format!("{a} {b}\n")).collect();
-        std::fs::write(part.join(".complete"), listed).expect("written");
-        // Another test binary may have finished first: its copy is the same.
-        if std::fs::rename(&part, &dir).is_err() {
-            std::fs::remove_dir_all(&part).ok();
-        }
-        let shas = read(&dir).unwrap_or_else(|| panic!("{}", dir.display()));
-        (dir, shas)
-    })
-}
-
-/// The reference's `measured/hardware/<name>` as the masked runs give it ([`crate::mask::measured`]).
-pub fn masked_measured_hardware(name: &str) -> String {
-    let path = root().join("measured/hardware").join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    crate::mask::measured(&text, &masked_hardware().1)
 }

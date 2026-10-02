@@ -566,57 +566,50 @@ fn sce_kernel_stat_runs_to_its_syscall() {
     }
 }
 
-/// ps4-abi's klogs predate the user-id rule ([`atlas_measure::hardware::mask_user_ids`]), so the cut
-/// refuses them against the raw captures in the store; masked by the rule, each is what the cut
-/// gives, byte for byte. The refusal is the masking's control.
+/// The reference's klogs (orbdata's, masked by the user-id rule, decision-14) are what the cut
+/// gives from the raw captures in the store, byte for byte
+/// ([`atlas_measure::hardware::verify_raw`]). The control: a copy with one klog's user-id token
+/// put back to a number is refused.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn the_references_klogs_are_their_raw_captures_masked() {
     let theirs = atlas_testkit::reference::root().join("hardware");
     let raw = store().join("hardware");
-    let err = atlas_measure::hardware::verify_raw(&theirs, &raw)
-        .expect_err("ps4-abi's klogs hold the console's user id, which the cut masks");
-    assert!(err.contains("filtered to"), "{err}");
-    let s = Scratch::new("masked-hardware");
-    let masked = s.0.join("hardware");
-    copy_masked(&theirs, &masked);
-    let n = atlas_measure::hardware::verify_raw(&masked, &raw)
-        .unwrap_or_else(|e| panic!("the masked klogs: {e}"));
+    let n = atlas_measure::hardware::verify_raw(&theirs, &raw)
+        .unwrap_or_else(|e| panic!("the reference's klogs: {e}"));
     assert!(n > 0, "no klog checked");
+    let s = Scratch::new("unmasked-hardware");
+    let copy = s.0.join("hardware");
+    let planted = copy_planted(&theirs, &copy);
+    assert!(planted, "no klog holds a masked user id");
+    let err = atlas_measure::hardware::verify_raw(&copy, &raw)
+        .expect_err("a klog the cut did not write is refused");
+    assert!(err.contains("filtered to"), "{err}");
 }
 
-fn read_json(path: &Path) -> Value {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-}
-
-/// `from` copied to `to`, every klog masked by the user-id rule of its run's record.
-fn copy_masked(from: &Path, to: &Path) {
+/// `from` copied to `to`, the first klog's first `user id <user>` written as a number instead:
+/// whether one was.
+fn copy_planted(from: &Path, to: &Path) -> bool {
+    let mut planted = false;
     std::fs::create_dir_all(to).expect("mkdir");
     for entry in std::fs::read_dir(from).expect("hardware/") {
         let path = entry.expect("an entry").path();
         let dest = to.join(path.file_name().expect("a name"));
         if path.is_dir() {
-            copy_masked(&path, &dest);
+            planted |= copy_planted(&path, &dest);
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("read");
+        let text = String::from_utf8_lossy(&bytes);
+        if !planted
+            && path.extension().is_some_and(|e| e == "klog")
+            && text.contains("user id <user>")
+        {
+            std::fs::write(&dest, text.replacen("user id <user>", "user id 1", 1)).expect("write");
+            planted = true;
         } else {
-            std::fs::copy(&path, &dest).expect("copy");
+            std::fs::write(&dest, &bytes).expect("write");
         }
     }
-    for entry in std::fs::read_dir(to).expect("the copy") {
-        let path = entry.expect("an entry").path();
-        if path.extension().is_some_and(|e| e == "json") && !path.is_dir() {
-            let record = read_json(&path);
-            let Some(log) = record["log"].as_str() else {
-                continue;
-            };
-            let klog = to.join(log);
-            let text = std::fs::read_to_string(&klog).expect("the klog");
-            let tags = atlas_measure::hardware::user_id_tags(&record);
-            std::fs::write(&klog, atlas_measure::hardware::mask_user_ids(&text, &tags))
-                .expect("write");
-            // decision-14: the record's quotes of the shell's line are masked as the cut masks.
-            let text = std::fs::read_to_string(&path).expect("the record");
-            std::fs::write(&path, atlas_testkit::mask::record(&text)).expect("write");
-        }
-    }
+    planted
 }

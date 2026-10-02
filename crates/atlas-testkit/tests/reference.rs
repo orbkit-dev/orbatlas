@@ -45,3 +45,67 @@ fn control_what_the_commit_does_not_hold_is_refused() {
     assert!(reference::try_git(&["cat-file", "-e", &format!("{commit}^{{commit}}")]).is_some());
     assert!(!reference::root().join(".git").exists());
 }
+
+/// What is wrong with `commit` as the reference: each measured/ file directly under measured/ that
+/// does not name orbatlas's schema and the measuring digest pins.toml pins.
+fn not_the_pinned_data(commit: &str) -> Vec<String> {
+    let pins: toml::Table =
+        std::fs::read_to_string(atlas_testkit::pins::workspace_root().join("pins.toml"))
+            .expect("pins.toml")
+            .parse()
+            .expect("TOML");
+    let digest = pins["orbatlas"]["measuring_digest"]
+        .as_str()
+        .expect("[orbatlas] measuring_digest");
+    let listed = String::from_utf8(reference::git(&[
+        "ls-tree",
+        "--name-only",
+        commit,
+        "measured/",
+    ]))
+    .expect("UTF-8");
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for path in listed.lines().filter(|p| p.ends_with(".json")) {
+        let text = reference::git(&["show", &format!("{commit}:{path}")]);
+        let doc: serde_json::Value = serde_json::from_slice(&text).expect("JSON");
+        seen += 1;
+        let revisions: Vec<&str> = doc["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t["revision"].as_str())
+            .collect();
+        if doc["schema"] != "orbatlas/1"
+            || !revisions.contains(&format!("sha256:{digest}").as_str())
+        {
+            wrong.push(format!("{path}: {} {revisions:?}", doc["schema"]));
+        }
+    }
+    if seen < 20 {
+        wrong.push(format!("{seen} measured file(s)"));
+    }
+    wrong
+}
+
+/// ATL-9.6: the pinned commit is orbdata's data in orbatlas's schemas at this orbatlas's measuring
+/// digest. The control, a wrong pin: the first commit of its history (ps4-abi's data, before the
+/// conversion) is refused, file by file.
+#[test]
+fn the_pin_names_the_data_in_this_orbatlass_schemas_and_digest() {
+    assert_eq!(
+        not_the_pinned_data(reference::commit()),
+        Vec::<String>::new()
+    );
+    let first = String::from_utf8(reference::git(&[
+        "rev-list",
+        "--max-parents=0",
+        reference::commit(),
+    ]))
+    .expect("UTF-8");
+    let first = first.lines().next().expect("a first commit").to_string();
+    assert_ne!(first, reference::commit());
+    let wrong = not_the_pinned_data(&first);
+    let refused = wrong.iter().filter(|w| w.starts_with("measured/")).count();
+    assert!(refused >= 9, "{wrong:#?}");
+}
