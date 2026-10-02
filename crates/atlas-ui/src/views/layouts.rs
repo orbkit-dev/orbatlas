@@ -285,7 +285,11 @@ impl LayoutsView {
                     ui.separator();
                     if let Some(i) = self.steps.shown(list) {
                         let step = &list.steps[i];
-                        if self.steps.tabs(ui, t, step) {
+                        // The draft is seeded from the layout: not while it is Loading (ATL-19).
+                        let waiting = layout.as_ref().is_some_and(crate::cache::loading);
+                        if waiting {
+                            ui.label(RichText::new(Refusal::Loading.to_string()).color(t.dim));
+                        } else if self.steps.tabs(ui, t, step) {
                             let layout = layout.as_ref().and_then(|l| l.as_ref().ok());
                             if let Some(k) = &key {
                                 let line = sel.line.clone();
@@ -857,7 +861,10 @@ impl RangesView {
                     ui.separator();
                     if let (Some(i), Some((start, end))) = (self.steps.shown(list), at) {
                         let step = &list.steps[i];
-                        if self.steps.tabs(ui, t, step) {
+                        // The draft is seeded from the ranges: not while they are Loading (ATL-19).
+                        if crate::cache::loading(&ranges) {
+                            ui.label(RichText::new(Refusal::Loading.to_string()).color(t.dim));
+                        } else if self.steps.tabs(ui, t, step) {
                             let range = all.iter().find(|r| r.start == start && r.end == end);
                             let line = sel.line.clone();
                             self.fill(

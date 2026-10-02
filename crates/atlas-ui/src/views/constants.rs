@@ -235,7 +235,8 @@ impl ConstantsView {
             .argument
             .clone()
             .map(|a| atlas.constant_argument(rev, &a));
-        if self.draft.set != sel.set {
+        // The draft is made for a set once its answer is in, not while it is Loading (ATL-19).
+        if self.draft.set != sel.set && !set.as_ref().is_some_and(crate::cache::loading) {
             self.draft = Draft {
                 set: sel.set.clone(),
                 ..Draft::default()

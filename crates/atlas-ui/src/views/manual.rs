@@ -35,6 +35,9 @@ pub struct ManualView {
     none: Option<String>,
     /// Blockquotes drawn by the view (on), or by egui_commonmark (a test's control).
     pub own_quotes: bool,
+    /// The function recorded as followed before its pages answer, Loading dropped (a test's
+    /// control: ATL-19's bug). Off, it is recorded only once they answer.
+    pub record_first: bool,
 }
 
 /// A run of a page's Markdown: prose, or the lines of a blockquote unquoted.
@@ -137,6 +140,7 @@ impl ManualView {
             followed: None,
             none: None,
             own_quotes: true,
+            record_first: false,
         }
     }
 
@@ -169,21 +173,31 @@ impl ManualView {
         }
     }
 
-    /// To the selected function's page, once each time the selection changes.
+    /// To the selected function's page, once each time the selection changes: the function is
+    /// recorded as followed only once its pages have answered, and asked again while they are
+    /// Loading (ATL-19).
     fn follow(&mut self, atlas: &dyn Atlas, sel: &Selection) {
         if sel.function == self.followed {
             return;
         }
-        self.followed.clone_from(&sel.function);
+        let Some(f) = &sel.function else {
+            self.followed = None;
+            self.none = None;
+            return;
+        };
+        if self.record_first {
+            self.followed = Some(f.clone());
+        }
+        let pages = atlas.pages_of(atlas.revision(), f);
+        if crate::cache::loading(&pages) {
+            return;
+        }
+        self.followed = Some(f.clone());
         self.none = None;
-        let Some(f) = &sel.function else { return };
-        let page = atlas
-            .pages_of(atlas.revision(), f)
-            .ok()
-            .map(|p| match self.kind {
-                PageKind::Manual => p.manual,
-                PageKind::Freebsd => p.freebsd,
-            });
+        let page = pages.ok().map(|p| match self.kind {
+            PageKind::Manual => p.manual,
+            PageKind::Freebsd => p.freebsd,
+        });
         match page {
             Some(Some(p)) => self.go(p),
             Some(None) => {

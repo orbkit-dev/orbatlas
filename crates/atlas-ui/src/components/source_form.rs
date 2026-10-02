@@ -71,7 +71,11 @@ impl SourceFormState {
         if matches!(&self.form, Some((r, a)) if *r == rev && !crate::cache::loading(a)) {
             return;
         }
-        let first = self.form.is_none();
+        // A first read that answered Loading is not the first answer (ATL-19).
+        let first = self
+            .form
+            .as_ref()
+            .is_none_or(|(_, a)| crate::cache::loading(a));
         let answer = atlas.source_form(rev, &self.of);
         if first {
             if let Ok(f) = &answer {
