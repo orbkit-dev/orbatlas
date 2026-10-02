@@ -573,6 +573,15 @@ impl Atlas for App {
         Ok(self.history.summary())
     }
 
+    fn unsaved(&self, at: Revision) -> Result<atlas_api::Unsaved, Refusal> {
+        self.at(at)?;
+        let held = self.held.borrow();
+        Ok(held
+            .workbench
+            .as_ref()
+            .map_or_else(atlas_api::Unsaved::default, |wb| wb.session.unsaved().api()))
+    }
+
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
         let lines = self.on_shown(&function.library, &function.function, |wb, shown| {

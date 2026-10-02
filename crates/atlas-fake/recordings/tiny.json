@@ -18365,6 +18365,1722 @@
       }
     ]
   ],
+  "unsaved": [
+    [
+      {
+        "edit": "returns",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "ty": "int",
+        "source": {
+          "kind": "measurement",
+          "fact": "the synthetic module's own source"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g returns"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "part": "name",
+        "text": "atlas_from",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g params.0.name",
+              "functions MJ0kZzetO8g params.0.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "part": "type",
+        "text": "const char *",
+        "source": {
+          "kind": "measurement",
+          "fact": "the synthetic module's own source"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g params.0.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "doc",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "param": null,
+        "text": "atlas: a doc.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g doc",
+              "functions MJ0kZzetO8g sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "doc",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "param": null,
+        "text": "atlas: a doc.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        },
+        "also": [
+          "returns"
+        ]
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g doc",
+              "functions MJ0kZzetO8g sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "error",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "code": "SCE_KERNEL_ERROR_EATLAS",
+        "text": "atlas: an error.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g errors",
+              "functions MJ0kZzetO8g sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "returns",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "ty": "int",
+        "source": {
+          "kind": "measurement",
+          "fact": "the synthetic module's own source"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 returns"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "arity",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "arity": 2,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 arity"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "arity",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "arity": 3,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 arity"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "index": 0,
+        "part": "name",
+        "text": "atlas_from",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 params.0.name",
+              "functions Zvyo9tPRsR8 params.0.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "param",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "index": 0,
+        "part": "type",
+        "text": "const char *",
+        "source": {
+          "kind": "measurement",
+          "fact": "the synthetic module's own source"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 params.0.sources",
+              "functions Zvyo9tPRsR8 params.0.type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "doc",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "param": null,
+        "text": "atlas: a doc.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 doc",
+              "functions Zvyo9tPRsR8 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "doc",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "param": null,
+        "text": "atlas: a doc.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        },
+        "also": [
+          "returns"
+        ]
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 doc",
+              "functions Zvyo9tPRsR8 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "error",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "code": "SCE_KERNEL_ERROR_EATLAS",
+        "text": "atlas: an error.",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 errors",
+              "functions Zvyo9tPRsR8 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "function_name",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "name": "sceTinyTakesPath"
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "freebsd_page",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "page": {
+          "name": "sceTinyTakesPath",
+          "section": "2"
+        },
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x540"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g freebsd_page",
+              "functions MJ0kZzetO8g sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "section": "description",
+        "carried": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g carry"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "paragraph",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "section": "description",
+        "paragraph": "bcdead5b",
+        "ticked": false
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "carry",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "section": "return-values",
+        "carried": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g carry"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "paragraph",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "section": "return-values",
+        "paragraph": "32f367f4",
+        "ticked": false
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "page": "sceTinyTakesPath(2)",
+        "listed": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g see_also"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "ready": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g ready"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "see_also",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "page": "sceTinyTakesBuffer(3)",
+        "listed": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 see_also"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "ready": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions Zvyo9tPRsR8 ready"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "structure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "name": "atlas_struct",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x630"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures atlas_struct fields.0",
+              "structures atlas_struct fields.1",
+              "structures atlas_struct fields.2",
+              "structures atlas_struct measured",
+              "structures atlas_struct sources",
+              "structures atlas_struct structure",
+              "structures TinyObject removed"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "name",
+        "text": "handle",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x630"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.1.name",
+              "structures TinyObject fields.1.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "name",
+        "text": "mode",
+        "source": {
+          "kind": "argument-flow",
+          "chain": "the 4 bytes at +4 of argument 0 of pl1SObUN+Jg, read at 0x63a, reach parameter 0 of sceTinyTakesMode, whole, at 0x652 (measured/libSceTiny.json structures.libSceTiny:pl1SObUN+Jg:arg0.field_flows, ABI-77); that parameter is mode from its names entry, whose name and type: reading libSceTiny.sprx 0x0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.1.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 1,
+        "part": "type",
+        "text": "uint32_t",
+        "source": {
+          "kind": "measurement",
+          "fact": "4-byte read at +4, 0x63a"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.1.sources",
+              "structures TinyObject fields.1.type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "split",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "at": 16
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.2.type",
+              "structures TinyObject fields.3"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "merge",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 0
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.0.sources",
+              "structures TinyObject fields.0.type",
+              "structures TinyObject fields.1.name",
+              "structures TinyObject fields.1.offset",
+              "structures TinyObject fields.1.sources",
+              "structures TinyObject fields.1.type",
+              "structures TinyObject fields.2"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "take_suggestion",
+        "function": {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "index": 0,
+        "rank": 1
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "functions MJ0kZzetO8g params.0.note",
+              "functions MJ0kZzetO8g params.0.sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "add_field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.3"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "opaque",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "opaque": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.0",
+              "structures TinyObject fields.1",
+              "structures TinyObject fields.2",
+              "structures TinyObject opaque"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "structure_ready",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "ready": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject ready"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "structure_unsure",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "unsure": true
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject unsure"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "remove_field",
+        "layout": "libSceTiny:pl1SObUN+Jg:arg0",
+        "index": 0
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "structures TinyObject fields.0.name",
+              "structures TinyObject fields.0.offset",
+              "structures TinyObject fields.0.sources",
+              "structures TinyObject fields.0.type",
+              "structures TinyObject fields.1.name",
+              "structures TinyObject fields.1.offset",
+              "structures TinyObject fields.1.sources",
+              "structures TinyObject fields.1.type",
+              "structures TinyObject fields.2"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x54b"
+            }
+          }
+        },
+        "name": "atlas_local_0",
+        "ty": "int32_t",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x54b"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x540 RAX from 0x54b at",
+              "annotations.locals 0x540 RAX from 0x54b function",
+              "annotations.locals 0x540 RAX from 0x54b name",
+              "annotations.locals 0x540 RAX from 0x54b register",
+              "annotations.locals 0x540 RAX from 0x54b sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "pl1SObUN+Jg"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x652"
+            }
+          }
+        },
+        "name": "atlas_local_1",
+        "ty": "int32_t",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x652"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x630 RAX from 0x652 at",
+              "annotations.locals 0x630 RAX from 0x652 function",
+              "annotations.locals 0x630 RAX from 0x652 name",
+              "annotations.locals 0x630 RAX from 0x652 register",
+              "annotations.locals 0x630 RAX from 0x652 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "pl1SObUN+Jg"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x65e"
+            }
+          }
+        },
+        "name": "atlas_local_2",
+        "ty": "int32_t",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x65e"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x630 RAX from 0x65e at",
+              "annotations.locals 0x630 RAX from 0x65e function",
+              "annotations.locals 0x630 RAX from 0x65e name",
+              "annotations.locals 0x630 RAX from 0x65e register",
+              "annotations.locals 0x630 RAX from 0x65e sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "VBbg0Nvry6I"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x854"
+            }
+          }
+        },
+        "name": "atlas_local_3",
+        "ty": "int4",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x854"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x850 RAX from 0x854 at",
+              "annotations.locals 0x850 RAX from 0x854 function",
+              "annotations.locals 0x850 RAX from 0x854 name",
+              "annotations.locals 0x850 RAX from 0x854 register",
+              "annotations.locals 0x850 RAX from 0x854 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "VBbg0Nvry6I"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x862"
+            }
+          }
+        },
+        "name": "atlas_local_4",
+        "ty": "int4 *",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x862"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x850 RAX from 0x862 at",
+              "annotations.locals 0x850 RAX from 0x862 function",
+              "annotations.locals 0x850 RAX from 0x862 name",
+              "annotations.locals 0x850 RAX from 0x862 register",
+              "annotations.locals 0x850 RAX from 0x862 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "local",
+        "local": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_5f0"
+          },
+          "storage": {
+            "register": {
+              "register": "RAX",
+              "at": "0x5fe"
+            }
+          }
+        },
+        "name": "atlas_local_5",
+        "ty": "int4",
+        "array": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x5fe"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x5f0 RAX from 0x5fe at",
+              "annotations.locals 0x5f0 RAX from 0x5fe function",
+              "annotations.locals 0x5f0 RAX from 0x5fe name",
+              "annotations.locals 0x5f0 RAX from 0x5fe register",
+              "annotations.locals 0x5f0 RAX from 0x5fe sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "image_structure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "name": "atlas_image_struct",
+        "size": 16,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x54b"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures atlas_image_struct name",
+              "annotations.structures atlas_image_struct size",
+              "annotations.structures atlas_image_struct sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "value",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "storage": {
+          "register": {
+            "register": "RAX",
+            "at": "0x854"
+          }
+        },
+        "name": "atlas_value_0",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x850"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x850 RAX from 0x854 at",
+              "annotations.locals 0x850 RAX from 0x854 function",
+              "annotations.locals 0x850 RAX from 0x854 name",
+              "annotations.locals 0x850 RAX from 0x854 register",
+              "annotations.locals 0x850 RAX from 0x854 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "value",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "storage": {
+          "register": {
+            "register": "RAX",
+            "at": "0x869"
+          }
+        },
+        "name": "atlas_value_1",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x850"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0x850 RAX from 0x869 at",
+              "annotations.locals 0x850 RAX from 0x869 function",
+              "annotations.locals 0x850 RAX from 0x869 name",
+              "annotations.locals 0x850 RAX from 0x869 register",
+              "annotations.locals 0x850 RAX from 0x869 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        "address": 1520,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x5f0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0x5f0 address",
+              "annotations.functions 0x5f0 name",
+              "annotations.functions 0x5f0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 16,
+        "name": "atlas_global",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 sources",
+              "annotations.globals 0x10030 structure"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "size": 4,
+        "part": "name",
+        "text": "atlas_variable",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 name",
+              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "object",
+        "function": {
+          "library": "libSceTiny",
+          "function": "-rgrC7sMLYM"
+        },
+        "nid": "NssxzaJ25go",
+        "library": null,
+        "name": "atlas_object",
+        "ty": null,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10018"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "objects"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "object",
+        "function": {
+          "library": "libSceTiny",
+          "function": "-rgrC7sMLYM"
+        },
+        "nid": "NssxzaJ25go",
+        "library": null,
+        "name": "atlas_object",
+        "ty": "uint32_t",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10018"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "objects"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65584,
+        "size": 16,
+        "name": "TinyState",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x8a4"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 sources",
+              "annotations.globals 0x10030 structure"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "at": 65572,
+        "size": 4,
+        "part": "name",
+        "text": "gTinyStateStart",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10024"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10024 at",
+              "annotations.globals 0x10024 name",
+              "annotations.globals 0x10024 size",
+              "annotations.globals 0x10024 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_new",
+        "library": "libSceTiny",
+        "set": "atlas_set",
+        "kind": "enum"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_kind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "kind": "flags"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_from",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        }
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "constant_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16,
+        "name": "SCE_CLOCK_EXAMPLE",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "constant_bind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 401
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "bindings"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_bind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "param",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "param": 0
+        },
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x0"
+        }
+      },
+      {
+        "files": []
+      }
+    ],
+    [
+      {
+        "edit": "constant_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 17,
+        "name": "SCE_CLOCK_ATLAS",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x540"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_remove_value",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "value": 16
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_unbind",
+        "library": "libSceTiny",
+        "set": "clockid",
+        "target": {
+          "target": "param",
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "param": 0
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "bindings"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_remove",
+        "library": "libSceTiny",
+        "set": "clockid"
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "bindings",
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "clockid_t",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "bind": {
+          "target": "type",
+          "ty": "clockid_t"
+        },
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "bindings",
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "atlas_set",
+        "kind": "enum",
+        "from": null,
+        "bind": null,
+        "source": null
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "constant_make",
+        "library": "libSceTiny",
+        "set": "clockid_t",
+        "kind": "enum",
+        "from": {
+          "tree": "11",
+          "header": "sys/sys/time.h",
+          "prefix": "CLOCK_"
+        },
+        "bind": null,
+        "source": {
+          "kind": "freebsd",
+          "commit": "5ed7eb0d97ba4436218e810f61bd059acba984c2",
+          "file": "sys/sys/time.h",
+          "line": 384
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "names",
+            "parts": [
+              "constants"
+            ]
+          }
+        ]
+      }
+    ]
+  ],
   "layouts": [
     {
       "library": "libSceTiny",

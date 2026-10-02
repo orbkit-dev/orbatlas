@@ -729,6 +729,10 @@ impl File {
             ("globals", &|v: &Value| {
                 v["at"].as_str().unwrap_or("").to_string()
             }),
+            // ATL-20: the image's structures, by their name.
+            ("structures", &|v: &Value| {
+                v["name"].as_str().unwrap_or("").to_string()
+            }),
         ] {
             let empty = Vec::new();
             let b = before.get(list).and_then(Value::as_array).unwrap_or(&empty);

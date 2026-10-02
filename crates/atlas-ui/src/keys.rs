@@ -14,6 +14,7 @@ pub const DEFAULT: &str = include_str!("../assets/keys.ron");
 /// The keys the default map may use: the platform's standard ones.
 pub const STANDARD: &[&str] = &[
     "Cmd+S",
+    "Cmd+Q",
     "Cmd+Z",
     "Shift+Cmd+Z",
     "Cmd+F",

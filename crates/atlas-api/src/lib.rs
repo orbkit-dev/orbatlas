@@ -21,6 +21,8 @@ mod jobs;
 pub use jobs::*;
 mod preview;
 pub use preview::*;
+mod unsaved;
+pub use unsaved::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -983,6 +985,8 @@ pub trait Atlas: Send {
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal>;
     /// What Undo and Redo would take back or do again now (ATL-2.8).
     fn history(&self, at: Revision) -> Result<History, Refusal>;
+    /// Every file with unsaved edits, by its library (ATL-20): what quitting would lose.
+    fn unsaved(&self, at: Revision) -> Result<Unsaved, Refusal>;
     // ATL-2.4, the code view.
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal>;
     /// The card of the call line `call.line` of the listing makes (`call.call` is 0).

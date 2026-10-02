@@ -136,6 +136,9 @@ impl Questions {
 /// A command, and its message or its refusal.
 pub type Answered = (Edit, Result<String, atlas_api::Refusal>);
 
+/// A command applied, and what it leaves unsaved (ATL-20).
+pub type Unsaved = (Edit, atlas_api::Unsaved);
+
 /// A job, and its record or its refusal (ATL-12).
 pub type JobAnswered = (Job, Result<JobRecord, atlas_api::Refusal>);
 
@@ -148,7 +151,7 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     let a = open()?;
     let mut r = ask_queries(q, a.as_ref());
     drop(a);
-    r.commands = ask_commands(q, open)?;
+    (r.commands, r.unsaved) = ask_commands(q, open)?;
     r.jobs = ask_jobs(q, open)?;
     Ok(r)
 }
@@ -202,9 +205,11 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
     Ok(out)
 }
 
-/// Each command of `q`, asked of a fresh Atlas of `open`'s: its message, or its refusal.
-pub fn ask_commands(q: &Questions, open: Open) -> Result<Vec<Answered>, String> {
+/// Each command of `q`, asked of a fresh Atlas of `open`'s: its message, or its refusal; and,
+/// for each applied but a save or a discard, what it leaves unsaved (ATL-20).
+pub fn ask_commands(q: &Questions, open: Open) -> Result<(Vec<Answered>, Vec<Unsaved>), String> {
     let mut out = Vec::new();
+    let mut unsaved = Vec::new();
     for edit in &q.commands {
         let mut b = open()?;
         let against = b.revision();
@@ -214,9 +219,15 @@ pub fn ask_commands(q: &Questions, open: Open) -> Result<Vec<Answered>, String> 
                 edit: edit.clone(),
             })
             .map(|applied| applied.message);
+        let kept = !matches!(edit, Edit::Save { .. } | Edit::Discard);
+        if kept && answer.is_ok() {
+            if let Ok(left) = b.unsaved(b.revision()) {
+                unsaved.push((edit.clone(), left));
+            }
+        }
         out.push((edit.clone(), answer));
     }
-    Ok(out)
+    Ok((out, unsaved))
 }
 
 /// The recording of `q`'s queries as `a` answers them at its revision, no command asked. A query

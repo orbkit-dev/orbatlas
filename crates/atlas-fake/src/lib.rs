@@ -99,6 +99,11 @@ pub struct Recording {
     /// or its refusal.
     #[serde(default)]
     pub commands: Vec<(Edit, Result<String, Refusal>)>,
+    /// ATL-20: what each command recorded that was applied leaves unsaved, asked of the Atlas it
+    /// was applied to. The fake answers [`Atlas::unsaved`] with what the edits since the last
+    /// save leave, merged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsaved: Vec<(Edit, atlas_api::Unsaved)>,
     /// ATL-2.5: each library's API structures, each structure and its steps, what is proposed
     /// for its name (`None`) and each field, and each library's module state with each range's
     /// steps.
@@ -309,6 +314,13 @@ impl Fake {
         {
             if !r.commands.iter().any(|(e, _)| e.family() == *family) {
                 gaps.push(format!("no answer to a {family} command"));
+            }
+        }
+        // ATL-20: what each edit applied leaves unsaved, which the fake merges for the edits made.
+        for (e, answer) in &r.commands {
+            let kept = !matches!(e, Edit::Save { .. } | Edit::Discard);
+            if kept && answer.is_ok() && !r.unsaved.iter().any(|(u, _)| u == e) {
+                gaps.push(format!("no unsaved answer to a {} command", e.family()));
             }
         }
         gaps.sort();
@@ -857,6 +869,24 @@ impl Atlas for Fake {
         })
     }
 
+    fn unsaved(&self, at: Revision) -> Result<atlas_api::Unsaved, Refusal> {
+        self.at(at)?;
+        let mut out = atlas_api::Unsaved::default();
+        for (_, edit, _) in &self.done {
+            let left = self
+                .recording
+                .unsaved
+                .iter()
+                .find(|(e, _)| e == edit)
+                .map(|(_, u)| u)
+                .ok_or_else(|| {
+                    not_recorded(format!("what a {} edit leaves unsaved", edit.family()))
+                })?;
+            out.merge(left);
+        }
+        Ok(out)
+    }
+
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
         match &command.edit {
@@ -1138,7 +1168,17 @@ mod tests {
         assert!(!gaps.contains(&"no answer to a discard command".to_string()));
         // Undo and Redo are the fake's own and need no answer recorded.
         assert!(!gaps.contains(&"no answer to a undo command".to_string()));
-        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 4, "{gaps:?}");
+        // ATL-20: the local edit is applied, but what it leaves unsaved is not recorded.
+        assert!(gaps.contains(&"no unsaved answer to a local command".to_string()));
+        assert_eq!(gaps.len(), Edit::FAMILIES.len() - 4 + 1, "{gaps:?}");
+        // Control: recorded, it is no gap.
+        let mut r = one_local();
+        r.unsaved.push((
+            Edit::Local(named("count", Some(4))),
+            atlas_api::Unsaved::default(),
+        ));
+        let gaps = Fake::new(r).gaps();
+        assert!(!gaps.contains(&"no unsaved answer to a local command".to_string()));
     }
 
     #[test]
@@ -1221,5 +1261,48 @@ mod tests {
         });
         assert!(matches!(r, Err(Refusal::NotFound { .. })), "{r:?}");
         assert_eq!(fake.revision(), Revision(3));
+    }
+
+    #[test]
+    fn unsaved_is_what_the_edits_since_the_save_left_merged() {
+        let mut fake = Fake::tiny();
+        let r = fake.recording().clone();
+        let left = |family: &str| {
+            r.unsaved
+                .iter()
+                .find(|(e, u)| e.family() == family && !u.is_empty())
+                .cloned()
+                .unwrap_or_else(|| panic!("no {family} edit leaves anything unsaved"))
+        };
+        assert!(fake.unsaved(fake.revision()).expect("answered").is_empty());
+        let edit = |fake: &mut Fake, e: Edit| {
+            let against = fake.revision();
+            fake.command(Command { against, edit: e }).expect("applied");
+        };
+        let (returns, one) = left("returns");
+        let (structure, two) = left("image_structure");
+        edit(&mut fake, returns.clone());
+        edit(&mut fake, structure);
+        let mut both = one.clone();
+        both.merge(&two);
+        assert_eq!(fake.unsaved(fake.revision()).expect("answered"), both);
+        // The same edit again changes the same parts: counted once.
+        edit(&mut fake, returns);
+        assert_eq!(
+            fake.unsaved(fake.revision()).expect("answered").edits(),
+            both.edits()
+        );
+        edit(&mut fake, Edit::Save { confirmed: vec![] });
+        assert!(fake.unsaved(fake.revision()).expect("answered").is_empty());
+        // Control: an edit whose unsaved answer is not recorded is refused, never guessed.
+        let (returns, _) = left("returns");
+        let mut bare = r.clone();
+        bare.unsaved.clear();
+        let mut fake = Fake::new(bare);
+        edit(&mut fake, returns);
+        assert!(matches!(
+            fake.unsaved(fake.revision()),
+            Err(Refusal::NotFound { .. })
+        ));
     }
 }

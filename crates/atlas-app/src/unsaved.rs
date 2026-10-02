@@ -174,3 +174,33 @@ impl Unsaved {
         Unsaved { files, edits }
     }
 }
+
+impl Unsaved {
+    /// As atlas-api answers it (ATL-20): each file by its library and kind, each part as `<list>
+    /// <id> <part>`, a variant's `when` after its id; no path, which is the host's.
+    pub fn api(&self) -> atlas_api::Unsaved {
+        let files = self
+            .files
+            .iter()
+            .map(|f| {
+                let annotations = f.entries.iter().any(|e| e.list.starts_with("annotations."));
+                let mut parts: Vec<String> = f.other.clone();
+                for e in &f.entries {
+                    let id = match &e.when {
+                        Some(when) => format!("{} {when}", e.id),
+                        None => e.id.clone(),
+                    };
+                    for p in &e.parts {
+                        parts.push(format!("{} {id} {p}", e.list));
+                    }
+                }
+                atlas_api::UnsavedFile {
+                    library: f.library.clone(),
+                    file: if annotations { "annotations" } else { "names" }.into(),
+                    parts,
+                }
+            })
+            .collect();
+        atlas_api::Unsaved { files }
+    }
+}

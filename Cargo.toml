@@ -18,6 +18,8 @@ egui_dock = { version = "0.21", features = ["serde"] }
 egui_commonmark = "0.25"
 egui_extras = "0.36"
 egui_kittest = { version = "0.36", features = ["wgpu", "snapshot"] }
+# eframe's own winit, for the macOS window's edited dot and its menu (ATL-20); no feature of its own.
+winit = { version = "0.30", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 # The tools the hooks run, pinned (ATL-3). `cargo xtask setup` installs each with `cargo install

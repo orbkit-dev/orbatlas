@@ -1,0 +1,342 @@
+//! ATL-20: leaving a project with unsaved edits asks first, over atlas-fake's tiny recording, by
+//! accessibility label: the window's close button, ⌘Q, File > Quit and opening another project
+//! each ask; Save saves then goes on, Don't Save goes on, Cancel and Esc stay, Enter is Save, and
+//! a refused save keeps the window open with why. Control: with no edit, each goes on at once.
+
+mod support;
+
+use atlas_api::{Command, Edit, Refusal};
+use atlas_fake::{Fake, FakeProjects, Recording};
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, ViewportCommand, ViewportEvent, ViewportId};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::{harness_of, has};
+
+fn tiny() -> Recording {
+    Fake::tiny().recording().clone()
+}
+
+/// The tiny recording as the project at `root`.
+fn at(root: &str) -> Recording {
+    let mut r = tiny();
+    if let Some(p) = r.project.as_mut() {
+        p.root = root.into();
+    }
+    r
+}
+
+fn window(r: Recording) -> Harness<'static, AtlasUi> {
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.projects = Some(Box::new(FakeProjects::new(vec![at("tiny"), at("other")])));
+    let mut h = harness_of(app);
+    h.run_steps(2);
+    h
+}
+
+/// The recorded edit of `family` that leaves something unsaved.
+fn leaving(family: &str) -> Edit {
+    tiny()
+        .unsaved
+        .iter()
+        .find(|(e, u)| e.family() == family && !u.is_empty())
+        .map(|(e, _)| e.clone())
+        .unwrap_or_else(|| panic!("no {family} edit leaves anything unsaved"))
+}
+
+/// One edit made, unsaved.
+fn edit(h: &mut Harness<'_, AtlasUi>) {
+    let atlas = &mut h.state_mut().atlas;
+    let against = atlas.revision();
+    atlas
+        .command(Command {
+            against,
+            edit: leaving("returns"),
+        })
+        .expect("applied");
+    h.run_steps(2);
+}
+
+fn unsaved(h: &Harness<'_, AtlasUi>) -> atlas_api::Unsaved {
+    let a = &h.state().atlas;
+    a.unsaved(a.revision()).expect("answered")
+}
+
+fn commands(h: &Harness<'_, AtlasUi>) -> Vec<ViewportCommand> {
+    h.output()
+        .viewport_output
+        .get(&ViewportId::ROOT)
+        .map(|v| v.commands.clone())
+        .unwrap_or_default()
+}
+
+/// The window's close button pressed: one frame with the close request. The commands that frame
+/// sent.
+fn close(h: &mut Harness<'_, AtlasUi>) -> Vec<ViewportCommand> {
+    h.input_mut()
+        .viewports
+        .entry(ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(ViewportEvent::Close);
+    h.step();
+    let sent = commands(h);
+    h.run_steps(2);
+    sent
+}
+
+fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.query_all_by_role_and_label(Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .click();
+    h.run_steps(3);
+}
+
+/// The dialog is up, naming the project open.
+fn asking(h: &Harness<'_, AtlasUi>) -> bool {
+    let a = &h.state().atlas;
+    let root = a.project(a.revision()).map(|p| p.root).unwrap_or_default();
+    let question = format!("Do you want to save the changes you made to {root}?");
+    let shown = has(h, &question);
+    assert_eq!(
+        shown,
+        h.state().quit.open(),
+        "the dialog and its state differ"
+    );
+    shown
+}
+
+fn closing(h: &Harness<'_, AtlasUi>) -> bool {
+    h.state().quit.closing
+}
+
+#[test]
+fn control_with_no_edit_the_window_closes_at_once_without_asking() {
+    let mut h = window(tiny());
+    assert!(unsaved(&h).is_empty());
+    let sent = close(&mut h);
+    assert!(!asking(&h), "asked with nothing unsaved");
+    assert!(closing(&h));
+    assert!(sent.contains(&ViewportCommand::Close), "{sent:?}");
+    // The close that Close makes is let through: no CancelClose any more.
+    let sent = close(&mut h);
+    assert!(!sent.contains(&ViewportCommand::CancelClose), "{sent:?}");
+}
+
+#[test]
+fn closing_with_an_edit_asks_and_cancel_keeps_the_window_and_the_edit() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    let sent = close(&mut h);
+    assert!(sent.contains(&ViewportCommand::CancelClose), "{sent:?}");
+    assert!(!sent.contains(&ViewportCommand::Close), "{sent:?}");
+    assert!(asking(&h), "the window closed unasked");
+    let u = unsaved(&h);
+    let n = u.edits();
+    let words = format!(
+        "{n} unsaved edit{} in 1 library.",
+        if n == 1 { "" } else { "s" }
+    );
+    assert!(has(&h, &words), "no {words:?}");
+    assert!(has(&h, &format!("libSceTiny · {n} edit(s)")));
+    for b in ["Don't Save", "Cancel", "Save"] {
+        assert!(
+            h.query_by_role_and_label(Role::Button, b).is_some(),
+            "no {b}"
+        );
+    }
+    // While it asks, a second close asks nothing more and closes nothing.
+    let sent = close(&mut h);
+    assert!(sent.contains(&ViewportCommand::CancelClose), "{sent:?}");
+    button(&mut h, "Cancel");
+    assert!(!asking(&h));
+    assert!(!closing(&h));
+    assert_eq!(unsaved(&h), u, "Cancel changed what is unsaved");
+}
+
+#[test]
+fn esc_cancels() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    close(&mut h);
+    assert!(asking(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!asking(&h), "Esc left the dialog up");
+    assert!(!closing(&h));
+    assert!(!unsaved(&h).is_empty());
+}
+
+#[test]
+fn dont_save_closes_and_saves_nothing() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    close(&mut h);
+    h.query_all_by_role_and_label(Role::Button, "Don't Save")
+        .next()
+        .expect("Don't Save")
+        .click();
+    h.step();
+    let sent = commands(&h);
+    h.run_steps(2);
+    assert!(sent.contains(&ViewportCommand::Close), "{sent:?}");
+    assert!(closing(&h));
+    assert!(!unsaved(&h).is_empty(), "Don't Save saved");
+    let a = &h.state().atlas;
+    assert!(!a.history(a.revision()).expect("answered").saved);
+}
+
+#[test]
+fn save_saves_then_closes() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    close(&mut h);
+    h.query_all_by_role_and_label(Role::Button, "Save")
+        .next()
+        .expect("Save")
+        .click();
+    h.step();
+    let sent = commands(&h);
+    h.run_steps(2);
+    assert!(sent.contains(&ViewportCommand::Close), "{sent:?}");
+    assert!(closing(&h));
+    assert!(unsaved(&h).is_empty(), "Save left edits unsaved");
+    let a = &h.state().atlas;
+    assert!(a.history(a.revision()).expect("answered").saved);
+}
+
+#[test]
+fn enter_is_save() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    close(&mut h);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert!(closing(&h), "Enter did not save and close");
+    assert!(unsaved(&h).is_empty());
+}
+
+#[test]
+fn a_refused_save_keeps_the_window_open_with_why() {
+    let mut r = tiny();
+    let why = "names/libSceTiny.yaml changed on disk since it was read";
+    for (e, a) in &mut r.commands {
+        if matches!(e, Edit::Save { .. }) {
+            *a = Err(Refusal::Refused {
+                field: None,
+                why: why.into(),
+            });
+        }
+    }
+    let mut h = window(r);
+    edit(&mut h);
+    close(&mut h);
+    button(&mut h, "Save");
+    assert!(!closing(&h), "a refused save closed the window");
+    assert!(asking(&h), "a refused save put the dialog away");
+    assert!(
+        has(&h, &format!("not saved: {why}")),
+        "the refusal is not shown"
+    );
+    assert!(!unsaved(&h).is_empty());
+    // Control: Don't Save still closes.
+    button(&mut h, "Don't Save");
+    assert!(closing(&h));
+}
+
+#[test]
+fn cmd_q_and_file_quit_ask_and_with_no_edit_quit_at_once() {
+    let mut h = window(tiny());
+    edit(&mut h);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Q);
+    h.run_steps(3);
+    assert!(asking(&h), "⌘Q quit unasked");
+    button(&mut h, "Cancel");
+    let quit = format!(
+        "Quit {}",
+        h.state().keys.words(&h.ctx, "file.quit").expect("a key")
+    );
+    button(&mut h, "File");
+    button(&mut h, &quit);
+    assert!(asking(&h), "File > Quit quit unasked");
+    assert!(!closing(&h));
+    button(&mut h, "Cancel");
+    // Control: with no edit, ⌘Q and File > Quit quit at once.
+    for by_menu in [false, true] {
+        let mut h = window(tiny());
+        if by_menu {
+            button(&mut h, "File");
+            button(&mut h, &quit);
+        } else {
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Q);
+            h.run_steps(3);
+        }
+        assert!(!asking(&h));
+        assert!(
+            closing(&h),
+            "{} did not quit",
+            if by_menu { "File > Quit" } else { "⌘Q" }
+        );
+    }
+}
+
+fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field)
+        .type_text(text);
+    h.run_steps(2);
+}
+
+fn root(h: &Harness<'_, AtlasUi>) -> String {
+    let a = &h.state().atlas;
+    a.project(a.revision()).expect("a project").root
+}
+
+#[test]
+fn opening_another_project_asks_and_goes_on_as_answered() {
+    let mut h = window(at("tiny"));
+    edit(&mut h);
+    type_into(&mut h, "project directory", "other");
+    button(&mut h, "Open");
+    assert!(asking(&h), "another project opened unasked");
+    assert_eq!(root(&h), "tiny");
+    button(&mut h, "Cancel");
+    assert_eq!(root(&h), "tiny", "Cancel opened it");
+    assert!(!unsaved(&h).is_empty());
+    // Save: saved, then opened.
+    button(&mut h, "Open");
+    assert!(asking(&h));
+    button(&mut h, "Save");
+    assert_eq!(root(&h), "other", "Save did not open it");
+    assert!(!closing(&h), "opening a project closed the window");
+    // Don't Save, by the directory, from a recent project and from Create.
+    edit(&mut h);
+    type_into(&mut h, "project directory", "tiny");
+    button(&mut h, "Open");
+    assert!(asking(&h));
+    button(&mut h, "Don't Save");
+    assert_eq!(root(&h), "tiny");
+    edit(&mut h);
+    button(&mut h, "Open other");
+    assert!(asking(&h), "a recent project opened unasked");
+    assert_eq!(root(&h), "tiny");
+    button(&mut h, "Don't Save");
+    assert_eq!(root(&h), "other");
+    edit(&mut h);
+    type_into(&mut h, "new project directory", "fresh");
+    button(&mut h, "Create");
+    assert!(asking(&h), "a project was made unasked");
+    button(&mut h, "Don't Save");
+    assert_eq!(root(&h), "fresh");
+    // Control: with no edit, another project opens at once.
+    type_into(&mut h, "project directory", "other");
+    button(&mut h, "Open");
+    assert!(!asking(&h));
+    assert_eq!(root(&h), "other");
+}

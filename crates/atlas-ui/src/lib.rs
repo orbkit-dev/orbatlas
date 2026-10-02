@@ -4,6 +4,7 @@
 pub mod cache;
 pub mod components;
 pub mod keys;
+pub mod quit;
 pub mod shell;
 pub mod theme;
 pub mod views;
@@ -218,6 +219,10 @@ pub struct AtlasUi {
     pub status: Option<String>,
     pub keys: KeyMap,
     pub palette: Palette,
+    /// Leaving the project, while it asks about unsaved edits (ATL-20).
+    pub quit: quit::Quit,
+    /// What the window's edited dot shows now, where it was set.
+    dot: Option<bool>,
     pub version: Option<VersionPick>,
     /// Where the project is asked: on this thread, or on a worker that repaints this context.
     asking: Asking,
@@ -312,6 +317,8 @@ impl AtlasUi {
             status: None,
             keys: KeyMap::default(),
             palette: Palette::default(),
+            quit: quit::Quit::default(),
+            dot: None,
             version: None,
             installed: false,
         }
@@ -402,6 +409,7 @@ impl AtlasUi {
                 self.code.open_find();
             }
             "view.palette" => self.palette.show(),
+            "file.quit" => self.quit.ask(quit::Leave::Quit),
             "store.add-firmware" => self.jobs.ask(Form::add_firmware()),
             "store.add-title" => self.jobs.ask(Form::add_title()),
             "library.measure" => {
@@ -499,7 +507,8 @@ impl AtlasUi {
     /// only where no field takes text and no popup or dialog is open; while one is, it is theirs.
     fn pressed(&mut self, ctx: &egui::Context) -> Vec<&'static str> {
         let typing = ctx.egui_wants_keyboard_input();
-        let modal = self.palette.open || self.code.customize_open() || self.jobs.open();
+        let modal =
+            self.palette.open || self.code.customize_open() || self.jobs.open() || self.quit.open();
         let popup = modal || self.code.popup_open();
         let mut run = Vec::new();
         for (id, s) in self.keys.binds().to_vec() {
@@ -657,6 +666,12 @@ impl AtlasUi {
             }
         }
         self.open_library();
+        // ATL-20: the window's close button (and anything else that closes it) asks first, until
+        // the question is settled.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quit.closing {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.quit.ask(quit::Leave::Quit);
+        }
         let mut run = self.pressed(&ctx);
         egui::Panel::top("menu-bar")
             .frame(
@@ -723,8 +738,13 @@ impl AtlasUi {
             .show_inside(ui, &mut viewer);
         self.read_notes(&ctx);
         match action {
-            Some(ProjectAction::Open(root)) => self.open_project(&root, false),
-            Some(ProjectAction::Create(root)) => self.open_project(&root, true),
+            Some(ProjectAction::Open(root)) => self.quit.ask(quit::Leave::Open {
+                root,
+                create: false,
+            }),
+            Some(ProjectAction::Create(root)) => {
+                self.quit.ask(quit::Leave::Open { root, create: true })
+            }
             Some(ProjectAction::Library(library)) => {
                 self.opening = Some(library);
                 self.show_tab(Tab::Steps);
@@ -762,6 +782,17 @@ impl AtlasUi {
         }
         self.jobs
             .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status);
+        match self
+            .quit
+            .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status)
+        {
+            Some(quit::Leave::Quit) => {
+                self.quit.closing = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Some(quit::Leave::Open { root, create }) => self.open_project(&root, create),
+            None => {}
+        }
     }
 }
 
@@ -981,14 +1012,43 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for AtlasUi {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         AtlasUi::ui(self, ui);
+        self.edited_dot(frame);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string(LAYOUT_KEY, self.layout());
         storage.set_string(RECENT_KEY, self.recent_text());
     }
+}
+
+impl AtlasUi {
+    /// Whether anything is unsaved, as the project last answered (ATL-20); `None` while it has
+    /// not answered yet.
+    pub fn edited(&self) -> Option<bool> {
+        match self.atlas.unsaved(self.atlas.revision()) {
+            Ok(u) => Some(!u.is_empty()),
+            Err(_) => None,
+        }
+    }
+
+    /// The macOS window's edited dot (in its close button) shows unsaved edits (ATL-20).
+    #[cfg(target_os = "macos")]
+    fn edited_dot(&mut self, frame: &eframe::Frame) {
+        use winit::platform::macos::WindowExtMacOS;
+        let Some(edited) = self.edited() else { return };
+        if self.dot == Some(edited) {
+            return;
+        }
+        if let Some(w) = frame.winit_window() {
+            w.set_document_edited(edited);
+            self.dot = Some(edited);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn edited_dot(&mut self, _frame: &eframe::Frame) {}
 }
 
 /// The desktop window over `atlas`, its layout restored from the last run.
@@ -1002,6 +1062,13 @@ pub fn run_with(atlas: Box<dyn Atlas>, previewer: Option<Box<dyn Previewer>>) ->
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1440.0, 900.0])
             .with_title("orbatlas"),
+        // ATL-20: without winit's default menu, whose Quit ends the process unasked, ⌘Q reaches
+        // the key map's File > Quit, which asks about unsaved edits first.
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|b| {
+            use winit::platform::macos::EventLoopBuilderExtMacOS;
+            b.with_default_menu(false);
+        })),
         ..Default::default()
     };
     eframe::run_native(

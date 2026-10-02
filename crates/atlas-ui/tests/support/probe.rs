@@ -82,6 +82,7 @@ impl Atlas for Probe {
         project(at: Revision) -> Result<Project, Refusal>;
         pages_of(at: Revision, f: &FunctionId) -> Result<FunctionPages, Refusal>;
         history(at: Revision) -> Result<History, Refusal>;
+        unsaved(at: Revision) -> Result<Unsaved, Refusal>;
         listing(at: Revision, f: &FunctionId) -> Result<Listing, Refusal>;
         listing_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;
         listing_menu(at: Revision, t: &TokenAt) -> Result<TokenMenu, Refusal>;

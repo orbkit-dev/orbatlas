@@ -64,6 +64,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("file.new-project", "New project…", Menu::File),
     def("file.save", "Save", Menu::File),
     def("file.discard", "Discard unsaved edits", Menu::File),
+    def("file.quit", "Quit", Menu::File),
     def("edit.undo", "Undo", Menu::Edit),
     def("edit.redo", "Redo", Menu::Edit),
     def("edit.copy", "Copy", Menu::Edit),
@@ -161,7 +162,7 @@ pub fn menu_bar(
         for menu in Menu::ALL {
             ui.menu_button(menu.title(), |ui| {
                 for c in COMMANDS.iter().filter(|c| c.menu == menu) {
-                    if c.id == "view.reset" || c.id == "view.functions" {
+                    if ["view.reset", "view.functions", "file.quit"].contains(&c.id) {
                         ui.separator();
                     }
                     let mut b = egui::Button::new(c.title);

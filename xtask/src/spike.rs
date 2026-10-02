@@ -186,17 +186,19 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
             .filter(|c| whole.contains(&c.function))
             .map(|c| (c.function.clone(), c.name.clone()))
             .collect();
-    r.commands = commands(&plans(&r)?, locator)?;
+    (r.commands, r.unsaved) = commands(&plans(&r)?, locator)?;
     Ok(r)
 }
 
 /// Each plan's command, asked of a fresh atlas-app after the edits it is made over: its message,
-/// or its refusal.
+/// or its refusal; and, for each applied but a save or a discard, what is unsaved after it (the
+/// edits it is made over included, ATL-20).
 fn commands(
     plans: &[Plan],
     locator: &atlas_app::commands::Locator,
-) -> Result<Vec<replay::Answered>, String> {
+) -> Result<(Vec<replay::Answered>, Vec<replay::Unsaved>), String> {
     let mut out: Vec<replay::Answered> = Vec::new();
+    let mut unsaved: Vec<replay::Unsaved> = Vec::new();
     for p in plans {
         if out.iter().any(|(e, _)| *e == p.edit) {
             continue;
@@ -217,9 +219,15 @@ fn commands(
                 edit: p.edit.clone(),
             })
             .map(|applied| applied.message);
+        let kept = !matches!(p.edit, Edit::Save { .. } | Edit::Discard);
+        if kept && answer.is_ok() {
+            if let Ok(left) = a.unsaved(a.revision()) {
+                unsaved.push((p.edit.clone(), left));
+            }
+        }
         out.push((p.edit.clone(), answer));
     }
-    Ok(out)
+    Ok((out, unsaved))
 }
 
 /// One command of every kind: the edits a person makes of the spike's function and of the others

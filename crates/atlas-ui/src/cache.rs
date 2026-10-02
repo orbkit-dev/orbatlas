@@ -596,6 +596,10 @@ impl Atlas for Cached {
         self.ask(key!("history"), at, move |a| a.history(at))
     }
 
+    fn unsaved(&self, at: Revision) -> Result<atlas_api::Unsaved, Refusal> {
+        self.ask(key!("unsaved"), at, move |a| a.unsaved(at))
+    }
+
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         let f = function.clone();
         self.ask(key!("listing", function), at, move |a| a.listing(at, &f))

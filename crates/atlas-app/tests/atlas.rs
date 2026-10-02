@@ -257,3 +257,60 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
         })
         .is_ok());
 }
+
+/// The first recorded edit of `family` that atlas-app applied.
+fn applied(family: &str) -> Edit {
+    Fake::tiny()
+        .recording()
+        .commands
+        .iter()
+        .find(|(e, a)| e.family() == family && a.is_ok())
+        .map(|(e, _)| e.clone())
+        .unwrap_or_else(|| panic!("no {family} edit applied in the recording"))
+}
+
+#[test]
+fn unsaved_names_each_file_an_edit_changed_and_none_once_it_is_undone_or_discarded() {
+    let mut app = open();
+    let at = app.revision();
+    // Control: a project as opened holds nothing unsaved.
+    assert!(app.unsaved(at).expect("answered").is_empty());
+    let returns = applied("returns");
+    app.command(Command {
+        against: at,
+        edit: returns,
+    })
+    .expect("applied");
+    let at = app.revision();
+    let u = app.unsaved(at).expect("answered");
+    assert_eq!(u.libraries(), vec![tiny::TINY.to_string()]);
+    assert_eq!(u.files[0].file, "names");
+    assert!(
+        u.files[0].parts.iter().any(|p| p.ends_with(" returns")),
+        "{u:?}"
+    );
+    // ATL-20: an image structure is an annotations file's edit, and counted as one.
+    app.command(Command {
+        against: at,
+        edit: applied("image_structure"),
+    })
+    .expect("applied");
+    let at = app.revision();
+    let u = app.unsaved(at).expect("answered");
+    let kinds: Vec<&str> = u.files.iter().map(|f| f.file.as_str()).collect();
+    assert_eq!(kinds, vec!["names", "annotations"], "{u:?}");
+    app.command(Command {
+        against: at,
+        edit: Edit::Undo,
+    })
+    .expect("undone");
+    let at = app.revision();
+    assert_eq!(app.unsaved(at).expect("answered").files.len(), 1);
+    app.command(Command {
+        against: at,
+        edit: Edit::Discard,
+    })
+    .expect("discarded");
+    let at = app.revision();
+    assert!(app.unsaved(at).expect("answered").is_empty());
+}
