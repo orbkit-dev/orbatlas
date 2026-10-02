@@ -116,9 +116,9 @@ fn every_measured_file_is_what_render_writes() {
 // --- the regeneration (ps4-abi ABI-96) -------------------------------------------------------------------
 
 /// The last commit whose measured/ was written before ps4-abi ABI-96: ps4-abi/3, ps4-abi-callers/1.
-/// orbdata's, the reference's history (ps4-abi's e6ab860 as git filter-repo rewrote it, ATL-9.1:
-/// the same measured/ tree).
-const BEFORE: &str = "3869b5853671aecd96641a531bd286a9f6400d17";
+/// orbdata's, the reference's history (ps4-abi's e6ab860 as git filter-repo rewrote it, ATL-9.1
+/// and ATL-9.11: the same measured/ tree).
+const BEFORE: &str = "9091f2106387b5b6e9054e6d56d2b9be1401664e";
 /// The measuring digests before and after ps4-abi ABI-96: the regeneration's only other difference.
 const BEFORE_DIGEST: &str =
     "sha256:998bf7cb0fa1aed3cb089f59b0efb164310cc023afad2e476dde8cec21c4de96";
@@ -126,6 +126,7 @@ const AFTER_DIGEST: &str =
     "sha256:ef81c55250464e9f3bf436554fbaed29fff9f5f02cf1bdf74f1cd5f1fe37d330";
 
 /// The sha256 of every file ps4-abi ABI-96's regeneration wrote, at AFTER_DIGEST (recorded in its notes).
+/// measured/hardware/libSceUserService.json's is the file as ATL-9.11's rewrite of orbdata masked it.
 const AFTER: &[(&str, &str)] = &[
     (
         "measured/callers/cusa-03173/libkernel.json",
@@ -253,7 +254,7 @@ const AFTER: &[(&str, &str)] = &[
     ),
     (
         "measured/hardware/libSceUserService.json",
-        "ff7d9e19629f398ac7f3c4b6a958c5a213a9c50b5453e79cce350aa89a093567",
+        "80eeb24d5ab6e95db257d629ce52130877fe83d815ce1aab9d00d1a2bd44f331",
     ),
     (
         "measured/hardware/libSceVideoOut.json",

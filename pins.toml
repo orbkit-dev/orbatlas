@@ -109,7 +109,7 @@ sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
 repository = "orbdata"
 source = "https://github.com/orbkit-dev/orbdata"
 path = "src/orbkit-dev/orbdata"
-commit = "64523d0affd58a2106bba2ecb5992591ff1bbde2"
+commit = "ba04e44bd9a7ad7f377f934d1de0517040fce59e"
 
 # The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
 # store is held to (atlas-cli's store test of `measure --all --check`, ATL-11), and the reference's

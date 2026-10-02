@@ -5,7 +5,7 @@
 //! generated from the reference data (orbdata at the commit pins.toml pins: measured/, names/,
 //! external/, hardware/) are, file for file, the sha256 recorded in tests/recorded/outputs.sha256.
 //! A data repository holds no outputs: they are orbabi's. The recording, made by this generator
-//! from orbdata at 64523d0, is orbabi's committed include/, man/ and site/ at 8312a65 file for file
+//! from orbdata at ba04e44, is orbabi's committed include/, man/ and site/ at 5d05fba file for file
 //! (the same 475 paths and sha256), and its include/ and man/ were ps4-abi's committed ones at
 //! b2e04c4 byte for byte but for decision-11's rename, the measuring digest and decision-14's mask
 //! (ATL-9.6's notes). It is a list of sha256 rather than a pin of orbabi, so the front ends' tests,
