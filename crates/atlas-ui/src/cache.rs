@@ -16,8 +16,8 @@ use atlas_api::{
     Declaration, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
     FunctionList, FunctionPages, GlobalProposal, HeaderPreview, HeaderProposal, History, JobId,
     Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId, PreviewFile, Project,
-    Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt, StepList, Steps,
-    TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, Versions, View,
+    ProjectProgress, Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt,
+    StepList, Steps, TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -48,7 +48,17 @@ type Key = (String, Revision);
 enum Slot {
     Pending,
     Ready(Answer),
+    /// Answered, and asked again (ATL-31: a progress still computing): the answer is shown
+    /// until the new one comes.
+    Again(Answer),
 }
+
+/// The queries the worker answers only when no other is waiting (ATL-31): what takes long and
+/// no interaction waits for, so the function list and the code are never asked after it.
+const LAST: &[&str] = &["progress"];
+
+/// How often a progress still computing is asked again.
+pub const PROGRESS_AGAIN: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 struct Jobs {
@@ -84,6 +94,8 @@ pub struct Cached {
     backend: Backend,
     shared: Arc<Shared>,
     revision: Revision,
+    /// When each query asked again was last asked ([`Cached::again`]).
+    asked_again: Mutex<HashMap<Key, Instant>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -108,6 +120,7 @@ impl Cached {
             revision: atlas.revision(),
             backend: Backend::Inline(atlas),
             shared: Arc::new(Shared::default()),
+            asked_again: Mutex::default(),
         }
     }
 
@@ -135,6 +148,7 @@ impl Cached {
             backend: Backend::Worker { thread, budget },
             shared,
             revision,
+            asked_again: Mutex::default(),
         }
     }
 
@@ -146,7 +160,7 @@ impl Cached {
     {
         let key = (key, at);
         let mut slots = lock(&self.shared.slots);
-        if let Some(Slot::Ready(a)) = slots.get(&key) {
+        if let Some(Slot::Ready(a) | Slot::Again(a)) = slots.get(&key) {
             return answer(a);
         }
         let budget = match &self.backend {
@@ -178,7 +192,7 @@ impl Cached {
         let deadline = Instant::now() + budget;
         loop {
             match slots.get(&key) {
-                Some(Slot::Ready(a)) => return answer(a),
+                Some(Slot::Ready(a) | Slot::Again(a)) => return answer(a),
                 None => return Err(Refusal::Loading),
                 Some(Slot::Pending) => {}
             }
@@ -192,6 +206,43 @@ impl Cached {
                 .wait_timeout(slots, deadline - now)
                 .unwrap_or_else(|e| e.into_inner())
                 .0;
+        }
+    }
+
+    /// `run` for `key` at `at` asked again, its answer kept shown until the new one comes, at most
+    /// once each `every` (ATL-31: a progress still computing).
+    fn again<T, F>(&self, key: String, at: Revision, every: Duration, run: F)
+    where
+        T: Send + 'static,
+        F: FnOnce(&dyn Atlas) -> Result<T, Refusal> + Send + 'static,
+    {
+        let key = (key, at);
+        {
+            let mut asked = lock(&self.asked_again);
+            if asked.get(&key).is_some_and(|t| t.elapsed() < every) {
+                return;
+            }
+            asked.insert(key.clone(), Instant::now());
+        }
+        let mut slots = lock(&self.shared.slots);
+        match &self.backend {
+            Backend::Inline(atlas) => {
+                slots.insert(key, Slot::Ready(Box::new(run(atlas.as_ref()))));
+            }
+            Backend::Worker { .. } => {
+                let Some(Slot::Ready(_)) = slots.get(&key) else {
+                    return;
+                };
+                if let Some(Slot::Ready(a)) = slots.remove(&key) {
+                    slots.insert(key.clone(), Slot::Again(a));
+                }
+                drop(slots);
+                lock(&self.shared.jobs).queries.push_back((
+                    key,
+                    Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
+                ));
+                self.shared.work.notify_one();
+            }
         }
     }
 
@@ -226,6 +277,7 @@ impl Cached {
             *lock(&self.shared.revision) = revision.0;
             lock(&self.shared.slots).clear();
             lock(&self.shared.jobs).queries.clear();
+            lock(&self.asked_again).clear();
             self.shared.answered.notify_all();
         }
         got
@@ -317,7 +369,13 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                 if let Some(c) = jobs.changes.pop_front() {
                     break Err(c);
                 }
-                if let Some(q) = jobs.queries.pop_front() {
+                // ATL-31: a query no interaction waits for is answered after every other.
+                let first = jobs
+                    .queries
+                    .iter()
+                    .position(|(k, _)| !LAST.iter().any(|l| k.0 == *l))
+                    .unwrap_or(0);
+                if let Some(q) = jobs.queries.remove(first) {
                     break Ok(q);
                 }
                 jobs = shared.work.wait(jobs).unwrap_or_else(|e| e.into_inner());
@@ -330,7 +388,10 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
             }
             Ok(q) => q,
         };
-        if !matches!(lock(&shared.slots).get(&key), Some(Slot::Pending)) {
+        if !matches!(
+            lock(&shared.slots).get(&key),
+            Some(Slot::Pending | Slot::Again(_))
+        ) {
             continue;
         }
         let started = Instant::now();
@@ -338,7 +399,7 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
         let took = started.elapsed();
         {
             let mut slots = lock(&shared.slots);
-            if let Some(slot @ Slot::Pending) = slots.get_mut(&key) {
+            if let Some(slot @ (Slot::Pending | Slot::Again(_))) = slots.get_mut(&key) {
                 *slot = Slot::Ready(got);
             }
         }
@@ -581,6 +642,16 @@ impl Atlas for Cached {
 
     fn project(&self, at: Revision) -> Result<Project, Refusal> {
         self.ask(key!("project"), at, move |a| a.project(at))
+    }
+
+    fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
+        let got = self.ask(key!("progress"), at, move |a| a.progress(at));
+        if got.as_ref().is_ok_and(|p| !p.computing.is_empty()) {
+            self.again(key!("progress"), at, PROGRESS_AGAIN, move |a| {
+                a.progress(at)
+            });
+        }
+        got
     }
 
     fn configure(&mut self, configure: Configure) -> Configured {

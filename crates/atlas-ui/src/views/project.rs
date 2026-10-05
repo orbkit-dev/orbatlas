@@ -4,7 +4,7 @@
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, Configure, ProjectChange, Refusal};
+use atlas_api::{Atlas, Configure, ProjectChange, ProjectProgress, Refusal};
 
 use crate::theme::Theme;
 use crate::views::step_panel;
@@ -30,6 +30,8 @@ pub struct ProjectView {
     pub refusal: Option<(Option<String>, String)>,
     /// The field a menu command asked for: focused once.
     pub focus: Option<&'static str>,
+    /// The progress last answered (ATL-31): shown dimmed while the next is computed.
+    last_progress: Option<ProjectProgress>,
 }
 
 impl ProjectView {
@@ -72,6 +74,32 @@ impl ProjectView {
     ) -> Option<ProjectAction> {
         let mut action = None;
         let project = atlas.project(atlas.revision());
+        // ATL-31: the progress is its own query, computed apart; until the one of this revision
+        // is done, the one before it is shown dimmed and said to be computing.
+        let (progress, settled) = match atlas.progress(atlas.revision()) {
+            Ok(p) => {
+                let settled = p.computing.is_empty();
+                self.last_progress = Some(p.clone());
+                (Some(p), settled)
+            }
+            Err(Refusal::Loading) => (
+                self.last_progress.clone().map(|mut p| {
+                    p.computing = p.libraries.iter().map(|l| l.library.clone()).collect();
+                    p
+                }),
+                false,
+            ),
+            Err(r) => (
+                Some(ProjectProgress {
+                    notes: vec![format!("no progress is shown: {r}")],
+                    ..ProjectProgress::default()
+                }),
+                true,
+            ),
+        };
+        if !settled {
+            ui.ctx().request_repaint_after(crate::cache::PROGRESS_AGAIN);
+        }
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -196,12 +224,7 @@ impl ProjectView {
                             } else {
                                 ui.label(RichText::new("no names file yet").color(t.amber));
                             }
-                            let mean = l.mean_percent.map_or("—".into(), |m| format!("{m:.1}%"));
-                            ui.label(
-                                RichText::new(format!("{} entries · mean {mean}", l.entries))
-                                    .size(t.small)
-                                    .color(t.dim),
-                            );
+                            progress_cell(ui, t, progress.as_ref(), &l.library, settled);
                             if ui.button(format!("Open {}", l.library)).clicked() {
                                 action = Some(ProjectAction::Library(l.library.clone()));
                             }
@@ -219,6 +242,11 @@ impl ProjectView {
                             ui.end_row();
                         }
                     });
+                for note in progress.iter().flat_map(|p| &p.notes) {
+                    ui.add(
+                        egui::Label::new(RichText::new(note).size(t.small).color(t.amber)).wrap(),
+                    );
+                }
                 if !p.sets.is_empty() {
                     ui.separator();
                     ui.label(RichText::new("Sets").color(t.bright));
@@ -258,4 +286,28 @@ impl ProjectView {
             Err(r) => self.refused(r),
         }
     }
+}
+
+/// A library's progress in the project's rows: its entries and mean, dimmed and said to be
+/// computing while the progress of this revision is not computed yet (ATL-31).
+fn progress_cell(
+    ui: &mut Ui,
+    t: &Theme,
+    progress: Option<&ProjectProgress>,
+    library: &str,
+    settled: bool,
+) {
+    let shown = progress.and_then(|p| p.libraries.iter().find(|l| l.library == library));
+    let computing = !settled && progress.is_none_or(|p| p.computing.iter().any(|l| l == library));
+    let text = match (shown, computing) {
+        (Some(l), false) => format!("{} entries · mean {:.1}%", l.entries, l.mean_percent),
+        (Some(l), true) => format!(
+            "{} entries · mean {:.1}% · computing…",
+            l.entries, l.mean_percent
+        ),
+        (None, true) => "computing…".to_string(),
+        (None, false) => "—".to_string(),
+    };
+    let colour = if computing { t.muted } else { t.dim };
+    ui.label(RichText::new(text).size(t.small).color(colour));
 }

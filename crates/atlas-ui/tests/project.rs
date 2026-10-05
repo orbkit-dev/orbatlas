@@ -316,8 +316,6 @@ fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function
         .push(atlas_api::ProjectLibrary {
             library: "libSceNowhere".into(),
             named: false,
-            entries: 1,
-            mean_percent: None,
         });
     let mut h = beside(r);
     button(&mut h, "Open libSceNowhere");
@@ -377,4 +375,37 @@ fn a_set_picked_in_the_project_filters_the_list_and_is_cleared_there() {
     assert_eq!(h.state().functions.set, None);
     assert!(!has(&h, "set tiny · 2 here"));
     assert_eq!(rows(&h), all);
+}
+
+/// ATL-31: the progress is a query of its own: each library's rows and mean; a library still
+/// computing shows the progress it had, said to be computing. The controls: settled, nothing says
+/// computing; with no progress recorded the launcher still shows the project, and says why there
+/// is no progress.
+#[test]
+fn the_progress_is_its_own_query_and_a_library_computing_says_so() {
+    let p = tiny().progress.expect("the progress is recorded");
+    let l = p.libraries.first().expect("a library's progress");
+    let text = format!("{} entries · mean {:.1}%", l.entries, l.mean_percent);
+    let computing = format!("{text} · computing…");
+    let h = launcher(tiny(), vec![]);
+    assert!(has(&h, &text), "{text}");
+    assert!(!has(&h, &computing));
+
+    let mut r = tiny();
+    if let Some(p) = r.progress.as_mut() {
+        p.computing = vec![l.library.clone()];
+    }
+    let h = launcher(r, vec![]);
+    assert!(has(&h, &computing), "{computing}");
+    assert!(!has(&h, &text));
+
+    let mut r = tiny();
+    r.progress = None;
+    let h = launcher(r, vec![]);
+    assert!(has(&h, "project tiny"));
+    assert!(!has(&h, &text));
+    assert!(has(
+        &h,
+        "no progress is shown: not found: the progress was not recorded"
+    ));
 }

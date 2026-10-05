@@ -128,6 +128,7 @@ pub fn stale_questions() -> Questions {
                         built from tiny.c by atlas-testkit (`cargo xtask record`)"
             .into(),
         project: true,
+        progress: true,
         jobs: tiny::stale_jobs(),
         ..Questions::default()
     }
@@ -303,6 +304,7 @@ pub fn found(
     let mut q = Questions {
         recorded_from: plan.recorded_from.clone(),
         project: true,
+        progress: true,
         ..Questions::default()
     };
     q.versions = plan.versions.clone();

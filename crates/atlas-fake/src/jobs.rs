@@ -24,6 +24,9 @@ pub struct JobRecord {
     pub finished: Result<String, Refusal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<Project>,
+    /// The project's progress after it (ATL-31), every library computed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_progress: Option<atlas_api::ProjectProgress>,
 }
 
 /// A recorded job replayed: one more line each time it is read.
@@ -184,6 +187,10 @@ impl Fake {
             // What a job wrote is not undone, nor discarded.
             self.recording.project = Some(p.clone());
             self.base.project = Some(p.clone());
+        }
+        if let Some(p) = &replay.record.project_progress {
+            self.recording.progress = Some(p.clone());
+            self.base.progress = Some(p.clone());
         }
         self.revision = Revision(self.revision.0 + 1);
         Ok(Applied {

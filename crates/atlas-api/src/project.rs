@@ -35,13 +35,36 @@ impl Store {
     }
 }
 
-/// A library of the project: whether it has a names file, and how far it is measured.
+/// A library of the project: whether it has a names file. How far it is named is its
+/// [`LibraryProgress`], a query of its own ([`Atlas::progress`], ATL-31).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectLibrary {
     pub library: String,
     pub named: bool,
+}
+
+/// One library's progress as the site's index shows it: its rows and their mean percentage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LibraryProgress {
+    pub library: String,
     pub entries: u32,
-    pub mean_percent: Option<f32>,
+    pub mean_percent: f32,
+}
+
+/// The project's progress (ATL-31), computed from the names as they are now, unsaved edits
+/// included. Computing a library takes seconds, so it is computed apart from the queries: a
+/// library still `computing` shows the progress it had before, if it had one, until it is done,
+/// and the progress is asked again at the same revision until nothing is computing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProjectProgress {
+    /// Every library measured, by name.
+    pub libraries: Vec<LibraryProgress>,
+    /// The libraries whose progress at this revision is not computed yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub computing: Vec<String>,
+    /// What the generator refused to compute, a library's name first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// An open project, as the launcher shows it.

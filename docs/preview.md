@@ -35,6 +35,18 @@ row of another library can lag until that library changes.
 The first site page asks every library once (on orbdata, as long as `atlas-cli site`: about 20
 seconds); after an edit only the library edited is read again.
 
+The project's progress (each library's rows and mean, ATL-31) is atlas-api's `progress` query,
+apart from `project`, which stays cheap. It is the site index's numbers from the same parts: each
+library's image and progress (`reader::measured`, what a `Part` holds), kept by the library's
+revision, unsaved edits included. Nothing is read from include/, and no header or manual page is
+generated for it. The libraries whose revision moved are computed on a thread of their own, the
+libraries a flow reaches read once for them all (`progress::OnDisk`), so the query answers at
+once: what it had before, and which libraries are still `computing`. atlas-ui asks it after every
+other query the worker has, asks it again every 250 ms while something is computing, and the
+project view shows a library computing dimmed, its old progress beside "computing…". On orbdata
+the first computation takes about 2.5 seconds and an edit of libkernel about 0.6 seconds more,
+neither on the worker.
+
 ## The window
 
 - **Header** (View > Header): the selected function's library, its headers as generated now, a file

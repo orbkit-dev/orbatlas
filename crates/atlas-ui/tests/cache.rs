@@ -166,3 +166,64 @@ fn a_library_opened_over_a_slow_project_is_shown_once_its_list_answers() {
     assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
     assert_eq!(h.state().atlas.revision(), before, "opening is no edit");
 }
+
+/// ATL-31: the progress, however slow, is answered after every other query waiting for the
+/// worker: with the worker busy (a history being answered), the progress and then the function
+/// list asked, the list answers within the probe's delays, not the progress's. The control: asked
+/// once the progress is being answered, the list waits for it, so the slow progress is real and
+/// the order is what kept the list from waiting. (atlas-app's own progress answers at once: it is
+/// computed on a thread of its own.)
+#[test]
+fn a_slow_progress_never_delays_the_function_list_asked_with_it() {
+    use atlas_api::{Atlas, ListQuery, Refusal};
+    const PROGRESS: Duration = Duration::from_millis(1500);
+    const DELAY: Duration = Duration::from_millis(200);
+    let worker = || {
+        let (mut probe, _) = Probe::new(Fake::tiny(), DELAY);
+        probe.progress_delay = PROGRESS;
+        atlas_ui::cache::Cached::background(Box::new(probe), None, Duration::ZERO)
+    };
+    let library = Fake::tiny()
+        .recording()
+        .function_views
+        .lists
+        .first()
+        .map(|(q, _)| q.library.clone())
+        .expect("a list recorded");
+    let list = || ListQuery::of(&library);
+    // Until `ask` answers, its time.
+    fn answered<T>(ask: impl Fn() -> Result<T, Refusal>) -> (Duration, Result<T, Refusal>) {
+        let start = Instant::now();
+        loop {
+            match ask() {
+                Err(Refusal::Loading) if start.elapsed() < Duration::from_secs(30) => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                got => return (start.elapsed(), got),
+            }
+        }
+    }
+
+    let c = worker();
+    let at = c.revision();
+    assert!(matches!(c.history(at), Err(Refusal::Loading)));
+    assert!(matches!(c.progress(at), Err(Refusal::Loading)));
+    let (took, got) = answered(|| c.function_list(at, &list()));
+    got.expect("the list");
+    eprintln!("the list asked with a slow progress: {took:?}");
+    assert!(
+        took < PROGRESS / 2,
+        "the list waited {took:?} behind the progress"
+    );
+    let (_, progress) = answered(|| c.progress(at));
+    assert!(progress.expect("the progress").computing.is_empty());
+
+    // Control: the progress already being answered, the list waits for it.
+    let c = worker();
+    let at = c.revision();
+    assert!(matches!(c.progress(at), Err(Refusal::Loading)));
+    std::thread::sleep(DELAY * 3);
+    let (took, got) = answered(|| c.function_list(at, &list()));
+    got.expect("the list");
+    assert!(took > PROGRESS / 2, "the list did not wait: {took:?}");
+}

@@ -99552,25 +99552,38 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "named": true,
+        "named": true
+      },
+      {
+        "library": "libSceTinyCaller",
+        "named": false
+      },
+      {
+        "library": "libSceTinyOuter",
+        "named": false
+      }
+    ],
+    "sets": [
+      "tiny"
+    ]
+  },
+  "progress": {
+    "libraries": [
+      {
+        "library": "libSceTiny",
         "entries": 78,
         "mean_percent": 20.183825
       },
       {
         "library": "libSceTinyCaller",
-        "named": false,
         "entries": 3,
         "mean_percent": 13.893079
       },
       {
         "library": "libSceTinyOuter",
-        "named": false,
         "entries": 3,
         "mean_percent": 13.893079
       }
-    ],
-    "sets": [
-      "tiny"
     ]
   },
   "stores": [

@@ -23,9 +23,9 @@ use atlas_api::{
     Declaration, Edit, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
     FunctionList, FunctionPages, GeneratedFile, GlobalProposal, HeaderPreview, HeaderProposal,
     History, Job, JobId, Layout, Layouts, ListGroup, ListQuery, ListRow, ListView, Listing,
-    LocalId, ManualPage, NoteAction, PageId, Part, PreviewFile, Project, ProjectChange, Proposals,
-    Range, Refusal, Revision, SetKind, Source, SourceForm, SourceLine, StartJob, Started, StepAt,
-    StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
+    LocalId, ManualPage, NoteAction, PageId, Part, PreviewFile, Project, ProjectChange,
+    ProjectProgress, Proposals, Range, Refusal, Revision, SetKind, Source, SourceForm, SourceLine,
+    StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
 use atlas_choices::entries::Entry;
 use serde_json::{Map, Value};
@@ -39,15 +39,11 @@ pub const MAN_WIDTH: usize = 78;
 
 /// What the application holds between queries: where the project and the store are, the one
 /// workbench (opened on the first library a query names, every other one opened by it as a jump
-/// opens it), and the reader's summary of the project, read once and again after a save.
+/// opens it).
 struct Held {
     inputs: Inputs,
     store: Option<PathBuf>,
     workbench: Option<Workbench>,
-    /// Kept refused too (ATL-13): a summary that cannot be read is not read again each query.
-    site: Option<Result<atlas_generate::reader::Site, Refusal>>,
-    /// How many times the summary was read.
-    site_read: usize,
     /// The libraries the store's images export at the reference firmware, read once and again
     /// after a job changed the store or measured/ (ATL-12).
     store_libraries: Option<Vec<String>>,
@@ -319,37 +315,6 @@ impl Held {
             ))
         })
     }
-
-    /// What the reader computes from the project (the site's own summary), read on first use and
-    /// again after [`Self::forget_site`], which a save calls.
-    fn site(&mut self) -> Result<&atlas_generate::reader::Site, Refusal> {
-        if self.site.is_none() {
-            self.site_read += 1;
-            let paths = atlas_generate::reader::Paths {
-                measured: self.path("measured"),
-                names: self.path("names"),
-                external: self.path("external/ps4libdoc"),
-                freebsd_man: self.path(atlas_external::freebsd_doc::DIR),
-                include: self.path("include"),
-            };
-            // The check the summary runs holds a set's FreeBSD family to the pinned trees,
-            // whatever trees the session reads pages from: the session's own, read once.
-            let own;
-            let pinned = match &self.workbench {
-                Some(wb) => wb.session.tools().pinned().map_err(refused)?,
-                None => {
-                    own = self.inputs.settings.pinned();
-                    &own
-                }
-            };
-            self.site = Some(atlas_generate::reader::site(&paths, pinned).map_err(refused));
-        }
-        match &self.site {
-            Some(Ok(site)) => Ok(site),
-            Some(Err(r)) => Err(r.clone()),
-            None => Err(refused("no summary")),
-        }
-    }
 }
 
 fn set_kind(k: SetKind) -> &'static str {
@@ -372,8 +337,6 @@ impl App {
             inputs,
             store,
             workbench: None,
-            site: None,
-            site_read: 0,
             store_libraries: None,
         };
         held.workbench(library).map_err(|r| match r {
@@ -399,9 +362,20 @@ impl App {
         self
     }
 
-    /// How many times the reader's summary of the project was read: once, and again after a save.
-    pub fn summaries_read(&self) -> usize {
-        self.held.borrow().site_read
+    /// Each library whose progress the project's summary computed again, in order (ATL-31): what
+    /// a test counts.
+    pub fn progress_computed(&self) -> Vec<String> {
+        self.preview
+            .borrow()
+            .progressed
+            .lock()
+            .map_or_else(|e| e.into_inner().clone(), |p| p.clone())
+    }
+
+    /// Until the progress being computed is computed (ATL-31): what a test or a recording waits
+    /// for before it asks [`Atlas::progress`] again.
+    pub fn settle_progress(&self) {
+        self.preview.borrow_mut().settle();
     }
 
     /// The same application, with what opening its project noticed shown with the project (ATL-13).
@@ -798,10 +772,12 @@ impl App {
             .ok_or_else(|| refused("no workbench"))?;
         let edited = wb.session.edited_names();
         let revisions = wb.session.open_revisions();
-        let pinned = wb.session.tools().pinned().map_err(refused)?;
+        let tools = wb.session.tools();
+        let pinned = tools.pinned().map_err(refused)?;
         let given = crate::preview::Given {
             paths: &paths,
             pinned,
+            tools,
             edited: &edited,
             revisions: &revisions,
         };

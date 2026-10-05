@@ -1469,6 +1469,30 @@ pub fn load<'n>(
     headers: &dyn names::HeaderMembers,
     name: &str,
 ) -> Result<Library, String> {
+    let names_dir = names_dir.into();
+    let others = OnDisk::new(measured_dir, names_dir, external);
+    load_with(
+        measured_dir,
+        names_dir,
+        external,
+        pages,
+        headers,
+        name,
+        &others,
+    )
+}
+
+/// As [`load`], the libraries a flow reaches read through `others`, which may be shared by every
+/// library read over the same trees, so each is read once (ATL-31).
+pub fn load_with<'n>(
+    measured_dir: &Path,
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
+    external: &Path,
+    pages: &[(String, BTreeMap<String, Vec<Prototype>>)],
+    headers: &dyn names::HeaderMembers,
+    name: &str,
+    others: &OnDisk,
+) -> Result<Library, String> {
     let read_json = |path: &Path| -> Result<Value, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
@@ -1483,7 +1507,6 @@ pub fn load<'n>(
             .into_iter()
             .map(|(nid, k)| (nid, k.name))
             .collect();
-    let others = OnDisk::new(measured_dir, names_dir, external);
     Ok(library(&Inputs {
         measured: &measured,
         corpora: &corpora,
@@ -1492,7 +1515,7 @@ pub fn load<'n>(
         known: &known,
         pages,
         headers,
-        others: &others,
+        others,
     }))
 }
 
@@ -1606,7 +1629,32 @@ pub fn load_roots<'n>(
 ) -> Result<Rooted, String> {
     let names_dir = names_dir.into();
     let newest = roots.last().ok_or("no root to read")?;
-    let mut library = load(&newest.dir, names_dir, external, pages, headers, name)?;
+    let others = OnDisk::new(&newest.dir, names_dir, external);
+    load_roots_with(roots, names_dir, external, pages, headers, name, &others)
+}
+
+/// As [`load_roots`], the libraries a flow reaches read through `others` over the newest root, as
+/// [`load_with`] reads them.
+pub fn load_roots_with<'n>(
+    roots: &[crate::roots::Root],
+    names_dir: impl Into<crate::names_dir::NamesDir<'n>>,
+    external: &Path,
+    pages: &[(String, BTreeMap<String, Vec<Prototype>>)],
+    headers: &dyn names::HeaderMembers,
+    name: &str,
+    others: &OnDisk,
+) -> Result<Rooted, String> {
+    let names_dir = names_dir.into();
+    let newest = roots.last().ok_or("no root to read")?;
+    let mut library = load_with(
+        &newest.dir,
+        names_dir,
+        external,
+        pages,
+        headers,
+        name,
+        others,
+    )?;
     if roots.len() == 1 {
         return Ok(Rooted {
             library,

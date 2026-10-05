@@ -116,6 +116,7 @@ impl Projects for FakeProjects {
                 actions: vec![],
                 unmeasured: vec![],
             }),
+            progress: Some(atlas_api::ProjectProgress::default()),
             ..Recording::default()
         };
         self.projects.push(r.clone());

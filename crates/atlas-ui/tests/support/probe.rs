@@ -15,6 +15,8 @@ pub struct Probe {
     /// Every query that reached the fake.
     pub asked: Arc<AtomicUsize>,
     pub delay: Duration,
+    /// How long the progress takes besides (ATL-31): a progress slower than every other query.
+    pub progress_delay: Duration,
 }
 
 impl Probe {
@@ -24,6 +26,7 @@ impl Probe {
             inner,
             asked: asked.clone(),
             delay,
+            progress_delay: Duration::ZERO,
         };
         (p, asked)
     }
@@ -119,6 +122,12 @@ impl Atlas for Probe {
         trial(at: Revision, a: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
         global_proposal(at: Revision, t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(at: Revision, t: &atlas_api::TypeAt) -> Result<atlas_api::TypeCard, Refusal>;
+    }
+
+    fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
+        self.ask();
+        std::thread::sleep(self.progress_delay);
+        self.inner.progress(at)
     }
 
     fn configure(&mut self, configure: Configure) -> Configured {

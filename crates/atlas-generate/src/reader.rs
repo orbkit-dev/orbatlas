@@ -692,10 +692,7 @@ fn library_page(
 pub struct Fixed {
     pub roots: Vec<crate::roots::Root>,
     pub docs: atlas_external::freebsd_doc::Docs,
-    pub prototypes: Vec<(
-        String,
-        BTreeMap<String, Vec<atlas_external::freebsd_man::Prototype>>,
-    )>,
+    pub prototypes: Prototypes,
     pub libc: crate::libc_report::Report,
     /// [`Self::libc`] as `include/libc-report.md` holds it: what the archive carries (ATL-18).
     pub libc_markdown: String,
@@ -748,32 +745,54 @@ pub struct Part {
     pub changes: Option<LibraryChanges>,
 }
 
-/// `library`'s part of the site over `names` (which its progress reads), from its manual pages as
-/// [`crate::manuals::library_manuals`] writes them.
-pub fn part(
-    fixed: &Fixed,
+/// FreeBSD's prototypes by tree, as a library's progress reads them.
+pub type Prototypes = Vec<(
+    String,
+    BTreeMap<String, Vec<atlas_external::freebsd_man::Prototype>>,
+)>;
+
+/// `library`'s image and progress over `names`, where the newest of `roots` measures it: what
+/// the site's index and the project's summary show of it (ATL-31), and a [`Part`] holds. The
+/// libraries its flows reach are read through `others` (over the newest root, `names` and
+/// `external`), which every library read together shares.
+pub fn measured(
+    roots: &[crate::roots::Root],
+    prototypes: &Prototypes,
     names: crate::names_dir::NamesDir,
     external: &Path,
     pinned: &crate::Pinned,
     library: &str,
-    manuals: Vec<crate::manuals::Manual>,
-) -> Result<Part, String> {
-    let library = library.to_string();
-    let newest = fixed.newest()?;
-    let measured = match crate::roots::measured_in(newest, &library)? {
+    others: &progress::OnDisk,
+) -> Result<Option<(model::Image, progress::Rooted)>, String> {
+    let newest = roots.last().ok_or("no root to read")?;
+    Ok(match crate::roots::measured_in(newest, library)? {
         None => None,
         Some(m) => Some((
             model::read(&m["image"]).unwrap_or_default(),
-            progress::load_roots(
-                &fixed.roots,
+            progress::load_roots_with(
+                roots,
                 names,
                 external,
-                &fixed.prototypes,
+                prototypes,
                 pinned.headers(),
-                &library,
+                library,
+                others,
             )?,
         )),
-    };
+    })
+}
+
+/// `library`'s part of the site over `names`, from its manual pages as
+/// [`crate::manuals::library_manuals`] writes them and what [`measured`] reads of it.
+pub fn part(
+    fixed: &Fixed,
+    names: crate::names_dir::NamesDir,
+    external: &Path,
+    library: &str,
+    manuals: Vec<crate::manuals::Manual>,
+    measured: Option<(model::Image, progress::Rooted)>,
+) -> Result<Part, String> {
+    let library = library.to_string();
     let urls: BTreeMap<String, String> = manuals
         .iter()
         .map(|m| (m.nid.clone(), function_url(&m.library, &m.name)))
@@ -943,16 +962,27 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         headers: pinned.headers(),
         declared: &declared,
     };
+    let others = progress::OnDisk::new(&fixed.newest()?.dir, names, &paths.external);
     let mut parts = Vec::new();
     for r in &reads {
         let manuals = crate::manuals::library_manuals(&pages, r).map_err(|r| r.0)?;
+        let library = &r.m.library;
+        let measured = measured(
+            &fixed.roots,
+            &fixed.prototypes,
+            names,
+            &paths.external,
+            pinned,
+            library,
+            &others,
+        )?;
         parts.push(part(
             &fixed,
             names,
             &paths.external,
-            pinned,
-            &r.m.library,
+            library,
             manuals,
+            measured,
         )?);
     }
     assemble(

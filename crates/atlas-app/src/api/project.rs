@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use atlas_api::{Choice, Project, ProjectLibrary, Store, StoreGroup};
+use atlas_api::{
+    Choice, LibraryProgress, Project, ProjectLibrary, ProjectProgress, Store, StoreGroup,
+};
 
 /// The store at `root`, by its groups, or why it cannot be read.
 pub fn store(root: Option<&Path>) -> Result<Store, String> {
@@ -24,25 +26,21 @@ pub fn store(root: Option<&Path>) -> Result<Store, String> {
     })
 }
 
-/// The project at `root` as the launcher shows it: what there is to open, the site's summary of
-/// what is measured, and the store.
+/// The project at `root` as the launcher shows it: what there is to open, `platform` and the
+/// firmware its headers declare, and the store. Its progress is [`progress`] (ATL-31).
 pub fn project(
     root: &str,
     choices: &crate::launch::Choices,
-    index: &atlas_generate::reader::Index,
+    platform: &str,
+    declared: &str,
     store: Option<Store>,
 ) -> Project {
     let libraries = choices
         .libraries
         .iter()
-        .map(|l| {
-            let m = index.libraries.iter().find(|m| m.library == l.library);
-            ProjectLibrary {
-                library: l.library.clone(),
-                named: l.named,
-                entries: m.map_or(0, |m| m.entries as u32),
-                mean_percent: m.map(|m| m.mean_percent as f32),
-            }
+        .map(|l| ProjectLibrary {
+            library: l.library.clone(),
+            named: l.named,
         })
         .collect();
     let firmwares = store
@@ -50,7 +48,7 @@ pub fn project(
         .map(Store::firmwares)
         .unwrap_or_default()
         .into_iter()
-        .filter(|(p, _)| *p == index.platform)
+        .filter(|(p, _)| p == platform)
         .map(|(_, f)| Choice {
             id: f.clone(),
             text: f,
@@ -58,8 +56,8 @@ pub fn project(
         .collect();
     Project {
         root: root.into(),
-        platform: index.platform.clone(),
-        firmware: Some(index.declared.clone()),
+        platform: platform.into(),
+        firmware: Some(declared.into()),
         firmwares,
         libraries,
         sets: choices.sets.clone(),
@@ -68,6 +66,30 @@ pub fn project(
         actions: Vec::new(),
         unmeasured: Vec::new(),
     }
+}
+
+/// The project's progress in atlas-api's types: each library computed, a refusal as a note.
+pub fn progress(summary: &crate::preview::Summary) -> ProjectProgress {
+    let mut p = ProjectProgress {
+        computing: summary.computing.clone(),
+        ..ProjectProgress::default()
+    };
+    for (library, shown) in &summary.libraries {
+        match shown {
+            crate::preview::Progress::Shown {
+                entries,
+                mean_percent,
+            } => p.libraries.push(LibraryProgress {
+                library: library.clone(),
+                entries: *entries as u32,
+                mean_percent: *mean_percent as f32,
+            }),
+            crate::preview::Progress::Refused(why) => p.notes.push(format!(
+                "{library}: the generator refuses its progress: {why}"
+            )),
+        }
+    }
+    p
 }
 
 /// An mdoc page as the pinned mandoc renders it to Markdown. mandoc's Markdown draws `.Xr` as

@@ -141,6 +141,9 @@ pub struct Recording {
     /// function's pages.
     #[serde(default)]
     pub project: Option<atlas_api::Project>,
+    /// ATL-31: the project's progress, every library computed.
+    #[serde(default)]
+    pub progress: Option<atlas_api::ProjectProgress>,
     #[serde(default)]
     pub stores: Vec<atlas_api::Store>,
     #[serde(default)]
@@ -833,6 +836,11 @@ impl Atlas for Fake {
     fn project(&self, at: Revision) -> Result<atlas_api::Project, Refusal> {
         self.at(at)?;
         found(self.recording.project.as_ref(), || "the project".into())
+    }
+
+    fn progress(&self, at: Revision) -> Result<atlas_api::ProjectProgress, Refusal> {
+        self.at(at)?;
+        found(self.recording.progress.as_ref(), || "the progress".into())
     }
 
     fn configure(&mut self, c: atlas_api::Configure) -> atlas_api::Configured {

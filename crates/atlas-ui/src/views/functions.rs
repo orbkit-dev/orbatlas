@@ -75,6 +75,11 @@ impl FunctionsView {
             ui.label(RichText::new("no library").color(t.dim));
             return;
         };
+        // The list first (ATL-31): asked before the project, it never waits behind it.
+        let sets = match self.list(atlas, &library) {
+            Ok(l) => l.sets.clone(),
+            Err(_) => Vec::new(),
+        };
         // Every library the project measures, and those the functions listed name.
         let mut libraries: Vec<String> = match atlas.project(atlas.revision()) {
             Ok(p) => p.libraries.into_iter().map(|l| l.library).collect(),
@@ -85,10 +90,6 @@ impl FunctionsView {
                 libraries.push(l);
             }
         }
-        let sets = match self.list(atlas, &library) {
-            Ok(l) => l.sets.clone(),
-            Err(_) => Vec::new(),
-        };
         let shown = library.clone();
         ui.spacing_mut().combo_width = 110.0;
         ui.horizontal(|ui| {

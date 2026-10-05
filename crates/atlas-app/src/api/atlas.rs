@@ -459,32 +459,18 @@ impl Atlas for App {
         self.at(at)?;
         let root = self.root_path();
         let choices = crate::launch::choices(&root, &crate::launch::under(&root, "sets"));
-        let mut notes = self.notes.clone();
-        let (index, store) = {
+        let notes = self.notes.clone();
+        // ATL-31: cheap; the progress is a query of its own.
+        let (platform, declared) = {
             let mut held = self.held.borrow_mut();
-            let index = match held.site() {
-                Ok(site) => site.index.clone(),
-                // ATL-13: the launcher still opens without the summary (orbdata holds no
-                // generated headers), with no progress shown and why as a note.
-                Err(r) => {
-                    notes.push(format!(
-                        "no progress is shown: the summary was not read: {r}"
-                    ));
-                    let wb = held.workbench(&self.library)?;
-                    let selection = wb.session.selection();
-                    atlas_generate::reader::Index {
-                        platform: selection.platform.clone(),
-                        declared: wb.session.declared(),
-                        firmwares: wb.session.firmwares(),
-                        libraries: Vec::new(),
-                        downloads: Vec::new(),
-                        archive: None,
-                    }
-                }
-            };
-            (index, project::store(held.store.as_deref()).ok())
+            let wb = held.workbench(&self.library)?;
+            (
+                wb.session.selection().platform.clone(),
+                wb.session.declared(),
+            )
         };
-        let mut p = project::project(&self.root, &choices, &index, store);
+        let store = project::store(self.held.borrow().store.as_deref()).ok();
+        let mut p = project::project(&self.root, &choices, &platform, &declared, store);
         if let Some(fw) = &self.firmware {
             p.firmware = Some(fw.clone());
         }
@@ -502,6 +488,15 @@ impl Atlas for App {
             .collect();
         p.unmeasured = self.held.borrow_mut().unmeasured();
         Ok(p)
+    }
+
+    fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
+        self.at(at)?;
+        // ATL-31: from the session's names as they are now, unsaved edits included, by the
+        // preview's one path; each library computed again, on a thread of its own, only when its
+        // revision moved, and no generated header read from disk (orbdata holds none).
+        let summary = self.with_preview(|p, g| p.summary(g))?.map_err(refused)?;
+        Ok(project::progress(&summary))
     }
 
     fn configure(&mut self, c: Configure) -> Configured {
@@ -772,7 +767,6 @@ impl Atlas for App {
                         .ok_or_else(|| refused("no library is open: nothing to save"))?;
                     wb.save(&paths)
                 };
-                self.held.borrow_mut().site = None;
                 if !saved.changed_on_disk.is_empty() {
                     // The files refused: what a front end offers to overwrite.
                     return Err(refused(saved.message));
@@ -842,8 +836,9 @@ impl Atlas for App {
             jobs::Staged::File { .. } | jobs::Staged::Measured { .. } => {
                 // measured/ changed under the session: it is read again on the next query.
                 held.workbench = None;
-                held.site = None;
                 drop(held);
+                // What the preview computed from the old measured/ is computed again.
+                *self.preview.borrow_mut() = crate::preview::Preview::default();
                 if matches!(staged, jobs::Staged::Measured { .. }) {
                     if let Some(i) = self.digest_note.take() {
                         if i < self.notes.len() {

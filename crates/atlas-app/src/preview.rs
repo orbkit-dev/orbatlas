@@ -13,6 +13,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use atlas_generate::manuals::{Declared, Manual, Read};
 use atlas_generate::names_dir::{Edited, NamesDir};
@@ -23,6 +24,8 @@ use atlas_generate::reader::{Fixed, Part, Paths, Site};
 pub struct Given<'a> {
     pub paths: &'a Paths,
     pub pinned: &'a atlas_generate::Pinned,
+    /// The tools `pinned` is read from, which a thread of its own holds (ATL-31).
+    pub tools: &'a crate::settings::Tools,
     pub edited: &'a Edited,
     pub revisions: &'a BTreeMap<String, u64>,
 }
@@ -37,6 +40,37 @@ impl Given<'_> {
     fn key(&self, library: &str) -> Option<u64> {
         self.revisions.get(library).copied()
     }
+}
+
+/// A library's image and progress, as the site's index and the project's progress read them.
+type Measured = Arc<(
+    atlas_format::measured::Image,
+    atlas_generate::progress::Rooted,
+)>;
+
+/// Each library's image and progress by the key it was computed at (its revision), shared with
+/// the thread that computes the project's progress (ATL-31).
+type Kept = Arc<Mutex<BTreeMap<String, (Option<u64>, Result<Option<Measured>, String>)>>>;
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The project's progress as the site's index shows it, over the session's names as they are
+/// now (ATL-31): each library the newest root measures with its rows and their mean percentage,
+/// as last computed, and the libraries whose progress at this revision is still being computed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Summary {
+    pub libraries: BTreeMap<String, Progress>,
+    pub computing: Vec<String>,
+}
+
+/// One library's progress: how many rows it has and their mean percentage, or why the generator
+/// refuses to compute it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Progress {
+    Shown { entries: usize, mean_percent: f64 },
+    Refused(String),
 }
 
 /// One library's part, kept by the revision it was generated at.
@@ -56,6 +90,12 @@ struct Lib {
 pub struct Preview {
     roots: Option<Result<Vec<atlas_generate::roots::Root>, String>>,
     docs: Option<Result<atlas_external::freebsd_doc::Docs, String>>,
+    /// FreeBSD's prototypes, read once, by the thread computing the progress or a query.
+    prototypes: Prototypes,
+    /// Each library's image and progress, by its revision (ATL-31).
+    measured: Kept,
+    /// The thread computing the project's progress, while it runs.
+    computing: Option<std::thread::JoinHandle<()>>,
     fixed: Option<Result<Fixed, String>>,
     availability: Option<Result<String, String>>,
     /// The headers' archive, by a hash of what it holds: made again only when a header changes.
@@ -63,6 +103,36 @@ pub struct Preview {
     libs: BTreeMap<String, Lib>,
     /// Each library read again, in order: what a test counts.
     pub generated: Vec<String>,
+    /// Each library whose progress was computed again, in order (ATL-31): what a test counts.
+    pub progressed: Arc<Mutex<Vec<String>>>,
+}
+
+/// What the generator reads to compute `library`'s image and progress.
+struct Inputs<'a> {
+    roots: &'a [atlas_generate::roots::Root],
+    prototypes: &'a atlas_generate::reader::Prototypes,
+    external: &'a std::path::Path,
+    pinned: &'a atlas_generate::Pinned,
+}
+
+impl Inputs<'_> {
+    fn measured(
+        &self,
+        names: NamesDir,
+        library: &str,
+        others: &atlas_generate::progress::OnDisk,
+    ) -> Result<Option<Measured>, String> {
+        atlas_generate::reader::measured(
+            self.roots,
+            self.prototypes,
+            names,
+            self.external,
+            self.pinned,
+            library,
+            others,
+        )
+        .map(|m| m.map(Arc::new))
+    }
 }
 
 fn kept<T: Clone>(
@@ -136,6 +206,115 @@ impl Preview {
             Some(Ok(r)) => Ok(r),
             Some(Err(e)) => Err(e.clone()),
             None => Err("not read".into()),
+        }
+    }
+
+    /// `library`'s image and progress where the newest root measures it, as the site reads them,
+    /// computed again only when its revision moved.
+    fn measured(
+        &mut self,
+        g: &Given,
+        library: &str,
+        others: &atlas_generate::progress::OnDisk,
+    ) -> Result<Option<Measured>, String> {
+        let key = g.key(library);
+        if let Some((k, m)) = lock(&self.measured).get(library) {
+            if *k == key {
+                return m.clone();
+            }
+        }
+        let roots = self.roots(g)?;
+        let prototypes = prototypes(&self.prototypes, g.pinned, &g.paths.freebsd_man)
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let inputs = Inputs {
+            roots: &roots,
+            prototypes,
+            external: &g.paths.external,
+            pinned: g.pinned,
+        };
+        let m = inputs.measured(g.names(), library, others);
+        lock(&self.progressed).push(library.to_string());
+        lock(&self.measured).insert(library.to_string(), (key, m.clone()));
+        m
+    }
+
+    /// The project's progress as the site's index shows it, over the names as they are now
+    /// (ATL-31): each library as last computed, and those whose revision moved computed again on
+    /// a thread of its own, so the query answers at once. Neither the manual pages nor the
+    /// headers are generated for it, and no generated header is read from disk.
+    pub fn summary(&mut self, g: &Given) -> Result<Summary, String> {
+        let roots = self.roots(g)?;
+        let mut summary = Summary::default();
+        let mut stale = Vec::new();
+        let libraries = self.libraries(g)?;
+        {
+            let kept = lock(&self.measured);
+            for library in libraries {
+                let key = g.key(&library);
+                let shown = match kept.get(&library) {
+                    Some((k, m)) => {
+                        if *k != key {
+                            stale.push((library.clone(), key));
+                        }
+                        m.clone()
+                    }
+                    None => {
+                        stale.push((library.clone(), key));
+                        Ok(None)
+                    }
+                };
+                match shown {
+                    Ok(None) => {}
+                    Ok(Some(m)) => {
+                        summary.libraries.insert(
+                            library.clone(),
+                            Progress::Shown {
+                                entries: m.1.library.queued(),
+                                mean_percent: m.1.library.mean_percent(),
+                            },
+                        );
+                    }
+                    Err(why) => {
+                        summary
+                            .libraries
+                            .insert(library.clone(), Progress::Refused(why));
+                    }
+                }
+            }
+        }
+        summary.computing = stale.iter().map(|(l, _)| l.clone()).collect();
+        let running = self.computing.as_ref().is_some_and(|t| !t.is_finished());
+        if !stale.is_empty() && !running {
+            let prototypes = self.prototypes.clone();
+            let freebsd_man = g.paths.freebsd_man.clone();
+            let names = g.paths.names.clone();
+            let edited = g.edited.clone();
+            let external = g.paths.external.clone();
+            let tools = g.tools.clone();
+            let kept = self.measured.clone();
+            let progressed = self.progressed.clone();
+            self.computing = Some(std::thread::spawn(move || {
+                compute(
+                    &roots,
+                    (&prototypes, &freebsd_man),
+                    &names,
+                    &edited,
+                    &external,
+                    &tools,
+                    &stale,
+                    &kept,
+                    &progressed,
+                );
+            }));
+        }
+        Ok(summary)
+    }
+
+    /// Until the thread computing the progress has ended: what a test or a recording waits for.
+    pub fn settle(&mut self) {
+        if let Some(t) = self.computing.take() {
+            t.join().ok();
         }
     }
 
@@ -247,7 +426,12 @@ impl Preview {
         }
     }
 
-    fn part(&mut self, g: &Given, library: &str) -> Result<Part, String> {
+    fn part(
+        &mut self,
+        g: &Given,
+        library: &str,
+        others: &atlas_generate::progress::OnDisk,
+    ) -> Result<Part, String> {
         let sig = signature(&self.declared(g)?);
         if let Some((s, p)) = &self.lib(g, library).part {
             if *s == sig {
@@ -255,6 +439,9 @@ impl Preview {
             }
         }
         let manuals = self.manuals(g, library)?;
+        let measured = self
+            .measured(g, library, others)?
+            .map(|m| m.as_ref().clone());
         let names = g.names();
         let p = {
             let fixed = self.fixed(g)?;
@@ -262,9 +449,9 @@ impl Preview {
                 fixed,
                 names,
                 &g.paths.external,
-                g.pinned,
                 library,
                 manuals,
+                measured,
             )
         };
         self.lib(g, library).part = Some((sig, p.clone()));
@@ -326,9 +513,13 @@ impl Preview {
     pub fn site(&mut self, g: &Given) -> Result<Site, String> {
         let libraries = self.libraries(g)?;
         let declared = self.declared(g)?;
+        let roots = self.roots(g)?;
+        let newest = roots.last().ok_or("no root to read")?;
+        let others =
+            atlas_generate::progress::OnDisk::new(&newest.dir, g.names(), &g.paths.external);
         let mut parts = Vec::new();
         for library in &libraries {
-            parts.push(self.part(g, library)?);
+            parts.push(self.part(g, library, &others)?);
         }
         let include = atlas_generate::reader::include_of(&self.include(g)?);
         let archive = self.archive(g, &include)?;
@@ -344,6 +535,54 @@ impl Preview {
             archive,
             &parts.iter().collect::<Vec<_>>(),
         )
+    }
+}
+
+/// FreeBSD's prototypes, as a library's progress reads them, read the first time they are asked.
+type Prototypes = Arc<std::sync::OnceLock<Result<atlas_generate::reader::Prototypes, String>>>;
+
+fn prototypes<'p>(
+    kept: &'p Prototypes,
+    pinned: &atlas_generate::Pinned,
+    freebsd_man: &std::path::Path,
+) -> &'p Result<atlas_generate::reader::Prototypes, String> {
+    kept.get_or_init(|| {
+        atlas_external::freebsd_doc::Docs::load(&pinned.trees, freebsd_man).map(|d| d.prototypes())
+    })
+}
+
+/// Each of `stale` (a library and the key its names are at) computed into `kept`, on the thread
+/// [`Preview::summary`] starts: the libraries flows reach read once for them all.
+#[allow(clippy::too_many_arguments)]
+fn compute(
+    roots: &[atlas_generate::roots::Root],
+    (prototypes, freebsd_man): (&Prototypes, &std::path::Path),
+    names: &std::path::Path,
+    edited: &atlas_generate::names_dir::Edited,
+    external: &std::path::Path,
+    tools: &crate::settings::Tools,
+    stale: &[(String, Option<u64>)],
+    kept: &Kept,
+    progressed: &Mutex<Vec<String>>,
+) {
+    let Some(newest) = roots.last() else {
+        return;
+    };
+    let names = NamesDir::with(names, edited);
+    let others = atlas_generate::progress::OnDisk::new(&newest.dir, names, external);
+    for (library, key) in stale {
+        let m = tools.pinned().and_then(|pinned| {
+            let prototypes = self::prototypes(prototypes, pinned, freebsd_man).as_ref()?;
+            Inputs {
+                roots,
+                prototypes,
+                external,
+                pinned,
+            }
+            .measured(names, library, &others)
+        });
+        lock(progressed).push(library.clone());
+        lock(kept).insert(library.clone(), (*key, m));
     }
 }
 

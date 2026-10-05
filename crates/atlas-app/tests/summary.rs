@@ -1,16 +1,20 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-13: the launcher's project over atlas_app::tiny, its own copy (the project is the working
-//! directory while it is open): the reader's summary read once however often the project is asked,
-//! a summary that cannot be read is a note and not a refusal, and the notes of opening are the
-//! project's. Every check with its control.
+//! ATL-13 and ATL-31: the launcher's project over atlas_app::tiny, its own copy (the project is
+//! the working directory while it is open). The project is cheap and carries no progress; the
+//! progress is a query of its own, computed from the session's names as they are now by the
+//! preview's one path on a thread of its own, never read from include/: the query answers at
+//! once with what is still computing, a project without include/ (orbdata holds none) shows its
+//! progress with no note, each library is computed once however often it is asked, and an edit
+//! not saved changes it, its library alone computed again, its old progress shown meanwhile. The
+//! notes of opening are the project's. Every check with its control.
 
 mod support;
 
 use std::path::PathBuf;
 
-use atlas_api::Atlas;
+use atlas_api::{Atlas, Command, Edit, FormFor, FunctionId, ProjectProgress, Source};
 use atlas_app::tiny;
 
 fn build() -> PathBuf {
@@ -40,22 +44,144 @@ fn build() -> PathBuf {
     dir
 }
 
+/// The progress once nothing is computing.
+fn settled(app: &atlas_app::api::App) -> ProjectProgress {
+    for _ in 0..10 {
+        let p = app.progress(app.revision()).expect("the progress");
+        if p.computing.is_empty() {
+            return p;
+        }
+        app.settle_progress();
+    }
+    panic!("the progress is still computing");
+}
+
+fn tiny_progress(p: &ProjectProgress) -> (u32, f32) {
+    let l = p
+        .libraries
+        .iter()
+        .find(|l| l.library == tiny::TINY)
+        .expect("the tiny library's progress");
+    (l.entries, l.mean_percent)
+}
+
 #[test]
-fn the_summary_is_read_once_and_one_that_cannot_be_is_a_note() {
+fn the_progress_is_computed_from_the_session_and_include_is_never_read() {
     let dir = build();
     let open = || tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
 
-    let app = open();
-    let first = app.project(app.revision()).expect("the project");
-    assert!(first.notes.is_empty(), "{:?}", first.notes);
+    // Control first: with include/ there (as atlas_app::tiny writes it), the progress is shown.
+    let with = open();
+    let project = with.project(with.revision()).expect("the project");
+    assert!(project.notes.is_empty(), "{:?}", project.notes);
+    // Asked first, it answers at once: every library still computing, on a thread of its own.
+    let start = std::time::Instant::now();
+    let asked = with.progress(with.revision()).expect("the progress");
+    eprintln!("the first progress answered in {:?}", start.elapsed());
     assert!(
-        first.libraries.iter().any(|l| l.entries > 0),
-        "progress is shown"
+        asked.computing.contains(&tiny::TINY.to_string()),
+        "{asked:?}"
     );
+    assert!(asked.libraries.is_empty(), "{asked:?}");
+    let first = settled(&with);
+    assert!(first.notes.is_empty(), "{:?}", first.notes);
+    let (entries, _) = tiny_progress(&first);
+    assert!(entries > 0, "progress is shown");
+
+    // Without include/ (orbdata holds none) the project is the same: the progress is computed,
+    // and no note says it could not be read.
+    let include = dir.join(tiny::REPO).join("include");
+    std::fs::remove_dir_all(&include).expect("include/ removed");
+    let mut app = open();
+    assert_eq!(project, app.project(app.revision()).expect("the project"));
+    let p = settled(&app);
+    assert_eq!(first, p, "include/ changes nothing");
+    assert!(p.notes.is_empty(), "{:?}", p.notes);
+
+    // Asked again at the same revision, no library's progress is computed again.
+    let computed = app.progress_computed();
+    assert!(computed.contains(&tiny::TINY.to_string()), "{computed:?}");
     for _ in 0..4 {
-        assert_eq!(Ok(&first), app.project(app.revision()).as_ref());
+        assert_eq!(Ok(&p), app.progress(app.revision()).as_ref());
     }
-    assert_eq!(1, app.summaries_read(), "asked five times, read once");
+    assert_eq!(computed, app.progress_computed(), "asked five times");
+
+    // An edit not saved changes the progress at once, its library alone computed again; the
+    // control is the progress before it.
+    let names = std::fs::read_to_string(format!("names/{}.yaml", tiny::TINY)).expect("names");
+    let function = FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_FUNCTION),
+    };
+    // Named, with the return type a names entry needs to be written, from the reading its form
+    // offers.
+    let run = |app: &mut atlas_app::api::App, edit: Edit| {
+        let against = app.revision();
+        app.command(Command { against, edit })
+            .unwrap_or_else(|r| panic!("{r}"));
+    };
+    run(
+        &mut app,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: tiny::TINY_FUNCTION.into(),
+        },
+    );
+    let form = app
+        .source_form(
+            app.revision(),
+            &FormFor::Part {
+                function: function.clone(),
+                part: "returns".into(),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    let pick = form
+        .kinds
+        .iter()
+        .find(|k| k.kind == "reading")
+        .map(atlas_app::api::function::default_pick)
+        .expect("a reading offered");
+    run(
+        &mut app,
+        Edit::Returns {
+            function,
+            ty: "int".into(),
+            source: Source::from_pick(&pick).unwrap_or_else(|e| panic!("{e:?}")),
+            also: vec![],
+        },
+    );
+    // Asked at once, the old progress is shown, its library said to be computing.
+    let meanwhile = app.progress(app.revision()).expect("the progress, edited");
+    assert_eq!(vec![tiny::TINY.to_string()], meanwhile.computing);
+    assert_eq!(tiny_progress(&p), tiny_progress(&meanwhile));
+    let edited = settled(&app);
+    assert_ne!(
+        tiny_progress(&p),
+        tiny_progress(&edited),
+        "the edit changes the progress"
+    );
+    assert!(
+        tiny_progress(&edited).1 > tiny_progress(&p).1,
+        "{:?} -> {:?}",
+        tiny_progress(&p),
+        tiny_progress(&edited)
+    );
+    assert_eq!(
+        vec![tiny::TINY.to_string()],
+        app.progress_computed()[computed.len()..].to_vec(),
+        "only the library edited is computed again"
+    );
+    assert_eq!(
+        names,
+        std::fs::read_to_string(format!("names/{}.yaml", tiny::TINY)).expect("names"),
+        "nothing was saved"
+    );
+    // Undone, the progress is what it was.
+    run(&mut app, Edit::Undo);
+    run(&mut app, Edit::Undo);
+    let undone = settled(&app);
+    assert_eq!(tiny_progress(&p), tiny_progress(&undone));
 
     // The notes of opening are the project's; the control is the project above, opened with none.
     let noted = open().noted(vec![
@@ -66,37 +192,6 @@ fn the_summary_is_read_once_and_one_that_cannot_be_is_a_note() {
         vec!["the data was made with another measuring digest".to_string()],
         p.notes
     );
-
-    // Without include/ (orbdata holds none) the summary cannot be read: the project still opens,
-    // with no progress and a note saying why, and the refusal is kept, not read again.
-    let include = dir.join(tiny::REPO).join("include");
-    let away = dir.join("include.away");
-    std::fs::rename(&include, &away).expect("include/ moved away");
-    let bare = open();
-    let p = bare
-        .project(bare.revision())
-        .expect("the project, without its summary");
-    assert_eq!(first.root, p.root);
-    assert_eq!(first.platform, p.platform);
-    assert_eq!(first.firmware, p.firmware);
-    assert!(p
-        .libraries
-        .iter()
-        .all(|l| l.entries == 0 && l.mean_percent.is_none()));
-    assert_eq!(1, p.notes.len(), "{:?}", p.notes);
-    assert!(
-        p.notes[0].starts_with("no progress is shown"),
-        "{:?}",
-        p.notes
-    );
-    for _ in 0..4 {
-        assert_eq!(Ok(&p), bare.project(bare.revision()).as_ref());
-    }
-    assert_eq!(1, bare.summaries_read(), "a refused summary was read again");
-    // Control: include/ back, a project opened again reads its summary and shows its progress.
-    std::fs::rename(&away, &include).expect("include/ back");
-    let again = open();
-    assert_eq!(Ok(first), again.project(again.revision()));
     std::env::set_current_dir(std::env::temp_dir()).ok();
     std::fs::remove_dir_all(&dir).ok();
 }

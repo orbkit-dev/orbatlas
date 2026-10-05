@@ -43,6 +43,8 @@ pub struct Questions {
     pub arg_values: Vec<FunctionId>,
     pub constant_arguments: Vec<crate::Argument>,
     pub project: bool,
+    /// ATL-31: the project's progress.
+    pub progress: bool,
     pub function_pages: Vec<FunctionId>,
     pub listings: Vec<FunctionId>,
     pub listing_cards: Vec<CallAt>,
@@ -116,6 +118,7 @@ impl Questions {
                 .map(|d| d.row.argument.clone())
                 .collect(),
             project: r.project.is_some(),
+            progress: r.progress.is_some(),
             function_pages: r
                 .function_pages
                 .iter()
@@ -159,6 +162,22 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     Ok(r)
 }
 
+/// How long the project's progress may take to be computed for a recording.
+const PROGRESS_LIMIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The project's progress at `at` once nothing is computing (ATL-31): asked again until then. A
+/// progress still computing past the limit is recorded as it is, which the check then shows.
+pub fn settled(a: &dyn Atlas, at: atlas_api::Revision) -> Option<atlas_api::ProjectProgress> {
+    let since = std::time::Instant::now();
+    loop {
+        let p = a.progress(at).ok()?;
+        if p.computing.is_empty() || since.elapsed() > PROGRESS_LIMIT {
+            return Some(p);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// How long a job asked of a recording may run.
 const JOB_LIMIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
@@ -192,9 +211,12 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
         let finished = b.finish_job(started.id).map(|a| a.message);
-        let project = match &finished {
-            Ok(_) => b.project(b.revision()).ok(),
-            Err(_) => None,
+        let (project, project_progress) = match &finished {
+            Ok(_) => (
+                b.project(b.revision()).ok(),
+                settled(b.as_ref(), b.revision()),
+            ),
+            Err(_) => (None, None),
         };
         out.push((
             job.clone(),
@@ -202,6 +224,7 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                 progress,
                 finished,
                 project,
+                project_progress,
             }),
         ));
     }
@@ -360,6 +383,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     if q.project {
         r.project = a.project(at).ok();
         r.stores = r.project.iter().filter_map(|p| p.store.clone()).collect();
+    }
+    if q.progress {
+        r.progress = settled(a, at);
     }
     for k in &q.function_pages {
         if let Ok(p) = a.pages_of(at, k) {

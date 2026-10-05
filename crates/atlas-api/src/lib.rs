@@ -1038,8 +1038,12 @@ pub trait Atlas: Send {
     /// The values of each argument of `function` callers pass constants to or a set is bound to,
     /// for its row in the function view.
     fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal>;
-    /// The project open, as the launcher shows it (ATL-2.7).
+    /// The project open, as the launcher shows it (ATL-2.7). Cheap: its progress is
+    /// [`Atlas::progress`].
     fn project(&self, at: Revision) -> Result<Project, Refusal>;
+    /// How far each library of the project is named (ATL-31), computed apart from every other
+    /// query: an answer with libraries still `computing` is asked again.
+    fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal>;
     /// A change of the project's settings, made against the revision it was read at. Applied,
     /// it bumps the revision.
     fn configure(&mut self, configure: Configure) -> Configured;

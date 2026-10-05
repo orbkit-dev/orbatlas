@@ -664,6 +664,153 @@ fn control_without_the_store_a_store_test_fails() {
     }
 }
 
+// --- summary.rs (ATL-31) ----------------------------------------------------------------------
+
+/// The longest the reference's progress may take to be computed, on its own thread.
+const PROGRESS_BOUND: Duration = Duration::from_secs(15);
+
+/// The longest the progress query may take to answer, computing or not: it never computes.
+const PROGRESS_ASKED: Duration = Duration::from_millis(100);
+
+/// How much longer libkernel's function list may take after an edit with the progress computing
+/// beside it than after one without: the list rebuilds the session's own marks either way, and
+/// the two share the CPU only. Alone it is about 1.1 times; `cargo xtask store-tests` runs this
+/// binary's tests at once, and on a loaded machine that made it 2.6 times.
+const LIST_SLOWER_BY: f64 = 4.0;
+
+/// The progress at the revision now, once nothing is computing, and how long that took.
+fn settled(app: &atlas_app::api::App) -> (Duration, atlas_api::ProjectProgress) {
+    use atlas_api::Atlas;
+    let start = Instant::now();
+    for _ in 0..10 {
+        let p = app.progress(app.revision()).expect("the progress");
+        if p.computing.is_empty() {
+            return (start.elapsed(), p);
+        }
+        app.settle_progress();
+    }
+    panic!("the progress is still computing");
+}
+
+/// ATL-31: the reference holds no include/ (orbdata's outputs are orbabi's), and its progress is
+/// computed from the session on a thread of its own: the query answers at once, and once computed
+/// every library the newest root measures shows with no note, under the bound; asked again, no
+/// library is computed again. After an edit of libkernel the progress answers at once and the
+/// function list asked after it takes about what it takes with no progress asked (the control,
+/// an edit before it), and libkernel alone is computed again. The controls: the libraries shown
+/// have rows (the bound is met by the real work), the first answer says every library is
+/// computing, and the edit's says libkernel is.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_references_progress_is_computed_from_the_session_without_include() {
+    use atlas_api::Atlas;
+    assert!(
+        !root().join("include").exists(),
+        "the reference holds include/: this test no longer shows what it should"
+    );
+    let store = modules()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .map(std::path::Path::to_path_buf);
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let mut app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let start = Instant::now();
+    let project = app.project(app.revision()).expect("the project");
+    let asked = app.progress(app.revision()).expect("the progress");
+    let answered = start.elapsed();
+    let (computed_in, p) = settled(&app);
+    let computed = app.progress_computed();
+    eprintln!(
+        "the reference's project and progress asked: {answered:?}; computed in {:?}, {} libraries",
+        answered + computed_in,
+        computed.len()
+    );
+    assert!(project.notes.is_empty(), "{:?}", project.notes);
+    assert!(answered < PROGRESS_ASKED, "{answered:?}");
+    assert!(asked.computing.len() > 10, "{asked:?}");
+    assert!(p.notes.is_empty(), "{:?}", p.notes);
+    let measured: Vec<String> = std::fs::read_dir(root().join("measured"))
+        .expect("measured/")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
+        .collect();
+    assert!(measured.len() > 10, "{measured:?}");
+    for library in &measured {
+        assert!(
+            p.libraries.iter().any(|l| &l.library == library),
+            "{library}: no progress shown"
+        );
+    }
+    let rows: u32 = p.libraries.iter().map(|l| l.entries).sum();
+    assert!(rows > 1000, "{rows} rows shown");
+    assert!(
+        answered + computed_in < PROGRESS_BOUND,
+        "the progress took {computed_in:?}, over {PROGRESS_BOUND:?}"
+    );
+    let again = Instant::now();
+    assert_eq!(Ok(&p), app.progress(app.revision()).as_ref());
+    eprintln!("asked again: {:?}", again.elapsed());
+    assert_eq!(computed, app.progress_computed(), "computed again");
+
+    // Edits of libkernel, not saved, each naming a function ps4libdoc names and names/ does not.
+    let unnamed: Vec<_> = app
+        .function_list(app.revision(), &atlas_api::ListQuery::of("libkernel"))
+        .expect("libkernel's list")
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .filter(|r| !r.named && r.name != r.function.function)
+        .take(2)
+        .collect();
+    assert_eq!(2, unnamed.len(), "two functions to name");
+    let name = |app: &mut atlas_app::api::App, row: &atlas_api::ListRow| {
+        let against = app.revision();
+        app.command(atlas_api::Command {
+            against,
+            edit: atlas_api::Edit::FunctionName {
+                function: row.function.clone(),
+                name: row.name.clone(),
+            },
+        })
+        .unwrap_or_else(|r| panic!("{r}"));
+    };
+    let list_of = |app: &atlas_app::api::App| {
+        let start = Instant::now();
+        app.function_list(app.revision(), &atlas_api::ListQuery::of("libkernel"))
+            .expect("libkernel's list, edited");
+        start.elapsed()
+    };
+    // The control: the list after an edit, with no progress asked.
+    name(&mut app, &unnamed[0]);
+    let alone = list_of(&app);
+    let (_, _) = settled(&app);
+    let computed = app.progress_computed();
+    // The progress asked first: it answers at once, libkernel computing; the function list asked
+    // after it takes about what it took alone; libkernel alone is computed again.
+    name(&mut app, &unnamed[1]);
+    let start = Instant::now();
+    let asked = app.progress(app.revision()).expect("the progress, edited");
+    let progress_asked = start.elapsed();
+    let list = list_of(&app);
+    let (recomputed, _) = settled(&app);
+    eprintln!(
+        "after an edit of libkernel: progress answered {progress_asked:?}, the function list \
+         {list:?} ({alone:?} with no progress asked), libkernel computed in {:?}",
+        progress_asked + list + recomputed
+    );
+    assert_eq!(vec!["libkernel".to_string()], asked.computing);
+    assert!(progress_asked < PROGRESS_ASKED, "{progress_asked:?}");
+    assert!(
+        list.as_secs_f64() < alone.as_secs_f64() * LIST_SLOWER_BY + 0.05,
+        "the list took {list:?} with the progress computing, {alone:?} without"
+    );
+    assert_eq!(
+        vec!["libkernel".to_string()],
+        app.progress_computed()[computed.len()..].to_vec()
+    );
+}
+
 // --- ghidra_facts.rs ------------------------------------------------------------------------------
 
 /// decomp over `xml`: `commands` after the load, then each of `functions` decompiled and printed;
