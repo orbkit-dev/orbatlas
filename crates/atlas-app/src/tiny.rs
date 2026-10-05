@@ -39,6 +39,11 @@ pub const TINY_OBJECT: &str = "gTinyCounter";
 pub const TINY_IMPORT_READER: &str = "fnReadsExternal";
 /// The function whose C holds a local of a structure annotations/ lays out (ATL-23).
 pub const TINY_STRUCTURE_LOCAL: &str = "sceTinyStoresPair";
+/// The function whose C folds the stack protector into one line (ATL-24), and the guard and the
+/// call it makes, which tiny exports as libkernel does.
+pub const TINY_CANARY: &str = "sceTinyCanary";
+pub const TINY_GUARD: &str = "__stack_chk_guard";
+pub const TINY_CHK_FAIL: &str = "__stack_chk_fail";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -87,13 +92,22 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_MERGED_VALUES".into(),
             // ATL-15: clock_gettime, declared by a page as clockid_t's.
             "-DTINY_CLOCK_GETTIME".into(),
+            // ATL-24: a function with the stack protector.
+            "-DTINY_CANARY".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),
             sym("B", TINY_FUNCTION),
             sym("C", "fnSixArgs"),
         ],
-        vec![TINY_MERGED, TINY_CLOCK, TINY_OBJECT],
+        vec![
+            TINY_MERGED,
+            TINY_CLOCK,
+            TINY_OBJECT,
+            TINY_CANARY,
+            TINY_GUARD,
+            TINY_CHK_FAIL,
+        ],
     )
 }
 
@@ -480,6 +494,9 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             nid(TINY_FUNCTION): TINY_FUNCTION,
             nid(TINY_LIBC): TINY_LIBC,
             nid(TINY_CLOCK): TINY_CLOCK,
+            nid(TINY_CANARY): TINY_CANARY,
+            // ATL-24: __stack_chk_fail is left by its NID, which is what the fold rests on.
+            nid(TINY_GUARD): TINY_GUARD,
         },
     });
     write(

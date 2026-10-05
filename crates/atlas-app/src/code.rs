@@ -774,14 +774,49 @@ impl Code {
         let Some((_, Ok(open))) = reader.open.get(&library) else {
             return Err("the image is not open".into());
         };
-        self.with_image_of(session, measured, Vec::new(), |image, _| {
-            let p = atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
-                ghidra_image::destination(image, extern_base, at)
-            });
+        self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+            let image = &opened.image;
+            let mut p =
+                atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
+                    ghidra_image::destination(image, extern_base, at)
+                });
+            // ATL-24: the stack protector, by its pattern in the instructions, folded in the C.
+            let guard = compiler::Guard::of(image, &opened.objects);
+            if let Some(sp) = compiler::stack_protector(image, address, &guard) {
+                p.folds.extend(compiler::fold(&p, &sp));
+            }
             Ok(Arc::new(p))
         })
     }
+
+    /// Where the image `measured` names keeps the stack protector's guard, by its NID (ATL-24);
+    /// none where the image cannot be read.
+    pub fn guard(&self, session: &Session, measured: &serde_json::Value) -> compiler::Guard {
+        self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+            Ok(compiler::Guard::of(&opened.image, &opened.objects))
+        })
+        .unwrap_or_default()
+    }
+
+    /// The stack protector of the function starting at `address` of the image `measured` names,
+    /// by its pattern in the instructions (ATL-24); `None` where it has none, or the image cannot
+    /// be read. Nothing is decompiled.
+    pub fn stack_protector(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Option<compiler::StackProtector> {
+        self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+            let guard = compiler::Guard::of(&opened.image, &opened.objects);
+            Ok(compiler::stack_protector(&opened.image, address, &guard))
+        })
+        .ok()
+        .flatten()
+    }
 }
+
+use atlas_decomp::compiler;
 
 /// The data objects of `opened` decomp is told of (ATL-16), each named by its NID: an export of the
 /// image by a person's name in this library's names/, else ps4libdoc's, else its NID; an import

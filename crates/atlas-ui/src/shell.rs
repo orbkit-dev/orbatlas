@@ -82,6 +82,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.module_state", "Module state", Menu::View),
     def("code.c", "The C", Menu::View),
     def("code.listing", "The listing", Menu::View),
+    // ATL-24: what the compiler inserted, folded in the C unless this shows it.
+    def("code.compiler", "Show compiler-inserted code", Menu::View),
     def("view.fill", "Fill in the step", Menu::View),
     def("view.step-evidence", "Evidence for the step", Menu::View),
     def("view.header", "The header block", Menu::View),
@@ -149,12 +151,14 @@ pub fn plain_key(key: Key) -> bool {
     )
 }
 
-/// The menu bar: every command under its menu, with its key. The command clicked, if one was.
+/// The menu bar: every command under its menu, with its key, a toggle drawn selected while
+/// `checked` says it is on. The command clicked, if one was.
 pub fn menu_bar(
     ui: &mut Ui,
     t: &Theme,
     keys: &KeyMap,
     enabled: &dyn Fn(&str) -> bool,
+    checked: &dyn Fn(&str) -> bool,
 ) -> Option<&'static str> {
     let mut run = None;
     egui::MenuBar::new().ui(ui, |ui| {
@@ -165,7 +169,7 @@ pub fn menu_bar(
                     if ["view.reset", "view.functions", "file.quit"].contains(&c.id) {
                         ui.separator();
                     }
-                    let mut b = egui::Button::new(c.title);
+                    let mut b = egui::Button::new(c.title).selected(checked(c.id));
                     if let Some(k) = keys.words(ui.ctx(), c.id) {
                         b = b.shortcut_text(k);
                     }

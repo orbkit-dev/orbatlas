@@ -365,6 +365,11 @@ impl AtlasUi {
         }
     }
 
+    /// Whether the toggle `id` is on: View > Show compiler-inserted code (ATL-24).
+    pub fn checked(&self, id: &str) -> bool {
+        id == "code.compiler" && self.code.compiler
+    }
+
     /// The command `id` run, as its menu item, its palette row and its key run it.
     pub fn run(&mut self, id: &str, ctx: &egui::Context) {
         if !self.enabled(id) {
@@ -398,6 +403,10 @@ impl AtlasUi {
                 } else {
                     atlas_api::View::Listing
                 };
+                self.show_tab(Tab::Code);
+            }
+            "code.compiler" => {
+                self.code.compiler = !self.code.compiler;
                 self.show_tab(Tab::Code);
             }
             "go.back" => {
@@ -682,7 +691,8 @@ impl AtlasUi {
             .show(ui, |ui| {
                 let this = &*self;
                 let enabled = |id: &str| this.enabled(id);
-                run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled));
+                let checked = |id: &str| this.checked(id);
+                run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled, &checked));
             });
         self.notes_bar(ui, &t);
         egui::Panel::bottom("status")

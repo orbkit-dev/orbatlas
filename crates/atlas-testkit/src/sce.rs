@@ -901,6 +901,40 @@ pub fn build_locals(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What canary.c publishes (ATL-24).
+pub const CANARY_EXPORTS: &[&str] = &[
+    "sceCanaryTime",
+    "sceCanaryPlain",
+    "sceCanaryExact",
+    "sceCanaryOtherGlobal",
+    "sceCanaryUnchecked",
+    "sceCanaryScheduled",
+];
+
+/// canary.c built into `<out>/canary.oelf` with the compiler's stack protector
+/// (`-fstack-protector-strong`, and `-mllvm -trap-unreachable` so a call that does not return is
+/// followed by `ud2`): module libSceCanary, importing the guard, `__stack_chk_fail` and the rest by
+/// NID from libkernel (ATL-24).
+pub fn build_canary(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fstack-protector-strong",
+            "-mllvm",
+            "-trap-unreachable",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "canary.c",
+            stem: "canary",
+            module: "libSceCanary",
+            exports: CANARY_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
 /// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

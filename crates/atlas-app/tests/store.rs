@@ -982,3 +982,108 @@ fn process_times_timespec_has_freebsds_layout_on_its_card() {
     let at = select(&mut bare, &nid("sceKernelGetProcessTime"));
     assert_eq!(TypeShape::Opaque, card_of(&bare, &at, "timespec").shape);
 }
+
+// --- ATL-24 -------------------------------------------------------------------------------------
+
+/// ATL-24 on the console's own libkernel: sceKernelGetProcessTime's stack protector, the guard
+/// libkernel exports (__stack_chk_guard, NID f7uOxY9mM1U) stored at rbp-0x10, compared before the
+/// return, __stack_chk_fail and ud2, is recognised from the instructions and folds the C to the call
+/// of clock_gettime and its return under one line; the canary's local is labelled `canary
+/// (compiler)`, and the measured access to the guard `stack protector`. The controls: a person's
+/// name for the guard leaves the fold as it is (it is decided on the instructions, not the C's
+/// names), and scePthreadMutexDestroy, which has no canary, folds nothing.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
+    use atlas_decomp::compiler;
+    let s = Scratch::new("canary-fold");
+    let mut wb = libkernel(&s, ghidra());
+    let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
+    let p = wb.decompile(&at).expect("the C");
+    let folded = compiler::folded_text(&p);
+    println!("{}", folded.join("\n"));
+    let [fold] = p.folds.as_slice() else {
+        panic!("no fold of\n{}", shown(&wb, &at, 0));
+    };
+    assert_eq!(
+        "/* stack protector: canary at rbp-0x10 (compiler) */",
+        fold.line.text().trim()
+    );
+    assert_eq!(compiler::CANARY, fold.role);
+    // The body: the call of clock_gettime and its return, nothing else.
+    let declaration =
+        |l: &str| l.ends_with(';') && !l.contains(['=', '(']) && !l.starts_with("return");
+    let body: Vec<&str> = folded
+        .iter()
+        .map(|l| l.trim())
+        .skip_while(|l| *l != "{")
+        .skip(1)
+        .filter(|l| !l.is_empty() && !l.starts_with("/*") && *l != "}" && !declaration(l))
+        .collect();
+    assert_eq!(2, body.len(), "{body:?}");
+    assert!(body[0].starts_with("clock_gettime("), "{body:?}");
+    assert!(body[1].starts_with("return "), "{body:?}");
+    for gone in [
+        "__stack_chk_fail",
+        "__stack_chk_guard",
+        "invalidInstructionException",
+    ] {
+        assert!(!folded.iter().any(|l| l.contains(gone)), "{gone}");
+    }
+    // The canary's slot and the guard's measured access.
+    let id = atlas_api::FunctionId {
+        library: "libkernel".into(),
+        function: nid("sceKernelGetProcessTime"),
+    };
+    let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
+    assert_eq!(
+        Some(atlas_api::Storage::Stack {
+            offset: "-0x18".into()
+        }),
+        c.folds[0].slot
+    );
+    let (line, token) = p
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.text == "__stack_chk_guard")
+                .map(|j| (i, j))
+        })
+        .expect("the guard's token");
+    let g = wb
+        .global_target(&at, line, token)
+        .expect("the guard's proposal");
+    let roles: Vec<Option<&str>> = g.accesses.iter().map(|a| a.role.as_deref()).collect();
+    println!("{:?}", g.accesses);
+    assert!(
+        g.accesses
+            .iter()
+            .any(|a| a.name == "sceKernelGetProcessTime"
+                && a.role.as_deref() == Some(compiler::STACK_PROTECTOR)),
+        "{roles:?}"
+    );
+
+    // The controls: a person's name for the guard, and a function with no canary.
+    let mut pick = serde_json::Map::new();
+    pick.insert("kind".into(), "reading".into());
+    pick.insert("image".into(), "libkernel.sprx".into());
+    pick.insert("at".into(), "0x61410".into());
+    wb.name_object(&at, ("f7uOxY9mM1U", None), "atlas_guard", None, &pick)
+        .expect("named");
+    let renamed = wb.decompile(&at).expect("the C");
+    assert!(renamed
+        .lines
+        .iter()
+        .any(|l| l.text().contains("atlas_guard")));
+    assert_eq!(
+        p.folds.len(),
+        renamed.folds.len(),
+        "the person's name moved the fold"
+    );
+    assert_eq!(p.folds[0].hidden, renamed.folds[0].hidden);
+    let other = select(&mut wb, &nid("scePthreadMutexDestroy"));
+    assert!(wb.decompile(&other).expect("the C").folds.is_empty());
+}

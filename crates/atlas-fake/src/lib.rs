@@ -1112,6 +1112,7 @@ mod tests {
                 warnings: vec![],
                 banner: None,
                 values: vec![],
+                folds: vec![],
             }],
             code_views: CodeViews {
                 listings: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
@@ -1129,6 +1130,7 @@ mod tests {
                     label: "reading libtiny.sprx 0x10".into(),
                     pick: reading(),
                 },
+                role: None,
             }],
             steps: vec![Steps {
                 function: function(),

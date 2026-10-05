@@ -208,12 +208,48 @@ impl Workbench {
             Shown::Unmeasured(u) => code.object_at(&self.session, &u.image, address)?,
             _ => code.object_at(&self.session, self.session.shown_measured()?, address)?,
         };
-        match object {
+        let mut proposal = match object {
             Some(o) => self
                 .session
                 .object_proposal(address, crate::globals::ObjectInfo::of(&o))
                 .map_err(|e| e.0),
             None => self.session.global_proposal(address).map_err(|e| e.0),
+        }?;
+        let measured = match shown {
+            Shown::Unmeasured(u) => &u.image,
+            _ => self.session.shown_measured()?,
+        };
+        self.label_accesses(measured, &mut proposal.accesses);
+        Ok(proposal)
+    }
+
+    /// Each access to the guard an instruction of its function's stack protector makes labelled so
+    /// (ATL-24): the protector read from the instructions of the image `measured` names, by its
+    /// pattern.
+    pub fn label_accesses(
+        &self,
+        measured: &serde_json::Value,
+        accesses: &mut [crate::globals::Access],
+    ) {
+        let Some(code) = self.code.as_ref() else {
+            return;
+        };
+        // Only an access to the guard itself is one a stack protector makes.
+        let guard = code.guard(&self.session, measured);
+        let mut protectors = BTreeMap::new();
+        for a in accesses
+            .iter_mut()
+            .filter(|a| guard.at.contains(&a.address))
+        {
+            let sp = protectors
+                .entry(a.function)
+                .or_insert_with(|| code.stack_protector(&self.session, measured, a.function));
+            if sp
+                .as_ref()
+                .is_some_and(|sp| sp.instructions.contains(&a.at))
+            {
+                a.role = Some(atlas_decomp::compiler::STACK_PROTECTOR.into());
+            }
         }
     }
 

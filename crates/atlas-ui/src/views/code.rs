@@ -7,8 +7,8 @@
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Followed, FunctionC, FunctionId, Listing, LocalId,
-    MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Fold, Followed, FunctionC, FunctionId, Listing,
+    LocalId, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -164,13 +164,18 @@ impl TextRange {
 
 /// The text of `range` of `lines`, as shown: the lines joined by a newline.
 pub fn range_text(lines: &[CodeLine], range: TextRange) -> String {
+    let rows: Vec<(usize, CodeLine)> = lines.iter().cloned().enumerate().collect();
+    range_text_of(&rows, range)
+}
+
+/// The text of `range` of the lines drawn, each with its index in the C: the lines a fold hides
+/// are not drawn, and not copied (ATL-24).
+pub fn range_text_of(rows: &[(usize, CodeLine)], range: TextRange) -> String {
     let mut out = Vec::new();
-    let last_line = range.to.0.min(lines.len().saturating_sub(1));
-    for (i, line) in lines
+    for (i, line) in rows
         .iter()
-        .enumerate()
-        .take(last_line + 1)
-        .skip(range.from.0)
+        .filter(|(i, _)| range.from.0 <= *i && *i <= range.to.0)
+        .map(|(i, l)| (*i, l))
     {
         let tokens = &line.tokens;
         let first = if i == range.from.0 { range.from.1 } else { 0 };
@@ -192,6 +197,33 @@ pub fn range_text(lines: &[CodeLine], range: TextRange) -> String {
 
 fn line_text(line: &CodeLine) -> String {
     line.tokens.iter().map(|t| t.text.as_str()).collect()
+}
+
+/// The label of a fold's line (ATL-24): `▸ /* stack protector: … */` while folded, `▾ …` open.
+pub fn fold_label(f: &Fold, folded: bool) -> String {
+    format!(
+        "{} {}",
+        if folded { '▸' } else { '▾' },
+        line_text(&f.line).trim()
+    )
+}
+
+/// `line` shown `by` characters less indented: what a fold's guarded body is drawn as.
+fn dedented(line: &CodeLine, by: usize) -> CodeLine {
+    let mut line = line.clone();
+    if let Some(first) = line.tokens.first_mut() {
+        if first.text.trim().is_empty() {
+            let keep = first.text.len().saturating_sub(by);
+            first.text.truncate(keep);
+        }
+    }
+    line
+}
+
+/// A row the C draws: a fold's line, folded or open, or a line of the C by its index.
+enum Row {
+    Fold(Fold, bool),
+    Line(usize, CodeLine),
 }
 
 pub struct CodeView {
@@ -233,6 +265,10 @@ pub struct CodeView {
     queued: Vec<Queued>,
     /// Whether such an action is queued; a test turns it off as its control.
     pub queue: bool,
+    /// View > Show compiler-inserted code (ATL-24): no fold folds.
+    pub compiler: bool,
+    /// The folds opened by a click on their line, by function and the line they stand at.
+    opened: Vec<(FunctionId, usize)>,
 }
 
 impl Default for CodeView {
@@ -264,6 +300,8 @@ impl Default for CodeView {
             copied: None,
             queued: Vec::new(),
             queue: true,
+            compiler: false,
+            opened: Vec::new(),
         }
     }
 }
@@ -358,14 +396,90 @@ impl CodeView {
         self.find_focus = true;
     }
 
-    /// How many tokens of the view Find finds.
+    /// How many tokens of the view Find finds, on the lines drawn.
     pub fn found(&self) -> usize {
         let Some(q) = &self.find else { return 0 };
-        self.lines()
+        self.shown_lines()
             .iter()
-            .flat_map(|l| &l.tokens)
+            .flat_map(|(_, l)| &l.tokens)
             .filter(|t| finds(q, &t.text))
             .count()
+    }
+
+    /// The folds of the C shown, each with whether it is folded now (ATL-24): none in the
+    /// listing, and none while View > Show compiler-inserted code is on.
+    pub fn folds(&self) -> Vec<(Fold, bool)> {
+        if self.view != View::C || self.compiler {
+            return Vec::new();
+        }
+        let Some(c) = self.shown() else {
+            return Vec::new();
+        };
+        c.folds
+            .iter()
+            .map(|f| {
+                let open = self.opened.contains(&(c.function.clone(), f.at));
+                (f.clone(), !open)
+            })
+            .collect()
+    }
+
+    /// The fold standing at line `at` of the C shown folded or opened, as a click on its line
+    /// does.
+    pub fn toggle_fold(&mut self, at: usize) {
+        let Some(f) = self.shown().map(|c| c.function.clone()) else {
+            return;
+        };
+        let key = (f, at);
+        match self.opened.iter().position(|k| *k == key) {
+            Some(i) => {
+                self.opened.remove(i);
+            }
+            None => self.opened.push(key),
+        }
+    }
+
+    /// The rows the view draws: a fold's line where it stands, the lines a folded fold hides left
+    /// out, a guarded body less indented.
+    fn rows(&self) -> Vec<Row> {
+        let folds = self.folds();
+        let mut out = Vec::new();
+        for (i, line) in self.lines().into_iter().enumerate() {
+            for (f, folded) in folds.iter().filter(|(f, _)| f.at == i) {
+                out.push(Row::Fold(f.clone(), *folded));
+            }
+            let folded: Vec<&Fold> = folds.iter().filter(|(_, x)| *x).map(|(f, _)| f).collect();
+            if folded.iter().any(|f| f.hides(i)) {
+                continue;
+            }
+            match folded.iter().find(|f| f.dedent.contains(&i)) {
+                Some(f) => out.push(Row::Line(i, dedented(&line, f.by))),
+                None => out.push(Row::Line(i, line)),
+            }
+        }
+        out
+    }
+
+    /// The lines of the view as drawn, each with its index in the C (ATL-24).
+    pub fn shown_lines(&self) -> Vec<(usize, CodeLine)> {
+        self.rows()
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Line(i, l) => Some((i, l)),
+                Row::Fold(..) => None,
+            })
+            .collect()
+    }
+
+    /// The view's text as drawn, a fold's line among it.
+    pub fn shown_text(&self) -> Vec<String> {
+        self.rows()
+            .iter()
+            .map(|r| match r {
+                Row::Fold(f, _) => line_text(&f.line),
+                Row::Line(_, l) => line_text(l),
+            })
+            .collect()
     }
 
     /// The C as last read, where it was.
@@ -395,20 +509,20 @@ impl CodeView {
 
     /// The whole view selected (⌘A).
     pub fn select_all(&mut self) {
-        let lines = self.lines();
-        let Some(last) = lines.len().checked_sub(1) else {
+        let rows = self.shown_lines();
+        let (Some((first, _)), Some((last, line))) = (rows.first(), rows.last()) else {
             return;
         };
-        let end = lines[last].tokens.len().saturating_sub(1);
+        let end = line.tokens.len().saturating_sub(1);
         self.range = Some(TextRange {
-            from: (0, 0),
-            to: (last, end),
+            from: (*first, 0),
+            to: (*last, end),
         });
     }
 
     /// The text selected, as shown, where there is one.
     pub fn selected_text(&self) -> Option<String> {
-        self.range.map(|r| range_text(&self.lines(), r))
+        self.range.map(|r| range_text_of(&self.shown_lines(), r))
     }
 
     /// The selection moved by an arrow: `dx` tokens along the C, or `dy` lines, onto a token that
@@ -419,10 +533,11 @@ impl CodeView {
             return;
         };
         let text = |i: usize, j: usize| !lines[i].tokens[j].text.trim().is_empty();
-        let all: Vec<(usize, usize)> = lines
+        // ATL-24: onto the lines drawn only.
+        let all: Vec<(usize, usize)> = self
+            .shown_lines()
             .iter()
-            .enumerate()
-            .flat_map(|(i, l)| (0..l.tokens.len()).map(move |j| (i, j)))
+            .flat_map(|(i, l)| (0..l.tokens.len()).map(move |j| (*i, j)))
             .filter(|&(i, j)| text(i, j))
             .collect();
         let Some(first) = all.first().copied() else {
@@ -899,7 +1014,8 @@ impl CodeView {
     /// Every line of the view drawn, each token as it looks, scrolled to the line asked for;
     /// where they were drawn and what the pointer did on them.
     fn lines_ui(&mut self, ui: &mut Ui, t: &Theme, sel: &Selection) -> Drawn {
-        let lines = self.lines();
+        let rows = self.rows();
+        let mut toggled = None;
         let mut clicked = None;
         let mut secondary = None;
         let mut hovered = None;
@@ -919,7 +1035,16 @@ impl CodeView {
             })
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for (i, line) in lines.iter().enumerate() {
+                for row in &rows {
+                    let (i, line) = match row {
+                        Row::Fold(f, folded) => {
+                            if fold_row(ui, t, f, *folded).clicked() {
+                                toggled = Some(f.at);
+                            }
+                            continue;
+                        }
+                        Row::Line(i, line) => (*i, line),
+                    };
                     let highlight =
                         sel.token.as_ref().is_some_and(|s| s.line == i) || uses.contains(&i);
                     let look = |j: usize| {
@@ -974,6 +1099,9 @@ impl CodeView {
             });
         self.rects = rects;
         self.selected_rect = selected_rect;
+        if let Some(at) = toggled {
+            self.toggle_fold(at);
+        }
         Drawn {
             area: scrolled.inner_rect,
             clicked,
@@ -1347,20 +1475,21 @@ impl CodeView {
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) {
-        let lines = self.lines();
+        let lines = self.shown_lines();
+        let shown = self.shown_text();
         let text = if is_line {
-            match line.and_then(|l| lines.get(l)) {
-                Some(l) => line_text(l),
+            match line.and_then(|l| lines.iter().find(|(i, _)| *i == l)) {
+                Some((_, l)) => line_text(l),
                 None => return,
             }
         } else {
-            lines.iter().map(line_text).collect::<Vec<_>>().join("\n")
+            shown.join("\n")
         };
         self.put(ctx, text.clone());
         *status = Some(if is_line {
             format!("copied line {}", line.unwrap_or(0) + 1)
         } else {
-            format!("copied {name}, {} lines", lines.len())
+            format!("copied {name}, {} lines", shown.len())
         });
     }
 
@@ -1526,4 +1655,38 @@ impl CodeView {
             self.enqueue(Again::Act(action, token), rev, sel);
         }
     }
+}
+
+/// A fold's line (ATL-24): the comment that stands for what it hides, in the gutter's place a
+/// marker, folded `▸` or open `▾`; a click folds or opens it.
+fn fold_row(ui: &mut Ui, t: &Theme, f: &Fold, folded: bool) -> egui::Response {
+    let indent: String = f
+        .line
+        .tokens
+        .first()
+        .filter(|x| x.text.trim().is_empty())
+        .map(|x| x.text.clone())
+        .unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.set_min_height(t.code_line);
+        ui.allocate_exact_size(egui::vec2(44.0, t.code_line), egui::Sense::hover());
+        ui.label(RichText::new(indent).font(t.mono(t.text)));
+        let label = fold_label(f, folded);
+        let r = ui.add(
+            egui::Button::new(
+                RichText::new(&label)
+                    .font(t.mono(t.text))
+                    .color(t.token(atlas_api::TokenKind::Comment)),
+            )
+            .frame(false),
+        );
+        let what = if folded {
+            format!("compiler-inserted code, {}: click to show it", f.what)
+        } else {
+            format!("compiler-inserted code, {}: click to fold it", f.what)
+        };
+        r.on_hover_text(what)
+    })
+    .inner
 }

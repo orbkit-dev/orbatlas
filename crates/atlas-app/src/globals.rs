@@ -26,6 +26,11 @@ pub struct Access {
     pub function: u64,
     pub name: String,
     pub at: u64,
+    /// What the compiler made it, where it did: [`atlas_decomp::compiler::STACK_PROTECTOR`], a
+    /// read of the guard by its function's stack protector (ATL-24). The code's to say, so
+    /// `None` here and set where the code is read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 /// What selecting an address of the data proposes (ps4-abi ABI-153): the range a structure over it would
@@ -223,6 +228,7 @@ impl Session {
                     function,
                     name: self.function_start_name(measured, function),
                     at: a["at"].as_str().and_then(parse_address)?,
+                    role: None,
                 })
             })
             .collect()

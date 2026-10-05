@@ -158,7 +158,8 @@ fn f(name: &str) -> FunctionId {
 
 /// The functions recorded whole: the one the views are asked about, the one a FreeBSD page is
 /// written for, the one whose argument is a structure, the one with a merged variable, the one
-/// whose argument a set of constants is bound to, and one that reads a global.
+/// whose argument a set of constants is bound to, one that reads a global, and the one whose stack
+/// protector the C folds (ATL-24).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -169,6 +170,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_OBJECT_READER,
         tiny::TINY_IMPORT_READER,
         tiny::TINY_STRUCTURE_LOCAL,
+        tiny::TINY_CANARY,
     ]
     .iter()
     .map(|n| f(n))

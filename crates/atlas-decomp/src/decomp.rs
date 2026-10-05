@@ -327,6 +327,24 @@ pub fn map_entries(out: &str) -> Vec<MapEntry> {
         .collect()
 }
 
+/// The comment above a function's C naming the callees whose parameters decomp recovered from
+/// their own code (ps4-abi ABI-131).
+pub fn recovered_comment(names: &[&str]) -> String {
+    format!("{RECOVERED_HEAD}{}{RECOVERED_TAIL}", names.join(", "))
+}
+
+const RECOVERED_HEAD: &str = "/* Ghidra's guess: decomp recovered the parameters of ";
+const RECOVERED_TAIL: &str = " from their own code (ABI-131) */";
+
+/// The callees a [`recovered_comment`] names, read back from it; `None` for any other text.
+pub fn recovered_names(comment: &str) -> Option<Vec<&str>> {
+    let names = comment
+        .trim()
+        .strip_prefix(RECOVERED_HEAD)?
+        .strip_suffix(RECOVERED_TAIL)?;
+    Some(names.split(", ").collect())
+}
+
 // --- the parts, a module each: the process, an image's session, one reading of a function, and
 // the markup decomp prints -------------------------------------------------------------------------
 

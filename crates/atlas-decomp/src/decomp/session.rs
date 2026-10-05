@@ -294,11 +294,7 @@ impl Session {
                 .collect()
         };
         if !recovered.is_empty() {
-            let said = format!(
-                "/* Ghidra's guess: decomp recovered the parameters of {} from their own code \
-                 (ABI-131) */",
-                recovered.join(", ")
-            );
+            let said = recovered_comment(&recovered);
             let head = [
                 Token {
                     kind: TokenKind::Comment,

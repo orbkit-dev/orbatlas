@@ -89,57 +89,79 @@ fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
     }
 }
 
-/// `function`'s C as decomp read it.
-pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<FunctionC, String> {
-    let mut lines = Vec::new();
-    for l in &p.lines {
-        let calls: Vec<Call> = l
-            .calls
-            .iter()
-            .map(|c| Call {
-                name: c.name.clone(),
-                said: Some(said(&c.said)),
-                target: c.jump.as_ref().and_then(|j| callee(function, j)),
+/// A line of the C in atlas-api's types.
+fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, String> {
+    let calls: Vec<Call> = l
+        .calls
+        .iter()
+        .map(|c| Call {
+            name: c.name.clone(),
+            said: Some(said(&c.said)),
+            target: c.jump.as_ref().and_then(|j| callee(function, j)),
+        })
+        .collect();
+    let mut tokens = Vec::new();
+    for t in &l.tokens {
+        let kind = token_kind(t.kind)?;
+        // A call's token is the call of the same name.
+        let subject = if let Some(a) = t.global {
+            Some(Subject::Global { address: a })
+        } else if let Some((structure, offset)) = &t.field {
+            // ATL-23: a field is no local, whatever a local of its name is.
+            Some(Subject::Field {
+                structure: structure.clone(),
+                offset: *offset,
             })
-            .collect();
-        let mut tokens = Vec::new();
-        for t in &l.tokens {
-            let kind = token_kind(t.kind)?;
-            // A call's token is the call of the same name.
-            let subject = if let Some(a) = t.global {
-                Some(Subject::Global { address: a })
-            } else if let Some((structure, offset)) = &t.field {
-                // ATL-23: a field is no local, whatever a local of its name is.
-                Some(Subject::Field {
-                    structure: structure.clone(),
-                    offset: *offset,
-                })
-            } else if let Some(s) = &t.local {
-                Some(Subject::Local {
-                    storage: storage(s),
-                })
-            } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
-                Some(Subject::Type {
-                    name: t.text.trim().to_string(),
-                })
-            } else if kind == TokenKind::Function {
-                calls
-                    .iter()
-                    .position(|c| c.name == t.text)
-                    .map(|call| Subject::Call { call })
-            } else {
-                None
-            };
-            tokens.push(Token {
-                text: t.text.clone(),
-                kind,
-                said: t.said.as_ref().map(said),
-                subject,
-                value: t.value,
-            });
-        }
-        lines.push(CodeLine { tokens, calls });
+        } else if let Some(s) = &t.local {
+            Some(Subject::Local {
+                storage: storage(s),
+            })
+        } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
+            Some(Subject::Type {
+                name: t.text.trim().to_string(),
+            })
+        } else if kind == TokenKind::Function {
+            calls
+                .iter()
+                .position(|c| c.name == t.text)
+                .map(|call| Subject::Call { call })
+        } else {
+            None
+        };
+        tokens.push(Token {
+            text: t.text.clone(),
+            kind,
+            said: t.said.as_ref().map(said),
+            subject,
+            value: t.value,
+        });
     }
+    Ok(CodeLine { tokens, calls })
+}
+
+/// `function`'s C as decomp read it, with what the compiler inserted folded (ATL-24).
+pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<FunctionC, String> {
+    let lines = p
+        .lines
+        .iter()
+        .map(|l| c_line(function, l))
+        .collect::<Result<Vec<_>, String>>()?;
+    let folds = p
+        .folds
+        .iter()
+        .map(|f| {
+            Ok(atlas_api::Fold {
+                what: f.what.clone(),
+                line: c_line(function, &f.line)?,
+                at: f.at,
+                hidden: f.hidden.clone(),
+                dedent: f.dedent.clone(),
+                by: f.by,
+                slot: Some(storage(&f.slot)),
+                role: f.role.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(FunctionC {
         function: function.clone(),
         name: p.name.clone(),
@@ -158,6 +180,7 @@ pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<Func
             })
             .collect(),
         warnings: p.warnings.clone(),
+        folds,
     })
 }
 
@@ -365,6 +388,7 @@ pub fn menu(
                     label: source.cited.label.clone(),
                     pick: reading(&source.target)?,
                 },
+                role: None,
             })
         }
     };
@@ -417,6 +441,7 @@ pub fn global(g: &crate::globals::Proposal, source: Option<SourceLine>) -> Globa
                 access: a.access.clone(),
                 function: a.name.clone(),
                 at: a.at,
+                role: a.role.clone(),
             })
             .collect(),
         source,

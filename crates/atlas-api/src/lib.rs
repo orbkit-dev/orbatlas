@@ -148,6 +148,39 @@ pub struct FunctionC {
     /// The values of each variable the decompiler merged from several.
     #[serde(default)]
     pub values: Vec<MergedValue>,
+    /// What the compiler inserted, shown folded (ATL-24): display only, `lines` keeping every
+    /// line, so a token is still `(line, token)` of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folds: Vec<Fold>,
+}
+
+/// Code the compiler inserted, which the C shows folded into one line until it is clicked or
+/// View > Show compiler-inserted code shows it (ATL-24).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fold {
+    /// What it is: `stack protector`.
+    pub what: String,
+    /// The line shown in place of what it hides, drawn where line `at` of the C is.
+    pub line: CodeLine,
+    pub at: usize,
+    /// The lines of the C it hides, ascending.
+    pub hidden: Vec<usize>,
+    /// The lines shown `by` characters less indented while it is folded: the body of the compare
+    /// that guarded them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dedent: Vec<usize>,
+    #[serde(default)]
+    pub by: usize,
+    /// The local of the stack protector's slot, and what the frame's locals label it.
+    pub slot: Option<Storage>,
+    pub role: String,
+}
+
+impl Fold {
+    /// Whether it hides line `line` of the C.
+    pub fn hides(&self, line: usize) -> bool {
+        self.hidden.binary_search(&line).is_ok()
+    }
 }
 
 /// Token `token` of line `line` of the C of `function`, at the revision the C was read at.
@@ -303,6 +336,10 @@ pub struct CustomizeForm {
     pub uses: Vec<usize>,
     /// The source offered first.
     pub source: SourceLine,
+    /// What the compiler made it, where it did: `canary (compiler)`, the stack protector's slot
+    /// (ATL-24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

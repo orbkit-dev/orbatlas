@@ -153,8 +153,8 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     assert_eq!(status(h), "name set, citing reading libSceTiny.sprx 0x0");
 }
 
-/// The local at RAX from 0x54b of sceTinyPassesSecond named in Customize variable, from its
-/// token's menu, citing the code read at 0x54b.
+/// The local at RAX from 0x55b of sceTinyPassesSecond named in Customize variable, from its
+/// token's menu, citing the code read at 0x55b.
 fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     let row = listed(h, "1ZoQ5gVVHjk");
     click(h, &row);
@@ -162,7 +162,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
         h,
         &Storage::Register {
             register: "RAX".into(),
-            at: "0x54b".into(),
+            at: "0x55b".into(),
         },
     );
     h.query_all_by_label(&token)
@@ -173,7 +173,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     button(h, "Customize variable…");
     assert!(h.state().code.customize_open(), "the dialog did not open");
     type_into(h, "name", "atlas_local_0");
-    code_i_read(h, "0x54b");
+    code_i_read(h, "0x55b");
     let before = revision(h);
     button(h, "Apply");
     assert_eq!(revision(h), before + 1, "the local was not named");
@@ -188,7 +188,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     assert!(!has(h, &token), "the C still shows {token:?}");
     assert_eq!(
         status(h),
-        "the name of the local at RAX from 0x54b of 0x540 set · source: reading libSceTiny.sprx 0x54b"
+        "the name of the local at RAX from 0x55b of 0x550 set · source: reading libSceTiny.sprx 0x55b"
     );
 }
 
@@ -210,7 +210,7 @@ fn walk(h: &mut Harness<'_, AtlasUi>) {
     name_the_function(h);
     name_the_local(h);
     let before = revision(h);
-    name_the_structure(h, "0x630");
+    name_the_structure(h, "0x640");
     assert_eq!(revision(h), before + 1, "the structure was not named");
     assert_eq!(status(h), "set");
     assert!(has(h, "atlas_struct"), "the layouts do not show the name");

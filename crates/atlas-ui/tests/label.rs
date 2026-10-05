@@ -144,6 +144,7 @@ fn recording() -> Recording {
             warnings: vec![],
             banner: None,
             values: vec![],
+            folds: vec![],
         }],
         menus: vec![menu(1, "fn_1234"), menu(4, "sceTinyExported")],
         commands: vec![(label_edit(NAME), Ok(MESSAGE.into()))],
@@ -282,9 +283,9 @@ fn control_with_no_source_form_the_label_is_refused_on_its_source() {
 }
 
 /// Over the committed recording, made from atlas-app over tiny.c: a function recorded whole calls
-/// the unexported start fn_5f0, and the application's answer to naming it is recorded.
+/// the unexported start fn_600, and the application's answer to naming it is recorded.
 #[test]
-fn over_the_tiny_recording_fn_5f0_is_named_with_code_i_read() {
+fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
     let tiny = Fake::tiny().recording().clone();
     let (edit, answer) = tiny
         .commands
@@ -298,7 +299,7 @@ fn over_the_tiny_recording_fn_5f0_is_named_with_code_i_read() {
     else {
         unreachable!()
     };
-    assert_eq!(*address, 0x5f0);
+    assert_eq!(*address, 0x600);
     let open = |r: Recording| {
         let mut app = AtlasUi::new(Box::new(Fake::new(r)));
         app.sel.function = Some(function.clone());
@@ -307,7 +308,7 @@ fn over_the_tiny_recording_fn_5f0_is_named_with_code_i_read() {
         h
     };
     let name = |h: &mut Harness<'_, AtlasUi>, text: &str| {
-        right_click(h, "fn_5f0");
+        right_click(h, "fn_600");
         click(h, "Name it");
         assert!(has(h, "Name this function"), "no dialog");
         h.get_by_role_and_label(Role::TextInput, "name").click();
@@ -324,7 +325,7 @@ fn over_the_tiny_recording_fn_5f0_is_named_with_code_i_read() {
         h.get_by_role_and_label(Role::TextInput, "address").click();
         h.run_steps(1);
         h.get_by_role_and_label(Role::TextInput, "address")
-            .type_text("0x5f0");
+            .type_text("0x600");
         h.run_steps(2);
         h.query_all_by_role_and_label(Role::Button, "Apply")
             .next()

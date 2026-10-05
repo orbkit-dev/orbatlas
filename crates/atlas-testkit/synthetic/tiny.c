@@ -970,6 +970,46 @@ int32_t sceTinyStoresPair(uint64_t a, uint64_t b)
 	return sceTinyTakesPair(&p) + 1; /* not a tail call */
 }
 
+#if defined(TINY_CANARY) && defined(TINY_CLOCK_GETTIME)
+/* ATL-24: the stack protector as libkernel's sceKernelGetProcessTime has it, which the C folds
+ * into one line. The module exports its guard __stack_chk_guard and __stack_chk_fail, as libkernel
+ * does, and sceTinyCanary is written out as the compiler writes a protected function (atlas-testkit's
+ * canary.c is the compiler's own), so the rest of tiny.c is built without one: the guard stored at
+ * rbp-0x10 at entry, compared before the return, __stack_chk_fail and ud2. Built only with
+ * -DTINY_CANARY, which exports the three. */
+uint64_t __stack_chk_guard;
+
+__attribute__((noreturn)) void __stack_chk_fail(void)
+{
+	__builtin_trap();
+}
+
+__attribute__((naked)) int64_t sceTinyCanary(void)
+{
+	__asm__("pushq %rbp\n"
+		"movq %rsp, %rbp\n"
+		"pushq %rbx\n"
+		"subq $0x18, %rsp\n"
+		"leaq __stack_chk_guard(%rip), %rbx\n"
+		"leaq -0x20(%rbp), %rsi\n"
+		"movl $0xf, %edi\n"
+		"movq (%rbx), %rax\n"
+		"movq %rax, -0x10(%rbp)\n"
+		"callq clock_gettime\n"
+		"movq -0x18(%rbp), %rax\n"
+		"movq (%rbx), %rcx\n"
+		"cmpq -0x10(%rbp), %rcx\n"
+		"jne 1f\n"
+		"addq $0x18, %rsp\n"
+		"popq %rbx\n"
+		"popq %rbp\n"
+		"retq\n"
+		"1:\n"
+		"callq __stack_chk_fail\n"
+		"ud2\n");
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

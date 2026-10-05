@@ -244,16 +244,9 @@ impl GlobalDialog {
                     .show(ui, |ui| {
                         for a in &p.accesses {
                             ui.label(
-                                RichText::new(format!(
-                                    "{} +{} {} in {} at {:#x}",
-                                    a.access,
-                                    a.offset,
-                                    a.width.map_or("—".into(), |w| format!("{w}B")),
-                                    a.function,
-                                    a.at
-                                ))
-                                .font(t.mono(t.small))
-                                .color(t.muted),
+                                RichText::new(access_line(a))
+                                    .font(t.mono(t.small))
+                                    .color(t.muted),
                             );
                         }
                         if p.access_count > p.accesses.len() {
@@ -489,4 +482,21 @@ impl GlobalDialog {
         }
         Ok(out)
     }
+}
+
+/// A measured access as the dialog lists it, with what the compiler made it where it did (ATL-24):
+/// `read +0 8B in sceKernelGetProcessTime at 0x14d69 · stack protector`.
+pub fn access_line(a: &atlas_api::Access) -> String {
+    let mut out = format!(
+        "{} +{} {} in {} at {:#x}",
+        a.access,
+        a.offset,
+        a.width.map_or("—".into(), |w| format!("{w}B")),
+        a.function,
+        a.at
+    );
+    if let Some(role) = &a.role {
+        out.push_str(&format!(" · {role}"));
+    }
+    out
 }

@@ -49,7 +49,16 @@ impl Atlas for App {
         let (_, _, m) = self.local_menu(local)?;
         let f = &local.function;
         let (_, form) = code::menu(f, &m, |t| self.reading_pick(f, t)).map_err(unread)?;
-        form.ok_or_else(|| missing(format!("the local {} has no form", local.storage.words())))
+        let mut form = form
+            .ok_or_else(|| missing(format!("the local {} has no form", local.storage.words())))?;
+        // ATL-24: the frame's slot the compiler made a canary is labelled so.
+        form.role = self.c_of(f).ok().and_then(|c| {
+            c.folds
+                .into_iter()
+                .find(|x| x.slot.as_ref() == Some(&local.storage))
+                .map(|x| x.role)
+        });
+        Ok(form)
     }
 
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {

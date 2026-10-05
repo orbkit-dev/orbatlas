@@ -209,7 +209,7 @@ pub struct CToken {
 }
 
 impl CToken {
-    fn plain(kind: TokenKind, text: String, said: Option<Said>) -> CToken {
+    pub(crate) fn plain(kind: TokenKind, text: String, said: Option<Said>) -> CToken {
         CToken {
             kind,
             text,
@@ -394,6 +394,9 @@ pub struct Pseudo {
     /// The values of each variable decomp merged from several (ps4-abi ABI-156), which the tokens printing
     /// them refer to by index.
     pub values: Vec<MergedValue>,
+    /// What the compiler inserted that the C shows folded (ATL-24): display only, `lines` keeping
+    /// every line.
+    pub folds: Vec<crate::compiler::Fold>,
 }
 
 /// What of an image's annotations decomp is given and the C marks (ps4-abi decision-38).
@@ -950,6 +953,7 @@ fn pseudo(
         warnings: d.warnings.clone(),
         annotations: Vec::new(),
         values,
+        folds: Vec::new(),
     }
 }
 /// The C of `d`, as a person reads it: each function name and type told what it rests on
@@ -1028,6 +1032,7 @@ mod tests {
             warnings: Vec::new(),
             annotations: Vec::new(),
             values: Vec::new(),
+            folds: Vec::new(),
         }
     }
 

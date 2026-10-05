@@ -142,6 +142,10 @@ impl Customize {
                 ui.label(RichText::new("storage").color(t.muted));
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(self.form.local.storage.words()).color(t.soft));
+                    // ATL-24: the frame's slot the compiler made a canary.
+                    if let Some(role) = &self.form.role {
+                        ui.label(RichText::new(role).color(t.amber));
+                    }
                     ui.label(
                         RichText::new("(measured by decomp; not edited)")
                             .size(t.small)

@@ -30,7 +30,7 @@ use iced_x86::{
 use serde_json::Value;
 
 /// The instructions a listing decodes at most before it gives up on reaching an end.
-const LIMIT: usize = 4000;
+pub(crate) const LIMIT: usize = 4000;
 /// The longest string shown for an address, and the shortest that counts as one.
 const STRING_MAX: usize = 160;
 const STRING_MIN: usize = 4;
@@ -228,7 +228,7 @@ fn at(s: &Option<String>) -> Option<u64> {
 }
 
 /// The direct target of a branch or call, if it has one.
-fn direct_target(insn: &Instruction) -> Option<u64> {
+pub(crate) fn direct_target(insn: &Instruction) -> Option<u64> {
     matches!(
         insn.op0_kind(),
         OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
@@ -405,7 +405,11 @@ pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line
 }
 
 /// Every instruction of `[start, end)`, decoded linearly.
-fn decode_range(image: &Image, start: u64, end: u64) -> Result<Vec<Instruction>, String> {
+pub(crate) fn decode_range(
+    image: &Image,
+    start: u64,
+    end: u64,
+) -> Result<Vec<Instruction>, String> {
     let bytes = image
         .bytes_from(start)
         .map_err(|e| format!("{start:#x}: {e}"))?;

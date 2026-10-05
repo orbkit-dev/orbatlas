@@ -74,6 +74,10 @@ pub struct Access {
     /// The function making it, by its name.
     pub function: String,
     pub at: u64,
+    /// What the compiler made it, where it did: `stack protector`, a read of the guard by the
+    /// stack protector of its function (ATL-24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 /// What selecting a global proposes, nothing changed: the range a structure over it covers and
