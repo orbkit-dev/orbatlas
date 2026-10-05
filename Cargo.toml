@@ -21,6 +21,8 @@ egui_kittest = { version = "0.36", features = ["wgpu", "snapshot"] }
 # eframe's own winit, for the macOS window's edited dot and its menu (ATL-20); no feature of its own.
 winit = { version = "0.30", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# ATL-33: the guide's screenshots written as palette PNGs (image's own encoder writes no palette).
+png = "0.18"
 
 # ATL-26: the tests run optimised. They generate the headers, the manual pages and the site from the
 # whole of the reference data and measure modules in emulation, which unoptimised took hours. Every

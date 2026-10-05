@@ -1,4 +1,6 @@
-# orbatlas — architecture (proposal, 2026-09-30)
+# orbatlas — architecture
+
+How to use orbatlas is [the user's guide](guide/README.md); this page is how it is built.
 
 orbatlas measures a platform's API from its own binaries, lets a person name what a measurement
 cannot give, with the evidence beside every field, and generates the headers. It is the tool half of
@@ -31,7 +33,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    it draws arrives as atlas-api's types, and what it changes leaves as atlas-api's commands.
 2. **atlas-api depends on nothing of ours.** It is types plus one trait, `Atlas`: queries (what a
    view shows) and commands (an edit, a save). The one application API, the successor of
-   `docs/serve-api.md`.
+   ps4-abi's `docs/serve-api.md`.
 3. **atlas-app is the only crate that joins the domain crates.** It implements `Atlas` and owns the
    editing model: the session, revisions, one path for every edit (ps4-abi's abi-session).
 4. **Domain crates never depend on atlas-app, atlas-api or a front end.** atlas-probe depends on
@@ -76,9 +78,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 ## The front end (atlas-ui, egui)
 
 - **Views in containers.** Every view is a dockable tab of egui_dock: functions, code (listing /
-  C), steps, evidence, manual, header (docs/preview.md), layouts, module state, constants,
-  experiments. The user arranges them, and the arrangement is saved per viewer. orbatlas ships a
-  **default layout**: a suggestion, not a constraint.
+  C), steps, evidence, manual, FreeBSD's page, header (docs/preview.md), layouts, module state,
+  constants, project. The user arranges them, and the arrangement is saved per viewer. orbatlas
+  ships a **default layout** (ATL-32, `atlas_ui::default_layout`): a suggestion, not a constraint.
 - **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
   current subject, and every view shows its side of that subject. No view reaches into another.
 - **No keyboard-only features.** Everything is reachable with the mouse: a menu bar, context
@@ -100,12 +102,16 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **API:** the recordings are the contract. atlas-app must still produce every recorded answer,
   and atlas-fake must answer every query and command.
 - **Front end:** egui_kittest drives atlas-ui over atlas-fake by accessibility labels (right click
-  a token, Esc, the menu is gone) and compares snapshots. Every check has a control that fails when
-  what it tests is taken away.
+  a token, Esc, the menu is gone). Every check has a control that fails when what it tests is
+  taken away. atlas-ui's tests/guide.rs draws the user's guide's screenshots over tiny's
+  recordings in the default layout; `cargo xtask screenshots` writes them into docs/guide/img/,
+  and every other run holds the committed images to what it draws, pixel for pixel (ATL-33).
 - **orbdata's gate**, not orbatlas's: that the data reproduces from the store with the pinned
   orbatlas.
 
 ## Order of work
+
+The order the work was done in; every step is done.
 
 1. **The front end first, on atlas-fake.** ps4-abi's serve front end is the specification: the
    canvas boards and its features. It gets the overhaul above. The recordings come from ps4-abi's

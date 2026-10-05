@@ -156,7 +156,7 @@ pub fn require(tool: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn cargo() -> String {
+pub fn cargo() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }
 

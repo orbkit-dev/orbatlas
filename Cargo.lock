@@ -331,6 +331,7 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "image",
+ "png",
  "ron",
  "serde",
  "winit",

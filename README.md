@@ -7,6 +7,11 @@ at its root, such as [orbdata](https://github.com/orbkit-dev/orbdata). The binar
 measured from live in your **store**, outside every repository. orbatlas is the tool half of ps4-abi,
 split out of it.
 
+**[The user's guide](docs/guide/README.md)** takes you through it step by step, one panel at a
+time, with screenshots the tests draw: [getting started](docs/guide/getting-started.md), then the
+project, the functions, the steps, the code, the evidence, the manual, the header and its live
+preview, layouts and module state, constants, globals, jobs, saving, and what is generated.
+
 ## What it needs
 
 - [rustup](https://rustup.rs). `rust-toolchain.toml` pins the compiler, and rustup installs it on
@@ -32,7 +37,8 @@ split out of it.
 test a process, the test binaries side by side), and then the doc tests; arguments after it go to
 `cargo nextest run`. `cargo test --workspace` runs the same tests one binary after another, more
 slowly. A missing input fails a test; it is never skipped. The tests that read your store are run
-by `ORBATLAS_STORE=<store> cargo xtask store-tests`.
+by `ORBATLAS_STORE=<store> cargo xtask store-tests`. `cargo xtask screenshots` draws the user's
+guide's images again (docs/guide/img/); every other run holds them to what the tests draw.
 
 ## The configuration file
 
@@ -56,6 +62,7 @@ manifest of every file. Make one and fill it with atlas-cli:
 cargo run --release -p atlas-cli -- store init <store>     # also names it in config.toml
 cargo run --release -p atlas-cli -- store add-firmware <dump> --platform ps4 --firmware 11.00
 cargo run --release -p atlas-cli -- store add-callers <dir> [--id <id>]
+cargo run --release -p atlas-cli -- store add-hardware <log>
 cargo run --release -p atlas-cli -- store list | verify | path
 ```
 
@@ -70,7 +77,8 @@ cargo run --release -p orbatlas -- <orbdata> --library libkernel
 ```
 
 `--library <name>` chooses the library open first (else the first one `names/` names);
-`--no-window` prints what the window would show first and exits. The Store menu adds a firmware's
+`--no-window` prints what the window would show first and exits. [The user's
+guide](docs/guide/README.md) shows every panel. The Store menu adds a firmware's
 dump or a title to the store, Library > Measure… measures a library of the store, and a note that
 measured/ was made with another measuring digest offers Regenerate, each with its progress and
 Cancel ([docs/measure.md](docs/measure.md)). Each runs in the project as atlas-cli runs it.
@@ -119,10 +127,14 @@ ORBATLAS_SPIKE_DIR=<dir holding recording.json> cargo run -p atlas-ui --example 
 ```
 
 `ORBATLAS_SPIKE_DIR` defaults to `~/.cache/orbatlas-spike`. `ORBATLAS_STORE=<store> cargo xtask
-record-spike` records them from the pinned reference data over a store.
+record-spike` records them from the pinned reference data over a store; that recording holds the
+console's code and never leaves your machine. `cargo xtask record` makes atlas-fake's committed
+recordings from atlas-app over the synthetic project built from tiny.c (`--check` compares), and
+the tests and the guide's screenshots run over those.
 
 ## Documentation
 
+- [docs/guide/](docs/guide/README.md): the user's guide.
 - [docs/architecture.md](docs/architecture.md): the layers, what may depend on what, the API and the
   front end.
 - [docs/project-file.md](docs/project-file.md): `orbatlas.toml`, the store and opening a project.

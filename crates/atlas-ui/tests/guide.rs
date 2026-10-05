@@ -1,0 +1,824 @@
+//! ATL-33: the user's guide's screenshots (docs/guide/img/), each made here by egui_kittest over
+//! atlas-fake's recordings of the synthetic project (tiny.c: no code of Sony's), in the default
+//! layout (ATL-32), at the window's default size. `cargo xtask screenshots` writes them; every
+//! other run holds the committed images to what the tests draw, pixel for pixel. A page that shows
+//! an image nobody makes, an image no page shows, and a guide whose text names a NID, an address
+//! or an sce function tiny's recordings do not hold all fail. Every check with its control.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use atlas_api::{FunctionId, Subject, TokenAt};
+use atlas_fake::Fake;
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui::Key;
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::Harness;
+use support::harness_of;
+
+/// Set to `write` by `cargo xtask screenshots`: the images are written, not compared.
+const WRITE: &str = "ORBATLAS_SCREENSHOTS";
+
+type H = Harness<'static, AtlasUi>;
+
+fn guide() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide")
+}
+
+fn img() -> PathBuf {
+    guide().join("img")
+}
+
+// ---- the recordings: tiny's, and tiny's made stale (ATL-12). Nothing else is ever opened here.
+
+fn tiny() -> Fake {
+    Fake::tiny()
+}
+
+/// tiny's answers with the project and the jobs of tiny's project made stale: the digest note, a
+/// library of the store not measured, and the jobs that set them right, over views that show tiny.
+fn stale() -> Fake {
+    let s = Fake::stale().recording().clone();
+    let mut r = Fake::tiny().recording().clone();
+    r.recorded_from = s.recorded_from;
+    r.project = s.project;
+    r.progress = s.progress;
+    r.jobs = s.jobs;
+    Fake::new(r)
+}
+
+/// A function of tiny's by the name its C or its list shows.
+fn named(name: &str) -> FunctionId {
+    let fake = tiny();
+    let r = fake.recording();
+    r.c.iter()
+        .find(|c| c.name == name)
+        .map(|c| c.function.clone())
+        .or_else(|| {
+            r.functions
+                .iter()
+                .find(|(_, n)| n == name)
+                .map(|(f, _)| f.clone())
+        })
+        .unwrap_or_else(|| panic!("tiny has no function {name}"))
+}
+
+/// The first token of `function`'s C labelled `text` whose subject `pick` takes.
+fn token(function: &FunctionId, text: &str, pick: impl Fn(&Subject) -> bool) -> TokenAt {
+    let fake = tiny();
+    let c = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| &c.function == function)
+        .expect("its C");
+    c.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens.iter().enumerate().find_map(|(j, t)| {
+                (t.text == text && t.subject.as_ref().is_some_and(&pick)).then(|| TokenAt {
+                    function: function.clone(),
+                    line: i,
+                    token: j,
+                })
+            })
+        })
+        .unwrap_or_else(|| panic!("no token {text}"))
+}
+
+// ---- the window and what a person does in it.
+
+/// The window over `fake` in the default layout, `function` selected.
+fn window(fake: Fake, function: Option<FunctionId>) -> H {
+    let mut app = AtlasUi::new(Box::new(fake));
+    if let Some(f) = function {
+        app.sel.function = Some(f);
+    }
+    let mut h = harness_of(app);
+    h.run_steps(4);
+    h
+}
+
+fn show(h: &mut H, tab: Tab) {
+    h.state_mut().show_tab(tab);
+    h.run_steps(4);
+}
+
+fn button(h: &mut H, label: &str) {
+    h.query_all_by_role_and_label(Role::Button, label)
+        .next()
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .click();
+    h.run_steps(4);
+}
+
+/// A menu's item by its title, its key's words beside it or not.
+fn item(h: &mut H, title: &str) {
+    h.query_all_by_label_contains(title)
+        .find(|n| n.accesskit_node().role() == Role::Button)
+        .unwrap_or_else(|| panic!("no item {title:?}"))
+        .click();
+    h.run_steps(4);
+}
+
+fn click(h: &mut H, label: &str) {
+    h.query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("no {label:?} drawn"))
+        .click();
+    h.run_steps(4);
+}
+
+/// The pointer rested on the first node of the C labelled `label`, past the card's delay.
+fn rest_on(h: &mut H, label: &str) {
+    let code = h
+        .state()
+        .tab_rect(Tab::Code)
+        .expect("the C is in the layout");
+    h.query_all_by_label(label)
+        .find(|n| code.contains_rect(n.rect()))
+        .unwrap_or_else(|| panic!("no {label:?} drawn in the C"))
+        .hover();
+    h.run_steps(32);
+}
+
+/// `tab`'s view scrolled down by the wheel, `points` in all, as a person scrolls it.
+fn scroll(h: &mut H, tab: Tab, points: f32) {
+    let rect = h.state().tab_rect(tab).expect("the tab is in the layout");
+    h.hover_at(rect.center());
+    h.run_steps(1);
+    for _ in 0..(points / 40.0).ceil() as usize {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -40.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    h.run_steps(4);
+}
+
+/// The left column dragged wider, as a person drags its separator: the layout stays the default.
+fn widen_left(h: &mut H, fraction: f32) {
+    let tree = h.state_mut().dock.main_surface_mut();
+    if let egui_dock::Node::Horizontal(split) = &mut tree[egui_dock::NodeIndex::root()] {
+        split.fraction = fraction;
+    }
+    h.run_steps(4);
+}
+
+/// The token selected and its menu opened, as Enter opens it.
+fn menu_of(h: &mut H, at: TokenAt) {
+    h.state_mut().sel.token = Some(at);
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert!(h.state().code.menu_open(), "no menu");
+}
+
+fn type_into(h: &mut H, field: &str, text: &str) {
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field)
+        .type_text(text);
+    h.run_steps(3);
+}
+
+// ---- the screenshots, in the order the guide shows them.
+
+fn s_window() -> H {
+    window(tiny(), Some(named("sceTinyTakesPath")))
+}
+
+fn s_project() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Project);
+    h
+}
+
+fn s_functions_set() -> H {
+    let mut h = s_project();
+    button(&mut h, "tiny");
+    h
+}
+
+fn s_digest_note() -> H {
+    let mut h = window(stale(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Project);
+    h
+}
+
+fn s_store_add_firmware() -> H {
+    let mut h = window(stale(), Some(named("sceTinyTakesPath")));
+    button(&mut h, "Store");
+    button(&mut h, "Add firmware…");
+    type_into(&mut h, "dump directory", "../dump");
+    type_into(&mut h, "firmware", "9.00");
+    h
+}
+
+fn s_measure() -> H {
+    let mut h = window(stale().paced(30), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Project);
+    button(&mut h, "Library");
+    button(&mut h, "Measure…");
+    type_into(&mut h, "library", "libSceTinyCaller");
+    button(&mut h, "Start");
+    h.run_steps(70);
+    h
+}
+
+fn s_steps_take() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyPassesSecond")));
+    show(&mut h, Tab::Steps);
+    h
+}
+
+fn s_steps_fill_in() -> H {
+    let mut h = s_steps_take();
+    button(&mut h, "step name");
+    button(&mut h, "Fill in");
+    scroll(&mut h, Tab::Steps, 600.0);
+    let steps = h
+        .state()
+        .tab_rect(Tab::Steps)
+        .expect("the steps are in the layout");
+    assert!(
+        steps.contains_rect(h.get_by_label("change name").rect()),
+        "Fill in is not drawn"
+    );
+    h
+}
+
+fn s_evidence() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Steps);
+    button(&mut h, "step name");
+    h
+}
+
+fn s_code_summary() -> H {
+    window(tiny(), Some(named("fn_ba0")))
+}
+
+fn s_code_listing() -> H {
+    let mut h = window(tiny(), Some(named("pl1SObUN+Jg")));
+    button(&mut h, "the listing");
+    h
+}
+
+fn s_token_menu() -> H {
+    let f = named("pl1SObUN+Jg");
+    let mut h = window(tiny(), Some(f.clone()));
+    menu_of(
+        &mut h,
+        token(&f, "sceTinyTakesMode", |s| {
+            matches!(s, Subject::Call { .. })
+        }),
+    );
+    h
+}
+
+fn s_call_card() -> H {
+    let mut h = window(tiny(), Some(named("pl1SObUN+Jg")));
+    rest_on(&mut h, "sceTinyTakesBuffer");
+    h
+}
+
+fn s_followed() -> H {
+    let mut h = s_token_menu();
+    button(&mut h, "Follow it");
+    h
+}
+
+fn s_type_card() -> H {
+    let mut h = window(tiny(), Some(named("0s75ZeJXMU0")));
+    rest_on(&mut h, "TinyPair");
+    h
+}
+
+fn s_passed() -> H {
+    let f = named("sceTinyPassesFunction");
+    let mut h = window(tiny(), Some(f.clone()));
+    menu_of(
+        &mut h,
+        token(&f, "fn_ac0", |s| matches!(s, Subject::Call { .. })),
+    );
+    h
+}
+
+fn s_customize() -> H {
+    let f = named("sceTinyPassesSecond");
+    let mut h = window(tiny(), Some(f.clone()));
+    menu_of(
+        &mut h,
+        token(&f, "iVar1", |s| matches!(s, Subject::Local { .. })),
+    );
+    item(&mut h, "Customize variable…");
+    h
+}
+
+fn s_palette() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::K);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::TextInput, "command")
+        .type_text("the");
+    h.run_steps(4);
+    h
+}
+
+fn s_canary_folded() -> H {
+    window(tiny(), Some(named("sceTinyCanary")))
+}
+
+fn s_canary_compiler() -> H {
+    let mut h = s_canary_folded();
+    button(&mut h, "View");
+    button(&mut h, "Show compiler-inserted code");
+    h
+}
+
+fn s_freebsd() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Freebsd);
+    h
+}
+
+fn s_header() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Header);
+    h
+}
+
+fn s_layouts() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::Layouts);
+    click(&mut h, "TinyObject");
+    h
+}
+
+fn s_module_state() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    show(&mut h, Tab::ModuleState);
+    widen_left(&mut h, 0.5);
+    click(&mut h, "0x10024 .. 0x1002c");
+    h
+}
+
+fn s_constants() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
+    show(&mut h, Tab::Constants);
+    button(&mut h, "clock_gettime · arg 0");
+    h
+}
+
+fn s_make_set() -> H {
+    let mut h = s_constants();
+    button(&mut h, "Bind to set…");
+    h
+}
+
+fn s_name_it() -> H {
+    let f = named("sceTinyDeviceSize");
+    let mut h = window(tiny(), Some(f.clone()));
+    menu_of(
+        &mut h,
+        token(&f, "xRam0000000000010068", |s| {
+            matches!(s, Subject::Global { .. })
+        }),
+    );
+    button(&mut h, "Name it…");
+    h
+}
+
+fn s_quit() -> H {
+    let mut h = s_steps_take();
+    button(&mut h, "step name: Take sceTinyPassesSecond");
+    button(&mut h, "File");
+    item(&mut h, "Quit");
+    h
+}
+
+/// How a screenshot is made: the window, brought to what it shows.
+type Make = fn() -> H;
+
+/// Every screenshot: its file's name under docs/guide/img/, and how it is made.
+const SHOTS: &[(&str, Make)] = &[
+    ("window", s_window),
+    ("palette", s_palette),
+    ("project", s_project),
+    ("functions-set", s_functions_set),
+    ("digest-note", s_digest_note),
+    ("store-add-firmware", s_store_add_firmware),
+    ("measure", s_measure),
+    ("steps-take", s_steps_take),
+    ("steps-fill-in", s_steps_fill_in),
+    ("evidence", s_evidence),
+    ("code-summary", s_code_summary),
+    ("code-listing", s_code_listing),
+    ("token-menu", s_token_menu),
+    ("call-card", s_call_card),
+    ("followed", s_followed),
+    ("type-card", s_type_card),
+    ("passed", s_passed),
+    ("customize", s_customize),
+    ("canary-folded", s_canary_folded),
+    ("canary-compiler", s_canary_compiler),
+    ("freebsd", s_freebsd),
+    ("header", s_header),
+    ("layouts", s_layouts),
+    ("module-state", s_module_state),
+    ("constants", s_constants),
+    ("make-set", s_make_set),
+    ("name-it", s_name_it),
+    ("quit", s_quit),
+];
+
+// ---- the images: drawn, written, compared.
+
+/// The image as committed: a palette PNG of the 256 colours the window draws most, every other
+/// colour (an edge of a glyph) drawn as the nearest of them, at the best compression. The same
+/// pixels are the same bytes, and a guide of a few dozen windows stays a few megabytes.
+fn png(image: &image::RgbaImage) -> Vec<u8> {
+    use std::collections::HashMap;
+    let rgb = image::DynamicImage::ImageRgba8(image.clone()).to_rgb8();
+    let mut count: HashMap<[u8; 3], usize> = HashMap::new();
+    for p in rgb.pixels() {
+        *count.entry(p.0).or_default() += 1;
+    }
+    let mut colours: Vec<([u8; 3], usize)> = count.into_iter().collect();
+    colours.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let palette: Vec<[u8; 3]> = colours.iter().take(256).map(|(c, _)| *c).collect();
+    let distance = |a: [u8; 3], b: [u8; 3]| -> i32 {
+        (0..3)
+            .map(|i| (a[i] as i32 - b[i] as i32).pow(2))
+            .sum::<i32>()
+    };
+    let index: HashMap<[u8; 3], u8> = colours
+        .iter()
+        .map(|(c, _)| {
+            let nearest = (0..palette.len())
+                .min_by_key(|&i| (distance(*c, palette[i]), i))
+                .unwrap_or(0);
+            (*c, nearest as u8)
+        })
+        .collect();
+    let data: Vec<u8> = rgb.pixels().map(|p| index[&p.0]).collect();
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, rgb.width(), rgb.height());
+        encoder.set_color(png::ColorType::Indexed);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_palette(palette.concat());
+        encoder.set_compression(png::Compression::High);
+        let mut writer = encoder.write_header().expect("the PNG's header");
+        writer.write_image_data(&data).expect("the PNG is encoded");
+    }
+    bytes
+}
+
+/// Every screenshot drawn now, by its name, as its PNG's pixels.
+fn drawn() -> Vec<(String, image::RgbImage)> {
+    SHOTS
+        .iter()
+        .map(|(name, make)| {
+            let mut h = make();
+            let image = h.render().expect("wgpu renders the window");
+            let rgb = image::load_from_memory(&png(&image))
+                .expect("the PNG decodes")
+                .to_rgb8();
+            (name.to_string(), rgb)
+        })
+        .collect()
+}
+
+/// The PNGs of `dir`, by name without `.png`.
+fn pngs(dir: &Path) -> BTreeSet<String> {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(|e| e.ok())
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_str()
+                        .and_then(|n| n.strip_suffix(".png"))
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Where the images of `dir` are not what is drawn: one missing, one of other pixels, one that no
+/// screenshot makes.
+fn differences(shots: &[(String, image::RgbImage)], dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for (name, rgb) in shots {
+        let path = dir.join(format!("{name}.png"));
+        match image::open(&path) {
+            Err(e) => found.push(format!("img/{name}.png: {e}")),
+            Ok(committed) => {
+                let committed = committed.to_rgb8();
+                if committed.dimensions() != rgb.dimensions() {
+                    found.push(format!(
+                        "img/{name}.png is {:?}, drawn {:?}",
+                        committed.dimensions(),
+                        rgb.dimensions()
+                    ));
+                } else {
+                    let n = committed
+                        .pixels()
+                        .zip(rgb.pixels())
+                        .filter(|(a, b)| a != b)
+                        .count();
+                    if n > 0 {
+                        found.push(format!("img/{name}.png: {n} pixel(s) differ"));
+                    }
+                }
+            }
+        }
+    }
+    let made: BTreeSet<String> = shots.iter().map(|(n, _)| n.clone()).collect();
+    for extra in pngs(dir).difference(&made) {
+        found.push(format!("img/{extra}.png is made by no screenshot"));
+    }
+    found
+}
+
+/// The screenshots written into `dir`, and every PNG no screenshot makes removed.
+fn write(dir: &Path) {
+    std::fs::create_dir_all(dir).expect("docs/guide/img");
+    let mut made = BTreeSet::new();
+    for (name, make) in SHOTS {
+        let mut h = make();
+        let image = h.render().expect("wgpu renders the window");
+        let path = dir.join(format!("{name}.png"));
+        std::fs::write(&path, png(&image)).expect("the image is written");
+        made.insert(name.to_string());
+    }
+    for extra in pngs(dir).difference(&made) {
+        std::fs::remove_file(dir.join(format!("{extra}.png"))).expect("a stale image removed");
+    }
+}
+
+/// A fresh directory under the system's temp dir, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("orbatlas-guide-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The committed images are what the tests draw, every one, and nothing else is there
+/// (`cargo xtask screenshots` writes them). The controls: the same images with one removed, one
+/// replaced by another's and one added each fail.
+#[test]
+fn the_guide_s_images_are_what_the_tests_draw() {
+    if std::env::var(WRITE).as_deref() == Ok("write") {
+        write(&img());
+    }
+    let shots = drawn();
+    let found = differences(&shots, &img());
+    assert!(
+        found.is_empty(),
+        "docs/guide/img/ is not what the tests draw (cargo xtask screenshots writes it):\n{}",
+        found.join("\n")
+    );
+
+    let copy = |skip: &str| {
+        let scratch = Scratch::new();
+        for name in pngs(&img()) {
+            if name != skip {
+                let file = format!("{name}.png");
+                std::fs::copy(img().join(&file), scratch.0.join(&file)).expect("copied");
+            }
+        }
+        scratch
+    };
+    let (first, second) = (&shots[0].0, &shots[1].0);
+    let removed = copy(first);
+    assert_eq!(
+        differences(&shots, &removed.0)
+            .iter()
+            .filter(|d| d.starts_with(&format!("img/{first}.png: ")))
+            .count(),
+        1,
+        "a removed image passes"
+    );
+    let replaced = copy("");
+    std::fs::copy(
+        img().join(format!("{second}.png")),
+        replaced.0.join(format!("{first}.png")),
+    )
+    .expect("copied");
+    assert_eq!(
+        differences(&shots, &replaced.0),
+        vec![format!("img/{first}.png: {} pixel(s) differ", {
+            let a = &shots[0].1;
+            let b = &shots[1].1;
+            a.pixels().zip(b.pixels()).filter(|(x, y)| x != y).count()
+        })],
+    );
+    let added = copy("");
+    std::fs::copy(
+        img().join(format!("{first}.png")),
+        added.0.join("unmade.png"),
+    )
+    .expect("copied");
+    assert_eq!(
+        differences(&shots, &added.0),
+        vec!["img/unmade.png is made by no screenshot".to_string()]
+    );
+}
+
+// ---- the pages.
+
+/// Every page of the guide, by its file name, with its text.
+fn pages() -> Vec<(String, String)> {
+    let mut pages: Vec<(String, String)> = std::fs::read_dir(guide())
+        .expect("docs/guide")
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .map(|p| {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let text = std::fs::read_to_string(&p).expect("a page reads");
+            (name, text)
+        })
+        .collect();
+    pages.sort();
+    pages
+}
+
+/// The images a page shows: each `](img/<name>.png)`, by name.
+fn shown(text: &str) -> Vec<String> {
+    text.split("](img/")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(".png)").map(|(n, _)| n.to_string()))
+        .collect()
+}
+
+/// What is wrong between the pages and the images: an image a page shows that is not in `dir` or
+/// no screenshot makes, and a screenshot no page shows.
+fn unmatched(pages: &[(String, String)], dir: &Path) -> Vec<String> {
+    let made: BTreeSet<&str> = SHOTS.iter().map(|(n, _)| *n).collect();
+    let there = pngs(dir);
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (page, text) in pages {
+        for name in shown(text) {
+            if !there.contains(&name) {
+                found.push(format!("{page} shows img/{name}.png, which is not there"));
+            } else if !made.contains(name.as_str()) {
+                found.push(format!(
+                    "{page} shows img/{name}.png, which no screenshot makes"
+                ));
+            }
+            seen.insert(name);
+        }
+    }
+    for name in made {
+        if !seen.contains(name) {
+            found.push(format!("no page shows img/{name}.png"));
+        }
+    }
+    found
+}
+
+/// Every image a page shows is there and made by a screenshot, and every screenshot is shown. The
+/// controls: a page showing an image that is not there, and the guide without the page that shows
+/// the quit dialog, each fail.
+#[test]
+fn every_image_a_page_shows_is_there_and_every_screenshot_is_shown() {
+    let pages = pages();
+    assert!(pages.len() > 5, "the guide's pages: {pages:?}");
+    let found = unmatched(&pages, &img());
+    assert!(found.is_empty(), "{}", found.join("\n"));
+
+    let mut planted = pages.clone();
+    planted.push(("planted.md".into(), "![gone](img/gone.png)".into()));
+    assert_eq!(
+        unmatched(&planted, &img()),
+        vec!["planted.md shows img/gone.png, which is not there".to_string()]
+    );
+    let saving = pages
+        .iter()
+        .position(|(_, t)| shown(t).contains(&"quit".to_string()))
+        .expect("a page shows the quit dialog");
+    let mut without = pages.clone();
+    without.remove(saving);
+    assert!(
+        unmatched(&without, &img()).contains(&"no page shows img/quit.png".to_string()),
+        "the quit dialog is shown by no page and passes"
+    );
+}
+
+// ---- nothing of Sony's.
+
+/// The words of `text` that look like what only a console's binaries hold, a NID, an address or
+/// an sce function, and that neither of tiny's recordings holds.
+fn not_tiny(text: &str) -> Vec<String> {
+    let held = |w: &str| atlas_fake::TINY.contains(w) || atlas_fake::STALE.contains(w);
+    let mut found = Vec::new();
+    for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || "+-_".contains(c))) {
+        let word = word.trim_matches('-');
+        let chars: Vec<char> = word.chars().collect();
+        let nid = chars.len() == 11
+            && chars
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '-')
+            && chars.iter().any(|c| c.is_ascii_alphabetic())
+            && (chars.iter().any(|c| c.is_ascii_digit() || *c == '+')
+                || (chars[1..].iter().any(|c| c.is_ascii_uppercase())
+                    && chars.iter().any(|c| c.is_ascii_lowercase())));
+        let address = word
+            .strip_prefix("0x")
+            .is_some_and(|h| h.len() >= 4 && h.chars().all(|c| c.is_ascii_hexdigit()));
+        let sce = word
+            .strip_prefix("sce")
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()));
+        if (nid || address || sce) && !held(word) {
+            found.push(word.to_string());
+        }
+    }
+    found
+}
+
+/// The guide's text names no NID, address or sce function that tiny's recordings do not hold. The
+/// control: a NID, an address and an sce function of no recording are each found, and tiny's own
+/// pass.
+#[test]
+fn the_guide_names_nothing_tiny_does_not_hold() {
+    let mut found = Vec::new();
+    for (page, text) in pages() {
+        for word in not_tiny(&text) {
+            found.push(format!("{page}: {word}"));
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    assert_eq!(
+        not_tiny("sceKernelNothing reads 0x7ffe1234 for qQ3xYz9+AbC; sceTinyTakesPath is MJ0kZzetO8g at 0x10068"),
+        vec!["sceKernelNothing", "0x7ffe1234", "qQ3xYz9+AbC"]
+    );
+}
+
+/// What in `source` reaches a recording other than tiny's: the spike's (Sony's code, decompiled)
+/// or any file.
+fn other_recordings(source: &str) -> Vec<&'static str> {
+    [
+        concat!("load", "_spike"),
+        concat!("Fake::", "load("),
+        concat!("spike", "_dir"),
+        concat!("recording", "_path"),
+        concat!("support::", "fake("),
+        concat!("support::", "app("),
+        concat!("support::", "harness("),
+    ]
+    .into_iter()
+    .filter(|w| source.contains(w))
+    .collect()
+}
+
+/// The screenshots are made over tiny's recordings alone: this file opens no other, and both are
+/// recorded from atlas-app over tiny.c. The control: a source that loads the spike's is caught.
+#[test]
+fn the_screenshots_are_made_over_tiny_alone() {
+    assert_eq!(
+        other_recordings(include_str!("guide.rs")),
+        Vec::<&str>::new()
+    );
+    for r in [Fake::tiny(), Fake::stale()] {
+        let from = &r.recording().recorded_from;
+        assert!(from.contains("atlas_app::tiny"), "{from}");
+    }
+    assert_eq!(
+        other_recordings(concat!("let f = Fake::", "load", "_spike();")),
+        vec![concat!("load", "_spike")]
+    );
+}

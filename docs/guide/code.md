@@ -1,0 +1,133 @@
+# The code
+
+The C tab, in the centre, shows the selected function's code. Every token in it can be selected,
+and every token has a menu.
+
+## The C and the listing
+
+![fn_ba0's C, under its summary card](img/code-summary.png)
+
+The head of the tab has **the C** and **the listing** (also **View > The C** and
+**View > The listing**), then **back**, then what the code is: `Ghidra's C`, the library and the
+function, and a mark saying how far the function is ([The steps](steps.md)). The C is Ghidra's
+decompiler's, told everything names/ and annotations/ say about the image: the prototypes, the
+locals, the structures, the sets. When you name something, the C changes with it.
+
+![pl1SObUN+Jg's listing: addresses, instructions, the strings they load](img/code-listing.png)
+
+The listing is the function's instructions, each at its address, with the string a load reaches
+beside it, and each call by the callee's name.
+
+To work with the code:
+
+- **Click** a token to select it. The arrows move the selection (to the previous or next token, or
+  the line above or below).
+- **Drag** to select text. **⌘C** copies it as it is shown, and **⌘A** selects the whole function.
+- **⌘F** (**Edit > Find…**) opens a find bar over the code, which counts what it finds. Esc closes it.
+
+## The summary card
+
+Above the C is the function's **summary**: facts read from its code, each a link. Click the
+summary's title to fold it.
+
+- **globals written** (from measured/), each with the addresses that write it;
+- **strings** the function loads, each with where it is loaded;
+- **may not return**: a call after which the compiler put no return (`exit` above);
+- **reached by**: the functions of this image that call it, or that pass it to another function
+  (above, sceTinyDeviceSize passes fn_ba0 to `pthread_once`).
+
+Clicking a string or a global selects its line. Clicking a function follows to it, and **back**
+returns.
+
+## The token menu
+
+![A call's menu: Show the declaration, Follow it, Copy](img/token-menu.png)
+
+Right-click a token, or select it and press Enter, to open its menu. The menu offers what can be
+done with that kind of token, each item with what it would do in small type:
+
+- a **call**: Show the declaration (the call card), Follow it, Copy;
+- a **local**: Customize variable…, Name this value only (where the local merges several values),
+  Show every use, Copy;
+- a **global**: Name it…, a **Take** for each name proposed for it ([Globals](globals.md)), Copy;
+- every token: **Copy line**, **Copy function**.
+
+The **Token** menu in the menu bar holds the same commands for the selected token. Esc, or a click
+anywhere outside, closes the menu.
+
+## The cards
+
+![The call card of sceTinyTakesBuffer, after a rest on the call](img/call-card.png)
+
+Rest the pointer on a call and its **call card** opens: the callee's library and NID, its
+declaration as names/ gives it, where that comes from, and a badge for how far it is. A click on
+the call follows it. Moving the pointer away closes the card.
+
+![TinyPair's type card: its fields, their offsets, types and sizes, and where the layout comes from](img/type-card.png)
+
+Rest the pointer on a type and its **type card** opens: a structure's fields in order, with offset,
+type and size, its size, and where its layout comes from (names/, annotations/, or a FreeBSD header
+laid out by the pinned clang). Rest on a field after `.` or `->` and the card shows that field: its
+type, offset, size and structure. Each type on a card is a link to its own card. A type that
+nothing describes says so.
+
+## Follow and Back
+
+![After Follow it: sceTinyTakesMode, with back to pl1SObUN+Jg](img/followed.png)
+
+**Follow it**, or a click on a call, opens the callee's C and selects it in every view. The head
+of the tab then shows **← back to** the function you came from, and the path you followed. **⌘[**
+(**Go > Back**) does the same.
+
+## A function passed by its address
+
+![fn_ac0, passed by its address, not called here](img/passed.png)
+
+A function the C passes by its address, rather than calls, is shown like a call. Its menu has
+Follow it, Name it (an unexported function's start is named in annotations/) and Copy. Its card is
+marked *passed by its address, not called here*.
+
+## Customize variable
+
+![Customize variable on iVar1: its storage, its name, its type and the source](img/customize.png)
+
+**Customize variable…** on a local opens its form:
+
+- the **storage** decomp measured;
+- the **name**;
+- the **type**, picked from the types the image knows, or **a new structure…** laid over the local;
+- the **source** of the choice, and **the C after** the change, tried before it is applied.
+
+**Apply** writes the change into annotations/, for this image only. Where the decompiler merged
+several values into one local, **Name this value only** names one of them and leaves the others.
+**Show every use** marks every line of the function that uses the local.
+
+## What the compiler inserted
+
+![sceTinyCanary: the stack protector folded into one line](img/canary-folded.png)
+
+Code the compiler inserted, and that nobody wrote, is folded into one line. For example, a stack
+protector's canary: `▸ /* stack protector: canary at rbp-0x10 (compiler) */`. The calls and the
+return around it are kept. Click the line to show what it hides, and click again to fold it.
+
+![View > Show compiler-inserted code: every fold open](img/canary-compiler.png)
+
+**View > Show compiler-inserted code** opens every fold at once. Choose it again to fold them all.
+The canary's local is labelled `canary (compiler)` in Customize variable.
+
+## How constants and globals read
+
+The C says what a value means where the data can tell:
+
+- A constant passed to a parameter whose type is a character (a `char`, or the `int` of a character
+  function such as `strchr` or `memchr`) is shown as a character literal: `strchr(p,'.')`, not
+  `strchr(p,0x2e)`.
+- A constant passed to a parameter bound to a constant set ([Constants](constants.md)) is shown by
+  the set's names: `open(path,O_RDWR)`, not `open(path,2)`. Flags are OR'd by their names, and a
+  value no name covers stays a number.
+- A global that nothing writes, in the image's initialised data, whose value is relocated to an
+  address of the image, is shown with what it points at: `/* → "a string" */`, `/* → a function */`
+  or `/* → &` an address `*/`.
+
+Each of these is display only. The token keeps its value, and its menu's head says the number and
+what the reading rests on.

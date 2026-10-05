@@ -9,11 +9,13 @@
 //! by the pinned cargo-nextest (tools.rs, ATL-26);
 //! `cargo xtask bootstrap [--verify]` fetches and verifies every input pins.toml pins (bootstrap.rs,
 //! ATL-5.1);
-//! `cargo xtask store-tests` runs the tests that read the owner's store (store_tests.rs, ATL-5.11).
+//! `cargo xtask store-tests` runs the tests that read the owner's store (store_tests.rs, ATL-5.11);
+//! `cargo xtask screenshots` draws the user's guide's images again (screenshots.rs, ATL-33).
 
 mod bootstrap;
 mod deps;
 mod record;
+mod screenshots;
 mod spike;
 mod store_tests;
 mod tools;
@@ -28,6 +30,7 @@ fn main() -> ExitCode {
         Some("record") => record::run(&args[1..]),
         Some("bootstrap") => bootstrap::run(&args[1..]),
         Some("store-tests") => store_tests::run(&args[1..]),
+        Some("screenshots") => screenshots::run(&args[1..]),
         Some("setup") => tools::setup(),
         Some("deny") => tools::deny(&tools::root().join("Cargo.toml")),
         Some("test") => tools::test(&args[1..]),
@@ -35,7 +38,7 @@ fn main() -> ExitCode {
             "usage: cargo xtask check-deps | setup | deny | test [<nextest's arguments>] \
              | bootstrap [--verify] \
              | record-spike | record [--check] \
-             | store-tests"
+             | store-tests | screenshots"
                 .into(),
         ),
     };
