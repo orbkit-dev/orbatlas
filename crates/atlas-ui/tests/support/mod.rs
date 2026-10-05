@@ -6,7 +6,7 @@
 pub mod probe;
 
 use atlas_fake::Fake;
-use atlas_ui::AtlasUi;
+use atlas_ui::{AtlasUi, Tab};
 use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
@@ -75,4 +75,57 @@ pub fn shot(h: &mut Harness<'_, AtlasUi>, name: &str) {
     let path = dir.join(format!("{name}.png"));
     image.save(&path).expect("the shot is written");
     println!("shot: {}", path.display());
+}
+
+/// The C scrolled by the wheel, as a person scrolls it, until the first token labelled `label`
+/// is drawn whole in the view; whether it is.
+pub fn into_view(h: &mut Harness<'_, AtlasUi>, label: &str) -> bool {
+    into_view_of(h, Tab::Code, label)
+}
+
+/// `tab`'s view scrolled by the wheel, as a person scrolls it, until the first node labelled
+/// `label` is drawn whole in it; whether it is. It comes in from below, so where a part of the
+/// tab does not scroll (a head, a card above the C) the node is past it when it counts as drawn.
+pub fn into_view_of(h: &mut Harness<'_, AtlasUi>, tab: Tab, label: &str) -> bool {
+    for _ in 0..80 {
+        let shown = visible_of(h, tab);
+        let whole = h
+            .query_all_by_label(label)
+            .next()
+            .is_some_and(|n| shown.contains_rect(n.rect()));
+        if whole {
+            return true;
+        }
+        h.hover_at(shown.center());
+        h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -40.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    false
+}
+
+/// The part of the code view a token is drawn whole and under the pointer in: the C's tab, inside
+/// its frame and clear of the scroll bar's band along its bottom edge, which takes the pointer
+/// there. Asked of the layout drawn, so a bar over the views (the opening notes) moves it.
+pub fn visible(h: &Harness<'_, AtlasUi>) -> egui::Rect {
+    visible_of(h, Tab::Code)
+}
+
+/// [`visible`] of any tab.
+pub fn visible_of(h: &Harness<'_, AtlasUi>, tab: Tab) -> egui::Rect {
+    let rect = h
+        .state()
+        .tab_rect(tab)
+        .unwrap_or_else(|| panic!("{tab:?} is in the layout"));
+    let s = h.ctx.global_style().spacing.scroll;
+    let band = s.bar_width + s.bar_inner_margin + s.bar_outer_margin;
+    // The tab's frame: 8 points above and below (Viewer's inner margin).
+    egui::Rect::from_min_max(
+        rect.min + egui::vec2(0.0, 8.0),
+        rect.max - egui::vec2(0.0, 8.0 + band),
+    )
 }

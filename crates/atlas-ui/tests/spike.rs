@@ -12,51 +12,12 @@ use atlas_api::{CallAt, CallCard, LocalId, PageId, Subject, TokenAt};
 use atlas_ui::views::code::MenuClosing;
 use atlas_ui::AtlasUi;
 use egui::accesskit::Role;
-use egui::{Event, Key, Modifiers, Pos2};
+use egui::{Key, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{app, harness, has, press_at, right_click, shot, OUTSIDE};
-
-/// The C scrolled by the wheel, as a person scrolls it, until the first token labelled `label`
-/// is drawn whole in the view; whether it is.
-fn into_view(h: &mut Harness<'_, AtlasUi>, label: &str) -> bool {
-    for _ in 0..40 {
-        let shown = visible(h);
-        let whole = h
-            .query_all_by_label(label)
-            .next()
-            .is_some_and(|n| shown.contains_rect(n.rect()));
-        if whole {
-            return true;
-        }
-        h.hover_at(shown.center());
-        h.event(Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -40.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: Modifiers::default(),
-        });
-        h.run_steps(2);
-    }
-    false
-}
-
-/// The part of the code view a token is drawn whole and under the pointer in: the C's tab, inside
-/// its frame and clear of the scroll bar's band along its bottom edge, which takes the pointer
-/// there. Asked of the layout drawn, so a bar over the views (the opening notes) moves it.
-fn visible(h: &Harness<'_, AtlasUi>) -> egui::Rect {
-    let tab = h
-        .state()
-        .tab_rect(atlas_ui::Tab::Code)
-        .expect("the C is in the layout");
-    let s = h.ctx.global_style().spacing.scroll;
-    let band = s.bar_width + s.bar_inner_margin + s.bar_outer_margin;
-    // The tab's frame: 8 points above and below (Viewer's inner margin).
-    egui::Rect::from_min_max(
-        tab.min + egui::vec2(0.0, 8.0),
-        tab.max - egui::vec2(0.0, 8.0 + band),
-    )
-}
+use support::{
+    app, harness, has, into_view, into_view_of, press_at, right_click, shot, visible, OUTSIDE,
+};
 
 /// What the tests act on, picked from the recording rather than written here: the recording's
 /// C is Sony's, and no fact of it enters this repository.
@@ -334,28 +295,12 @@ fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
     let links: Vec<_> = h.query_all_by_label("chflags(2)").collect();
     assert_eq!(links.len(), 2, "chflags(2) is not drawn as two links");
     drop(links);
-    // Scrolled to the ERRORS paragraph by the wheel, as a person would.
-    let page = h
-        .get_by_label_contains("remove directory entry")
-        .rect()
-        .center();
-    while h
-        .query_all_by_label("chflags(2)")
-        .next()
-        .expect("drawn")
-        .rect()
-        .bottom()
-        > 700.0
-    {
-        h.hover_at(page);
-        h.event(Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -200.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: Modifiers::default(),
-        });
-        h.run_steps(2);
-    }
+    // Scrolled to the ERRORS paragraph by the wheel, as a person would, until the link is drawn
+    // whole in the manual's view, wherever the layout puts its bottom edge.
+    assert!(
+        into_view_of(&mut h, atlas_ui::Tab::Manual, "chflags(2)"),
+        "the link is never drawn whole"
+    );
     h.run_steps(8);
     shot(&mut h, "manual");
 

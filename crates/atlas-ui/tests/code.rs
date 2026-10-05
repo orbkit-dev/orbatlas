@@ -14,7 +14,7 @@ use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{harness, has, press_at, right_click, shot};
+use support::{harness, has, into_view, press_at, right_click, shot};
 
 fn memcpy() -> FunctionId {
     FunctionId {
@@ -28,6 +28,18 @@ fn sdk_version() -> FunctionId {
         library: "libkernel".into(),
         function: "WB66evu8bsU".into(),
     }
+}
+
+/// The call of [`sdk_version`] in the selected function's C, by its name, scrolled into view as a
+/// person scrolls to it: where it lies in the C (below a summary card or not) is the recording's.
+const SDK_VERSION_CALL: &str = "sceKernelGetCompiledSdkVersion";
+
+fn open_sdk_version_menu(h: &mut Harness<'_, AtlasUi>) {
+    assert!(
+        into_view(h, SDK_VERSION_CALL),
+        "the call of {SDK_VERSION_CALL} is never drawn whole"
+    );
+    right_click(h, SDK_VERSION_CALL);
 }
 
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
@@ -168,7 +180,7 @@ fn a_call_followed_leads_to_its_function_and_back_returns() {
     let from = h.state().sel.function.clone();
     // Control: there is nowhere to go back to yet.
     assert!(h.state().code.back.is_empty());
-    right_click(&mut h, "sceKernelGetCompiledSdkVersion");
+    open_sdk_version_menu(&mut h);
     button(&mut h, "Follow it");
     assert_eq!(h.state().sel.function, Some(sdk_version()));
     assert!(
@@ -267,7 +279,7 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
 fn menu_after_scroll(closing: MenuClosing) -> bool {
     let mut h = harness();
     h.state_mut().code.closing = closing;
-    right_click(&mut h, "sceKernelGetCompiledSdkVersion");
+    open_sdk_version_menu(&mut h);
     assert!(h.state().code.menu_open());
     h.event(Event::MouseWheel {
         unit: egui::MouseWheelUnit::Line,
