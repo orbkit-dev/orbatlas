@@ -1,5 +1,6 @@
-//! The tools the hooks run: prek and cargo-deny, pinned in Cargo.toml's
-//! `[workspace.metadata.tools]` and installed by `cargo xtask setup` under `.tools/` (ATL-3).
+//! The tools the hooks run: prek, cargo-deny and cargo-nextest, pinned in Cargo.toml's
+//! `[workspace.metadata.tools]` and installed by `cargo xtask setup` under `.tools/` (ATL-3,
+//! ATL-26).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -95,6 +96,9 @@ pub fn bin(tool: &str) -> PathBuf {
     tools_dir().join("bin").join(tool)
 }
 
+/// The tools `[workspace.metadata.tools]` pins, each installed by `cargo xtask setup`.
+pub const TOOLS: &[&str] = &["prek", "cargo-deny", "cargo-nextest"];
+
 /// The pinned version of each tool, from the root Cargo.toml.
 pub fn pins() -> Result<Vec<(String, String)>, String> {
     let path = root().join("Cargo.toml");
@@ -111,7 +115,7 @@ pub fn pins_of(manifest: &str) -> Result<Vec<(String, String)>, String> {
         .and_then(|t| t.as_table())
         .ok_or("Cargo.toml has no [workspace.metadata.tools]")?;
     let mut pins = Vec::new();
-    for tool in ["prek", "cargo-deny"] {
+    for &tool in TOOLS {
         let v = tools
             .get(tool)
             .and_then(|v| v.as_str())
@@ -275,6 +279,32 @@ pub fn deny(manifest: &Path) -> Result<(), String> {
     }
 }
 
+/// `cargo xtask test [<nextest's arguments>]`: every test of the workspace (ATL-26), each test a
+/// process of its own and the binaries side by side, by the pinned cargo-nextest; then the doc
+/// tests, which nextest does not run, by cargo test. The tests the store ignored for `cargo xtask
+/// store-tests` stay ignored. The pre-push hook runs it.
+pub fn test(args: &[String]) -> Result<(), String> {
+    let nextest = require("cargo-nextest")?;
+    let status = Command::new(nextest)
+        .current_dir(root())
+        .args(["nextest", "run", "--workspace"])
+        .args(args)
+        .status()
+        .map_err(|e| format!("cargo-nextest: {e}"))?;
+    if !status.success() {
+        return Err("cargo nextest run: a test failed".into());
+    }
+    let status = Command::new(cargo())
+        .current_dir(root())
+        .args(["test", "--workspace", "--doc"])
+        .status()
+        .map_err(|e| format!("cargo test --doc: {e}"))?;
+    if !status.success() {
+        return Err("cargo test --doc: a doc test failed".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,11 +378,16 @@ mod tests {
     #[test]
     fn the_pins_read_and_a_manifest_without_them_is_refused() {
         let pins = pins().expect("the pins read");
-        assert_eq!(pins.len(), 2);
+        let tools: Vec<&str> = pins.iter().map(|(t, _)| t.as_str()).collect();
+        assert_eq!(tools, TOOLS);
         // Control: a manifest that pins no cargo-deny.
         assert_eq!(
             pins_of("[workspace.metadata.tools]\nprek = \"0.4.14\"\n"),
             Err("[workspace.metadata.tools] pins no cargo-deny".into())
+        );
+        assert_eq!(
+            pins_of("[workspace.metadata.tools]\nprek = \"0.4.14\"\ncargo-deny = \"0.20.2\"\n"),
+            Err("[workspace.metadata.tools] pins no cargo-nextest".into())
         );
     }
 

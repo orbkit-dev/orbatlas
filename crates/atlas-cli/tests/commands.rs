@@ -148,6 +148,60 @@ fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
+/// The libraries of [`small`]'s project: each has a names file in the reference.
+const SMALL: &[&str] = &["libSceIme", "libSceRandom"];
+
+/// A project of the reference's cut to [`SMALL`] (ATL-26): measured/, its corpora and hardware
+/// files and names/ of those libraries only, the rest of the reference whole. A test of how a
+/// `--check` finds a stale output needs a project, not the whole of the data, and generates from
+/// this one in a second instead of minutes; that the whole reference gives the recorded outputs is
+/// `generate_manuals_and_libc_report_write_the_recorded_outputs`'s to hold.
+fn small(name: &str) -> support::Scratch {
+    let s = support::Scratch::project(name);
+    let kept = |file: &Path| {
+        let stem = file.file_stem().and_then(|f| f.to_str()).unwrap_or("");
+        SMALL.contains(&stem) || !(file.extension().is_some_and(|e| e == "json" || e == "yaml"))
+    };
+    let mut pending = vec![s.join("measured"), s.join("names")];
+    while let Some(dir) = pending.pop() {
+        for f in std::fs::read_dir(&dir).expect("a directory").flatten() {
+            let path = f.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if !kept(&path) {
+                std::fs::remove_file(&path).expect("removed");
+            }
+        }
+    }
+    s
+}
+
+/// The control of [`small`]: its project generates the headers of [`SMALL`] and nothing of another
+/// library, where the whole reference's has more.
+#[test]
+fn a_small_project_generates_its_libraries_only() {
+    let headers = |dir: &Path| -> Vec<String> {
+        let mut out: Vec<String> = std::fs::read_dir(dir)
+            .expect("written")
+            .flatten()
+            .map(|f| f.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".h") && !n.ends_with(".names.h") && n != "types.h")
+            .collect();
+        out.sort();
+        out
+    };
+    let s = small("small");
+    let into = s.join("written");
+    let o = cli(&s.0, &["generate", "--out", into.to_str().unwrap()]);
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    assert_eq!(headers(&into), ["libSceIme.h", "libSceRandom.h"]);
+    let whole = recorded()
+        .keys()
+        .filter(|p| p.starts_with("include/orbis/lib") && !p.ends_with(".names.h"))
+        .count();
+    assert!(whole > 10, "{whole}");
+}
+
 /// `generate`, `manuals` and `libc-report` run in `dir`, writing the outputs into the project.
 fn write_outputs(dir: &Path) {
     for line in [&["generate"][..], &["manuals"], &["libc-report"]] {
@@ -209,9 +263,10 @@ fn generate_manuals_and_libc_report_write_the_recorded_outputs() {
     }
 }
 
+/// Over [`small`]'s project.
 #[test]
 fn control_a_changed_names_file_or_a_stale_header_is_reported() {
-    let s = support::Scratch::project("stale");
+    let s = small("stale");
     write_outputs(&s.0);
     let names = s.join("names/libSceRandom.yaml");
     let text = std::fs::read_to_string(&names).expect("the names file");
@@ -561,13 +616,14 @@ fn cut_from_writes_and_so_refuses_check() {
 }
 
 /// ATL-9.4: an outputs tree laid out as orbabi's (include/orbis, include/libc-report.md, man/,
-/// site/) written from a project with `--out` is what the four `--check` lines, pointed at that
-/// tree, call current; nothing is written into the project. The controls: a perturbed header, a
+/// site/) written from a project ([`small`]'s) with `--out` is what the four `--check` lines, pointed
+/// at that tree, call current; nothing is written into the project. The controls: a perturbed header, a
 /// changed report, a changed page and a planted site file are each stale; the header also makes
 /// the site's archive of include/ stale (ATL-18), as does the archive changed.
 #[test]
 fn an_orbabi_tree_is_checked_against_a_fresh_generation_from_the_project() {
-    let p = support::project();
+    let project = small("orbabi-project");
+    let p = &project.0;
     let s = support::Scratch::new("orbabi");
     let tree = s.join("orbabi");
     let at = |rel: &str| tree.join(rel).to_str().expect("utf-8").to_owned();

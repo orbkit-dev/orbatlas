@@ -1,7 +1,8 @@
 //! What a test needs to build its own inputs: where each pinned input lives ([`pins`]), SCE modules
 //! compiled from the synthetic C sources with the pinned LLVM ([`sce`]), and the reference data the
 //! outputs are held to ([`reference`]), with the fixtures written for the tests beside the
-//! synthetic sources ([`synthetic`]). A dev-dependency only (decision-2), except for xtask, whose
+//! synthetic sources ([`synthetic`]), and what a test makes once for every test binary after, keyed
+//! by its inputs and the code that made it ([`shared`]). A dev-dependency only (decision-2), except for xtask, whose
 //! `bootstrap` fills the paths [`pins`] names. ELF images assembled byte by byte, which need no
 //! platform knowledge, are atlas-elftest's (decision-12).
 //!
@@ -23,6 +24,7 @@ pub mod pins;
 pub mod reference;
 pub mod rename;
 pub mod sce;
+pub mod shared;
 
 // decision-3: the NID and sha256 are atlas-shared's, the one copy every layer uses.
 pub use atlas_shared::{nid, sha256, sha256_file, SCE_ALPHABET};

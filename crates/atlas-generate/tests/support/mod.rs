@@ -130,52 +130,46 @@ pub fn differing<V: PartialEq>(
 
 /// The reference data's directories (atlas_testkit::reference::root) beside the outputs this
 /// generator writes from them, include/ (the headers, availability.json, libc-report.md) and man/,
-/// as orbabi lays them out: a data repository holds no outputs (ATL-9.6). Made once per test
-/// binary, its data directories links to the reference's extraction, under a name that is the
-/// sha256 of what it holds, so test binaries that generate the same share it. That they are the
-/// recorded outputs is parity.rs's to hold. ⚠ Read only: a test that changes a file copies it into a
-/// [`Scratch`] first.
+/// as orbabi lays them out: a data repository holds no outputs (ATL-9.6). Made once per run and
+/// shared by every test binary (ATL-26, [`atlas_testkit::shared::dir`]): under target/tmp, named by
+/// [`key`], the reference commit and the generating code, so a changed generator or reference is
+/// generated again and a binary never reads stale outputs. Its data directories link to the
+/// reference's extraction. That they are the recorded outputs is parity.rs's to hold. ⚠ Read only: a
+/// test that changes a file copies it into a [`Scratch`] first.
 pub fn root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
     ROOT.get_or_init(|| {
         let reference = atlas_testkit::reference::root();
-        let paths = Paths {
-            measured: reference.join("measured"),
-            names: reference.join("names"),
-            external: reference.join("external/ps4libdoc"),
-            freebsd_man: reference.join("external/freebsd-man"),
-            include: reference.join("include"),
-        };
-        let outputs = outputs(&paths);
-        let key: String = outputs
-            .iter()
-            .map(|(p, b)| format!("{}  {p}\n", atlas_testkit::sha256(b)))
-            .collect();
-        let name = format!(
-            "atlas-generate-outputs-{}",
-            &atlas_testkit::sha256(key.as_bytes())[..16]
-        );
-        let dir = std::env::temp_dir().join(&name);
-        if dir.join(".complete").is_file() {
-            return dir;
-        }
-        let part = std::env::temp_dir().join(format!("{name}.{}", std::process::id()));
-        std::fs::remove_dir_all(&part).ok();
-        std::fs::create_dir_all(&part).expect("mkdir");
-        for d in atlas_testkit::reference::DATA {
-            if reference.join(d).is_dir() {
-                std::os::unix::fs::symlink(reference.join(d), part.join(d)).expect("a link");
+        let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        atlas_testkit::shared::dir(parent, "atlas-generate-outputs", &key(), |part| {
+            for d in atlas_testkit::reference::DATA {
+                if reference.join(d).is_dir() {
+                    std::os::unix::fs::symlink(reference.join(d), part.join(d)).expect("a link");
+                }
             }
-        }
-        write_all(&part, outputs);
-        std::fs::write(part.join(".complete"), key).expect("written");
-        // Another test binary may have finished first: its copy is the same.
-        if std::fs::rename(&part, &dir).is_err() {
-            std::fs::remove_dir_all(&part).ok();
-        }
-        assert!(dir.join(".complete").is_file(), "{}", dir.display());
-        dir
+            let paths = Paths {
+                measured: reference.join("measured"),
+                names: reference.join("names"),
+                external: reference.join("external/ps4libdoc"),
+                freebsd_man: reference.join("external/freebsd-man"),
+                include: reference.join("include"),
+            };
+            write_all(part, outputs(&paths));
+        })
     })
+}
+
+/// What [`root`]'s outputs are made of: the reference commit and the digest of the generating code,
+/// atlas-generate and every crate of ours it depends on, this file (which calls it), Cargo.lock and
+/// the pins (atlas_testkit::shared::code_digest).
+pub fn key() -> String {
+    let krate = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let code = atlas_testkit::shared::code_digest(
+        &atlas_testkit::pins::workspace_root(),
+        krate,
+        &[&krate.join("tests/support/mod.rs")],
+    );
+    atlas_testkit::sha256(format!("{}\n{code}\n", atlas_testkit::reference::commit()).as_bytes())
 }
 
 /// include/ and man/ as this generator writes them from `paths`, by path under the repository

@@ -22,8 +22,24 @@ egui_kittest = { version = "0.36", features = ["wgpu", "snapshot"] }
 winit = { version = "0.30", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# The tools the hooks run, pinned (ATL-3). `cargo xtask setup` installs each with `cargo install
+# ATL-26: the tests run optimised. They generate the headers, the manual pages and the site from the
+# whole of the reference data and measure modules in emulation, which unoptimised took hours. Every
+# crate from crates.io at opt-level 3 and ours at 2, with debug assertions and overflow checks still
+# on (the dev profile's), line tables only so a panic's backtrace still names its line, and cargo
+# test, clippy, cargo run and xtask share the one build. The measuring digest hashes the measuring
+# code, never a profile (atlas-measure's build.rs), so pins.toml's digest does not move.
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# The tools the hooks run, pinned (ATL-3, ATL-26). `cargo xtask setup` installs each with `cargo install
 # --locked` under .tools/. prek 0.4.14 is the last prek on Rust 1.95 (0.5 needs 1.96).
 [workspace.metadata.tools]
 prek = "0.4.14"
 cargo-deny = "0.20.2"
+# ATL-26: `cargo xtask test` (the pre-push hook) runs the tests with it, the binaries side by side.
+cargo-nextest = "0.9.146"

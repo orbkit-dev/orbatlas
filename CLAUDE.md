@@ -19,6 +19,18 @@ depend on what, and the order of work.
   find the inputs through `atlas-testkit` (decision-2), a dev-dependency, and fail, never skip,
   when one is missing. The reference data the tests read (a data repository at the commit
   `[reference]` pins, orbdata's) is read only through `atlas_testkit::reference`.
+- **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
+  (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
+  `cargo xtask test -E 'binary(parity)'`) and then the doc tests; the pre-push hook runs it. About
+  two minutes warm on the owner's machine. `cargo test --workspace` runs the same tests one binary
+  after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
+  debug assertions on.
+- ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
+  binary, under `target/tmp`, by `atlas_testkit::shared::dir`, keyed by the reference commit and
+  the digest of the generating code (`shared::code_digest`): a changed generator or reference is
+  generated again, never read stale. A test that must generate from the whole reference itself does
+  so only to check it; one that checks a single property generates from a small input (atlas-cli's
+  `small` project, `atlas_app::tiny`).
 - ⚠ A test that reads the owner's store (the console's modules) lives in its crate's
   `tests/store.rs`, `#[ignore = "reads the store: cargo xtask store-tests"]`, so `cargo test
   --workspace` needs no store. `cargo xtask store-tests` runs every one with `ORBATLAS_STORE` set
@@ -26,10 +38,10 @@ depend on what, and the order of work.
 
 ## Hard rules at commit time (ATL-3)
 
-- `cargo xtask setup` once per clone: it installs the pinned prek and cargo-deny
+- `cargo xtask setup` once per clone: it installs the pinned prek, cargo-deny and cargo-nextest
   (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under the main checkout's
   `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans), `cargo fmt
-  --check` and clippy `-D warnings`; pre-push runs `cargo test`. `.pre-commit-config.yaml` holds them.
+  --check` and clippy `-D warnings`; pre-push runs `cargo xtask test`. `.pre-commit-config.yaml` holds them.
 - ⚠ **Never commit or push with `--no-verify`**, and never edit `.git/hooks` by hand. A hook that
   refuses is right until shown otherwise; fix the code, not the hook.
 - `cargo xtask check-deps` and the tests fail when the hooks are not prek's shims of the shared pinned
@@ -56,5 +68,5 @@ that does the work.
   and never move `main`: no push to `main`, and no change to git settings such as
   `receive.denyCurrentBranch`.
 - `main` moves only in the main checkout, by `git merge --ff-only <branch>`, when that checkout is
-  clean and the branch's `cargo test --workspace` passed. The coordinator does the merge.
+  clean and the branch's tests (`cargo xtask test`) passed. The coordinator does the merge.
 - Never `--no-verify`.

@@ -1,5 +1,5 @@
-# The hard rules at commit time, run by prek (ATL-3): `cargo xtask setup` installs the pinned prek
-# and cargo-deny under .tools/ and these hooks into .git/hooks. Never commit with --no-verify.
+# The hard rules at commit time, run by prek (ATL-3): `cargo xtask setup` installs the pinned prek,
+# cargo-deny and cargo-nextest under .tools/ and these hooks into .git/hooks. Never commit with --no-verify.
 default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: local
@@ -33,8 +33,8 @@ repos:
         always_run: true
         stages: [pre-commit]
       - id: test
-        name: cargo test
-        entry: cargo test --workspace
+        name: every test (cargo xtask test, the pinned cargo-nextest)
+        entry: cargo xtask test
         language: system
         pass_filenames: false
         always_run: true

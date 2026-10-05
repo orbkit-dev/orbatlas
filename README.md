@@ -21,13 +21,18 @@ split out of it.
 - A clone of [orbdata](https://github.com/orbkit-dev/orbdata) at `~/src/orbkit-dev/orbdata` (or
   wherever `ORBATLAS_REFERENCE` names) holding the commit `pins.toml`'s `[reference]` pins: the
   tests read it there with git, at that commit and never its working tree.
-- The commit hooks, once per clone:
+- The commit hooks and the pinned tools they run (prek, cargo-deny, cargo-nextest), once per
+  clone:
 
   ```sh
   cargo xtask setup
   ```
 
-`cargo test --workspace` runs every test. A missing input fails a test; it is never skipped.
+`cargo xtask test` runs every test, with the cargo-nextest `cargo xtask setup` installed (each
+test a process, the test binaries side by side), and then the doc tests; arguments after it go to
+`cargo nextest run`. `cargo test --workspace` runs the same tests one binary after another, more
+slowly. A missing input fails a test; it is never skipped. The tests that read your store are run
+by `ORBATLAS_STORE=<store> cargo xtask store-tests`.
 
 ## The configuration file
 
