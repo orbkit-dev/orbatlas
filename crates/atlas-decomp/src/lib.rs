@@ -12,6 +12,7 @@
 //! - [`compare`]: two listings or two readings of C of one function aligned.
 //! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
 //! - [`compiler`]: the code the compiler inserted, by its exact pattern, folded in the C (ATL-24).
+//! - [`cells`]: what a global nothing writes points at, shown beside it in the C (ATL-28).
 //!
 //! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
 //! are built from the user's image at run time and dropped. decomp's path is the caller's
@@ -19,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 pub mod c;
+pub mod cells;
 pub mod compare;
 pub mod compiler;
 pub mod decomp;

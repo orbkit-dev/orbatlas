@@ -611,6 +611,15 @@ impl Workbench {
                         vec![copy(&t.text)],
                         None,
                     ),
+                    // ATL-28: what a global points at, and what that rests on.
+                    TokenKind::Comment if t.reading.is_some() => menu(
+                        "none",
+                        t.reading
+                            .as_ref()
+                            .map_or_else(String::new, |r| r.words.clone()),
+                        vec![copy(&t.text)],
+                        None,
+                    ),
                     _ => menu("none", t.text.clone(), Vec::new(), None),
                 })
             }

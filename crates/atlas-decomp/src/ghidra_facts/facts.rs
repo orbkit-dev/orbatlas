@@ -192,6 +192,8 @@ pub fn facts_with(
         .map(|(at, _)| *at)
         .collect();
     out.readings = readings(&out, libraries, libc.families, libc.pages, &disagree);
+    // ATL-28: what the relocations write into the image's data, as decomp is given it.
+    out.relocated = crate::cells::relocated(image, written);
 
     out.types = carrier.names();
     for (name, d) in carrier.described.clone() {

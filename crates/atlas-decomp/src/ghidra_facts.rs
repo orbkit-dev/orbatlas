@@ -477,6 +477,9 @@ pub struct Facts {
     /// How a constant passed to a parameter reads (ATL-27), per function name decomp prints and
     /// parameter position: display only, nothing of it told to decomp.
     pub readings: Readings,
+    /// Each word of the image a relocation fills with an address of the image, and that address
+    /// (ATL-28, [`crate::cells::relocated`]).
+    pub relocated: BTreeMap<u64, u64>,
 }
 
 // --- the parts, a module each --------------------------------------------------------------------

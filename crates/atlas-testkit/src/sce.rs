@@ -966,6 +966,34 @@ pub fn build_readings(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What cells.c publishes (ATL-28).
+pub const CELLS_EXPORTS: &[&str] = &[
+    "sceCellsTwice",
+    "sceCellsLength",
+    "sceCellsRead",
+    "sceCellsSet",
+];
+
+/// cells.c built into `<out>/cells.oelf`: module libSceCells, whose globals hold pointers its own
+/// data initialises (ATL-28).
+pub fn build_cells(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "cells.c",
+            stem: "cells",
+            module: "libSceCells",
+            exports: CELLS_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
 /// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

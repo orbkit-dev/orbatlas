@@ -214,7 +214,8 @@ pub struct CToken {
     /// import, or an unexported start). Its call is the line's [`Call`] passed by that address.
     pub passed: Option<u64>,
     /// A constant shown by what it reads as (ATL-27): the number decomp printed, which the token
-    /// still is, and what the reading rests on. `None` for a token shown as decomp printed it.
+    /// still is, and what the reading rests on; for a comment showing what a global points at
+    /// (ATL-28), the global's value. `None` for a token shown as decomp printed it.
     pub reading: Option<Reading>,
 }
 

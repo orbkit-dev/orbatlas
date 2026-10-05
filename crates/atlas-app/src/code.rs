@@ -785,6 +785,8 @@ impl Code {
             if let Some(sp) = compiler::stack_protector(image, address, &guard) {
                 p.folds.extend(compiler::fold(&p, &sp));
             }
+            // ATL-28: what a global nothing writes points at, beside it.
+            atlas_decomp::cells::show(&mut p, image, measured, &open.facts);
             Ok(Arc::new(p))
         })
     }

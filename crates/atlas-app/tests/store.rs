@@ -1287,3 +1287,62 @@ fn fn_16ff0_reads_its_character_and_its_flags() {
     assert!(!c.contains("O_RDWR"), "{c}");
     assert!(c.contains(",'.')"), "{c}");
 }
+
+// --- ATL-28 -------------------------------------------------------------------------------------
+
+/// ATL-28 on the console's own libkernel: fn_16ff0 reads the two sysctl names it passes to strchr
+/// from pointers in initialised data, at 0x58040 and 0x58078, which nothing writes; each is shown
+/// beside its token as the string its relocation points at, the comment's menu saying the value
+/// and what it rests on. The controls: the int at 0x58048, which fn_16ff0 writes, and the int at
+/// 0x5803c, which no relocation fills, show nothing.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn fn_16ff0_shows_the_sysctl_names_it_reads() {
+    use atlas_app::workbench::CodeView;
+    let s = Scratch::new("cells");
+    let mut wb = libkernel_reading(&s, false);
+    let (c, p) = fn_16ff0(&mut wb);
+    println!("{c}");
+    let shown = |cell: &str| -> Vec<String> {
+        c.lines()
+            .filter_map(|l| {
+                let at = l.find(cell)?;
+                let rest = &l[at + cell.len()..];
+                rest.starts_with(" /* → ")
+                    .then(|| rest[..rest.find(" */").expect("closed") + 3].to_string())
+            })
+            .collect()
+    };
+    for cell in ["pcRam0000000000058040", "pcRam0000000000058078"] {
+        let s = shown(cell);
+        assert!(!s.is_empty(), "{cell}: {c}");
+        assert!(
+            s.iter()
+                .all(|x| x.starts_with(" /* → \"") && x.contains('.')),
+            "{s:?}"
+        );
+    }
+    let line = p
+        .lines
+        .iter()
+        .position(|l| l.text().contains("strchr(pcRam0000000000058040 /* → "))
+        .expect("strchr's line");
+    let token = p.lines[line]
+        .tokens
+        .iter()
+        .position(|t| t.text.starts_with(" /* → "))
+        .expect("the comment");
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let menu = wb
+        .token_menu(&at, CodeView::C, line, token)
+        .expect("a menu");
+    assert!(
+        menu.head.contains("the word at 0x58040") && menu.head.contains("filled by a relocation"),
+        "{}",
+        menu.head
+    );
+    // The controls.
+    assert!(c.contains("Ram0000000000058048 ="), "{c}");
+    assert!(!c.contains("Ram0000000000058048 /*"), "{c}");
+    assert!(!c.contains("Ram000000000005803c /*"), "{c}");
+}
