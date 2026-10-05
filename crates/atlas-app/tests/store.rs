@@ -1600,3 +1600,69 @@ fn libkernel_s_globals_are_named_from_what_fn_16ff0_does_with_them() {
         .iter()
         .all(|n| !matches!(n.takes, Takes::Structure { .. })));
 }
+
+// --- ATL-30 -------------------------------------------------------------------------------------
+
+/// ATL-30 on the console's own libkernel: fn_16ff0's summary card lists the string "/dev/dmem%d",
+/// the ioctl _IOR(0x80, 10, 8) its C decodes, exit among the calls that may not return, and
+/// sceKernelGetDirectMemorySize passing it to pthread_once; the globals it writes, iRam58038
+/// among them. The controls: __stack_chk_fail, whose call the C folds with the stack protector, is
+/// left out of the calls that may not return, as the guard's reads are of the globals read; and
+/// sceKernelGetDirectMemorySize's own card has no ioctl, no string and no call that may not return.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn fn_16ff0_s_card_lists_its_facts() {
+    use atlas_app::workbench::summary::Kind;
+    let s = Scratch::new("summary");
+    let mut wb = libkernel(&s, ghidra());
+    let at = select(&mut wb, &nid("sceKernelGetDirectMemorySize"));
+    let own = wb.summary(&at).expect("its card");
+    for kind in [Kind::Ioctls, Kind::Strings, Kind::NoReturn] {
+        assert!(own.section(kind).is_none(), "{kind:?}: {own:#?}");
+    }
+    let p = wb.decompile(&at).expect("the C");
+    let line = c_line(&wb, &at, "pthread_once(");
+    let l = &p.lines[line];
+    let passed = l
+        .tokens
+        .iter()
+        .position(|t| t.text == "fn_16ff0")
+        .expect("fn_16ff0 passed");
+    let call = l.call_of(&l.tokens[passed]).expect("its call");
+    let place = wb.follow_c(&at, line, call).expect("followed");
+    let init = go(&mut wb, &place);
+    let started = Instant::now();
+    let card = wb.summary(&init).expect("fn_16ff0's card");
+    println!("read in {:?}", started.elapsed());
+    for s in &card.sections {
+        println!("{}", s.title);
+        for e in &s.entries {
+            println!(
+                "  {} — {} (line {:?}, {:?})",
+                e.text, e.detail, e.line, e.leads
+            );
+        }
+    }
+    let texts = |kind: Kind| -> Vec<String> {
+        card.section(kind)
+            .map(|s| s.entries.iter().map(|e| e.text.clone()).collect())
+            .unwrap_or_default()
+    };
+    assert!(texts(Kind::Strings).contains(&"\"/dev/dmem%d\"".to_string()));
+    assert_eq!(vec!["_IOR(0x80, 10, 8)".to_string()], texts(Kind::Ioctls));
+    assert_eq!(vec!["exit".to_string()], texts(Kind::NoReturn));
+    assert!(
+        texts(Kind::Reached)
+            .contains(&"sceKernelGetDirectMemorySize passes it to pthread_once".to_string()),
+        "{:?}",
+        texts(Kind::Reached)
+    );
+    assert!(texts(Kind::Writes).iter().any(|t| t.contains("58038")));
+    assert!(!texts(Kind::Reads)
+        .iter()
+        .any(|t| t.contains("__stack_chk_guard")));
+    // Each entry leads somewhere: a line of the C, or the function it names.
+    for e in card.sections.iter().flat_map(|s| &s.entries) {
+        assert!(e.line.is_some() || e.leads.is_some(), "{e:?}");
+    }
+}

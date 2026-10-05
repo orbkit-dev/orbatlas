@@ -1072,6 +1072,8 @@ pub trait Atlas: Send {
     /// What a type the C names is, as the decompiler is told it, and where that comes from
     /// (ATL-23); a field's card is its structure's.
     fn type_card(&self, at: Revision, ty: &TypeAt) -> Result<TypeCard, Refusal>;
+    /// A function's summary card, above its C (ATL-30).
+    fn summary(&self, at: Revision, function: &FunctionId) -> Result<Summary, Refusal>;
     // ATL-17, the live preview.
     /// A library's headers generated from the names as they are now, unsaved edits included.
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;

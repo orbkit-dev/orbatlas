@@ -642,6 +642,42 @@ impl CodeView {
         self.act(action, token, rev, atlas, sel, ctx, status);
     }
 
+    /// The summary card above the C (ATL-30): an entry clicked goes to its line, or follows to
+    /// the function it names, the way back kept.
+    fn summary_ui(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        summary: Result<atlas_api::Summary, Refusal>,
+        sel: &mut Selection,
+    ) {
+        use super::summary::{summary_card, Clicked};
+        let Ok(s) = summary else { return };
+        match summary_card(ui, t, &s) {
+            Some(Clicked::Line(line)) => {
+                self.scroll_to = Some(line);
+                sel.token = Some(TokenAt {
+                    function: s.function.clone(),
+                    line,
+                    token: 0,
+                });
+            }
+            Some(Clicked::Function(f)) => {
+                self.back.push(Place {
+                    function: s.function.clone(),
+                    view: self.view,
+                    line: None,
+                });
+                sel.function = Some(f);
+                sel.token = None;
+                sel.step = None;
+                self.range = None;
+                self.scroll_to = None;
+            }
+            None => {}
+        }
+    }
+
     /// Back to the place left by the last call followed.
     pub fn go_back(&mut self, sel: &mut Selection) {
         let Some(place) = self.back.pop() else { return };
@@ -902,6 +938,9 @@ impl CodeView {
             }
         }
         self.find_bar(ui, t);
+        if self.view == View::C {
+            self.summary_ui(ui, t, atlas.summary(rev, &function), sel);
+        }
         ui.separator();
 
         let Drawn {

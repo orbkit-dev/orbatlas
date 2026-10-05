@@ -73,7 +73,7 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
 /// The function a call of `function`'s C leads to: an import by its library and NID, an export of
 /// the same image by its first NID, an unexported start as `fn_<address>`; `None` for a target
 /// nothing names.
-fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
+pub(crate) fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
     let here = |f: String| FunctionId {
         library: function.library.clone(),
         function: f,
@@ -645,6 +645,44 @@ pub fn type_card(
         }
     }
     Ok(card)
+}
+
+/// A function's summary card in atlas-api's types (ATL-30).
+pub fn summary(
+    function: &FunctionId,
+    s: &crate::workbench::summary::Summary,
+) -> atlas_api::Summary {
+    use crate::workbench::summary::Kind;
+    use atlas_api::SummaryKind;
+    atlas_api::Summary {
+        function: function.clone(),
+        sections: s
+            .sections
+            .iter()
+            .map(|x| atlas_api::SummarySection {
+                kind: match x.kind {
+                    Kind::Writes => SummaryKind::Writes,
+                    Kind::Reads => SummaryKind::Reads,
+                    Kind::Syscalls => SummaryKind::Syscalls,
+                    Kind::Ioctls => SummaryKind::Ioctls,
+                    Kind::Strings => SummaryKind::Strings,
+                    Kind::NoReturn => SummaryKind::NoReturn,
+                    Kind::Reached => SummaryKind::Reached,
+                },
+                title: x.title.clone(),
+                entries: x
+                    .entries
+                    .iter()
+                    .map(|e| atlas_api::SummaryEntry {
+                        text: e.text.clone(),
+                        detail: e.detail.clone(),
+                        line: e.line,
+                        function: e.leads.as_ref().and_then(|j| callee(function, j)),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 #[cfg(test)]

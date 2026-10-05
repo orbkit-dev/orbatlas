@@ -282,3 +282,47 @@ mod tests {
         assert_eq!(None, type_link(""));
     }
 }
+
+/// A function's summary card (ATL-30): facts of its code already computed, in sections, nothing
+/// guessed; each entry leads to the line of its C it is seen on, or to the function it names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Summary {
+    pub function: FunctionId,
+    pub sections: Vec<SummarySection>,
+}
+
+/// What a section of the card lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SummaryKind {
+    /// The globals it writes, by measured/'s accesses.
+    Writes,
+    Reads,
+    /// The syscalls it reaches through a function measured/ says issues one (ABI-5).
+    Syscalls,
+    /// The ioctls its C decodes (ABI-165).
+    Ioctls,
+    Strings,
+    /// The calls the compiler put `ud2` after: it may not return.
+    NoReturn,
+    /// Who reaches it in its image: callers, and functions passing it by its address.
+    Reached,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummarySection {
+    pub kind: SummaryKind,
+    pub title: String,
+    pub entries: Vec<SummaryEntry>,
+}
+
+/// One fact of the card: what, where it is seen, and where a click on it goes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryEntry {
+    pub text: String,
+    pub detail: String,
+    /// The line of the function's C it is seen on.
+    pub line: Option<usize>,
+    /// The function it names, which a click follows to.
+    pub function: Option<FunctionId>,
+}

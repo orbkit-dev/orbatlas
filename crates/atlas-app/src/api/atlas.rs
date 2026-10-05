@@ -686,6 +686,16 @@ impl Atlas for App {
         })
     }
 
+    fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
+        self.at(at)?;
+        let f = function;
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.summary(shown)
+                .map(|s| code::summary(f, &s))
+                .map_err(refused)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         self.at(at)?;
         self.with_preview(|p, g| {

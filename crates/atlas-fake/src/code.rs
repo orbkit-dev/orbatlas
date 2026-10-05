@@ -20,6 +20,9 @@ pub struct CodeViews {
     /// ATL-23: each type the C names, and each its cards link to.
     #[serde(default)]
     pub types: Vec<(TypeAt, Result<TypeCard, Refusal>)>,
+    /// ATL-30: each recorded function's summary card.
+    #[serde(default)]
+    pub summaries: Vec<(FunctionId, Result<atlas_api::Summary, Refusal>)>,
 }
 
 /// The type a token of the C is about, where it is about one: a type by its name, a field by
@@ -91,6 +94,12 @@ impl CodeViews {
         })
     }
 
+    pub fn summary(&self, f: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
+        find(&self.summaries, f, || {
+            format!("the summary of {}", f.function)
+        })
+    }
+
     pub fn global(&self, at: &TokenAt) -> Result<GlobalProposal, Refusal> {
         find(&self.globals, at, || {
             format!("the global of line {} token {}", at.line, at.token)
@@ -122,6 +131,11 @@ impl CodeViews {
     pub fn gaps(&self, r: &Recording, gaps: &mut Vec<String>) {
         for c in &r.c {
             let f = &c.function;
+            // ATL-30: a recording that records summary cards records each function's; one made
+            // before them (the spike's) records none.
+            if !self.summaries.is_empty() && !self.summaries.iter().any(|(k, _)| k == f) {
+                gaps.push(format!("no summary of {}", c.name));
+            }
             match self.listings.iter().find(|(k, _)| k == f) {
                 None => gaps.push(format!("no listing of {}", c.name)),
                 Some((_, Ok(l))) => {

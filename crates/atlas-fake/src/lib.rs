@@ -907,6 +907,11 @@ impl Atlas for Fake {
         self.recording.code_views.type_card(ty)
     }
 
+    fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.summary(function)
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {
         self.at(at)?;
         self.recording.previews.header(library)

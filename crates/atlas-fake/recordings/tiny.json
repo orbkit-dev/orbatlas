@@ -181003,6 +181003,469 @@
           }
         }
       ]
+    ],
+    "summaries": [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            "sections": [
+              {
+                "kind": "reached",
+                "title": "reached by (this image)",
+                "entries": [
+                  {
+                    "text": "sceTinyPassesSecond calls it",
+                    "detail": "at 0x55b",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "1ZoQ5gVVHjk"
+                    }
+                  },
+                  {
+                    "text": "JC2T1OVVGgc calls it",
+                    "detail": "at 0x57a",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "JC2T1OVVGgc"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "pl1SObUN+Jg"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "pl1SObUN+Jg"
+            },
+            "sections": [
+              {
+                "kind": "strings",
+                "title": "strings",
+                "entries": [
+                  {
+                    "text": "\"tiny: open failed, mode=%d\"",
+                    "detail": "0x1fda, loaded at 0x64e",
+                    "line": 10,
+                    "function": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "VBbg0Nvry6I"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "VBbg0Nvry6I"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            "sections": [
+              {
+                "kind": "reached",
+                "title": "reached by (this image)",
+                "entries": [
+                  {
+                    "text": "pl1SObUN+Jg calls it",
+                    "detail": "at 0x662",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "pl1SObUN+Jg"
+                    }
+                  },
+                  {
+                    "text": "1VW3SlNoMFo calls it",
+                    "detail": "at 0x6b5",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "1VW3SlNoMFo"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "-rgrC7sMLYM"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "-rgrC7sMLYM"
+            },
+            "sections": [
+              {
+                "kind": "writes",
+                "title": "globals written (measured/)",
+                "entries": [
+                  {
+                    "text": "NssxzaJ25go",
+                    "detail": "0x10018, written at 0x39f",
+                    "line": 5,
+                    "function": null
+                  }
+                ]
+              },
+              {
+                "kind": "reads",
+                "title": "globals read (measured/)",
+                "entries": [
+                  {
+                    "text": "NssxzaJ25go",
+                    "detail": "0x10018, read at 0x39b, its address taken at 0x394",
+                    "line": 5,
+                    "function": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "PrU+N+Xx37k"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "PrU+N+Xx37k"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "0s75ZeJXMU0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "0s75ZeJXMU0"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "efz4QBEyqHc"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "efz4QBEyqHc"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "QL1emo7cbhc"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "QL1emo7cbhc"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "sections": [
+              {
+                "kind": "reads",
+                "title": "globals read (measured/)",
+                "entries": [
+                  {
+                    "text": "xRam0000000000010068",
+                    "detail": "0x10068, read at 0xcc7",
+                    "line": 7,
+                    "function": null
+                  },
+                  {
+                    "text": "0x10070",
+                    "detail": "0x10070, its address taken at 0xcb4",
+                    "line": 6,
+                    "function": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            "sections": [
+              {
+                "kind": "writes",
+                "title": "globals written (measured/)",
+                "entries": [
+                  {
+                    "text": "iRam0000000000010030",
+                    "detail": "0x10030, written at 0x8d4",
+                    "line": 5,
+                    "function": null
+                  },
+                  {
+                    "text": "iRam0000000000010038",
+                    "detail": "0x10038, written at 0x8dd",
+                    "line": 6,
+                    "function": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "sections": [
+              {
+                "kind": "reached",
+                "title": "reached by (this image)",
+                "entries": [
+                  {
+                    "text": "Fy0Ob1yWhY8 calls it",
+                    "detail": "at 0x14",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Fy0Ob1yWhY8"
+                    }
+                  },
+                  {
+                    "text": "VBbg0Nvry6I calls it",
+                    "detail": "at 0x864",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ac0"
+            },
+            "sections": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "sections": [
+              {
+                "kind": "writes",
+                "title": "globals written (measured/)",
+                "entries": [
+                  {
+                    "text": "xRam0000000000010050",
+                    "detail": "0x10050, written at 0xc85",
+                    "line": 31,
+                    "function": null
+                  },
+                  {
+                    "text": "iRam0000000000010054",
+                    "detail": "0x10054, written at 0xbb1, 0xbeb, 0xc22, 0xc59",
+                    "line": 12,
+                    "function": null
+                  },
+                  {
+                    "text": "iRam0000000000010058",
+                    "detail": "0x10058, written at 0xbf1",
+                    "line": 17,
+                    "function": null
+                  },
+                  {
+                    "text": "iRam000000000001005c",
+                    "detail": "0x1005c, written at 0xc28",
+                    "line": 22,
+                    "function": null
+                  },
+                  {
+                    "text": "iRam0000000000010060",
+                    "detail": "0x10060, written at 0xc5f",
+                    "line": 27,
+                    "function": null
+                  },
+                  {
+                    "text": "xRam0000000000010068",
+                    "detail": "0x10068, written at 0xc7e",
+                    "line": 30,
+                    "function": null
+                  }
+                ]
+              },
+              {
+                "kind": "strings",
+                "title": "strings",
+                "entries": [
+                  {
+                    "text": "\"/dev/tiny%d\"",
+                    "detail": "0x1fce, loaded at 0xbbb",
+                    "line": 13,
+                    "function": null
+                  }
+                ]
+              },
+              {
+                "kind": "no_return",
+                "title": "may not return: it calls",
+                "entries": [
+                  {
+                    "text": "exit",
+                    "detail": "called at 0xc9b, ud2 after it: the compiler does not expect it to return",
+                    "line": 37,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "uMei1W9uyNo"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "reached",
+                "title": "reached by (this image)",
+                "entries": [
+                  {
+                    "text": "sceTinyDeviceSize passes it to pthread_once",
+                    "detail": "by its address, argument 2 of the call at 0xcc2",
+                    "line": null,
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "m9DUHFBdE5c"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     ]
   },
   "jobs": [

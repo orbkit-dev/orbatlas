@@ -719,6 +719,11 @@ impl Atlas for Cached {
         self.ask(key!("type_card", ty), at, move |a| a.type_card(at, &t))
     }
 
+    fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
+        let f = function.clone();
+        self.ask(key!("summary", function), at, move |a| a.summary(at, &f))
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         let l = library.to_string();
         self.ask(key!("header", library), at, move |a| a.header(at, &l))

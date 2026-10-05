@@ -15,3 +15,4 @@ pub mod make_set;
 pub mod manual;
 pub mod project;
 pub mod step_panel;
+pub mod summary;

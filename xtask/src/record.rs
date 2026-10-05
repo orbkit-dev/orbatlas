@@ -410,6 +410,8 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
         return Err(format!("no C of {}", g.function));
     };
     q.c.push(g.clone());
+    // ATL-30: its summary card.
+    q.summaries.push(g.clone());
     for (i, line) in c.lines.iter().enumerate() {
         for k in 0..line.calls.len() {
             let call = CallAt {

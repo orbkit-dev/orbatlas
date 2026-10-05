@@ -36,6 +36,7 @@ pub mod global_names;
 mod list_and_jumps;
 mod saving;
 mod source_form;
+pub mod summary;
 mod versions_and_layouts;
 
 /// `rows`, indexes of a list, grouped by progress in [`Group::ALL`]'s order: in progress by
@@ -797,6 +798,8 @@ pub struct Workbench {
     proposals: RefCell<BTreeMap<(String, String), Arc<Proposal>>>,
     /// The pinned mandoc a manual page is rendered by; `None` takes the settings'.
     mandoc: Option<PathBuf>,
+    /// Who reaches each function start, per image, read once (ATL-30).
+    reach: RefCell<BTreeMap<String, Arc<summary::Reach>>>,
 }
 
 impl Workbench {
@@ -813,6 +816,7 @@ impl Workbench {
             layouts_built: Cell::new(0),
             proposals: RefCell::new(Default::default()),
             mandoc: None,
+            reach: RefCell::new(BTreeMap::new()),
         }
     }
 
