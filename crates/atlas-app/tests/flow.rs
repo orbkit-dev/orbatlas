@@ -12,6 +12,11 @@ use serde_json::{json, Value};
 
 /// tiny.c's module, measured, and a names file naming sceTinyTakesPath's parameter `path`.
 fn session(dir: &std::path::Path) -> Session {
+    session_measured(dir, |_| {})
+}
+
+/// [`session`], the measurement changed by `edit` first.
+fn session_measured(dir: &std::path::Path, edit: impl FnOnce(&mut Value)) -> Session {
     let module = support::sce_module::build(&dir.join("build"), &[]).expect("tiny.c builds");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),
@@ -19,7 +24,8 @@ fn session(dir: &std::path::Path) -> Session {
         source_path: Some("tests/synthetic/tiny.c".into()),
         ..Default::default()
     };
-    let measured = atlas_measure::ingest::ingest(&module, &options).expect("ingests");
+    let mut measured = atlas_measure::ingest::ingest(&module, &options).expect("ingests");
+    edit(&mut measured);
     let names = format!(
         "schema: \"{}\"\nlibrary: \"libSceTiny\"\n\nfunctions:\n- function: \"sceTinyTakesPath\"\n  \
          returns: \"int32_t\"\n  params:\n  - {{\"name\": \"path\", \"type\": \"const char *\", \
@@ -328,5 +334,88 @@ fn an_argument_stored_into_an_ioctls_structure_is_proposed_as_a_field() {
     let control = nid("sceTinyStoresPair");
     assert!(s.ioctl_context(&control, 0).is_empty());
     assert!(s.ioctl_context(&control, 1).is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// ATL-37: sceTinyPassesSecond named and nothing else, its entry holding no parameter: taking arg
+/// 1's suggestion adds arg 0 unnamed and names arg 1 `path`, with the type and both origins'
+/// sources, in one edit the check accepts; the flow is taken the same way. The controls: past the
+/// measured ceiling (2, set here) nothing is added and the names stay as they were; and an arity
+/// chosen below the position refuses it too.
+#[test]
+fn a_suggestion_is_taken_into_a_parameter_the_entry_lacks_within_the_ceiling() {
+    let dir = std::env::temp_dir().join(format!("atlas-take-missing-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let root = dir.join("freebsd");
+    let man = root.join("lib/libc/sys");
+    std::fs::create_dir_all(&man).expect("mkdir");
+    std::fs::write(
+        man.join("sceTinyPassesSecond.2"),
+        ".Sh SYNOPSIS\n.Ft int\n.Fn sceTinyPassesSecond \"int32_t a\" \"const char *path\"\n",
+    )
+    .expect("write");
+    let passes = nid("sceTinyPassesSecond");
+    // The integer arity measured floor 1 .. ceiling 2, so a person may choose 1 or 2.
+    let ceiling = |m: &mut Value| {
+        let bound = |v: u64| {
+            json!({"value": v, "callers": ["tiny.c"], "source": "tiny.c, by construction",
+                   "assumes": "tiny.c declares it", "method": "written by the test",
+                   "task": "ATL-37"})
+        };
+        m["functions"][&passes]["arity"]["floor"] = bound(1);
+        m["functions"][&passes]["arity"]["ceiling"] = bound(2);
+    };
+    let fresh = |at: &str| {
+        let mut s = session_measured(&dir.join(at), ceiling)
+            .with_freebsd(&root, "FreeBSD 11 @ 0123456789ab")
+            .expect("pages");
+        s.name_function(&passes, "sceTinyPassesSecond")
+            .expect("names");
+        s
+    };
+    let params = |s: &Session| {
+        let i = s.function_entry(&passes).expect("an entry");
+        s.names()["functions"][i]["params"].clone()
+    };
+
+    let mut s = fresh("take");
+    assert!(params(&s).is_null());
+    assert_eq!(Some(2), s.params_missing(&passes, 1).ok());
+    // Control: past the ceiling nothing is added, and a take there is refused leaving the names
+    // as they were.
+    let why = s.params_missing(&passes, 2).expect_err("past the ceiling");
+    assert!(why.0.contains("past what is measured"), "{}", why.0);
+    let before = s.names().clone();
+    assert!(s.take_suggestion(&passes, 2, 1).is_err());
+    assert_eq!(before, *s.names());
+
+    assert_eq!("path", s.take_suggestion(&passes, 1, 1).expect("taken"));
+    let list = params(&s);
+    assert_eq!(2, list.as_array().map_or(0, Vec::len), "{list:#}");
+    assert!(list[0]["name"].is_null(), "{list:#}");
+    assert_eq!(
+        (Some("path"), Some("const char *")),
+        (list[1]["name"].as_str(), list[1]["type"].as_str())
+    );
+    assert!(!s
+        .faults()
+        .iter()
+        .any(|f| f.at.contains("params[1]") && f.code == "missing-source"));
+
+    // The flow, on a fresh entry alike.
+    let mut s = fresh("flow");
+    s.accept_flow(&passes, 1).expect("accepted");
+    assert_eq!(params(&s)[1]["name"], "path");
+
+    // Control: an arity chosen as 1 has no arg 1 to add.
+    let mut s = fresh("arity");
+    s.set_arity(&passes, "1").expect("within the bounds");
+    let before = s.names().clone();
+    let why = s
+        .take_suggestion(&passes, 1, 1)
+        .expect_err("past the arity chosen");
+    assert!(why.0.contains("arity chosen is 1"), "{}", why.0);
+    assert!(s.accept_flow(&passes, 1).is_err());
+    assert_eq!(before, *s.names());
     std::fs::remove_dir_all(&dir).ok();
 }

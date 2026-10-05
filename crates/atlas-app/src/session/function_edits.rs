@@ -587,6 +587,59 @@ impl Session {
         Ok(())
     }
 
+    /// How many unnamed parameters must be added for the names entry of `nid` to hold parameter
+    /// `i` (ATL-37): 0 where it holds it already. ⚠ Refused where the function has no names entry,
+    /// where the list holds a parameter not passed in its own integer register (position `i` then
+    /// is not list index `i`), and where `i` lies past what is measured: past the integer ceiling
+    /// ([`names::arity_choices`]), or past the arity a person chose. What a Take is offered on, and
+    /// what [`Self::params_up_to`] adds.
+    pub fn params_missing(&self, nid: &str, i: usize) -> Result<usize, Refusal> {
+        let Some(at) = self.function_entry(nid) else {
+            return refuse("name the function first: every other choice hangs on its name");
+        };
+        let entry = &self.lib.names["functions"][at];
+        let params: &[Value] = entry["params"].as_array().map_or(&[], Vec::as_slice);
+        if i < params.len() {
+            return Ok(0);
+        }
+        let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
+        let positions = names::integer_positions(params, &sizes);
+        if let Some(k) = (0..params.len()).find(|&k| positions[k] != Some(k as u64)) {
+            return refuse(format!(
+                "parameter {k} is not passed in integer register {k}, so arg {i} has no place \
+                 in the list to add up to: add it by hand"
+            ));
+        }
+        let record = &self.lib.measured["functions"][nid];
+        if !record.is_object() {
+            return refuse(format!(
+                "nothing measured this function, so nothing bounds an arg {i} (decision-39)"
+            ));
+        }
+        let ceiling = *names::arity_choices(record).end();
+        if i as u64 >= ceiling {
+            return refuse(format!(
+                "arg {i} lies past what is measured, {}: no parameter to add there",
+                names::bounds_phrase(record)
+            ));
+        }
+        if let Some(n) = names::chosen_arity(entry).filter(|n| i as u64 >= *n) {
+            return refuse(format!(
+                "the arity chosen is {n}, which has no arg {i}: change the arity first"
+            ));
+        }
+        Ok(i + 1 - params.len())
+    }
+
+    /// Unnamed parameters added to the names entry of `nid` until it holds parameter `i`, as
+    /// [`Self::params_missing`] allows: each one as [`Self::add_param`] adds it (ATL-37).
+    pub(crate) fn params_up_to(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
+        for _ in 0..self.params_missing(nid, i)? {
+            self.add_param(nid)?;
+        }
+        Ok(())
+    }
+
     pub fn remove_param(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
         let entry = self.function_mut(nid)?;
         let declared = entry

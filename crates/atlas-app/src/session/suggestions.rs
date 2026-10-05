@@ -160,7 +160,21 @@ impl Session {
         self.take(nid, i, &s)
     }
 
+    /// Suggestion `s` taken into parameter `i`, the parameters before it added first where the
+    /// names entry lacks them ([`Self::params_up_to`], ATL-37): one edit, taken back whole where a
+    /// step of it is refused.
     pub(crate) fn take(&mut self, nid: &str, i: usize, s: &Suggestion) -> Result<(), Refusal> {
+        let before = self.snapshot();
+        let out = self
+            .params_up_to(nid, i)
+            .and_then(|()| self.take_into(nid, i, s));
+        if out.is_err() {
+            self.restore(before);
+        }
+        out
+    }
+
+    fn take_into(&mut self, nid: &str, i: usize, s: &Suggestion) -> Result<(), Refusal> {
         let typed = s.backing.iter().any(|b| {
             b.source["for"]
                 .as_array()

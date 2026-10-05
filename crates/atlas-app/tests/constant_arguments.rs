@@ -71,3 +71,58 @@ fn clock_gettime_s_clock_id_is_proposed_freebsd_s_clock_family_and_its_type() {
     assert!(!a.make.targets.contains(&Target::Type("clockid_t".into())));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// ATL-37, the owner's case on libkernel: cmo1RIYva9o's arg 1, measured used as a pointer, whose
+/// callers pass only 0 (NULL), and its arg 2, an integer passed only 0, are proposed no set, though
+/// a set naming 0 (FreeBSD's CLOCK_*, made here) exists; nor is either listed with a proposal. The
+/// control: clock_gettime's clock_id, an integer passed 0, 4 and 12, is proposed the set.
+#[test]
+fn a_pointer_and_an_argument_passed_only_zero_are_proposed_no_set() {
+    use atlas_app::constants::{arg_values, argument, list, Edit};
+    let dir = std::env::temp_dir().join(format!("atlas-constant-pointer-{}", std::process::id()));
+    let mut s = kernel(&dir, true);
+    s.edit_constants(&Edit::New {
+        name: "clockid_t".into(),
+        kind: "enum".into(),
+    })
+    .expect("a set");
+    s.edit_constants(&Edit::From {
+        name: "clockid_t".into(),
+        from: Some(("11".into(), "sys/sys/time.h".into(), "CLOCK_".into())),
+    })
+    .expect("its family");
+    let mutex = "cmo1RIYva9o";
+    let classes = &s.measured()["functions"][mutex]["classes"];
+    assert!(
+        classes.as_array().is_some_and(|c| c
+            .iter()
+            .any(|x| x["position"] == 1 && x["class"] == "pointer")),
+        "{classes}"
+    );
+    let rows = list(&s);
+    for position in [1, 2] {
+        let v = arg_values(&s, mutex, position).expect("callers pass it a constant");
+        assert_eq!(v.passed, vec!["0".to_string()], "arg {position}");
+        assert!(v.proposals.is_empty(), "arg {position}: {:?}", v.proposals);
+        let a = argument(&s, mutex, position).expect("measured");
+        assert!(a.families.is_empty(), "arg {position}: {:?}", a.families);
+        assert_eq!(a.make.existing, None);
+        let row = rows
+            .arguments
+            .iter()
+            .find(|r| r.nid == mutex && r.position == position)
+            .expect("listed");
+        assert_eq!(row.proposal, None, "arg {position}");
+    }
+    // Control: an integer passed more than 0 is proposed the set naming what it is passed.
+    let clock = nid("clock_gettime");
+    let v = arg_values(&s, &clock, 0).expect("passed constants");
+    assert!(
+        v.proposals
+            .iter()
+            .any(|p| p.set == "clockid_t" && p.covers > 0),
+        "{:?}",
+        v.proposals
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

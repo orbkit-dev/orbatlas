@@ -262,6 +262,22 @@ fn via(b: &sets::Binding) -> String {
     }
 }
 
+/// Why no constant set is proposed for argument `position` of `record`, where none is (ATL-37):
+/// the measurement saw it used as a pointer, or callers pass it only 0, which says nothing of a
+/// set (NULL, or a default). `passed` is what callers pass it.
+pub fn no_set_proposed(record: &Value, position: usize, passed: &[(i64, usize)]) -> Option<String> {
+    let pointer = record["classes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|c| c["position"].as_u64() == Some(position as u64) && c["class"] == "pointer");
+    if pointer {
+        return Some("measured used as a pointer: no constant set names it".into());
+    }
+    (!passed.is_empty() && passed.iter().all(|(v, _)| *v == 0))
+        .then(|| "callers pass only 0: nothing to propose a set from".into())
+}
+
 /// The row of argument `position` of `nid`, which callers pass `passed`; its proposal read as text
 /// alone ([`text_families`]), so the list asks no compiler.
 fn argument_row(
@@ -272,8 +288,10 @@ fn argument_row(
 ) -> ArgumentRow {
     let info = param_info(session, nid, position);
     let binding = bound(session, nid, position);
+    let quiet = no_set_proposed(&session.measured()["functions"][nid], position, passed);
     let proposal = match &binding {
         Some(_) => None,
+        None if quiet.is_some() => None,
         None => covering_all(resolved, passed)
             .or_else(|| {
                 text_families(session, &info)
@@ -497,6 +515,11 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
                     .cmp(&a.family.1.starts_with("sys/")),
             )
     });
+    // ATL-37: nothing proposed for a pointer, or for what is passed only 0.
+    let quiet = no_set_proposed(record, position, &passed).is_some();
+    if quiet {
+        families.clear();
+    }
     let mut covering: Vec<(String, usize)> = resolved
         .iter()
         .map(|(s, _)| {
@@ -529,7 +552,7 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
         .iter()
         .find(|f| !f.covers.is_empty() && f.none.is_none());
     let make = Make {
-        existing: covering_all(&resolved, &passed),
+        existing: covering_all(&resolved, &passed).filter(|_| !quiet),
         name: ty.clone().unwrap_or_else(|| match &info.name {
             Some(p) => format!("{function}_{p}"),
             None => format!("{function}_arg{position}"),
@@ -996,6 +1019,9 @@ pub fn arg_values(session: &Session, nid: &str, position: usize) -> Option<ArgVa
         })
         .collect();
     proposals.sort_by(|a, b| b.covers.cmp(&a.covers).then(a.set.cmp(&b.set)));
+    if no_set_proposed(record, position, &passed).is_some() {
+        proposals.clear();
+    }
     Some(ArgValues {
         set: binding.as_ref().map(|b| b.set.clone()),
         via: binding.as_ref().map(|b| {
@@ -1271,6 +1297,21 @@ mod tests {
         for not in ["int32_t", "int", "clockid_t *", "struct timespec"] {
             assert_eq!(bindable_type(not), None, "{not}");
         }
+    }
+
+    /// ATL-37: an argument measured used as a pointer, or passed only 0, is proposed no set. The
+    /// control: an integer argument passed 0 and 4, and a pointer at another position.
+    #[test]
+    fn a_pointer_or_a_zero_alone_is_proposed_no_set() {
+        let record = json!({"classes": [{"position": 1, "class": "pointer"},
+                                        {"position": 0, "class": "integer"}]});
+        assert!(no_set_proposed(&record, 1, &[(4, 2)]).is_some_and(|w| w.contains("pointer")));
+        assert!(no_set_proposed(&record, 0, &[(0, 3)]).is_some_and(|w| w.contains("only 0")));
+        assert!(no_set_proposed(&json!({}), 2, &[(0, 1)]).is_some());
+        // Controls.
+        assert_eq!(no_set_proposed(&record, 0, &[(0, 3), (4, 1)]), None);
+        assert_eq!(no_set_proposed(&record, 2, &[(4, 1)]), None);
+        assert_eq!(no_set_proposed(&record, 0, &[]), None);
     }
 
     #[test]

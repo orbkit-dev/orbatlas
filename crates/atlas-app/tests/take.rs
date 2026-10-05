@@ -107,6 +107,32 @@ fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
         .iter()
         .filter(|x| x.kind == "param")
         .all(|x| x.take.is_none()));
+    // ATL-37: nor in its Fill in, which offers no Take a refusal would answer, and says why.
+    let arg = s
+        .steps
+        .iter()
+        .position(|x| x.kind == "param" && x.position == Some(1))
+        .expect("arg 1's step");
+    let fill = app
+        .fill_in(
+            app.revision(),
+            &StepAt {
+                function: second.clone(),
+                step: arg,
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert!(
+        fill.suggestions.is_empty() && fill.flow.is_none(),
+        "{fill:?}"
+    );
+    assert!(
+        fill.notes
+            .iter()
+            .any(|n| n.starts_with("nothing to take: name the function first")),
+        "{:?}",
+        fill.notes
+    );
     // Control: a function ps4libdoc does not know has no proposal anywhere.
     let unknown = app
         .functions()
@@ -137,9 +163,63 @@ fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
     assert!(s.steps[0].take.is_none());
     assert_eq!(s.name, tiny::TINY_FUNCTION);
 
-    // Control: the entry just written holds no parameter, so no suggestion is offered to take
-    // into one.
-    assert!(s.steps.iter().all(|x| x.take.is_none()), "{s:?}");
+    // ATL-37: the entry just written holds no parameter, and arg 1's suggestion is offered all
+    // the same: taken, arg 0 is added unnamed and arg 1 named, in one edit and one undo step.
+    let at = s
+        .steps
+        .iter()
+        .position(|x| x.kind == "param" && x.position == Some(1))
+        .expect("arg 1's step");
+    let arg = s.steps[at].take.clone().expect("arg 1's proposal");
+    assert_eq!(arg.value, "path");
+    assert_eq!(
+        arg.edit,
+        Edit::TakeSuggestion {
+            function: second.clone(),
+            index: 1,
+            rank: 1
+        }
+    );
+    // Its Fill in offers the same, and the flow's.
+    let fill = app
+        .fill_in(
+            app.revision(),
+            &StepAt {
+                function: second.clone(),
+                step: at,
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        fill.suggestions.first().map(|x| x.name.as_str()),
+        Some("path")
+    );
+    assert_eq!(fill.flow.as_deref(), Some("path"));
+    let named = app.history(app.revision()).expect("history").undo.len();
+    run(&mut app, arg.edit.clone()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(
+        app.history(app.revision()).expect("history").undo.len(),
+        named + 1
+    );
+    let s = steps(&app, &second);
+    let one = s
+        .steps
+        .iter()
+        .find(|x| x.kind == "param" && x.position == Some(1))
+        .expect("arg 1's step");
+    assert!(one.text.starts_with("path"), "{}", one.text);
+    assert!(one.take.is_none(), "{one:?}");
+    let zero = s
+        .steps
+        .iter()
+        .find(|x| x.kind == "param" && x.position == Some(0))
+        .expect("arg 0's step");
+    assert!(!zero.text.contains("not declared"), "{}", zero.text);
+    // One undo: the entry holds no parameter again, and the proposal is back.
+    run(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
+    let s = steps(&app, &second);
+    assert_eq!(s.steps[at].take.as_ref(), Some(&arg));
+    assert_eq!(s.steps[at].text, "not declared");
 
     // One undo: the name's proposal back.
     run(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));

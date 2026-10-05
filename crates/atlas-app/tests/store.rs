@@ -1060,6 +1060,66 @@ fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
     assert!(st.steps[0].take.is_none());
 }
 
+/// ATL-37, the owner's case: cmo1RIYva9o, named as ps4libdoc names it and nothing else, offers arg
+/// 1's suggestion `attr` on its step; taken, arg 0 is added unnamed and arg 1 named, the entry
+/// holding no parameter before. Arg 1, measured used as a pointer and passed only 0, is proposed no
+/// constant set. The control: past its measured ceiling of 3 no parameter may be added, so no
+/// Take is offered there.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn cmo1_riyva9o_s_arg_1_is_taken_into_an_entry_without_it_and_proposed_no_set() {
+    let s = Scratch::new("take-missing");
+    let mut wb = open(&s);
+    let mutex = "cmo1RIYva9o";
+    let steps_of = |wb: &Workbench| {
+        let marks = wb.marks();
+        atlas_app::steps::of(
+            &wb.session,
+            mutex,
+            marks.function_progress(mutex),
+            &wb.findings(mutex),
+        )
+    };
+    // The case is an entry without the parameter: the data names no cmo1RIYva9o.
+    assert!(wb.session.function_entry(mutex).is_none());
+    let known = wb
+        .session
+        .known_name(mutex)
+        .expect("ps4libdoc names it")
+        .name
+        .clone();
+    wb.session.name_function(mutex, &known).expect("named");
+    let i = wb.session.function_entry(mutex).expect("an entry");
+    let st = steps_of(&wb);
+    let arg = st
+        .steps
+        .iter()
+        .find(|x| x.kind == atlas_app::steps::Kind::Param && x.position == Some(1))
+        .expect("arg 1's step");
+    let take = arg.take.clone().expect("arg 1's proposal");
+    eprintln!("{known} arg 1: Take {} — {:?}", take.value, take.from);
+    assert_eq!(take.value, "attr");
+    assert_eq!(
+        wb.session
+            .take_suggestion(mutex, 1, 1)
+            .expect("taken into the entry without it"),
+        "attr"
+    );
+    let params = wb.session.names()["functions"][i]["params"].clone();
+    assert_eq!(params.as_array().map_or(0, Vec::len), 2, "{params:#}");
+    assert_eq!(params[1]["name"], "attr");
+    assert!(params[0]["name"].is_null(), "{params:#}");
+    let v = atlas_app::constants::arg_values(&wb.session, mutex, 1).expect("passed 0");
+    assert!(v.proposals.is_empty(), "{:?}", v.proposals);
+    // Control: past the ceiling.
+    assert!(wb.session.params_missing(mutex, 3).is_err());
+    assert!(steps_of(&wb)
+        .steps
+        .iter()
+        .filter(|x| x.position.is_some_and(|p| p >= 3))
+        .all(|x| x.take.is_none()));
+}
+
 /// ATL-23 on the console's own libkernel, with the pinned FreeBSD headers as the application opens
 /// it: sceKernelGetProcessTime's C names `timespec`, the type clock_gettime's syscalls.master
 /// prototype carries, and reads its field `tv_nsec`, at 8 of it. The type's card is FreeBSD's

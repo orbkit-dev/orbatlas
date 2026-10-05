@@ -514,7 +514,7 @@ impl FunctionSteps<'_> {
 
     /// The best proposal of a step still to do (ATL-22): ps4libdoc's name for a function with no
     /// names entry, which hashes to its NID ([`Session::known_name`] holds no other); the first
-    /// suggestion for a parameter the names entry holds and does not name.
+    /// suggestion for a parameter the names entry does not name, held or added up to (ATL-37).
     fn take(&self, kind: Kind, position: Option<usize>) -> Option<Take> {
         match (kind, position) {
             (Kind::Name, _) if self.names_entry.is_none() && !self.linked => {
@@ -533,15 +533,19 @@ impl FunctionSteps<'_> {
                 })
             }
             (Kind::Param, Some(p)) => {
-                // Only a parameter the entry holds and does not name: a suggestion is taken
-                // into it (Session::take_suggestion), never into one it lacks.
-                let (param, _) = self
+                // A parameter the entry holds and does not name, or one it lacks that the take
+                // adds up to (Session::params_missing, ATL-37): never a take that is refused.
+                match self
                     .params
                     .iter()
                     .zip(self.positions)
-                    .find(|(_, at)| **at == Some(p as u64))?;
-                if param["name"].is_string() {
-                    return None;
+                    .find(|(_, at)| **at == Some(p as u64))
+                {
+                    Some((param, _)) if param["name"].is_string() => return None,
+                    Some(_) => {}
+                    None => {
+                        self.session.params_missing(self.nid, p).ok()?;
+                    }
                 }
                 let best = self.session.suggestions(self.nid, p).into_iter().next()?;
                 Some(Take {

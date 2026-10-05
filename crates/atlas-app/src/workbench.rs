@@ -673,6 +673,9 @@ pub struct Param {
     /// What was measured at the position.
     pub measure: String,
     pub suggestions: Vec<crate::Suggestion>,
+    /// Why no suggestion can be taken into it, where none can: the names entry lacks it and may
+    /// not be given it ([`crate::Session::params_missing`], ATL-37).
+    pub untakeable: Option<String>,
     /// Where the argument reaches after arithmetic, and the ioctl structure it was stored into
     /// (ps4-abi ABI-144): context, weaker than a suggestion.
     pub derived: Vec<String>,

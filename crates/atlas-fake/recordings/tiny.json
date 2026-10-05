@@ -35888,44 +35888,6 @@
     ],
     [
       {
-        "edit": "take_suggestion",
-        "function": {
-          "library": "libSceTiny",
-          "function": "1ZoQ5gVVHjk"
-        },
-        "index": 1,
-        "rank": 1
-      },
-      {
-        "Err": {
-          "refused": {
-            "field": null,
-            "why": "name the function first: every other choice hangs on its name"
-          }
-        }
-      }
-    ],
-    [
-      {
-        "edit": "take_suggestion",
-        "function": {
-          "library": "libSceTiny",
-          "function": "1ZoQ5gVVHjk"
-        },
-        "index": 1,
-        "rank": 99
-      },
-      {
-        "Err": {
-          "refused": {
-            "field": null,
-            "why": "no suggestion 99 for this parameter"
-          }
-        }
-      }
-    ],
-    [
-      {
         "edit": "accept_flow",
         "function": {
           "library": "libSceTiny",
@@ -52550,24 +52512,15 @@
             ],
             "locked": [],
             "notes": [
-              "← width 64 bits · used as pointer · within floor 2"
+              "← width 64 bits · used as pointer · within floor 2",
+              "nothing to take: name the function first: every other choice hangs on its name"
             ],
             "arity": null,
             "carry": [],
             "see_also": null,
             "ready": null,
-            "suggestions": [
-              {
-                "rank": 1,
-                "name": "path",
-                "ty": "const char *",
-                "from": [
-                  "flow → sceTinyTakesPath → names"
-                ],
-                "conflict": false
-              }
-            ],
-            "flow": "path"
+            "suggestions": [],
+            "flow": null
           }
         }
       ],

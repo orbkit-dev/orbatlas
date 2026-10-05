@@ -132,9 +132,27 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
     );
 }
 
+/// ATL-37: sceTinyPassesSecond is not named, so its arg 1's Fill in offers no Take a refusal
+/// would answer, and says why. A refusal still stays beside the button: offered by an answer from
+/// before (its flow put back here), the take is refused and nothing changes.
 #[test]
 fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
-    let mut h = step_of(tiny(), passes_second(), "arg 1");
+    let h = step_of(tiny(), passes_second(), "arg 1");
+    assert!(!has_button(&h, "Take the flow's path"));
+    assert!(has(
+        &h,
+        "nothing to take: name the function first: every other choice hangs on its name"
+    ));
+    let mut r = tiny();
+    for (at, fill) in &mut r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        if at.function == passes_second()
+            && fill.notes.iter().any(|n| n.contains("nothing to take"))
+        {
+            fill.flow = Some("path".into());
+        }
+    }
+    let mut h = step_of(r, passes_second(), "arg 1");
     assert!(has_button(&h, "Take the flow's path"));
     let before = revision(&h);
     button(&mut h, "Take the flow's path");

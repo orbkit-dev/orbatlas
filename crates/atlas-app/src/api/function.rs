@@ -629,6 +629,14 @@ pub fn fill_in(
                         })
                         .collect();
                     fill.flow = r.flows.get(x.position).cloned().flatten();
+                    // Each is a Take: none offered that would be refused (ATL-37).
+                    if let Some(why) = &x.untakeable {
+                        if !fill.suggestions.is_empty() || fill.flow.is_some() {
+                            fill.notes.push(format!("nothing to take: {why}"));
+                        }
+                        fill.suggestions.clear();
+                        fill.flow = None;
+                    }
                     for (part, word, text) in [
                         (Part::Name, "name", &d.name),
                         (Part::Type, "type", &d.spelling),
