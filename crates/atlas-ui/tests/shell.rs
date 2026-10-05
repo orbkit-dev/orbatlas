@@ -391,24 +391,26 @@ fn tab(h: &Harness<'_, AtlasUi>, t: Tab) -> egui::Rect {
 }
 
 #[test]
-fn the_default_layout_puts_functions_and_steps_left_code_centre_evidence_and_manual_right() {
+fn the_default_layout_puts_functions_left_code_centre_manual_over_evidence_right() {
     let h = harness();
-    let (functions, steps, code, evidence, manual) = (
+    let (functions, module_state, code, manual, steps, evidence) = (
         tab(&h, Tab::Functions),
-        tab(&h, Tab::Steps),
+        tab(&h, Tab::ModuleState),
         tab(&h, Tab::Code),
-        tab(&h, Tab::Evidence),
         tab(&h, Tab::Manual),
+        tab(&h, Tab::Steps),
+        tab(&h, Tab::Evidence),
     );
-    assert!(functions.right() < code.left() && steps.right() < code.left());
-    assert!(
-        functions.top() < steps.top(),
-        "Steps is not under Functions"
+    assert!(functions.right() < code.left());
+    assert_eq!(
+        functions, module_state,
+        "Module state is not behind Functions"
     );
     assert!(evidence.left() > code.right() && manual.left() > code.right());
+    assert_eq!(manual, steps, "Steps is not behind Manual");
     assert!(
-        evidence.top() < manual.top(),
-        "Manual is not under Evidence"
+        manual.top() < evidence.top(),
+        "Evidence is not under Manual"
     );
     // The views are drawn in them: the C in the centre, the evidence on the right.
     let c = h.get_by_label("Ghidra's C").rect();
@@ -452,6 +454,113 @@ fn the_layout_is_rearranged_saved_restored_and_reset() {
     let mut third = support::app();
     assert!(third.restore_layout("{not a layout").is_err());
     assert_eq!(AtlasUi::shape(&third.dock), default);
+}
+
+/// A dock, node by node: each split's kind and exact fraction, each leaf's tabs in order and the
+/// one active, by the node's index.
+fn nodes(dock: &egui_dock::DockState<Tab>) -> Vec<String> {
+    dock.main_surface()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| match n {
+            egui_dock::Node::Empty => None,
+            egui_dock::Node::Leaf(l) => Some(format!("{i} {:?} active {}", l.tabs, l.active.0)),
+            egui_dock::Node::Vertical(s) => Some(format!("{i} V{}", s.fraction)),
+            egui_dock::Node::Horizontal(s) => Some(format!("{i} H{}", s.fraction)),
+        })
+        .collect()
+}
+
+/// The default layout before ATL-32, for the control.
+fn old_default() -> egui_dock::DockState<Tab> {
+    let mut dock = egui_dock::DockState::new(vec![
+        Tab::Code,
+        Tab::Layouts,
+        Tab::ModuleState,
+        Tab::Constants,
+        Tab::Project,
+    ]);
+    let tree = dock.main_surface_mut();
+    let [code, left] = tree.split_left(egui_dock::NodeIndex::root(), 0.2, vec![Tab::Functions]);
+    tree.split_below(left, 0.45, vec![Tab::Steps]);
+    let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
+    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Header, Tab::Freebsd]);
+    dock
+}
+
+#[test]
+fn the_default_layout_is_the_owners() {
+    let owners = vec![
+        "0 H0.212",
+        "1 [Functions, ModuleState] active 0",
+        "2 H0.576",
+        "5 [Code, Project, Layouts, Constants] active 0",
+        "6 V0.635",
+        "13 [Manual, Steps, Freebsd] active 0",
+        "14 [Evidence] active 0",
+    ];
+    assert_eq!(nodes(&default_layout()), owners);
+    let h = harness();
+    assert_eq!(
+        AtlasUi::shape(&h.state().dock),
+        AtlasUi::shape(&default_layout()),
+        "the window does not open on the default"
+    );
+    // Control: the old default is not the owner's, by its nodes or its shape.
+    assert_ne!(nodes(&old_default()), owners);
+    assert_ne!(
+        AtlasUi::shape(&old_default()),
+        AtlasUi::shape(&default_layout())
+    );
+}
+
+#[test]
+fn the_view_menu_reopens_every_tab_the_layout_lacks_in_a_sensible_node() {
+    // Every tab is in the View menu.
+    for tab in Tab::ALL {
+        let c = atlas_ui::shell::command(tab.command()).expect("a command");
+        assert_eq!(c.menu, Menu::View, "{tab:?}");
+    }
+    let mut h = harness();
+    let missing: Vec<Tab> = Tab::ALL
+        .into_iter()
+        .filter(|t| default_layout().find_tab(t).is_none())
+        .collect();
+    assert_eq!(missing, vec![Tab::Header]);
+    // The focus on the functions' node: the header still opens beside the C, not there.
+    let functions = h.state().dock.find_tab(&Tab::Functions).expect("functions");
+    h.state_mut()
+        .dock
+        .set_focused_node_and_surface(functions.node_path());
+    click_button(&mut h, "View");
+    let item = row(&h, Tab::Header.command());
+    click_button(&mut h, &item);
+    let header = h
+        .state()
+        .dock
+        .find_tab(&Tab::Header)
+        .expect("the header opened");
+    let code = h.state().dock.find_tab(&Tab::Code).expect("the C");
+    assert_eq!(header.node_path(), code.node_path());
+    let leaf = h.state().dock.leaf(header.node_path()).expect("a leaf");
+    assert_eq!(leaf.active, header.tab, "the header is not the one shown");
+    // A tab of the default, closed, opens again beside the tabs it shared a node with.
+    let steps = h.state().dock.find_tab(&Tab::Steps).expect("steps");
+    h.state_mut().dock.remove_tab(steps);
+    assert!(h.state().dock.find_tab(&Tab::Steps).is_none());
+    h.run_steps(2);
+    click_button(&mut h, "View");
+    let item = row(&h, Tab::Steps.command());
+    click_button(&mut h, &item);
+    let steps = h.state().dock.find_tab(&Tab::Steps).expect("steps opened");
+    let manual = h.state().dock.find_tab(&Tab::Manual).expect("the manual");
+    assert_eq!(steps.node_path(), manual.node_path());
+    // Control: in a layout without the C or the tab's mates it opens in the focused node.
+    let mut app = support::app();
+    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.show_tab(Tab::Header);
+    assert_eq!(app.dock.main_surface().num_tabs(), 2);
+    assert!(app.dock.find_tab(&Tab::Header).is_some());
 }
 
 #[test]

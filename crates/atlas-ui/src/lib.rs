@@ -128,22 +128,21 @@ impl Tab {
     }
 }
 
-/// The default layout, a suggestion and not a constraint: the functions over the steps on the
-/// left, the code in the centre with the layouts, the module state, the constants and the project
-/// behind it, the evidence over the manual, the header and FreeBSD's page on the right.
+/// The default layout, a suggestion and not a constraint, the one the owner works in (ATL-32):
+/// the functions with the module state behind them in a column on the left (0.212 of the width);
+/// the C in the centre (0.576 of the rest) with the project, the layouts and the constants behind
+/// it; on the right the manual with the steps and FreeBSD's page behind it, over the evidence
+/// (0.635 of the column's height). The header is not in it; the View menu opens it beside the C.
 pub fn default_layout() -> DockState<Tab> {
-    let mut dock = DockState::new(vec![
-        Tab::Code,
-        Tab::Layouts,
-        Tab::ModuleState,
-        Tab::Constants,
-        Tab::Project,
-    ]);
+    let mut dock = DockState::new(vec![Tab::Code, Tab::Project, Tab::Layouts, Tab::Constants]);
     let tree = dock.main_surface_mut();
-    let [code, left] = tree.split_left(NodeIndex::root(), 0.2, vec![Tab::Functions]);
-    tree.split_below(left, 0.45, vec![Tab::Steps]);
-    let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
-    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Header, Tab::Freebsd]);
+    let [centre, _] = tree.split_left(
+        NodeIndex::root(),
+        0.212,
+        vec![Tab::Functions, Tab::ModuleState],
+    );
+    let [_, right] = tree.split_right(centre, 0.576, vec![Tab::Manual, Tab::Steps, Tab::Freebsd]);
+    tree.split_below(right, 0.635, vec![Tab::Evidence]);
     dock
 }
 
@@ -646,12 +645,31 @@ impl AtlasUi {
         Ok(())
     }
 
-    /// Show `tab`, where it is, or beside the C.
+    /// Show `tab` where it is; a closed one opens beside the tabs it shares a node with in the
+    /// default layout, else beside the C (the header, which the default leaves out), else in the
+    /// focused node.
     pub fn show_tab(&mut self, tab: Tab) {
         if let Some(found) = self.dock.find_tab(&tab) {
             let _ = self.dock.set_active_tab(found);
-        } else {
-            self.dock.push_to_focused_leaf(tab);
+            return;
+        }
+        let default = default_layout();
+        let mates = default
+            .find_tab(&tab)
+            .and_then(|p| default.leaf(p.node_path()).ok().map(|l| l.tabs().to_vec()))
+            .unwrap_or_default();
+        let near = mates
+            .iter()
+            .chain([&Tab::Code])
+            .find_map(|t| self.dock.find_tab(t));
+        match near.map(|p| p.node_path()) {
+            Some(node) => {
+                if let Ok(leaf) = self.dock.leaf_mut(node) {
+                    leaf.append_tab(tab);
+                }
+                self.dock.set_focused_node_and_surface(node);
+            }
+            None => self.dock.push_to_focused_leaf(tab),
         }
     }
 
