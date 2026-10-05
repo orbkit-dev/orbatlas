@@ -11,7 +11,8 @@
 //!   FreeBSD's pages (ps4-abi decision-17).
 //! - [`progress`], [`versions`], [`candidates`], [`flows`]: what is left to name, and why.
 //! - [`archive`]: the headers as one reproducible tar.gz, which the site offers (ATL-18).
-//! - [`reader`], [`site`]: the public site, which never carries Sony's code (ps4-abi decision-34).
+//! - [`reader`], [`site`]: the public site, which never carries Sony's code (ps4-abi decision-34);
+//!   [`type_pages`]: a page for every type it uses (ATL-35).
 //! - [`names_dir`]: names/ with the files a session holds edited read in place of the disk's (ATL-17).
 //! - [`roots`], [`inputs`]: measured/ as the generator reads it (the firmware table, the other
 //!   images and the runs are atlas-shared's, decision-3).
@@ -37,6 +38,7 @@ pub mod progress;
 pub mod reader;
 pub mod roots;
 pub mod site;
+pub mod type_pages;
 pub mod versions;
 
 use std::path::{Path, PathBuf};
@@ -50,12 +52,14 @@ pub struct Pinned {
     pub bin: PathBuf,
     pub mandoc: PathBuf,
     headers: atlas_choices::headers::PinnedHeaders,
+    types: atlas_external::freebsd_layout::PinnedTypes,
 }
 
 impl Pinned {
     pub fn new(trees: Vec<atlas_external::Tree>, bin: PathBuf, mandoc: PathBuf) -> Pinned {
         Pinned {
             headers: atlas_choices::headers::PinnedHeaders::new(trees.clone(), bin.clone()),
+            types: atlas_external::freebsd_layout::PinnedTypes::new(trees.clone(), bin.clone()),
             trees,
             bin,
             mandoc,
@@ -72,6 +76,17 @@ impl Pinned {
     /// lookup the check reads them by ([`Self::headers`]).
     pub fn families(&self) -> atlas_choices::names::FamiliesOf<'_> {
         atlas_choices::names::FamiliesOf(&self.headers)
+    }
+
+    /// The trees' types as the decompiler's carried prototypes resolve them, each laid out once:
+    /// what the site's type pages describe FreeBSD's types by (ATL-35).
+    pub fn types(&self) -> &atlas_external::freebsd_layout::PinnedTypes {
+        &self.types
+    }
+
+    /// The pinned tree named `name` (`11`).
+    pub fn tree(&self, name: &str) -> Option<&atlas_external::Tree> {
+        self.trees.iter().find(|t| t.name == name)
     }
 
     /// The pinned mandoc.

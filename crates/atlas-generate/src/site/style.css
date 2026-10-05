@@ -181,3 +181,8 @@ footer.notice strong { color: var(--dim); }
   .aside { padding: 0 16px 24px; }
   .manual section.Sh > p, .manual section.Sh > ul, .manual section.Sh > dl, .manual section.Sh > div { margin-left: 0; }
 }
+/* ATL-35: the type pages. */
+.lede.source { color: var(--strong); }
+.chip.measured { border-color: var(--ready); color: var(--ready); }
+pre.asserts { font-size: 12px; overflow-x: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+a.type { color: inherit; text-decoration: underline dotted; }

@@ -14,31 +14,40 @@ pub(super) fn declaration(spelling: &str, name: &str) -> String {
 }
 
 /// A complete struct with an assertion per measured size and offset, or an opaque declaration,
-/// below the link to its evidence on `library`'s page (ATL-34).
+/// below the link to its evidence on its type's page (ATL-34, ATL-35).
 pub(super) fn structure_text(
     entry: &Value,
     measured: &Value,
     names_path: &str,
-    library: &str,
 ) -> Result<(Vec<String>, Vec<String>), Refused> {
     let name = entry["structure"].as_str().unwrap_or("");
     let (_, definition, asserts) = structure_parts(entry, measured, names_path)?;
     let mut lines = vec![format!(
         "/* evidence: {} */",
-        crate::reader::structure_evidence_url(library, name)
+        crate::type_pages::evidence_url(name)
     )];
     lines.extend(definition);
     Ok((lines, asserts))
 }
 
 /// The evidence for structure `entry`, a sentence each: what the header's comment above it said
-/// before ATL-34, and each field's notes and sources. Its library's page lists it.
+/// before ATL-34, and each field's notes and sources. Its type's page lists it (ATL-35).
 pub fn structure_evidence(
     entry: &Value,
     measured: &Value,
     names_path: &str,
 ) -> Result<Vec<String>, Refused> {
     structure_parts(entry, measured, names_path).map(|(evidence, _, _)| evidence)
+}
+
+/// Every `_Static_assert` the header carries for structure `entry`, as it carries them: what its
+/// type's page lists (ATL-35).
+pub fn structure_asserts(
+    entry: &Value,
+    measured: &Value,
+    names_path: &str,
+) -> Result<Vec<String>, Refused> {
+    structure_parts(entry, measured, names_path).map(|(_, _, asserts)| asserts)
 }
 
 /// A structure's evidence, its definition, and its asserts.
@@ -390,12 +399,7 @@ pub fn structure_block(
     names_path: &str,
 ) -> Result<Vec<String>, String> {
     let entry = structure_entry(names_doc, name).ok_or_else(|| format!("no structure {name}"))?;
-    let library = names_doc
-        .get("library")
-        .and_then(Value::as_str)
-        .map_or_else(|| library_of(measured), str::to_string);
-    let (mut lines, asserts) =
-        structure_text(entry, measured, names_path, &library).map_err(|r| r.0)?;
+    let (mut lines, asserts) = structure_text(entry, measured, names_path).map_err(|r| r.0)?;
     if !asserts.is_empty() {
         lines.push(String::new());
         lines.extend(asserts);

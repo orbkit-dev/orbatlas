@@ -6,7 +6,7 @@
 use super::*;
 
 /// decomp's core type names (sleigh_arch.cc), which a parameter may not be named.
-pub(super) const CORE: &[&str] = &[
+pub const CORE: &[&str] = &[
     "void",
     "bool",
     "uint1",
@@ -32,7 +32,7 @@ pub(super) const CORE: &[&str] = &[
 ];
 
 /// C spellings whose width is fixed on LP64, and decomp's name for each.
-pub(super) const SCALARS: &[(&str, &str)] = &[
+pub const SCALARS: &[(&str, &str)] = &[
     ("void", "void"),
     ("bool", "bool"),
     ("_Bool", "bool"),
@@ -81,7 +81,7 @@ pub struct Mapped {
     pub substituted: Option<String>,
 }
 
-pub(super) fn words(spelling: &str) -> String {
+pub fn words(spelling: &str) -> String {
     spelling
         .replace('*', " * ")
         .split_whitespace()
@@ -119,7 +119,7 @@ pub fn kept_typedefs() -> Vec<String> {
 }
 
 /// A [`KEPT`] typedef's core type in decomp: its size.
-pub(super) fn kept_core(name: &str) -> Option<&'static str> {
+pub fn kept_core(name: &str) -> Option<&'static str> {
     KEPT.contains(&name)
         .then(|| SCALARS.iter().find(|(c, _)| *c == name).map(|(_, d)| *d))
         .flatten()
@@ -197,7 +197,7 @@ pub fn local_type(
 }
 
 /// `ty name` as C writes it.
-pub(super) fn declare(ty: &str, name: Option<&str>) -> String {
+pub fn declare(ty: &str, name: Option<&str>) -> String {
     match name {
         Some(n) if ty.ends_with('*') => format!("{ty}{n}"),
         Some(n) => format!("{ty} {n}"),
@@ -205,7 +205,7 @@ pub(super) fn declare(ty: &str, name: Option<&str>) -> String {
     }
 }
 
-pub(super) fn usable_name(name: &str, structs: &BTreeSet<String>) -> bool {
+pub fn usable_name(name: &str, structs: &BTreeSet<String>) -> bool {
     names::is_c_identifier(name)
         && !CORE.contains(&name)
         && !structs.contains(name)

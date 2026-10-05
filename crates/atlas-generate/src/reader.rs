@@ -54,25 +54,13 @@ pub fn function_url(library: &str, function: &str) -> String {
 /// Where the site is published: what a header's evidence link names (ATL-34).
 pub const SITE: &str = "orbkit.dev";
 
-/// The id of a page's evidence: a function page's list, or a library page's structure's list
-/// after its prefix.
+/// The id of a page's evidence: a function page's list, or a type page's (ATL-35).
 pub const EVIDENCE: &str = "evidence";
 
 /// A function's evidence on the site, `orbkit.dev/<library>/<function>.html#evidence`, as its
 /// header's declaration links it (ATL-34).
 pub fn evidence_url(library: &str, function: &str) -> String {
     format!("{SITE}/{}#{EVIDENCE}", function_url(library, function))
-}
-
-/// The anchor of structure `name`'s evidence on its library's page.
-pub fn structure_anchor(name: &str) -> String {
-    format!("{EVIDENCE}-{name}")
-}
-
-/// A structure's evidence on the site, `orbkit.dev/<library>/index.html#evidence-<name>`, as its
-/// header's definition links it (ATL-34).
-pub fn structure_evidence_url(library: &str, name: &str) -> String {
-    format!("{SITE}/{}#{}", library_url(library), structure_anchor(name))
 }
 
 /// The libc report's entry for export `name` of `library` ([`LIBC_REPORT`]): where a row linked by
@@ -196,11 +184,13 @@ pub struct PageLink {
     pub known: Option<progress::Known>,
 }
 
-/// A structure's evidence, as its library's page lists it at [`structure_anchor`] (ATL-34).
+/// A names/ structure's evidence and its header's asserts, as its type's page lists them (ATL-34,
+/// ATL-35).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StructureEvidence {
     pub name: String,
     pub evidence: Vec<String>,
+    pub asserts: Vec<String>,
 }
 
 /// A library's page.
@@ -210,10 +200,8 @@ pub struct LibraryPage {
     pub groups: Vec<GroupRows>,
     /// Its functions, the most known first, by name within each [`progress::Known`] (ATL-34).
     pub functions: Vec<RowView>,
-    /// Its layouts and structures, by name.
+    /// Its layouts and structures, by name; a structure's row links its type's page (ATL-35).
     pub structures: Vec<RowView>,
-    /// The evidence of each structure names/ defines for it, by name (ATL-34).
-    pub evidence: Vec<StructureEvidence>,
     /// Every function of it with a page, the most known first, by name within each.
     pub pages: Vec<PageLink>,
     /// The roots its rows come from, where there is more than one ([`progress::Rooted::roots`]).
@@ -286,6 +274,8 @@ pub struct FunctionPage {
     pub xrefs: Vec<Xref>,
     pub progress: Option<EntryView>,
     pub availability: Option<Availability>,
+    /// The page of each type its prototype and its page use, in the page's order (ATL-35).
+    pub types: Vec<crate::type_pages::TypeLink>,
 }
 
 /// One way a version differs from the declared one ([`crate::versions::Difference`]).
@@ -347,6 +337,8 @@ pub struct Site {
     pub functions: Vec<FunctionPage>,
     pub changelog: Changelog,
     pub search: Vec<SearchEntry>,
+    /// A page for every type a declaration uses (ATL-35), by name.
+    pub types: Vec<crate::type_pages::TypePage>,
     /// The libc report ([`LIBC_REPORT`]), as `include/libc-report.md` holds it.
     pub libc: crate::libc_report::Report,
     /// Every file offered to download, by its address: the headers and availability.json as
@@ -641,6 +633,7 @@ fn function_page(
         ),
         progress: entry.map(entry_view),
         availability: availability_of(availability, &m.library, &m.nid),
+        types: Vec::new(),
     }
 }
 
@@ -651,7 +644,8 @@ struct Shown<'a> {
     named: bool,
     include: &'a BTreeMap<String, Vec<u8>>,
     functions: &'a [FunctionPage],
-    evidence: &'a [StructureEvidence],
+    /// The name of every type with a page.
+    types: &'a BTreeSet<String>,
 }
 
 /// The page of `library`, its progress `r` and its function `pages` by NID; its entries' search
@@ -697,7 +691,12 @@ fn library_page(
             e.row.name.as_deref().map(|n| libc_url(library, n))
         }
         Kind::Function => pages.get(&e.row.key).cloned(),
-        Kind::Structure => None,
+        Kind::Structure => e
+            .row
+            .name
+            .as_deref()
+            .filter(|n| shown.types.contains(*n))
+            .map(crate::type_pages::type_url),
     };
     let mut functions: Vec<RowView> = lib
         .entries
@@ -766,7 +765,6 @@ fn library_page(
         groups,
         functions,
         structures,
-        evidence: shown.evidence.to_vec(),
         pages: links,
         roots: r.roots.clone(),
     }
@@ -828,8 +826,10 @@ pub struct Part {
     pub manuals: Vec<crate::manuals::Manual>,
     pub measured: Option<(model::Image, progress::Rooted)>,
     pub changes: Option<LibraryChanges>,
-    /// The evidence of each structure its names file defines (ATL-34).
+    /// The evidence and asserts of each structure its names file defines (ATL-34).
     pub structures: Vec<StructureEvidence>,
+    /// What its names give the type pages (ATL-35).
+    pub named: crate::type_pages::Named,
 }
 
 /// FreeBSD's prototypes by tree, as a library's progress reads them.
@@ -885,49 +885,57 @@ pub fn part(
         .map(|m| (m.nid.clone(), function_url(&m.library, &m.name)))
         .collect();
     let changes = library_changes(&fixed.roots, names, external, &library, &urls)?;
-    let structures = structures_evidence(&fixed.roots, names, &library)?;
+    let (structures, named) = structures_evidence(&fixed.roots, names, &library)?;
     Ok(Part {
         library,
         manuals,
         measured,
         changes,
         structures,
+        named,
     })
 }
 
-/// The evidence of every structure `library`'s names file defines, over the newest of `roots`, by
-/// name: what the header's comment above each carried before ATL-34. Empty where the newest root
-/// does not measure the library.
+/// The evidence and asserts of every structure `library`'s names file defines, over the newest of
+/// `roots`, by name: what the header's comment above each carried before ATL-34, and what its
+/// header asserts. Empty where the newest root does not measure the library. With what its names
+/// give the type pages (ATL-35).
 fn structures_evidence(
     roots: &[crate::roots::Root],
     names: crate::names_dir::NamesDir,
     library: &str,
-) -> Result<Vec<StructureEvidence>, String> {
-    let Some(newest) = roots.last() else {
-        return Ok(Vec::new());
+) -> Result<(Vec<StructureEvidence>, crate::type_pages::Named), String> {
+    let doc = progress::names_of(names, library)?;
+    let measured = match roots.last() {
+        Some(newest) => crate::roots::measured_in(newest, library)?,
+        None => None,
     };
-    let Some(measured) = crate::roots::measured_in(newest, library)? else {
-        return Ok(Vec::new());
+    let named = crate::type_pages::Named::of(doc, measured.as_ref());
+    let Some(measured) = measured else {
+        return Ok((Vec::new(), named));
     };
     let older = crate::roots::older_measured(roots, library)?;
-    let named = crate::generate::named(names, library, &measured, &older, None).map_err(|r| r.0)?;
-    let mut out: Vec<StructureEvidence> = named
+    let read = crate::generate::named(names, library, &measured, &older, None).map_err(|r| r.0)?;
+    let mut out: Vec<StructureEvidence> = read
         .names_doc
         .get("structures")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .map(|entry| {
-            crate::generate::structure_evidence(entry, &measured, &named.shown)
-                .map(|evidence| StructureEvidence {
-                    name: entry["structure"].as_str().unwrap_or("").to_string(),
-                    evidence,
-                })
-                .map_err(|r| r.0)
+            let evidence = crate::generate::structure_evidence(entry, &measured, &read.shown)
+                .map_err(|r| r.0)?;
+            let asserts = crate::generate::structure_asserts(entry, &measured, &read.shown)
+                .map_err(|r| r.0)?;
+            Ok(StructureEvidence {
+                name: entry["structure"].as_str().unwrap_or("").to_string(),
+                evidence,
+                asserts,
+            })
         })
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<_, String>>()?;
     out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(out)
+    Ok((out, named))
 }
 
 /// Every file of `include/orbis/` as `include` holds it, by its address ([`header_url`]): what the
@@ -946,7 +954,8 @@ pub fn include_of(headers: &BTreeMap<String, String>) -> BTreeMap<String, Vec<u8
 
 /// The site from its parts, each library's in `parts` in the order of every library: `named` the
 /// libraries with a names file, `declared` every function declared, `include` the headers offered
-/// ([`include_of`]) and `archive` all of `include/` ([`archive_of`]).
+/// ([`include_of`]) and `archive` all of `include/` ([`archive_of`]); each type's page described
+/// over the `pinned` FreeBSD headers ([`crate::type_pages`]).
 pub fn assemble(
     fixed: &Fixed,
     named: &BTreeSet<String>,
@@ -954,6 +963,7 @@ pub fn assemble(
     include: BTreeMap<String, Vec<u8>>,
     archive: Vec<u8>,
     parts: &[&Part],
+    pinned: &crate::Pinned,
 ) -> Result<Site, String> {
     let newest = fixed.newest()?;
     let roots = &fixed.roots;
@@ -1005,6 +1015,10 @@ pub fn assemble(
     }
     functions.sort_by(|a, b| (&a.library, &a.name).cmp(&(&b.library, &b.name)));
 
+    // ATL-35: a page for every type a prototype, a manual page or a field uses.
+    let types = type_pages(parts, &mut functions, pinned);
+    let typed: BTreeSet<String> = types.iter().map(|t| t.name.clone()).collect();
+
     let mut summaries = Vec::new();
     let mut libraries = Vec::new();
     let mut search = Vec::new();
@@ -1018,11 +1032,20 @@ pub fn assemble(
             named: named.contains(&p.library),
             include: &include,
             functions: &functions,
-            evidence: &p.structures,
+            types: &typed,
         };
         let page = library_page(&p.library, r, &pages, &shown, &mut search);
         summaries.push(page.summary.clone());
         libraries.push(page);
+    }
+    for ty in &types {
+        search.push(SearchEntry {
+            name: ty.title.clone(),
+            key: ty.name.clone(),
+            library: String::new(),
+            kind: "type".into(),
+            url: ty.url.clone(),
+        });
     }
     search.sort_by(|a, b| (&a.name, &a.library, &a.key).cmp(&(&b.name, &b.library, &b.key)));
 
@@ -1058,11 +1081,86 @@ pub fn assemble(
             libraries: changes,
         },
         search,
+        types,
         libc: fixed.libc.clone(),
         downloads,
         freebsd_pages: freebsd_pages.into_iter().collect(),
         carried,
     })
+}
+
+/// The type pages of `parts` ([`crate::type_pages::pages`]): every names/ structure, and each type
+/// a manual page of `functions` uses, each function given the links to its types.
+fn type_pages(
+    parts: &[&Part],
+    functions: &mut [FunctionPage],
+    pinned: &crate::Pinned,
+) -> Vec<crate::type_pages::TypePage> {
+    use crate::type_pages::{manual_types, Measured, TypeLink, Use};
+    let libraries: Vec<atlas_choices::described::Library> = parts
+        .iter()
+        .map(|p| atlas_choices::described::Library {
+            measured: &p.named.measured,
+            names: &p.named.names,
+        })
+        .collect();
+    let measured: BTreeMap<String, Measured> = parts
+        .iter()
+        .flat_map(|p| &p.structures)
+        .map(|s| {
+            (
+                s.name.clone(),
+                Measured {
+                    asserts: s.asserts.clone(),
+                    evidence: s.evidence.clone(),
+                },
+            )
+        })
+        .collect();
+    let spelled: Vec<(usize, Vec<String>)> = functions
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (i, manual_types(&f.manual)))
+        .collect();
+    let uses: Vec<(String, Use)> = spelled
+        .iter()
+        .flat_map(|(i, ts)| {
+            let f = &functions[*i];
+            ts.iter().map(move |t| {
+                (
+                    t.clone(),
+                    Use {
+                        what: f.name.clone(),
+                        url: f.url.clone(),
+                    },
+                )
+            })
+        })
+        .collect();
+    let pages = crate::type_pages::pages(&libraries, &uses, &measured, pinned);
+    let urls: BTreeMap<&str, &str> = pages
+        .iter()
+        .map(|p| (p.name.as_str(), p.url.as_str()))
+        .collect();
+    for (i, ts) in spelled {
+        let mut links: Vec<TypeLink> = Vec::new();
+        for t in ts {
+            let Some((base, _, _)) = atlas_choices::described::type_base(&t) else {
+                continue;
+            };
+            if let Some(url) = urls.get(base.as_str()) {
+                let link = TypeLink {
+                    name: base,
+                    url: url.to_string(),
+                };
+                if !links.contains(&link) {
+                    links.push(link);
+                }
+            }
+        }
+        functions[i].types = links;
+    }
+    pages
 }
 
 /// Everything the site shows, read from `paths` and the `pinned` inputs. Refused where `ps4-abi
@@ -1117,5 +1215,6 @@ pub fn site(paths: &Paths, pinned: &crate::Pinned) -> Result<Site, String> {
         include,
         archive,
         &parts.iter().collect::<Vec<_>>(),
+        pinned,
     )
 }

@@ -542,40 +542,42 @@ pub fn global(
     }
 }
 
-/// What nothing describes is said to be.
-pub fn undescribed(name: &str) -> String {
-    format!(
-        "nothing the decompiler was told describes `{name}`: it is its own reading, and no \
-         layout or size is known"
-    )
-}
+pub use atlas_choices::described::undescribed;
 
 /// The card of the type decomp knows as `name`, each type it names described by `lookup` as
-/// decomp is told it (ATL-23); a typedef followed down to its base, one that loops or names
-/// nothing described ending there.
+/// decomp is told it (ATL-23): [`atlas_choices::described::card`], the one card the site's type
+/// pages show too (ATL-35), in atlas-api's types.
 pub fn type_card(
     name: &str,
     lookup: impl Fn(&str) -> Result<Option<Described>, String>,
 ) -> Result<TypeCard, String> {
+    let c = atlas_choices::described::card(name, lookup)?;
     let mut card = TypeCard {
-        name: name.to_string(),
+        name: c.name,
         shape: TypeShape::Unknown,
-        size: None,
+        size: c.size,
         fields: Vec::new(),
-        chain: Vec::new(),
-        base: None,
+        chain: c
+            .chain
+            .into_iter()
+            .map(|s| TypeStep {
+                name: s.name,
+                to: s.to,
+                from: s.from,
+            })
+            .collect(),
+        base: c.base,
         values: Vec::new(),
         from: undescribed(name),
         why: None,
     };
-    let Some(d) = lookup(name)? else {
+    let Some(d) = c.described else {
         return Ok(card);
     };
-    card.from = d.from.clone();
+    card.from = d.from;
     match d.shape {
-        Shape::Structure { size, members } => {
+        Shape::Structure { members, .. } => {
             card.shape = TypeShape::Structure;
-            card.size = Some(size);
             card.fields = members
                 .into_iter()
                 .map(|m| TypeField {
@@ -588,9 +590,8 @@ pub fn type_card(
                 })
                 .collect();
         }
-        Shape::Enum { size, values } => {
+        Shape::Enum { values, .. } => {
             card.shape = TypeShape::Enum;
-            card.size = Some(size);
             card.values = values
                 .into_iter()
                 .map(|(name, value)| EnumValue { name, value })
@@ -600,49 +601,8 @@ pub fn type_card(
             card.shape = TypeShape::Opaque;
             card.why = Some(why);
         }
-        Shape::Core { size } => {
-            card.shape = TypeShape::Base;
-            card.size = size;
-        }
-        Shape::Typedef { to } => {
-            card.shape = TypeShape::Typedef;
-            let mut step = (name.to_string(), to, d.from);
-            loop {
-                let (n, to, from) = step;
-                card.chain.push(TypeStep {
-                    name: n,
-                    to: to.clone(),
-                    from,
-                });
-                let link = type_link(&to);
-                let next = match &link {
-                    Some(l) if to.trim() == l => lookup(l)?,
-                    // A pointer, or an array: as big as it is, whatever it points to.
-                    _ => None,
-                };
-                let looped = card.chain.iter().any(|s| s.name == to.trim());
-                match next {
-                    Some(Described {
-                        shape: Shape::Typedef { to: further },
-                        from,
-                        ..
-                    }) if !looped && card.chain.len() < 16 => {
-                        step = (to.trim().to_string(), further, from)
-                    }
-                    other => {
-                        card.size = match other.map(|d| d.shape) {
-                            Some(Shape::Structure { size, .. })
-                            | Some(Shape::Enum { size, .. }) => Some(size),
-                            Some(Shape::Core { size }) => size,
-                            _ if to.trim().ends_with('*') => Some(8),
-                            _ => None,
-                        };
-                        card.base = Some(to.trim().to_string());
-                        break;
-                    }
-                }
-            }
-        }
+        Shape::Core { .. } => card.shape = TypeShape::Base,
+        Shape::Typedef { .. } => card.shape = TypeShape::Typedef,
     }
     Ok(card)
 }
@@ -695,6 +655,7 @@ mod tests {
             name: name.into(),
             shape,
             from: format!("{name}'s source"),
+            source: atlas_choices::described::Source::Annotations,
         })
     }
 
@@ -731,6 +692,28 @@ mod tests {
     /// ATL-23: a structure's card lists its fields, each type a link; a typedef's follows its chain
     /// to the base type and its size; a loop ends. The control: a name nothing describes says so,
     /// with no size and no field.
+    /// The type a card's typedef leads to (atlas-choices, below the API) is the type a click
+    /// opens (atlas-api, above it): one rule written twice, held equal here. The control: a
+    /// spelling each names differently would fail it.
+    #[test]
+    fn a_cards_next_type_is_the_type_a_click_opens() {
+        for ty in [
+            "int",
+            "struct stat *",
+            "const char *",
+            "uint1 [4]",
+            "enum clock_ids",
+            "void",
+            "void *",
+            "",
+            "  timespec  ",
+            "volatile union u",
+        ] {
+            assert_eq!(type_link(ty), atlas_choices::described::named(ty), "{ty:?}");
+        }
+        assert_ne!(type_link("struct stat"), Some("struct stat".to_string()));
+    }
+
     #[test]
     fn a_type_card_says_what_decomp_is_told_and_nothing_else() {
         let s = type_card("timespec", lookup).expect("a card");

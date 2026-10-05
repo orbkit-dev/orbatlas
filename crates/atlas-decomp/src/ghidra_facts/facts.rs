@@ -43,45 +43,22 @@ pub fn facts_with(
 ) -> Facts {
     let symbols = ghidra_image::symbols(image, naming);
     let mut out = Facts::default();
-    // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name.
-    out.commands.extend(kept_typedefs());
-    for d in kept_described() {
-        out.described.insert(d.name.clone(), d);
-    }
-
-    // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything names it.
-    let enums = Enums::of(libraries, libc.families);
-    let mut structs = BTreeSet::new();
-    let mut aligns = BTreeMap::new();
-    let mut sizes = BTreeMap::new();
-    for (name, (command, words)) in &enums.commands {
-        out.commands.push(command.clone());
-        out.enums.insert(name.clone(), words.clone());
-        out.described.insert(
-            name.clone(),
-            Described {
-                name: name.clone(),
-                shape: Shape::Enum {
-                    size: 4,
-                    values: enums.values.get(name).cloned().unwrap_or_default(),
-                },
-                from: words.clone(),
-            },
-        );
-        structs.insert(name.clone());
-        aligns.insert(name.clone(), 4);
-        sizes.insert(name.clone(), 4);
-    }
-
-    // Structures, in names/ order, each after those it holds.
-    structure_lines(
-        libraries,
-        &enums,
-        &mut out,
-        &mut structs,
-        &mut aligns,
-        &mut sizes,
-    );
+    // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name;
+    // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything
+    // names it; then the structures, in names/ order, each after those it holds. One path with
+    // the site's type pages (ATL-35).
+    let told = Told::of(libraries, libc.families);
+    out.commands.extend(told.commands.iter().cloned());
+    out.described = told.described.clone();
+    out.enums = told
+        .enums
+        .commands
+        .iter()
+        .map(|(name, (_, words))| (name.clone(), words.clone()))
+        .collect();
+    out.structures = told.structures.clone();
+    out.sized = told.sized.clone();
+    let structs = told.structs.clone();
 
     // Prototypes, for every function the XML names.
     let (nids_at, code, ambiguous) = addressed(image, written, &symbols);
@@ -101,12 +78,7 @@ pub fn facts_with(
     };
     let (libc_decls, unchecked) =
         libc_declarations(image, written, libraries, naming, &symbols, libc, &nids_of);
-    let mut carrier = Carrier::new(
-        libc.types,
-        (structs.clone(), aligns.clone(), sizes.clone()),
-        symbols.values().cloned().collect(),
-    );
-    carrier.enums = enums;
+    let mut carrier = told.carrier(libc.types, symbols.values().cloned().collect());
     let checked = libc_decls.values().filter_map(LibcDeclared::agreed);
     for d in checked.chain(unchecked.values().map(|(d, _)| d)) {
         let spellings: Vec<&str> = d
@@ -265,64 +237,6 @@ fn libc_prototype(
             },
         },
         (None, None) => Prototype::Guess { why: otherwise },
-    }
-}
-
-/// Every structure of `libraries`' names/, each after those it holds, as decomp's commands into
-/// `out`; those it could not send, with why. `structs`, `aligns` and `sizes` gain each one sent.
-pub(super) fn structure_lines(
-    libraries: &[Library],
-    enums: &Enums,
-    out: &mut Facts,
-    structs: &mut BTreeSet<String>,
-    aligns: &mut BTreeMap<String, u64>,
-    sizes: &mut BTreeMap<String, u64>,
-) {
-    let mut pending: Vec<(Value, &Value)> = libraries
-        .iter()
-        .flat_map(|l| {
-            l.names
-                .get("structures")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(move |e| (e.clone(), l.measured))
-        })
-        .map(|(e, m)| (enums.structure(&e), m))
-        .collect();
-    loop {
-        let before = pending.len();
-        let mut later = Vec::new();
-        for (entry, measured) in pending {
-            let name = entry["structure"].as_str().unwrap_or("").to_string();
-            match structure_line(&entry, measured, structs, aligns, sizes) {
-                Ok((line, align, size, members)) => {
-                    let library = measured["library"].as_str().unwrap_or("?");
-                    out.described.insert(
-                        name.clone(),
-                        Described {
-                            name: name.clone(),
-                            shape: Shape::Structure { size, members },
-                            from: format!("names/{library}.yaml"),
-                        },
-                    );
-                    out.commands.push(line.clone());
-                    structs.insert(name.clone());
-                    aligns.insert(name.clone(), align);
-                    sizes.insert(name.clone(), size);
-                    out.sized.insert(name.clone(), (align, size));
-                    out.structures.insert(name, Ok(line));
-                }
-                Err(why) => {
-                    out.structures.insert(name, Err(why));
-                    later.push((entry, measured));
-                }
-            }
-        }
-        pending = later;
-        if pending.is_empty() || pending.len() == before {
-            break;
-        }
     }
 }
 

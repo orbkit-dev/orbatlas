@@ -117,12 +117,7 @@ pub(super) fn header_and_alone(h: &Header) -> Result<(String, usize), Refused> {
         .flatten()
         .collect();
     structures.sort_by(by("structure"));
-    out.extend(structures_section(
-        &structures,
-        measured,
-        names_path,
-        library,
-    )?);
+    out.extend(structures_section(&structures, measured, names_path)?);
     out.extend(tags_section(names_doc, &structures));
 
     let mut functions: Vec<&Value> = names_doc
@@ -201,7 +196,6 @@ pub(super) fn structures_section(
     structures: &[&Value],
     measured: &Value,
     names_path: &str,
-    library: &str,
 ) -> Result<Vec<String>, Refused> {
     let mut out = Vec::new();
     if !structures.is_empty() {
@@ -217,7 +211,7 @@ pub(super) fn structures_section(
         out.push(String::new());
         let mut asserts = Vec::new();
         for entry in structures {
-            let (lines, entry_asserts) = structure_text(entry, measured, names_path, library)?;
+            let (lines, entry_asserts) = structure_text(entry, measured, names_path)?;
             out.extend(lines);
             out.push(String::new());
             asserts.extend(entry_asserts);

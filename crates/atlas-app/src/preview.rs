@@ -546,6 +546,7 @@ impl Preview {
             include,
             archive,
             &parts.iter().collect::<Vec<_>>(),
+            g.pinned,
         )
     }
 }

@@ -24,12 +24,11 @@ use atlas_choices::constant_sets;
 use atlas_choices::names;
 use atlas_external::constants::Families;
 use atlas_external::freebsd::Syscall;
-use atlas_external::freebsd_layout::{Layout, PinnedTypes};
 use atlas_external::freebsd_man::split_param;
 use atlas_format::measured::{self as model, Floor, Forwarder, Wrapper};
 use atlas_image::ghidra_image::{self, BinaryImage};
 use atlas_image::image::Image;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::listing::Naming;
 
@@ -166,13 +165,6 @@ pub fn read_back(parts: &[(String, Part)]) -> Option<Signature> {
         params: Some(params),
         variadic,
     })
-}
-
-/// One library's facts: its measurement and its names document (either may be empty).
-#[derive(Debug, Clone, Copy)]
-pub struct Library<'a> {
-    pub measured: &'a Value,
-    pub names: &'a Map<String, Value>,
 }
 
 /// Where a function's prototype came from.
@@ -353,45 +345,6 @@ pub struct Libc<'a> {
     pub families: &'a dyn Families,
 }
 
-/// A type a manual page names, resolved in a pinned tree's headers (ps4-abi decision-20).
-pub trait HeaderTypes {
-    /// Each of `names` (a typedef's name, `pthread_once_t`) in the tree labelled `tree`: its type
-    /// for amd64 with the typedefs at its top resolved (`struct pthread_once`, `unsigned int`), or
-    /// why it has none.
-    fn canonical(&self, tree: &str, names: &[String]) -> BTreeMap<String, Result<String, String>>;
-
-    /// `struct <tag>` as the tree's headers define it, laid out for amd64 by the pinned clang
-    /// (`atlas_external::freebsd_layout::read`, ps4-abi decision-20), or why it is not.
-    fn layout(&self, tree: &str, tag: &str) -> Result<Layout, String>;
-}
-
-/// The pinned trees' headers, as atlas-external reads them.
-impl HeaderTypes for PinnedTypes {
-    fn canonical(&self, tree: &str, names: &[String]) -> BTreeMap<String, Result<String, String>> {
-        PinnedTypes::canonical(self, tree, names)
-    }
-
-    fn layout(&self, tree: &str, tag: &str) -> Result<Layout, String> {
-        PinnedTypes::layout(self, tree, tag)
-    }
-}
-
-/// No headers: every name unresolved, so each type a page names is sent as a named opaque type.
-pub struct NoHeaders;
-
-impl HeaderTypes for NoHeaders {
-    fn canonical(&self, _: &str, names: &[String]) -> BTreeMap<String, Result<String, String>> {
-        names
-            .iter()
-            .map(|n| (n.clone(), Err("no pinned headers were given".to_string())))
-            .collect()
-    }
-
-    fn layout(&self, _: &str, _: &str) -> Result<Layout, String> {
-        Err("no pinned headers were given".into())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum From {
     /// A `names/` entry.
@@ -486,28 +439,25 @@ pub struct Facts {
 
 mod declarations;
 mod described;
-mod enums;
 mod facts;
 mod libc;
 mod prototypes;
 mod readings;
 mod structures;
 mod syscalls;
-mod types;
+pub use atlas_choices::described::*;
 pub use declarations::*;
-pub use described::*;
-pub use enums::*;
 pub use facts::*;
-pub use libc::*;
+use libc::*;
 use prototypes::*;
 pub use readings::*;
 pub use structures::*;
 use syscalls::*;
-pub use types::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_external::freebsd_layout::Layout;
 
     /// Headers that resolve `pthread_once_t` to `struct pthread_once` and `clockid_t` to `int`,
     /// and lay out `struct pthread_once` only when `lays` is set.

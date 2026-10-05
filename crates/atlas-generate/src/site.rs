@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use crate::reader::{self, FunctionPage, LibraryPage, Site};
+use crate::type_pages::{self, TypePage};
 
 const FRAME: &str = include_str!("site/frame.html");
 const INDEX: &str = include_str!("site/index.html");
@@ -21,6 +22,8 @@ const LIBRARY: &str = include_str!("site/library.html");
 const FUNCTION: &str = include_str!("site/function.html");
 const CHANGELOG: &str = include_str!("site/changelog.html");
 const LIBC: &str = include_str!("site/libc.html");
+const TYPE: &str = include_str!("site/type.html");
+const TYPES: &str = include_str!("site/types.html");
 /// The stylesheet, served at [`STYLE`].
 pub const STYLE_CSS: &str = include_str!("site/style.css");
 /// The search box's script, served at [`SCRIPT`].
@@ -170,6 +173,15 @@ fn nav(site: &Site, root: &str, library: Option<&str>, current: Option<&str>) ->
         ));
     }
     out.push_str("</ul>\n");
+    if !site.types.is_empty() {
+        out.push_str(&format!(
+            "<div class=\"head\">Types</div>\n<ul>\n<li><a{} href=\"{}{}\">every type<span class=\"n\"></span><span class=\"faint\">{}</span></a></li>\n</ul>\n",
+            if current == Some(type_pages::INDEX) { " class=\"here\"" } else { "" },
+            esc(root),
+            esc(type_pages::INDEX),
+            site.types.len()
+        ));
+    }
     if let Some(page) = library.and_then(|l| site.libraries.iter().find(|p| p.summary.library == l))
     {
         out.push_str(&format!(
@@ -343,18 +355,6 @@ fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
         ));
         groups.push_str(&rows_table(&root, &l.structures, false));
     }
-    for e in &l.evidence {
-        groups.push_str(&format!(
-            "<details class=\"evidence\" id=\"{}\">\n<summary>Evidence of struct {}</summary>\n<ul>\n{}\n</ul>\n</details>\n",
-            esc(&reader::structure_anchor(&e.name)),
-            esc(&e.name),
-            e.evidence
-                .iter()
-                .map(|s| format!("<li>{}</li>", esc(s)))
-                .collect::<Vec<_>>()
-                .join("\n")
-        ));
-    }
     let roots = if l.roots.is_empty() {
         String::new()
     } else {
@@ -439,6 +439,223 @@ fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, St
     Ok(html)
 }
 
+/// `html`, a manual page as mandoc renders it, with each of `types` linked to its page where its
+/// SYNOPSIS or text spells it as a type: inside a return type (`Ft`), a parameter (`Fa`, its name
+/// left as it is) or a variable type (`Vt`).
+fn linked_types(html: &str, types: &[type_pages::TypeLink], root: &str) -> String {
+    if types.is_empty() {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<var class=\"") {
+        let class = &rest[at + 12..];
+        let is_type = ["Ft\"", "Fa\"", "Vt\""]
+            .iter()
+            .any(|c| class.starts_with(c));
+        let (Some(open), Some(close)) = (rest[at..].find('>'), rest[at..].find("</var>")) else {
+            break;
+        };
+        let (open, close) = (at + open + 1, at + close);
+        out.push_str(&rest[..open]);
+        let inner = &rest[open..close];
+        if is_type && close > open {
+            out.push_str(&link_words(inner, types, root, class.starts_with("Fa\"")));
+        } else {
+            out.push_str(inner);
+        }
+        rest = &rest[close..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `text` with each word that names one of `types` a link to its page; a parameter's last word,
+/// its name, is never one.
+fn link_words(text: &str, types: &[type_pages::TypeLink], root: &str, parameter: bool) -> String {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    for (i, c) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), ' ')))
+    {
+        match (start, ident(c)) {
+            (None, true) => start = Some(i),
+            (Some(s), false) => {
+                words.push((s, i));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if parameter && words.len() > 1 {
+        words.pop();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (s, e) in words {
+        if let Some(ty) = types.iter().find(|t| t.name == text[s..e]) {
+            out.push_str(&text[at..s]);
+            out.push_str(&format!(
+                "<a class=\"type\" href=\"{}{}\">{}</a>",
+                esc(root),
+                esc(&ty.url),
+                &text[s..e]
+            ));
+            at = e;
+        }
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// A type's page (ATL-35): what describes it and where that comes from, its layout, a typedef's
+/// chain or an enum's values, a names/ structure's asserts and evidence, and what uses it.
+fn type_page(site: &Site, ty: &TypePage) -> Result<String, String> {
+    let root = root_of(&ty.url);
+    let type_link = |l: &Option<type_pages::TypeLink>, text: &str| match l {
+        Some(l) => link(&root, &l.url, text),
+        None => esc(text),
+    };
+    let mut chips = vec![format!("<span class=\"chip\">{}</span>", esc(&ty.kind))];
+    if let Some(size) = ty.size {
+        chips.push(format!("<span class=\"chip\">{size} bytes</span>"));
+    }
+    chips.push(format!(
+        "<span class=\"chip{}\">{}</span>",
+        if ty.measured { " measured" } else { "" },
+        esc(&ty.source_word)
+    ));
+    let mut body = String::new();
+    if !ty.fields.is_empty() {
+        body.push_str("<h2 id=\"fields\">Fields</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>offset</th><th>size</th><th>type</th><th>field</th></tr></thead>\n<tbody>\n");
+        for f in &ty.fields {
+            body.push_str(&format!(
+                "<tr id=\"{}\"><td class=\"num\">{}</td><td class=\"num\">{}</td><td><code>{}</code></td><td class=\"name\"><code>{}</code></td></tr>\n",
+                esc(&f.name),
+                f.offset,
+                f.size,
+                type_link(&f.link, &f.ty),
+                esc(&f.name)
+            ));
+        }
+        body.push_str("</tbody>\n</table></div>\n");
+    }
+    if !ty.chain.is_empty() {
+        body.push_str("<h2 id=\"chain\">Typedef</h2>\n<ul class=\"plain\">\n");
+        for s in &ty.chain {
+            body.push_str(&format!(
+                "<li><code>{}</code> is <code>{}</code></li>\n",
+                esc(&s.name),
+                type_link(&s.link, &s.to)
+            ));
+        }
+        body.push_str("</ul>\n");
+    }
+    if !ty.values.is_empty() {
+        body.push_str("<h2 id=\"values\">Values</h2>\n<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>name</th><th>value</th></tr></thead>\n<tbody>\n");
+        for (name, value) in &ty.values {
+            body.push_str(&format!(
+                "<tr><td class=\"name\"><code>{}</code></td><td class=\"num\">{value}</td></tr>\n",
+                esc(name)
+            ));
+        }
+        body.push_str("</tbody>\n</table></div>\n");
+    }
+    if let Some(why) = &ty.why {
+        body.push_str(&format!("<p class=\"note\">No layout: {}</p>\n", esc(why)));
+    }
+    if !ty.asserts.is_empty() {
+        body.push_str("<h2 id=\"asserts\">Asserts</h2>\n<p class=\"dim\">What the header asserts of it, each a measurement the compiler holds the declaration to.</p>\n<pre class=\"asserts\">");
+        body.push_str(&esc(&ty.asserts.join("\n")));
+        body.push_str("</pre>\n");
+    }
+    if !ty.evidence.is_empty() {
+        body.push_str(&format!(
+            "<details class=\"evidence\" id=\"{}\" open>\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact of it came from: the image, the firmware, the method and the task. Its definition in the header links here.</p>\n<ul>\n{}\n</ul>\n</details>\n",
+            reader::EVIDENCE,
+            ty.evidence
+                .iter()
+                .map(|s| format!("<li>{}</li>", esc(s)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ));
+    }
+    let used: Vec<String> = ty
+        .used_by
+        .iter()
+        .map(|u| format!("<li>{}</li>", link(&root, &u.url, &u.what)))
+        .collect();
+    let aside = format!(
+        "<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Used by</div>{}</div>\n</aside>",
+        if used.is_empty() {
+            "<div class=\"dim\">nothing declared</div>".to_string()
+        } else {
+            format!("<ul class=\"plain\">{}</ul>", used.join(""))
+        }
+    );
+    let main = fill(
+        TYPE,
+        &[
+            ("root", &root),
+            ("title", &esc(&ty.title)),
+            ("chips", &chips.join("")),
+            ("source", &esc(&ty.source)),
+            ("body", &body),
+        ],
+    )?;
+    frame(
+        site,
+        Page {
+            path: &ty.url,
+            title: &ty.title,
+            library: None,
+            current: None,
+            main,
+            aside,
+            downloads: String::new(),
+        },
+    )
+}
+
+/// The index of every type's page (ATL-35).
+fn types_index(site: &Site) -> Result<String, String> {
+    let root = root_of(type_pages::INDEX);
+    let mut rows = String::new();
+    for ty in &site.types {
+        rows.push_str(&format!(
+            "<tr id=\"{}\"><td class=\"name\">{}</td><td>{}</td><td class=\"num\">{}</td><td>{}</td><td class=\"num\">{}</td></tr>\n",
+            esc(&ty.name),
+            link(&root, &ty.url, &ty.title),
+            esc(&ty.kind),
+            ty.size.map_or_else(String::new, |s| s.to_string()),
+            esc(&ty.source_word),
+            ty.used_by.len()
+        ));
+    }
+    let main = fill(
+        TYPES,
+        &[
+            ("root", &root),
+            ("count", &site.types.len().to_string()),
+            ("rows", &rows),
+        ],
+    )?;
+    frame(
+        site,
+        Page {
+            path: type_pages::INDEX,
+            title: "types",
+            library: None,
+            current: Some(type_pages::INDEX),
+            main,
+            aside: String::new(),
+            downloads: String::new(),
+        },
+    )
+}
+
 /// The evidence behind a function's facts, a list item each, from the reader's data rather than the
 /// manual page, which states only the facts (ps4-abi ABI-141).
 fn evidence(f: &FunctionPage) -> String {
@@ -482,7 +699,10 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, Stri
             ("library", &esc(&f.library)),
             ("name", &esc(&f.name)),
             ("chips", &chips.join("")),
-            ("manual", &manual_html(f, mandoc, &root)?),
+            (
+                "manual",
+                &linked_types(&manual_html(f, mandoc, &root)?, &f.types, &root),
+            ),
             ("header", &esc(&f.header)),
             ("evidence", &evidence(f)),
         ],
@@ -552,6 +772,13 @@ fn function(site: &Site, f: &FunctionPage, mandoc: &Path) -> Result<String, Stri
             a.gates,
             row("ps4libdoc", &a.ps4libdoc)
         ));
+    }
+    if !f.types.is_empty() {
+        aside.push_str("<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\">");
+        for ty in &f.types {
+            aside.push_str(&format!("<li>{}</li>", link(&root, &ty.url, &ty.name)));
+        }
+        aside.push_str("</ul></div>\n");
     }
     aside.push_str(&format!(
         "<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li>{}</li><li>{}</li></ul></div>\n</aside>",
@@ -779,6 +1006,10 @@ fn rendered_paths(site: &Site) -> Vec<String> {
             .map(|l| reader::library_url(&l.summary.library)),
     );
     out.extend(site.functions.iter().map(|f| f.url.clone()));
+    if !site.types.is_empty() {
+        out.push(type_pages::INDEX.to_string());
+    }
+    out.extend(site.types.iter().map(|t| t.url.clone()));
     out.extend(
         [
             reader::CHANGELOG,
@@ -820,6 +1051,12 @@ pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, St
     }
     if let Some(f) = site.functions.iter().find(|f| f.url == path) {
         return text(function(site, f, mandoc));
+    }
+    if path == type_pages::INDEX && !site.types.is_empty() {
+        return text(types_index(site));
+    }
+    if let Some(ty) = site.types.iter().find(|t| t.url == path) {
+        return text(type_page(site, ty));
     }
     site.downloads.get(path).map(|b| Ok(b.clone()))
 }

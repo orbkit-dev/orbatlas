@@ -6,6 +6,7 @@
 //! - [`scopes`]: an entry's `when` and `from`, and the check over every version (ps4-abi decision-29).
 //! - [`constant_sets`]: the sets and their bindings (ps4-abi decision-41).
 //! - [`carry`], [`see_also`]: what a manual page a function takes is held to (ps4-abi decision-40, -33).
+//! - [`described`]: what each type is, as decomp is told it and the site shows it (ATL-23, ATL-35).
 //! - [`layout`]: a FreeBSD structure held to a measured layout (ps4-abi decision-20, -21).
 //! - [`annotations`]: `annotations/<platform>/<fw>/<lib>.yaml`, keyed to one image (ps4-abi decision-38).
 //! - [`sets`]: `sets/<name>.list`, a person's list of functions to work on first, resolved against
@@ -22,6 +23,7 @@
 pub mod annotations;
 pub mod carry;
 pub mod constant_sets;
+pub mod described;
 pub mod entries;
 pub mod headers;
 pub mod layout;

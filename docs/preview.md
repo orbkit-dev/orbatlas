@@ -17,6 +17,15 @@ session's names as they are now, unsaved edits included, by atlas-generate's own
   steps: what no names file changes (`Fixed`: the roots, FreeBSD's descriptions, the libc report),
   each library's `Part` and `assemble`, then one page rendered by `site::page`, which `render`
   renders every page through.
+- The site's type pages (ATL-35, `types/<name>.html` and `types/index.html`) are `assemble`'s too:
+  every structure names/ defines and every type a manual page or a field spells, described by
+  `atlas_choices::described`, the path the decompiler's type card takes (names/' structures, the
+  constant sets and C's fixed-width typedefs as `Told` tells them, a FreeBSD type carried from the
+  pinned FreeBSD 11 headers by `Carrier`, laid out by the pinned clang, and `card` over both). A
+  names/ structure's page says it is measured, with its header's asserts and its evidence, which
+  the header's `/* evidence: orbkit.dev/types/<name>.html#evidence */` links; a FreeBSD type's says
+  `FreeBSD 11 <file>:<line>, laid out by the pinned clang; not measured on the console`; a type
+  nothing describes says so and has no layout. The preview serves them as every other page.
 - The library's own header is compiled alone for the console by the pinned clang
   (`x86_64-unknown-freebsd11`, freestanding, from its standard input): whether its
   `_Static_assert`s hold. A generator's refusal, such as a name contradicting the measurement, is

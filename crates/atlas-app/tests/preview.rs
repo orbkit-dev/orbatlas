@@ -194,6 +194,17 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
         .expect("the index");
     assert_eq!(index.body, bytes(w.site.join("index.html")));
     assert_ne!(served.body, index.body, "control: another page differs");
+    // ATL-35: every type's page, and their index, served as atlas-cli writes them.
+    let types: Vec<String> = std::fs::read_dir(w.site.join("types"))
+        .expect("the type pages")
+        .flatten()
+        .map(|e| format!("types/{}", e.file_name().to_string_lossy()))
+        .collect();
+    assert!(types.len() > 1, "{types:?}");
+    for path in &types {
+        let served = a.preview_page(a.revision(), path).expect("a type's page");
+        assert_eq!(served.body, bytes(w.site.join(path)), "{path}");
+    }
     // ATL-18: the headers' archive, served from the session, is the one atlas-cli writes, and holds
     // include/ as atlas-cli generate and libc-report write it.
     let archive = a.preview_page(a.revision(), ARCHIVE).expect("the archive");

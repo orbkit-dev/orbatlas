@@ -409,9 +409,9 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
         "SceImeTextFilterScratch: no measured extent, so this is an opaque declaration on purpose.",
         evidence[0]
     );
-    assert!(header.contains(
-        "/* evidence: orbkit.dev/libSceIme/index.html#evidence-SceImeTextFilterScratch */"
-    ));
+    assert!(
+        header.contains("/* evidence: orbkit.dev/types/SceImeTextFilterScratch.html#evidence */")
+    );
     assert!(header.contains("typedef struct SceImeTextFilterScratch SceImeTextFilterScratch;"));
 }
 

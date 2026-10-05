@@ -9,10 +9,11 @@ use super::*;
 /// given, a type's binding under the type's own name (`clockid_t`) unless that is a spelling decomp
 /// knows already (`int32_t`), a parameter's or a field's under the set's. A value decomp's 4-byte
 /// enum cannot hold is left out, and stays a number, as any value the set does not name does.
+#[derive(Debug, Clone)]
 pub struct Enums {
-    pub(super) bindings: Vec<constant_sets::Binding>,
+    pub bindings: Vec<constant_sets::Binding>,
     /// Binding index → the enum's name.
-    pub(super) names: Vec<String>,
+    pub names: Vec<String>,
     /// Enum name → its command and what it rests on.
     pub commands: BTreeMap<String, (String, String)>,
     /// Enum name → its values as decomp is told them (ATL-23).
@@ -100,6 +101,12 @@ impl Enums {
         Some(self.names[i].as_str())
     }
 
+    /// The set the enum `name` is made from.
+    pub fn set_of(&self, name: &str) -> Option<&str> {
+        let i = self.names.iter().position(|n| n == name)?;
+        Some(self.bindings[i].set.as_str())
+    }
+
     /// The enum what `function` returns is given (ps4-abi ABI-165).
     pub fn returns(&self, function: &str) -> Option<&str> {
         let b = constant_sets::bound_to_returns(&self.bindings, function)?;
@@ -116,7 +123,7 @@ impl Enums {
 
     /// `params` with each bound one's type the enum's: by its position, by a libc page's name for
     /// it, or by its type.
-    pub(super) fn params(&self, function: &str, params: &[Param]) -> Vec<Param> {
+    pub fn params(&self, function: &str, params: &[Param]) -> Vec<Param> {
         params
             .iter()
             .enumerate()
@@ -131,7 +138,7 @@ impl Enums {
     }
 
     /// A names/ structure entry with each bound field's type the enum's.
-    pub(super) fn structure(&self, entry: &Value) -> Value {
+    pub fn structure(&self, entry: &Value) -> Value {
         let mut e = entry.clone();
         let name = entry["structure"].as_str().unwrap_or("").to_string();
         if let Some(fields) = e["fields"].as_array_mut() {

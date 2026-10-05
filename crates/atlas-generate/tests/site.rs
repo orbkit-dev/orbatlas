@@ -1081,7 +1081,7 @@ fn dead(files: &BTreeMap<String, Vec<u8>>, links: &[(String, String)]) -> Vec<St
 
 /// AC #2: each declaration and each structure of every header links its evidence on the site, and
 /// every link resolves to a page holding that id: a function's page's EVIDENCE, a structure's on its
-/// library's page. The control: a link to a page the site does not have is caught.
+/// type's page (ATL-35). The control: a link to a page the site does not have is caught.
 #[test]
 fn every_evidence_link_of_every_header_resolves_on_the_site() {
     let (_, files) = committed();
@@ -1106,7 +1106,7 @@ fn every_evidence_link_of_every_header_resolves_on_the_site() {
     assert!(
         links
             .iter()
-            .any(|(p, id)| p.ends_with("/index.html") && id.starts_with("evidence-")),
+            .any(|(p, id)| p.starts_with("types/") && id == "evidence"),
         "no structure's link"
     );
     assert_eq!(Vec::<String>::new(), dead(files, &links));
@@ -1231,4 +1231,168 @@ fn the_index_keeps_each_librarys_name_on_one_line() {
     assert!(
         without.contains("table.rows td.name { color: var(--strong); overflow-wrap: anywhere; }")
     );
+}
+
+// --- the type pages (ATL-35) ----------------------------------------------------------------------
+
+fn type_of<'s>(site: &'s Site, name: &str) -> &'s atlas_generate::type_pages::TypePage {
+    site.types
+        .iter()
+        .find(|t| t.name == name)
+        .unwrap_or_else(|| panic!("no page of {name}"))
+}
+
+/// ATL-35 AC #1-#3: sceKernelFstat's prototype links struct stat, whose page lays out its fields
+/// in order with their offsets, sizes and types as the pinned clang lays FreeBSD 11's header out,
+/// says so, and links each field's type that has a page; a names/ structure's page says it is
+/// measured, with its asserts and evidence; every type has a page in the index. The control: a
+/// prototype's type with no page is not linked.
+#[test]
+fn sce_kernel_fstat_links_struct_stat_with_its_fields() {
+    let (site, files) = committed();
+    let f = site
+        .functions
+        .iter()
+        .find(|f| f.name == "sceKernelFstat")
+        .expect("sceKernelFstat's page");
+    let stat_link = atlas_generate::type_pages::TypeLink {
+        name: "stat".into(),
+        url: "types/stat.html".into(),
+    };
+    assert!(f.types.contains(&stat_link), "{:?}", f.types);
+    let page = text(files, &f.url);
+    assert!(
+        page.contains("<a class=\"type\" href=\"../types/stat.html\">stat</a>"),
+        "the SYNOPSIS links struct stat"
+    );
+    assert!(
+        !page.contains("href=\"../types/sb.html\""),
+        "a parameter's name is no type"
+    );
+
+    let stat = type_of(site, "stat");
+    assert_eq!(
+        ("struct stat", "structure", true, false),
+        (
+            stat.title.as_str(),
+            stat.kind.as_str(),
+            stat.described,
+            stat.measured
+        )
+    );
+    assert!(
+        stat.source.starts_with("FreeBSD 11 sys/sys/stat.h:")
+            && stat
+                .source
+                .ends_with(", laid out by the pinned clang; not measured on the console."),
+        "{}",
+        stat.source
+    );
+    let offsets: Vec<u64> = stat.fields.iter().map(|f| f.offset).collect();
+    let mut sorted = offsets.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, offsets, "fields in the order of their offsets");
+    let dev = &stat.fields[0];
+    assert_eq!(("st_dev", 0, 4), (dev.name.as_str(), dev.offset, dev.size));
+    let atim = stat
+        .fields
+        .iter()
+        .find(|f| f.name == "st_atim")
+        .expect("st_atim");
+    assert_eq!("struct timespec", atim.ty);
+    assert_eq!(
+        Some("types/timespec.html"),
+        atim.link.as_ref().map(|l| l.url.as_str())
+    );
+    assert!(stat
+        .size
+        .is_some_and(|s| s >= stat.fields.last().map_or(0, |f| f.offset + f.size)));
+    assert!(stat.used_by.iter().any(|u| u.what == "sceKernelFstat"));
+    let html = text(files, &stat.url);
+    assert!(html.contains("<tr id=\"st_dev\">") && html.contains("not measured on the console"));
+    assert!(type_of(site, "timespec").described);
+
+    // A names/ structure: measured, asserted, with its evidence where its header links.
+    let named = site
+        .types
+        .iter()
+        .find(|t| t.measured)
+        .expect("a names/ structure's page");
+    assert!(
+        named.source.starts_with("Measured: names/"),
+        "{}",
+        named.source
+    );
+    assert!(!named.asserts.is_empty() && !named.evidence.is_empty());
+    assert!(text(files, &named.url).contains("id=\"evidence\""));
+
+    // Every type in the index, and every type's page.
+    let index = text(files, atlas_generate::type_pages::INDEX);
+    for t in &site.types {
+        assert!(files.contains_key(&t.url), "{}", t.url);
+        assert!(index.contains(&format!("<tr id=\"{}\">", site::esc(&t.name))));
+    }
+
+    // The control: a function whose prototype names no type with a page links none.
+    let plain = site
+        .functions
+        .iter()
+        .find(|f| f.types.is_empty())
+        .expect("a function of int and pointers to char alone");
+    assert!(!text(files, &plain.url).contains("class=\"type\""));
+}
+
+/// ATL-35 AC #2: a type nothing describes gets a page that says so, and no layout and no size.
+/// The control: a parameter typed with a FreeBSD structure, beside it, is laid out.
+#[test]
+fn a_type_nothing_describes_gets_no_layout() {
+    use atlas_generate::type_pages::{pages, Use};
+    let used = |ty: &str| {
+        (
+            ty.to_string(),
+            Use {
+                what: "scePlanted".into(),
+                url: "libkernel/scePlanted.html".into(),
+            },
+        )
+    };
+    let planted = pages(
+        &[],
+        &[used("SceAtlasNothing *"), used("struct timeval *")],
+        &BTreeMap::new(),
+        support::pinned(),
+    );
+    let mut site = committed().0.clone();
+    site.types = planted;
+    let none = type_of(&site, "SceAtlasNothing");
+    assert_eq!(
+        (false, "not described", None, true),
+        (
+            none.described,
+            none.kind.as_str(),
+            none.size,
+            none.fields.is_empty()
+        )
+    );
+    assert!(
+        none.source.starts_with("Nothing describes SceAtlasNothing"),
+        "{}",
+        none.source
+    );
+    assert!(none.used_by.iter().any(|u| u.what == "scePlanted"));
+    let render = |url: &str| {
+        String::from_utf8(
+            site::page(&site, &mandoc(), url)
+                .expect("its page")
+                .expect("rendered"),
+        )
+        .expect("UTF-8")
+    };
+    let html = render(&none.url);
+    assert!(html.contains("Nothing describes SceAtlasNothing"));
+    assert!(!html.contains("id=\"fields\""), "no layout");
+
+    let timeval = type_of(&site, "timeval");
+    assert!(timeval.described && !timeval.fields.is_empty() && timeval.size.is_some());
+    assert!(render(&timeval.url).contains("id=\"fields\""));
 }

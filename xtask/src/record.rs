@@ -629,6 +629,8 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
     if let Ok(url) = a.preview_url(at, g) {
         once(&mut q.preview_pages, url);
     }
+    // ATL-35: the index of the type pages the function pages link.
+    once(&mut q.preview_pages, "types/index.html".to_string());
     once(&mut q.preview_headers, g.library.clone());
     Ok(())
 }
