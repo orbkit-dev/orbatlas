@@ -220,6 +220,49 @@ fn bar(p: f64) -> String {
     )
 }
 
+/// The state of a row: how much is known of it, as a badge (ATL-34).
+fn known_state(known: crate::progress::Known) -> String {
+    format!(
+        "<span class=\"known {}\">{}</span>",
+        known.class(),
+        esc(known.word())
+    )
+}
+
+/// A library's rows as a table: each its state's badge (`known`, the functions'), its progress
+/// group's dot, and its progress.
+fn rows_table(root: &str, rows: &[reader::RowView], known: bool) -> String {
+    if rows.is_empty() {
+        return "<p class=\"faint\">none</p>\n".into();
+    }
+    let mut out = String::from("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>state</th><th>group</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n");
+    for r in rows {
+        let name = match &r.url {
+            Some(url) => link(root, url, &r.name),
+            None => esc(&r.name),
+        };
+        let state = if known {
+            known_state(r.known)
+        } else {
+            esc(&r.kind)
+        };
+        out.push_str(&format!(
+            "<tr id=\"{}\"><td class=\"name\">{}</td><td>{}</td><td><span class=\"counts\"><span>{}{}</span></span></td><td class=\"num\">{}%</td><td class=\"num\">{}/{}</td><td class=\"next\">{}</td></tr>\n",
+            esc(&r.key),
+            name,
+            state,
+            dot(Some(&r.group)),
+            esc(&r.group),
+            percent(r.percent),
+            r.established,
+            r.applicable,
+            esc(&r.next)
+        ));
+    }
+    out.push_str("</tbody>\n</table></div>\n");
+    out
+}
+
 // --- the pages ------------------------------------------------------------------------------------
 
 fn index(site: &Site) -> Result<String, String> {
@@ -233,7 +276,7 @@ fn index(site: &Site) -> Result<String, String> {
             .map(|h| link(&root, &h.url, &h.name))
             .collect();
         rows.push_str(&format!(
-            "<tr id=\"{}\"><td class=\"name\">{}<div class=\"faint\">{}</div></td><td>{}<div class=\"faint\">firmware {}</div></td><td class=\"num\">{}%{}</td><td><div class=\"counts\">{}</div></td><td class=\"num\">{}</td><td>{}</td></tr>\n",
+            "<tr id=\"{}\"><td class=\"name library\">{}<div class=\"faint\">{}</div></td><td>{}<div class=\"faint\">firmware {}</div></td><td class=\"num\">{}%{}</td><td><div class=\"counts\">{}</div></td><td class=\"num\">{}</td><td>{}</td></tr>\n",
             esc(&l.library),
             link(&root, &l.url, &l.library),
             if l.named { "names file" } else { "measured only" },
@@ -288,36 +331,29 @@ fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
     let path = reader::library_url(&s.library);
     let root = root_of(&path);
     let mut groups = String::new();
-    for g in &l.groups {
+    groups.push_str(&format!(
+        "<h2 id=\"functions\">Functions ({})</h2>\n",
+        l.functions.len()
+    ));
+    groups.push_str(&rows_table(&root, &l.functions, true));
+    if !l.structures.is_empty() {
         groups.push_str(&format!(
-            "<h2 id=\"{}\">{}{} ({})</h2>\n",
-            group_class(&g.group),
-            dot(Some(&g.group)),
-            esc(&g.group),
-            g.rows.len()
+            "<h2 id=\"structures\">Structures ({})</h2>\n",
+            l.structures.len()
         ));
-        if g.rows.is_empty() {
-            groups.push_str("<p class=\"faint\">none</p>\n");
-            continue;
-        }
-        groups.push_str("<div class=\"table-wrap\"><table class=\"rows\">\n<thead><tr><th>entry</th><th>kind</th><th>established</th><th></th><th>next</th></tr></thead>\n<tbody>\n");
-        for r in &g.rows {
-            let name = match &r.url {
-                Some(url) => link(&root, url, &r.name),
-                None => esc(&r.name),
-            };
-            groups.push_str(&format!(
-                "<tr id=\"{}\"><td class=\"name\">{}</td><td>{}</td><td class=\"num\">{}%</td><td class=\"num\">{}/{}</td><td class=\"next\">{}</td></tr>\n",
-                esc(&r.key),
-                name,
-                esc(&r.kind),
-                percent(r.percent),
-                r.established,
-                r.applicable,
-                esc(&r.next)
-            ));
-        }
-        groups.push_str("</tbody>\n</table></div>\n");
+        groups.push_str(&rows_table(&root, &l.structures, false));
+    }
+    for e in &l.evidence {
+        groups.push_str(&format!(
+            "<details class=\"evidence\" id=\"{}\">\n<summary>Evidence of struct {}</summary>\n<ul>\n{}\n</ul>\n</details>\n",
+            esc(&reader::structure_anchor(&e.name)),
+            esc(&e.name),
+            e.evidence
+                .iter()
+                .map(|s| format!("<li>{}</li>", esc(s)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ));
     }
     let roots = if l.roots.is_empty() {
         String::new()
@@ -373,7 +409,11 @@ fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
 /// The manual page as mandoc renders it, each cross reference pointed where `f.xrefs` says. A
 /// reference nothing resolves is an error rather than a dead link.
 fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, String> {
-    let mut html = crate::manuals::html(mandoc, &f.manual, &format!("{root}include/%I"))?;
+    let mut html = crate::manuals::html(
+        mandoc,
+        crate::manuals::without_evidence(&f.manual),
+        &format!("{root}include/%I"),
+    )?;
     for x in &f.xrefs {
         let from = format!(
             "href=\"{}\"",

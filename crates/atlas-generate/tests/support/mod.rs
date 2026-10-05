@@ -73,8 +73,19 @@ pub fn data() -> Scratch {
             .collect();
         write_all(&scratch.0, files);
     }
+    project_file(&scratch.0);
     scratch
 }
+
+/// The reference's `orbatlas.toml`, written into `dir`.
+pub fn project_file(dir: &Path) {
+    let text =
+        atlas_testkit::reference::file(PROJECT_FILE).expect("the reference has orbatlas.toml");
+    std::fs::write(dir.join(PROJECT_FILE), text).expect("written");
+}
+
+/// The project file a data repository holds (docs/project-file.md).
+pub const PROJECT_FILE: &str = "orbatlas.toml";
 
 /// Each of `files` (path → bytes) under `root`.
 pub fn write_all(root: &Path, files: BTreeMap<String, Vec<u8>>) {
@@ -147,12 +158,16 @@ pub fn root() -> &'static Path {
                     std::os::unix::fs::symlink(reference.join(d), part.join(d)).expect("a link");
                 }
             }
+            // The project file, whose orbatlas commit each header names (ATL-34), as a project
+            // checked out of the reference has it.
+            project_file(part);
+            // Generated from the links, so the headers' stamp is read from this root.
             let paths = Paths {
-                measured: reference.join("measured"),
-                names: reference.join("names"),
-                external: reference.join("external/ps4libdoc"),
-                freebsd_man: reference.join("external/freebsd-man"),
-                include: reference.join("include"),
+                measured: part.join("measured"),
+                names: part.join("names"),
+                external: part.join("external/ps4libdoc"),
+                freebsd_man: part.join("external/freebsd-man"),
+                include: part.join("include"),
             };
             write_all(part, outputs(&paths));
         })

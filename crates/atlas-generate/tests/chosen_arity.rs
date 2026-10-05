@@ -90,6 +90,21 @@ fn pending(names: &Map<String, Value>) -> Vec<&'static str> {
         .collect()
 }
 
+/// The function's evidence (ATL-34: what the header's comment carried), flattened.
+fn evidence(names: &Map<String, Value>) -> String {
+    let nid = atlas_shared::nid("sceKernelRename");
+    let p = atlas_generate::generate::function_provenance_of(
+        &measured(),
+        names,
+        &nid,
+        &BTreeMap::new(),
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+    )
+    .expect("provenance");
+    atlas_generate::ascii::plain(&p.sentences.join(" "))
+}
+
 fn header(names: &Map<String, Value>) -> String {
     let known = BTreeMap::new();
     atlas_generate::generate::header_text(
@@ -122,6 +137,12 @@ fn a_chosen_arity_declares_the_list_and_says_who_chose_it() {
         text.contains("int sceKernelRename(char *from, char *to);"),
         "{text}"
     );
+    // The header notes the claim the measurement does not prove; the evidence says who chose it.
+    assert!(
+        text.contains("/* arity 2: a person's choice within the measured floor 2 .. ceiling 3 */"),
+        "{text}"
+    );
+    let text = evidence(&with);
     assert!(
         text.contains("ARITY CHOSEN BY A PERSON: names/libkernel.yaml gives 2 integer argument(s), within the measured floor 2 .. ceiling 3"),
         "{text}"
@@ -139,7 +160,8 @@ fn a_chosen_arity_declares_the_list_and_says_who_chose_it() {
     assert_eq!(vec!["arity-not-exact"], pending(&without));
     let text = header(&without);
     assert!(text.contains("int sceKernelRename();"), "{text}");
-    assert!(!text.contains("ARITY CHOSEN"), "{text}");
+    assert!(!evidence(&without).contains("ARITY CHOSEN"), "{text}");
+    assert!(!text.contains("a person's choice within"), "{text}");
 }
 
 /// AC1: check refuses a value outside floor..ceiling, an unsourced one, one sourced by a

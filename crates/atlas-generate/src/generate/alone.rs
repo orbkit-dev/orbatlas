@@ -253,7 +253,12 @@ pub(super) fn measured_declaration(
     record: &Function,
     measured: &Value,
 ) -> Result<Vec<String>, Refused> {
-    measured_provenance(name, nid, record, measured).map(Provenance::lines)
+    measured_provenance(name, nid, record, measured).map(|p| p.lines(&library_of(measured), name))
+}
+
+/// The library `measured` measures, as its `library` names it: the site's directory for its pages.
+pub(super) fn library_of(measured: &Value) -> String {
+    measured["library"].as_str().unwrap_or("").to_string()
 }
 
 pub(super) fn measured_provenance(
@@ -389,6 +394,8 @@ pub(super) fn measured_provenance(
         head,
         sentences: lines,
         after: vec![measured_only_declaration(name, nid, record)?.text()],
+        note: None,
+        measured: true,
     })
 }
 

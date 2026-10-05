@@ -165,11 +165,14 @@ pub fn generate_with<'n>(
 ) -> Result<BTreeMap<String, String>, Refused> {
     let mut out = BTreeMap::new();
     out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    let names = names_dir.into();
+    let stamp = Stamp::of(names);
     let tree = Tree {
-        names: names_dir.into(),
+        names,
         external,
         docs,
         headers,
+        stamp: &stamp,
     };
     for library in wanted {
         let measured = measured_for(measured_dir, library)?;
@@ -261,11 +264,14 @@ pub fn generate_roots<'n>(
     }
     let mut out = BTreeMap::new();
     out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    let names = names_dir.into();
+    let stamp = Stamp::of(names);
     let tree = Tree {
-        names: names_dir.into(),
+        names,
         external,
         docs,
         headers,
+        stamp: &stamp,
     };
     for m in measured_roots(roots, external, wanted)? {
         generate_library(&mut out, &tree, &m.library, &m.measured, &m.shown, &m.older)?;
@@ -350,6 +356,8 @@ pub struct Tree<'a> {
     pub external: Option<&'a std::path::Path>,
     pub docs: Option<&'a atlas_external::freebsd_doc::Docs>,
     pub headers: &'a dyn names::HeaderMembers,
+    /// What each header says it was generated from ([`Stamp::of`]).
+    pub stamp: &'a Stamp,
 }
 
 /// One library's header, and its names header with `external`, from `measured` as read and laid
@@ -369,6 +377,7 @@ pub fn generate_library(
         external,
         docs,
         headers,
+        stamp,
     } = *tree;
     let Named {
         names_doc,
@@ -385,9 +394,10 @@ pub fn generate_library(
         known: &known,
         docs,
         headers,
+        stamp,
     };
-    let header = header_text_with(&h)?;
-    if has_names || header.contains("DECLARED FROM MEASUREMENT ALONE") {
+    let (header, alone) = header_and_alone(&h)?;
+    if has_names || alone > 0 {
         out.insert(format!("{library}.h"), header);
     }
     // ps4-abi decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
@@ -419,15 +429,21 @@ pub fn generate_library(
                 external,
                 shown_measured,
                 HeaderOf::System(image),
+                stamp,
             )? {
                 put(out, format!("{stem}.names.h"), text)?;
             }
         }
     }
     if let Some(external) = external {
-        if let Some(text) =
-            names_header(library, measured, external, shown_measured, HeaderOf::Base)?
-        {
+        if let Some(text) = names_header(
+            library,
+            measured,
+            external,
+            shown_measured,
+            HeaderOf::Base,
+            stamp,
+        )? {
             out.insert(format!("{library}.names.h"), text);
         }
     }

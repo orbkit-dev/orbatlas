@@ -114,7 +114,7 @@ pub(super) fn measured_section(
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
     part: HeaderOf,
-) -> Result<(Vec<String>, bool), Refused> {
+) -> Result<(Vec<String>, bool, usize), Refused> {
     let (candidates, not_sony) = alone_candidates(measured, named, known, Some(part));
     let mut body = Vec::new();
     let mut skipped: BTreeMap<&str, usize> = BTreeMap::new();
@@ -127,7 +127,6 @@ pub(super) fn measured_section(
             None => {
                 let doc = doc_block(nid, None, measured, known, docs);
                 freebsd_used |= doc.as_ref().is_some_and(|d| d.1);
-                body.extend(crate::roots::version_lines(value));
                 body.extend(with_doc(
                     measured_declaration(name, nid, &record, measured)?,
                     doc.as_ref().map(|d| d.0.as_slice()),
@@ -138,7 +137,7 @@ pub(super) fn measured_section(
         }
     }
     if declared == 0 && skipped.is_empty() && not_sony == 0 {
-        return Ok((Vec::new(), false));
+        return Ok((Vec::new(), false, 0));
     }
     let reasons: Vec<String> = skipped
         .iter()
@@ -162,5 +161,5 @@ pub(super) fn measured_section(
     )));
     out.push(String::new());
     out.extend(body);
-    Ok((out, freebsd_used))
+    Ok((out, freebsd_used, declared))
 }

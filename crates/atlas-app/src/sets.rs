@@ -52,6 +52,7 @@ mod tests {
                 key: key.into(),
                 name: name.map(str::to_string),
                 ready: false,
+                known: progress::Known::Nothing,
                 reached_from: Some(from.into()),
                 progress: progress::Progress {
                     elements: Vec::new(),

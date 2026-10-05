@@ -245,6 +245,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

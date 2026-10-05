@@ -19,6 +19,8 @@ atlas-format = { path = "../atlas-format" }
 # ATL-18: the headers' tar.gz, deflated and its CRC taken in Rust, the same bytes on every host.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 crc32fast = { version = "1", default-features = false }
+# ATL-34: the orbatlas commit a header names, read from the project file (orbatlas.toml).
+toml = "1"
 
 [dev-dependencies]
 atlas-testkit = { path = "../atlas-testkit" }

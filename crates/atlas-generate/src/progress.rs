@@ -193,6 +193,87 @@ impl Progress {
 // The kinds of row, and which faults contradict one (ps4-abi ABI-111), are the names check's: one rule.
 use atlas_choices::names::{contradicts, Kind};
 
+/// How much is known of a row, most first (ATL-34): the order the site lists a library's functions
+/// in, and the badge each row shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub enum Known {
+    /// Marked `ready: true` in names/.
+    Ready,
+    /// Named in names/, with every parameter named and typed and a return type.
+    Typed,
+    /// Named in names/.
+    Named,
+    /// Nothing named in names/, and a measurement established.
+    Measured,
+    /// Nothing named, nothing measured.
+    Nothing,
+}
+
+impl Known {
+    pub const ALL: [Known; 5] = [
+        Known::Ready,
+        Known::Typed,
+        Known::Named,
+        Known::Measured,
+        Known::Nothing,
+    ];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Known::Ready => "ready",
+            Known::Typed => "named and typed",
+            Known::Named => "named",
+            Known::Measured => "measured only",
+            Known::Nothing => "nothing known",
+        }
+    }
+
+    /// The CSS class of its badge.
+    pub fn class(self) -> &'static str {
+        match self {
+            Known::Ready => "k-ready",
+            Known::Typed => "k-typed",
+            Known::Named => "k-named",
+            Known::Measured => "k-measured",
+            Known::Nothing => "k-nothing",
+        }
+    }
+
+    /// Of a row whose names entry is `entry` (a function's or a structure's) and whose checklist
+    /// is `progress`.
+    pub fn of(entry: Option<&Value>, progress: &Progress) -> Known {
+        match entry {
+            Some(e) if e["ready"] == true => Known::Ready,
+            Some(e) => {
+                let filled = |v: &Value, key: &str| v[key].as_str().is_some_and(|s| !s.is_empty());
+                let typed = match (e.get("params"), e.get("fields")) {
+                    (Some(Value::Array(ps)), _) => {
+                        filled(e, "returns")
+                            && ps.iter().all(|p| filled(p, "name") && filled(p, "type"))
+                    }
+                    (_, Some(Value::Array(fs))) => {
+                        !fs.is_empty() && fs.iter().all(|f| filled(f, "name") && filled(f, "type"))
+                    }
+                    _ => false,
+                };
+                if typed {
+                    Known::Typed
+                } else {
+                    Known::Named
+                }
+            }
+            None if progress
+                .elements
+                .iter()
+                .any(|el| !el.person && el.established) =>
+            {
+                Known::Measured
+            }
+            None => Known::Nothing,
+        }
+    }
+}
+
 /// One function or one layout, with its checklist.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
@@ -203,6 +284,8 @@ pub struct Row {
     pub name: Option<String>,
     /// Marked `ready: true` in `names/`.
     pub ready: bool,
+    /// How much is known of it ([`Known::of`], ATL-34).
+    pub known: Known,
     /// The NID of the function whose argument or return a layout is ([`reached_from`]); `None` for a
     /// function and a structure bound to none.
     pub reached_from: Option<String>,
@@ -1064,6 +1147,15 @@ pub fn linked_by_libc(facts: &Facts, nid: &str) -> Option<Vec<TreeVerdict>> {
 
 fn function_row(facts: &Facts, nid: &str) -> Row {
     let entry = function_entry(facts.names, nid);
+    let progress = {
+        let mut not_applicable = Vec::new();
+        let elements = function_elements(facts, nid, &mut not_applicable);
+        not_applicable.extend(function_not_applicable(facts, nid));
+        Progress {
+            elements,
+            not_applicable,
+        }
+    };
     Row {
         libc: linked_by_libc(facts, nid),
         system: crate::roots::system_image(facts.measured, nid).map(str::to_string),
@@ -1074,22 +1166,20 @@ fn function_row(facts: &Facts, nid: &str) -> Row {
             .or_else(|| facts.known.get(nid).map(String::as_str))
             .map(str::to_string),
         ready: entry.is_some_and(|e| e["ready"] == true),
+        known: Known::of(entry, &progress),
         reached_from: None,
-        progress: {
-            let mut not_applicable = Vec::new();
-            let elements = function_elements(facts, nid, &mut not_applicable);
-            not_applicable.extend(function_not_applicable(facts, nid));
-            Progress {
-                elements,
-                not_applicable,
-            }
-        },
+        progress,
     }
 }
 
 fn layout_row(facts: &Facts, key: &str) -> Row {
     let entry = structure_entry(facts.names, key);
+    let progress = Progress {
+        elements: layout_elements(facts, key),
+        not_applicable: layout_not_applicable(facts, key).into_iter().collect(),
+    };
     Row {
+        known: Known::of(entry, &progress),
         kind: Kind::Structure,
         key: key.to_string(),
         name: entry
@@ -1101,10 +1191,7 @@ fn layout_row(facts: &Facts, key: &str) -> Row {
         system: reached_from(facts, key)
             .and_then(|nid| crate::roots::system_image(facts.measured, &nid))
             .map(str::to_string),
-        progress: Progress {
-            elements: layout_elements(facts, key),
-            not_applicable: layout_not_applicable(facts, key).into_iter().collect(),
-        },
+        progress,
     }
 }
 
@@ -1115,6 +1202,11 @@ fn unbound_row(entry: &Value) -> Row {
         key: String::new(),
         name: entry["structure"].as_str().map(str::to_string),
         ready: entry["ready"] == true,
+        known: if entry["ready"] == true {
+            Known::Ready
+        } else {
+            Known::Named
+        },
         reached_from: None,
         libc: None,
         system: None,

@@ -82,7 +82,17 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
         header.contains("int sceKernelRename(char *from, char *to);"),
         "{header}"
     );
-    assert!(header.contains("ARITY CHOSEN BY A PERSON"), "{header}");
+    // The header notes the person's choice; the evidence (ATL-34) says it in full.
+    assert!(
+        header.contains("/* arity 2: a person's choice within the measured floor"),
+        "{header}"
+    );
+    let manual = wb
+        .session
+        .manual_page(&n)
+        .expect("a page")
+        .replace('\n', " ");
+    assert!(manual.contains("ARITY CHOSEN BY A PERSON"), "{manual}");
 
     // Cleared, the list waits for the measurement again.
     let cleared = wb

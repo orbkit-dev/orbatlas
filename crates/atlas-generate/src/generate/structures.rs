@@ -13,32 +13,58 @@ pub(super) fn declaration(spelling: &str, name: &str) -> String {
     Declaration { parts }.text()
 }
 
-/// A complete struct with an assertion per measured size and offset, or an opaque declaration.
+/// A complete struct with an assertion per measured size and offset, or an opaque declaration,
+/// below the link to its evidence on `library`'s page (ATL-34).
 pub(super) fn structure_text(
     entry: &Value,
     measured: &Value,
     names_path: &str,
+    library: &str,
 ) -> Result<(Vec<String>, Vec<String>), Refused> {
     let name = entry["structure"].as_str().unwrap_or("");
+    let (_, definition, asserts) = structure_parts(entry, measured, names_path)?;
+    let mut lines = vec![format!(
+        "/* evidence: {} */",
+        crate::reader::structure_evidence_url(library, name)
+    )];
+    lines.extend(definition);
+    Ok((lines, asserts))
+}
+
+/// The evidence for structure `entry`, a sentence each: what the header's comment above it said
+/// before ATL-34, and each field's notes and sources. Its library's page lists it.
+pub fn structure_evidence(
+    entry: &Value,
+    measured: &Value,
+    names_path: &str,
+) -> Result<Vec<String>, Refused> {
+    structure_parts(entry, measured, names_path).map(|(evidence, _, _)| evidence)
+}
+
+/// A structure's evidence, its definition, and its asserts.
+type StructureParts = (Vec<String>, Vec<String>, Vec<String>);
+
+fn structure_parts(
+    entry: &Value,
+    measured: &Value,
+    names_path: &str,
+) -> Result<StructureParts, Refused> {
+    let name = entry["structure"].as_str().unwrap_or("");
     let mut lines = Vec::new();
-    let ready = ready_line(entry, names_path).map(|l| wrap(&l, 108, " * "));
+    let mut evidence = Vec::new();
+    let ready = ready_line(entry, names_path);
     if entry["opaque"] == true {
-        lines.push(format!(
-            "/* {name}: no measured extent, so this is an opaque declaration on purpose."
+        evidence.push(format!(
+            "{name}: no measured extent, so this is an opaque declaration on purpose."
         ));
-        lines.extend(ready.into_iter().flatten());
-        lines.extend(wrap(
-            &format!(
-                "A consumer that needs the size gets a compile error rather than a wrong number, \
-                 and nothing here invents a field. {}",
-                image_line(measured)
-            ),
-            108,
-            " * ",
+        evidence.extend(ready);
+        evidence.push(format!(
+            "A consumer that needs the size gets a compile error rather than a wrong number, and \
+             nothing here invents a field. {}",
+            image_line(measured)
         ));
-        lines.push(" */".into());
         lines.push(format!("typedef struct {name} {name};"));
-        return Ok((lines, Vec::new()));
+        return Ok((evidence, lines, Vec::new()));
     }
 
     // ps4-abi decision-22: every layout bound, the size from the largest extent or a console's exact size.
@@ -66,20 +92,16 @@ pub(super) fn structure_text(
         Some(&size.basis),
         "the measured extent",
     )?;
-    lines.push(format!("/* {name}: {bytes} bytes, from {key}."));
-    lines.extend(ready.into_iter().flatten());
-    lines.extend(wrap(&format!("method: {method}"), 108, " * "));
-    lines.extend(wrap(
-        &format!("assumes: {}", said(&size.basis.assumes)),
-        108,
-        " * ",
-    ));
+    evidence.push(format!("{name}: {bytes} bytes, from {key}."));
+    evidence.extend(ready);
+    evidence.push(format!("method: {method}"));
+    evidence.push(format!("assumes: {}", said(&size.basis.assumes)));
     // A size a console run established cites the run, not the image (ps4-abi decision-9).
     let source = size
         .console
         .clone()
         .unwrap_or_else(|| image_line_of(measured, record.only_in.as_deref()));
-    lines.extend(wrap(&format!("{source}. {task}."), 108, " * "));
+    evidence.push(format!("{source}. {task}."));
     // Every other layout bound to it, each extent within the size and asserted below.
     let mut others = Vec::new();
     for (other, r) in records.iter().filter(|(k, _)| *k != key) {
@@ -105,48 +127,32 @@ pub(super) fn structure_text(
                 } else {
                     "an extent"
                 };
-                lines.extend(wrap(
-                    &format!(
-                        "also {other}: {kind} of {extent} bytes, within it. method: {m}. {t}."
-                    ),
-                    108,
-                    " * ",
+                evidence.push(format!(
+                    "also {other}: {kind} of {extent} bytes, within it. method: {m}. {t}."
                 ));
                 others.push((*other, extent, m, t));
             }
-            None => lines.extend(wrap(
-                &format!("also {other}: no extent measured; its accesses lie within it."),
-                108,
-                " * ",
+            None => evidence.push(format!(
+                "also {other}: no extent measured; its accesses lie within it."
             )),
         }
     }
     for c in record.corroboration.iter().flatten() {
-        lines.extend(wrap(
-            &format!(
-                "corroborated: at offset {}, {} = {}, in run {}",
-                c.offset,
-                said(&c.reads_as),
-                said(&c.matches),
-                said(&c.run)
-            ),
-            108,
-            " * ",
+        evidence.push(format!(
+            "corroborated: at offset {}, {} = {}, in run {}",
+            c.offset,
+            said(&c.reads_as),
+            said(&c.matches),
+            said(&c.run)
         ));
     }
-    lines.extend(wrap(
-        &format!(
-            "⚠ Every field name and every type below is a choice from {names_path}, not a \
-             measurement. A field spelled uint8_t[N] is a run of bytes nobody has measured a type \
-             for."
-        ),
-        108,
-        " * ",
+    evidence.push(format!(
+        "⚠ Every field name and every type below is a choice from {names_path}, not a \
+         measurement. A field spelled uint8_t[N] is a run of bytes nobody has measured a type for."
     ));
     for s in names::describe_sources(entry) {
-        lines.extend(wrap(&format!("source of the {s}"), 108, " * "));
+        evidence.push(format!("source of the {s}"));
     }
-    lines.push(" */".into());
     lines.push(format!("struct {name} {{"));
     let mut asserts = assertion(
         &format!("sizeof({name}) == {bytes}"),
@@ -158,7 +164,7 @@ pub(super) fn structure_text(
             &format!("{name} holds the {extent}-byte extent measured at {other}. {m}. {t}."),
         ));
     }
-    let (fields, field_asserts) = field_lines(
+    let (fields, field_asserts, field_evidence) = field_lines(
         entry,
         &StructSize {
             name,
@@ -171,9 +177,10 @@ pub(super) fn structure_text(
     )?;
     lines.extend(fields);
     asserts.extend(field_asserts);
+    evidence.extend(field_evidence);
     lines.push("};".into());
     lines.push(format!("typedef struct {name} {name};"));
-    Ok((lines, asserts))
+    Ok((evidence, lines, asserts))
 }
 
 /// A structure's size as [`field_lines`] cites it: the layout that gives it and how it was measured.
@@ -187,12 +194,13 @@ pub(super) struct StructSize<'s> {
 
 /// Each field of `entry` as the struct declares it, and the `_Static_assert` of its offset, which
 /// names the access that began there, the FreeBSD header that puts the member there, or the
-/// console run that wrote there (ps4-abi decision-9, decision-21).
+/// console run that wrote there (ps4-abi decision-9, decision-21); and each field's notes and
+/// sources, the evidence's (ATL-34), which the field's line no longer carries.
 pub(super) fn field_lines(
     entry: &Value,
     size: &StructSize,
     records: &[(&str, &Structure)],
-) -> Result<(Vec<String>, Vec<String>), Refused> {
+) -> Result<StructureParts, Refused> {
     let StructSize {
         name,
         key,
@@ -203,7 +211,7 @@ pub(super) fn field_lines(
     let Some(record) = records.iter().find(|(k, _)| *k == key).map(|(_, r)| *r) else {
         return refuse(format!("{name}: {key} is not among its layouts"));
     };
-    let (mut lines, mut asserts) = (Vec::new(), Vec::new());
+    let (mut lines, mut asserts, mut evidence) = (Vec::new(), Vec::new(), Vec::new());
     // Which access began at which offset, so an offset is attributed to the access that established
     // it (ps4-abi decision-21) and not to one that merely covers it, nor to the extent, which is a different
     // measurement. A wide clear begins no field. The layout that gives the size first, then every
@@ -241,12 +249,16 @@ pub(super) fn field_lines(
                 .into_iter()
                 .map(|s| format!("source of the {s}")),
         );
-        let suffix = if notes.is_empty() {
-            format!("  /* +0x{offset:02x} */")
-        } else {
-            format!("  /* +0x{offset:02x}: {} */", notes.join("; "))
-        };
-        lines.push(format!("\t{};{suffix}", declaration(spelling, field_name)));
+        if !notes.is_empty() {
+            evidence.push(format!(
+                "{name}.{field_name} (+0x{offset:02x}): {}",
+                notes.join("; ")
+            ));
+        }
+        lines.push(format!(
+            "\t{};  /* +0x{offset:02x} */",
+            declaration(spelling, field_name)
+        ));
         let header = field["sources"]
             .as_array()
             .into_iter()
@@ -298,7 +310,7 @@ pub(super) fn field_lines(
             &why,
         ));
     }
-    Ok((lines, asserts))
+    Ok((lines, asserts, evidence))
 }
 
 /// The line a header carries for an entry a person marked `ready: true` (ps4-abi ABI-104): a judgement, not
@@ -368,7 +380,7 @@ pub fn structure_definition(
     Ok(Declaration { parts })
 }
 
-/// The block the header carries for structure `name`, its provenance comment first and every
+/// The block the header carries for structure `name`, its evidence link first and every
 /// `_Static_assert` of its size and offsets after it, by the code [`header_text`] writes it with
 /// (ps4-abi doc-5 §7.3), or why it carries none.
 pub fn structure_block(
@@ -378,7 +390,12 @@ pub fn structure_block(
     names_path: &str,
 ) -> Result<Vec<String>, String> {
     let entry = structure_entry(names_doc, name).ok_or_else(|| format!("no structure {name}"))?;
-    let (mut lines, asserts) = structure_text(entry, measured, names_path).map_err(|r| r.0)?;
+    let library = names_doc
+        .get("library")
+        .and_then(Value::as_str)
+        .map_or_else(|| library_of(measured), str::to_string);
+    let (mut lines, asserts) =
+        structure_text(entry, measured, names_path, &library).map_err(|r| r.0)?;
     if !asserts.is_empty() {
         lines.push(String::new());
         lines.extend(asserts);

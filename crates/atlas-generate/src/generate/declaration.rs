@@ -9,15 +9,13 @@ use super::*;
 /// A prototype that claims nothing about its arguments, in both languages. ⚠ `f()` means
 /// UNSPECIFIED arguments in C and exactly `f(void)` in C++; `extern "C"` changes the linkage, not
 /// that rule. C++ says what C's `f()` says with an ellipsis-only list.
+/// Why, said once in the section that holds such declarations (ATL-34), not beside each.
 pub(super) fn unspecified(returns: &str, name: &str, declared: &Declaration) -> Vec<String> {
     vec![
         "#ifdef __cplusplus".into(),
-        format!("{returns} {name}(...);  /* unspecified: in C++, {name}() would mean (void) */"),
+        format!("{returns} {name}(...);"),
         "#else".into(),
-        format!(
-            "{}     /* unspecified arguments: NOT (void), which would claim none */",
-            declared.text()
-        ),
+        declared.text(),
         "#endif".into(),
     ]
 }
@@ -448,6 +446,7 @@ pub(super) fn block_lines(
             &names::structure_sizes(names_doc, measured),
             names_path,
             measured_path,
+            &library_of(measured),
         )
         .map(|lines| with_doc(lines, doc))
         .map_err(|r| r.0);
@@ -499,27 +498,72 @@ pub fn function_provenance_of(
     measured_provenance(name, nid, &record, measured).map_err(|r| r.0)
 }
 
-/// A declaration's provenance comment before it is wrapped: its first line, each sentence of its
-/// body, and the lines after it, the declaration or the `#ifdef` pair of one. The header wraps the
-/// sentences ([`Provenance::lines`]); a manual page lists them (ps4-abi decision-33).
+/// A declaration's provenance before it is placed: its first line, each sentence of it, and the
+/// lines after it, the declaration or the `#ifdef` pair of one. The header carries only a link to
+/// the evidence and [`Self::note`] (ATL-34); the manual page's EVIDENCE and the site's list the
+/// sentences (ps4-abi decision-33, ABI-141).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provenance {
     pub head: String,
     pub sentences: Vec<String>,
     pub after: Vec<String>,
+    /// Where the prototype claims more than the measurement proves, one line (ATL-34): an arity no
+    /// caller bounds, or a return type no measurement supports.
+    pub note: Option<String>,
+    /// Whether the function is measured, so its evidence is on the site: an unmeasured one is
+    /// declared `sceFoo()` with no comment.
+    pub measured: bool,
 }
 
 impl Provenance {
-    /// As the header carries it.
-    pub fn lines(self) -> Vec<String> {
-        let mut out = vec![self.head];
+    /// As the header for `library` carries it (ATL-34): the evidence link, the note, the declaration.
+    pub fn lines(self, library: &str, name: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.measured {
+            out.push(format!(
+                "/* evidence: {} */",
+                crate::reader::evidence_url(library, name)
+            ));
+        }
+        if let Some(note) = self.note {
+            out.push(format!("/* {note} */"));
+        }
+        out.extend(self.after);
+        out
+    }
+
+    /// The comment the header carried before ATL-34, wrapped: what [`Self::sentences`] hold.
+    pub fn comment(&self) -> Vec<String> {
+        let mut out = vec![self.head.clone()];
         for s in &self.sentences {
             out.extend(wrap(s, 108, " * "));
         }
         out.push(" */".into());
-        out.extend(self.after);
         out
     }
+}
+
+/// The one-line note over a named declaration (ATL-34): what its prototype claims beyond the
+/// measurement. `fixed`: whether the list is declared, rather than unspecified.
+pub fn claim_note(entry: &Value, record: &Function, fixed: bool) -> Option<String> {
+    let mut notes = Vec::new();
+    if fixed && entry["variadic"] != true {
+        let arity = record.arity.as_ref();
+        let floor = arity.and_then(|a| a.floor.as_ref()).map_or(0, |f| f.value);
+        let ceiling = arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value);
+        match (ceiling, names::chosen_arity(entry)) {
+            (None, _) => notes.push(format!("arity ≥{floor}: no caller bounds it")),
+            (Some(c), Some(n)) if floor < c => notes.push(format!(
+                "arity {n}: a person's choice within the measured floor {floor} .. ceiling {c}"
+            )),
+            _ => {}
+        }
+    }
+    if measured_return(record).is_none() {
+        let returns = entry["returns"].as_str().unwrap_or("");
+        notes.push(format!("return type {returns}: no measurement supports it"));
+    }
+    (!notes.is_empty()).then(|| notes.join("; "))
 }
 
 pub(super) fn function_text(
@@ -528,8 +572,11 @@ pub(super) fn function_text(
     sizes: &BTreeMap<String, u64>,
     names_path: &str,
     measured_path: &str,
+    library: &str,
 ) -> Result<Vec<String>, Refused> {
-    function_provenance(entry, measured, sizes, names_path, measured_path).map(Provenance::lines)
+    let name = entry["function"].as_str().unwrap_or("");
+    function_provenance(entry, measured, sizes, names_path, measured_path)
+        .map(|p| p.lines(library, name))
 }
 
 pub(super) fn function_provenance(
@@ -562,6 +609,8 @@ pub(super) fn function_provenance(
             head,
             sentences: lines,
             after: unspecified(returns, name, &named_declaration(entry, None, sizes)?),
+            note: None,
+            measured: false,
         });
     };
 
@@ -586,6 +635,8 @@ pub(super) fn function_provenance(
                 name,
                 &named_declaration(entry, Some(record), sizes)?,
             ),
+            note: claim_note(entry, record, false),
+            measured: true,
         });
     };
 
@@ -659,12 +710,16 @@ pub(super) fn function_provenance(
                 name,
                 &named_declaration(entry, Some(record), sizes)?,
             ),
+            note: claim_note(entry, record, false),
+            measured: true,
         });
     }
     Ok(Provenance {
         head,
         sentences: lines,
         after: vec![named_declaration(entry, Some(record), sizes)?.text()],
+        note: claim_note(entry, record, true),
+        measured: true,
     })
 }
 

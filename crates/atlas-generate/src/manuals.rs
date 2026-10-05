@@ -567,13 +567,20 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     // HISTORY: the firmware the export is known in.
     history_section(&mut out, lib, nid, record, &image);
 
-    // PROVENANCE: where the evidence is; the page states facts, not how they were learned.
-    out.push(".Sh PROVENANCE".into());
+    // EVIDENCE: how each fact above was learned, a sentence each, last (ATL-34): what the header's
+    // comment carried before it kept only a link here. The sections above state the facts.
+    out.push(".Sh EVIDENCE".into());
     out.extend(text_lines(&format!(
-        "The evidence for each fact is in the comment above the declaration in {header}, and on \
-         the function's page of the site, {}.",
-        crate::reader::function_url(lib.library, &name)
+        "How each fact above was learned: the image, the firmware, the method and the task. The \
+         same list is on the function's page of the site, {}, which {header} links.",
+        crate::reader::evidence_url(lib.library, &name)
     )));
+    out.push(".Bl -bullet".into());
+    for sentence in evidence(lib, nid)? {
+        out.push(".It".into());
+        out.extend(text_lines(&sentence));
+    }
+    out.push(".El".into());
     Ok(out.join("\n") + "\n")
 }
 
@@ -683,9 +690,10 @@ fn history_section(
     )));
 }
 
-/// The evidence behind `nid`'s page, a sentence each: the header's provenance comment (its first
-/// line, the versions, every sentence) and how the measurement shows SCE's error conversion. The
-/// site's function page lists it; the page states only the facts (ps4-abi ABI-141).
+/// The evidence behind `nid`'s page, a sentence each: its declaration's provenance (its first line,
+/// the versions, every sentence: what the header's comment carried before ATL-34) and how the
+/// measurement shows SCE's error conversion. The page's EVIDENCE and the site's function page list
+/// it; the sections above EVIDENCE state only the facts (ps4-abi ABI-141).
 pub fn evidence(lib: &Library, nid: &str) -> Result<Vec<String>, String> {
     let provenance = crate::generate::function_provenance_of(
         lib.measured,
@@ -1023,7 +1031,7 @@ pub struct Manual {
     /// Every page its SEE ALSO names, as (section, name) ([`see_also`]).
     pub see_also: Vec<(String, String)>,
     pub text: String,
-    /// The evidence behind its facts ([`evidence`]), which the page itself does not carry.
+    /// The evidence behind its facts ([`evidence`]), which the page's EVIDENCE lists.
     pub evidence: Vec<String>,
     /// What it carries from FreeBSD's page ([`carried`], ps4-abi decision-40).
     pub carried: Option<CarriedFrom>,
@@ -1077,11 +1085,13 @@ pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
         declared,
     } = *p;
     // The same refusals as the headers'.
+    // Only the refusals are wanted: no stamp is read for headers nobody keeps.
     let tree = crate::generate::Tree {
         names,
         external: Some(external),
         docs: Some(docs),
         headers,
+        stamp: &crate::generate::NO_STAMP,
     };
     crate::generate::generate_library(
         &mut BTreeMap::new(),
@@ -1145,6 +1155,13 @@ pub const XR_HREF: &str = "xr:%N:%S";
 pub fn html(mandoc: &Path, page: &str, includes: &str) -> Result<String, String> {
     let options = format!("fragment,man={XR_HREF},includes={includes}");
     run(mandoc, &["-T", "html", "-O", &options], page)
+}
+
+/// `page` without its EVIDENCE, its last section: what the site renders above the evidence it
+/// lists itself (ATL-34).
+pub fn without_evidence(page: &str) -> &str {
+    page.find("\n.Sh EVIDENCE\n")
+        .map_or(page, |at| &page[..at + 1])
 }
 
 /// The pinned `mandoc` run with `args` over `page` on its input: its output, or why it gave none.

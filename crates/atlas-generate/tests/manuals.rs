@@ -176,7 +176,7 @@ const SECTIONS: &[&str] = &[
     "ERRORS",
     "SEE ALSO",
     "HISTORY",
-    "PROVENANCE",
+    "EVIDENCE",
 ];
 
 // --- what is on disk ------------------------------------------------------------------------------
@@ -257,8 +257,8 @@ fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
 }
 
 /// Each section from the source ps4-abi decision-33 names: SYNOPSIS is the header's declaration, LIBRARY
-/// the NID, HISTORY ps4libdoc's first dump, PROVENANCE a pointer to the evidence, which is the
-/// header's comment ([`manuals::evidence`], ps4-abi ABI-141).
+/// the NID, HISTORY ps4libdoc's first dump, EVIDENCE the evidence, which the header's comment
+/// carried before ATL-34 ([`manuals::evidence`], ps4-abi ABI-141).
 #[test]
 fn each_section_is_from_its_source() {
     let docs = docs();
@@ -277,11 +277,15 @@ fn each_section_is_from_its_source() {
         history.contains("first list the export in 1.05"),
         "{history}"
     );
-    // PROVENANCE points at the evidence; the evidence is the header's comment, sentence by sentence.
-    assert_eq!(
-        "The evidence for each fact is in the comment above the declaration in orbis/libkernel.h, \
-         and on the function's page of the site, libkernel/sceKernelUsleep.html.",
-        prose(section(&page, "PROVENANCE"))
+    // EVIDENCE lists the evidence, which the site's page lists too and the header links.
+    let listed = prose(section(&page, "EVIDENCE"));
+    assert!(
+        listed.starts_with(
+            "How each fact above was learned: the image, the firmware, the method and the task. \
+             The same list is on the function's page of the site, \
+             orbkit.dev/libkernel/sceKernelUsleep.html#evidence, which orbis/libkernel.h links."
+        ),
+        "{listed}"
     );
     let provenance = manuals::evidence(&lib, &nid("sceKernelUsleep"))
         .expect("the evidence")
@@ -308,6 +312,11 @@ fn each_section_is_from_its_source() {
         assert!(
             provenance.contains(&first),
             "{first:?} missing from {provenance}"
+        );
+        let spelled = atlas_generate::ascii::mdoc(&first);
+        assert!(
+            listed.contains(&spelled),
+            "{spelled:?} missing from {listed}"
         );
     }
     // A named function with parameters: the names file's spelling.
@@ -871,6 +880,10 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
     for part in page.split("\n.Sh ").skip(1) {
         let (name, body) = part.split_once('\n').unwrap_or((part, ""));
+        // EVIDENCE is how each fact was learned, on purpose (ATL-34).
+        if name == "EVIDENCE" {
+            continue;
+        }
         for word in body
             .split(|c: char| c.is_whitespace() || "\"(),;:".contains(c))
             .filter(|w| !w.is_empty())

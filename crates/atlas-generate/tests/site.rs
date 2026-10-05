@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use atlas_generate::reader::{self, Paths, Site};
-use atlas_generate::site;
+use atlas_generate::{manuals, site};
 use serde_json::{json, Value};
 
 fn root() -> PathBuf {
@@ -118,7 +118,10 @@ fn the_site_has_every_page_it_promises() {
     for f in &site.functions {
         let page = text(files, &f.url);
         assert!(
-            page.contains("<div class=\"manual\">") && page.contains("id=\"PROVENANCE\""),
+            page.contains("<div class=\"manual\">")
+                && page.contains("id=\"HISTORY\"")
+                && !page.contains("id=\"EVIDENCE\"")
+                && page.contains("id=\"evidence\""),
             "{}: not its manual page in the frame",
             f.url
         );
@@ -177,9 +180,11 @@ fn every_page_links_the_headers_archive() {
     assert!(!String::from_utf8_lossy(&page).contains(reader::ARCHIVE));
 }
 
-/// ps4-abi ABI-141: a function's page lists the evidence the manual page leaves out, each sentence of the
-/// reader's, in its own collapsible section. The control: the manual page carries none of it, so it
-/// is the reader's data the site shows, and a page without evidence would show an empty list.
+/// ps4-abi ABI-141: a function's page lists the evidence the manual page's facts leave out, each
+/// sentence of the reader's, in its own collapsible section; ATL-34: the manual page's EVIDENCE lists
+/// each too, and the site renders the page without it. The control: the sections above EVIDENCE
+/// carry none of it, so it is the reader's data the site shows, and a page without evidence would
+/// show an empty list.
 #[test]
 fn a_function_page_shows_the_evidence_its_manual_page_leaves_out() {
     let (site, files) = committed();
@@ -202,11 +207,19 @@ fn a_function_page_shows_the_evidence_its_manual_page_leaves_out() {
                 .take(6)
                 .collect::<Vec<_>>()
                 .join(" ");
+            let evidence = &f.manual[f.manual.find("\n.Sh EVIDENCE\n").expect("EVIDENCE")..];
+            for line in manuals::text_lines(sentence) {
+                assert!(
+                    evidence.contains(&line),
+                    "{}: {line:?} not in EVIDENCE",
+                    f.url
+                );
+            }
             if words.contains("--") || words.contains("NID") {
                 continue;
             }
             assert!(
-                !f.manual.contains(&words),
+                !manuals::without_evidence(&f.manual).contains(&words),
                 "{}: the manual page carries {words:?}",
                 f.url
             );
@@ -942,5 +955,280 @@ fn every_export_linked_by_libc_links_to_its_libc_report_entry() {
     assert!(
         found.iter().any(|f| f.contains(&format!("#{anchor} "))),
         "{found:#?}"
+    );
+}
+
+// --- ATL-34: the evidence leaves the headers, nothing of it is lost --------------------------------
+
+/// Each fact the header's comment above a declaration carried before ATL-34 (its versions' lines,
+/// its first line and every sentence) that `listed` lacks.
+fn lost(old: &[String], listed: &[String]) -> Vec<String> {
+    old.iter()
+        .filter(|fact| !listed.contains(fact))
+        .cloned()
+        .collect()
+}
+
+/// What the header carried above function `nid` of `library` before ATL-34, a fact each: its
+/// versions' lines and its provenance comment's first line and sentences, from the generator's own
+/// code over the reference, as `generate` reads it.
+fn old_comment(library: &str, nid: &str) -> Vec<String> {
+    let paths = repository();
+    let roots =
+        atlas_generate::roots::of_platform(&paths.measured, atlas_format::conventions::REFERENCE)
+            .expect("roots");
+    let m = atlas_generate::generate::measured_roots(
+        &roots,
+        Some(&paths.external),
+        &[library.to_string()],
+    )
+    .expect("measured")
+    .remove(0);
+    let n = atlas_generate::generate::named(
+        &paths.names,
+        library,
+        &m.measured,
+        &m.older,
+        Some(&paths.external),
+    )
+    .expect("named");
+    let p = atlas_generate::generate::function_provenance_of(
+        &m.measured,
+        &n.names_doc,
+        nid,
+        &n.known,
+        &n.shown,
+        &m.shown,
+    )
+    .expect("the provenance");
+    let mut out: Vec<String> = atlas_generate::roots::version_lines(&m.measured["functions"][nid])
+        .iter()
+        .map(|l| {
+            l.trim_start_matches("/*")
+                .trim_end_matches("*/")
+                .trim()
+                .to_string()
+        })
+        .collect();
+    out.push(p.head.trim_start_matches("/*").trim().to_string());
+    out.extend(p.sentences);
+    out
+}
+
+/// AC #3: every fact the header's comment carried before ATL-34 is in the declaration's EVIDENCE on
+/// the site (and so in the manual page's, which
+/// `a_function_page_shows_the_evidence_its_manual_page_leaves_out` holds to the site's), for every
+/// function with a page. The control: the evidence with one sentence taken away is caught.
+#[test]
+fn every_fact_the_old_comment_carried_is_in_the_evidence() {
+    let (site, files) = committed();
+    let mut facts = 0;
+    for f in &site.functions {
+        let old = old_comment(&f.library, &f.nid);
+        assert_eq!(Vec::<String>::new(), lost(&old, &f.evidence), "{}", f.url);
+        let page = text(files, &f.url);
+        for fact in &old {
+            assert!(
+                page.contains(&format!("<li>{}</li>", site::esc(fact))),
+                "{}: {fact:?}",
+                f.url
+            );
+        }
+        facts += old.len();
+    }
+    assert!(facts > 10 * site.functions.len(), "{facts}");
+    // The control.
+    let f = site
+        .functions
+        .iter()
+        .find(|f| f.name == "sceKernelFstat")
+        .expect("sceKernelFstat's page");
+    let old = old_comment(&f.library, &f.nid);
+    let mut less = f.evidence.clone();
+    let gone = less
+        .iter()
+        .position(|s| s.starts_with("thin wrapper: YES"))
+        .expect("its wrapper verdict");
+    let taken = less.remove(gone);
+    assert_eq!(vec![taken], lost(&old, &less));
+}
+
+/// Every `/* evidence: orbkit.dev/<path>#<id> */` of a text, as (path, id).
+fn evidence_links(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let url = l.strip_prefix("/* evidence: ")?.strip_suffix(" */")?;
+            let (path, id) = url
+                .strip_prefix(&format!("{}/", reader::SITE))?
+                .split_once('#')?;
+            Some((path.to_string(), id.to_string()))
+        })
+        .collect()
+}
+
+/// The links of `links` the site's `files` do not resolve: no such page, or no such id on it.
+fn dead(files: &BTreeMap<String, Vec<u8>>, links: &[(String, String)]) -> Vec<String> {
+    links
+        .iter()
+        .filter(|(path, id)| {
+            !files
+                .get(path)
+                .is_some_and(|b| String::from_utf8_lossy(b).contains(&format!("id=\"{id}\"")))
+        })
+        .map(|(path, id)| format!("{path}#{id}"))
+        .collect()
+}
+
+/// AC #2: each declaration and each structure of every header links its evidence on the site, and
+/// every link resolves to a page holding that id: a function's page's EVIDENCE, a structure's on its
+/// library's page. The control: a link to a page the site does not have is caught.
+#[test]
+fn every_evidence_link_of_every_header_resolves_on_the_site() {
+    let (_, files) = committed();
+    let mut links = Vec::new();
+    for (path, bytes) in files.iter().filter(|(p, _)| p.ends_with(".h")) {
+        let text = String::from_utf8_lossy(bytes);
+        let found = evidence_links(&text);
+        // Each declaration ends with `);` (its C++ twin too), and each is under a link.
+        let declared = text
+            .lines()
+            .filter(|l| l.ends_with(");") && !l.starts_with(' ') && !l.starts_with('_'))
+            .count();
+        assert!(
+            found.len() * 2 >= declared && (declared == 0) == found.is_empty()
+                || path.ends_with(".names.h"),
+            "{path}: {} links, {declared} declarations",
+            found.len()
+        );
+        links.extend(found);
+    }
+    assert!(links.len() > 100, "{}", links.len());
+    assert!(
+        links
+            .iter()
+            .any(|(p, id)| p.ends_with("/index.html") && id.starts_with("evidence-")),
+        "no structure's link"
+    );
+    assert_eq!(Vec::<String>::new(), dead(files, &links));
+    let planted = vec![(
+        "libkernel/sceKernelNoSuch.html".to_string(),
+        "evidence".to_string(),
+    )];
+    assert_eq!(
+        vec!["libkernel/sceKernelNoSuch.html#evidence"],
+        dead(files, &planted)
+    );
+}
+
+/// AC #4: on each library's page the functions are listed the most known first (ready, named and
+/// typed, named, measured only, nothing), by name within each, each with its state; the side
+/// list of its pages the same. The control: a ready flag planted on a function moves it up to the
+/// ready ones.
+#[test]
+fn a_librarys_functions_are_listed_the_most_known_first() {
+    let (site, files) = committed();
+    let order = |rows: &[reader::RowView]| -> Vec<(atlas_generate::progress::Known, String)> {
+        rows.iter().map(|r| (r.known, r.name.clone())).collect()
+    };
+    let mut kinds = std::collections::BTreeSet::new();
+    for l in &site.libraries {
+        let shown = order(&l.functions);
+        let mut sorted = shown.clone();
+        sorted.sort();
+        assert_eq!(sorted, shown, "{}", l.summary.library);
+        kinds.extend(shown.iter().map(|(k, _)| *k));
+        let page = text(files, &reader::library_url(&l.summary.library));
+        let mut at = 0;
+        for r in &l.functions {
+            let row = format!("<tr id=\"{}\">", site::esc(&r.key));
+            let here = page[at..].find(&row).unwrap_or_else(|| panic!("{}", r.key)) + at;
+            assert!(page[here..].starts_with(&row));
+            let end = here + page[here..].find("</tr>").expect("its end");
+            assert!(
+                page[here..end].contains(&format!("{}</span>", r.known.word())),
+                "{}: no state",
+                r.key
+            );
+            at = end;
+        }
+        let pages: Vec<_> = l
+            .pages
+            .iter()
+            .map(|p| {
+                (
+                    p.known.unwrap_or(atlas_generate::progress::Known::Nothing),
+                    p.known.is_none(),
+                    p.name.clone(),
+                )
+            })
+            .collect();
+        let mut sorted = pages.clone();
+        sorted.sort();
+        assert_eq!(sorted, pages, "{}: its pages", l.summary.library);
+    }
+    assert!(kinds.len() >= 3, "{kinds:?}");
+
+    // The control, over libSceIme: a function named and not ready, marked ready.
+    let ime = |s: &Site| {
+        s.libraries
+            .iter()
+            .find(|l| l.summary.library == "libSceIme")
+            .expect("libSceIme's page")
+            .functions
+            .clone()
+    };
+    let before = ime(site);
+    let ready = before
+        .iter()
+        .filter(|r| r.known == atlas_generate::progress::Known::Ready)
+        .count();
+    let last = before
+        .iter()
+        .rposition(|r| {
+            matches!(
+                r.known,
+                atlas_generate::progress::Known::Named | atlas_generate::progress::Known::Typed
+            )
+        })
+        .expect("a named function not ready");
+    assert!(last > ready, "{last} > {ready}");
+    let name = before[last].name.clone();
+    let (_s, paths) = scratch(
+        "ready",
+        &|doc| {
+            entry(doc, &name)["ready"] = json!(true);
+        },
+        "",
+    );
+    let after = ime(&reader::site(&paths, support::pinned()).expect("a site"));
+    let at = after.iter().position(|r| r.name == name).expect("listed");
+    assert_eq!(atlas_generate::progress::Known::Ready, after[at].known);
+    assert!(at <= ready, "{name} at {at}, {ready} ready before it");
+}
+
+/// AC #5: the index's LIBRARIES table keeps each library's name on one line, its state on the next,
+/// and scrolls on a narrow screen. The control: the stylesheet without the rule leaves the name to
+/// break anywhere, as `td.name` does.
+#[test]
+fn the_index_keeps_each_librarys_name_on_one_line() {
+    let (site, files) = committed();
+    let index = text(files, reader::INDEX);
+    for l in &site.index.libraries {
+        let row = format!(
+            "<tr id=\"{}\"><td class=\"name library\">",
+            site::esc(&l.library)
+        );
+        let at = index.find(&row).unwrap_or_else(|| panic!("{}", l.library));
+        let cell = &index[at..at + index[at..].find("</td>").expect("its end")];
+        assert!(cell.contains("<div class=\"faint\">"), "{cell}");
+    }
+    assert!(index.contains("<div class=\"table-wrap\"><table class=\"rows\">"));
+    let rule = "table.rows td.name.library { white-space: nowrap; overflow-wrap: normal; }";
+    assert!(site::STYLE_CSS.contains(rule));
+    assert!(site::STYLE_CSS.contains(".table-wrap { overflow-x: auto;"));
+    let without = site::STYLE_CSS.replace(rule, "");
+    assert!(!without.contains("td.name.library { white-space: nowrap"));
+    assert!(
+        without.contains("table.rows td.name { color: var(--strong); overflow-wrap: anywhere; }")
     );
 }

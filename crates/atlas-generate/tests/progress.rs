@@ -489,34 +489,42 @@ fn ready_is_written_after_the_name_and_read_back() {
     assert_eq!(world.names, back);
 }
 
+/// The evidence (ATL-34: what the header's comment carried) says an entry is marked ready, and only
+/// then: a function's and a structure's.
 #[test]
-fn the_header_says_an_entry_is_marked_ready_and_only_then() {
+fn the_evidence_says_an_entry_is_marked_ready_and_only_then() {
     let mut world = World::new();
-    let header = |w: &World| {
-        atlas_generate::generate::header_text(
-            "libSceIme",
-            &atlas_choices::measured::corpus_overlay(&w.measured, &w.corpora),
+    let evidence = |w: &World| {
+        let measured = atlas_choices::measured::corpus_overlay(&w.measured, &w.corpora);
+        let mut out = atlas_generate::generate::function_provenance_of(
+            &measured,
             &w.names,
+            &atlas_shared::nid("sceImeClose"),
+            &Default::default(),
             "names/libSceIme.yaml",
             "measured/libSceIme.json",
-            &Default::default(),
-            support::pinned().headers(),
         )
-        .expect("generates")
+        .expect("sceImeClose's provenance")
+        .sentences;
+        out.extend(
+            atlas_generate::generate::structure_evidence(
+                &w.names["structures"][0],
+                &measured,
+                "names/libSceIme.yaml",
+            )
+            .expect("SceImeParam's evidence"),
+        );
+        out.join("\n")
     };
-    assert!(!header(&world).contains("MARKED READY"));
+    assert!(!evidence(&world).contains("MARKED READY"));
     world
         .function("sceImeClose")
         .insert("ready".into(), json!(true));
-    let text = header(&world);
-    let block: Vec<&str> = text
-        .split("/* sceImeClose")
-        .nth(1)
-        .expect("sceImeClose's block")
-        .lines()
-        .take(3)
-        .collect();
-    assert!(block.join("\n").contains("MARKED READY"), "{block:?}");
+    let text = evidence(&world);
+    assert!(
+        text.starts_with("MARKED READY in names/libSceIme.yaml"),
+        "{text}"
+    );
     assert_eq!(1, text.matches("MARKED READY").count());
 
     // A structure too.
@@ -524,16 +532,8 @@ fn the_header_says_an_entry_is_marked_ready_and_only_then() {
         .as_object_mut()
         .expect("SceImeParam")
         .insert("ready".into(), json!(true));
-    let text = header(&world);
-    let block: Vec<&str> = text
-        .split("/* SceImeParam: ")
-        .nth(1)
-        .expect("SceImeParam's block")
-        .lines()
-        .take(3)
-        .collect();
-    assert!(block.join("\n").contains("MARKED READY"), "{block:?}");
-    assert_eq!(2, text.matches("MARKED READY").count());
+    let text = evidence(&world);
+    assert_eq!(2, text.matches("MARKED READY").count(), "{text}");
 }
 
 /// A layout reached through sceImeKeyboardOpen's second parameter, which nothing writes: its size is

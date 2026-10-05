@@ -179,11 +179,15 @@ fn a_function_is_named_and_typed_and_saved_to_names_only() {
     // declares it () and names the list the file proposes.
     let header = generate_header(&tree);
     assert!(header.contains("int32_t sceImeKeyboardOpen();"), "{header}");
+    // ATL-34: the proposal is the evidence's, on the manual page, not the header's.
+    let manual = wb
+        .session
+        .manual_page(KEYBOARD_OPEN)
+        .expect("a page")
+        .replace('\n', " ");
     assert!(
-        header
-            .replace("\n * ", " ")
-            .contains("proposes sceImeKeyboardOpen(int32_t userId, void *param)"),
-        "{header}"
+        manual.contains("proposes sceImeKeyboardOpen(int32_t userId, void *param)"),
+        "{manual}"
     );
     // ⚠ And the measurement is exactly what it was.
     assert_eq!(
@@ -378,12 +382,35 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
     let message = wb.save(&[]).message;
     assert!(message.starts_with("saved"), "{message}");
     let header = generate_header(&tree);
+    // ATL-34: what the header's comments said is the evidence's: the manual page's, and the
+    // library page's for a structure.
+    let manual = wb
+        .session
+        .manual_page(PANEL_SIZE)
+        .expect("a page")
+        .replace('\n', " ");
     assert!(
-        header.contains("param 1 (width): WARNING: UNSURE"),
-        "{header}"
+        manual.contains("param 1 (width): Warning: UNSURE"),
+        "{manual}"
+    );
+    let doc = names::read(&std::fs::read_to_string(tree.names()).expect("saved")).expect("reads");
+    let measured: Value =
+        serde_json::from_slice(&std::fs::read(tree.measured()).expect("read")).expect("JSON");
+    let entry = doc["structures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|e| e["structure"] == "SceImeTextFilterScratch")
+        .expect("the structure");
+    let evidence =
+        atlas_generate::generate::structure_evidence(entry, &measured, "names/libSceIme.yaml")
+            .expect("its evidence");
+    assert_eq!(
+        "SceImeTextFilterScratch: no measured extent, so this is an opaque declaration on purpose.",
+        evidence[0]
     );
     assert!(header.contains(
-        "SceImeTextFilterScratch: no measured extent, so this is an opaque declaration on purpose"
+        "/* evidence: orbkit.dev/libSceIme/index.html#evidence-SceImeTextFilterScratch */"
     ));
     assert!(header.contains("typedef struct SceImeTextFilterScratch SceImeTextFilterScratch;"));
 }

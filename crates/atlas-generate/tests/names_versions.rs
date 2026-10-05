@@ -14,6 +14,8 @@
 
 mod support;
 
+use std::path::Path;
+
 use serde_json::Value;
 use support::Scratch;
 
@@ -99,7 +101,7 @@ fn header(names: &str, with_older: bool) -> Result<String, String> {
         atlas_format::conventions::REFERENCE,
     )
     .expect("roots");
-    atlas_generate::generate::generate_roots(
+    let h = atlas_generate::generate::generate_roots(
         &s.join("names"),
         &roots,
         None,
@@ -108,7 +110,40 @@ fn header(names: &str, with_older: bool) -> Result<String, String> {
         &[LIBRARY.into()],
     )
     .map(|files| files[&format!("{LIBRARY}.h")].clone())
-    .map_err(|e| e.0)
+    .map_err(|e| e.0)?;
+    Ok(format!("{h}{}", evidence(&s.join("names"), &roots)))
+}
+
+/// Every declaration's evidence over `roots` (ATL-34: what the header's comments carried), as the
+/// header resolves the names: after the header, which no longer carries it.
+fn evidence(names: &Path, roots: &[atlas_generate::roots::Root]) -> String {
+    let m = atlas_generate::generate::measured_roots(roots, None, &[LIBRARY.into()])
+        .expect("measured")
+        .remove(0);
+    let n = atlas_generate::generate::named(names, LIBRARY, &m.measured, &m.older, None)
+        .expect("named");
+    let mut out = String::from("\n/* the evidence */\n");
+    for e in n
+        .names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let nid = atlas_shared::nid(e["function"].as_str().unwrap_or(""));
+        if let Ok(p) = atlas_generate::generate::function_provenance_of(
+            &m.measured,
+            &n.names_doc,
+            &nid,
+            &n.known,
+            "names",
+            "measured",
+        ) {
+            out.push_str(&atlas_generate::ascii::plain(&p.comment().join("\n")));
+            out.push('\n');
+        }
+    }
+    out
 }
 
 fn text(entries: &[String]) -> String {
@@ -216,7 +251,18 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
             &["libSceIme".into()],
         )
         .expect("generates");
-        files["libSceIme.h"].clone()
+        // What an older root shows otherwise is the evidence's (ATL-34): sceImeOpen's.
+        let m = atlas_generate::generate::measured_roots(
+            &roots,
+            Some(&root.join("external/ps4libdoc")),
+            &["libSceIme".into()],
+        )
+        .expect("measured")
+        .remove(0);
+        let versions = atlas_generate::roots::version_lines(
+            &m.measured["functions"][&atlas_shared::nid("sceImeOpen")],
+        );
+        (files["libSceIme.h"].clone(), versions)
     };
     let measured: Value = serde_json::from_str(
         &std::fs::read_to_string(root.join("measured/libSceIme.json")).expect("committed"),
@@ -224,7 +270,12 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
     .expect("JSON");
     let committed =
         std::fs::read_to_string(root.join("include/orbis/libSceIme.h")).expect("committed");
-    assert_eq!(committed, generated(&as_older(&measured)));
+    let (header, versions) = generated(&as_older(&measured));
+    assert_eq!(committed, header);
+    assert!(
+        !versions.iter().any(|l| l.contains("differs")),
+        "{versions:?}"
+    );
     // The control: 9.00 measured sceImeOpen's floor one lower.
     let mut differs = as_older(&measured);
     let nid = atlas_shared::nid("sceImeOpen");
@@ -232,5 +283,12 @@ fn todays_header_is_unchanged_with_a_second_agreeing_root() {
         .as_u64()
         .expect("sceImeOpen has a floor");
     differs["functions"][&nid]["arity"]["floor"]["value"] = Value::from(floor - 1);
-    assert_ne!(committed, generated(&differs));
+    let (header, versions) = generated(&differs);
+    assert_eq!(committed, header, "the header carries no version's facts");
+    assert!(
+        versions
+            .iter()
+            .any(|l| l.contains("differs in firmware 9.00")),
+        "{versions:?}"
+    );
 }

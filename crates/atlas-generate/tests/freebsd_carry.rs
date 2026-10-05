@@ -462,9 +462,26 @@ fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
         &docs,
     );
     assert!(!none.contains("@brief"), "{none}");
+    let none_doc = names(json!({
+        "freebsd_page": "none",
+        "sources": [{"for": ["returns"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"},
+                    {"for": ["freebsd_page"], "kind": "reading", "image": "libkernel.sprx", "at": "0x0"}],
+    }));
+    // The source is the evidence's (ATL-34), which the header links.
+    let evidence = atlas_generate::generate::function_provenance_of(
+        &i.measured.measured,
+        &none_doc,
+        &nid(),
+        &i.names,
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+    )
+    .expect("provenance")
+    .sentences
+    .join("\n");
     assert!(
-        none.contains("source of the freebsd_page: reading libkernel.sprx 0x0"),
-        "{none}"
+        evidence.contains("source of the freebsd_page: reading libkernel.sprx 0x0"),
+        "{evidence}"
     );
 
     let intro = names(json!({
@@ -495,9 +512,20 @@ fn a_persons_page_chooses_the_headers_line_and_none_removes_it() {
         ),
         "{theirs}"
     );
+    let evidence = atlas_generate::generate::function_provenance_of(
+        &i.measured.measured,
+        &intro,
+        &nid(),
+        &i.names,
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+    )
+    .expect("provenance")
+    .sentences
+    .join("\n");
     assert!(
-        theirs.contains("source of the freebsd_page: freebsd c0ffee00c0ff lib/libc/sys/intro.2"),
-        "{theirs}"
+        evidence.contains("source of the freebsd_page: freebsd c0ffee00c0ff lib/libc/sys/intro.2"),
+        "{evidence}"
     );
 }
 

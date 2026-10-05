@@ -7,8 +7,10 @@
 //!    becomes a `_Static_assert` naming its method, so a wrong regeneration fails the build. ⚠ The
 //!    names checker adds field sizes arithmetically and knows nothing about alignment; `offsetof`
 //!    closes that gap.
-//! 2. **Provenance per declaration, in the header itself**: image, firmware, method and task. A fact
-//!    with no `task` is refused rather than emitted with a hole in its provenance.
+//! 2. **Provenance per declaration**: image, firmware, method and task, on the site and in the
+//!    manual page's EVIDENCE; the header carries one block of what it was generated from and a link
+//!    to each declaration's evidence (ATL-34). A fact with no `task` is refused rather than emitted
+//!    with a hole in its provenance.
 //! 3. **Unmeasured is unspecified, and says so.** `sceFoo()` in C and `sceFoo(...)` in C++, never
 //!    `sceFoo(void)`; an unmeasured run of bytes is `uint8_t[N]`; a layout with no extent is opaque.
 //! 4. **A function nobody named is declared only where the measurement fixes its whole shape**
@@ -108,6 +110,7 @@ mod header;
 mod names_h;
 mod parts;
 mod provenance;
+mod stamp;
 mod structures;
 mod system;
 mod tree;
@@ -120,6 +123,7 @@ pub use names_h::put;
 use names_h::*;
 pub use parts::*;
 use provenance::*;
+pub use stamp::*;
 pub use structures::*;
 pub use system::*;
 pub use tree::*;

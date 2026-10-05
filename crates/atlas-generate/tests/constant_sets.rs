@@ -110,7 +110,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
 
 /// AC5, ps4-abi decision-41: a set and its bindings reach no header. libSceIme's header from the test names
 /// document is the same byte for byte with a set bound to a type its parameters spell and one bound
-/// to a parameter. The control: a change that does reach the header, a parameter renamed, changes it.
+/// to a parameter. The control: a change that does reach the header, a field renamed, changes it.
 #[test]
 fn a_constant_set_changes_no_header() {
     let root = support::root();
@@ -150,6 +150,6 @@ fn a_constant_set_changes_no_header() {
     );
     assert_eq!(plain, header(&with));
     let mut renamed = doc.clone();
-    renamed["functions"][0]["params"][0]["name"] = json!("renamed");
+    renamed["structures"][0]["fields"][0]["name"] = json!("renamed");
     assert_ne!(plain, header(&renamed));
 }

@@ -51,6 +51,30 @@ pub fn function_url(library: &str, function: &str) -> String {
     format!("{library}/{function}.html")
 }
 
+/// Where the site is published: what a header's evidence link names (ATL-34).
+pub const SITE: &str = "orbkit.dev";
+
+/// The id of a page's evidence: a function page's list, or a library page's structure's list
+/// after its prefix.
+pub const EVIDENCE: &str = "evidence";
+
+/// A function's evidence on the site, `orbkit.dev/<library>/<function>.html#evidence`, as its
+/// header's declaration links it (ATL-34).
+pub fn evidence_url(library: &str, function: &str) -> String {
+    format!("{SITE}/{}#{EVIDENCE}", function_url(library, function))
+}
+
+/// The anchor of structure `name`'s evidence on its library's page.
+pub fn structure_anchor(name: &str) -> String {
+    format!("{EVIDENCE}-{name}")
+}
+
+/// A structure's evidence on the site, `orbkit.dev/<library>/index.html#evidence-<name>`, as its
+/// header's definition links it (ATL-34).
+pub fn structure_evidence_url(library: &str, name: &str) -> String {
+    format!("{SITE}/{}#{}", library_url(library), structure_anchor(name))
+}
+
 /// The libc report's entry for export `name` of `library` ([`LIBC_REPORT`]): where a row linked by
 /// libc links (ps4-abi ABI-145).
 pub fn libc_url(library: &str, name: &str) -> String {
@@ -148,6 +172,10 @@ pub struct RowView {
     pub applicable: usize,
     /// [`progress::next_text`].
     pub next: String,
+    /// Its progress group's word.
+    pub group: String,
+    /// How much is known of it (ATL-34): the order a library's page lists functions in.
+    pub known: progress::Known,
 }
 
 /// A group and its rows, in [`progress::Library::group`]'s order.
@@ -164,6 +192,15 @@ pub struct PageLink {
     pub url: String,
     pub group: Option<String>,
     pub percent: Option<f64>,
+    /// How much is known of it (ATL-34), where it is measured.
+    pub known: Option<progress::Known>,
+}
+
+/// A structure's evidence, as its library's page lists it at [`structure_anchor`] (ATL-34).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StructureEvidence {
+    pub name: String,
+    pub evidence: Vec<String>,
 }
 
 /// A library's page.
@@ -171,7 +208,13 @@ pub struct PageLink {
 pub struct LibraryPage {
     pub summary: LibrarySummary,
     pub groups: Vec<GroupRows>,
-    /// Every function of it with a page, by name.
+    /// Its functions, the most known first, by name within each [`progress::Known`] (ATL-34).
+    pub functions: Vec<RowView>,
+    /// Its layouts and structures, by name.
+    pub structures: Vec<RowView>,
+    /// The evidence of each structure names/ defines for it, by name (ATL-34).
+    pub evidence: Vec<StructureEvidence>,
+    /// Every function of it with a page, the most known first, by name within each.
     pub pages: Vec<PageLink>,
     /// The roots its rows come from, where there is more than one ([`progress::Rooted::roots`]).
     pub roots: Vec<String>,
@@ -206,6 +249,8 @@ pub struct EntryView {
     pub person_established: usize,
     pub person_applicable: usize,
     pub ready: bool,
+    /// How much is known of it (ATL-34).
+    pub known: progress::Known,
     pub exhausted: bool,
     pub next: String,
     pub open: Vec<Open>,
@@ -355,7 +400,15 @@ fn row_view(e: &progress::Entry, url: Option<String>) -> RowView {
         established: p.established(),
         applicable: p.applicable(),
         next: progress::next_text(e),
+        group: e.group.word().to_string(),
+        known: e.row.known,
     }
+}
+
+/// `rows` the most known first, by name within each [`progress::Known`], then by key: the site's
+/// order (ATL-34), the same on every run.
+pub fn by_known(rows: &mut [RowView]) {
+    rows.sort_by(|a, b| (a.known, &a.name, &a.key).cmp(&(b.known, &b.name, &b.key)));
 }
 
 /// A function's row, assessed.
@@ -370,6 +423,7 @@ pub fn entry_view(e: &progress::Entry) -> EntryView {
         person_established,
         person_applicable,
         ready: e.row.ready,
+        known: e.row.known,
         exhausted: p.exhausted(),
         next: progress::next_text(e),
         open: p
@@ -597,6 +651,7 @@ struct Shown<'a> {
     named: bool,
     include: &'a BTreeMap<String, Vec<u8>>,
     functions: &'a [FunctionPage],
+    evidence: &'a [StructureEvidence],
 }
 
 /// The page of `library`, its progress `r` and its function `pages` by NID; its entries' search
@@ -644,6 +699,20 @@ fn library_page(
         Kind::Function => pages.get(&e.row.key).cloned(),
         Kind::Structure => None,
     };
+    let mut functions: Vec<RowView> = lib
+        .entries
+        .iter()
+        .filter(|e| e.row.kind == Kind::Function)
+        .map(|e| row_view(e, url_of(e)))
+        .collect();
+    by_known(&mut functions);
+    let mut structures: Vec<RowView> = lib
+        .entries
+        .iter()
+        .filter(|e| e.row.kind == Kind::Structure)
+        .map(|e| row_view(e, url_of(e)))
+        .collect();
+    structures.sort_by(|a, b| (&a.name, &a.key).cmp(&(&b.name, &b.key)));
     let groups = Group::ALL
         .iter()
         .map(|g| GroupRows {
@@ -676,12 +745,28 @@ fn library_page(
             url: f.url.clone(),
             group: f.progress.as_ref().map(|p| p.group.clone()),
             percent: f.progress.as_ref().map(|p| p.percent),
+            known: f.progress.as_ref().map(|p| p.known),
         })
         .collect();
-    links.sort_by(|a, b| a.name.cmp(&b.name));
+    // An unmeasured page, with no progress, after every measured one.
+    links.sort_by(|a, b| {
+        (
+            a.known.unwrap_or(progress::Known::Nothing),
+            a.known.is_none(),
+            &a.name,
+        )
+            .cmp(&(
+                b.known.unwrap_or(progress::Known::Nothing),
+                b.known.is_none(),
+                &b.name,
+            ))
+    });
     LibraryPage {
         summary,
         groups,
+        functions,
+        structures,
+        evidence: shown.evidence.to_vec(),
         pages: links,
         roots: r.roots.clone(),
     }
@@ -743,6 +828,8 @@ pub struct Part {
     pub manuals: Vec<crate::manuals::Manual>,
     pub measured: Option<(model::Image, progress::Rooted)>,
     pub changes: Option<LibraryChanges>,
+    /// The evidence of each structure its names file defines (ATL-34).
+    pub structures: Vec<StructureEvidence>,
 }
 
 /// FreeBSD's prototypes by tree, as a library's progress reads them.
@@ -798,12 +885,49 @@ pub fn part(
         .map(|m| (m.nid.clone(), function_url(&m.library, &m.name)))
         .collect();
     let changes = library_changes(&fixed.roots, names, external, &library, &urls)?;
+    let structures = structures_evidence(&fixed.roots, names, &library)?;
     Ok(Part {
         library,
         manuals,
         measured,
         changes,
+        structures,
     })
+}
+
+/// The evidence of every structure `library`'s names file defines, over the newest of `roots`, by
+/// name: what the header's comment above each carried before ATL-34. Empty where the newest root
+/// does not measure the library.
+fn structures_evidence(
+    roots: &[crate::roots::Root],
+    names: crate::names_dir::NamesDir,
+    library: &str,
+) -> Result<Vec<StructureEvidence>, String> {
+    let Some(newest) = roots.last() else {
+        return Ok(Vec::new());
+    };
+    let Some(measured) = crate::roots::measured_in(newest, library)? else {
+        return Ok(Vec::new());
+    };
+    let older = crate::roots::older_measured(roots, library)?;
+    let named = crate::generate::named(names, library, &measured, &older, None).map_err(|r| r.0)?;
+    let mut out: Vec<StructureEvidence> = named
+        .names_doc
+        .get("structures")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            crate::generate::structure_evidence(entry, &measured, &named.shown)
+                .map(|evidence| StructureEvidence {
+                    name: entry["structure"].as_str().unwrap_or("").to_string(),
+                    evidence,
+                })
+                .map_err(|r| r.0)
+        })
+        .collect::<Result<_, _>>()?;
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
 }
 
 /// Every file of `include/orbis/` as `include` holds it, by its address ([`header_url`]): what the
@@ -894,6 +1018,7 @@ pub fn assemble(
             named: named.contains(&p.library),
             include: &include,
             functions: &functions,
+            evidence: &p.structures,
         };
         let page = library_page(&p.library, r, &pages, &shown, &mut search);
         summaries.push(page.summary.clone());

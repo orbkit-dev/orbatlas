@@ -93,22 +93,43 @@ fn header_of(doc: &Value, functions: &[&str]) -> String {
         .clone()
 }
 
+/// Function `name`'s evidence (ATL-34: what its header's comment carried) over `doc`, the names
+/// file declaring `functions`.
+fn evidence_of(doc: &Value, functions: &[&str], name: &str) -> String {
+    let dir = Scratch::new("evidence");
+    names_file_of(&dir.join("names"), functions);
+    let names_doc = atlas_choices::names::read(
+        &std::fs::read_to_string(dir.join(&format!("names/{LIBRARY}.yaml"))).expect("names"),
+    )
+    .expect("names");
+    let (empty, known) = (Default::default(), Default::default());
+    let lib = atlas_generate::manuals::Library {
+        library: LIBRARY,
+        measured: doc,
+        names_doc: &names_doc,
+        names: &empty,
+        known: &known,
+        names_path: "names",
+        measured_path: "measured",
+        docs: None,
+    };
+    atlas_generate::manuals::evidence(&lib, &nid(name))
+        .expect("evidence")
+        .join("\n")
+}
+
 /// AC2, AC3, AC5: the header speaks for the base image and names what differs in the other one,
 /// and declares the export only the other image has with a comment naming it. The control: the
 /// base image alone gives no such comment.
 #[test]
 fn the_header_speaks_for_the_base_image_and_names_the_other() {
     let text = header_of(&variant(), &[GROWS, LATER]);
-    let block = |name: &str| {
-        let at = text.find(&format!(" {name}(")).expect("declared");
-        let start = text[..at].rfind("\n\n").map_or(0, |i| i + 2);
-        text[start..at].to_string()
-    };
+    assert!(text.contains(&format!(" {GROWS}(")), "{text}");
+    assert!(text.contains(&format!(" {LATER}(")), "{text}");
+    let block = |name: &str| evidence_of(&variant(), &[GROWS, LATER], name);
     let grows = block(GROWS);
     assert!(
-        grows.contains(&format!(
-            "/* differs in {NEO}: arity floor 4 (declared: 3) */"
-        )),
+        grows.contains(&format!("differs in {NEO}: arity floor 4 (declared: 3)")),
         "{grows}"
     );
     assert!(
@@ -116,19 +137,15 @@ fn the_header_speaks_for_the_base_image_and_names_the_other() {
         "the base image is declared: {grows}"
     );
     let later = block(LATER);
-    assert!(later.contains(&format!("/* only in {NEO}")), "{later}");
+    assert!(later.contains(&format!("only in {NEO}")), "{later}");
     // Only the function that differs says so; every other declared one is the same in both.
-    assert_eq!(
-        grows.matches("differs in").count(),
-        text.matches("differs in").count(),
-        "{text}"
-    );
+    assert_eq!(1, grows.matches("differs in").count(), "{grows}");
     assert!(later.contains("only in") && !later.contains("differs in"));
     // The control: the base image measured alone.
     let mut single = alone();
     single["image"]["firmware"] = json!("11.00");
     assert!(single.get("other_images").is_none());
-    let text = header_of(&single, &[GROWS]);
+    let text = evidence_of(&single, &[GROWS], GROWS);
     assert!(
         !text.contains("differs in") && !text.contains("only in"),
         "{text}"
@@ -180,7 +197,7 @@ fn an_export_only_a_system_image_has_is_declared_in_its_own_header_and_never_the
     assert!(!declares(own, LATER), "{own}");
     assert!(declares(sys, LATER), "{sys}");
     assert!(declares(own, GROWS) && !declares(sys, GROWS));
-    let first: Vec<&str> = sys.lines().take(6).collect();
+    let first: Vec<&str> = sys.lines().take(16).collect();
     assert!(
         first.iter().any(|l| l.contains("SYSTEM PROCESSES ONLY"))
             && first.iter().any(|l| l.contains(SYS)),
@@ -191,9 +208,10 @@ fn an_export_only_a_system_image_has_is_declared_in_its_own_header_and_never_the
         own.contains("<orbis/libSceTiny_sys.h> declares those"),
         "{own}"
     );
-    // The facts of the export are the system image's, and its provenance says so.
+    // The facts of the export are the system image's, and its header and evidence say so.
     let sha = doc["other_images"][SYS]["sha256"].as_str().expect("sha256");
-    assert!(sys.contains(&format!(
+    assert!(sys.replace("\n * ", " ").contains(sha), "{sys}");
+    assert!(evidence_of(&doc, &[GROWS, LATER], LATER).contains(&format!(
         "image {SYS}, firmware 11.00, sha256 {}",
         &sha[..12]
     )));

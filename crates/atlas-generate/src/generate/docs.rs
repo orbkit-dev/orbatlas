@@ -38,20 +38,17 @@ pub(super) fn doc_block(
     Some((block, freebsd.is_some()))
 }
 
-/// `lines` — a provenance comment, then a declaration or the `#ifdef` pair of one — with `block`
-/// directly above each declaration line, after every directive, where clangd reads it (ps4-abi decision-24).
+/// `lines` — comments, then a declaration or the `#ifdef` pair of one — with `block` directly above
+/// each declaration line, after every comment and directive, where clangd reads it (ps4-abi
+/// decision-24).
 pub(super) fn with_doc(lines: Vec<String>, block: Option<&[String]>) -> Vec<String> {
     let Some(block) = block else {
         return lines;
     };
     let mut out = Vec::with_capacity(lines.len() + 2 * block.len());
-    let mut past_comment = false;
     for line in lines {
-        if past_comment && !line.starts_with('#') && !line.is_empty() {
+        if !line.starts_with('#') && !line.starts_with("/*") && !line.is_empty() {
             out.extend(block.iter().cloned());
-        }
-        if line == " */" {
-            past_comment = true;
         }
         out.push(line);
     }

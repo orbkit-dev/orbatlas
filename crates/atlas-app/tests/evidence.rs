@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use atlas_app::code::Code;
 use atlas_app::workbench::{Shown, Workbench};
-use atlas_app::{NamesPath, Part, Session, Sourced};
+use atlas_app::{NamesPath, Session, Sourced};
 use atlas_shared::nid;
 use serde_json::json;
 
@@ -127,14 +127,15 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let generated = header(&dir.0, "libSceIme");
 
     let block = wb.header_block(PANEL_SIZE);
+    // ATL-34: the header carries a link to the evidence, not the evidence.
     assert_eq!(
-        Some("/* sceImeGetPanelSize -- NID ziPDcIjO0Vk."),
+        Some("/* evidence: orbkit.dev/libSceIme/sceImeGetPanelSize.html#evidence */"),
         block.first().map(String::as_str),
         "{block:?}"
     );
     assert!(
-        block.iter().any(|l| l.contains("method")),
-        "the provenance comment: {block:?}"
+        !block.iter().any(|l| l.contains("method")),
+        "no provenance comment: {block:?}"
     );
     assert!(
         generated.contains(&format!("\n{}\n", block.join("\n"))),
@@ -154,11 +155,14 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
             .any(|l| l.starts_with("int32_t sceImeGetPanelSize();")),
         "{block:?}"
     );
+    let manual = wb
+        .session
+        .manual_page(PANEL_SIZE)
+        .expect("a page")
+        .replace('\n', " ");
     assert!(
-        block
-            .iter()
-            .any(|l| l.contains("PENDING, waiting for exact arity")),
-        "{block:?}"
+        manual.contains("PENDING, waiting for exact arity"),
+        "the evidence: {manual}"
     );
     assert!(
         block
@@ -208,8 +212,8 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     assert!(block[0].contains("were not loaded"), "{block:?}");
     let from = block
         .iter()
-        .position(|l| l.starts_with("/* sceKernelMunmap"))
-        .expect("the provenance comment");
+        .position(|l| l.starts_with("/* evidence: orbkit.dev/libkernel/sceKernelMunmap.html"))
+        .expect("the evidence link");
     assert!(!block.iter().any(|l| l == "/**"));
     assert!(!kernel_header.contains(&format!("\n{}\n", block[from..].join("\n"))));
 
@@ -227,20 +231,27 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
         .expect("external/ps4libdoc reads")
         .with_docs(Ok(docs())),
     );
-    let alone = keyboard
+    let section = &keyboard[keyboard
+        .find("functions declared from measurement alone")
+        .expect("the section")..];
+    let alone = section
         .lines()
         .find_map(|l| {
-            let rest = l.strip_prefix("/* ")?;
-            let (_, tail) = rest.split_once(" -- NID ")?;
-            let (nid, tail) = tail.split_once(". ")?;
-            tail.starts_with("DECLARED FROM MEASUREMENT ALONE")
-                .then(|| nid.to_string())
+            let name = l
+                .strip_prefix("/* evidence: orbkit.dev/libSceKeyboard/")?
+                .strip_suffix(".html#evidence */")?;
+            Some(nid(name))
         })
         .expect("the header declares one function from measurement alone");
     let block = other.header_block(&alone);
     assert!(
-        block[0].contains("DECLARED FROM MEASUREMENT ALONE"),
+        block[0].starts_with("/* evidence: orbkit.dev/libSceKeyboard/"),
         "{block:?}"
+    );
+    let manual = other.session.manual_page(&alone).expect("a page");
+    assert!(
+        manual.contains("DECLARED FROM MEASUREMENT ALONE"),
+        "the evidence: {manual}"
     );
     assert!(keyboard.contains(&format!("\n{}\n", block.join("\n"))));
 
@@ -249,13 +260,13 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let before = wb.header_block(&nid("sceImeOpen"));
     let open = nid("sceImeOpen");
     wb.session
-        .set_param(&open, 0, Part::Name, "param")
-        .expect("named");
+        .set_doc(&open, None, "Opens the IME.")
+        .expect("a doc");
     wb.session
         .set_source(
             &open,
-            Sourced::Param(0),
-            json!({"for": ["name"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x1000"}),
+            Sourced::Function,
+            json!({"for": ["doc"], "kind": "console-run", "run": "2026-09-24-orb93b"}),
         )
         .expect("sourced");
     let after = wb.header_block(&open);
