@@ -125,6 +125,7 @@ pub fn tokens(markup: &str) -> Option<Vec<Token>> {
                     op: None,
                     address: None,
                     field: None,
+                    taken: None,
                 });
             }
             continue;
@@ -164,6 +165,7 @@ pub fn tokens(markup: &str) -> Option<Vec<Token>> {
                     Some((name, off))
                 })
                 .flatten(),
+            taken: None,
         });
     }
     let first = out.iter().position(|t| t.kind != TokenKind::Break)?;
@@ -192,6 +194,41 @@ pub fn tokens_at(markup: &str, ops: &BTreeMap<u64, u64>) -> Option<Vec<Token>> {
     let mut out = tokens(markup)?;
     for t in &mut out {
         t.address = t.op.and_then(|op| ops.get(&op).copied());
+    }
+    Some(out)
+}
+
+/// Each p-code op of `print raw`'s answer that takes the address of a place of the image, by its
+/// sequence number: the address (ATL-25). decomp holds a symbol used by its address as a `PTRSUB`
+/// of the null base, printed `#0x0 -> #0x16ff0`; a `PTRSUB` of any other base is a field of what
+/// that base points to, and a copy of a constant is a number, and neither is listed.
+pub fn op_references(raw: &str) -> BTreeMap<u64, u64> {
+    raw.lines()
+        .filter_map(|l| {
+            let (head, op) = l.split_once('\t')?;
+            let (_, seq) = head.strip_suffix(':')?.split_once(':')?;
+            let (_, value) = op.split_once(" = ")?;
+            let offset = value.trim().strip_prefix("#0x0 -> #0x")?;
+            Some((
+                u64::from_str_radix(seq, 16).ok()?,
+                u64::from_str_radix(offset, 16).ok()?,
+            ))
+        })
+        .collect()
+}
+
+/// [`tokens_at`] over `print raw`'s answer `raw`, each token that names what its op takes the
+/// address of ([`op_references`]) given that address: a name, never an operator or punctuation.
+pub fn tokens_of(markup: &str, raw: &str) -> Option<Vec<Token>> {
+    let refs = op_references(raw);
+    let mut out = tokens_at(markup, &op_addresses(raw))?;
+    for t in &mut out {
+        if matches!(
+            t.kind,
+            TokenKind::Global | TokenKind::Function | TokenKind::Variable
+        ) {
+            t.taken = t.op.and_then(|op| refs.get(&op).copied());
+        }
     }
     Some(out)
 }

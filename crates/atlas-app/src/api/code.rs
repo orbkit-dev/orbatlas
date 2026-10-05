@@ -98,13 +98,17 @@ fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, Str
             name: c.name.clone(),
             said: Some(said(&c.said)),
             target: c.jump.as_ref().and_then(|j| callee(function, j)),
+            passed: c.passed.is_some(),
         })
         .collect();
     let mut tokens = Vec::new();
     for t in &l.tokens {
         let kind = token_kind(t.kind)?;
-        // A call's token is the call of the same name.
-        let subject = if let Some(a) = t.global {
+        // A call's token is the call of the same name; a function passed by its address is the
+        // call passed by that address (ATL-25).
+        let subject = if let Some(call) = t.passed.and_then(|_| l.call_of(t)) {
+            Some(Subject::Call { call })
+        } else if let Some(a) = t.global {
             Some(Subject::Global { address: a })
         } else if let Some((structure, offset)) = &t.field {
             // ATL-23: a field is no local, whatever a local of its name is.
@@ -121,10 +125,7 @@ fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, Str
                 name: t.text.trim().to_string(),
             })
         } else if kind == TokenKind::Function {
-            calls
-                .iter()
-                .position(|c| c.name == t.text)
-                .map(|call| Subject::Call { call })
+            l.call_of(t).map(|call| Subject::Call { call })
         } else {
             None
         };
@@ -233,6 +234,7 @@ pub fn listing(
                         name,
                         said: None,
                         target,
+                        passed: false,
                     }]
                 }
                 None => vec![],
@@ -305,6 +307,7 @@ pub fn card(c: &crate::workbench::Card) -> CallCard {
         from: c.from.clone(),
         follow: c.follow.clone(),
         followable: c.followable,
+        passed: c.passed,
     }
 }
 

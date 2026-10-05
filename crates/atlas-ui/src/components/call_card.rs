@@ -9,6 +9,9 @@ use crate::theme::{bold, Theme};
 
 pub const CARD_WIDTH: f32 = 520.0;
 
+/// What the card of a function passed by its address says of it (ATL-25).
+pub const PASSED: &str = "passed, not called here";
+
 /// The card at `pos`, in the foreground; its response's rect is where the pointer may rest.
 pub fn call_card(
     ctx: &egui::Context,
@@ -50,6 +53,10 @@ fn body(ui: &mut egui::Ui, t: &Theme, card: &CallCard) {
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             badge(ui, t, &card.state);
+            // ATL-25: a function the line passes by its address.
+            if card.passed {
+                badge(ui, t, PASSED);
+            }
         });
     });
     // The declaration, wrapped as one paragraph of coloured runs.

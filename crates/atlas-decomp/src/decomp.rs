@@ -186,6 +186,11 @@ pub struct Token {
     /// For a field after `.` or `->`, the structure decomp printed it of and its offset there, as
     /// the markup's `<field name=… off=…>` says (ATL-23). `None` for any other token.
     pub field: Option<(String, u64)>,
+    /// The address the token's op takes (ATL-25): where `print raw` lists that op as the address of
+    /// a place of the image, a `PTRSUB` of the null base (`#0x0 -> #0x16ff0`), which is how decomp
+    /// prints a function or a datum used by its address rather than called or read. `None` for any
+    /// other token.
+    pub taken: Option<u64>,
 }
 
 /// One function as decomp printed it.
@@ -555,6 +560,45 @@ mod tests {
         );
     }
 
+    /// ATL-25: a name printed for an op `print raw` lists as the address of a place (a `PTRSUB` of
+    /// the null base, as libkernel's sceKernelGetDirectMemorySize passes fn_16ff0 to
+    /// pthread_once) is told that address. The controls: the call's own name, an operator of the
+    /// same op, a `PTRSUB` of another base (a field) and a copy of a constant take none, and the
+    /// same markup with no listing gives none.
+    #[test]
+    fn a_name_printed_for_an_address_taken_is_told_the_address() {
+        let raw = "0\nBasic Block 0 0x00016fd0-0x00016fef\n\
+            0x00016fe2:1f:\tu0x10000019(0x00016fe2:1f) = #0x0 -> #0x16ff0\n\
+            0x00016fe2:20:\tu0x1000001a(0x00016fe2:20) = RDI(i) -> #0x8\n\
+            0x00016fe2:21:\tRSI(0x00016fe2:21) = #0x16ff0\n\
+            0x00016fe2:8:\tcall fpthread_once(free)(#0x61568,u0x10000019(0x00016fe2:1f))\n";
+        assert_eq!(BTreeMap::from([(0x1f, 0x16ff0)]), op_references(raw));
+        let markup = "<function>\n<statement opref=\"0x8\">\n\
+            <funcname color=\"0x3\" opref=\"0x8\">pthread_once</funcname>\n\
+            <syntax open=\"25\">(</syntax>\n\
+            <variable color=\"0x5\" varref=\"0x4c\" opref=\"0x8\">0x61568</variable>\n\
+            <op opref=\"0x8\">,</op>\n\
+            <variable color=\"0x7\" opref=\"0x1f\">fn_16ff0</variable>\n\
+            <op opref=\"0x1f\">&amp;</op>\n\
+            <variable color=\"0x4\" opref=\"0x20\">field</variable>\n\
+            <variable color=\"0x5\" opref=\"0x21\">0x16ff0</variable>\n\
+            <syntax close=\"25\">)</syntax>\n</statement>\n</function>\n";
+        let t = tokens_of(markup, raw).expect("tokens");
+        let token = |text: &str| t.iter().find(|t| t.text == text).expect(text);
+        assert_eq!(Some(0x16ff0), token("fn_16ff0").taken);
+        assert_eq!(Some(0x16fe2), token("fn_16ff0").address);
+        for none in ["pthread_once", "&", "field", "0x16ff0", "0x61568"] {
+            assert_eq!(None, token(none).taken, "{none}");
+        }
+        assert!(
+            tokens_of(markup, "")
+                .expect("tokens")
+                .iter()
+                .all(|t| t.taken.is_none()),
+            "the control: no listing, nothing taken"
+        );
+    }
+
     /// An unnamed data import's NID is mapped under a name decomp parses (ps4-abi ABI-82). The control: a
     /// name that is an identifier already is mapped as it is.
     #[test]
@@ -702,6 +746,7 @@ mod tests {
             op: None,
             address: None,
             field: None,
+            taken: None,
         };
         let declared = vec![token(None)];
         let (named, _, unapplied) = outcome(&locals, &renames, &BTreeMap::new(), &declared);

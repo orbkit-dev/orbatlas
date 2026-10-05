@@ -1010,6 +1010,36 @@ __attribute__((naked)) int64_t sceTinyCanary(void)
 }
 #endif
 
+#ifdef TINY_PASSES_FUNCTION
+/* ATL-25: a function passed by its address, as libkernel's sceKernelGetDirectMemorySize passes
+ * fn_16ff0 to pthread_once. tiny_passed and tiny_runs are hidden, so the C names each fn_<addr>
+ * where .eh_frame lists it: sceTinyPassesFunction stores tiny_passed's address in the structure it
+ * is given and calls it through there, then gives it to tiny_runs, which calls it. Built only with -DTINY_PASSES_FUNCTION,
+ * which exports sceTinyPassesFunction. */
+__attribute__((noinline, visibility("hidden"))) void tiny_passed(void)
+{
+	/* Nothing of tiny's data: the accesses other views count stay theirs. */
+	__asm__ volatile("");
+}
+
+__attribute__((noinline, visibility("hidden"))) int32_t tiny_runs(void (*f)(void), int32_t x)
+{
+	f();
+	return x + 1;
+}
+
+struct tiny_ops {
+	void (*volatile run)(void);
+};
+
+int32_t sceTinyPassesFunction(struct tiny_ops *ops, int32_t x)
+{
+	ops->run = tiny_passed;
+	ops->run();
+	return tiny_runs(tiny_passed, x) + 1; /* not a tail call */
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

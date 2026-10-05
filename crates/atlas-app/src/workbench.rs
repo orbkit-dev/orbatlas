@@ -487,6 +487,8 @@ pub struct Card {
     /// What following it says, or why it leads nowhere.
     pub follow: String,
     pub followable: bool,
+    /// The line passes the function by its address, not calls it (ATL-25).
+    pub passed: bool,
 }
 
 /// A trial's key: the revision, the local's function and storage, and the parts tried.

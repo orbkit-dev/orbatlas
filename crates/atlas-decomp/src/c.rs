@@ -206,6 +206,10 @@ pub struct CToken {
     /// A field's structure, as decomp names the type, and its offset there (ATL-23); `None` for
     /// any other token.
     pub field: Option<(String, u64)>,
+    /// The address of the function the token passes, assigns or stores rather than calls (ATL-25):
+    /// what decomp's op takes the address of, where the image has a function there (an export, an
+    /// import, or an unexported start). Its call is the line's [`Call`] passed by that address.
+    pub passed: Option<u64>,
 }
 
 impl CToken {
@@ -220,6 +224,7 @@ impl CToken {
             value: None,
             address: None,
             field: None,
+            passed: None,
         }
     }
 }
@@ -259,12 +264,27 @@ pub struct Call {
     pub name: String,
     pub said: Said,
     pub jump: Option<Jump>,
+    /// The address it is passed by, where the line passes, assigns or stores the function rather
+    /// than calls it (ATL-25): decomp's op takes its address. `None` for a call.
+    pub passed: Option<u64>,
+}
+
+impl Call {
+    /// Its words for the calls line: `passed, not called here` for a function passed by its address.
+    pub fn how(&self) -> &'static str {
+        if self.passed.is_some() {
+            "passed, not called here"
+        } else {
+            "called"
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CLine {
     pub tokens: Vec<CToken>,
-    /// Every function named on the line but the one shown, once each, in order.
+    /// Every function named on the line but the one shown, once each, in order: called, or passed
+    /// by its address (ATL-25).
     pub calls: Vec<Call>,
     /// The addresses of the instructions the line prints ops of, ascending, once each (ATL-5.8):
     /// what ties the line to the listing's. Empty for a line of no op: a declaration, a brace.
@@ -280,6 +300,20 @@ impl CLine {
     /// of the listing selects.
     pub fn prints(&self, address: u64) -> bool {
         self.addresses.binary_search(&address).is_ok()
+    }
+
+    /// The index in [`Self::calls`] of the function token `t` names: the call passed by the
+    /// address it passes (ATL-25), else the call of its name; `None` for a token that names no
+    /// function.
+    pub fn call_of(&self, t: &CToken) -> Option<usize> {
+        match t.passed {
+            Some(at) => self.calls.iter().position(|c| c.passed == Some(at)),
+            None if t.kind == TokenKind::Function => self
+                .calls
+                .iter()
+                .position(|c| c.passed.is_none() && c.name == t.text),
+            None => None,
+        }
     }
 
     /// The line with what each name and type rests on (ps4-abi ABI-82, ABI-131): each token followed by its
@@ -337,6 +371,9 @@ pub fn calls_line(calls: &[Call]) -> String {
             out.push_str(" · ");
         }
         out.push_str(&format!("{} {} {}", c.said.mark(), c.name, c.said.words()));
+        if c.passed.is_some() {
+            out.push_str(&format!(", {}", c.how()));
+        }
         if c.jump.is_some() {
             out.push_str(" ⏎");
         }
@@ -654,7 +691,7 @@ fn annotate_ioctls(p: &mut Pseudo) {
         let mut found = Vec::new();
         let mut at = None;
         for t in &line.tokens {
-            if t.kind == TokenKind::Function {
+            if t.kind == TokenKind::Function && t.passed.is_none() {
                 at = (t.text == "ioctl").then_some((0usize, 0usize));
                 continue;
             }
@@ -814,6 +851,7 @@ fn call(
         name: name.to_string(),
         said,
         jump,
+        passed: None,
     };
     if let Some((nr, s)) = facts.syscalls.iter().find(|(_, s)| s.name == name) {
         let from = s.source.clone().unwrap_or_else(|| "syscalls.master".into());
@@ -899,12 +937,46 @@ fn pseudo(
         let Some(line) = lines.last_mut() else {
             continue;
         };
+        // ATL-25: a name decomp's op takes the address of, where the image has a function there,
+        // is that function passed, decided by the address and never by the name.
+        let passed = t.taken.and_then(|address| {
+            let jump = destination(address).filter(|j| {
+                matches!(
+                    j,
+                    Jump::Function { .. } | Jump::Export { .. } | Jump::Import { .. }
+                )
+            })?;
+            Some((address, jump))
+        });
+        if let Some((address, jump)) = passed {
+            let said = facts
+                .functions
+                .get(&address)
+                .map_or_else(|| Said::Guess("nothing is known of it".into()), Said::of);
+            if !line.calls.iter().any(|c| c.passed == Some(address)) {
+                line.calls.push(Call {
+                    name: t.text.clone(),
+                    said: said.clone(),
+                    jump: Some(jump),
+                    passed: Some(address),
+                });
+            }
+            let mut token = CToken::plain(TokenKind::Function, t.text.clone(), Some(said));
+            token.address = t.address;
+            token.passed = Some(address);
+            line.tokens.push(token);
+            continue;
+        }
         let said = match t.kind {
             TokenKind::Function if in_signature && t.text == d.name => Some(own.clone()),
             TokenKind::Function => {
                 let c = call(&t.text, facts, corroborated, &by_name, &destination);
                 let said = c.said.clone();
-                if !line.calls.iter().any(|x| x.name == c.name) {
+                if !line
+                    .calls
+                    .iter()
+                    .any(|x| x.passed.is_none() && x.name == c.name)
+                {
                     line.calls.push(c);
                 }
                 Some(said)

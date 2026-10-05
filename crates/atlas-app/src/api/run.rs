@@ -75,7 +75,7 @@ impl App {
                 source,
             } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
                 let address = match from {
-                    LabelFrom::C(line) => wb.label_target_c(shown, *line),
+                    LabelFrom::C(line, address) => wb.label_target_on(shown, *line, *address),
                     LabelFrom::Shown => wb.label_target(shown, usize::MAX),
                 }
                 .map_err(refused)?;

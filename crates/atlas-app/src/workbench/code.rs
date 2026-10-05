@@ -95,11 +95,23 @@ impl Workbench {
 
     /// As [`Self::label_target`], for line `line` of the C: the first unexported function it calls.
     pub fn label_target_c(&self, shown: &Shown, line: usize) -> Result<u64, String> {
+        self.label_on_line(shown, line, None)
+    }
+
+    /// As [`Self::label_target_c`], the unexported function at `address` the line calls or passes
+    /// (ATL-25), whatever else it calls.
+    pub fn label_target_on(&self, shown: &Shown, line: usize, address: u64) -> Result<u64, String> {
+        self.label_on_line(shown, line, Some(address))
+    }
+
+    fn label_on_line(&self, shown: &Shown, line: usize, want: Option<u64>) -> Result<u64, String> {
         use atlas_decomp::listing::Jump;
         let called = self.c(shown).and_then(Result::ok).and_then(|p| {
             p.lines.get(line).and_then(|l| {
                 l.calls.iter().find_map(|c| match c.jump {
-                    Some(Jump::Function { address, .. }) => Some(address),
+                    Some(Jump::Function { address, .. }) if want.is_none_or(|w| w == address) => {
+                        Some(address)
+                    }
                     _ => None,
                 })
             })

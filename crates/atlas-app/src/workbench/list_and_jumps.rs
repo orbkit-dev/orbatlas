@@ -304,9 +304,16 @@ impl Workbench {
     pub fn card(&self, shown: &Shown, from: CardFrom) -> Result<Card, String> {
         use atlas_decomp::ghidra_facts::{From as FactFrom, Prototype};
         use atlas_decomp::listing::Jump;
-        let jump = match from {
-            CardFrom::Listing(line) => self.jump_listing(shown, line)?,
-            CardFrom::C { line, call } => self.jump_c(shown, line, call)?,
+        let (jump, passed) = match from {
+            CardFrom::Listing(line) => (self.jump_listing(shown, line)?, false),
+            CardFrom::C { line, call } => (
+                self.jump_c(shown, line, call)?,
+                self.decompile(shown)?
+                    .lines
+                    .get(line)
+                    .and_then(|l| l.calls.get(call))
+                    .is_some_and(|c| c.passed.is_some()),
+            ),
         };
         let place = self.place_of(shown, &jump);
         let (library, function, follow) = match &place {
@@ -403,6 +410,7 @@ impl Workbench {
             from: from_chip,
             follow,
             followable: place.is_ok(),
+            passed,
         })
     }
 
@@ -425,32 +433,38 @@ impl Workbench {
             key: key.into(),
         };
         let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
-        let call_items = |text: &str, jump: Option<&Jump>| -> (String, Vec<MenuItem>) {
-            let place = jump.map(|j| self.place_of(shown, j));
-            let mut items = vec![item(
-                "card",
-                "Show the declaration",
-                "the call card".into(),
-                "K",
-            )];
-            match &place {
-                Some(Ok(Followed::Place { message, .. })) => {
-                    items.push(item("follow", "Follow it", message.clone(), "Enter"))
+        let call_items =
+            |text: &str, jump: Option<&Jump>, passed: bool| -> (String, Vec<MenuItem>) {
+                let place = jump.map(|j| self.place_of(shown, j));
+                let mut items = vec![item(
+                    "card",
+                    "Show the declaration",
+                    "the call card".into(),
+                    "K",
+                )];
+                match &place {
+                    Some(Ok(Followed::Place { message, .. })) => {
+                        items.push(item("follow", "Follow it", message.clone(), "Enter"))
+                    }
+                    Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
+                    _ => {}
                 }
-                Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
-                _ => {}
-            }
-            if matches!(jump, Some(Jump::Function { .. })) {
-                items.push(item(
-                    "name",
-                    "Name it",
-                    "an unexported start, in annotations/".into(),
-                    "n",
-                ));
-            }
-            items.push(copy(text));
-            (format!("{text} · a call"), items)
-        };
+                if matches!(jump, Some(Jump::Function { .. })) {
+                    items.push(item(
+                        "name",
+                        "Name it",
+                        "an unexported start, in annotations/".into(),
+                        "n",
+                    ));
+                }
+                items.push(copy(text));
+                let what = if passed {
+                    "a function passed by its address, not called here"
+                } else {
+                    "a call"
+                };
+                (format!("{text} · {what}"), items)
+            };
         let menu =
             |kind: &str, head: String, items: Vec<MenuItem>, local: Option<LocalInfo>| TokenMenu {
                 kind: kind.into(),
@@ -472,7 +486,7 @@ impl Workbench {
                             .as_ref()
                             .is_some_and(|j| !matches!(j, Jump::Local(_))) =>
                     {
-                        let (head, items) = call_items(&s.text, l.jump.as_ref());
+                        let (head, items) = call_items(&s.text, l.jump.as_ref(), false);
                         menu("call", head, items, None)
                     }
                     SpanKind::Immediate => menu(
@@ -491,6 +505,11 @@ impl Workbench {
                     .tokens
                     .get(token)
                     .ok_or_else(|| format!("line {line} has no token {token}"))?;
+                // ATL-25: a function passed by its address is followed, named and shown as a call.
+                if let Some(call) = t.passed.and_then(|_| l.call_of(t)).map(|i| &l.calls[i]) {
+                    let (head, items) = call_items(&t.text, call.jump.as_ref(), true);
+                    return Ok(menu("call", head, items, None));
+                }
                 if let Some(storage) = t.local {
                     let mut items = vec![item(
                         "customize",
@@ -577,8 +596,9 @@ impl Workbench {
                 }
                 Ok(match t.kind {
                     TokenKind::Function => {
-                        let call = l.calls.iter().find(|k| k.name == t.text);
-                        let (head, items) = call_items(&t.text, call.and_then(|k| k.jump.as_ref()));
+                        let call = l.call_of(t).map(|i| &l.calls[i]);
+                        let (head, items) =
+                            call_items(&t.text, call.and_then(|k| k.jump.as_ref()), false);
                         menu("call", head, items, None)
                     }
                     TokenKind::Constant => menu(

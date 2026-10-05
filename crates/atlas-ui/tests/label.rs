@@ -80,6 +80,7 @@ fn recording() -> Recording {
                     library: "libSceTiny".into(),
                     function: "fn_1234".into(),
                 }),
+                passed: false,
             },
             Call {
                 name: "sceTinyExported".into(),
@@ -88,6 +89,7 @@ fn recording() -> Recording {
                     library: "libSceTiny".into(),
                     function: "pl1SObUN+Jg".into(),
                 }),
+                passed: false,
             },
         ],
     };

@@ -1087,3 +1087,89 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
     let other = select(&mut wb, &nid("scePthreadMutexDestroy"));
     assert!(wb.decompile(&other).expect("the C").folds.is_empty());
 }
+
+// --- ATL-25 -------------------------------------------------------------------------------------
+
+/// ATL-25 on the console's own libkernel: sceKernelGetDirectMemorySize passes fn_16ff0 to
+/// pthread_once, `pthread_once((int4 *)0x61568,fn_16ff0)`. decomp's op takes the address 0x16ff0,
+/// an unexported start, so its token is the call passed by that address: atlas-api's subject is
+/// that call, whose target is fn_16ff0; its menu follows it, names it and copies it; following it
+/// opens fn_16ff0's C; its card says it is passed, not called here. The controls: pthread_once's
+/// token on the same line is a call, not passed, and the constant 0x61568 has no subject and no
+/// Follow.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn fn_16ff0_passed_to_pthread_once_is_followed() {
+    use atlas_app::workbench::{CardFrom, CodeView};
+    let s = Scratch::new("passed");
+    let mut wb = libkernel(&s, ghidra());
+    let at = select(&mut wb, &nid("sceKernelGetDirectMemorySize"));
+    let p = wb.decompile(&at).expect("the C");
+    let line = c_line(&wb, &at, "pthread_once(");
+    let l = &p.lines[line];
+    println!("{}", shown(&wb, &at, line));
+    let token = |text: &str| {
+        l.tokens
+            .iter()
+            .position(|t| t.text == text)
+            .unwrap_or_else(|| panic!("no {text} on {}", l.text()))
+    };
+    let passed = token("fn_16ff0");
+    assert_eq!(Some(0x16ff0), l.tokens[passed].passed);
+    let call = l.call_of(&l.tokens[passed]).expect("its call");
+    assert_eq!(Some(0x16ff0), l.calls[call].passed);
+    assert!(
+        matches!(
+            l.calls[call].jump,
+            Some(Jump::Function {
+                address: 0x16ff0,
+                ..
+            })
+        ),
+        "{:?}",
+        l.calls[call].jump
+    );
+
+    let id = atlas_api::FunctionId {
+        library: "libkernel".into(),
+        function: nid("sceKernelGetDirectMemorySize"),
+    };
+    let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
+    let api = &c.lines[line];
+    assert_eq!(
+        Some(atlas_api::Subject::Call { call }),
+        api.tokens[passed].subject
+    );
+    assert!(api.calls[call].passed);
+    assert_eq!(
+        Some("fn_16ff0"),
+        api.calls[call].target.as_ref().map(|t| t.function.as_str())
+    );
+
+    let menu = wb
+        .token_menu(&at, CodeView::C, line, passed)
+        .expect("a menu");
+    let actions: Vec<&str> = menu.items.iter().map(|i| i.action.as_str()).collect();
+    assert_eq!(vec!["card", "follow", "name", "copy"], actions, "{menu:?}");
+    assert!(menu.head.contains("passed by its address"), "{}", menu.head);
+    let card = wb.card(&at, CardFrom::C { line, call }).expect("the card");
+    assert!(card.passed && card.followable, "{card:?}");
+    assert_eq!("fn_16ff0", card.function);
+    let place = wb.follow_c(&at, line, call).expect("followed");
+    let there = go(&mut wb, &place);
+    let q = wb.decompile(&there).expect("fn_16ff0's C");
+    assert_eq!(0x16ff0, q.address);
+
+    // The controls: the call on the same line, and a constant.
+    let once = token("pthread_once");
+    assert_eq!(None, l.tokens[once].passed);
+    let k = l.call_of(&l.tokens[once]).expect("pthread_once's call");
+    assert_eq!(None, l.calls[k].passed);
+    assert!(!api.calls[k].passed);
+    let constant = token("0x61568");
+    assert_eq!(None, api.tokens[constant].subject);
+    let menu = wb
+        .token_menu(&at, CodeView::C, line, constant)
+        .expect("a menu");
+    assert!(menu.items.iter().all(|i| i.action != "follow"), "{menu:?}");
+}

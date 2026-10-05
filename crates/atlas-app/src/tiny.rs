@@ -44,6 +44,8 @@ pub const TINY_STRUCTURE_LOCAL: &str = "sceTinyStoresPair";
 pub const TINY_CANARY: &str = "sceTinyCanary";
 pub const TINY_GUARD: &str = "__stack_chk_guard";
 pub const TINY_CHK_FAIL: &str = "__stack_chk_fail";
+/// The function whose C passes an unexported function by its address, and keeps it (ATL-25).
+pub const TINY_PASSES: &str = "sceTinyPassesFunction";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -94,6 +96,8 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_CLOCK_GETTIME".into(),
             // ATL-24: a function with the stack protector.
             "-DTINY_CANARY".into(),
+            // ATL-25: a function passed by its address.
+            "-DTINY_PASSES_FUNCTION".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),
@@ -107,6 +111,7 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             TINY_CANARY,
             TINY_GUARD,
             TINY_CHK_FAIL,
+            TINY_PASSES,
         ],
     )
 }
@@ -495,6 +500,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             nid(TINY_LIBC): TINY_LIBC,
             nid(TINY_CLOCK): TINY_CLOCK,
             nid(TINY_CANARY): TINY_CANARY,
+            nid(TINY_PASSES): TINY_PASSES,
             // ATL-24: __stack_chk_fail is left by its NID, which is what the fold rests on.
             nid(TINY_GUARD): TINY_GUARD,
         },

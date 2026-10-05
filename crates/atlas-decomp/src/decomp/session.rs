@@ -303,6 +303,7 @@ impl Session {
                     op: None,
                     address: None,
                     field: None,
+                    taken: None,
                 },
                 Token {
                     kind: TokenKind::Break,
@@ -311,6 +312,7 @@ impl Session {
                     op: None,
                     address: None,
                     field: None,
+                    taken: None,
                 },
             ];
             tokens.splice(0..0, head);

@@ -125,6 +125,10 @@ pub struct Call {
     pub said: Option<Said>,
     /// The callee, where it is known.
     pub target: Option<FunctionId>,
+    /// The line passes, assigns or stores the function by its address rather than calling it
+    /// (ATL-25): its token is followed, named and shown as a call's, and its card says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub passed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +232,9 @@ pub struct CallCard {
     /// What following it says.
     pub follow: String,
     pub followable: bool,
+    /// The function is passed by its address on the line, not called there (ATL-25).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub passed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

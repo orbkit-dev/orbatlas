@@ -432,9 +432,9 @@ pub(super) fn read(
         values = merged_values(p, &locals, deadline)?;
     }
     // ATL-5.8: every op's instruction, so that each line of the C carries the addresses it prints.
-    let ops = op_addresses(&check("print raw", p.run("print raw", deadline)?)?);
+    let raw = check("print raw", p.run("print raw", deadline)?)?;
     let out = p.run("print C xml", deadline)?;
-    let tokens = tokens_at(&out, &ops).ok_or_else(|| Failure::Unexpected {
+    let tokens = tokens_of(&out, &raw).ok_or_else(|| Failure::Unexpected {
         command: "print C xml".into(),
         output: out.clone(),
     })?;

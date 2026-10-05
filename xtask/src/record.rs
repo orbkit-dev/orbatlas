@@ -159,7 +159,7 @@ fn f(name: &str) -> FunctionId {
 /// The functions recorded whole: the one the views are asked about, the one a FreeBSD page is
 /// written for, the one whose argument is a structure, the one with a merged variable, the one
 /// whose argument a set of constants is bound to, one that reads a global, and the one whose stack
-/// protector the C folds (ATL-24).
+/// protector the C folds (ATL-24), and the one that passes a function by its address (ATL-25).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -171,6 +171,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_IMPORT_READER,
         tiny::TINY_STRUCTURE_LOCAL,
         tiny::TINY_CANARY,
+        tiny::TINY_PASSES,
     ]
     .iter()
     .map(|n| f(n))
@@ -321,6 +322,22 @@ pub fn found(
         if let Some(t) = callee {
             once(&mut functions, t);
             break;
+        }
+    }
+    // ATL-25: each unexported start a C passes by its address, so that following it lands.
+    for g in plan.whole.clone() {
+        let Ok(c) = a.function_c(at, &g) else {
+            continue;
+        };
+        for t in c
+            .lines
+            .iter()
+            .flat_map(|l| &l.calls)
+            .filter(|k| k.passed)
+            .filter_map(|k| k.target.clone())
+            .filter(|t| t.function.starts_with("fn_"))
+        {
+            once(&mut functions, t);
         }
     }
     for g in &functions {

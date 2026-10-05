@@ -164,7 +164,8 @@ pub(crate) enum Req {
 /// Where a name for an unexported function is typed from: a line of the C, or none, the function
 /// shown.
 pub(crate) enum LabelFrom {
-    C(usize),
+    /// The function at the address, by the line of the C that calls or passes it.
+    C(usize, u64),
     Shown,
 }
 
@@ -960,7 +961,7 @@ impl App {
                 .any(|k| k.target.as_ref().is_some_and(|t| t.function == callee))
         });
         let from = match line {
-            Some(i) => LabelFrom::C(i),
+            Some(i) => LabelFrom::C(i, address),
             None if address == c.address => LabelFrom::Shown,
             None => {
                 return Err(missing(format!(
