@@ -92,6 +92,11 @@ impl LibcPages for LibcReport<'_> {
         let trees = self.pages.iter().map(|(l, p)| (l.as_str(), p));
         libc_report::libc_unchecked(trees, name).map(ours)
     }
+
+    fn page(&self, name: &str) -> Option<LibcDeclaration> {
+        let trees = self.pages.iter().map(|(l, p)| (l.as_str(), p));
+        libc_report::libc_unchecked(trees, name).map(ours)
+    }
 }
 
 #[cfg(test)]

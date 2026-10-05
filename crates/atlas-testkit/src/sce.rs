@@ -935,6 +935,37 @@ pub fn build_canary(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What readings.c publishes (ATL-27).
+pub const READINGS_EXPORTS: &[&str] = &["sceReadingsDots", "sceReadingsFlags", "sceReadingsMode"];
+
+/// What readings.c imports from libkernel by NID (ATL-27): functions nothing declares.
+pub const READINGS_IMPORTS: &[&str] = &[
+    "strchr",
+    "sceReadingsOpen",
+    "sceReadingsOther",
+    "sceReadingsSetMode",
+];
+
+/// readings.c built into `<out>/readings.oelf`: module libSceReadings, whose calls pass constants
+/// to functions it imports from libkernel by NID (ATL-27).
+pub fn build_readings(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "readings.c",
+            stem: "readings",
+            module: "libSceReadings",
+            exports: READINGS_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
 /// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

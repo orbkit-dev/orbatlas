@@ -1173,3 +1173,117 @@ fn fn_16ff0_passed_to_pthread_once_is_followed() {
         .expect("a menu");
     assert!(menu.items.iter().all(|i| i.action != "follow"), "{menu:?}");
 }
+
+// --- ATL-27 -------------------------------------------------------------------------------------
+
+/// libkernel as the application opens it (the pinned headers and the first tree's pages), over a
+/// scratch copy of names/libkernel.yaml that, with `bound`, binds O_* of FreeBSD 11's
+/// sys/sys/fcntl.h to open's flags.
+fn libkernel_reading(s: &Scratch, bound: bool) -> Workbench {
+    let path = s.names("libkernel");
+    if bound {
+        let text = std::fs::read_to_string(&path).expect("names/libkernel.yaml");
+        let mut doc = serde_json::Value::Object(atlas_choices::names::read(&text).expect("reads"));
+        let reading = json!([{"for": ["binding"], "kind": "reading",
+                              "image": "libkernel.sprx", "at": "0x16ff0"}]);
+        let constants = doc["constants"].as_array().cloned().unwrap_or_default();
+        let mut constants = constants;
+        constants.push(json!({"set": "oflags", "kind": "flags",
+            "from": {"tree": "11", "header": "sys/sys/fcntl.h", "prefix": "O_"}}));
+        doc["constants"] = json!(constants);
+        let mut bindings = doc["bindings"].as_array().cloned().unwrap_or_default();
+        bindings.push(
+            json!({"set": "oflags", "function": "open", "param": "flags",
+                             "sources": reading}),
+        );
+        doc["bindings"] = json!(bindings);
+        let text = atlas_choices::names::write(doc.as_object().expect("an object"), "");
+        std::fs::write(&path, text).expect("the scratch names");
+    }
+    let tree = &support::settings().trees[0];
+    let session = Session::open(
+        NamesPath::new(path).expect("a names path"),
+        &root().join("measured/libkernel.json"),
+    )
+    .expect("opens")
+    .with_tools(support::tools().clone())
+    .with_external(&root().join("external/ps4libdoc"))
+    .expect("external/ps4libdoc reads")
+    .with_annotations(&s.0.join("annotations"))
+    .expect("annotations/")
+    .with_freebsd_headers(support::settings().trees, support::settings().bin)
+    .with_freebsd(tree.checkout().expect("the tree"), &tree.label())
+    .expect("the pages");
+    let mut code = Code::open(&modules(), session.measured()).with_ghidra(ghidra());
+    for tree in support::settings().trees {
+        code = code.with_syscalls(&tree.label(), tree.syscalls().expect("the tree's table"));
+    }
+    let known = atlas_external::ps4libdoc::known_names("", "", &root().join("external/ps4libdoc"))
+        .expect("known names");
+    code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
+    Workbench::new(session).with_code(code)
+}
+
+/// fn_16ff0's C, as text, and the C itself.
+fn fn_16ff0(wb: &mut Workbench) -> (String, std::sync::Arc<atlas_app::code::Pseudo>) {
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let p = wb.decompile(&at).expect("fn_16ff0's C");
+    let text = p
+        .lines
+        .iter()
+        .map(|l| l.text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (text, p)
+}
+
+/// ATL-27 on the console's own libkernel: fn_16ff0 counts the dots of a sysctl name with
+/// strchr(name, 0x2e) and opens a device with open(path, 2). strchr's `int c` is a character by
+/// FreeBSD's page, so the C reads strchr(...,'.'), the token keeping 0x2e and its instruction for
+/// the menu; with O_* of FreeBSD's sys/sys/fcntl.h bound to open's flags in a scratch names copy,
+/// open(..., O_RDWR) (O_FSYNC and O_SYNC share a value, which decomp refuses unless told once).
+/// The controls: unbound, open's 2 stays a number while strchr's character still reads; and
+/// snprintf's 0x20 stays a number either way.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn fn_16ff0_reads_its_character_and_its_flags() {
+    use atlas_app::workbench::CodeView;
+    let s = Scratch::new("readings");
+    let mut wb = libkernel_reading(&s, true);
+    let (c, p) = fn_16ff0(&mut wb);
+    println!("{c}");
+    assert!(c.contains("strchr(") && c.contains(",'.')"), "{c}");
+    assert!(!c.contains(",0x2e)"), "{c}");
+    assert!(c.contains(",O_RDWR)"), "{c}");
+    assert!(c.contains("snprintf((char *)asStack_48,0x20,"), "{c}");
+    let line = p
+        .lines
+        .iter()
+        .position(|l| l.text().contains(",'.')"))
+        .expect("strchr's line");
+    let token = p.lines[line]
+        .tokens
+        .iter()
+        .position(|t| t.text == "'.'")
+        .expect("the character");
+    let t = &p.lines[line].tokens[token];
+    assert_eq!("0x2e", t.reading.as_ref().expect("a reading").number);
+    assert!(t.address.is_some(), "the token keeps its instruction");
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let menu = wb
+        .token_menu(&at, CodeView::C, line, token)
+        .expect("a menu");
+    assert!(
+        menu.head.contains("'.' is 0x2e") && menu.head.contains("strchr"),
+        "{}",
+        menu.head
+    );
+
+    // The control: unbound, open's flags are a number.
+    let s = Scratch::new("readings-unbound");
+    let mut wb = libkernel_reading(&s, false);
+    let (c, _) = fn_16ff0(&mut wb);
+    assert!(c.contains("open((char *)asStack_48,2)"), "{c}");
+    assert!(!c.contains("O_RDWR"), "{c}");
+    assert!(c.contains(",'.')"), "{c}");
+}

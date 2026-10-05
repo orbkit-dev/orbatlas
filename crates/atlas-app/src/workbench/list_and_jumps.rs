@@ -601,9 +601,13 @@ impl Workbench {
                             call_items(&t.text, call.and_then(|k| k.jump.as_ref()), false);
                         menu("call", head, items, None)
                     }
+                    // ATL-27: a constant shown by what it reads as says its number.
                     TokenKind::Constant => menu(
                         "constant",
-                        format!("{} · a constant", t.text),
+                        match &t.reading {
+                            Some(r) => format!("{} · a constant: {}", t.text, r.words),
+                            None => format!("{} · a constant", t.text),
+                        },
                         vec![copy(&t.text)],
                         None,
                     ),

@@ -37,8 +37,20 @@ impl Enums {
                     constant_sets::Target::Type(t) if usable_name(t, &BTreeSet::new()) => t.clone(),
                     _ => set.name.clone(),
                 };
-                let members: Vec<String> = set
+                // decomp refuses an enum two of whose names share a value (FreeBSD's O_FSYNC and
+                // O_SYNC), and with it every command after: a value is told by its first name.
+                let mut seen = BTreeSet::new();
+                let told: Vec<&constant_sets::Member> = set
                     .members
+                    .iter()
+                    .filter(|m| {
+                        let v = u32::try_from(m.value)
+                            .ok()
+                            .or_else(|| i32::try_from(m.value).ok().map(|v| v as u32));
+                        v.is_some_and(|v| seen.insert(v))
+                    })
+                    .collect();
+                let members: Vec<String> = told
                     .iter()
                     .filter_map(|m| {
                         let v = u32::try_from(m.value)
@@ -51,14 +63,7 @@ impl Enums {
                     continue;
                 }
                 if !out.commands.contains_key(&name) {
-                    let told = set
-                        .members
-                        .iter()
-                        .filter(|m| {
-                            u32::try_from(m.value).is_ok() || i32::try_from(m.value).is_ok()
-                        })
-                        .map(|m| (m.name.clone(), m.value))
-                        .collect();
+                    let told = told.iter().map(|m| (m.name.clone(), m.value)).collect();
                     out.values.insert(name.clone(), told);
                 }
                 out.commands.entry(name.clone()).or_insert_with(|| {
@@ -140,5 +145,56 @@ impl Enums {
             }
         }
         e
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_external::constants::Family;
+
+    struct NoFamily;
+
+    impl Families for NoFamily {
+        fn family(&self, tree: &str, _: &str, _: &str) -> Result<Family, String> {
+            Err(format!("no tree {tree}"))
+        }
+    }
+
+    /// ATL-27: decomp refuses an enum two of whose names share a value, as FreeBSD's O_FSYNC and
+    /// O_SYNC do, so each value is told once, by its first name. The control: values of their own
+    /// are each told.
+    #[test]
+    fn a_value_two_names_share_is_told_once() {
+        let doc = serde_json::json!({
+            "constants": [{"set": "oflags", "kind": "flags", "values": [
+                {"value": 0, "name": "O_RDONLY"},
+                {"value": 128, "name": "O_FSYNC"},
+                {"value": 128, "name": "O_SYNC"},
+                {"value": 512, "name": "O_CREAT"},
+            ]}],
+            "bindings": [{"set": "oflags", "function": "open", "param": "flags"}],
+        });
+        let names = doc.as_object().expect("an object");
+        let measured = serde_json::json!({});
+        let e = Enums::of(
+            &[Library {
+                measured: &measured,
+                names,
+            }],
+            &NoFamily,
+        );
+        assert_eq!(
+            "parse line enum oflags { O_RDONLY = 0, O_FSYNC = 128, O_CREAT = 512 };",
+            e.commands["oflags"].0
+        );
+        assert_eq!(
+            vec![
+                ("O_RDONLY".to_string(), 0),
+                ("O_FSYNC".into(), 128),
+                ("O_CREAT".into(), 512)
+            ],
+            e.values["oflags"]
+        );
     }
 }

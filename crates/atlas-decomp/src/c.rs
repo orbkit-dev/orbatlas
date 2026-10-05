@@ -25,6 +25,9 @@ use crate::ghidra_facts::{self, Facts, From as FactFrom, Function, Prototype};
 use crate::listing::{self, Line};
 use crate::objects::{NameFrom, Object};
 
+mod arguments;
+use arguments::read_constants;
+
 /// Whether following `line` leads somewhere: a branch, an export, an import, or a function start.
 pub fn followable(line: &Line) -> bool {
     matches!(
@@ -210,6 +213,19 @@ pub struct CToken {
     /// what decomp's op takes the address of, where the image has a function there (an export, an
     /// import, or an unexported start). Its call is the line's [`Call`] passed by that address.
     pub passed: Option<u64>,
+    /// A constant shown by what it reads as (ATL-27): the number decomp printed, which the token
+    /// still is, and what the reading rests on. `None` for a token shown as decomp printed it.
+    pub reading: Option<Reading>,
+}
+
+/// What a constant of the C is shown as instead of the number decomp printed (ATL-27): display
+/// only, the token's value is `number`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// The number as decomp printed it.
+    pub number: String,
+    /// Why it reads as it is shown, for a person.
+    pub words: String,
 }
 
 impl CToken {
@@ -225,6 +241,7 @@ impl CToken {
             address: None,
             field: None,
             passed: None,
+            reading: None,
         }
     }
 }
@@ -1044,6 +1061,7 @@ pub fn c_of(
     let mut p = pseudo(d, facts, &corroborated, destination);
     annotate_gates(&mut p, measured);
     annotate_ioctls(&mut p);
+    read_constants(&mut p, &facts.readings);
     mark_persons(&mut p, d, &given.labels, &given.globals, &facts.objects);
     p.annotations = given.notes.clone();
     p.annotations

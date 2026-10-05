@@ -107,6 +107,13 @@ pub trait LibcPages {
     /// nothing measures it, so nothing checks it (`libc_report::libc_unchecked` over
     /// `LIBC_LIBRARIES`); `None` for any other library, or a name no pinned tree makes libc's.
     fn unchecked(&self, library: &str, name: &str) -> Option<LibcDeclaration>;
+
+    /// The page's declaration of a function of the name `name`, whatever library holds it and
+    /// whatever its measurement says (ATL-27): what a constant passed to it reads as, display only,
+    /// and never a prototype. `None` by default, and for a name no pinned tree makes libc's.
+    fn page(&self, _name: &str) -> Option<LibcDeclaration> {
+        None
+    }
 }
 
 /// A generated declaration's parts read back into its return and parameters: the rule ps4-abi's
@@ -467,6 +474,9 @@ pub struct Facts {
     /// Every type decomp is told, by the name it knows it by: what it is and where it comes from
     /// (ATL-23).
     pub described: BTreeMap<String, Described>,
+    /// How a constant passed to a parameter reads (ATL-27), per function name decomp prints and
+    /// parameter position: display only, nothing of it told to decomp.
+    pub readings: Readings,
 }
 
 // --- the parts, a module each --------------------------------------------------------------------
@@ -477,6 +487,7 @@ mod enums;
 mod facts;
 mod libc;
 mod prototypes;
+mod readings;
 mod structures;
 mod syscalls;
 mod types;
@@ -486,6 +497,7 @@ pub use enums::*;
 pub use facts::*;
 pub use libc::*;
 use prototypes::*;
+pub use readings::*;
 pub use structures::*;
 use syscalls::*;
 pub use types::*;

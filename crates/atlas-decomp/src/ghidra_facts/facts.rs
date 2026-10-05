@@ -185,6 +185,14 @@ pub fn facts_with(
         );
     }
 
+    // ATL-27: how a constant passed to each parameter reads, display only.
+    let disagree: BTreeSet<u64> = libc_decls
+        .iter()
+        .filter(|(_, d)| matches!(d, LibcDeclared::Disagrees { .. }))
+        .map(|(at, _)| *at)
+        .collect();
+    out.readings = readings(&out, libraries, libc.families, libc.pages, &disagree);
+
     out.types = carrier.names();
     for (name, d) in carrier.described.clone() {
         out.described.entry(name).or_insert(d);
