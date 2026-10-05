@@ -258,6 +258,8 @@ pub enum Action {
     Follow,
     Name,
     Global,
+    /// A proposed name taken, its edit the item's own (ATL-29).
+    Take,
 }
 
 /// One thing a token offers. Its key, where it has one, is the front end's (its key map), not
@@ -267,6 +269,9 @@ pub struct MenuItem {
     pub action: Action,
     pub label: String,
     pub detail: String,
+    /// The one edit the item makes, for [`Action::Take`] (ATL-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Edit>,
 }
 
 /// What a token offers, and only that.

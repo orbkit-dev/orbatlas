@@ -109,6 +109,18 @@ pub struct GlobalProposal {
     /// The data object exported or imported there (ATL-16), named in names/ by its NID.
     #[serde(default)]
     pub object: Option<DataObject>,
+    /// The names what the code does with it proposes (ATL-29), each with its fact.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<GlobalName>,
+}
+
+/// A name proposed for a global from what the code does with it (ATL-29): the name, the fact it
+/// rests on, and the one edit that takes it, sourced by a reading of the image where the fact is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlobalName {
+    pub name: String,
+    pub fact: String,
+    pub edit: crate::Edit,
 }
 
 /// A single variable at an address of the image's data: its name, and its type where given.

@@ -421,6 +421,48 @@
         "function": "QL1emo7cbhc"
       },
       "QL1emo7cbhc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "wuCroIGjt2g"
+      },
+      "wuCroIGjt2g"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "eLdDw6l0-bU"
+      },
+      "eLdDw6l0-bU"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PfccT7qURYE"
+      },
+      "PfccT7qURYE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "uMei1W9uyNo"
+      },
+      "uMei1W9uyNo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Z4QosVuAsA0"
+      },
+      "Z4QosVuAsA0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "m9DUHFBdE5c"
+      },
+      "m9DUHFBdE5c"
     ]
   ],
   "c": [],
@@ -460,7 +502,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 352440
+          "bytes": 353136
         }
       ]
     },
@@ -501,8 +543,8 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "entries": 78,
-        "mean_percent": 20.183825
+        "entries": 83,
+        "mean_percent": 22.58239
       }
     ]
   },
@@ -513,7 +555,7 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 4,
-          "bytes": 352440
+          "bytes": 353136
         }
       ]
     }
@@ -610,7 +652,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 4 file(s), 352440 bytes copied and recorded in MANIFEST.tsv"
+              "<store>/ps4/firmware/9.00: 4 file(s), 353136 bytes copied and recorded in MANIFEST.tsv"
             ],
             "done": 4,
             "total": 4,
@@ -630,12 +672,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 }
               ]
             },
@@ -680,8 +722,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 78,
-                "mean_percent": 20.183825
+                "entries": 83,
+                "mean_percent": 22.58239
               }
             ]
           }
@@ -773,12 +815,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 }
               ]
             },
@@ -823,8 +865,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 78,
-                "mean_percent": 20.183825
+                "entries": 83,
+                "mean_percent": 22.58239
               }
             ]
           }
@@ -902,12 +944,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 }
               ]
             },
@@ -953,8 +995,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 78,
-                "mean_percent": 20.183825
+                "entries": 83,
+                "mean_percent": 22.58239
               },
               {
                 "library": "libSceTinyCaller",
@@ -1004,12 +1046,12 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 4,
-                  "bytes": 352440
+                  "bytes": 353136
                 }
               ]
             },
@@ -1043,8 +1085,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 78,
-                "mean_percent": 20.2754
+                "entries": 83,
+                "mean_percent": 22.668447
               },
               {
                 "library": "libSceTinyCaller",

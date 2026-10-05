@@ -816,6 +816,17 @@ impl Code {
         .ok()
         .flatten()
     }
+
+    /// `f` over the image `measured` names and the names its code calls, for what its
+    /// instructions alone say (ATL-29, ATL-30: [`atlas_decomp::effects`]). Nothing is decompiled.
+    pub fn instructions<R>(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
+    ) -> Result<R, String> {
+        self.with_image_of(session, measured, Vec::new(), f)
+    }
 }
 
 use atlas_decomp::compiler;

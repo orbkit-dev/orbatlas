@@ -1040,6 +1040,91 @@ int32_t sceTinyPassesFunction(struct tiny_ops *ops, int32_t x)
 }
 #endif
 
+#ifdef TINY_DEVICE
+/* ATL-29, ATL-30: an init function as libkernel's fn_16ff0 is, which sceKernelGetDirectMemorySize
+ * passes to pthread_once. tiny_device_init is hidden, so the C names it fn_<addr>: it writes each
+ * of three paths from "/dev/tiny%d" with snprintf and opens it, keeps each descriptor in its cell of
+ * tiny_device_fds and in tiny_device_fd (set to -1 first, so its writes are not all open's), asks
+ * the last for its size by ioctl _IOR(0x80, 10, 8) and keeps it in tiny_device_size, writes the
+ * constant 7 to tiny_device_mode (the control: no name is proposed for it), and exits where one
+ * fails, ud2 after. sceTinyDeviceSize runs it once by pthread_once and returns tiny_device_size.
+ * open, snprintf, ioctl, exit and pthread_once are exported under libc's names, so the code calls
+ * them by name, never inlined. Built only with -DTINY_DEVICE, which exports the six. */
+__attribute__((visibility("hidden"))) int32_t tiny_device_fd;
+__attribute__((visibility("hidden"))) uint64_t tiny_device_size;
+__attribute__((visibility("hidden"))) int32_t tiny_device_fds[3];
+__attribute__((visibility("hidden"))) int32_t tiny_device_mode;
+__attribute__((visibility("hidden"))) int32_t tiny_device_once;
+
+__attribute__((noinline)) int32_t open(const char *path, int32_t flags)
+{
+	return path[0] + flags;
+}
+
+__attribute__((noinline)) int32_t snprintf(char *buffer, uint64_t size, const char *format, int32_t n)
+{
+	buffer[0] = format[0];
+	buffer[size - 1] = (char)n;
+	return 1;
+}
+
+__attribute__((noinline)) int32_t ioctl(int32_t fd, uint64_t command, void *arg)
+{
+	return tiny_stub_ioctl(fd, command, arg);
+}
+
+__attribute__((noinline)) void exit(int32_t status)
+{
+	tiny_device_mode = status;
+	/* Not inferred noreturn, so its caller puts its own ud2 after the call, as libkernel's does. */
+	if (status)
+		__builtin_trap();
+}
+
+__attribute__((noinline)) int32_t pthread_once(int32_t *once, void (*init)(void))
+{
+	if (*once == 0) {
+		*once = 1;
+		init();
+	}
+	return 0;
+}
+
+/* One device opened: its path written, opened, its descriptor kept in cell k. */
+#define TINY_OPEN_ONE(k)                               \
+	snprintf(path, sizeof path, "/dev/tiny%d", k); \
+	fd = open(path, 2);                            \
+	if (fd == -1)                                  \
+		goto fail;                             \
+	tiny_device_fd = fd;                           \
+	tiny_device_fds[k] = fd;
+
+__attribute__((noinline, visibility("hidden"))) void tiny_device_init(void)
+{
+	char path[32];
+	int32_t fd;
+	uint64_t size = 0;
+	tiny_device_fd = -1;
+	TINY_OPEN_ONE(0)
+	TINY_OPEN_ONE(1)
+	TINY_OPEN_ONE(2)
+	if (ioctl(tiny_device_fd, 0x4008800au, &size) == -1)
+		goto fail;
+	tiny_device_size = size;
+	tiny_device_mode = 7;
+	return;
+fail:
+	exit(1);
+	__builtin_trap();
+}
+
+uint64_t sceTinyDeviceSize(void)
+{
+	pthread_once(&tiny_device_once, tiny_device_init);
+	return tiny_device_size;
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

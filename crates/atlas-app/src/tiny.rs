@@ -46,6 +46,10 @@ pub const TINY_GUARD: &str = "__stack_chk_guard";
 pub const TINY_CHK_FAIL: &str = "__stack_chk_fail";
 /// The function whose C passes an unexported function by its address, and keeps it (ATL-25).
 pub const TINY_PASSES: &str = "sceTinyPassesFunction";
+/// ATL-29, ATL-30: the export that runs tiny's device init once by pthread_once and returns the
+/// size it kept, and the functions the init calls by libc's names.
+pub const TINY_DEVICE: &str = "sceTinyDeviceSize";
+pub const TINY_DEVICE_CALLS: [&str; 5] = ["open", "snprintf", "ioctl", "exit", "pthread_once"];
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -98,6 +102,8 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_CANARY".into(),
             // ATL-25: a function passed by its address.
             "-DTINY_PASSES_FUNCTION".into(),
+            // ATL-29, ATL-30: an init function run by pthread_once, as libkernel's fn_16ff0.
+            "-DTINY_DEVICE".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),
@@ -112,6 +118,12 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             TINY_GUARD,
             TINY_CHK_FAIL,
             TINY_PASSES,
+            TINY_DEVICE,
+            TINY_DEVICE_CALLS[0],
+            TINY_DEVICE_CALLS[1],
+            TINY_DEVICE_CALLS[2],
+            TINY_DEVICE_CALLS[3],
+            TINY_DEVICE_CALLS[4],
         ],
     )
 }
@@ -501,6 +513,12 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
             nid(TINY_CLOCK): TINY_CLOCK,
             nid(TINY_CANARY): TINY_CANARY,
             nid(TINY_PASSES): TINY_PASSES,
+            nid(TINY_DEVICE): TINY_DEVICE,
+            nid(TINY_DEVICE_CALLS[0]): TINY_DEVICE_CALLS[0],
+            nid(TINY_DEVICE_CALLS[1]): TINY_DEVICE_CALLS[1],
+            nid(TINY_DEVICE_CALLS[2]): TINY_DEVICE_CALLS[2],
+            nid(TINY_DEVICE_CALLS[3]): TINY_DEVICE_CALLS[3],
+            nid(TINY_DEVICE_CALLS[4]): TINY_DEVICE_CALLS[4],
             // ATL-24: __stack_chk_fail is left by its NID, which is what the fold rests on.
             nid(TINY_GUARD): TINY_GUARD,
         },

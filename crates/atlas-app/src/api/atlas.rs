@@ -671,7 +671,7 @@ impl Atlas for App {
                 label: pick.words(),
                 pick,
             });
-        Ok(code::global(&g, source))
+        Ok(code::global(f, &g, source))
     }
 
     fn type_card(

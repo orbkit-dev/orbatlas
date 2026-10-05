@@ -10,8 +10,9 @@ use crate::theme::Theme;
 pub const MENU_WIDTH: f32 = 330.0;
 
 pub struct MenuResponse {
-    /// The item picked this frame.
+    /// The item picked this frame, and its index among the menu's items.
     pub picked: Option<Action>,
+    pub item: Option<usize>,
     /// One of the front end's own items picked (Copy line, Copy function), by its index.
     pub extra: Option<usize>,
     /// Where the menu is drawn: a press outside it closes it.
@@ -30,6 +31,7 @@ pub fn token_menu(
     extra: &[(String, String, Option<String>)],
 ) -> MenuResponse {
     let mut picked = None;
+    let mut item_picked = None;
     let mut extra_picked = None;
     let r = egui::Area::new(id)
         .order(Order::Foreground)
@@ -69,7 +71,7 @@ pub fn token_menu(
                                 );
                             });
                     }
-                    for item in &menu.items {
+                    for (k, item) in menu.items.iter().enumerate() {
                         if menu_item(
                             ui,
                             t,
@@ -78,6 +80,7 @@ pub fn token_menu(
                             key(item.action).as_deref(),
                         ) {
                             picked = Some(item.action);
+                            item_picked = Some(k);
                         }
                     }
                     if !extra.is_empty() {
@@ -94,6 +97,7 @@ pub fn token_menu(
         });
     MenuResponse {
         picked,
+        item: item_picked,
         extra: extra_picked,
         rect: r.response.rect,
     }

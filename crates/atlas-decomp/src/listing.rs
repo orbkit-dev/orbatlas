@@ -237,7 +237,7 @@ pub(crate) fn direct_target(insn: &Instruction) -> Option<u64> {
 }
 
 /// The printable, NUL-terminated text at `address` in the image, when there is one.
-fn string_at(image: &Image, address: u64) -> Option<String> {
+pub(crate) fn string_at(image: &Image, address: u64) -> Option<String> {
     let bytes = image.bytes_from(address).ok()?;
     let end = bytes.iter().take(STRING_MAX + 1).position(|&b| b == 0)?;
     let text = &bytes[..end];
@@ -735,7 +735,7 @@ fn errno_parts(errno_function: u64, index: usize, failure_at: Option<usize>) -> 
 
 /// Where `insn` leads, if anywhere: a local label, an export, an import, an unexported function
 /// (said in a `comment`) or a bare address.
-fn jump(
+pub(crate) fn jump(
     image: &Image,
     insn: &Instruction,
     locals: &BTreeSet<u64>,

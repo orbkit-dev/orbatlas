@@ -160,7 +160,8 @@ fn f(name: &str) -> FunctionId {
 /// The functions recorded whole: the one the views are asked about, the one a FreeBSD page is
 /// written for, the one whose argument is a structure, the one with a merged variable, the one
 /// whose argument a set of constants is bound to, one that reads a global, and the one whose stack
-/// protector the C folds (ATL-24), and the one that passes a function by its address (ATL-25).
+/// protector the C folds (ATL-24), the one that passes a function by its address (ATL-25), and the
+/// one that runs tiny's device init by pthread_once (ATL-29, ATL-30).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -173,6 +174,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_STRUCTURE_LOCAL,
         tiny::TINY_CANARY,
         tiny::TINY_PASSES,
+        tiny::TINY_DEVICE,
     ]
     .iter()
     .map(|n| f(n))
@@ -777,6 +779,12 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
             }
         }
     }
+    // ATL-29: every name proposed for a global taken.
+    for (_, g) in &r.code_views.globals {
+        for n in g.iter().flat_map(|g| &g.names) {
+            add(n.edit.clone());
+        }
+    }
     // A name hashing to the NID, and one that does not.
     let paged = f(tiny::TINY_PAGE);
     for name in [
@@ -989,10 +997,13 @@ fn annotation_commands(
             });
         }
     }
+    // The datum of the export that reads a global (tiny.c's own state), whichever function the
+    // recording lists first.
     if let Some((token, g)) = r
         .code_views
         .globals
         .iter()
+        .filter(|(t, _)| t.function.function == GLOBAL_READER)
         .find_map(|(t, g)| Some((t, g.as_ref().ok().filter(|g| g.object.is_none())?)))
     {
         let source = g

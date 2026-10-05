@@ -1493,3 +1493,110 @@ fn fn_16ff0_shows_the_sysctl_names_it_reads() {
     assert!(!c.contains("Ram0000000000058048 /*"), "{c}");
     assert!(!c.contains("Ram000000000005803c /*"), "{c}");
 }
+
+// --- ATL-29 -------------------------------------------------------------------------------------
+
+/// The first token of the C of `at` naming the global at `address`, as (line, token).
+fn global_token(wb: &Workbench, at: &Shown, address: u64) -> (usize, usize) {
+    let p = wb.decompile(at).expect("the C");
+    p.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.global == Some(address))
+                .map(|j| (i, j))
+        })
+        .unwrap_or_else(|| panic!("no token of {address:#x}"))
+}
+
+/// The names proposed for the global at `address` of the C of `at`.
+fn names_of(
+    wb: &Workbench,
+    at: &Shown,
+    address: u64,
+) -> Vec<atlas_app::workbench::global_names::NameProposal> {
+    let (line, token) = global_token(wb, at, address);
+    let names = wb
+        .global_target(at, line, token)
+        .expect("its proposal")
+        .names;
+    for n in &names {
+        println!("{address:#x}: {} — {} ({:?})", n.name, n.fact, n.takes);
+    }
+    names
+}
+
+/// ATL-29 on the console's own libkernel: xRam61578, which sceKernelGetDirectMemorySize returns,
+/// is proposed direct_memory_size from it; in fn_16ff0, which it passes to pthread_once,
+/// iRam58038 is proposed dmem_fd, each of its three writes open's result on the path snprintf
+/// writes from "/dev/dmem%d", and iRam61580/84/88, each written so once, dmem_fds, an array of 3
+/// laid as a structure over [0x61580, 0x6158c). The controls: iRam5803c, written with the result
+/// of fn_1c50 (no name), and xRam58048, written from the frame, are proposed nothing.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_globals_are_named_from_what_fn_16ff0_does_with_them() {
+    use atlas_app::workbench::global_names::Takes;
+    let s = Scratch::new("global-names");
+    let mut wb = libkernel(&s, ghidra());
+    let at = select(&mut wb, &nid("sceKernelGetDirectMemorySize"));
+    let [size] = names_of(&wb, &at, 0x61578).try_into().expect("one name");
+    assert_eq!("direct_memory_size", size.name);
+    assert!(
+        size.fact
+            .starts_with("sceKernelGetDirectMemorySize returns it"),
+        "{}",
+        size.fact
+    );
+    assert_eq!(
+        Takes::Scalar {
+            at: 0x61578,
+            size: 8
+        },
+        size.takes
+    );
+
+    let p = wb.decompile(&at).expect("the C");
+    let line = c_line(&wb, &at, "pthread_once(");
+    let l = &p.lines[line];
+    let passed = l
+        .tokens
+        .iter()
+        .position(|t| t.text == "fn_16ff0")
+        .expect("fn_16ff0 passed");
+    let call = l.call_of(&l.tokens[passed]).expect("its call");
+    let place = wb.follow_c(&at, line, call).expect("followed");
+    let init = go(&mut wb, &place);
+    let fd = names_of(&wb, &init, 0x58038);
+    let fd = fd.iter().find(|n| n.name == "dmem_fd").expect("dmem_fd");
+    assert!(
+        fd.fact.starts_with("3 of its 3 writes store open's result")
+            && fd.fact.contains("snprintf writes from \"/dev/dmem%d\""),
+        "{}",
+        fd.fact
+    );
+    for cell in [0x61580, 0x61584, 0x61588] {
+        let names = names_of(&wb, &init, cell);
+        assert!(names.iter().any(|n| n.name == "dmem_fd"), "{cell:#x}");
+        let array = names
+            .iter()
+            .find(|n| n.name == "dmem_fds")
+            .unwrap_or_else(|| panic!("{cell:#x}: no array"));
+        assert!(array.fact.contains("an array of 3"), "{}", array.fact);
+        assert_eq!(
+            Takes::Structure {
+                at: 0x61580,
+                size: 12
+            },
+            array.takes
+        );
+    }
+    // The controls.
+    assert!(names_of(&wb, &init, 0x5803c).is_empty());
+    assert!(names_of(&wb, &init, 0x58048).is_empty());
+    // iRam58038 is no array: 0x5803c beside it is written with another function's result.
+    assert!(names_of(&wb, &init, 0x58038)
+        .iter()
+        .all(|n| !matches!(n.takes, Takes::Structure { .. })));
+}

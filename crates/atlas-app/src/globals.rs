@@ -59,6 +59,10 @@ pub struct Proposal {
     pub scalar: Option<(String, Option<String>)>,
     /// The data object exported or imported there (ATL-16), which is named in names/ by its NID.
     pub object: Option<ObjectInfo>,
+    /// The names what the code does with it proposes (ATL-29), each with its fact; filled where
+    /// the code is read ([`crate::workbench::Workbench::global_names`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<crate::workbench::global_names::NameProposal>,
 }
 
 /// A data object an image exports or imports (ATL-16), as a person names it.
@@ -317,6 +321,7 @@ impl Session {
                 .filter(|g| g.scalar && g.at == address)
                 .map(|g| (g.structure, g.ty)),
             object: None,
+            names: Vec::new(),
         })
     }
 
@@ -360,6 +365,7 @@ impl Session {
             candidate: None,
             scalar: None,
             object: Some(object),
+            names: Vec::new(),
         })
     }
 

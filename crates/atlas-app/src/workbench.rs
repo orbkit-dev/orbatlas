@@ -32,6 +32,7 @@ use crate::{Part, Session, Sourced};
 mod code;
 mod edits;
 mod findings;
+pub mod global_names;
 mod list_and_jumps;
 mod saving;
 mod source_form;
@@ -510,6 +511,9 @@ pub struct TokenMenu {
     pub items: Vec<MenuItem>,
     /// For a local: what Customize variable shows.
     pub local: Option<LocalInfo>,
+    /// For a global: the names its `take` items take, in their order (ATL-29).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<global_names::NameProposal>,
 }
 
 /// One thing a token offers: what the page does for it (`customize`, `value`, `uses`, `copy`,

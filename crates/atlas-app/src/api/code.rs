@@ -321,6 +321,7 @@ fn action(a: &str) -> Result<Action, String> {
         "follow" => Action::Follow,
         "name" => Action::Name,
         "global" => Action::Global,
+        "take" => Action::Take,
         other => {
             return Err(format!(
                 "an action the menu has and atlas-api lacks: {other}"
@@ -358,14 +359,25 @@ pub fn menu(
             ))
         }
     };
+    // ATL-29: the k-th Take takes the k-th name proposed.
+    let mut takes = m.takes.iter();
     let items = m
         .items
         .iter()
         .map(|i| {
+            let action = action(&i.action)?;
+            let edit = match action {
+                Action::Take => Some(take_edit(
+                    function,
+                    takes.next().ok_or("a Take with no name proposed")?,
+                )),
+                _ => None,
+            };
             Ok(MenuItem {
-                action: action(&i.action)?,
+                action,
                 label: i.label.clone(),
                 detail: i.detail.clone(),
+                edit,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -420,9 +432,72 @@ pub fn token_of(c: &FunctionC, local: &LocalId) -> Option<(usize, usize, String)
     })
 }
 
+/// The one edit that takes a name proposed for a global (ATL-29), sourced by a reading of the
+/// image at the instruction its fact rests on.
+pub fn take_edit(
+    function: &FunctionId,
+    n: &crate::workbench::global_names::NameProposal,
+) -> atlas_api::Edit {
+    use crate::workbench::global_names::Takes;
+    use atlas_api::Edit;
+    let source = Source::Reading {
+        image: n.image.clone(),
+        at: format!("{:#x}", n.at),
+    };
+    let function = function.clone();
+    let name = n.name.clone();
+    match &n.takes {
+        Takes::Scalar { at, size } => Edit::GlobalScalar {
+            function,
+            at: *at,
+            size: *size,
+            part: atlas_api::Part::Name,
+            text: name,
+            source,
+        },
+        Takes::Field { at, offset, size } => Edit::GlobalField {
+            function,
+            at: *at,
+            offset: *offset,
+            size: *size,
+            part: atlas_api::Part::Name,
+            text: name,
+            source,
+        },
+        Takes::Object { nid, library, ty } => Edit::Object {
+            function,
+            nid: nid.clone(),
+            library: library.clone(),
+            name,
+            ty: ty.clone(),
+            source,
+        },
+        Takes::Structure { at, size } => Edit::Global {
+            function,
+            at: *at,
+            size: *size,
+            name,
+            source,
+        },
+    }
+}
+
 /// What a global token proposes, with the source a structure over it is offered first.
-pub fn global(g: &crate::globals::Proposal, source: Option<SourceLine>) -> GlobalProposal {
+pub fn global(
+    function: &FunctionId,
+    g: &crate::globals::Proposal,
+    source: Option<SourceLine>,
+) -> GlobalProposal {
     GlobalProposal {
+        names: g
+            .names
+            .iter()
+            .map(|n| atlas_api::GlobalName {
+                name: n.name.clone(),
+                fact: n.fact.clone(),
+                edit: take_edit(function, n),
+            })
+            .collect(),
         address: g.address,
         start: g.start,
         size: g.size,

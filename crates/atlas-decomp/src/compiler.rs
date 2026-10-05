@@ -147,7 +147,7 @@ fn reg64(insn: &Instruction, op: u32) -> Option<Register> {
 }
 
 /// The registers `insn` writes, calls' clobbers among them.
-fn written(f: &mut InstructionInfoFactory, insn: &Instruction) -> BTreeSet<Register> {
+pub(crate) fn written(f: &mut InstructionInfoFactory, insn: &Instruction) -> BTreeSet<Register> {
     let mut out: BTreeSet<Register> = f
         .info(insn)
         .used_registers()
@@ -185,7 +185,7 @@ fn read(f: &mut InstructionInfoFactory, insn: &Instruction) -> BTreeSet<Register
 }
 
 /// The rip-relative address `insn` names, where it names one.
-fn rip(insn: &Instruction) -> Option<u64> {
+pub(crate) fn rip(insn: &Instruction) -> Option<u64> {
     (0..insn.op_count())
         .any(|i| insn.op_kind(i) == OpKind::Memory)
         .then_some(())

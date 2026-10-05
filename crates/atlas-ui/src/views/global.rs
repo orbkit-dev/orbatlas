@@ -210,6 +210,13 @@ impl GlobalDialog {
                         );
                     }
                 }
+                // ATL-29: the names what the code does with it proposes, each taken in one edit.
+                if !p.names.is_empty() {
+                    if let Some(out) = self.names_ui(ui, t, atlas) {
+                        return out;
+                    }
+                    ui.separator();
+                }
                 ui.label(RichText::new("What is it?").color(t.muted));
                 let width = self.width();
                 ui.horizontal_wrapped(|ui| {
@@ -281,6 +288,40 @@ impl GlobalDialog {
         } else {
             r.inner
         }
+    }
+
+    /// The names proposed, each with its fact and a Take that makes its one edit; the outcome
+    /// of a Take clicked.
+    fn names_ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas) -> Option<Outcome> {
+        ui.label(RichText::new("Proposed from what the code does").color(t.muted));
+        let mut taken = None;
+        for n in &self.proposal.names {
+            ui.horizontal_top(|ui| {
+                let label = format!("Take {}", n.name);
+                let b = ui.add(egui::Button::new(RichText::new(&label).color(t.bright)));
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+                if b.clicked() {
+                    taken = Some(n.edit.clone());
+                }
+                ui.vertical(|ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(&n.fact).size(t.small).color(t.soft)).wrap(),
+                    );
+                    ui.label(RichText::new(writes(&n.edit)).size(t.small).color(t.dim));
+                });
+            });
+        }
+        let edit = taken?;
+        Some(match run(atlas, self.against, edit) {
+            Ok(m) => Outcome::Applied(m),
+            Err(r) => {
+                if let Refusal::Stale { now } = r {
+                    self.against = now;
+                }
+                self.refusal = Some(r);
+                Outcome::Open
+            }
+        })
     }
 
     fn variable_ui(&mut self, ui: &mut Ui, t: &Theme) {
@@ -481,6 +522,24 @@ impl GlobalDialog {
             }
         }
         Ok(out)
+    }
+}
+
+/// What taking a proposed name writes, in words (ATL-29).
+fn writes(edit: &Edit) -> String {
+    match edit {
+        Edit::GlobalScalar { at, size, .. } => {
+            format!("takes it as a single variable, {size} bytes at {at:#x}, in annotations/")
+        }
+        Edit::GlobalField { at, offset, .. } => {
+            format!("takes it as the field +{offset} of the structure at {at:#x}")
+        }
+        Edit::Global { at, size, .. } => format!(
+            "takes it as a structure over [{at:#x}, {:#x}), in annotations/",
+            at + size
+        ),
+        Edit::Object { nid, .. } => format!("takes it in names/, by its NID {nid}"),
+        _ => String::new(),
     }
 }
 

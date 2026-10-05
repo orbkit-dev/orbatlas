@@ -232,6 +232,8 @@ impl Workbench {
             _ => self.session.shown_measured()?,
         };
         self.label_accesses(measured, &mut proposal.accesses);
+        // ATL-29: the names what the code does with it proposes.
+        proposal.names = self.global_names(shown, &proposal);
         Ok(proposal)
     }
 

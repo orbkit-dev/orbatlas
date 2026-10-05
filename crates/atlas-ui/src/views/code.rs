@@ -7,8 +7,9 @@
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Fold, Followed, FunctionC, FunctionId, Listing,
-    LocalId, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Command, Fold, Followed, FunctionC, FunctionId,
+    Listing, LocalId, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard,
+    View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -994,7 +995,18 @@ impl CodeView {
             );
             menu.rect = Some(r.rect);
             let token = menu.at.clone();
-            if let Some(action) = r.picked {
+            // ATL-29: a Take makes its item's own edit, one click one edit.
+            let take = r
+                .item
+                .and_then(|k| menu.answer.as_ref().ok()?.items.get(k)?.edit.clone())
+                .filter(|_| r.picked == Some(Action::Take));
+            if let Some(edit) = take {
+                self.menu = None;
+                *status = Some(match atlas.command(Command { against: rev, edit }) {
+                    Ok(a) => a.message,
+                    Err(r) => r.to_string(),
+                });
+            } else if let Some(action) = r.picked {
                 self.menu = None;
                 self.act(action, token, rev, atlas, sel, &ctx, status);
             } else if let Some(k) = r.extra {

@@ -107,6 +107,7 @@ fn recording() -> Recording {
                     action: Action::Name,
                     label: "Name this function…".into(),
                     detail: "annotations/".into(),
+                    edit: None,
                 }],
             }),
         )

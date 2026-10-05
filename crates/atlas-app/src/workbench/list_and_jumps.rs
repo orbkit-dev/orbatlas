@@ -471,6 +471,7 @@ impl Workbench {
                 head,
                 items,
                 local,
+                takes: Vec::new(),
             };
         match view {
             CodeView::Listing => {
@@ -584,15 +585,21 @@ impl Workbench {
                             "a variable or a field of a structure, in annotations/ (this image                              only)",
                         ),
                     };
-                    return Ok(menu(
-                        "global",
-                        head,
-                        vec![
-                            item("global", "Name it…", detail.into(), "G"),
-                            copy(&t.text),
-                        ],
-                        None,
-                    ));
+                    // ATL-29: each name what the code does with it proposes, taken in one edit.
+                    let takes = self
+                        .global_target(shown, line, token)
+                        .map(|p| p.names)
+                        .unwrap_or_default();
+                    let mut items = vec![item("global", "Name it…", detail.into(), "G")];
+                    items.extend(
+                        takes
+                            .iter()
+                            .map(|n| item("take", &format!("Take {}", n.name), n.fact.clone(), "")),
+                    );
+                    items.push(copy(&t.text));
+                    let mut m = menu("global", head, items, None);
+                    m.takes = takes;
+                    return Ok(m);
                 }
                 Ok(match t.kind {
                     TokenKind::Function => {

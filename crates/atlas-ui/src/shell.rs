@@ -126,6 +126,8 @@ pub fn action_command(action: Action) -> &'static str {
         Action::Copy => "edit.copy",
         Action::Name => "token.name",
         Action::Global => "token.global",
+        // ATL-29: a name proposed, taken from the menu; no command of its own.
+        Action::Take => "token.take",
     }
 }
 

@@ -24,6 +24,7 @@ pub mod cells;
 pub mod compare;
 pub mod compiler;
 pub mod decomp;
+pub mod effects;
 pub mod ghidra_facts;
 pub mod listing;
 pub mod objects;
