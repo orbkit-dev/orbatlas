@@ -39,6 +39,7 @@ pub mod source_form;
 pub mod steps;
 #[cfg(feature = "tiny")]
 pub mod tiny;
+pub mod transposition;
 pub mod unsaved;
 pub mod versions;
 pub mod workbench;

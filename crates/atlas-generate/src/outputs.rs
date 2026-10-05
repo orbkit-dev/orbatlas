@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::names_dir::NamesDir;
 use crate::reader::Paths;
 use crate::roots::Root;
 
@@ -104,11 +105,21 @@ pub fn freebsd_man(
     paths: &Paths,
     pinned: &crate::Pinned,
 ) -> Result<BTreeMap<String, String>, String> {
+    freebsd_man_of(NamesDir::from(&paths.names), paths, pinned)
+}
+
+/// [`freebsd_man`] over `names` (names/, with a session's edits read in place of its files, ATL-36)
+/// in place of `paths.names`: what `atlas-cli external-freebsd-man` writes once they are saved.
+pub fn freebsd_man_of(
+    names: NamesDir,
+    paths: &Paths,
+    pinned: &crate::Pinned,
+) -> Result<BTreeMap<String, String>, String> {
     let (roots, newest) = roots(paths)?;
-    let libraries = crate::manuals::libraries(&paths.names, &newest);
+    let libraries = crate::manuals::libraries(names, &newest);
     let mut families = std::collections::BTreeSet::new();
-    for library in crate::generate::libraries(&paths.names) {
-        let doc = crate::progress::names_of(&paths.names, &library)?;
+    for library in crate::generate::libraries(names) {
+        let doc = crate::progress::names_of(names, &library)?;
         for set in doc
             .get("constants")
             .and_then(serde_json::Value::as_array)
@@ -122,10 +133,37 @@ pub fn freebsd_man(
         }
     }
     let wanted = |docs: &atlas_external::freebsd_doc::Docs| {
-        crate::manuals::carried_pages(&paths.names, &roots, &paths.external, docs, &libraries)
+        crate::manuals::carried_pages(names, &roots, &paths.external, docs, &libraries)
             .map_err(|r| r.0)
     };
     atlas_external::freebsd_carry::transpose(&pinned.trees, &pinned.bin, &wanted, &families)
+}
+
+/// What of `names` [`freebsd_man_of`] reads, as one hash (ATL-36): every names file of a library that
+/// carries or matches a FreeBSD page, whole (an automatic match reads the function's name and its
+/// library's names), and every constant set's family. A transposition is made again only when it
+/// moves; nothing else of names/ changes what it writes.
+pub fn freebsd_man_key(names: NamesDir) -> Result<u64, String> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for library in names.libraries() {
+        let doc = crate::progress::names_of(names, &library)?;
+        library.hash(&mut h);
+        if atlas_choices::carry::has_carry(&doc) {
+            serde_json::Value::Object(doc.clone())
+                .to_string()
+                .hash(&mut h);
+        }
+        for set in doc
+            .get("constants")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            set.get("from").map(ToString::to_string).hash(&mut h);
+        }
+    }
+    Ok(h.finish())
 }
 
 /// `include/libc-report.md` (ps4-abi decision-17).
@@ -145,4 +183,49 @@ pub fn site(
     let site = crate::reader::site(paths, pinned)?;
     let forbidden = crate::site::Forbidden::load(&site, stores)?;
     crate::site::build(&site, pinned.mandoc(), Some(&forbidden))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(doc: serde_json::Value) -> String {
+        atlas_choices::names::write(doc.as_object().expect("an object"), "")
+    }
+
+    fn library(function: &str, carry: bool) -> String {
+        let mut entry = serde_json::json!({"function": function});
+        if carry {
+            entry["freebsd_page"] = "stat(2)".into();
+        }
+        text(serde_json::json!({
+            "schema": atlas_choices::names::SCHEMA, "library": "libA", "functions": [entry],
+        }))
+    }
+
+    /// The key moves with what the transposition reads of names/: a page matched, and every name of
+    /// a library that carries; the control, a rename in a library that carries nothing, leaves it.
+    #[test]
+    fn the_key_moves_only_with_what_the_transposition_reads() {
+        let dir = std::env::temp_dir().join(format!("atlas-freebsd-key-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let key = |text: String| {
+            let edited: crate::names_dir::Edited = [("libA".to_string(), text)].into();
+            freebsd_man_key(NamesDir::with(&dir, &edited)).unwrap_or_else(|e| panic!("{e}"))
+        };
+        let plain = key(library("sceA", false));
+        assert_eq!(
+            key(library("sceRenamed", false)),
+            plain,
+            "control: a rename alone"
+        );
+        let carrying = key(library("sceA", true));
+        assert_ne!(carrying, plain, "a page matched");
+        assert_ne!(
+            key(library("sceRenamed", true)),
+            carrying,
+            "a rename where it carries"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

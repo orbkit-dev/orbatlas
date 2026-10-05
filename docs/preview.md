@@ -22,6 +22,20 @@ session's names as they are now, unsaved edits included, by atlas-generate's own
   `_Static_assert`s hold. A generator's refusal, such as a name contradicting the measurement, is
   shown in place of the output.
 
+## FreeBSD's pages carried (ATL-36)
+
+external/freebsd-man is what `atlas-cli external-freebsd-man` transposes from what names/ carries:
+the sections carried from a FreeBSD page, the pages a person matched and the constant families the
+sets take. The session transposes it itself, by that command's code
+(`atlas_generate::outputs::freebsd_man_of`) over names/ with its edits, in memory and at once: the
+preview reads the sections and the matches from it, and external/'s descriptions from the disk, so
+nothing names/ carries is refused as not transposed. It is made again only when what of names/ it
+reads moves (`freebsd_man_key`: each names file that carries or matches a page, whole, and every
+set's family). A save writes it into external/freebsd-man/, the files the command writes, byte for
+byte, and removes a section or a family nothing carries any more, so `atlas-cli external-freebsd-man
+--check` is clean after it; the save's message names the files written. The check, in the session
+and `atlas-cli check`, holds a carry to the pinned tree itself and never read external/ for it.
+
 ## What is generated again
 
 atlas-app keeps each library's part by the revision of its names (`Session::open_revisions`; a

@@ -775,7 +775,12 @@ impl Atlas for App {
                         .workbench
                         .as_mut()
                         .ok_or_else(|| refused("no library is open: nothing to save"))?;
-                    wb.save(&paths)
+                    let mut saved = wb.save(&paths);
+                    let mut preview = self.preview.borrow_mut();
+                    if let Some(note) = held.write_transposition(&mut preview.transpositions) {
+                        saved.message = format!("{} · {note}", saved.message);
+                    }
+                    saved
                 };
                 if !saved.changed_on_disk.is_empty() {
                     // The files refused: what a front end offers to overwrite.

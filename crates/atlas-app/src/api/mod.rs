@@ -279,6 +279,33 @@ impl Held {
             .collect()
     }
 
+    /// external/freebsd-man written as names/ on disk now carries it (ATL-36), as `atlas-cli
+    /// external-freebsd-man` writes it, through the preview's `transpositions`: what a save does
+    /// once the names are written. What to add to the save's message: the files it wrote or
+    /// removed, or why it wrote none; nothing where external/ was already what the names carry.
+    fn write_transposition(
+        &self,
+        transpositions: &mut crate::transposition::Transpositions,
+    ) -> Option<String> {
+        let paths = atlas_generate::reader::Paths {
+            measured: self.path("measured"),
+            names: self.path("names"),
+            external: self.path("external/ps4libdoc"),
+            freebsd_man: self.path(atlas_external::freebsd_doc::DIR),
+            include: self.path("include"),
+        };
+        let tools = self.workbench.as_ref()?.session.tools();
+        let written = tools
+            .pinned()
+            .and_then(|pinned| transpositions.write(&paths, pinned));
+        let dir = atlas_external::freebsd_doc::DIR;
+        match written {
+            Ok(0) => None,
+            Ok(n) => Some(format!("transposed {dir}: {n} file(s) written or removed")),
+            Err(why) => Some(format!("{dir} not transposed: {why}")),
+        }
+    }
+
     /// `relative` in the project.
     fn path(&self, relative: &str) -> PathBuf {
         crate::launch::under(&self.inputs.root, relative)

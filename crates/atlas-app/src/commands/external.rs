@@ -80,51 +80,68 @@ fn written(
     prune: bool,
     io: &mut Io<'_>,
 ) -> i32 {
+    if !check {
+        return match write(out, files, prune) {
+            Ok(_) => {
+                io.out(&format!("{}: {} file(s)", out.display(), files.len()));
+                0
+            }
+            Err(e) => {
+                io.err(&e);
+                1
+            }
+        };
+    }
     let mut stale = 0;
     for (name, text) in files {
         let path = out.join(name);
-        if check {
-            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-                io.err(&format!(
-                    "{}: not what the transposition writes now",
-                    path.display()
-                ));
-                stale += 1;
-            }
-            continue;
-        }
-        let done = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, text));
-        if let Err(e) = done {
-            io.err(&format!("{}: {e}", path.display()));
-            return 1;
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            io.err(&format!(
+                "{}: not what the transposition writes now",
+                path.display()
+            ));
+            stale += 1;
         }
     }
     for extra in extra_files(out, files) {
-        if check {
-            io.err(&format!(
-                "{}: the transposition writes no such file",
-                extra.display()
-            ));
-            stale += 1;
-        } else if prune
-            && [
+        io.err(&format!(
+            "{}: the transposition writes no such file",
+            extra.display()
+        ));
+        stale += 1;
+    }
+    i32::from(stale > 0)
+}
+
+/// `files` written under `out`, each that differs from what is there, and with `prune` every
+/// transposed section's or family's file under `out` that `files` lacks removed; any other is left.
+/// How many files it wrote or removed. The one write of a transposition: `external-freebsd-man`'s
+/// and a session's save (ATL-36).
+pub fn write(out: &Path, files: &BTreeMap<String, String>, prune: bool) -> Result<usize, String> {
+    let mut changed = 0;
+    for (name, text) in files {
+        let path = out.join(name);
+        if std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+            continue;
+        }
+        path.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, text))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        changed += 1;
+    }
+    if prune {
+        for extra in extra_files(out, files).into_iter().filter(|extra| {
+            [
                 atlas_external::freebsd_carry::SUBDIR,
                 atlas_external::constants::SUBDIR,
             ]
             .iter()
             .any(|d| extra.starts_with(out.join(d)))
-        {
-            if let Err(e) = std::fs::remove_file(&extra) {
-                io.err(&format!("{}: {e}", extra.display()));
-                return 1;
-            }
+        }) {
+            std::fs::remove_file(&extra).map_err(|e| format!("{}: {e}", extra.display()))?;
+            changed += 1;
         }
     }
-    if !check {
-        io.out(&format!("{}: {} file(s)", out.display(), files.len()));
-    }
-    i32::from(stale > 0)
+    Ok(changed)
 }

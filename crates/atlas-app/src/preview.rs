@@ -89,7 +89,10 @@ struct Lib {
 #[derive(Default)]
 pub struct Preview {
     roots: Option<Result<Vec<atlas_generate::roots::Root>, String>>,
-    docs: Option<Result<atlas_external::freebsd_doc::Docs, String>>,
+    /// FreeBSD's pages, by the key of the transposition they read (ATL-36).
+    docs: Option<(u64, Result<atlas_external::freebsd_doc::Docs, String>)>,
+    /// external/freebsd-man as the session's names carry it, transposed in memory (ATL-36).
+    pub transpositions: crate::transposition::Transpositions,
     /// FreeBSD's prototypes, read once, by the thread computing the progress or a query.
     prototypes: Prototypes,
     /// Each library's image and progress, by its revision (ATL-31).
@@ -161,10 +164,19 @@ impl Preview {
         })
     }
 
+    /// FreeBSD's pages with the session's transposition (ATL-36), read again when it moves. A
+    /// library's outputs are kept by its own revision: another's carry changes only what that
+    /// library carries.
     fn docs(&mut self, g: &Given) -> Result<atlas_external::freebsd_doc::Docs, String> {
-        kept(&mut self.docs, || {
-            atlas_external::freebsd_doc::Docs::load(&g.pinned.trees, &g.paths.freebsd_man)
-        })
+        let t = self.transpositions.of(g.names(), g.paths, g.pinned);
+        match &self.docs {
+            Some((k, docs)) if *k == t.key => docs.clone(),
+            _ => {
+                let docs = t.docs(&g.pinned.trees, &g.paths.freebsd_man);
+                self.docs = Some((t.key, docs.clone()));
+                docs
+            }
+        }
     }
 
     /// `library`'s part, emptied where its revision moved.

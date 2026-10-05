@@ -399,6 +399,23 @@ pub fn read_transposed(man: &Path) -> Result<BTreeMap<String, String>, String> {
 }
 
 impl Docs {
+    /// These docs with the sections and the persons' matches of `files` (what [`transpose`] makes,
+    /// by path under [`DIR`]) in place of those read from [`DIR`]: what a session reads before the
+    /// transposition is written (ATL-36), as [`Docs::load`] reads it after.
+    pub fn with_transposed(mut self, files: &BTreeMap<String, String>) -> Result<Docs, String> {
+        let under = format!("{SUBDIR}/");
+        self.carried = files
+            .iter()
+            .filter(|(path, _)| path.starts_with(&under))
+            .map(|(path, text)| (path.clone(), text.clone()))
+            .collect();
+        self.matched = match files.get(MATCHED) {
+            Some(text) => matched_of(text, &format!("{DIR}/{MATCHED}"))?,
+            None => BTreeMap::new(),
+        };
+        Ok(self)
+    }
+
     /// What is carried from `m`'s page. Where [`Docs::live`] (serve, `ps4-abi check`), the page in
     /// its tree, every paragraph of it: a choice is held to the pinned tree itself. Otherwise its
     /// transposed file, the paragraphs chosen; ⚠ its absence is an error, naming what writes it.
@@ -511,11 +528,19 @@ pub fn read_matched(man: &Path) -> Result<BTreeMap<(String, String), Description
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(BTreeMap::new());
     };
+    matched_of(&text, &path.display().to_string())
+}
+
+/// [`MATCHED`]'s `text` read, by (commit, page); an error names the line of `shown`.
+pub fn matched_of(
+    text: &str,
+    shown: &str,
+) -> Result<BTreeMap<(String, String), Description>, String> {
     let mut out = BTreeMap::new();
     for (i, line) in text.lines().enumerate().skip(1) {
         let cells: Vec<&str> = line.split('\t').collect();
         let [name, section, text, page, commit] = cells.as_slice() else {
-            return Err(format!("{}:{}: not five cells", path.display(), i + 1));
+            return Err(format!("{shown}:{}: not five cells", i + 1));
         };
         out.insert(
             ((*commit).to_string(), (*page).to_string()),
