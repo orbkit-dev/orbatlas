@@ -2069,3 +2069,189 @@ fn fn_16ff0_s_second_mib_cache_is_placed_as_a_second_sysctl_mib_cache() {
     }
     assert!(!c.contains("pcRam0000000000058078"), "{c}");
 }
+
+// --- ATL-42 -------------------------------------------------------------------------------------
+
+/// ATL-42 on the console's own libkernel: SysctlMibCache laid over 0x58040 with its name field
+/// alone (`const char *name` at offset 0), the variable g_trcmem_total. Its field table shows the
+/// gap after the name; the C names the gap's bytes `field_0x8` and an address inside it as one into
+/// the variable, `(char *)&var + 0xc`. The gap proposes the length from its accesses (at 0x8, 4
+/// bytes) and the MIB from the address fn_16ff0 passes to sysctlnametomib's `int *mibp`: `int
+/// [11]` over the 0x2c bytes to the end. Taken, each one edit, the time printed: the C reads
+/// `sysctlnametomib(…, g_trcmem_total.mib, …)` and `g_trcmem_total.len`, and the layout is the
+/// code's: name at 0, len at 0x8, mib[11] at 0xc, 0x38 bytes. The controls: before, no `.mib`;
+/// a field across the name's 8-byte read refused at its field.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn sysctl_mib_cache_gets_its_length_and_its_mib_from_its_gap() {
+    use atlas_app::workbench::structures::Change;
+    use atlas_app::workbench::Target;
+    let s = Scratch::new("structures");
+    let mut wb = libkernel_reading(&s, false);
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let lay = |wb: &mut Workbench, target: Target, text: &str| {
+        wb.commit_annotation(&at, target, text, &reading_at(0x17018))
+            .unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    };
+    lay(
+        &mut wb,
+        Target::Global {
+            at: 0x58040,
+            size: 0x38,
+        },
+        "SysctlMibCache",
+    );
+    lay(
+        &mut wb,
+        Target::GlobalField {
+            at: 0x58040,
+            offset: 0,
+            size: 8,
+            part: Part::Name,
+        },
+        "name",
+    );
+    lay(
+        &mut wb,
+        Target::GlobalField {
+            at: 0x58040,
+            offset: 0,
+            size: 8,
+            part: Part::Type,
+        },
+        "const char *",
+    );
+    let pick = |at: u64| match reading_at(at) {
+        atlas_app::workbench::SourceWith::Pick(p) => p,
+        _ => unreachable!(),
+    };
+    wb.place_instance(
+        &at,
+        0x58040,
+        "SysctlMibCache",
+        "g_trcmem_total",
+        1,
+        &pick(0x17018),
+    )
+    .expect("g_trcmem_total");
+    let (before, _) = fn_16ff0(&mut wb);
+    println!("{before}");
+    assert!(!before.contains("g_trcmem_total.mib"), "{before}");
+    assert!(!before.contains("unnamed8"), "{before}");
+    assert!(
+        before.contains("g_trcmem_total.field_0x8")
+            || before.contains("(char *)&g_trcmem_total + 0x"),
+        "{before}"
+    );
+
+    let v = wb
+        .image_structure(&at, "SysctlMibCache")
+        .expect("the structure");
+    for r in &v.rows {
+        println!(
+            "+{:#x} {} B {:?} {:?}: {} access(es)",
+            r.offset,
+            r.size,
+            r.name,
+            r.ty,
+            r.accesses.len()
+        );
+        for p in &r.proposals {
+            println!(
+                "  propose +{:#x} {} B {} {:?}: {}",
+                p.offset, p.size, p.name, p.ty, p.fact
+            );
+        }
+    }
+    let gap = v
+        .rows
+        .iter()
+        .find(|r| r.offset == 8 && r.name.is_none())
+        .expect("the gap after name");
+    assert_eq!(0x30, gap.size);
+    let len = gap
+        .proposals
+        .iter()
+        .find(|p| p.offset == 8)
+        .expect("+0x8 proposed");
+    assert_eq!(4, len.size, "{len:?}");
+    let mib = gap
+        .proposals
+        .iter()
+        .find(|p| p.offset == 0xc && p.ty.is_some())
+        .expect("+0xc typed from sysctlnametomib");
+    assert_eq!(
+        (0x2c, "mib", Some("int [11]")),
+        (mib.size, mib.name.as_str(), mib.ty.as_deref())
+    );
+    assert!(mib.fact.contains("sysctlnametomib"), "{}", mib.fact);
+
+    // The control: a field across the name's 8-byte read, refused at its field.
+    let refused = wb
+        .restructure(
+            &at,
+            "SysctlMibCache",
+            Change::Field {
+                offset: 4,
+                size: 8,
+                name: "across".into(),
+                ty: None,
+                pick: pick(0x17018),
+            },
+        )
+        .expect_err("across the name");
+    assert_eq!(Some("+0x4".to_string()), refused.field, "{refused:?}");
+
+    let take = |offset: u64, size: u64, name: &str, ty: &str, at_: u64| Change::Field {
+        offset,
+        size,
+        name: name.into(),
+        ty: Some(ty.into()),
+        pick: pick(at_),
+    };
+    let started = Instant::now();
+    wb.restructure(
+        &at,
+        "SysctlMibCache",
+        take(0xc, mib.size, "mib", "int [11]", mib.at),
+    )
+    .expect("the MIB");
+    wb.restructure(&at, "SysctlMibCache", take(8, 4, "len", "int", len.at))
+        .expect("the length");
+    let edits = started.elapsed();
+    let started = Instant::now();
+    let (c, _) = fn_16ff0(&mut wb);
+    println!(
+        "ATL-42: two fields taken in {edits:?}, fn_16ff0's C read again in {:?}",
+        started.elapsed()
+    );
+    println!("{c}");
+    let call = c
+        .lines()
+        .find(|l| l.contains("sysctlnametomib"))
+        .expect("the call of sysctlnametomib");
+    assert!(call.contains("g_trcmem_total.mib"), "{call}");
+    assert!(c.contains("g_trcmem_total.len"), "{c}");
+    assert!(!c.contains("(char *)&g_trcmem_total"), "{c}");
+    let v = wb
+        .image_structure(&at, "SysctlMibCache")
+        .expect("the structure");
+    assert_eq!(
+        vec![
+            (0, 8, "name", "const char *"),
+            (8, 4, "len", "int"),
+            (0xc, 0x2c, "mib", "int [11]")
+        ],
+        v.rows
+            .iter()
+            .map(|r| (
+                r.offset,
+                r.size,
+                r.name.as_deref().unwrap_or("gap"),
+                r.ty.as_deref().unwrap_or("")
+            ))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(0x38, v.size);
+    assert!(v.faults.is_empty(), "{:?}", v.faults);
+}

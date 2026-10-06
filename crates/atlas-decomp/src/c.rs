@@ -683,6 +683,110 @@ fn mark_persons(
     mark_locals(p, d, labels);
 }
 
+/// What [`inside_structures`] writes before a person's instance it shows an address inside.
+pub const ADDRESS_OF: &str = "(char *)&";
+
+/// Each address inside a person's instance where no field begins, which decomp prints as a run of
+/// bytes no field names and an offset into it (`var.field_0x8 + 4`, the bytes before a field is
+/// named, [`atlas_choices::described::filler_name`]), shown as what it is (ATL-42):
+/// `(char *)&var + 0xc`, the offset a token whose global is that address and whose reading says
+/// what decomp printed. Indexing into the bytes (`var.field_0x8[2]`) is left as decomp printed it.
+fn inside_structures(p: &mut Pseudo, globals: &[Global]) {
+    use atlas_choices::described::filler_offset;
+    let blank = |t: &CToken| t.text.trim().is_empty() && t.kind == TokenKind::Syntax;
+    for line in &mut p.lines {
+        let mut i = 0;
+        while i < line.tokens.len() {
+            let t = &line.tokens[i];
+            let laid = (t.kind == TokenKind::Global)
+                .then(|| globals.iter().find(|g| g.name == t.text && !g.scalar))
+                .flatten();
+            let Some(g) = laid else {
+                i += 1;
+                continue;
+            };
+            // The element an index picks: `var[1].field_0x8`.
+            let mut j = i + 1;
+            let mut element = 0;
+            if line.tokens.get(j).is_some_and(|t| t.text.trim() == "[") {
+                let Some(k) = line.tokens.get(j + 1).and_then(|t| constant_value(&t.text)) else {
+                    i += 1;
+                    continue;
+                };
+                if line.tokens.get(j + 2).map(|t| t.text.trim()) != Some("]") {
+                    i += 1;
+                    continue;
+                }
+                element = k;
+                j += 3;
+            }
+            let dot = line.tokens.get(j).is_some_and(|t| t.text.trim() == ".");
+            let field = line.tokens.get(j + 1);
+            let start = field
+                .filter(|f| dot && f.kind == TokenKind::Variable)
+                .filter(|f| !g.fields.iter().any(|x| x.name == f.text))
+                .and_then(|f| filler_offset(&f.text));
+            let Some(start) = start.filter(|_| element < g.count) else {
+                i += 1;
+                continue;
+            };
+            // What follows: `+ K`, nothing, or an index into the bytes (left as it is).
+            let mut k = j + 2;
+            while line.tokens.get(k).is_some_and(blank) {
+                k += 1;
+            }
+            let next = line.tokens.get(k).map(|t| t.text.trim().to_string());
+            let (extra, end) = match next.as_deref() {
+                Some("[") => {
+                    i += 1;
+                    continue;
+                }
+                Some("+") => {
+                    let mut c = k + 1;
+                    while line.tokens.get(c).is_some_and(blank) {
+                        c += 1;
+                    }
+                    match line
+                        .tokens
+                        .get(c)
+                        .filter(|t| t.kind == TokenKind::Constant)
+                        .and_then(|t| constant_value(&t.text))
+                    {
+                        Some(v) => (v, c + 1),
+                        None => (0, j + 2),
+                    }
+                }
+                _ => (0, j + 2),
+            };
+            let offset = element * g.element() + start + extra;
+            let printed: String = line.tokens[i..end]
+                .iter()
+                .map(|t| t.text.as_str())
+                .collect();
+            let name = g.name.clone();
+            let mut head = CToken::plain(TokenKind::Syntax, ADDRESS_OF.into(), None);
+            head.address = line.tokens[i].address;
+            let mut var = line.tokens[i].clone();
+            var.text = name.clone();
+            let mut plus = CToken::plain(TokenKind::Operator, " + ".into(), None);
+            plus.address = var.address;
+            let mut off = CToken::plain(TokenKind::Constant, format!("{offset:#x}"), None);
+            off.address = var.address;
+            off.global = Some(g.at + offset);
+            off.person = true;
+            off.reading = Some(Reading {
+                number: printed.clone(),
+                words: format!(
+                    "+{offset:#x} into {name}, an instance of {}: no field of it begins there                      (decomp printed `{printed}`)",
+                    g.structure
+                ),
+            });
+            line.tokens.splice(i..end, [head, var, plus, off]);
+            i += 4;
+        }
+    }
+}
+
 /// Each local and unexported function of `p` a person named marked so, each local told where
 /// decomp keeps it.
 fn mark_locals(p: &mut Pseudo, d: &Decompiled, labels: &BTreeSet<String>) {
@@ -1095,6 +1199,7 @@ pub fn c_of(
     annotate_ioctls(&mut p);
     read_constants(&mut p, &facts.readings);
     mark_persons(&mut p, d, &given.labels, &given.globals, &facts.objects);
+    inside_structures(&mut p, &given.globals);
     p.annotations = given.notes.clone();
     p.annotations
         .extend(d.unapplied.iter().map(|u| format!("not applied: {u}")));

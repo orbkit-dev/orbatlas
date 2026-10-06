@@ -163,6 +163,13 @@ pub(crate) enum Req {
         count: u64,
         source: Source,
     },
+    /// A structure of the image's annotations/ changed (ATL-42).
+    Restructure {
+        lib: String,
+        nid: String,
+        structure: String,
+        change: atlas_api::StructureChange,
+    },
     /// Two adjacent candidate ranges `(start, middle, end)` merged into one structure.
     MergeRanges {
         lib: String,
@@ -244,6 +251,7 @@ impl Req {
             | Req::TakeFreebsd { lib, .. }
             | Req::Object { lib, .. }
             | Req::Instance { lib, .. }
+            | Req::Restructure { lib, .. }
             | Req::MergeRanges { lib, .. } => lib,
         }
     }
@@ -299,6 +307,7 @@ impl App {
             | Edit::GlobalScalar { .. }
             | Edit::GlobalInstance { .. }
             | Edit::GlobalField { .. }
+            | Edit::Restructure { .. }
             | Edit::Object { .. }
             | Edit::MergeRanges { .. } => self.code_requests(edit),
             Edit::ConstantValue { .. }
@@ -877,6 +886,16 @@ impl App {
                 name: name.clone(),
                 count: *count,
                 source: source.clone(),
+            }],
+            Edit::Restructure {
+                function,
+                structure,
+                change,
+            } => vec![Req::Restructure {
+                lib: function.library.clone(),
+                nid: function.function.clone(),
+                structure: structure.clone(),
+                change: change.clone(),
             }],
             Edit::Object {
                 function,

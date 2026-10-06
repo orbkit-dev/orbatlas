@@ -475,7 +475,7 @@ fn nodes(dock: &egui_dock::DockState<Tab>) -> Vec<String> {
 fn old_default() -> egui_dock::DockState<Tab> {
     let mut dock = egui_dock::DockState::new(vec![
         Tab::Code,
-        Tab::Layouts,
+        Tab::Structures,
         Tab::ModuleState,
         Tab::Constants,
         Tab::Project,
@@ -494,7 +494,7 @@ fn the_default_layout_is_the_owners() {
         "0 H0.212",
         "1 [Functions, ModuleState] active 0",
         "2 H0.576",
-        "5 [Code, Project, Layouts, Constants] active 0",
+        "5 [Code, Project, Structures, Constants] active 0",
         "6 V0.635",
         "13 [Manual, Steps, Freebsd] active 0",
         "14 [Evidence] active 0",

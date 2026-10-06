@@ -78,7 +78,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.evidence", "Evidence", Menu::View),
     def("view.manual", "Manual", Menu::View),
     def("view.header-file", "Header", Menu::View),
-    def("view.layouts", "Layouts", Menu::View),
+    def("view.structures", "Structures", Menu::View),
     def("view.module_state", "Module state", Menu::View),
     def("code.c", "The C", Menu::View),
     def("code.listing", "The listing", Menu::View),

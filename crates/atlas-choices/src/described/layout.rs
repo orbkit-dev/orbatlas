@@ -21,7 +21,7 @@ pub fn align_of(text: &str, aligns: &BTreeMap<String, u64>) -> Option<(u64, u64)
 }
 
 /// `struct <name> { … };` for a `names/` entry over its measurement, with every byte range between
-/// its fields an `unnamed<offset>` member, or why it is not sent. Returns the line, the
+/// its fields a `field_0x<offset>` member, or why it is not sent. Returns the line, the
 /// structure's alignment, its size and its members as sent.
 pub fn structure_line(
     entry: &Value,
@@ -64,7 +64,7 @@ pub fn member_type(
 }
 
 /// `struct <name> { … };` over `fields` (each an offset, a name, and a type or a size), every
-/// byte range between them an `unnamed<offset>` member, padded to `size` where one is known.
+/// byte range between them a `field_0x<offset>` member ([`filler_name`]), padded to `size` where one is known.
 pub fn layout_line(
     name: &str,
     fields: &[&Value],
@@ -88,6 +88,7 @@ pub fn layout_of(
 ) -> Result<(String, u64, u64, Vec<Member>), String> {
     let mut described = Vec::new();
     let mut fields = fields.to_vec();
+    let names: BTreeSet<&str> = fields.iter().filter_map(|f| f["name"].as_str()).collect();
     fields.sort_by_key(|f| f["offset"].as_u64().unwrap_or(0));
     let mut members = Vec::new();
     let mut cursor = 0u64;
@@ -123,7 +124,11 @@ pub fn layout_of(
             ));
         }
         if offset > cursor {
-            members.push(format!("uint1 unnamed{cursor}[{}];", offset - cursor));
+            members.push(format!(
+                "uint1 {}[{}];",
+                filler_name(cursor, &names),
+                offset - cursor
+            ));
         }
         members.push(match count {
             Some(n) => format!("{text} {field}[{n}];"),
@@ -155,7 +160,11 @@ pub fn layout_of(
             ));
         }
         if size > cursor {
-            members.push(format!("uint1 unnamed{cursor}[{}];", size - cursor));
+            members.push(format!(
+                "uint1 {}[{}];",
+                filler_name(cursor, &names),
+                size - cursor
+            ));
             cursor = size;
         }
     }
@@ -173,6 +182,23 @@ pub fn layout_of(
         cursor,
         described,
     ))
+}
+
+/// The member a run of bytes no field names is sent as, from `offset` (ATL-42): `field_0x8`, what
+/// the C shows of it, made unique against the structure's own field `names`.
+pub fn filler_name(offset: u64, names: &BTreeSet<&str>) -> String {
+    let mut name = format!("field_{offset:#x}");
+    while names.contains(name.as_str()) {
+        name.push('_');
+    }
+    name
+}
+
+/// Where a filler member [`filler_name`] made begins: `field_0xc` is at 0xc; `None` for a name no
+/// filler has.
+pub fn filler_offset(name: &str) -> Option<u64> {
+    let hex = name.strip_prefix("field_0x")?.trim_end_matches('_');
+    u64::from_str_radix(hex, 16).ok()
 }
 
 /// The structures decomp was sent: their names, alignments and sizes.

@@ -341,7 +341,7 @@ fn address_of(f: &Facts, name: &str) -> u64 {
 }
 
 /// Criterion 1, the prototype and the structure: fnTwoArgs from names/ prints as tiny.c writes it,
-/// its stores as fields of WithGap, the four bytes nobody named an `unnamed12` member. The controls:
+/// its stores as fields of WithGap, the four bytes nobody named an `field_0xc` member. The controls:
 /// with no names/ it prints Ghidra's guess, and a wrong prototype (the second argument a
 /// `uint64_t *`) prints something else again.
 #[test]
@@ -356,7 +356,7 @@ fn a_prototype_and_a_structure_from_names_change_the_output_and_a_wrong_one_chan
     }];
     let (xml, f) = tiny_facts(&lib);
     let line =
-        "parse line struct WithGap { uint64_t a; uint32_t b; uint1 unnamed12[4]; uint64_t c; };";
+        "parse line struct WithGap { uint64_t a; uint32_t b; uint1 field_0xc[4]; uint64_t c; };";
     assert_eq!(Some(&Ok(line.to_string())), f.structures.get("WithGap"));
     assert!(f.commands.iter().all(|c| !c.contains("padding")));
     assert!(f.commands.contains(&line.to_string()));
@@ -994,7 +994,7 @@ fn a_libc_export_whose_page_agrees_gets_libcs_prototype_and_one_that_disagrees_k
     );
     // struct pthread_once as FreeBSD 11's headers lay it out, under the page's typedef name.
     assert!(f.commands.contains(
-        &"parse line struct pthread_once_t { int32_t state; uint1 unnamed4[4]; void *mutex; };"
+        &"parse line struct pthread_once_t { int32_t state; uint1 field_0x4[4]; void *mutex; };"
             .to_string()
     ));
     let pid = &f.functions[&address_of(&f, "getpid")];

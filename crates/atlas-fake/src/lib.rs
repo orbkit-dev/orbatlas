@@ -10,6 +10,7 @@
 mod code;
 mod function;
 pub mod replay;
+pub mod structures;
 
 pub use code::{type_of, CodeViews};
 
@@ -40,6 +41,10 @@ pub mod typed {
     pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.
     pub const SEE_ALSO: &str = "atlas_see_also(3)";
+    /// ATL-42: a field of an image's structure typed in its field table, and what a structure
+    /// renamed is renamed with (its name, then this).
+    pub const FIELD: &str = "atlas_table_field";
+    pub const RENAMED: &str = "_atlas";
     /// ATL-39: a prototype typed for an unexported function: its return type, and its one
     /// parameter's type and name.
     pub const PROTOTYPE_RETURNS: &str = "int32_t";
@@ -168,6 +173,9 @@ pub struct Recording {
     /// The code view's answers (ATL-2.4).
     #[serde(default)]
     pub code_views: CodeViews,
+    /// ATL-42: each image's structures and each one's field table.
+    #[serde(default)]
+    pub structures: structures::StructureViews,
     /// ATL-12: the answer to each job recorded, each started of the project as it was left by the
     /// jobs before it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -327,6 +335,7 @@ impl Fake {
         gaps.extend(self.constant_gaps());
         r.code_views.gaps(r, &mut gaps);
         r.code_views.link_gaps(&mut gaps);
+        r.structures.gaps(&mut gaps);
         Previews::gaps(r, &mut gaps);
         // Undo and Redo are the fake's own, over its history: serve has none to record.
         for family in Edit::FAMILIES
@@ -396,6 +405,7 @@ impl Fake {
             }
         }
         self.recording.function_views.apply(edit);
+        self.recording.structures.apply(edit);
         self.took(edit);
     }
 
@@ -936,6 +946,24 @@ impl Atlas for Fake {
     ) -> Result<atlas_api::Internal, Refusal> {
         self.at(at)?;
         self.recording.code_views.internal(function)
+    }
+
+    fn image_structures(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::ImageStructures, Refusal> {
+        self.at(at)?;
+        self.recording.structures.list(function)
+    }
+
+    fn image_structure(
+        &self,
+        at: Revision,
+        of: &atlas_api::StructureAt,
+    ) -> Result<atlas_api::ImageStructure, Refusal> {
+        self.at(at)?;
+        self.recording.structures.table(of)
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {

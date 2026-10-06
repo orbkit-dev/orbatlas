@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{harness_sized, has, shot};
+use support::{harness_sized, has, shot, value_of};
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
@@ -30,7 +30,7 @@ fn open_sized(r: Recording, tab: Tab, size: (f32, f32)) -> Harness<'static, Atla
     app.dock = egui_dock::DockState::new(vec![tab]);
     let mut h = harness_sized(app, size);
     h.run_steps(2);
-    if tab == Tab::Layouts {
+    if tab == Tab::Structures {
         click(&mut h, "TinyObject");
     }
     h
@@ -75,14 +75,14 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 
 #[test]
 fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
-    let mut h = open(tiny(), Tab::Layouts);
-    assert!(has(&h, "API STRUCTURES"));
+    let mut h = open(tiny(), Tab::Structures);
+    assert!(has(&h, atlas_ui::views::structures::API_SECTION));
     assert!(has(&h, "TinyObject"), "the structure named is not listed");
     for step in ["size", "bytes +0..+4", "field +4", "bytes +8..+24", "ready"] {
         assert!(has(&h, step), "no step {step:?}");
     }
     // The fields, each with the chip of its source.
-    assert!(has(&h, "mode"));
+    assert_eq!(Some("mode".to_string()), value_of(&h, "name +0x4"));
     assert!(
         has(&h, "reading libSceTiny.sprx 0x0"),
         "no chip of mode's source"
@@ -99,23 +99,27 @@ fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
             st.cited.clear();
         }
     }
-    let h = open(r, Tab::Layouts);
-    assert!(has(&h, "mode"));
+    let h = open(r, Tab::Structures);
+    assert_eq!(Some("mode".to_string()), value_of(&h, "name +0x4"));
     assert!(!has(&h, "reading libSceTiny.sprx 0x0"));
 }
 
 #[test]
 fn a_field_is_named_with_its_source_and_shown_at_the_revision_after() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "field +4");
     let before = revision(&h);
     type_into(&mut h, "field's name", "handle");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before + 1, "the field was not named");
     assert_eq!(h.state().status.as_deref(), Some("set"));
-    assert!(has(&h, "handle"), "the fields do not show the new name");
+    assert_eq!(
+        Some("handle".to_string()),
+        value_of(&h, "name +0x4"),
+        "the fields do not show the new name"
+    );
     // Control: a name with no recorded answer is refused under the form, and nothing changes.
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "field +4");
     type_into(&mut h, "field's name", "unrecorded");
     button(&mut h, "Name the field");
@@ -124,12 +128,12 @@ fn a_field_is_named_with_its_source_and_shown_at_the_revision_after() {
         .query_all_by_label_contains("was not recorded")
         .next()
         .is_some());
-    assert!(!has(&h, "unrecorded"));
+    assert_ne!(Some("unrecorded".to_string()), value_of(&h, "name +0x4"));
 }
 
 #[test]
 fn a_proposal_is_taken_with_its_own_source() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "field +4");
     assert!(has_button(&h, "Take the type uint32_t"));
     let before = revision(&h);
@@ -142,14 +146,14 @@ fn a_proposal_is_taken_with_its_own_source() {
     // Control: with nothing proposed, nothing is offered to take.
     let mut r = tiny();
     r.proposals.clear();
-    let mut h = open(r, Tab::Layouts);
+    let mut h = open(r, Tab::Structures);
     click(&mut h, "field +4");
     assert!(!has_button(&h, "Take the name mode"));
 }
 
 #[test]
 fn a_filler_is_split_where_an_access_ends_and_merged_back() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "bytes +8..+24");
     let before = revision(&h);
     button(&mut h, "Split at +16");
@@ -167,7 +171,7 @@ fn a_filler_is_split_where_an_access_ends_and_merged_back() {
         .as_deref()
         .is_some_and(|s| s.starts_with("merged into filler")));
     // Control: a filler no access divides offers no split.
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "bytes +0..+4");
     assert!(!has_button(&h, "Split at +16"));
     assert!(has(
@@ -178,7 +182,7 @@ fn a_filler_is_split_where_an_access_ends_and_merged_back() {
 
 #[test]
 fn a_step_a_measurement_settles_has_no_form_and_its_evidence_is_the_findings() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "size");
     assert!(has(
         &h,
@@ -398,7 +402,7 @@ fn a_refused_field_of_module_state_stays_under_the_form() {
 /// I read, as it first shows, writes the same edit as the line offered.
 #[test]
 fn a_field_s_source_is_the_one_source_form() {
-    let mut h = open_sized(tiny(), Tab::Layouts, (1440.0, 1900.0));
+    let mut h = open_sized(tiny(), Tab::Structures, (1440.0, 1900.0));
     click(&mut h, "field +4");
     let before = revision(&h);
     assert!(
@@ -428,7 +432,7 @@ fn a_field_s_source_is_the_one_source_form() {
     assert_eq!(revision(&h), before + 1, "the field was not named");
     // Control: FreeBSD chosen and no page picked, the form's pick is no source: refused before
     // any command.
-    let mut h = open_sized(tiny(), Tab::Layouts, (1440.0, 1900.0));
+    let mut h = open_sized(tiny(), Tab::Structures, (1440.0, 1900.0));
     click(&mut h, "field +4");
     button(&mut h, "change: the source");
     button(&mut h, "FreeBSD");

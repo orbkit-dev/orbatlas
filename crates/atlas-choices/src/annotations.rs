@@ -1217,6 +1217,12 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
 /// structure's, ascending, not overlapping, inside its size.
 fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
     let mut seen = BTreeSet::new();
+    // ATL-42: a field's type is held to its size, a structure of the file sized by its own.
+    let sizes: BTreeMap<String, u64> = Annotations::of(doc)
+        .structures
+        .into_iter()
+        .flat_map(|s| [(format!("struct {}", s.name), s.size), (s.name, s.size)])
+        .collect();
     for (i, entry) in items(doc, "structures").iter().enumerate() {
         let at = format!("structures[{i}]");
         let Some(entry) = entry.as_object() else {
@@ -1241,7 +1247,7 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
                 "a structure's size is a count of bytes, above 0",
             );
         }
-        check_fields(f, &at, entry, size);
+        check_fields(f, &at, entry, size, &sizes);
         f.sources(&at, "structure", entry);
     }
 }
@@ -1401,8 +1407,15 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
 }
 
 /// A structure's fields, a global's or an image structure's: ascending, not overlapping, inside
-/// `size`, each named once and sourced.
-fn check_fields(f: &mut Faults, at: &str, entry: &Map<String, Value>, size: Option<u64>) {
+/// `size`, each named once and sourced, and a type whose size this tool knows (`sizes` the file's
+/// structures) as many bytes as the field (ATL-42: `int [11]` is 44).
+fn check_fields(
+    f: &mut Faults,
+    at: &str,
+    entry: &Map<String, Value>,
+    size: Option<u64>,
+    sizes: &BTreeMap<String, u64>,
+) {
     let mut end = 0;
     let mut seen = BTreeSet::new();
     for (j, field) in items(entry, "fields").iter().enumerate() {
@@ -1450,6 +1463,18 @@ fn check_fields(f: &mut Faults, at: &str, entry: &Map<String, Value>, size: Opti
             }
         }
         f.ty(&fat, field);
+        if let (Some(t), Some(w)) = (field.get("type").and_then(Value::as_str), width) {
+            if let Some(n) = atlas_shared::types::type_size(t, sizes).filter(|n| *n != w) {
+                f.add(
+                    format!("{fat}.type"),
+                    "bad-size",
+                    format!(
+                        "{t} is {n} bytes and the field {w}: a field's type fills it, an array's \
+                         count included"
+                    ),
+                );
+            }
+        }
         f.sources(&fat, "field", field);
     }
 }

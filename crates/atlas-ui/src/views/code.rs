@@ -352,6 +352,13 @@ fn rest_of(function: &FunctionId, line: usize, text: &str, subject: &Subject) ->
 }
 
 impl CodeView {
+    /// Name it's dialog opened over the C, as its menu item opens it (ATL-42's tests).
+    pub fn open_global(&mut self, dialog: GlobalDialog) {
+        self.global = Some(dialog);
+    }
+}
+
+impl CodeView {
     pub fn menu_open(&self) -> bool {
         self.menu.is_some()
     }
@@ -1369,6 +1376,7 @@ impl CodeView {
         }
         let mut follow_card = None;
         let mut linked = None;
+        let mut edited = false;
         if let Some(card) = &mut self.card {
             if card.pivot == Align2::LEFT_BOTTOM {
                 // Over the call: its bottom 6 points above the call's top, by its last height.
@@ -1393,6 +1401,14 @@ impl CodeView {
                         field.as_ref(),
                     );
                     card.rect = Some(r.rect);
+                    // ATL-42: Edit structure, the Structures view at it.
+                    if let (Some(kind), Ok(c)) = (r.edit, answer) {
+                        match kind {
+                            crate::StructureKind::Image => sel.edit_image_structure(&c.name),
+                            crate::StructureKind::Api => sel.edit_api_structure(&c.name),
+                        }
+                        edited = true;
+                    }
                     if let Some(name) = r.link {
                         linked = Some(TypeAt {
                             function: at.function.clone(),
@@ -1402,6 +1418,10 @@ impl CodeView {
                 }
                 _ => {}
             }
+        }
+        if edited {
+            self.card = None;
+            self.hover = None;
         }
         // A link of a type card: that type's card in its place, kept until the pointer leaves.
         if let Some(at) = linked {
@@ -1427,7 +1447,7 @@ impl CodeView {
         ctx: &egui::Context,
         t: &Theme,
         atlas: &mut dyn Atlas,
-        sel: &Selection,
+        sel: &mut Selection,
         status: &mut Option<String>,
     ) {
         let line = self.line_at(sel);
@@ -1452,15 +1472,23 @@ impl CodeView {
                 }
             }
         }
+        let mut edit_structure = None;
         if let Some(global) = &mut self.global {
             match global.ui(ctx, t, atlas, line) {
                 Outcome::Open => {}
-                Outcome::Close => self.global = None,
+                Outcome::Close => {
+                    edit_structure = global.edit_structure.take();
+                    self.global = None;
+                }
                 Outcome::Applied(message) => {
                     *status = Some(message);
                     self.global = None;
                 }
             }
+        }
+        // ATL-42: the dialog's Edit the structure: the Structures view at it.
+        if let Some(name) = edit_structure {
+            sel.edit_image_structure(&name);
         }
         if let Some(label) = &mut self.label {
             match label.ui(ctx, t, atlas, line) {

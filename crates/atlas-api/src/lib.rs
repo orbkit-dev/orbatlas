@@ -23,6 +23,8 @@ mod preview;
 pub use preview::*;
 mod unsaved;
 pub use unsaved::*;
+mod structures;
+pub use structures::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -715,6 +717,13 @@ pub enum Edit {
         text: String,
         source: Source,
     },
+    /// A structure of the image's annotations/ changed (ATL-42): a field added, rewritten, split,
+    /// merged or removed, its size, its name. The image is the one `function` is in.
+    Restructure {
+        function: FunctionId,
+        structure: String,
+        change: StructureChange,
+    },
     // constants
     /// A value of a set of constants, with its name.
     ConstantValue {
@@ -837,7 +846,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 46] = [
+    pub const FAMILIES: [&'static str; 47] = [
         "function_name",
         "param",
         "returns",
@@ -858,6 +867,7 @@ impl Edit {
         "global",
         "global_scalar",
         "global_field",
+        "restructure",
         "object",
         "constant_value",
         "constant_new",
@@ -910,6 +920,7 @@ impl Edit {
             Edit::GlobalScalar { .. } => "global_scalar",
             Edit::GlobalInstance { .. } => "global_instance",
             Edit::GlobalField { .. } => "global_field",
+            Edit::Restructure { .. } => "restructure",
             Edit::Object { .. } => "object",
             Edit::ConstantValue { .. } => "constant_value",
             Edit::ConstantNew { .. } => "constant_new",
@@ -1093,6 +1104,14 @@ pub trait Atlas: Send {
     /// An unexported function (`fn_<address>`) as its Name dialog shows it (ATL-39): its name and
     /// prototype, what measured/ says of its parameters, its callers, and the names proposed.
     fn internal(&self, at: Revision, function: &FunctionId) -> Result<Internal, Refusal>;
+    /// The structures of the image `function` is in, from its annotations/ (ATL-42).
+    fn image_structures(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<ImageStructures, Refusal>;
+    /// One structure of an image as its field table shows it (ATL-42).
+    fn image_structure(&self, at: Revision, of: &StructureAt) -> Result<ImageStructure, Refusal>;
     // ATL-17, the live preview.
     /// A library's headers generated from the names as they are now, unsaved edits included.
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;

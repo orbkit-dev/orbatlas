@@ -128,6 +128,16 @@ impl App {
                 wb.place_instance(shown, *at, structure, name, *count, pick)
                     .map_err(field_refused)
             }),
+            Req::Restructure {
+                lib,
+                nid,
+                structure,
+                change,
+            } => self.on(lib, |wb| {
+                let shown = show(wb, lib, nid)?;
+                wb.restructure(&shown, structure, super::structures::change(change))
+                    .map_err(field_refused)
+            }),
             Req::MergeRanges {
                 lib,
                 nid,

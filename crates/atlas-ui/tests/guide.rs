@@ -359,10 +359,20 @@ fn s_header() -> H {
     h
 }
 
-fn s_layouts() -> H {
+fn s_structures_api() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
-    show(&mut h, Tab::Layouts);
+    show(&mut h, Tab::Structures);
     click(&mut h, "TinyObject");
+    h
+}
+
+/// ATL-42: this image's TinyPair, its second field removed: the gap it leaves.
+fn s_structures_image() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    // As a type card's Edit structure opens it.
+    h.state_mut().sel.edit_image_structure("TinyPair");
+    h.run_steps(4);
+    button(&mut h, "Remove +0x8");
     h
 }
 
@@ -435,7 +445,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("canary-compiler", s_canary_compiler),
     ("freebsd", s_freebsd),
     ("header", s_header),
-    ("layouts", s_layouts),
+    ("structures-api", s_structures_api),
+    ("structures-image", s_structures_image),
     ("module-state", s_module_state),
     ("constants", s_constants),
     ("make-set", s_make_set),

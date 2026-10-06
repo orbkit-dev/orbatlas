@@ -273,7 +273,11 @@ pub fn show(p: &mut Pseudo, image: &Image, measured: &Value, facts: &Facts) {
             // what names the cell, `cache.name /* → "vm.…" */`, never after a structure whose
             // field the next token names.
             let field = t.kind == TokenKind::Variable;
-            if t.kind == TokenKind::Global && !member_follows(&l.tokens[ti + 1..]) || field {
+            // ATL-42: `(char *)&var + 0xc` names the address, not the cell at `var`.
+            let address_of = ti > 0 && l.tokens[ti - 1].text == crate::c::ADDRESS_OF;
+            if t.kind == TokenKind::Global && !member_follows(&l.tokens[ti + 1..]) && !address_of
+                || field
+            {
                 named.push((li, ti, a));
             }
         }

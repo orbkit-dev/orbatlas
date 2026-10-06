@@ -13,6 +13,7 @@ pub mod layouts;
 pub mod project;
 mod requests;
 mod run;
+pub mod structures;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

@@ -15,7 +15,28 @@ pub const TYPE_CARD_WIDTH: f32 = 520.0;
 pub struct TypeCardResponse {
     pub rect: egui::Rect,
     pub link: Option<String>,
+    /// Edit structure clicked (ATL-42): the kind of structure the card is, which the Structures
+    /// view opens at.
+    pub edit: Option<crate::StructureKind>,
 }
+
+/// The kind of structure a card is, where the Structures view edits it (ATL-42): one of the
+/// image's annotations/, or an API structure of names/; `None` for any other type.
+pub fn editable(card: &TypeCard) -> Option<crate::StructureKind> {
+    if card.shape != TypeShape::Structure {
+        return None;
+    }
+    if card.from.contains("annotations/") {
+        Some(crate::StructureKind::Image)
+    } else if card.from.contains("names/") {
+        Some(crate::StructureKind::Api)
+    } else {
+        None
+    }
+}
+
+/// The words of the card's Edit structure button.
+pub const EDIT_STRUCTURE: &str = "Edit structure";
 
 /// The words of a field's line, as the card heads it: `field <name> of <structure>`.
 pub fn field_head(name: &str, structure: &str) -> String {
@@ -62,6 +83,7 @@ pub fn type_card(
     field: Option<&(String, u64)>,
 ) -> TypeCardResponse {
     let mut link = None;
+    let mut edit = None;
     let r = egui::Area::new(id)
         .order(Order::Foreground)
         .fixed_pos(pos)
@@ -71,7 +93,20 @@ pub fn type_card(
                 ui.set_width(TYPE_CARD_WIDTH);
                 ui.spacing_mut().item_spacing.y = t.gap;
                 match card {
-                    Ok(card) => link = body(ui, t, card, field),
+                    Ok(card) => {
+                        link = body(ui, t, card, field);
+                        if let Some(kind) = editable(card) {
+                            let words = match kind {
+                                crate::StructureKind::Image => {
+                                    "in Structures, this image's · annotations/"
+                                }
+                                crate::StructureKind::Api => "in Structures, API · names/",
+                            };
+                            if ui.button(EDIT_STRUCTURE).on_hover_text(words).clicked() {
+                                edit = Some(kind);
+                            }
+                        }
+                    }
                     Err(r) => {
                         ui.label(RichText::new(r.to_string()).color(t.red));
                     }
@@ -79,7 +114,11 @@ pub fn type_card(
             });
         })
         .response;
-    TypeCardResponse { rect: r.rect, link }
+    TypeCardResponse {
+        rect: r.rect,
+        link,
+        edit,
+    }
 }
 
 /// A link to the type `to`, drawn as `text`: whether it was clicked.

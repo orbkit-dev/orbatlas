@@ -71,7 +71,8 @@ Rest the pointer on a type and its **type card** opens: a structure's fields in 
 type and size, its size, and where its layout comes from (names/, annotations/, or a FreeBSD header
 laid out by the pinned clang). Rest on a field after `.` or `->` and the card shows that field: its
 type, offset, size and structure. Each type on a card is a link to its own card. A type that
-nothing describes says so.
+nothing describes says so. A structure of names/ or of this image's annotations/ has **Edit
+structure**, which opens the [Structures](structures.md) tab at it.
 
 ## Follow and Back
 
@@ -164,6 +165,12 @@ The C says what a value means where the data can tell:
   address of the image, is shown with what it points at: `/* → "a string" */`, `/* → a function */`
   or `/* → &` an address `*/`. A pointer that is a field of a structure is shown so after the
   field: `trcmem_total.name /* → "vm.ps4dev.trcmem_total" */`.
+
+- A structure of this image's annotations/ reads by its fields. Bytes no field names are shown as
+  `field_0x8`, after their offset, and an address inside an instance where no field begins as
+  `(char *)&g_trcmem_total + 0xc`: the offset's menu says where it is and what decomp printed
+  (`g_trcmem_total.field_0x8 + 4`). Once a field begins there, the C shows it by its name:
+  `sysctlnametomib(pcVar5,g_trcmem_total.mib,asStack_48)`.
 
 Each of these is display only. The token keeps its value, and its menu's head says the number and
 what the reading rests on.

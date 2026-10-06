@@ -1046,6 +1046,28 @@ impl Atlas for Cached {
         self.ask(key!("internal", function), at, move |a| a.internal(at, &f))
     }
 
+    fn image_structures(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::ImageStructures, Refusal> {
+        let f = function.clone();
+        self.ask(key!("image_structures", function), at, move |a| {
+            a.image_structures(at, &f)
+        })
+    }
+
+    fn image_structure(
+        &self,
+        at: Revision,
+        of: &atlas_api::StructureAt,
+    ) -> Result<atlas_api::ImageStructure, Refusal> {
+        let o = of.clone();
+        self.ask(key!("image_structure", of), at, move |a| {
+            a.image_structure(at, &o)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         let l = library.to_string();
         self.ask(key!("header", library), at, move |a| a.header(at, &l))

@@ -81,6 +81,68 @@ fn image_of(measured: &Value) -> Value {
     })
 }
 
+/// The field of a structure a fault at `at` of `doc` is about (ATL-42): `+0xc` for one at
+/// `structures[i].fields[j]` or at `globals[i].fields[j]` (an instance's field is its
+/// structure's), `size` for a structure's size; `None` for any other.
+fn located(doc: &Map<String, Value>, at: &str) -> Option<String> {
+    let index = |text: &str, key: &str| -> Option<usize> {
+        let rest = text.split_once(&format!("{key}["))?.1;
+        rest.split(']').next()?.parse().ok()
+    };
+    let list = |key: &str| doc.get(key).and_then(Value::as_array);
+    let structure = if at.starts_with("structures[") {
+        list("structures")?.get(index(at, "structures")?)?
+    } else if at.starts_with("globals[") {
+        let g = list("globals")?.get(index(at, "globals")?)?;
+        let ty = core::type_name(g["type"].as_str()?);
+        list("structures")?
+            .iter()
+            .find(|s| s["name"].as_str() == Some(ty))?
+    } else {
+        return None;
+    };
+    match index(at, "fields") {
+        Some(j) => {
+            let offset = structure["fields"].get(j)?["offset"].as_u64()?;
+            Some(format!("+{offset:#x}"))
+        }
+        None => at.ends_with(".size").then(|| "size".to_string()),
+    }
+}
+
+/// One change of a structure of an image's annotations/ (ATL-42), a field by its offset: what the
+/// Structures view's field table makes, each one edit.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reshape {
+    /// The field at `offset`, `size` bytes, named and typed (`None`: no type): a new one, or the
+    /// one there rewritten. `source` backs the name and the type.
+    Field {
+        offset: u64,
+        size: u64,
+        name: String,
+        ty: Option<String>,
+        source: Option<Value>,
+    },
+    /// The field at `offset` removed: its bytes a gap again.
+    Remove { offset: u64 },
+    /// The field at `offset` split at `at` (an offset of the structure inside it): it keeps its
+    /// name over the bytes before, its type dropped; the bytes after are a field `name`, backed by
+    /// `source`.
+    Split {
+        offset: u64,
+        at: u64,
+        name: String,
+        source: Option<Value>,
+    },
+    /// The field at `offset` and the one after it made one, under the first's name, over both and
+    /// the gap between them, its type dropped.
+    Merge { offset: u64 },
+    /// The structure's size.
+    Size { size: u64 },
+    /// The structure renamed, every instance and local of it with it.
+    Rename { name: String, source: Option<Value> },
+}
+
 /// One image's annotations file, as read and as edited.
 #[derive(Clone)]
 pub(crate) struct File {
@@ -180,10 +242,19 @@ impl File {
         &mut self,
         edit: impl FnOnce(&mut File) -> Result<R, Refusal>,
     ) -> Result<R, Refusal> {
-        self.annotations().map_err(Refusal)?;
+        self.checked_at(edit).map_err(|(_, r)| r)
+    }
+
+    /// As [`Self::checked`], a refusal with the field of a structure it is about where it is about
+    /// one (ATL-42): `+0xc`, the field's offset, or `size`.
+    pub fn checked_at<R>(
+        &mut self,
+        edit: impl FnOnce(&mut File) -> Result<R, Refusal>,
+    ) -> Result<R, (Option<String>, Refusal)> {
+        self.annotations().map_err(|r| (None, Refusal(r)))?;
         let mut had = self.faults();
         let (before, dirty) = (self.doc.clone(), self.dirty);
-        let out = edit(self)?;
+        let out = edit(self).map_err(|r| (None, r))?;
         let new = self.faults().into_iter().find(|f| {
             match had
                 .iter()
@@ -197,9 +268,10 @@ impl File {
             }
         });
         if let Some(f) = new {
+            let at = located(&self.doc, &f.at);
             self.doc = before;
             self.dirty = dirty;
-            return Err(Refusal(format!("{}: {}", f.code, f.message)));
+            return Err((at, Refusal(format!("{}: {}", f.code, f.message))));
         }
         self.dirty = true;
         Ok(out)
@@ -918,6 +990,226 @@ impl File {
                 _ => Err(Refusal("that field is not an object".into())),
             },
         )
+    }
+
+    // --- a structure edited as a type (ATL-42) ------------------------------------------------------
+
+    /// The structure `name` changed by `change`, held to check's rules as it is made (the
+    /// fields to every instance's measured accesses, a type to its field's size, a name once): one
+    /// edit, its message, or the refusal with the field it is about.
+    pub fn reshape(
+        &mut self,
+        structure: &str,
+        change: &Reshape,
+    ) -> Result<String, (Option<String>, Refusal)> {
+        let structure = core::type_name(structure).to_string();
+        let j = self.structure_index(&structure).ok_or_else(|| {
+            (
+                None,
+                Refusal(format!("no structure of this file is named {structure:?}")),
+            )
+        })?;
+        let at = |offset: u64| Some(format!("+{offset:#x}"));
+        let fields_of = |f: &File| -> Vec<Value> {
+            f.list("structures")[j]["fields"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        };
+        let find = |fields: &[Value], offset: u64| {
+            fields
+                .iter()
+                .position(|x| x["offset"].as_u64() == Some(offset))
+        };
+        let fields = fields_of(self);
+        let no_field = |offset: u64| {
+            (
+                at(offset),
+                Refusal(format!("{structure} has no field at +{offset:#x}")),
+            )
+        };
+        let set_fields = |f: &mut File, fields: Vec<Value>| -> Result<(), Refusal> {
+            let Some(s) = f.list_mut("structures")?[j].as_object_mut() else {
+                return Err(Refusal("that structure is not an object".into()));
+            };
+            if fields.is_empty() {
+                s.remove("fields");
+            } else {
+                s.insert("fields".into(), Value::Array(fields));
+            }
+            Ok(())
+        };
+        let ordered = |mut fields: Vec<Value>| {
+            fields.sort_by_key(|x| x["offset"].as_u64().unwrap_or(u64::MAX));
+            fields
+        };
+        match change {
+            Reshape::Field {
+                offset,
+                size,
+                name,
+                ty,
+                source,
+            } => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return Err((at(*offset), Refusal("bad-name: a field is named".into())));
+                }
+                if *size == 0 {
+                    return Err((
+                        at(*offset),
+                        Refusal("bad-offset: a field is one byte at least".into()),
+                    ));
+                }
+                let ty = ty.as_deref().map(str::trim).filter(|t| !t.is_empty());
+                let mut fields = fields;
+                let mut e = match find(&fields, *offset) {
+                    Some(k) => fields.remove(k).as_object().cloned().unwrap_or_default(),
+                    None => Map::new(),
+                };
+                e.insert("offset".into(), json!(offset));
+                e.insert("size".into(), json!(size));
+                if e.get("name").and_then(Value::as_str) != Some(name) {
+                    e.insert("name".into(), json!(name));
+                    crate::unsource(&mut e, &[json!("name")]);
+                }
+                if e.get("type").and_then(Value::as_str) != ty {
+                    match ty {
+                        Some(t) => e.insert("type".into(), json!(t)),
+                        None => e.remove("type"),
+                    };
+                    crate::unsource(&mut e, &[json!("type")]);
+                }
+                if let Some(mut source) = source.clone() {
+                    let mut parts = vec![json!("name")];
+                    if ty.is_some() {
+                        parts.push(json!("type"));
+                    }
+                    source["for"] = Value::Array(parts);
+                    crate::put_source(&mut e, source);
+                }
+                fields.push(Value::Object(e));
+                let fields = ordered(fields);
+                self.checked_at(|f| set_fields(f, fields))?;
+                Ok(match ty {
+                    Some(t) => format!("{structure}.{name} at +{offset:#x}, {size} byte(s), {t}"),
+                    None => format!("{structure}.{name} at +{offset:#x}, {size} byte(s)"),
+                })
+            }
+            Reshape::Remove { offset } => {
+                let mut fields = fields;
+                let k = find(&fields, *offset).ok_or_else(|| no_field(*offset))?;
+                let gone = fields.remove(k);
+                self.checked_at(|f| set_fields(f, fields))?;
+                Ok(format!(
+                    "{structure}.{} removed: +{offset:#x} is a gap again",
+                    gone["name"].as_str().unwrap_or("?")
+                ))
+            }
+            Reshape::Split {
+                offset,
+                at: cut,
+                name,
+                source,
+            } => {
+                let mut fields = fields;
+                let k = find(&fields, *offset).ok_or_else(|| no_field(*offset))?;
+                let size = fields[k]["size"].as_u64().unwrap_or(0);
+                if *cut <= *offset || *cut >= offset + size {
+                    return Err((
+                        at(*offset),
+                        Refusal(format!(
+                            "a split is inside the field: +{:#x} to +{:#x}",
+                            offset + 1,
+                            offset + size.max(1) - 1
+                        )),
+                    ));
+                }
+                let name = name.trim();
+                if let Some(first) = fields[k].as_object_mut() {
+                    first.insert("size".into(), json!(cut - offset));
+                    first.remove("type");
+                    crate::unsource(first, &[json!("type")]);
+                }
+                let mut rest = Map::new();
+                rest.insert("offset".into(), json!(cut));
+                rest.insert("size".into(), json!(offset + size - cut));
+                rest.insert("name".into(), json!(name));
+                if let Some(mut source) = source.clone() {
+                    source["for"] = json!(["name"]);
+                    crate::put_source(&mut rest, source);
+                }
+                fields.insert(k + 1, Value::Object(rest));
+                self.checked_at(|f| set_fields(f, fields))?;
+                Ok(format!(
+                    "{structure}: the field at +{offset:#x} split at +{cut:#x}, the rest {name}"
+                ))
+            }
+            Reshape::Merge { offset } => {
+                let mut fields = fields;
+                let k = find(&fields, *offset).ok_or_else(|| no_field(*offset))?;
+                if k + 1 >= fields.len() {
+                    return Err((
+                        at(*offset),
+                        Refusal("no field after it to merge with".into()),
+                    ));
+                }
+                let next = fields.remove(k + 1);
+                let end = next["offset"].as_u64().unwrap_or(0) + next["size"].as_u64().unwrap_or(0);
+                let name = fields[k]["name"].as_str().unwrap_or("?").to_string();
+                if let Some(first) = fields[k].as_object_mut() {
+                    first.insert("size".into(), json!(end - offset));
+                    first.remove("type");
+                    crate::unsource(first, &[json!("type")]);
+                }
+                self.checked_at(|f| set_fields(f, fields))?;
+                Ok(format!(
+                    "{structure}.{name} and {} made one, +{offset:#x} to +{end:#x}",
+                    next["name"].as_str().unwrap_or("?")
+                ))
+            }
+            Reshape::Size { size } => {
+                if *size == 0 {
+                    return Err((
+                        Some("size".into()),
+                        Refusal("bad-size: a structure is one byte at least".into()),
+                    ));
+                }
+                self.checked_at(|f| {
+                    if let Some(s) = f.list_mut("structures")?[j].as_object_mut() {
+                        s.insert("size".into(), json!(size));
+                    }
+                    Ok(())
+                })
+                .map_err(|(at, r)| (at.or(Some("size".into())), r))?;
+                Ok(format!("{structure} is {size} ({size:#x}) bytes"))
+            }
+            Reshape::Rename { name, source } => {
+                let name = core::type_name(name).to_string();
+                if name != structure && self.structure_index(&name).is_some() {
+                    return Err((
+                        Some("name".into()),
+                        Refusal(format!(
+                            "duplicate: {name} is a structure of this file already"
+                        )),
+                    ));
+                }
+                self.checked_at(|f| {
+                    if name != structure {
+                        f.rename_structure(&structure, &name)?;
+                    }
+                    if let (Some(mut source), Some(Value::Object(s))) =
+                        (source.clone(), f.list_mut("structures")?.get_mut(j))
+                    {
+                        source["for"] = json!(["structure"]);
+                        crate::put_source(s, source);
+                    }
+                    Ok(())
+                })
+                .map_err(|(at, r)| (at.or(Some("name".into())), r))?;
+                Ok(format!("{structure} named {name}"))
+            }
+        }
     }
 
     // --- saving ----------------------------------------------------------------------------------

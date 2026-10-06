@@ -233,6 +233,18 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         ],
     };
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
+    // ATL-42: the image's structures, asked by the first function recorded, and each one's table.
+    if let Some(first) = whole().first() {
+        q.image_structures.push(first.clone());
+        if let Ok(l) = a.image_structures(a.revision(), first) {
+            for s in l.structures {
+                q.structure_tables.push(atlas_api::StructureAt {
+                    function: first.clone(),
+                    name: s.name,
+                });
+            }
+        }
+    }
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
     // ATL-12: Regenerate, which fails here (no image of the store's system/common/lib exports
@@ -1191,7 +1203,84 @@ fn annotation_commands(
             source: data("0x8a4"),
         });
     }
+    structure_commands(r, add);
     Ok(())
+}
+
+/// ATL-42: the edits of an image's structure, each of every kind, each asked of tiny as it is: a
+/// field removed, rewritten, split, merged, its size and its name; the controls refused at their
+/// field (a name twice, a type that does not fill its field, a field past the size); and every
+/// proposal of a gap taken.
+fn structure_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
+    use atlas_api::StructureChange as C;
+    for (at, table) in &r.structures.tables {
+        let Ok(t) = table else { continue };
+        let edit = |change: C| Edit::Restructure {
+            function: at.function.clone(),
+            structure: at.name.clone(),
+            change,
+        };
+        let fields: Vec<&atlas_api::FieldRow> =
+            t.rows.iter().filter(|r| r.name.is_some()).collect();
+        for p in t.rows.iter().flat_map(|r| &r.proposals) {
+            add(p.edit.clone());
+        }
+        let (Some(first), Some(last)) = (fields.first(), fields.last()) else {
+            continue;
+        };
+        let name = |f: &atlas_api::FieldRow| f.name.clone().unwrap_or_default();
+        let at_last = t.reading(last.offset, last.size);
+        add(edit(C::Remove {
+            offset: last.offset,
+        }));
+        add(edit(C::Field {
+            offset: last.offset,
+            size: last.size,
+            name: typed::FIELD.into(),
+            ty: last.ty.clone(),
+            source: at_last.clone(),
+        }));
+        // The controls: a name twice, a type that does not fill its field, a field past the end.
+        add(edit(C::Field {
+            offset: last.offset,
+            size: last.size,
+            name: name(first),
+            ty: last.ty.clone(),
+            source: at_last.clone(),
+        }));
+        add(edit(C::Field {
+            offset: last.offset,
+            size: last.size,
+            name: name(last),
+            ty: Some(format!("uint8_t [{}]", last.size + 1)),
+            source: at_last.clone(),
+        }));
+        add(edit(C::Field {
+            offset: t.size,
+            size: 4,
+            name: typed::FIELD.into(),
+            ty: None,
+            source: t.reading(t.size, 4),
+        }));
+        if first.size > 1 {
+            add(edit(C::Split {
+                offset: first.offset,
+                at: first.offset + first.size / 2,
+                name: format!("field_{:#x}", first.offset + first.size / 2),
+                source: t.reading(first.offset + first.size / 2, 1),
+            }));
+        }
+        if fields.len() > 1 {
+            add(edit(C::Merge {
+                offset: first.offset,
+            }));
+        }
+        add(edit(C::Size { size: t.size + 8 }));
+        add(edit(C::Rename {
+            name: format!("{}{}", at.name, typed::RENAMED),
+            source: t.reading(0, t.size),
+        }));
+    }
 }
 
 /// Every edit of a set (ATL-2.6): of the set the project holds, and a new one.

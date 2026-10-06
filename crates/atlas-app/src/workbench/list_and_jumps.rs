@@ -666,6 +666,15 @@ impl Workbench {
                     // ATL-16: an object exported or imported is named by its NID in names/; any
                     // other datum in annotations/, this image only (decision-38).
                     let (head, detail) = match &t.said {
+                        // ATL-42: an offset into a person's instance where no field begins.
+                        _ if t.reading.is_some() => (
+                            format!(
+                                "{} · {}",
+                                t.text,
+                                t.reading.as_ref().map_or("", |r| r.words.as_str())
+                            ),
+                            "a field of the structure there, in annotations/ (this image only)",
+                        ),
                         Some(atlas_decomp::c::Said::Object { .. }) => (
                             format!("{} · a data object", t.text),
                             "a variable or a field of a structure: an exported or imported                              object by its NID in names/",

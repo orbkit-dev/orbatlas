@@ -529,6 +529,15 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         text: "atlas_member".into(),
         source: read.clone(),
     }));
+    // ATL-42: a structure of the image's annotations/ changed: its size (refused where the image
+    // has none of that name, which is an answer too).
+    plans.push(plan(Edit::Restructure {
+        function: function.clone(),
+        structure: typed::IMAGE_STRUCTURE.into(),
+        change: atlas_api::StructureChange::Size {
+            size: typed::IMAGE_STRUCTURE_SIZE,
+        },
+    }));
     // ATL-16: libkernel's exported __stack_chk_guard, which sceKernelGetCompiledSdkVersion's
     // canary reads, named in names/ by its NID.
     plans.push(plan(Edit::Object {

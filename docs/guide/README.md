@@ -23,7 +23,8 @@ binaries. Your own project looks the same, with your libraries in it.
 6. [The evidence](evidence.md): what a step, a token or a prototype rests on.
 7. [The manual and FreeBSD's page](manual.md).
 8. [The header and the live preview](header.md).
-9. [Layouts and module state](layouts.md): structures and the module's own data.
+9. [Structures and module state](structures.md): the API structures, this image's structures, and
+   the module's own data.
 10. [Constants](constants.md): the values callers pass, sets, and binding them.
 11. [Globals](globals.md): Name it, and the names proposed from the code.
 12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/.
@@ -37,7 +38,7 @@ binaries. Your own project looks the same, with your libraries in it.
 The window is a set of dockable tabs. The default layout puts these tabs on screen:
 
 - **left**: Functions, with Module state behind it;
-- **centre**: the C, with Project, Layouts and Constants behind it;
+- **centre**: the C, with Project, Structures and Constants behind it;
 - **right, top**: Manual, with Steps and FreeBSD's page behind it;
 - **right, bottom**: Evidence.
 

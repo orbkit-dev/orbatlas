@@ -46,6 +46,14 @@ pub fn has(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
     h.query_all_by_label(label).next().is_some()
 }
 
+/// The value of the text box labelled `label`, where one is drawn.
+pub fn value_of(h: &Harness<'_, AtlasUi>, label: &str) -> Option<String> {
+    use egui_kittest::kittest::Queryable;
+    h.query_all_by_role_and_label(egui::accesskit::Role::TextInput, label)
+        .next()
+        .and_then(|n| n.value())
+}
+
 pub fn right_click(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_label(label)
         .next()

@@ -1,0 +1,164 @@
+//! ATL-42: the Structures view's side of an image's structures (annotations/, this image only, a
+//! reading aid that reaches no header): each listed with its size and its instances, one shown as
+//! a field table over its bytes, every gap with the fields its measured accesses propose, and every
+//! change of it one edit ([`crate::Edit::Restructure`]).
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Edit, FunctionId, Instance, Source};
+
+/// A structure of an image's annotations/, by its name; the image is the one `function` is in.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct StructureAt {
+    pub function: FunctionId,
+    pub name: String,
+}
+
+/// The structures of the image `function` is in, as its annotations/ defines them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageStructures {
+    pub function: FunctionId,
+    /// Where they are saved: `annotations/<platform>/<firmware>/<library>.yaml`.
+    pub path: String,
+    pub structures: Vec<ImageStructureRow>,
+}
+
+/// One structure of the list: its name, its size, how many fields it names and how many globals
+/// are instances of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageStructureRow {
+    pub name: String,
+    pub size: u64,
+    pub fields: usize,
+    pub instances: usize,
+}
+
+/// One structure of an image as the field table shows it: its rows in the order of their offsets,
+/// a field or a gap each, its instances, and what the check says of it now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageStructure {
+    pub at: StructureAt,
+    pub size: u64,
+    /// Where it is saved.
+    pub path: String,
+    /// The image it is of, as a reading of it names it: `libkernel.sprx`.
+    pub image: String,
+    pub rows: Vec<FieldRow>,
+    pub instances: Vec<Instance>,
+    /// The check's contradictions of the structure, each with the field it is about (`+0xc`) or
+    /// `None` for the whole.
+    pub faults: Vec<StructureFault>,
+}
+
+impl ImageStructure {
+    /// The source a field typed at `[offset, offset + size)` is written with where nothing better
+    /// is offered: a reading of the image at the first measured access there, else at its first
+    /// instance's address there, else at the offset.
+    pub fn reading(&self, offset: u64, size: u64) -> Source {
+        let first = self
+            .rows
+            .iter()
+            .flat_map(|r| &r.accesses)
+            .filter(|a| a.offset >= offset && a.offset < offset + size.max(1))
+            .map(|a| a.at)
+            .min();
+        let at = first.unwrap_or_else(|| self.instances.first().map_or(0, |i| i.at) + offset);
+        Source::Reading {
+            image: self.image.clone(),
+            at: format!("{at:#x}"),
+        }
+    }
+}
+
+/// A row of a field table: a field, or a gap no field names (`name` `None`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldRow {
+    pub offset: u64,
+    pub size: u64,
+    pub name: Option<String>,
+    /// Its type, an array's count after it (`int [11]`); `None` where none is given.
+    pub ty: Option<String>,
+    /// Whether every part of it is backed by a source.
+    pub sourced: bool,
+    /// The measured accesses to it, by every instance.
+    pub accesses: Vec<FieldAccess>,
+    /// For a gap: the fields its accesses propose, each taken in one edit.
+    pub proposals: Vec<FieldProposal>,
+}
+
+impl FieldRow {
+    pub fn is_gap(&self) -> bool {
+        self.name.is_none()
+    }
+
+    /// `+0xc`, the key a refusal names it by.
+    pub fn key(&self) -> String {
+        format!("+{:#x}", self.offset)
+    }
+}
+
+/// A measured access to a field of a structure, through one of its instances.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldAccess {
+    /// Its offset in the structure, and its width (`None`: an address taken).
+    pub offset: u64,
+    pub width: Option<u64>,
+    /// `read`, `write`, `address`.
+    pub access: String,
+    /// The function making it, by its name, and the instruction.
+    pub function: String,
+    pub at: u64,
+    /// The instance it is to.
+    pub instance: String,
+}
+
+/// A field a gap's accesses propose: where, how wide, its name and type, the fact it rests on and
+/// the edit that takes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldProposal {
+    pub offset: u64,
+    pub size: u64,
+    pub name: String,
+    pub ty: Option<String>,
+    pub fact: String,
+    pub edit: Edit,
+}
+
+/// A contradiction of a structure, by the field it is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureFault {
+    pub field: Option<String>,
+    pub code: String,
+    pub message: String,
+}
+
+/// One change of a structure of an image's annotations/, a field by its offset (ATL-42).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case")]
+pub enum StructureChange {
+    /// The field at `offset`, `size` bytes, its name and its type (`None`: no type, an array as
+    /// `int [11]`): a new one, or the one at `offset` rewritten.
+    Field {
+        offset: u64,
+        size: u64,
+        name: String,
+        ty: Option<String>,
+        source: Source,
+    },
+    /// The field at `offset` removed: a gap again.
+    Remove { offset: u64 },
+    /// The field at `offset` split at `at`: it keeps its name before, its type dropped; the rest is
+    /// a field `name`.
+    Split {
+        offset: u64,
+        at: u64,
+        name: String,
+        source: Source,
+    },
+    /// The field at `offset` and the one after it made one, under the first's name.
+    Merge { offset: u64 },
+    /// The structure's size in bytes.
+    Size { size: u64 },
+    /// The structure renamed, every instance of it with it.
+    Rename { name: String, source: Source },
+}

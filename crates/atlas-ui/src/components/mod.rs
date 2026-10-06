@@ -3,6 +3,7 @@
 pub mod call_card;
 pub mod code_line;
 pub mod dialog;
+pub mod field_table;
 pub mod pill;
 pub mod source_form;
 pub mod step_row;
@@ -12,6 +13,7 @@ pub mod type_card;
 pub use call_card::call_card;
 pub use code_line::{code_line, token, LineEvents, TokenLook};
 pub use dialog::{dialog, DialogResponse};
+pub use field_table::{field_table, FieldTable, TableAction, TableDraft, TableKind, TableRow};
 pub use pill::{badge, chip, Tone};
 pub use source_form::{source_chip, source_kind, SourceChoice, SourceFormState, TAKE_LINE};
 pub use step_row::step_row;

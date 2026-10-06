@@ -58,6 +58,9 @@ pub struct Questions {
     pub summaries: Vec<FunctionId>,
     /// ATL-39: the unexported functions whose Name dialog.
     pub internals: Vec<FunctionId>,
+    /// ATL-42: the images whose structures (by a function of each), and each structure's table.
+    pub image_structures: Vec<FunctionId>,
+    pub structure_tables: Vec<atlas_api::StructureAt>,
     /// ATL-12: the jobs, each started of a fresh Atlas after the commands, in order.
     pub jobs: Vec<Job>,
     /// ATL-17: the libraries whose headers, the site's paths and the functions whose address.
@@ -137,6 +140,8 @@ impl Questions {
             types: keys(&c.types),
             summaries: keys(&c.summaries),
             internals: keys(&c.internals),
+            image_structures: keys(&r.structures.lists),
+            structure_tables: keys(&r.structures.tables),
             jobs: keys(&r.jobs),
             preview_headers: keys(&r.previews.headers),
             preview_pages: keys(&r.previews.pages),
@@ -425,6 +430,16 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.internals {
         c.internals.push((k.clone(), a.internal(at, k)));
+    }
+    for k in &q.image_structures {
+        r.structures
+            .lists
+            .push((k.clone(), a.image_structures(at, k)));
+    }
+    for k in &q.structure_tables {
+        r.structures
+            .tables
+            .push((k.clone(), a.image_structure(at, k)));
     }
     let p = &mut r.previews;
     for k in &q.preview_headers {

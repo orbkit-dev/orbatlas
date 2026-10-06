@@ -30,7 +30,7 @@ fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
     app.dock = egui_dock::DockState::new(vec![tab]);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
-    if tab == Tab::Layouts {
+    if tab == Tab::Structures {
         click(&mut h, "TinyObject");
     }
     h
@@ -82,7 +82,7 @@ const UNSURE: &str = "unsure: a doubt to come back to";
 
 #[test]
 fn a_structure_is_judged_ready_in_its_ready_step_and_undone() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "ready");
     // Control: not ready before it is ticked.
     assert!(!layout(&h, BOUND).ready);
@@ -116,7 +116,7 @@ fn a_structure_is_judged_ready_in_its_ready_step_and_undone() {
 
 #[test]
 fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "ready");
     let before = revision(&h);
     click(&mut h, UNSURE);
@@ -124,7 +124,7 @@ fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
     assert!(layout(&h, BOUND).unsure);
     // Control: a layout no structure is bound to is refused, and nothing changes.
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
-    app.dock = egui_dock::DockState::new(vec![Tab::Layouts]);
+    app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
     app.sel.layout = Some("libSceTiny:MJ0kZzetO8g:arg0".into());
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
@@ -137,7 +137,7 @@ fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
 
 #[test]
 fn a_field_is_removed_from_its_step() {
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "bytes +0..+4");
     let fields = layout(&h, BOUND).fields.len();
     let before = revision(&h);
@@ -146,7 +146,7 @@ fn a_field_is_removed_from_its_step() {
     assert_eq!(h.state().status.as_deref(), Some("field 0 removed"));
     assert_eq!(layout(&h, BOUND).fields.len(), fields - 1);
     // Control: the size step is a measurement's, no field is at it, and nothing is offered.
-    let mut h = open(tiny(), Tab::Layouts);
+    let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "size");
     assert!(!has_button(&h, "Remove the field"));
 }
@@ -186,7 +186,7 @@ fn proposed() -> Recording {
 
 #[test]
 fn freebsd_s_layout_is_shown_and_taken_with_its_sources() {
-    let mut h = open(proposed(), Tab::Layouts);
+    let mut h = open(proposed(), Tab::Structures);
     assert!(has(
         &h,
         "FreeBSD proposes struct tiny_bsd (sys/sys/tiny.h:10 at FreeBSD 11)"
@@ -199,7 +199,7 @@ fn freebsd_s_layout_is_shown_and_taken_with_its_sources() {
     assert_eq!(names, vec!["tb_mode", "tb_handle"]);
     assert!(l.fields.iter().all(|f| f.cited[0].kind == "freebsd"));
     // Control: tiny's own recording proposes nothing, so nothing is offered to take.
-    let h = open(tiny(), Tab::Layouts);
+    let h = open(tiny(), Tab::Structures);
     assert!(!has_button(&h, "Take FreeBSD's struct tiny_bsd"));
 }
 

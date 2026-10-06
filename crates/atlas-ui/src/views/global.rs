@@ -49,7 +49,13 @@ pub struct GlobalDialog {
     /// The source of every part written, asked once.
     pub source: SourceChoice,
     pub refusal: Option<Refusal>,
+    /// Edit the structure clicked (ATL-42): the structure laid here, which the Structures view
+    /// opens at.
+    pub edit_structure: Option<String>,
 }
+
+/// The words of the dialog's button that opens the Structures view at the structure laid there.
+pub const EDIT_THE_STRUCTURE: &str = "Edit the structure";
 
 fn field(ui: &mut Ui, label: &str, text: &mut String, salt: &str) -> egui::Response {
     let r = ui.add(
@@ -162,6 +168,7 @@ impl GlobalDialog {
             proposal,
             against,
             refusal: None,
+            edit_structure: None,
         }
     }
 
@@ -247,6 +254,28 @@ impl GlobalDialog {
                         return out;
                     }
                     ui.separator();
+                }
+                // ATL-42: a structure laid here is edited whole in the Structures view.
+                if let Some(s) = &p.structure {
+                    let mut edit = false;
+                    ui.horizontal_wrapped(|ui| {
+                        edit = ui
+                            .button(EDIT_THE_STRUCTURE)
+                            .on_hover_text("its fields, its gaps and what they propose")
+                            .clicked();
+                        ui.label(
+                            RichText::new(format!(
+                                "{s}: every field, gap and instance, in Structures · this \
+                                 image's"
+                            ))
+                            .size(t.small)
+                            .color(t.dim),
+                        );
+                    });
+                    if edit {
+                        self.edit_structure = Some(s.clone());
+                        return Outcome::Close;
+                    }
                 }
                 ui.label(RichText::new("What is it?").color(t.muted));
                 let width = self.width();

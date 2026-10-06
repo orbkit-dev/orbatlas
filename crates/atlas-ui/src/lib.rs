@@ -24,9 +24,10 @@ use views::constants::{ConstantsView, ValuesRows};
 use views::function::FunctionView;
 use views::functions::FunctionsView;
 use views::jobs::{Form, JobsView};
-use views::layouts::{LayoutsView, RangesView};
+use views::layouts::RangesView;
 use views::manual::ManualView;
 use views::project::{ProjectAction, ProjectView};
+use views::structures::StructuresView;
 
 /// The key the layout is saved under, per viewer, by eframe's storage.
 pub const LAYOUT_KEY: &str = "atlas-layout";
@@ -42,6 +43,12 @@ pub struct Selection {
     pub token: Option<TokenAt>,
     /// An API structure, by its layout key (ATL-2.5).
     pub layout: Option<String>,
+    /// A structure of the image's annotations/, by its name (ATL-42).
+    pub image_structure: Option<String>,
+    /// Which of the two the Structures view shows (ATL-42).
+    pub structures: StructureKind,
+    /// The Structures view asked to be shown, by a type card's Edit structure or by Name it.
+    pub show_structures: bool,
     /// A range of module state, `[start, end)`.
     pub range: Option<(u64, u64)>,
     /// The step of the function selected, where one is; else its current step is shown.
@@ -51,6 +58,31 @@ pub struct Selection {
     /// The line of the code view the selected token is on (ATL-2.9): what a source form's "the
     /// line selected in the code view" takes its address from.
     pub line: Option<LineAt>,
+}
+
+/// The two kinds of structure the Structures view shows, never one (ATL-42): an API structure of
+/// names/, measured, in the headers; a structure of the image's annotations/, a reading aid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StructureKind {
+    #[default]
+    Api,
+    Image,
+}
+
+impl Selection {
+    /// The Structures view asked to show the image's structure `name`.
+    pub fn edit_image_structure(&mut self, name: &str) {
+        self.image_structure = Some(name.to_string());
+        self.structures = StructureKind::Image;
+        self.show_structures = true;
+    }
+
+    /// The Structures view asked to show the API structure whose layout key is `key`.
+    pub fn edit_api_structure(&mut self, key: &str) {
+        self.layout = Some(key.to_string());
+        self.structures = StructureKind::Api;
+        self.show_structures = true;
+    }
 }
 
 /// A line of the code view: the function, the reading it is a line of, the line, and its
@@ -71,7 +103,10 @@ pub enum Tab {
     Steps,
     Evidence,
     Manual,
-    Layouts,
+    /// The structures (ATL-42): the API structures and this image's, in two sections. A dock saved
+    /// before it named this tab `Layouts`.
+    #[serde(alias = "Layouts")]
+    Structures,
     ModuleState,
     Constants,
     Freebsd,
@@ -87,7 +122,7 @@ impl Tab {
         Tab::Code,
         Tab::Evidence,
         Tab::Manual,
-        Tab::Layouts,
+        Tab::Structures,
         Tab::ModuleState,
         Tab::Constants,
         Tab::Freebsd,
@@ -107,7 +142,7 @@ impl Tab {
             Tab::Steps => "Steps",
             Tab::Evidence => "Evidence",
             Tab::Manual => "Manual",
-            Tab::Layouts => "Layouts",
+            Tab::Structures => "Structures",
             Tab::ModuleState => "Module state",
             Tab::Constants => "Constants",
             Tab::Freebsd => "FreeBSD's page",
@@ -124,7 +159,7 @@ impl Tab {
             Tab::Steps => "view.steps",
             Tab::Evidence => "view.evidence",
             Tab::Manual => "view.manual",
-            Tab::Layouts => "view.layouts",
+            Tab::Structures => "view.structures",
             Tab::ModuleState => "view.module_state",
             Tab::Constants => "view.constants",
             Tab::Freebsd => "view.freebsd",
@@ -136,11 +171,16 @@ impl Tab {
 
 /// The default layout, a suggestion and not a constraint, the one the owner works in (ATL-32):
 /// the functions with the module state behind them in a column on the left (0.212 of the width);
-/// the C in the centre (0.576 of the rest) with the project, the layouts and the constants behind
+/// the C in the centre (0.576 of the rest) with the project, the structures and the constants behind
 /// it; on the right the manual with the steps and FreeBSD's page behind it, over the evidence
 /// (0.635 of the column's height). The header is not in it; the View menu opens it beside the C.
 pub fn default_layout() -> DockState<Tab> {
-    let mut dock = DockState::new(vec![Tab::Code, Tab::Project, Tab::Layouts, Tab::Constants]);
+    let mut dock = DockState::new(vec![
+        Tab::Code,
+        Tab::Project,
+        Tab::Structures,
+        Tab::Constants,
+    ]);
     let tree = dock.main_surface_mut();
     let [centre, _] = tree.split_left(
         NodeIndex::root(),
@@ -204,7 +244,7 @@ pub struct AtlasUi {
     pub functions: FunctionsView,
     pub function: FunctionView,
     pub manual: ManualView,
-    pub layouts: LayoutsView,
+    pub structures: StructuresView,
     pub ranges: RangesView,
     pub constants: ConstantsView,
     pub values: ValuesRows,
@@ -320,7 +360,7 @@ impl AtlasUi {
                 name: "unlink".into(),
                 section: "2".into(),
             }),
-            layouts: LayoutsView::default(),
+            structures: StructuresView::default(),
             ranges: RangesView::default(),
             constants: ConstantsView::default(),
             values: ValuesRows::default(),
@@ -793,7 +833,7 @@ impl AtlasUi {
             functions: &mut self.functions,
             function: &mut self.function,
             manual: &mut self.manual,
-            layouts: &mut self.layouts,
+            structures: &mut self.structures,
             ranges: &mut self.ranges,
             constants: &mut self.constants,
             values: &mut self.values,
@@ -844,6 +884,10 @@ impl AtlasUi {
         }
         if let Some(library) = self.functions.open.take() {
             self.opening = Some(library);
+        }
+        // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it.
+        if std::mem::take(&mut self.sel.show_structures) {
+            self.show_tab(Tab::Structures);
         }
         // Asked now, so an answer kept shows this frame; one still loading repaints the window
         // when it arrives.
@@ -1040,7 +1084,7 @@ struct Viewer<'a> {
     functions: &'a mut FunctionsView,
     function: &'a mut FunctionView,
     manual: &'a mut ManualView,
-    layouts: &'a mut LayoutsView,
+    structures: &'a mut StructuresView,
     ranges: &'a mut RangesView,
     constants: &'a mut ConstantsView,
     values: &'a mut ValuesRows,
@@ -1116,7 +1160,7 @@ impl Viewer<'_> {
                 Tab::Project => {
                     *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
                 }
-                Tab::Layouts => self.layouts.ui(ui, t, self.atlas, self.sel, self.status),
+                Tab::Structures => self.structures.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::Constants => self.constants.ui(ui, t, self.atlas, self.sel, self.status),
             });

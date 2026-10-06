@@ -1,0 +1,655 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-42: an image's structures (annotations/, decision-38) as the Structures view's field table
+//! shows them, and each change of one, one edit. A structure is a type: its rows are its fields
+//! and the gaps between them, each with the measured accesses every instance of it has there; a
+//! gap proposes the fields its accesses begin, and a field whose address a function passes to a
+//! parameter of a known prototype that parameter's type, an array where the gap holds several.
+
+use std::collections::BTreeMap;
+
+use atlas_choices::annotations::{Annotations, ImageStructure};
+use atlas_decomp::effects::{self, Effects, Value as Seen};
+use atlas_decomp::listing::Jump;
+use serde::Serialize;
+
+use super::{Shown, Workbench};
+use crate::annotations::Reshape;
+use crate::source_form::FieldRefusal;
+
+/// A row of a structure's field table: a field, or a gap no field names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Row {
+    pub offset: u64,
+    pub size: u64,
+    /// `None` for a gap.
+    pub name: Option<String>,
+    pub ty: Option<String>,
+    pub sourced: bool,
+    pub accesses: Vec<RowAccess>,
+    pub proposals: Vec<FieldProposal>,
+}
+
+/// A measured access to a structure, through one of its instances: its offset in the structure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RowAccess {
+    pub offset: u64,
+    pub width: Option<u64>,
+    pub access: String,
+    pub function: u64,
+    pub name: String,
+    pub at: u64,
+    pub instance: String,
+    /// The address it touches.
+    pub address: u64,
+}
+
+/// A field a gap's accesses propose, the fact it rests on, and the reading it is taken with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldProposal {
+    pub offset: u64,
+    pub size: u64,
+    pub name: String,
+    pub ty: Option<String>,
+    pub fact: String,
+    pub image: String,
+    pub at: u64,
+}
+
+/// One structure of the image shown, as its field table shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StructureView {
+    pub name: String,
+    pub size: u64,
+    pub path: String,
+    /// The image, as a reading names it.
+    pub image: String,
+    pub rows: Vec<Row>,
+    /// Each instance: its name, its first byte, its count.
+    pub instances: Vec<(String, u64, u64)>,
+    /// What the check says of it: the field it is about (`+0xc`), the code, the message.
+    pub faults: Vec<(Option<String>, String, String)>,
+}
+
+/// A change as the workbench takes it: [`Reshape`] with its sources as picks of the source form.
+pub enum Change {
+    Field {
+        offset: u64,
+        size: u64,
+        name: String,
+        ty: Option<String>,
+        pick: serde_json::Map<String, serde_json::Value>,
+    },
+    Remove {
+        offset: u64,
+    },
+    Split {
+        offset: u64,
+        at: u64,
+        name: String,
+        pick: serde_json::Map<String, serde_json::Value>,
+    },
+    Merge {
+        offset: u64,
+    },
+    Size {
+        size: u64,
+    },
+    Rename {
+        name: String,
+        pick: serde_json::Map<String, serde_json::Value>,
+    },
+}
+
+/// The image's structures: the file's path, and each structure's name, size, fields and instances.
+pub type Listed = (String, Vec<(String, u64, usize, usize)>);
+
+/// Each address of a structure taken and passed to a call, by `(address, the access's
+/// instruction)`: the callee's name, the call, the parameter's type and name.
+type Passed = BTreeMap<(u64, u64), (String, u64, String, String)>;
+
+/// The name a field proposed at `offset` takes where nothing names it better: what the C shows of
+/// its bytes before it is named (`field_0x8`).
+pub fn offset_name(offset: u64) -> String {
+    format!("field_{offset:#x}")
+}
+
+/// The element type a pointer parameter's type points at, `const` dropped: `int` of `int *`;
+/// `None` for a type that is no pointer, or a pointer to `void` or to a pointer of nothing known.
+pub fn pointee(ty: &str) -> Option<String> {
+    let t = ty.trim().strip_suffix('*')?.trim();
+    let t = atlas_shared::types::collapse(&atlas_shared::types::without_qualifiers(t));
+    (!t.is_empty() && t != "void").then_some(t)
+}
+
+/// The name a pointer parameter proposes for what it points at: its own, a trailing `p` (the C
+/// habit of `mibp`, `sizep`) dropped.
+pub fn pointee_name(param: &str) -> String {
+    match param.strip_suffix('p') {
+        Some(n) if n.len() > 1 && !n.ends_with('_') => n.to_string(),
+        _ => param.to_string(),
+    }
+}
+
+impl Workbench {
+    /// The structures of the image shown's annotations/: each with its size, how many fields it
+    /// names and how many globals are instances of it; and the file's path.
+    pub fn image_structures(&self) -> Result<Listed, String> {
+        let file = self
+            .session
+            .shown_file()
+            .ok_or("no annotations file is open for the image shown")?;
+        let path = file.path.as_path().display().to_string();
+        let a = file.annotations()?;
+        Ok((
+            path,
+            a.structures
+                .iter()
+                .map(|s| {
+                    let n = a
+                        .globals
+                        .iter()
+                        .filter(|g| !g.scalar && g.structure == s.name)
+                        .count();
+                    (s.name.clone(), s.size, s.fields.len(), n)
+                })
+                .collect(),
+        ))
+    }
+
+    /// The structure `name` of the image shown as its field table shows it (see the module).
+    pub fn image_structure(&self, shown: &Shown, name: &str) -> Result<StructureView, String> {
+        let file = self
+            .session
+            .shown_file()
+            .ok_or("no annotations file is open for the image shown")?;
+        let path = file.path.as_path().display().to_string();
+        let a = file.annotations()?;
+        let s = a
+            .structure(name)
+            .ok_or_else(|| format!("no structure of {path} is named {name:?}"))?
+            .clone();
+        let measured = self.session.shown_measured()?.clone();
+        let accesses = self.structure_accesses(&a, &s, &measured);
+        let doc = &file.doc;
+        let entry = doc
+            .get("structures")
+            .and_then(|v| v.as_array())
+            .and_then(|l| l.iter().find(|e| e["name"].as_str() == Some(&s.name)))
+            .cloned()
+            .unwrap_or_default();
+        let sourced = |offset: u64| {
+            let field = entry["fields"]
+                .as_array()
+                .and_then(|f| f.iter().find(|x| x["offset"].as_u64() == Some(offset)));
+            field.is_some_and(|f| {
+                let backed = atlas_choices::names::backed_parts("field", f);
+                backed.contains("name") && (f.get("type").is_none() || backed.contains("type"))
+            })
+        };
+        let mut rows = Vec::new();
+        let mut cursor = 0;
+        let touching = |lo: u64, hi: u64| -> Vec<RowAccess> {
+            accesses
+                .iter()
+                .filter(|x| x.offset < hi && lo < x.offset + x.width.unwrap_or(1).max(1))
+                .cloned()
+                .collect()
+        };
+        let mut fields = s.fields.clone();
+        fields.sort_by_key(|f| f.offset);
+        let gap = |rows: &mut Vec<Row>, lo: u64, hi: u64| {
+            if hi > lo {
+                rows.push(Row {
+                    offset: lo,
+                    size: hi - lo,
+                    name: None,
+                    ty: None,
+                    sourced: true,
+                    accesses: touching(lo, hi),
+                    proposals: Vec::new(),
+                });
+            }
+        };
+        for f in &fields {
+            gap(&mut rows, cursor, f.offset);
+            rows.push(Row {
+                offset: f.offset,
+                size: f.size,
+                name: Some(f.name.clone()),
+                ty: f.ty.clone(),
+                sourced: sourced(f.offset),
+                accesses: touching(f.offset, f.offset + f.size),
+                proposals: Vec::new(),
+            });
+            cursor = cursor.max(f.offset + f.size);
+        }
+        gap(&mut rows, cursor, s.size);
+        let image = measured["image"]["name"].as_str().unwrap_or("").to_string();
+        let calls = self.passed_to(shown, &measured, &accesses);
+        for row in rows.iter_mut().filter(|r| r.name.is_none()) {
+            row.proposals = proposals(row, &calls, &image);
+        }
+        let faults = file
+            .faults()
+            .into_iter()
+            .filter_map(|f| {
+                let about = fault_of(doc, &f.at, &s.name)?;
+                Some((about, f.code.to_string(), f.message))
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Ok(StructureView {
+            name: s.name.clone(),
+            size: s.size,
+            path,
+            image,
+            rows,
+            instances: a
+                .globals
+                .iter()
+                .filter(|g| !g.scalar && g.structure == s.name)
+                .map(|g| (g.name.clone(), g.at, g.count))
+                .collect(),
+            faults,
+        })
+    }
+
+    /// Every measured access to every element of every instance of `s`, by its offset in `s`.
+    fn structure_accesses(
+        &self,
+        a: &Annotations,
+        s: &ImageStructure,
+        measured: &serde_json::Value,
+    ) -> Vec<RowAccess> {
+        let mut out = Vec::new();
+        for g in a
+            .globals
+            .iter()
+            .filter(|g| !g.scalar && g.structure == s.name)
+        {
+            for k in 0..g.count {
+                let start = g.at + k * s.size;
+                for x in self.session.accesses_in(measured, start, start + s.size) {
+                    if x.address < start {
+                        continue;
+                    }
+                    out.push(RowAccess {
+                        offset: x.address - start,
+                        width: x.width,
+                        access: x.access,
+                        function: x.function,
+                        name: x.name,
+                        at: x.at,
+                        instance: g.name.clone(),
+                        address: x.address,
+                    });
+                }
+            }
+        }
+        out.sort_by_key(|x| (x.offset, x.at));
+        out
+    }
+
+    /// For each access that takes an address of a structure, the call its function passes that
+    /// address to, where one does, as a parameter of a prototype decomp is told: the callee's
+    /// name, the call's address, the parameter's type and name. Read from the instructions alone
+    /// ([`effects`]); nothing is decompiled.
+    fn passed_to(
+        &self,
+        shown: &Shown,
+        measured: &serde_json::Value,
+        accesses: &[RowAccess],
+    ) -> Passed {
+        let mut out = BTreeMap::new();
+        if let Shown::Unmeasured(_) = shown {
+            return out;
+        }
+        let Some(code) = self.code.as_ref() else {
+            return out;
+        };
+        let taken: Vec<&RowAccess> = accesses.iter().filter(|x| x.access == "address").collect();
+        if taken.is_empty() {
+            return out;
+        }
+        let found = code.instructions(&self.session, measured, |image, naming| {
+            let mut effects: BTreeMap<u64, Option<Effects>> = BTreeMap::new();
+            let mut sites = Vec::new();
+            for x in &taken {
+                let Some(e) = effects
+                    .entry(x.function)
+                    .or_insert_with(|| effects::of(image, x.function).ok())
+                else {
+                    continue;
+                };
+                for c in &e.calls {
+                    let Some(p) = c.args.iter().position(|v| *v == Seen::Address(x.address)) else {
+                        continue;
+                    };
+                    let callee = super::global_names::callee_name(c.jump.as_ref(), naming);
+                    sites.push((x.address, x.at, c.at, c.jump.clone(), p, callee));
+                }
+            }
+            Ok(sites)
+        });
+        for (address, access_at, call, jump, p, callee) in found.unwrap_or_default() {
+            let Some(jump) = jump.filter(|j| !matches!(j, Jump::Local(_))) else {
+                continue;
+            };
+            let Ok(Some(f)) = code.function_at(&self.session, measured, &jump) else {
+                continue;
+            };
+            let Some(signature) = f.prototype.signature() else {
+                continue;
+            };
+            let Some((ty, name)) = signature.params.and_then(|ps| ps.get(p).cloned()) else {
+                continue;
+            };
+            let callee = callee.unwrap_or_else(|| f.name.clone());
+            let name = name.unwrap_or_else(|| format!("arg{p}"));
+            out.entry((address, access_at))
+                .or_insert((callee, call, ty, name));
+        }
+        out
+    }
+
+    /// The structure `structure` of the image shown changed by `change` (ATL-42), one edit: its
+    /// sources as `change`'s picks write them, held to check's rules as it is made. The message,
+    /// or the refusal with the field it is about.
+    pub fn restructure(
+        &mut self,
+        shown: &Shown,
+        structure: &str,
+        change: Change,
+    ) -> Result<String, FieldRefusal> {
+        if let Shown::Unmeasured(_) = shown {
+            return Err(FieldRefusal::whole(
+                "a library nothing measures is read-only: its annotations/ is not this session's",
+            ));
+        }
+        let quote = self.quote_address(shown);
+        let source = |part: &str, also: &[String], pick: &serde_json::Map<String, _>| {
+            self.session
+                .source_of(part, also, pick, &quote)
+                .map(|(s, _)| s)
+        };
+        let reshape = match change {
+            Change::Field {
+                offset,
+                size,
+                name,
+                ty,
+                pick,
+            } => {
+                let also: Vec<String> = ty
+                    .as_ref()
+                    .filter(|t| !t.trim().is_empty())
+                    .map(|_| vec!["type".to_string()])
+                    .unwrap_or_default();
+                Reshape::Field {
+                    offset,
+                    size,
+                    name,
+                    ty,
+                    source: Some(source("name", &also, &pick)?),
+                }
+            }
+            Change::Remove { offset } => Reshape::Remove { offset },
+            Change::Split {
+                offset,
+                at,
+                name,
+                pick,
+            } => Reshape::Split {
+                offset,
+                at,
+                name,
+                source: Some(source("name", &[], &pick)?),
+            },
+            Change::Merge { offset } => Reshape::Merge { offset },
+            Change::Size { size } => Reshape::Size { size },
+            Change::Rename { name, pick } => Reshape::Rename {
+                name,
+                source: Some(source("structure", &[], &pick)?),
+            },
+        };
+        drop(quote);
+        let file = self
+            .session
+            .shown_annotations()
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        file.reshape(structure, &reshape)
+            .map_err(|(field, r)| FieldRefusal {
+                field,
+                message: r.0,
+            })
+    }
+}
+
+/// The field of the structure `name` a fault at `at` of `doc` is about: `Some(Some("+0xc"))`,
+/// `Some(None)` for the whole structure, `None` for a fault of anything else.
+fn fault_of(
+    doc: &serde_json::Map<String, serde_json::Value>,
+    at: &str,
+    name: &str,
+) -> Option<Option<String>> {
+    let index = |key: &str| -> Option<usize> {
+        let rest = at.split_once(&format!("{key}["))?.1;
+        rest.split(']').next()?.parse().ok()
+    };
+    let list = |key: &str| doc.get(key).and_then(|v| v.as_array());
+    let structure = if at.starts_with("structures[") {
+        list("structures")?.get(index("structures")?)?
+    } else if at.starts_with("globals[") {
+        let g = list("globals")?.get(index("globals")?)?;
+        let ty = atlas_choices::annotations::type_name(g["type"].as_str()?);
+        list("structures")?
+            .iter()
+            .find(|s| s["name"].as_str() == Some(ty))?
+    } else {
+        return None;
+    };
+    if structure["name"].as_str() != Some(name) {
+        return None;
+    }
+    Some(
+        index("fields")
+            .and_then(|j| structure["fields"].get(j)?["offset"].as_u64())
+            .map(|o| format!("+{o:#x}")),
+    )
+}
+
+/// The fields a gap's accesses propose (see the module): for each offset an access begins at in
+/// it, the widest access there, up to the next offset one begins at; where an address taken there
+/// is passed to a parameter of a known prototype, that parameter's type, an array of as many as
+/// the gap holds from there.
+fn proposals(row: &Row, calls: &Passed, image: &str) -> Vec<FieldProposal> {
+    let end = row.offset + row.size;
+    let starts: std::collections::BTreeSet<u64> = row
+        .accesses
+        .iter()
+        .map(|x| x.offset)
+        .filter(|o| *o >= row.offset && *o < end)
+        .collect();
+    let mut out = Vec::new();
+    for &o in &starts {
+        let next = starts.range(o + 1..).next().copied().unwrap_or(end);
+        let here: Vec<&RowAccess> = row.accesses.iter().filter(|x| x.offset == o).collect();
+        // An address passed to a parameter of a known prototype: that parameter's type.
+        for x in here.iter().filter(|x| x.access == "address") {
+            let Some((callee, call, ty, param)) = calls.get(&(x.address, x.at)) else {
+                continue;
+            };
+            let Some(element) = pointee(ty) else { continue };
+            let Some(unit) =
+                atlas_shared::types::type_size(&element, &BTreeMap::new()).filter(|u| *u > 0)
+            else {
+                continue;
+            };
+            let span = end - o;
+            let n = span / unit;
+            if n == 0 {
+                continue;
+            }
+            let (ty_proposed, size) = if n == 1 {
+                (element.clone(), unit)
+            } else {
+                (format!("{element} [{n}]"), n * unit)
+            };
+            let name = pointee_name(param);
+            let fact = format!(
+                "{} passes &{}+{o:#x} at {:#x} to {callee}'s {}{param} (call at {call:#x}): {}; the \
+                 gap from +{o:#x} holds {span} bytes, {n} of {element}",
+                x.name,
+                x.instance,
+                x.at,
+                if ty.trim().ends_with('*') {
+                    ty.trim().to_string()
+                } else {
+                    format!("{} ", ty.trim())
+                },
+                if n == 1 {
+                    format!("one {element}")
+                } else {
+                    format!("an array of {element}")
+                }
+            );
+            if !out.iter().any(|p: &FieldProposal| {
+                p.offset == o && p.ty.as_deref() == Some(ty_proposed.as_str())
+            }) {
+                out.push(FieldProposal {
+                    offset: o,
+                    size,
+                    name,
+                    ty: Some(ty_proposed),
+                    fact,
+                    image: image.to_string(),
+                    at: *call,
+                });
+            }
+        }
+        // The widest access that begins there, as wide as the bytes up to the next one allow.
+        let Some(widest) = here
+            .iter()
+            .filter(|x| x.width.is_some())
+            .max_by_key(|x| x.width)
+        else {
+            continue;
+        };
+        let width = widest.width.unwrap_or(1).min(next - o);
+        let mut functions: Vec<&str> = Vec::new();
+        for x in &here {
+            if !functions.contains(&x.name.as_str()) {
+                functions.push(&x.name);
+            }
+        }
+        let kinds: std::collections::BTreeSet<&str> =
+            here.iter().map(|x| x.access.as_str()).collect();
+        out.push(FieldProposal {
+            offset: o,
+            size: width,
+            name: offset_name(o),
+            ty: None,
+            fact: format!(
+                "{} {}-byte {} at +{o:#x} by {} (first at {:#x}, through {})",
+                here.len(),
+                width,
+                kinds.into_iter().collect::<Vec<_>>().join("/"),
+                functions.join(", "),
+                widest.at,
+                widest.instance
+            ),
+            image: image.to_string(),
+            at: widest.at,
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pointer parameter proposes what it points at, named without C's trailing `p`. The
+    /// controls: `void *` and a non-pointer propose no type, and a name that is only `p` keeps it.
+    #[test]
+    fn a_pointer_parameter_proposes_its_pointee() {
+        assert_eq!(Some("int".to_string()), pointee("int *"));
+        assert_eq!(Some("char".to_string()), pointee("const char *"));
+        assert_eq!(None, pointee("void *"));
+        assert_eq!(None, pointee("size_t"));
+        assert_eq!("mib", pointee_name("mibp"));
+        assert_eq!("size", pointee_name("sizep"));
+        assert_eq!("p", pointee_name("p"));
+        assert_eq!("name", pointee_name("name"));
+    }
+
+    fn access(offset: u64, width: Option<u64>, kind: &str) -> RowAccess {
+        RowAccess {
+            offset,
+            width,
+            access: kind.into(),
+            function: 0x100,
+            name: "fn_100".into(),
+            at: 0x100 + offset,
+            instance: "cache".into(),
+            address: 0x5000 + offset,
+        }
+    }
+
+    /// A gap proposes a field where each access begins, as wide as the widest there allows, and an
+    /// address passed to `int *mibp` an `int [n]` filling the gap. The controls: a gap no access
+    /// begins in proposes nothing, and with no call known the address taken proposes no type.
+    #[test]
+    fn a_gap_proposes_its_accesses_and_a_parameter_s_type() {
+        let row = Row {
+            offset: 8,
+            size: 0x30,
+            name: None,
+            ty: None,
+            sourced: true,
+            accesses: vec![
+                access(8, Some(4), "read"),
+                access(8, Some(4), "write"),
+                access(0xc, None, "address"),
+            ],
+            proposals: Vec::new(),
+        };
+        let mut calls = BTreeMap::new();
+        calls.insert(
+            (0x500c, 0x10c),
+            (
+                "sysctlnametomib".to_string(),
+                0x200,
+                "int *".to_string(),
+                "mibp".to_string(),
+            ),
+        );
+        let p = proposals(&row, &calls, "libkernel.sprx");
+        let at8 = p.iter().find(|p| p.offset == 8).expect("+0x8");
+        assert_eq!(
+            (4, "field_0x8", None),
+            (at8.size, at8.name.as_str(), at8.ty.as_deref())
+        );
+        let mib = p.iter().find(|p| p.offset == 0xc).expect("+0xc");
+        assert_eq!(
+            (44, "mib", Some("int [11]")),
+            (mib.size, mib.name.as_str(), mib.ty.as_deref())
+        );
+        assert!(
+            mib.fact.contains("sysctlnametomib's int *mibp"),
+            "{}",
+            mib.fact
+        );
+        assert!(proposals(&row, &BTreeMap::new(), "x")
+            .iter()
+            .all(|p| p.ty.is_none()));
+        let empty = Row {
+            accesses: Vec::new(),
+            ..row
+        };
+        assert!(proposals(&empty, &calls, "x").is_empty());
+    }
+}

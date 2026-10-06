@@ -546,7 +546,7 @@ mod tests {
         );
         assert_eq!(
             vec![
-                "parse line struct pthread_once_t { int32_t state; uint1 unnamed4[4]; void *mutex; };",
+                "parse line struct pthread_once_t { int32_t state; uint1 field_0x4[4]; void *mutex; };",
                 "parse line typedef int4 clockid_t;",
             ],
             cmds

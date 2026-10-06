@@ -75,3 +75,9 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `no-access-in-range` | no measured access touches an instance's range |
 
 A structure no global is an instance of (a local's type) is held to no access.
+
+### A field's type fills it (ATL-42)
+
+A field's type whose size this tool knows is as many bytes as the field: `int [11]` is 44, a
+pointer 8, a structure of the file its size. Otherwise `check` refuses it as `bad-size`, at
+`structures[i].fields[j].type`. Decomp is told the bytes no field names as `field_0x<offset>`.

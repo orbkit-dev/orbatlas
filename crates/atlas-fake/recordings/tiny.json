@@ -37925,6 +37925,218 @@
     ],
     [
       {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "remove",
+          "offset": 8
+        }
+      },
+      {
+        "Ok": "TinyPair.second removed: +0x8 is a gap again"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 8,
+          "name": "atlas_table_field",
+          "ty": "uint64_t",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "Ok": "TinyPair.atlas_table_field at +0x8, 8 byte(s), uint64_t"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 8,
+          "name": "first",
+          "ty": "uint64_t",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "+0x8",
+            "why": "duplicate: first names two fields"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 8,
+          "name": "second",
+          "ty": "uint8_t [9]",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "+0x8",
+            "why": "bad-size: uint8_t [9] is 9 bytes and the field 8: a field's type fills it, an array's count included"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 16,
+          "size": 4,
+          "name": "atlas_table_field",
+          "ty": null,
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x10"
+          }
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "+0x10",
+            "why": "outside: [16, 20) is past the structure's size"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "split",
+          "offset": 0,
+          "at": 4,
+          "name": "field_0x4",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x4"
+          }
+        }
+      },
+      {
+        "Ok": "TinyPair: the field at +0x0 split at +0x4, the rest field_0x4"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "merge",
+          "offset": 0
+        }
+      },
+      {
+        "Ok": "TinyPair.first and second made one, +0x0 to +0x10"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "size",
+          "size": 24
+        }
+      },
+      {
+        "Ok": "TinyPair is 24 (0x18) bytes"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "rename",
+          "name": "TinyPair_atlas",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x0"
+          }
+        }
+      },
+      {
+        "Ok": "TinyPair named TinyPair_atlas"
+      }
+    ],
+    [
+      {
         "edit": "constant_new",
         "library": "libSceTiny",
         "set": "atlas_set",
@@ -40976,6 +41188,181 @@
               "annotations.globals 0x10024 name",
               "annotations.globals 0x10024 size",
               "annotations.globals 0x10024 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "remove",
+          "offset": 8
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair fields"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 8,
+          "name": "atlas_table_field",
+          "ty": "uint64_t",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair fields"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "split",
+          "offset": 0,
+          "at": 4,
+          "name": "field_0x4",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x4"
+          }
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair fields"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "merge",
+          "offset": 0
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair fields"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "size",
+          "size": 24
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair size"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "rename",
+          "name": "TinyPair_atlas",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x0"
+          }
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.locals 0xa50 stack -0x18 type",
+              "annotations.structures TinyPair_atlas fields",
+              "annotations.structures TinyPair_atlas name",
+              "annotations.structures TinyPair_atlas size",
+              "annotations.structures TinyPair_atlas sources",
+              "annotations.structures TinyPair removed"
             ]
           }
         ]
@@ -182383,6 +182770,80 @@
                 }
               }
             ]
+          }
+        }
+      ]
+    ]
+  },
+  "structures": {
+    "lists": [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "path": "annotations/ps4/11.00/libSceTiny.yaml",
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2,
+                "instances": 0
+              }
+            ]
+          }
+        }
+      ]
+    ],
+    "tables": [
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "name": "TinyPair"
+        },
+        {
+          "Ok": {
+            "at": {
+              "function": {
+                "library": "libSceTiny",
+                "function": "1ZoQ5gVVHjk"
+              },
+              "name": "TinyPair"
+            },
+            "size": 16,
+            "path": "annotations/ps4/11.00/libSceTiny.yaml",
+            "image": "libSceTiny.sprx",
+            "rows": [
+              {
+                "offset": 0,
+                "size": 8,
+                "name": "first",
+                "ty": "uint64_t",
+                "sourced": true,
+                "accesses": [],
+                "proposals": []
+              },
+              {
+                "offset": 8,
+                "size": 8,
+                "name": "second",
+                "ty": "uint64_t",
+                "sourced": true,
+                "accesses": [],
+                "proposals": []
+              }
+            ],
+            "instances": [],
+            "faults": []
           }
         }
       ]

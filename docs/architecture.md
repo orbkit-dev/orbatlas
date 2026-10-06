@@ -86,7 +86,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 ## The front end (atlas-ui, egui)
 
 - **Views in containers.** Every view is a dockable tab of egui_dock: functions, code (listing /
-  C), steps, evidence, manual, FreeBSD's page, header (docs/preview.md), layouts, module state,
+  C), steps, evidence, manual, FreeBSD's page, header (docs/preview.md), structures, module state,
   constants, project. The user arranges them, and the arrangement is saved per viewer. orbatlas
   ships a **default layout** (ATL-32, `atlas_ui::default_layout`): a suggestion, not a constraint.
 - **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
@@ -97,7 +97,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   command palette, which lists every command with its key, if it has one. The key map is data
   and can be changed.
 - **Components, one each:** `Chip` (a source), `Badge` (a state), `Card`, `StepList`,
-  `SourceForm`, `CodeLine` / `Token`, `CallCard`, `TokenMenu`, `Dialog`. They are drawn from a
+  `SourceForm`, `CodeLine` / `Token`, `CallCard`, `TokenMenu`, `Dialog`, `FieldTable` (ATL-42: a
+  structure's fields and gaps, edited in place, by its kind's rules). They are drawn from a
   `Theme` of tokens (colours, radii, spacing, fonts), the canvas designs' tokens.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.

@@ -23,7 +23,7 @@ const WIDE: (f32, f32) = (2400.0, 2200.0);
 /// The steps, the functions list, and the code view with the layouts behind it.
 fn harness() -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    let mut dock = DockState::new(vec![Tab::Code, Tab::Layouts]);
+    let mut dock = DockState::new(vec![Tab::Code, Tab::Structures]);
     let tree = dock.main_surface_mut();
     let [right, _] = tree.split_left(NodeIndex::root(), 0.55, vec![Tab::Steps]);
     tree.split_left(right, 0.35, vec![Tab::Functions]);
@@ -196,7 +196,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
 /// `address` given as the code read; Name the structure pressed.
 fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
     button(h, "View");
-    let layouts = row(h, "view.layouts");
+    let layouts = row(h, "view.structures");
     button(h, &layouts);
     click(h, "TinyObject");
     click(h, "structure");

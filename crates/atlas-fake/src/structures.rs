@@ -1,0 +1,234 @@
+//! ATL-42's answers: an image's structures and each one's field table, read from the recording,
+//! and a structure's change applied to the in-memory copy as atlas-app makes it (its rows; the C
+//! is not decompiled again, which atlas-app does).
+
+use atlas_api::{
+    Edit, FieldRow, FunctionId, ImageStructure, ImageStructures, Refusal, StructureAt,
+    StructureChange,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct StructureViews {
+    /// Each image's structures, asked by a function of it.
+    #[serde(default)]
+    pub lists: Vec<(FunctionId, Result<ImageStructures, Refusal>)>,
+    /// Each structure listed, as its field table shows it.
+    #[serde(default)]
+    pub tables: Vec<(StructureAt, Result<ImageStructure, Refusal>)>,
+}
+
+fn not_recorded<T>(what: String) -> Result<T, Refusal> {
+    Err(Refusal::NotFound {
+        why: format!("{what} was not recorded"),
+    })
+}
+
+impl StructureViews {
+    /// The structures of the image `function` is in: those recorded for it, else for another
+    /// function of its library, which is in the same image.
+    pub fn list(&self, function: &FunctionId) -> Result<ImageStructures, Refusal> {
+        let found = self.lists.iter().find(|(k, _)| k == function).or_else(|| {
+            self.lists
+                .iter()
+                .find(|(k, _)| k.library == function.library)
+        });
+        match found {
+            // As recorded: the function it was asked by is the one its edits name.
+            Some((_, Ok(l))) => Ok(l.clone()),
+            Some((_, Err(r))) => Err(r.clone()),
+            None => not_recorded(format!("the structures of {}", function.library)),
+        }
+    }
+
+    /// The structure `of`, by its name in `of`'s library.
+    pub fn table(&self, of: &StructureAt) -> Result<ImageStructure, Refusal> {
+        let found = self.tables.iter().find(|(k, _)| k == of).or_else(|| {
+            self.tables
+                .iter()
+                .find(|(k, _)| k.name == of.name && k.function.library == of.function.library)
+        });
+        match found {
+            Some((_, Ok(t))) => Ok(t.clone()),
+            Some((_, Err(r))) => Err(r.clone()),
+            None => not_recorded(format!("the structure {}", of.name)),
+        }
+    }
+
+    /// Every structure listed with no field table.
+    pub fn gaps(&self, gaps: &mut Vec<String>) {
+        for (f, l) in &self.lists {
+            let Ok(l) = l else { continue };
+            for s in &l.structures {
+                let at = StructureAt {
+                    function: f.clone(),
+                    name: s.name.clone(),
+                };
+                if !self.tables.iter().any(|(k, _)| *k == at) {
+                    gaps.push(format!("no field table of the structure {}", s.name));
+                }
+            }
+        }
+    }
+
+    /// `edit` applied, where it is a change of a structure recorded.
+    pub fn apply(&mut self, edit: &Edit) {
+        let Edit::Restructure {
+            function,
+            structure,
+            change,
+        } = edit
+        else {
+            return;
+        };
+        for (k, t) in &mut self.tables {
+            let Ok(t) = t else { continue };
+            if k.function.library != function.library || k.name != *structure {
+                continue;
+            }
+            apply(t, change);
+            if let StructureChange::Rename { name, .. } = change {
+                k.name.clone_from(name);
+                t.at.name.clone_from(name);
+            }
+        }
+        for (k, l) in &mut self.lists {
+            let Ok(l) = l else { continue };
+            if k.library != function.library {
+                continue;
+            }
+            for row in l.structures.iter_mut().filter(|r| r.name == *structure) {
+                match change {
+                    StructureChange::Rename { name, .. } => row.name.clone_from(name),
+                    StructureChange::Size { size } => row.size = *size,
+                    _ => {}
+                }
+            }
+        }
+        // The counts of fields follow the tables.
+        let counts: Vec<(String, String, usize)> = self
+            .tables
+            .iter()
+            .filter_map(|(k, t)| {
+                let t = t.as_ref().ok()?;
+                Some((
+                    k.function.library.clone(),
+                    k.name.clone(),
+                    t.rows.iter().filter(|r| r.name.is_some()).count(),
+                ))
+            })
+            .collect();
+        for (k, l) in &mut self.lists {
+            let Ok(l) = l else { continue };
+            for row in &mut l.structures {
+                if let Some((_, _, n)) = counts
+                    .iter()
+                    .find(|(lib, name, _)| *lib == k.library && *name == row.name)
+                {
+                    row.fields = *n;
+                }
+            }
+        }
+    }
+}
+
+fn gap(offset: u64, size: u64) -> FieldRow {
+    FieldRow {
+        offset,
+        size,
+        name: None,
+        ty: None,
+        sourced: true,
+        accesses: Vec::new(),
+        proposals: Vec::new(),
+    }
+}
+
+/// The fields of `t`, `change` made, its gaps laid between them again: what atlas-app's table
+/// shows after it, the accesses and proposals of the rows kept where their offset is.
+fn apply(t: &mut ImageStructure, change: &StructureChange) {
+    let old = t.rows.clone();
+    let mut fields: Vec<FieldRow> = t
+        .rows
+        .iter()
+        .filter(|r| r.name.is_some())
+        .cloned()
+        .collect();
+    let at = |fields: &[FieldRow], offset: u64| fields.iter().position(|f| f.offset == offset);
+    match change {
+        StructureChange::Field {
+            offset,
+            size,
+            name,
+            ty,
+            ..
+        } => {
+            if let Some(k) = at(&fields, *offset) {
+                fields.remove(k);
+            }
+            fields.push(FieldRow {
+                name: Some(name.clone()),
+                ty: ty.clone(),
+                ..gap(*offset, *size)
+            });
+        }
+        StructureChange::Remove { offset } => {
+            if let Some(k) = at(&fields, *offset) {
+                fields.remove(k);
+            }
+        }
+        StructureChange::Split {
+            offset,
+            at: cut,
+            name,
+            ..
+        } => {
+            if let Some(k) = at(&fields, *offset) {
+                let end = fields[k].offset + fields[k].size;
+                fields[k].size = cut - offset;
+                fields[k].ty = None;
+                fields.push(FieldRow {
+                    name: Some(name.clone()),
+                    ..gap(*cut, end - cut)
+                });
+            }
+        }
+        StructureChange::Merge { offset } => {
+            fields.sort_by_key(|f| f.offset);
+            if let Some(k) = at(&fields, *offset).filter(|k| k + 1 < fields.len()) {
+                let next = fields.remove(k + 1);
+                fields[k].size = next.offset + next.size - offset;
+                fields[k].ty = None;
+            }
+        }
+        StructureChange::Size { size } => t.size = *size,
+        StructureChange::Rename { .. } => {}
+    }
+    fields.sort_by_key(|f| f.offset);
+    let mut rows = Vec::new();
+    let mut cursor = 0;
+    for f in fields {
+        if f.offset > cursor {
+            rows.push(gap(cursor, f.offset - cursor));
+        }
+        cursor = cursor.max(f.offset + f.size);
+        rows.push(f);
+    }
+    if t.size > cursor {
+        rows.push(gap(cursor, t.size - cursor));
+    }
+    // What was measured of a row stays where it was: its accesses, a gap's proposals where it is
+    // the same gap.
+    for r in &mut rows {
+        if let Some(o) = old
+            .iter()
+            .find(|o| o.offset == r.offset && o.is_gap() == r.is_gap())
+        {
+            r.accesses.clone_from(&o.accesses);
+            if r.is_gap() && o.size == r.size {
+                r.proposals.clone_from(&o.proposals);
+            }
+        }
+    }
+    t.rows = rows;
+}

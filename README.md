@@ -10,7 +10,7 @@ split out of it.
 **[The user's guide](docs/guide/README.md)** takes you through it step by step, one panel at a
 time, with screenshots the tests draw: [getting started](docs/guide/getting-started.md), then the
 project, the functions, the steps, the code, the evidence, the manual, the header and its live
-preview, layouts and module state, constants, globals, jobs, saving, and what is generated.
+preview, structures and module state, constants, globals, jobs, saving, and what is generated.
 
 ## What it needs
 

@@ -1017,6 +1017,29 @@ pub fn build_instances(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What structures.c exports (ATL-42).
+pub const STRUCTURES_EXPORTS: &[&str] = &["sceStructuresInit", "sceStructuresLength"];
+
+/// structures.c built into `<out>/structures.oelf`: module libSceStructures, with one sysctl MIB
+/// cache whose MIB an internal function is given by its address (ATL-42).
+pub fn build_structures(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "structures.c",
+            stem: "structures",
+            module: "libSceStructures",
+            exports: STRUCTURES_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
 /// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

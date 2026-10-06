@@ -1,0 +1,146 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-42: an image's structures in atlas-api's words, and a change of one as the workbench takes
+//! it.
+
+use atlas_api::{
+    Edit, FieldAccess, FieldProposal, FieldRow, FunctionId, ImageStructure, ImageStructureRow,
+    ImageStructures, Instance, Source, StructureAt, StructureChange, StructureFault,
+};
+
+use crate::workbench::structures::{Change, StructureView};
+
+/// The list of the image's structures.
+pub fn list(
+    function: &FunctionId,
+    (path, rows): crate::workbench::structures::Listed,
+) -> ImageStructures {
+    ImageStructures {
+        function: function.clone(),
+        path,
+        structures: rows
+            .into_iter()
+            .map(|(name, size, fields, instances)| ImageStructureRow {
+                name,
+                size,
+                fields,
+                instances,
+            })
+            .collect(),
+    }
+}
+
+/// One structure as its field table shows it, each proposal's Take an edit of it.
+pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
+    let at = StructureAt {
+        function: function.clone(),
+        name: v.name.clone(),
+    };
+    ImageStructure {
+        rows: v
+            .rows
+            .into_iter()
+            .map(|r| FieldRow {
+                offset: r.offset,
+                size: r.size,
+                name: r.name,
+                ty: r.ty,
+                sourced: r.sourced,
+                accesses: r
+                    .accesses
+                    .into_iter()
+                    .map(|x| FieldAccess {
+                        offset: x.offset,
+                        width: x.width,
+                        access: x.access,
+                        function: x.name,
+                        at: x.at,
+                        instance: x.instance,
+                    })
+                    .collect(),
+                proposals: r
+                    .proposals
+                    .into_iter()
+                    .map(|p| FieldProposal {
+                        offset: p.offset,
+                        size: p.size,
+                        name: p.name.clone(),
+                        ty: p.ty.clone(),
+                        fact: p.fact,
+                        edit: Edit::Restructure {
+                            function: function.clone(),
+                            structure: v.name.clone(),
+                            change: StructureChange::Field {
+                                offset: p.offset,
+                                size: p.size,
+                                name: p.name,
+                                ty: p.ty,
+                                source: Source::Reading {
+                                    image: p.image,
+                                    at: format!("{:#x}", p.at),
+                                },
+                            },
+                        },
+                    })
+                    .collect(),
+            })
+            .collect(),
+        instances: v
+            .instances
+            .into_iter()
+            .map(|(name, at, count)| Instance { name, at, count })
+            .collect(),
+        faults: v
+            .faults
+            .into_iter()
+            .map(|(field, code, message)| StructureFault {
+                field,
+                code,
+                message,
+            })
+            .collect(),
+        size: v.size,
+        path: v.path,
+        image: v.image,
+        at,
+    }
+}
+
+/// A change as the workbench takes it, each source a pick of the source form.
+pub fn change(c: &StructureChange) -> Change {
+    let pick = super::pick_map;
+    match c.clone() {
+        StructureChange::Field {
+            offset,
+            size,
+            name,
+            ty,
+            source,
+        } => Change::Field {
+            offset,
+            size,
+            name,
+            ty,
+            pick: pick(&source),
+        },
+        StructureChange::Remove { offset } => Change::Remove { offset },
+        StructureChange::Split {
+            offset,
+            at,
+            name,
+            source,
+        } => Change::Split {
+            offset,
+            at,
+            name,
+            pick: pick(&source),
+        },
+        StructureChange::Merge { offset } => Change::Merge { offset },
+        StructureChange::Size { size } => Change::Size { size },
+        StructureChange::Rename { name, source } => Change::Rename {
+            name,
+            pick: pick(&source),
+        },
+    }
+}

@@ -174,7 +174,7 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
 /// The layouts view alone in the window, layout `row` chosen.
 fn layouts(r: Recording, row: &str) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Layouts]);
+    app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
     click(&mut h, row);

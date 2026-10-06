@@ -713,6 +713,34 @@ impl Atlas for App {
         })
     }
 
+    fn image_structures(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::ImageStructures, Refusal> {
+        self.at(at)?;
+        let f = function;
+        self.on_shown(&f.library, &f.function, |wb, _| {
+            wb.image_structures()
+                .map(|l| structures::list(f, l))
+                .map_err(refused)
+        })
+    }
+
+    fn image_structure(
+        &self,
+        at: Revision,
+        of: &atlas_api::StructureAt,
+    ) -> Result<atlas_api::ImageStructure, Refusal> {
+        self.at(at)?;
+        let f = &of.function;
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.image_structure(shown, &of.name)
+                .map(|v| structures::view(f, v))
+                .map_err(missing)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         self.at(at)?;
         self.with_preview(|p, g| {

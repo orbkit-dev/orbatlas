@@ -12,7 +12,7 @@ use atlas_api::{
 };
 
 use super::step_panel::{self, StepPanel};
-use crate::components::{badge, chip, SourceChoice, Tone};
+use crate::components::{chip, SourceChoice, Tone};
 use crate::theme::Theme;
 use crate::{LineAt, Selection};
 
@@ -31,7 +31,7 @@ pub fn library(atlas: &dyn Atlas, sel: &Selection) -> Option<String> {
 }
 
 /// The function an edit of the library's module state selects its image by: any export of it.
-fn image_of(atlas: &dyn Atlas, library: &str) -> Option<FunctionId> {
+pub(crate) fn image_of(atlas: &dyn Atlas, library: &str) -> Option<FunctionId> {
     atlas
         .functions()
         .into_iter()
@@ -45,7 +45,7 @@ fn hex(n: u64) -> String {
 
 /// What is typed in the step shown, kept while it is shown.
 #[derive(Default)]
-struct Draft {
+pub(crate) struct Draft {
     /// The step it was typed for.
     at: Option<(String, usize)>,
     name: String,
@@ -138,7 +138,7 @@ fn run(
     true
 }
 
-fn list_head(ui: &mut Ui, t: &Theme, title: &str, words: &str) {
+pub(crate) fn list_head(ui: &mut Ui, t: &Theme, title: &str, words: &str) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(title).color(t.bright).strong());
         ui.label(RichText::new(words).size(t.small).color(t.dim));
@@ -193,156 +193,43 @@ pub(crate) fn columns(
         .show(ui, middle);
 }
 
+/// The list on the left and the subject beside it, for a subject with no steps.
+pub(crate) fn columns_two(
+    ui: &mut Ui,
+    id: &str,
+    left: impl FnOnce(&mut Ui),
+    middle: impl FnOnce(&mut Ui),
+) {
+    egui::Panel::left(format!("{id}-list"))
+        .resizable(true)
+        .default_size(230.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(format!("{id}-list-scroll"))
+                .auto_shrink([false, false])
+                .show(ui, left);
+        });
+    egui::ScrollArea::both()
+        .id_salt(format!("{id}-middle"))
+        .auto_shrink([false, false])
+        .show(ui, middle);
+}
+
 // ---------------------------------------------------------------- API structures
 
+/// The API structures' side of the Structures view (ATL-42): a structure's steps and their Fill
+/// in, what shapes it, and its field table's draft.
 #[derive(Default)]
 pub struct LayoutsView {
-    steps: StepPanel,
-    draft: Draft,
+    pub(crate) steps: StepPanel,
+    pub(crate) draft: Draft,
     /// The last edit of the structure's shape refused, and why.
-    shape_refused: Option<String>,
+    pub(crate) shape_refused: Option<String>,
 }
 
 impl LayoutsView {
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        sel: &mut Selection,
-        status: &mut Option<String>,
-    ) {
-        let Some(library) = library(atlas, sel) else {
-            ui.label(RichText::new("no library").color(t.dim));
-            return;
-        };
-        let rev = atlas.revision();
-        let layouts = atlas.layouts(rev, &library);
-        if sel.layout.is_none() {
-            sel.layout = layouts
-                .as_ref()
-                .ok()
-                .and_then(|l| l.rows.first())
-                .map(|r| r.key.clone());
-        }
-        let key = sel.layout.clone();
-        let layout = key.as_ref().map(|k| atlas.layout(rev, k));
-        let steps = key.as_ref().map(|k| atlas.layout_steps(rev, k));
-        let mut chosen = None;
-        let mut shaped = None;
-        let shape_refused = self.shape_refused.clone();
-        columns(
-            ui,
-            "layouts",
-            |ui| {
-                list_head(
-                    ui,
-                    t,
-                    "API STRUCTURES",
-                    "arguments and returns · names/ → headers",
-                );
-                match &layouts {
-                    Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
-                    }
-                    Ok(l) => {
-                        ui.label(RichText::new(&l.progress).size(t.small).color(t.dim));
-                        if l.rows.is_empty() {
-                            ui.label(RichText::new("no measured structures").color(t.dim));
-                        }
-                        for row in &l.rows {
-                            let on = key.as_deref() == Some(row.key.as_str());
-                            let text = row.name.clone().unwrap_or_else(|| row.key.clone());
-                            let pct = row.percent.map_or("—".into(), |p| format!("{p:.0}%"));
-                            ui.horizontal(|ui| {
-                                let colour = if row.name.is_some() { t.fg } else { t.muted };
-                                let r = ui
-                                    .selectable_label(on, RichText::new(&text).color(colour))
-                                    .on_hover_text(&row.key);
-                                if r.clicked() {
-                                    chosen = Some(row.key.clone());
-                                }
-                                ui.label(RichText::new(pct).size(t.small).color(t.dim));
-                                if row.contradiction {
-                                    badge(ui, t, "contradicts");
-                                }
-                            });
-                        }
-                    }
-                }
-            },
-            |ui| match &steps {
-                None => {
-                    ui.label(RichText::new("select a structure").color(t.dim));
-                }
-                Some(Err(r)) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
-                }
-                Some(Ok(list)) => {
-                    if self.steps.list(ui, t, list) {
-                        self.draft = Draft::default();
-                    }
-                    ui.separator();
-                    if let Some(i) = self.steps.shown(list) {
-                        let step = &list.steps[i];
-                        // The draft is seeded from the layout: not while it is Loading (ATL-19).
-                        let waiting = layout.as_ref().is_some_and(crate::cache::loading);
-                        if waiting {
-                            ui.label(RichText::new(Refusal::Loading.to_string()).color(t.dim));
-                        } else if self.steps.tabs(ui, t, step) {
-                            let layout = layout.as_ref().and_then(|l| l.as_ref().ok());
-                            if let Some(k) = &key {
-                                let line = sel.line.clone();
-                                self.fill(
-                                    ui,
-                                    t,
-                                    atlas,
-                                    (k, i),
-                                    step,
-                                    list,
-                                    layout,
-                                    status,
-                                    line.as_ref(),
-                                );
-                            }
-                        } else {
-                            step_panel::evidence(ui, t, step);
-                        }
-                    }
-                }
-            },
-            |ui| match &layout {
-                None => {
-                    ui.label(RichText::new("select a structure").color(t.dim));
-                }
-                Some(Err(r)) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
-                }
-                Some(Ok(l)) => {
-                    middle(ui, t, l);
-                    shaped = shape(ui, t, l, shape_refused.as_deref());
-                }
-            },
-        );
-        if let Some(e) = shaped {
-            match send(atlas, e) {
-                Ok(a) => {
-                    self.shape_refused = None;
-                    *status = Some(a.message);
-                }
-                Err(r) => self.shape_refused = Some(r.to_string()),
-            }
-        }
-        if let Some(k) = chosen {
-            sel.layout = Some(k);
-            self.steps = StepPanel::default();
-            self.draft = Draft::default();
-            self.shape_refused = None;
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
-    fn fill(
+    pub(crate) fn fill(
         &mut self,
         ui: &mut Ui,
         t: &Theme,
@@ -631,7 +518,7 @@ fn judged(
 /// What shapes the structure bound to a layout (ATL-6): a field added, opaque or laid out again,
 /// and the named structures that may be its type, each bound by its rank; the edit asked, and the
 /// last refusal under it.
-fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Edit> {
+pub(crate) fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Edit> {
     let mut edit = None;
     ui.add_space(8.0);
     list_head(
@@ -706,7 +593,16 @@ fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -> Option<Ed
     edit
 }
 
-fn middle(ui: &mut Ui, t: &Theme, l: &Layout) {
+/// An API structure's definition and bytes, then its field table: offsets and sizes locked by the
+/// measurement, names and types typed (ATL-42). What was done on the table, and the field it
+/// was done to.
+pub(crate) fn middle(
+    ui: &mut Ui,
+    t: &Theme,
+    l: &Layout,
+    draft: &mut crate::components::TableDraft,
+    refusal: Option<&(Option<String>, String)>,
+) -> Option<crate::components::TableAction> {
     list_head(ui, t, "definition", "◐ measured · ● sourced · × unsourced");
     let block = l.block.join("\n");
     ui.add(egui::Label::new(RichText::new(block).monospace().size(t.small).color(t.soft)).extend());
@@ -726,28 +622,50 @@ fn middle(ui: &mut Ui, t: &Theme, l: &Layout) {
         ui.add(egui::Label::new(RichText::new(line).monospace().color(t.fg)).extend());
     }
     ui.add_space(8.0);
-    list_head(ui, t, "fields", "FIELD · NAME : TYPE · FROM");
-    egui::Grid::new("layout-fields")
-        .num_columns(3)
-        .spacing([12.0, 4.0])
-        .show(ui, |ui| {
-            for f in &l.fields {
-                ui.label(RichText::new(format!("+{}", f.offset)).color(t.dim));
-                ui.horizontal(|ui| {
-                    let colour = if f.filler { t.muted } else { t.fg };
-                    ui.label(RichText::new(&f.name).color(colour));
-                    ui.label(RichText::new(":").color(t.dim));
-                    ui.label(RichText::new(&f.ty).color(t.type_blue));
-                });
-                ui.horizontal(|ui| {
-                    step_panel::chips(ui, t, &f.cited);
-                    for fault in &f.faults {
-                        chip(ui, t, fault, Tone::Red, None);
-                    }
-                });
-                ui.end_row();
+    let table = api_table(l, refusal.cloned());
+    crate::components::field_table(ui, t, &table, draft)
+}
+
+/// An API structure as the field table shows it: each field at its measured offset, its size up
+/// to the next, locked; a filler is a field too, named as the measurement names it.
+pub(crate) fn api_table(
+    l: &Layout,
+    refusal: Option<(Option<String>, String)>,
+) -> crate::components::FieldTable {
+    use crate::components::{FieldTable, TableKind, TableRow};
+    let total: u64 = l.grid.iter().map(|r| r.cells.len() as u64).sum();
+    let mut fields = l.fields.clone();
+    fields.sort_by_key(|f| f.offset);
+    let rows = fields
+        .iter()
+        .enumerate()
+        .map(|(k, f)| {
+            let end = fields.get(k + 1).map_or(total.max(f.offset), |n| n.offset);
+            TableRow {
+                offset: f.offset,
+                size: end.saturating_sub(f.offset),
+                name: Some(f.name.clone()),
+                ty: Some(f.ty.clone()).filter(|t| !t.is_empty()),
+                locked: true,
+                sourced: !f.cited.is_empty() || f.filler,
+                cited: f.cited.iter().map(|c| c.label.clone()).collect(),
+                faults: f.faults.clone(),
+                accesses: Vec::new(),
+                proposals: Vec::new(),
+                splits: Vec::new(),
+                merges: true,
             }
-        });
+        })
+        .collect();
+    FieldTable {
+        kind: TableKind::Api,
+        name: l.name.clone().unwrap_or_else(|| l.key.clone()),
+        size: total,
+        saved: "names/ → the headers".into(),
+        rows,
+        faults: Vec::new(),
+        refusal,
+    }
 }
 
 // ---------------------------------------------------------------- module state
