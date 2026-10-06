@@ -2352,3 +2352,66 @@ fn a_gated_declaration_names_each_arm_where_they_differ() {
     assert!(same.contains("the same floor"), "{same}");
     assert_eq!(None, atlas_generate::generate::gate_lines(&json!({})));
 }
+
+// --- no wchar_t in Sony's API (ATL-43) -----------------------------------------------------------
+
+/// Whether `text` spells `wchar_t` (or a typedef whose chain reaches it) as a word.
+fn spells_wchar_t(text: &str) -> bool {
+    atlas_choices::names::spells_wchar_t(text)
+}
+
+/// Every header and manual page the generator writes from the reference spells no `wchar_t`: its
+/// width is the toolchain's (4 bytes for FreeBSD, 2 for Sony's x86_64-scei-ps4). The control: the
+/// scan finds it in a header that does spell it.
+#[test]
+fn no_generated_output_spells_wchar_t() {
+    let mut scanned = 0;
+    for dir in ["include", "man"] {
+        for (path, bytes) in support::files_under(&root().join(dir)) {
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(!spells_wchar_t(&text), "{dir}/{path} spells wchar_t");
+            scanned += 1;
+        }
+    }
+    assert!(scanned > 10, "{scanned} outputs");
+    assert!(spells_wchar_t(&header().replace("uint32_t *", "wchar_t *")));
+}
+
+/// A names file that spells wchar_t generates nothing: the check refuses it first, with the hint.
+/// The control: the same file with char16_t generates a header that compiles in C and in C++, with
+/// `<uchar.h>` included for C, and a header that spells no char16_t includes no `<uchar.h>`.
+#[test]
+fn wchar_t_is_refused_before_a_header_is_written_and_char16_t_is_declared() {
+    let with = |spelling: &str| {
+        let mut doc = names_doc();
+        function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] = json!(spelling);
+        doc
+    };
+    let (result, _scratch) = generated(Some(&with("const wchar_t *")), None);
+    let refused = result.expect_err("refused");
+    assert!(
+        refused.0.contains("wide-char-type") && refused.0.contains("char16_t"),
+        "{refused}"
+    );
+
+    let (result, scratch) = generated(Some(&with("char16_t *")), None);
+    result.expect("char16_t generates");
+    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
+    assert!(text.contains("char16_t *width"), "{text}");
+    assert!(
+        text.contains(
+            "#include <orbis/types.h>\n#ifndef __cplusplus\n#include <uchar.h>\n#endif\n"
+        ),
+        "{text}"
+    );
+    assert!(!spells_wchar_t(&text), "{text}");
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+    assert!(!header().contains("<uchar.h>"));
+}

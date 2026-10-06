@@ -48,6 +48,7 @@ pub const SCALARS: &[(&str, &str)] = &[
     ("unsigned short", "uint2"),
     ("uint16_t", "uint2"),
     ("u_short", "uint2"),
+    ("char16_t", "wchar2"),
     ("wchar_t", "wchar4"),
     ("int", "int4"),
     ("signed", "int4"),

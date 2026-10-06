@@ -187,7 +187,31 @@ pub(super) fn header_and_alone(h: &Header) -> Result<(String, usize), Refused> {
 
     out.extend(["#ifdef __cplusplus", "}", "#endif", ""].map(String::from));
     out.push(format!("#endif /* {guard} */"));
-    Ok((crate::ascii::plain(&(out.join("\n") + "\n")), alone))
+    Ok((
+        with_char16(&crate::ascii::plain(&(out.join("\n") + "\n"))),
+        alone,
+    ))
+}
+
+/// What C needs before a header spells `char16_t`, Sony's 16-bit wide character (ATL-43): C11's
+/// `<uchar.h>`. C++11 has it as a keyword. Written only into a header that spells it, after its
+/// `<orbis/types.h>`, so no other header changes.
+pub(super) const CHAR16_INCLUDE: &str = "#ifndef __cplusplus\n#include <uchar.h>\n#endif\n";
+
+/// `text`, a header, with [`CHAR16_INCLUDE`] after its `<orbis/types.h>` where it spells `char16_t`
+/// and has no `<uchar.h>` yet.
+pub(super) fn with_char16(text: &str) -> String {
+    const TYPES: &str = "#include <orbis/types.h>\n";
+    let spells = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|w| w == "char16_t");
+    match text.find(TYPES) {
+        Some(at) if spells && !text.contains("#include <uchar.h>") => {
+            let at = at + TYPES.len();
+            format!("{}{CHAR16_INCLUDE}{}", &text[..at], &text[at..])
+        }
+        _ => text.to_string(),
+    }
 }
 
 /// A header's structures: their forward declarations, each definition with its evidence link, and

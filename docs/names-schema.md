@@ -40,3 +40,17 @@ An object the image does not export, an address of its own data, is named in
 `annotations/<platform>/<firmware>/<library>.yaml` as a global instead (ps4-abi decision-38),
 keyed to that image: names/ holds what is keyed by a NID, annotations/ what is keyed by an
 address.
+
+## No wchar_t (ATL-43)
+
+`wchar_t`'s width is the toolchain's: 2 bytes, unsigned, on Sony's `x86_64-scei-ps4`, 4 on the
+FreeBSD target the headers are compiled for. A header of Sony's API that spells it is wrong for one
+of them, so no type in names/ spells it: a function's `returns`, a parameter's or a field's `type`,
+an object's `type`, a binding's `type`. Qualified, through a pointer, as an array's element, in a
+function pointer's parameters, and as a FreeBSD typedef whose chain reaches it (`___wchar_t`,
+`atomic_wchar_t`, `<iconv.h>`'s hooks) it is refused alike. Sony's 16-bit wide character is
+`char16_t`; a header that spells it includes `<uchar.h>` for C.
+
+| code | when |
+|---|---|
+| `wide-char-type` | a type spells `wchar_t`, or a typedef whose chain reaches it |

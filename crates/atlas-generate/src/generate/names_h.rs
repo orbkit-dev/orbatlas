@@ -40,7 +40,7 @@ pub fn put(out: &mut BTreeMap<String, String>, name: String, text: String) -> Re
             }
         }
     }
-    out.insert(name, merged);
+    out.insert(name, with_char16(&merged));
     Ok(())
 }
 

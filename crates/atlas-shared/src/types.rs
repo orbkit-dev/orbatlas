@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 /// `sizeof` for `x86_64-unknown-freebsd`, the target the console build uses. A pointer is 8 bytes
 /// (LP64). `wchar_t` is that target's 4 bytes, the owner's choice on 2026-09-26: the headers are
 /// consumed by orbsdk, which compiles for `x86_64-unknown-freebsd11` with a 32-bit `wchar_t`.
-/// ⚠ Sony's own text buffers are 16-bit; a names file spells those `uint16_t`, never `wchar_t`.
+/// ⚠ Sony's own wide characters are 16-bit; a names file spells those `char16_t` (C11's `<uchar.h>`,
+/// C++11's keyword), and the checker refuses `wchar_t` in names/ (ATL-43): the row is here for
+/// what the size of a FreeBSD spelling is, not for Sony's API.
 pub const SIZES: &[(&str, Option<u64>)] = &[
     ("void", None),
     ("bool", Some(1)),
@@ -24,6 +26,7 @@ pub const SIZES: &[(&str, Option<u64>)] = &[
     ("uint16_t", Some(2)),
     ("short", Some(2)),
     ("unsigned short", Some(2)),
+    ("char16_t", Some(2)),
     ("wchar_t", Some(4)),
     ("int32_t", Some(4)),
     ("uint32_t", Some(4)),

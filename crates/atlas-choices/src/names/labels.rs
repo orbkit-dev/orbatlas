@@ -10,13 +10,15 @@ use super::*;
 pub use atlas_format::conventions::address as parse_address;
 
 /// What [`report_plain`] finds in `names` by the rules that read no more of `measured` than where its
-/// exports are: every label left in names/, and every source, doc and manual field (ps4-abi decision-18,
+/// exports are: every label left in names/, every object, every type that spells `wchar_t` (ATL-43),
+/// and every source, doc and manual field (ps4-abi decision-18,
 /// -24, -33). The same functions check runs, cheap enough to run at every edit, which is what
 /// abi-session holds an edit to at the moment it is made (ps4-abi decision-35).
 pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
     let mut f = Faults::default();
     check_labels(&mut f, names);
     check_objects(&mut f, names);
+    check_wide_chars(&mut f, names);
     check_provenance(&mut f, names);
     f.0
 }

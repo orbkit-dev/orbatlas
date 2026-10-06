@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 mod support;
 
-use atlas_choices::names::{is_filler, read, Fault, SCHEMA};
+use atlas_choices::names::{self, is_filler, read, Fault, SCHEMA};
 use atlas_shared::nid;
 use atlas_shared::types::type_size;
 use serde_json::{json, Map, Value};
@@ -1333,8 +1333,9 @@ fn sizes_compile(shift: u64) -> Result<(), String> {
         .parent()
         .map(std::path::Path::to_path_buf)
         .expect("clang's directory");
-    let mut source =
-        String::from("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n");
+    let mut source = String::from(
+        "#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n#include <uchar.h>\n",
+    );
     for (i, (spelling, size)) in atlas_shared::types::sized_spellings().enumerate() {
         let size = size + if i == 0 { shift } else { 0 };
         source.push_str(&format!(
@@ -2063,4 +2064,230 @@ fn a_measured_record_that_does_not_read_as_its_model_is_reported() {
         Some(&format!("measured.functions.{PARAM_INIT}")),
     );
     assert_eq!(codes(&names, &bad), ["unreadable-record"]);
+}
+
+// --- no wchar_t in Sony's API (ATL-43) -----------------------------------------------------------
+
+/// The codes of the check of `doc` over the exact measurement, and where each wide-char refusal is.
+fn wide_char_faults(doc: &Map<String, Value>) -> (Vec<Fault>, Vec<String>) {
+    let faults = check(doc, &measured());
+    let wide = faults
+        .iter()
+        .filter(|f| f.code == names::WIDE_CHAR_CODE)
+        .map(|f| f.at.clone())
+        .collect();
+    (faults, wide)
+}
+
+fn entry_of<'d>(
+    doc: &'d mut Map<String, Value>,
+    section: &str,
+    key: &str,
+    name: &str,
+) -> &'d mut Value {
+    doc[section]
+        .as_array_mut()
+        .expect("the section")
+        .iter_mut()
+        .find(|e| e[key] == name)
+        .expect("the entry")
+}
+
+/// A parameter, a return and a field spelled `char16_t`, Sony's 16-bit wide character, pass: the
+/// check is clean. The control for every refusal below.
+#[test]
+fn char16_t_passes_where_wchar_t_is_refused() {
+    let mut doc = real_names();
+    entry_of(&mut doc, "functions", "function", "sceImeGetPanelSize")["params"][1]["type"] =
+        json!("char16_t *");
+    entry_of(&mut doc, "structures", "structure", "SceImeParam")["fields"][0]["type"] =
+        json!("char16_t[2]");
+    let (faults, wide) = wide_char_faults(&doc);
+    assert!(faults.is_empty(), "{faults:#?}");
+    assert!(wide.is_empty());
+    assert_eq!(Some(2), type_size("char16_t", &Default::default()));
+    assert_eq!(Some(92), type_size("char16_t[46]", &Default::default()));
+}
+
+/// `wchar_t` is refused in each position names/ spells a type in, however it is spelled, with the
+/// hint char16_t; each against the same document with char16_t, which passes.
+#[test]
+fn wchar_t_is_refused_in_every_position() {
+    type Plant = fn(&mut Map<String, Value>, &str);
+    let positions: [(&str, Plant); 6] = [
+        ("functions.sceImeGetPanelSize.params[1].type", |d, t| {
+            entry_of(d, "functions", "function", "sceImeGetPanelSize")["params"][1]["type"] =
+                json!(t);
+        }),
+        ("functions.sceImeParamInit.returns", |d, t| {
+            entry_of(d, "functions", "function", "sceImeParamInit")["returns"] = json!(t);
+        }),
+        ("structures.SceImeParam.fields[0].type", |d, t| {
+            entry_of(d, "structures", "structure", "SceImeParam")["fields"][0]["type"] = json!(t);
+        }),
+        ("objects[0].type", |d, t| {
+            d.insert(
+                "objects".into(),
+                json!([{"nid": "f7uOxY9mM1U", "name": "buffer", "type": t,
+                        "sources": [{"for": ["name", "type"], "kind": "reading",
+                                     "image": "libSceIme.sprx", "at": "0x0"}]}]),
+            );
+        }),
+        ("bindings[0].type", |d, t| {
+            d.insert(
+                "bindings".into(),
+                json!([{"set": "SceImeChars", "type": t}]),
+            );
+        }),
+        ("functions.sceImeOpen.params[0].type", |d, t| {
+            entry_of(d, "functions", "function", "sceImeOpen")["params"][0]["type"] = json!(t);
+        }),
+    ];
+    // Each spelling of wchar_t, and the same spelling with char16_t, its control.
+    let spellings = [
+        ("wchar_t", "char16_t"),
+        ("const wchar_t *", "const char16_t *"),
+        ("wchar_t[46]", "char16_t[46]"),
+        ("wchar_t*", "char16_t*"),
+        ("__wchar_t", "char16_t"),
+        ("___wchar_t *", "char16_t *"),
+        ("atomic_wchar_t", "char16_t"),
+        ("void (*)(wchar_t, void *)", "void (*)(char16_t, void *)"),
+    ];
+    for (at, plant) in positions {
+        for (spelling, control) in spellings {
+            let mut doc = real_names();
+            plant(&mut doc, spelling);
+            let (faults, wide) = wide_char_faults(&doc);
+            assert_eq!(
+                vec![at.to_string()],
+                wide,
+                "{spelling} at {at}: {faults:#?}"
+            );
+            let fault = faults
+                .iter()
+                .find(|f| f.code == "wide-char-type")
+                .expect("refused");
+            assert!(
+                fault.message.contains("char16_t")
+                    && fault.message.contains("x86_64-scei-ps4")
+                    && fault.message.contains(spelling),
+                "{}",
+                fault.message
+            );
+            // The same refusal at every edit, from the rules the session holds an edit to.
+            assert!(names::document_faults(&doc, &Value::Null)
+                .iter()
+                .any(|f| f.code == "wide-char-type" && f.at == at));
+            // The control: char16_t in its place is not refused.
+            let mut doc = real_names();
+            plant(&mut doc, control);
+            let (faults, wide) = wide_char_faults(&doc);
+            assert!(wide.is_empty(), "{spelling} at {at}: {faults:#?}");
+        }
+    }
+}
+
+/// A word is compared whole: an identifier that only contains wchar_t is not refused.
+#[test]
+fn a_word_that_contains_wchar_t_is_not_wchar_t() {
+    for spelling in [
+        "SceWchar_t *",
+        "wchar_type *",
+        "my_wchar_t_buffer *",
+        "char16_t *",
+    ] {
+        assert!(!names::spells_wchar_t(spelling), "{spelling}");
+    }
+    for spelling in [
+        "wchar_t",
+        "const  wchar_t*",
+        "wchar_t [2]",
+        "unsigned (*)(wchar_t)",
+    ] {
+        assert!(names::spells_wchar_t(spelling), "{spelling}");
+    }
+}
+
+/// Every name the pinned FreeBSD trees typedef from a wchar_t name is in WIDE_CHAR_NAMES, so a
+/// typedef chain whose base is wchar_t is refused as wchar_t is. The control: the scan finds the
+/// typedefs it is about (wchar_t's own among them), and the list short of one of them fails it.
+#[test]
+fn every_freebsd_typedef_of_wchar_t_is_refused() {
+    let mut found = BTreeSet::new();
+    for short in ["5ed7eb0d97ba", "4e26149e5c0c"] {
+        let tree = support::tree(short);
+        let root = tree.checkout().expect("the pinned tree");
+        for dir in ["include", "sys/sys", "sys/amd64/include", "sys/x86/include"] {
+            found.extend(wide_typedefs(&root.join(dir)));
+        }
+    }
+    assert!(
+        found.contains("wchar_t") && found.contains("atomic_wchar_t"),
+        "{found:?}"
+    );
+    let missing: Vec<&String> = found
+        .iter()
+        .filter(|n| !names::WIDE_CHAR_NAMES.contains(&n.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "typedefs of wchar_t the check does not refuse: {missing:?}"
+    );
+    let short: Vec<&str> = names::WIDE_CHAR_NAMES
+        .iter()
+        .copied()
+        .filter(|n| *n != "atomic_wchar_t")
+        .collect();
+    assert!(found.iter().any(|n| !short.contains(&n.as_str())));
+}
+
+/// The name each `typedef` under `dir` declares whose text names a type of WIDE_CHAR_NAMES, or a
+/// type the trees spell `int` for `___wchar_t`, repeated until nothing new is found.
+fn wide_typedefs(dir: &std::path::Path) -> BTreeSet<String> {
+    let mut texts = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "h") {
+                texts.push(std::fs::read_to_string(&p).unwrap_or_default());
+            }
+        }
+    }
+    let typedefs: Vec<String> = texts
+        .iter()
+        .flat_map(|t| t.split(';'))
+        .filter_map(|s| s.find("typedef").map(|i| s[i..].to_string()))
+        .collect();
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| !w.is_empty())
+            .map(String::from)
+            .collect()
+    };
+    let mut wide: BTreeSet<String> = ["wchar_t".to_string(), "___wchar_t".to_string()].into();
+    let mut found = BTreeSet::new();
+    loop {
+        let before = found.len();
+        for t in &typedefs {
+            let w = words(t);
+            // The name declared: `(*name)` for a function pointer, else the last word.
+            let name = t
+                .find("(*")
+                .map(|i| words(&t[i + 2..]).into_iter().next())
+                .unwrap_or_else(|| w.last().cloned());
+            let Some(name) = name else { continue };
+            if w.iter().any(|x| *x != name && wide.contains(x)) {
+                found.insert(name.clone());
+                wide.insert(name);
+            }
+        }
+        if found.len() == before {
+            break;
+        }
+    }
+    found
 }

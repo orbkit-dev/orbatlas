@@ -138,5 +138,7 @@ pub fn unprefixed_header_text(
     out.extend(body);
     out.extend(["#ifdef __cplusplus", "}", "#endif", ""].map(String::from));
     out.push(format!("#endif /* {guard} */"));
-    Ok(Some(crate::ascii::plain(&(out.join("\n") + "\n"))))
+    Ok(Some(with_char16(&crate::ascii::plain(
+        &(out.join("\n") + "\n"),
+    ))))
 }
