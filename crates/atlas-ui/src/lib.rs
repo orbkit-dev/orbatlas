@@ -5,6 +5,7 @@ pub mod cache;
 pub mod components;
 pub mod keys;
 pub mod quit;
+pub mod reopen;
 pub mod shell;
 pub mod theme;
 pub mod views;
@@ -242,6 +243,17 @@ pub struct AtlasUi {
     /// What the notes offer (ATL-12): the digest note's Regenerate.
     note_actions: Vec<atlas_api::NoteAction>,
     pub notes_hidden: bool,
+    /// Where the viewer left each project, by root, saved with the layout (ATL-41).
+    pub places: reopen::Places,
+    /// How far the place saved for this project is restored.
+    pub reopen: reopen::Reopen,
+    /// The project's root, once it has answered: what its place is saved under.
+    root: Option<String>,
+    /// The function the window opened at by default, while the saved place is restored: one
+    /// chosen in its stead ends the restoring.
+    opened_at: Option<FunctionId>,
+    /// The library the command line opened (`--library`): it wins over the place saved.
+    pub library_given: Option<String>,
     /// Whether a frame was drawn yet ([`cache::LOG_VAR`] logs the first).
     drawn: bool,
     installed: bool,
@@ -288,6 +300,11 @@ impl AtlasUi {
             notes: Vec::new(),
             note_actions: Vec::new(),
             notes_hidden: false,
+            places: reopen::Places::default(),
+            reopen: reopen::Reopen::default(),
+            root: None,
+            opened_at: function.clone(),
+            library_given: None,
             drawn: false,
             atlas,
             theme: Theme::default(),
@@ -722,10 +739,12 @@ impl AtlasUi {
         }
         if self.pick_first && self.sel.function.is_none() {
             if let Some((f, _)) = self.atlas.functions().into_iter().next() {
-                self.sel.function = Some(f);
+                self.sel.function = Some(f.clone());
                 self.pick_first = false;
+                self.opened_at = Some(f);
             }
         }
+        self.reopen();
         self.open_library();
         // ATL-20: the window's close button (and anything else that closes it) asks first, until
         // the question is settled.
@@ -828,6 +847,7 @@ impl AtlasUi {
         }
         // Asked now, so an answer kept shows this frame; one still loading repaints the window
         // when it arrives.
+        self.reopen();
         self.open_library();
         if let Some(set) = self.values.open.take() {
             self.constants.open(&mut self.sel, &set);
@@ -977,7 +997,9 @@ impl AtlasUi {
                 return;
             }
         };
+        self.remember();
         let mut next = AtlasUi::asking(atlas, self.asking.clone());
+        next.places = std::mem::take(&mut self.places);
         next.dock = std::mem::replace(&mut self.dock, DockState::new(vec![]));
         next.keys = self.keys.clone();
         next.theme = self.theme.clone();
@@ -1108,8 +1130,146 @@ impl eframe::App for AtlasUi {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.save_to(storage);
+    }
+}
+
+impl AtlasUi {
+    /// What the viewer keeps saved: the layout, the recent projects and where each project was
+    /// left (ATL-41), in eframe's storage, never in the project.
+    pub fn save_to(&mut self, storage: &mut dyn eframe::Storage) {
+        self.remember();
         storage.set_string(LAYOUT_KEY, self.layout());
         storage.set_string(RECENT_KEY, self.recent_text());
+        storage.set_string(reopen::PLACES_KEY, self.places.text());
+    }
+
+    /// What [`AtlasUi::save_to`] kept, read back; a text that does not read is left as it is.
+    pub fn restore_from(&mut self, storage: &dyn eframe::Storage) {
+        if let Some(saved) = storage.get_string(LAYOUT_KEY) {
+            let _ = self.restore_layout(&saved);
+        }
+        if let Some(saved) = storage.get_string(RECENT_KEY) {
+            let _ = self.restore_recent(&saved);
+        }
+        if let Some(saved) = storage.get_string(reopen::PLACES_KEY) {
+            if let Ok(places) = reopen::Places::read(&saved) {
+                self.places = places;
+            }
+        }
+    }
+
+    /// Where the viewer is now, as it is saved.
+    pub fn left(&self) -> Option<reopen::Left> {
+        let function = self.sel.function.clone()?;
+        let skip = self.code.back.len().saturating_sub(reopen::BACK);
+        Some(reopen::Left {
+            function,
+            view: self.code.view,
+            list: self.functions.view,
+            set: self.functions.set.clone(),
+            back: self.code.back[skip..]
+                .iter()
+                .map(|p| reopen::Back {
+                    function: p.function.clone(),
+                    view: p.view,
+                    line: p.line,
+                })
+                .collect(),
+            step: self.sel.step,
+        })
+    }
+
+    /// The place now kept as this project's, once the one saved for it is settled: until then
+    /// what is shown is the default, and the saved place stands.
+    fn remember(&mut self) {
+        if !matches!(self.reopen, reopen::Reopen::Done) {
+            return;
+        }
+        if let (Some(root), Some(left)) = (self.root.clone(), self.left()) {
+            self.places.put(&root, left);
+        }
+    }
+
+    /// The place saved for this project restored (ATL-41), through the selection as opening a
+    /// library sets it (ATL-14): once the project's root and its library's list have answered,
+    /// asked again while either is Loading. A library or function the project no longer lists,
+    /// a library the command line named otherwise, a library opened or a function chosen first
+    /// leave the default as it is, and say nothing.
+    fn reopen(&mut self) {
+        let rev = self.atlas.revision();
+        if !matches!(self.reopen, reopen::Reopen::Done)
+            && (self.opening.is_some() || self.sel.function != self.opened_at)
+        {
+            self.reopen = reopen::Reopen::Done;
+        }
+        match &self.reopen {
+            reopen::Reopen::Done => {}
+            reopen::Reopen::Waiting => {
+                let root = match self.atlas.project(rev) {
+                    Err(Refusal::Loading) => return,
+                    Err(_) => {
+                        self.reopen = reopen::Reopen::Done;
+                        return;
+                    }
+                    Ok(p) => p.root,
+                };
+                self.reopen = match self.places.get(&root) {
+                    Some(left)
+                        if self
+                            .library_given
+                            .as_ref()
+                            .is_none_or(|l| *l == left.function.library) =>
+                    {
+                        reopen::Reopen::Restoring(left.clone())
+                    }
+                    _ => reopen::Reopen::Done,
+                };
+                self.root = Some(root);
+                if matches!(self.reopen, reopen::Reopen::Restoring(_)) {
+                    self.reopen();
+                }
+            }
+            reopen::Reopen::Restoring(left) => {
+                let left = left.clone();
+                let query = atlas_api::ListQuery::of(&left.function.library);
+                let list = match self.atlas.function_list(rev, &query) {
+                    Err(Refusal::Loading) => return,
+                    list => list,
+                };
+                self.reopen = reopen::Reopen::Done;
+                let Ok(list) = list else { return };
+                let listed = |f: &FunctionId| {
+                    f.library != list.library
+                        || list
+                            .groups
+                            .iter()
+                            .flat_map(|g| &g.rows)
+                            .any(|r| r.function == *f)
+                };
+                if !listed(&left.function) {
+                    return;
+                }
+                self.sel = Selection {
+                    function: Some(left.function.clone()),
+                    step: left.step,
+                    ..Selection::default()
+                };
+                self.code.view = left.view;
+                self.code.back = left
+                    .back
+                    .iter()
+                    .filter(|b| listed(&b.function))
+                    .map(|b| views::code::Place {
+                        function: b.function.clone(),
+                        view: b.view,
+                        line: b.line,
+                    })
+                    .collect();
+                self.functions.view = left.list;
+                self.functions.set = left.set.filter(|s| list.sets.contains(s));
+            }
+        }
     }
 }
 
@@ -1143,11 +1303,16 @@ impl AtlasUi {
 
 /// The desktop window over `atlas`, its layout restored from the last run.
 pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
-    run_with(atlas, None)
+    run_with(atlas, None, None)
 }
 
-/// As [`run`], with what opens the browser's preview (ATL-17).
-pub fn run_with(atlas: Box<dyn Atlas>, previewer: Option<Box<dyn Previewer>>) -> eframe::Result {
+/// As [`run`], with what opens the browser's preview (ATL-17) and the library the command line
+/// opened, which wins over the place the viewer left the project at (ATL-41).
+pub fn run_with(
+    atlas: Box<dyn Atlas>,
+    previewer: Option<Box<dyn Previewer>>,
+    library: Option<String>,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1440.0, 900.0])
@@ -1171,11 +1336,9 @@ pub fn run_with(atlas: Box<dyn Atlas>, previewer: Option<Box<dyn Previewer>>) ->
                 Ok(keys) => app.keys = keys,
                 Err(e) => app.status = Some(format!("the key map was not read: {e}")),
             }
-            if let Some(saved) = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)) {
-                let _ = app.restore_layout(&saved);
-            }
-            if let Some(saved) = cc.storage.and_then(|s| s.get_string(RECENT_KEY)) {
-                let _ = app.restore_recent(&saved);
+            app.library_given = library;
+            if let Some(storage) = cc.storage {
+                app.restore_from(storage);
             }
             Ok(Box::new(app))
         }),

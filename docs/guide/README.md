@@ -45,6 +45,10 @@ Drag a tab by its title to move it, or drag a separator to resize two columns. T
 your arrangement for the next run. **View > Reset the layout** brings the default back. The
 Header tab is not in the default layout. **View > Header** opens it beside the C.
 
+The window also reopens each project where you left it: the same library and function, the C or
+the listing, the list's view and set, the steps' selected step and the way **Go > Back** goes.
+[Saving and quitting](saving.md#what-the-window-remembers) says how.
+
 **One selection is shared by every view.** When you choose a function in the Functions list, a
 token in the C, a step, a structure or a set, it becomes the current subject. Every view then shows
 its own side of that subject: the C shows the function's code, Steps shows what is left to decide
