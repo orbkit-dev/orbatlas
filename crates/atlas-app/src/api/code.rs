@@ -484,6 +484,18 @@ pub fn take_edit(
             name,
             source,
         },
+        Takes::Instance {
+            at,
+            structure,
+            count,
+        } => Edit::GlobalInstance {
+            function,
+            at: *at,
+            structure: structure.clone(),
+            name,
+            count: *count,
+            source,
+        },
     }
 }
 
@@ -622,6 +634,20 @@ pub fn global(
             name: name.clone(),
             ty: ty.clone(),
         }),
+        instance: g.instance.as_ref().map(|i| atlas_api::Instance {
+            name: i.name.clone(),
+            at: i.at,
+            count: i.count,
+        }),
+        structures: g
+            .structures
+            .iter()
+            .map(|(name, size, fields)| atlas_api::StructureType {
+                name: name.clone(),
+                size: *size,
+                fields: *fields,
+            })
+            .collect(),
         object: g.object.as_ref().map(|o| atlas_api::DataObject {
             nid: o.nid.clone(),
             imported: o.imported,

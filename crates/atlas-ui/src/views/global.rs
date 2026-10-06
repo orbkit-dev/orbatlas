@@ -3,7 +3,9 @@
 //! one), which takes a name and a type only; or a field of a structure over the measured candidate
 //! range, which the dialog says is inferred from the accesses around it and lets a person change.
 //! An object the image exports or imports is named in names/ by its NID, any other datum in
-//! annotations/ (decision-38). The accesses are listed folded, with their count.
+//! annotations/ (decision-38). ATL-40: or an instance of a structure the image's annotations/ has
+//! already, picked from them, its size and fields the structure's, the variable its own name, an
+//! array of a count of them. The accesses are listed folded, with their count.
 
 use egui::{Id, RichText, Ui};
 
@@ -21,6 +23,8 @@ use crate::LineAt;
 pub enum Kind {
     Variable,
     Field,
+    /// An instance of a structure the file has (ATL-40).
+    Instance,
 }
 
 pub struct GlobalDialog {
@@ -36,6 +40,12 @@ pub struct GlobalDialog {
     pub size: String,
     pub structure: String,
     pub field: String,
+    /// The variable's own name, where it is not the structure's (ATL-40).
+    pub variable: String,
+    /// An instance's (ATL-40): the structure picked, its first byte and how many.
+    pub of: String,
+    pub at: String,
+    pub count: String,
     /// The source of every part written, asked once.
     pub source: SourceChoice,
     pub refusal: Option<Refusal>,
@@ -58,7 +68,16 @@ fn refused(ui: &mut Ui, t: &Theme, r: &Option<Refusal>, of: Option<&str>) {
         Refusal::Refused { field, why } if field.as_deref() == of => why.clone(),
         Refusal::Refused { field: Some(f), .. }
             if of.is_none()
-                && !["name", "type", "structure", "field", "range"].contains(&f.as_str()) =>
+                && ![
+                    "name",
+                    "type",
+                    "structure",
+                    "field",
+                    "range",
+                    "variable",
+                    "at",
+                ]
+                .contains(&f.as_str()) =>
         {
             r.to_string()
         }
@@ -123,6 +142,18 @@ impl GlobalDialog {
             kind,
             name,
             ty,
+            variable: p
+                .instance
+                .as_ref()
+                .map(|i| i.name.clone())
+                .unwrap_or_default(),
+            of: p
+                .structures
+                .first()
+                .map(|s| s.name.clone())
+                .unwrap_or_default(),
+            at: format!("{:#x}", p.address),
+            count: "1".into(),
             start: format!("{:#x}", p.start),
             size: p.size.to_string(),
             structure: p.structure.clone().unwrap_or_default(),
@@ -236,10 +267,35 @@ impl GlobalDialog {
                         self.kind = Kind::Field;
                     }
                 });
+                // ATL-40: an instance of a structure the file has, where it has one.
+                let any = !p.structures.is_empty() && p.instance.is_none();
+                ui.add_enabled_ui(self.may_be_field() && any, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let i = ui.radio(
+                            self.kind == Kind::Instance,
+                            "an instance of an existing structure",
+                        );
+                        if i.clicked() {
+                            self.kind = Kind::Instance;
+                        }
+                        if !any {
+                            ui.label(
+                                RichText::new(if p.instance.is_some() {
+                                    "one is laid here"
+                                } else {
+                                    "annotations/ has no structure yet"
+                                })
+                                .size(t.small)
+                                .color(t.dim),
+                            );
+                        }
+                    });
+                });
                 ui.separator();
                 match self.kind {
                     Kind::Variable => self.variable_ui(ui, t),
                     Kind::Field => self.field_ui(ui, t),
+                    Kind::Instance => self.instance_ui(ui, t),
                 }
                 let label = match p.access_count {
                     1 => "1 measured access".to_string(),
@@ -370,6 +426,12 @@ impl GlobalDialog {
             );
         });
         refused(ui, t, &self.refusal, Some("structure"));
+        // ATL-40: the variable's own name; empty, it is named as its structure.
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("variable").color(t.muted));
+            field(ui, "variable", &mut self.variable, "global-variable-of");
+        });
+        refused(ui, t, &self.refusal, Some("variable"));
         let field_line = match self.offset() {
             Ok((start, _)) => format!(
                 "field +{} = {:#x} ({} bytes)",
@@ -388,6 +450,51 @@ impl GlobalDialog {
             field(ui, "field", &mut self.field, "global-field-name");
         });
         refused(ui, t, &self.refusal, Some("field"));
+    }
+
+    /// ATL-40: the structure picked from the file's, where the instance begins, how many, and the
+    /// variable's own name.
+    fn instance_ui(&mut self, ui: &mut Ui, t: &Theme) {
+        ui.label(
+            RichText::new("its size and fields are the structure's; the variable has its own name")
+                .size(t.small)
+                .color(t.soft),
+        );
+        ui.label(RichText::new("structure").color(t.muted));
+        ui.horizontal_wrapped(|ui| {
+            for s in &self.proposal.structures {
+                let label = format!("{} · {} bytes, {} field(s)", s.name, s.size, s.fields);
+                let r = ui.selectable_label(self.of == s.name, &label);
+                r.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::RadioButton,
+                        true,
+                        self.of == s.name,
+                        &label,
+                    )
+                });
+                if r.clicked() {
+                    self.of = s.name.clone();
+                }
+            }
+        });
+        refused(ui, t, &self.refusal, Some("structure"));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("at").color(t.muted));
+            ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut self.at))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "at"));
+            ui.label(RichText::new("count").color(t.muted));
+            ui.add_sized([60.0, 18.0], egui::TextEdit::singleline(&mut self.count))
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "count")
+                });
+        });
+        refused(ui, t, &self.refusal, Some("at"));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("name").color(t.muted));
+            field(ui, "name", &mut self.name, "global-instance-name");
+        });
+        refused(ui, t, &self.refusal, Some("name"));
     }
 
     fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
@@ -483,6 +590,34 @@ impl GlobalDialog {
                     ));
                 }
             }
+            (Kind::Instance, _) => {
+                let at = number(&self.at).ok_or_else(|| {
+                    on(
+                        "at",
+                        format!("{:?} is no address: 0x and hex digits", self.at),
+                    )
+                })?;
+                let count = number(&self.count).filter(|c| *c > 0).ok_or_else(|| {
+                    on("at", format!("{:?} is no count of structures", self.count))
+                })?;
+                if self.of.is_empty() {
+                    return Err(on("structure", "pick the structure it is an instance of"));
+                }
+                if name.is_empty() {
+                    return Err(on("name", "the variable has a name of its own"));
+                }
+                out.push((
+                    "name",
+                    Edit::GlobalInstance {
+                        function,
+                        at,
+                        structure: self.of.clone(),
+                        name: name.into(),
+                        count,
+                        source,
+                    },
+                ));
+            }
             (Kind::Field, _) => {
                 let (start, size) = self.offset()?;
                 let structure = self.structure.trim();
@@ -495,6 +630,27 @@ impl GlobalDialog {
                             at: start,
                             size,
                             name: structure.into(),
+                            source: source.clone(),
+                        },
+                    ));
+                }
+                // ATL-40: the variable's own name, where it is not its structure's.
+                let variable = self.variable.trim();
+                let now = p.instance.as_ref().map_or(structure, |i| i.name.as_str());
+                let of = if structure.is_empty() {
+                    p.structure.clone().unwrap_or_default()
+                } else {
+                    structure.to_string()
+                };
+                if !variable.is_empty() && variable != now && !of.is_empty() {
+                    out.push((
+                        "variable",
+                        Edit::GlobalInstance {
+                            function: function.clone(),
+                            at: start,
+                            structure: of,
+                            name: variable.into(),
+                            count: p.instance.as_ref().map_or(1, |i| i.count),
                             source: source.clone(),
                         },
                     ));
@@ -539,6 +695,19 @@ fn writes(edit: &Edit) -> String {
             at + size
         ),
         Edit::Object { nid, .. } => format!("takes it in names/, by its NID {nid}"),
+        Edit::GlobalInstance {
+            at,
+            structure,
+            count,
+            ..
+        } => {
+            let array = if *count > 1 {
+                format!("an array of {count} of {structure}")
+            } else {
+                format!("an instance of {structure}")
+            };
+            format!("takes it as {array} at {at:#x}, in annotations/")
+        }
         _ => String::new(),
     }
 }

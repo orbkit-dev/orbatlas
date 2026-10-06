@@ -6,123 +6,160 @@
 
 use super::*;
 
-/// The commands that lay a person's structure over its range of the image's data (ps4-abi decision-38,
-/// ps4-abi ABI-153): the structure, as [`layout_line`] writes a names/ one, under a type name of its own
-/// (`<structure>_<at>`), then `map addr` of a symbol named the structure at its first byte, so
-/// that decomp prints an access to it as `<structure>.<field>`. Or why decomp is not told it.
+/// The command that names a person's scalar global at its address (ps4-abi decision-38, ABI-136.9),
+/// or why decomp is not told it. An instance of a structure is [`instance_command`]'s.
 pub fn global_commands(
     global: &atlas_choices::annotations::Global,
     facts: &Facts,
 ) -> Result<Vec<String>, String> {
-    let (structs, aligns, sizes) = sized(facts);
-    if !usable_name(&global.structure, &structs) {
+    let (structs, aligns, _) = sized(facts);
+    if !usable_name(&global.name, &structs) {
         return Err(format!(
             "{} is no name decomp can give a symbol",
-            global.structure
+            global.name
         ));
     }
-    if global.scalar {
-        return scalar_commands(global, &structs, &aligns);
+    if !global.scalar {
+        return Err(format!(
+            "{}: an instance of {} is laid by its structure, told once",
+            global.name, global.structure
+        ));
     }
-    structure_commands(global, global_fields(global), (structs, aligns, sizes))
+    scalar_commands(global, &structs, &aligns)
 }
 
-/// The command that gives decomp an image structure of annotations/ (ps4-abi ABI-166): a type of the
-/// image, laid out as a global structure is ([`layout_line`]), at no address. Or why it is not sent.
-pub fn image_structure_command(
-    s: &atlas_choices::annotations::ImageStructure,
-    facts: &Facts,
-) -> Result<String, String> {
-    let (structs, aligns, sizes) = sized(facts);
-    if !usable_name(&s.name, &structs) {
-        return Err(format!("{} is no name decomp can give a type", s.name));
-    }
-    let fields: Vec<Value> = s
-        .fields
+/// The name decomp is told each image structure of annotations/ by (ATL-40): its own, or
+/// `<name>_t` where a global of the file is named as the structure is (today's inline form,
+/// migrated, names the variable as its type): decomp keeps types and symbols in one namespace,
+/// and reads a symbol named as a type as the type.
+pub fn told_names(a: &atlas_choices::annotations::Annotations) -> BTreeMap<String, String> {
+    let taken: BTreeSet<&str> = a
+        .globals
         .iter()
-        .map(|f| {
-            let mut v = serde_json::json!({"offset": f.offset, "size": f.size, "name": f.name});
-            if let Some(t) = &f.ty {
-                v["type"] = Value::from(t.as_str());
-            }
-            v
-        })
+        .map(|g| g.name.as_str())
+        .chain(a.structures.iter().map(|s| s.name.as_str()))
         .collect();
-    let refs: Vec<&Value> = fields.iter().collect();
-    layout_line(&s.name, &refs, Some(s.size), &structs, &aligns, &sizes).map(|(line, _, _)| line)
-}
-
-/// An image structure of annotations/ as decomp is told it ([`image_structure_command`]), what it
-/// is and `from` where it comes from (ATL-23); `None` where it is not sent.
-pub fn image_structure_described(
-    s: &atlas_choices::annotations::ImageStructure,
-    facts: &Facts,
-    from: &str,
-) -> Option<Described> {
-    let (structs, aligns, sizes) = sized(facts);
-    if !usable_name(&s.name, &structs) {
-        return None;
-    }
-    let fields: Vec<Value> = s
-        .fields
+    a.structures
         .iter()
-        .map(|f| {
-            let mut v = serde_json::json!({"offset": f.offset, "size": f.size, "name": f.name});
-            if let Some(t) = &f.ty {
-                v["type"] = Value::from(t.as_str());
+        .map(|s| {
+            let mut told = s.name.clone();
+            if a.globals.iter().any(|g| g.name == s.name) {
+                told = format!("{}_t", s.name);
+                while taken.contains(told.as_str()) {
+                    told.push_str("_t");
+                }
             }
-            v
+            (s.name.clone(), told)
         })
-        .collect();
-    let refs: Vec<&Value> = fields.iter().collect();
-    let (_, _, size, members) =
-        layout_of(&s.name, &refs, Some(s.size), &structs, &aligns, &sizes).ok()?;
-    Some(Described {
-        name: s.name.clone(),
-        shape: Shape::Structure { size, members },
-        from: from.to_string(),
-        source: Source::Annotations,
-    })
+        .collect()
 }
 
-/// A person's structure over global state as decomp is told it ([`global_commands`]), under its
-/// type's name (`<structure>_<at>`), `from` where it comes from (ATL-23); `None` for a scalar, or
-/// a structure not sent.
-pub fn global_described(
-    global: &atlas_choices::annotations::Global,
-    facts: &Facts,
-    from: &str,
-) -> Option<Described> {
-    if global.scalar {
-        return None;
+/// A type as annotations/ spells it with each image structure's name as decomp is told it
+/// ([`told_names`]): `struct TinyState *` as `struct TinyState_t *`.
+pub fn told_spelling(spelling: &str, told: &BTreeMap<String, String>) -> String {
+    let mut out = Vec::new();
+    for word in spelling.split(' ') {
+        let (head, tail) = word.split_at(
+            word.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(word.len()),
+        );
+        match told.get(head) {
+            Some(t) => out.push(format!("{t}{tail}")),
+            None => out.push(word.to_string()),
+        }
     }
-    let (structs, aligns, sizes) = sized(facts);
-    let fields = global_fields(global);
-    let refs: Vec<&Value> = fields.iter().collect();
-    let tag = format!("{}_{:x}", global.structure, global.at);
-    let (_, _, size, members) =
-        layout_of(&tag, &refs, Some(global.size), &structs, &aligns, &sizes).ok()?;
-    Some(Described {
-        name: tag,
-        shape: Shape::Structure { size, members },
-        from: from.to_string(),
-        source: Source::Annotations,
-    })
+    out.join(" ")
 }
 
-/// A global structure's fields as a names/ structure's are, for [`layout_line`].
-pub(super) fn global_fields(global: &atlas_choices::annotations::Global) -> Vec<Value> {
-    global
-        .fields
+/// The structure's fields with their types as decomp is told them.
+fn told_fields(
+    s: &atlas_choices::annotations::ImageStructure,
+    told: &BTreeMap<String, String>,
+) -> Vec<Value> {
+    s.fields
         .iter()
         .map(|f| {
             let mut v = serde_json::json!({"offset": f.offset, "size": f.size, "name": f.name});
             if let Some(t) = &f.ty {
-                v["type"] = Value::from(t.as_str());
+                v["type"] = Value::from(told_spelling(t, told));
             }
             v
         })
         .collect()
+}
+
+/// `map addr` of a person's instance of a structure of annotations/ at its address (ATL-40),
+/// under its own name, of the structure as decomp is told it (`told`, [`told_names`]), an array of
+/// its count where it has one; so decomp prints an access to it as `<name>.<field>`. Or why it is
+/// not sent: its structure was not, or its name is none decomp can give a symbol.
+pub fn instance_command(
+    global: &atlas_choices::annotations::Global,
+    told: &BTreeMap<String, String>,
+    sent: &BTreeSet<String>,
+) -> Result<String, String> {
+    let ty = told
+        .get(&global.structure)
+        .filter(|t| sent.contains(*t))
+        .ok_or_else(|| format!("its structure {} was not sent", global.structure))?;
+    if !usable_name(&global.name, sent) {
+        return Err(format!(
+            "{} is no name decomp can give a symbol",
+            global.name
+        ));
+    }
+    let count = if global.count > 1 {
+        format!("[{}]", global.count)
+    } else {
+        String::new()
+    };
+    Ok(format!(
+        "map addr r{:#x} {ty} {}{count}",
+        global.at, global.name
+    ))
+}
+
+/// The command that gives decomp an image structure of annotations/ (ps4-abi ABI-166, ATL-40): a type
+/// of the image, laid out as a names/ structure is ([`layout_line`]), at no address, under the
+/// name `told` gives it ([`told_names`]). Or why it is not sent.
+pub fn image_structure_command(
+    s: &atlas_choices::annotations::ImageStructure,
+    told: &BTreeMap<String, String>,
+    facts: &Facts,
+) -> Result<String, String> {
+    let (structs, aligns, sizes) = sized(facts);
+    let name = told.get(&s.name).unwrap_or(&s.name);
+    if !usable_name(name, &structs) {
+        return Err(format!("{} is no name decomp can give a type", s.name));
+    }
+    let fields = told_fields(s, told);
+    let refs: Vec<&Value> = fields.iter().collect();
+    layout_line(name, &refs, Some(s.size), &structs, &aligns, &sizes).map(|(line, _, _)| line)
+}
+
+/// An image structure of annotations/ as decomp is told it ([`image_structure_command`]), what it
+/// is and `from` where it comes from (ATL-23); `None` where it is not sent. Described once, however
+/// many globals are instances of it (ATL-40).
+pub fn image_structure_described(
+    s: &atlas_choices::annotations::ImageStructure,
+    told: &BTreeMap<String, String>,
+    facts: &Facts,
+    from: &str,
+) -> Option<Described> {
+    let (structs, aligns, sizes) = sized(facts);
+    let name = told.get(&s.name).unwrap_or(&s.name);
+    if !usable_name(name, &structs) {
+        return None;
+    }
+    let fields = told_fields(s, told);
+    let refs: Vec<&Value> = fields.iter().collect();
+    let (_, _, size, members) =
+        layout_of(name, &refs, Some(s.size), &structs, &aligns, &sizes).ok()?;
+    Some(Described {
+        name: name.clone(),
+        shape: Shape::Structure { size, members },
+        from: from.to_string(),
+        source: Source::Annotations,
+    })
 }
 
 /// A scalar global (ps4-abi ABI-136.9): `map addr` of a symbol of its type, or of `xunknownN` of its size,
@@ -132,7 +169,7 @@ pub(super) fn scalar_commands(
     structs: &BTreeSet<String>,
     aligns: &BTreeMap<String, u64>,
 ) -> Result<Vec<String>, String> {
-    let name = &global.structure;
+    let name = &global.name;
     let ty = match &global.ty {
         Some(t) => decomp_type(t, structs)?.text,
         None => match global.size {
@@ -176,42 +213,73 @@ pub(super) fn sized(facts: &Facts) -> Sized {
     )
 }
 
-/// The alignment decomp gives a person's structure over global state: the largest alignment of its
-/// fields' types, as [`layout_line`] lays them (a field with no type is `xunknownN` of its size), 1
-/// with no field. A size that is no multiple of it is rounded up by decomp and so not laid; the
-/// module-state steps warn of it before the structure is named (ps4-abi ABI-136.9).
-pub fn global_alignment(
-    global: &atlas_choices::annotations::Global,
-    facts: &Facts,
-) -> Result<u64, String> {
-    let (structs, aligns, _) = sized(facts);
-    let mut align = 1;
-    for f in global_fields(global) {
-        let (text, _) = member_type(&global.structure, &f, &structs)?;
-        let (_, a) = align_of(&text, &aligns)
-            .ok_or_else(|| format!("{}: decomp has no size for {text}", global.structure))?;
-        align = align.max(a);
-    }
-    Ok(align)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_choices::annotations::{Annotations, Global, GlobalField, ImageStructure};
 
-/// Continues [`global_commands`] for a structure.
-pub(super) fn structure_commands(
-    global: &atlas_choices::annotations::Global,
-    fields: Vec<Value>,
-    (structs, aligns, sizes): Sized,
-) -> Result<Vec<String>, String> {
-    let refs: Vec<&Value> = fields.iter().collect();
-    let tag = format!("{}_{:x}", global.structure, global.at);
-    let (line, _, size) = layout_line(&tag, &refs, Some(global.size), &structs, &aligns, &sizes)?;
-    if size != global.size {
-        return Err(format!(
-            "{tag}: its fields run to {size} bytes, past its {} (decision-38)",
-            global.size
-        ));
+    fn instance(name: &str, at: u64, count: u64) -> Global {
+        Global {
+            name: name.into(),
+            structure: "MibCache".into(),
+            at,
+            size: 0x38 * count,
+            fields: vec![GlobalField {
+                offset: 0,
+                size: 8,
+                name: "name".into(),
+                ty: None,
+            }],
+            scalar: false,
+            ty: None,
+            count,
+        }
     }
-    Ok(vec![
-        line,
-        format!("map addr r{:#x} {tag} {}", global.at, global.structure),
-    ])
+
+    /// ATL-40: a structure is told to decomp once, under its own name, and each instance as a
+    /// symbol of it at its address, an array with its count. The controls: a structure a global is
+    /// named as too is told as `<name>_t` (decomp reads a symbol named as a type as the type), a
+    /// local's spelling of it follows, and an instance of a structure not sent is not sent.
+    #[test]
+    fn a_structure_is_told_once_and_each_instance_as_a_symbol_of_it() {
+        let mut a = Annotations {
+            structures: vec![ImageStructure {
+                name: "MibCache".into(),
+                size: 0x38,
+                fields: Vec::new(),
+            }],
+            globals: vec![
+                instance("trcmem_total", 0x58040, 1),
+                instance("caches", 0x58078, 2),
+            ],
+            ..Annotations::default()
+        };
+        let told = told_names(&a);
+        assert_eq!(Some(&"MibCache".to_string()), told.get("MibCache"));
+        let sent: BTreeSet<String> = ["MibCache".to_string()].into();
+        assert_eq!(
+            Ok("map addr r0x58040 MibCache trcmem_total".to_string()),
+            instance_command(&a.globals[0], &told, &sent)
+        );
+        assert_eq!(
+            Ok("map addr r0x58078 MibCache caches[2]".to_string()),
+            instance_command(&a.globals[1], &told, &sent)
+        );
+        // Today's inline form, migrated: the variable is named as its structure.
+        a.globals[0].name = "MibCache".into();
+        let told = told_names(&a);
+        assert_eq!(Some(&"MibCache_t".to_string()), told.get("MibCache"));
+        assert_eq!(
+            "struct MibCache_t *",
+            told_spelling("struct MibCache *", &told)
+        );
+        assert_eq!("uint8_t [4]", told_spelling("uint8_t [4]", &told));
+        let sent: BTreeSet<String> = ["MibCache_t".to_string()].into();
+        assert_eq!(
+            Ok("map addr r0x58040 MibCache_t MibCache".to_string()),
+            instance_command(&a.globals[0], &told, &sent)
+        );
+        // Not sent: no symbol.
+        assert!(instance_command(&a.globals[0], &told, &BTreeSet::new()).is_err());
+    }
 }

@@ -29,17 +29,7 @@ pub fn of_range(
     // The person's entry as written, for its sources: the chips beside each name.
     let raw: serde_json::Value = session
         .shown_file()
-        .and_then(|f| {
-            f.list("globals")
-                .iter()
-                .find(|g| {
-                    g["at"]
-                        .as_str()
-                        .and_then(atlas_choices::names::parse_address)
-                        == Some(start)
-                })
-                .cloned()
-        })
+        .map(|f| f.global_entry(start))
         .unwrap_or_default();
     let trees = session.freebsd_trees();
     let mut steps = Vec::new();

@@ -34,6 +34,8 @@ pub mod typed {
     pub const VARIABLE: &str = "atlas_variable";
     pub const VARIABLE_TYPE: &str = "uint32_t";
     pub const OBJECT: &str = "atlas_object";
+    /// ATL-40: a global placed as an instance of a structure the project's annotations/ has.
+    pub const INSTANCE: &str = "atlas_instance";
     /// ATL-5.10b: a name typed for an unexported function start.
     pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.

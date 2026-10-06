@@ -112,6 +112,9 @@ impl Fake {
             }
             Edit::Global {
                 function, at, name, ..
+            }
+            | Edit::GlobalInstance {
+                function, at, name, ..
             } => name_range(r, &function.library, *at, name),
             // The structure over both ranges begins where the first does.
             Edit::MergeRanges {

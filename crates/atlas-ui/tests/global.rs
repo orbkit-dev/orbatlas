@@ -207,3 +207,36 @@ fn an_imported_datum_is_no_field_of_this_images_structure() {
         "an import was laid as a field"
     );
 }
+
+/// ATL-40: a datum of the image's own is placed as an instance of a structure tiny's annotations/
+/// has: the structure picked from the file's (its size and fields said), where it begins and how
+/// many, and the variable's own name; one edit. The controls: no structure field is asked of an
+/// instance, and a name nothing records an answer to is refused, nothing written.
+#[test]
+fn a_datum_is_placed_as_an_instance_of_an_existing_structure() {
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    click(&mut h, "an instance of an existing structure");
+    assert!(label_containing(&h, "TinyPair · 16 bytes, 2 field(s)"));
+    assert!(field_drawn(&h, "at") && field_drawn(&h, "count") && field_drawn(&h, "name"));
+    assert!(
+        !field_drawn(&h, "structure"),
+        "an instance's structure is picked, not typed"
+    );
+    type_into(&mut h, "name", typed::INSTANCE);
+    shot(&mut h, "global-instance");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(!has(&h, "Name it"), "the dialog closed");
+    assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
+
+    // The control: a name nothing records an answer to is refused, the dialog kept.
+    let mut h = harness(state_set());
+    name_it(&mut h, STATE);
+    click(&mut h, "an instance of an existing structure");
+    type_into(&mut h, "name", "atlas_other");
+    let before = h.state().atlas.revision();
+    button(&mut h, "Apply");
+    assert!(has(&h, "Name it"));
+    assert_eq!(before, h.state().atlas.revision());
+}

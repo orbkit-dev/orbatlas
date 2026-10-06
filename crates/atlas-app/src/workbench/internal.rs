@@ -114,11 +114,11 @@ fn measured_words(measured: &Value, start: u64, naming: &dyn Fn(&str) -> String)
 fn global_named(a: &Annotations, address: u64) -> Option<String> {
     let g = a.global_at(address)?;
     if g.scalar {
-        return Some(g.structure.clone());
+        return Some(g.name.clone());
     }
     Some(
         g.field_at(address)
-            .map_or_else(|| g.structure.clone(), |f| f.name.clone()),
+            .map_or_else(|| g.name.clone(), |f| f.name.clone()),
     )
 }
 

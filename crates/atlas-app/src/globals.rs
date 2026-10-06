@@ -43,8 +43,13 @@ pub struct Proposal {
     pub size: u64,
     /// Where the range comes from, in words.
     pub from: String,
-    /// The person's structure over it, where there is one.
+    /// The person's structure over it, where there is one: the structure the instance there is of.
     pub structure: Option<String>,
+    /// The instance there (ATL-40): its own name, its first byte and how many structures it holds.
+    pub instance: Option<Instance>,
+    /// The structures of the image's annotations/, each a type a global may be an instance of
+    /// (ATL-40): its name, its size and how many fields it has.
+    pub structures: Vec<(String, u64, usize)>,
     /// The field at the address: its offset, the widest access that begins there, and what the
     /// person named it, where they did.
     pub offset: u64,
@@ -63,6 +68,14 @@ pub struct Proposal {
     /// the code is read ([`crate::workbench::Workbench::global_names`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<crate::workbench::global_names::NameProposal>,
+}
+
+/// An instance of a structure a person laid over the data (ATL-40).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Instance {
+    pub name: String,
+    pub at: u64,
+    pub count: u64,
 }
 
 /// A data object an image exports or imports (ATL-16), as a person names it.
@@ -145,10 +158,7 @@ impl Session {
                     end,
                     addresses: r["addresses"].as_u64().unwrap_or(0) as usize,
                     functions: r["functions"].as_array().map_or(0, Vec::len),
-                    structure: laid
-                        .iter()
-                        .find(|g| g.at == start)
-                        .map(|g| g.structure.clone()),
+                    structure: laid.iter().find(|g| g.at == start).map(|g| g.name.clone()),
                     api: self.range_hands_out(measured, start, end).is_some(),
                 })
             })
@@ -249,10 +259,16 @@ impl Session {
                 measured["library"].as_str().unwrap_or("?")
             ));
         }
-        let laid = self
-            .shown_file()
-            .and_then(|f| f.annotations().ok())
-            .and_then(|a| a.global_at(address).cloned());
+        let read = self.shown_file().and_then(|f| f.annotations().ok());
+        let laid = read.as_ref().and_then(|a| a.global_at(address).cloned());
+        let structures = read
+            .map(|a| {
+                a.structures
+                    .into_iter()
+                    .map(|s| (s.name, s.size, s.fields.len()))
+                    .collect()
+            })
+            .unwrap_or_default();
         let own = accesses_touching(globals, address, address + 1);
         if own.is_empty() && laid.is_none() {
             return refuse(format!(
@@ -264,7 +280,14 @@ impl Session {
             (Some(g), _) => (
                 g.at,
                 g.at + g.size,
-                format!("the structure {} a person laid there", g.structure),
+                if g.scalar {
+                    format!("the variable {} a person laid there", g.name)
+                } else {
+                    format!(
+                        "{}, an instance of the structure {} a person laid there",
+                        g.name, g.structure
+                    )
+                },
             ),
             (None, Some((s, e))) => (
                 s,
@@ -297,10 +320,15 @@ impl Session {
             .filter_map(|a| a.width)
             .max();
         let field = laid.as_ref().and_then(|g| g.field_at(address).cloned());
+        // In an array, the offset is into the element the address lies in (ATL-40).
+        let inside = laid
+            .as_ref()
+            .and_then(|g| g.place(address))
+            .map_or(address - start, |(_, o)| o);
         let (offset, width) = match (&field, width) {
             (Some(f), _) => (f.offset, f.size),
-            (None, Some(w)) => (address - start, w),
-            (None, None) => (address - start, 1),
+            (None, Some(w)) => (inside, w),
+            (None, None) => (inside, 1),
         };
         Ok(Proposal {
             address,
@@ -311,6 +339,12 @@ impl Session {
                 .as_ref()
                 .filter(|g| !g.scalar)
                 .map(|g| g.structure.clone()),
+            instance: laid.as_ref().filter(|g| !g.scalar).map(|g| Instance {
+                name: g.name.clone(),
+                at: g.at,
+                count: g.count,
+            }),
+            structures,
             offset,
             width,
             field_type: field.as_ref().and_then(|f| f.ty.clone()),
@@ -319,7 +353,7 @@ impl Session {
             candidate: candidate(globals, address),
             scalar: laid
                 .filter(|g| g.scalar && g.at == address)
-                .map(|g| (g.structure, g.ty)),
+                .map(|g| (g.name, g.ty)),
             object: None,
             names: Vec::new(),
         })
@@ -357,6 +391,8 @@ impl Session {
             size: width,
             from,
             structure: None,
+            instance: None,
+            structures: Vec::new(),
             offset: 0,
             width,
             field: None,
@@ -478,15 +514,35 @@ impl Session {
         self.shown_annotations()?.source_structure(name, source)
     }
 
-    /// A source a person typed for the structure's or scalar's name.
+    /// A source a person typed for the scalar's name, or the instance's name and type (and its
+    /// structure's name, where nothing backs it yet: ATL-40).
     pub fn type_global_source(&mut self, at: u64, text: &str) -> Result<(), Refusal> {
         let scalar = self
             .shown_file()
             .and_then(|f| f.global_is_scalar(at))
             .unwrap_or(false);
-        let for_ = if scalar { "name" } else { "structure" };
-        let source = names::parse_source(&[for_], text).map_err(Refusal)?;
+        let parts: &[&str] = if scalar { &["name"] } else { &["name", "type"] };
+        let source = names::parse_source(parts, text).map_err(Refusal)?;
         self.shown_annotations()?.source_global(at, source)
+    }
+
+    /// The instance at `at` of the image shown (ATL-40): its own name, its structure's, its count.
+    pub fn instance(&self, at: u64) -> Option<(String, String, u64)> {
+        self.shown_file()?.instance(at)
+    }
+
+    /// An instance at `at` of the structure `structure` of the image shown, `count` of them, named
+    /// `name` (ATL-40); an empty name removes it. Held to check's rules, the structure's fields to
+    /// this instance's measured accesses among them, as it is placed. Whether it stands now.
+    pub fn set_global_instance(
+        &mut self,
+        at: u64,
+        structure: &str,
+        name: &str,
+        count: u64,
+    ) -> Result<bool, Refusal> {
+        self.shown_annotations()?
+            .set_global_instance(at, structure, name, count)
     }
 
     /// The name and the type of the field at `offset` of the structure at `at`.
@@ -532,6 +588,151 @@ impl Session {
         let source = names::parse_source(&[part], text).map_err(Refusal)?;
         self.shown_annotations()?
             .source_global_field(at, offset, source)
+    }
+
+    /// The instances of a structure of the image shown's annotations/ proposed at `address`
+    /// (ATL-40): for each structure some global is already an instance of, a range holding
+    /// `address` at one of its fields' offsets, which nothing a person laid overlaps, and whose
+    /// every measured access begins at a field of it, whole inside that field, at an offset and
+    /// of a width an access to an instance of it has, from a function that accesses that instance
+    /// too; at least two of its fields so accessed. Further such ranges right after it make it an
+    /// array. Each with the fact it rests on, taken as an instance named after its structure and
+    /// address, sourced by a reading at its first access.
+    pub fn instance_proposals(
+        &self,
+        measured: &Value,
+        address: u64,
+        image: &str,
+    ) -> Vec<crate::workbench::global_names::NameProposal> {
+        use crate::workbench::global_names::{snake, NameProposal, Takes};
+        let Some(Ok(a)) = self.annotations_for(measured) else {
+            return Vec::new();
+        };
+        if a.global_at(address).is_some() {
+            return Vec::new();
+        }
+        // An access as an element sees it: the function, the offset into the element, the width.
+        type Seen = (u64, u64, Option<u64>);
+        let element_accesses = |start: u64, size: u64| -> Option<Vec<(Seen, Access)>> {
+            let mut out = Vec::new();
+            for x in self.accesses_in(measured, start, start + size) {
+                let last = x.address + x.width.unwrap_or(0);
+                if x.address < start || last > start + size {
+                    return None;
+                }
+                out.push(((x.function, x.address - start, x.width), x));
+            }
+            Some(out)
+        };
+        let mut out = Vec::new();
+        for s in &a.structures {
+            let instances: Vec<_> = a
+                .globals
+                .iter()
+                .filter(|g| !g.scalar && g.structure == s.name)
+                .collect();
+            if instances.is_empty() || s.fields.is_empty() {
+                continue;
+            }
+            // What the instances there are see: each access, element by element.
+            let mut known: Vec<(Seen, String)> = Vec::new();
+            for g in &instances {
+                for k in 0..g.count {
+                    let start = g.at + k * s.size;
+                    for (seen, _) in element_accesses(start, s.size).unwrap_or_default() {
+                        known.push((seen, g.name.clone()));
+                    }
+                }
+            }
+            let fits = |start: u64| -> Option<(Vec<Access>, Vec<String>)> {
+                if a.globals
+                    .iter()
+                    .any(|g| start < g.at + g.size && g.at < start + s.size)
+                {
+                    return None;
+                }
+                let here = element_accesses(start, s.size)?;
+                let mut offsets = std::collections::BTreeSet::new();
+                let mut whose = std::collections::BTreeSet::new();
+                for ((function, offset, width), _) in &here {
+                    let field = s.fields.iter().find(|f| f.offset == *offset)?;
+                    if width.is_some_and(|w| offset + w > field.offset + field.size) {
+                        return None;
+                    }
+                    let (_, of) = known
+                        .iter()
+                        .find(|((kf, ko, kw), _)| kf == function && ko == offset && kw == width)?;
+                    offsets.insert(*offset);
+                    whose.insert(of.clone());
+                }
+                (offsets.len() >= 2).then(|| {
+                    (
+                        here.into_iter().map(|(_, x)| x).collect(),
+                        whose.into_iter().collect(),
+                    )
+                })
+            };
+            for field in &s.fields {
+                let Some(start) = address.checked_sub(field.offset) else {
+                    continue;
+                };
+                let Some((accesses, whose)) = fits(start) else {
+                    continue;
+                };
+                let mut count = 1;
+                while fits(start + count * s.size).is_some() {
+                    count += 1;
+                }
+                let mut functions: Vec<String> = Vec::new();
+                for x in &accesses {
+                    if !functions.contains(&x.name) {
+                        functions.push(x.name.clone());
+                    }
+                }
+                let shown: Vec<String> = accesses
+                    .iter()
+                    .map(|x| {
+                        format!(
+                            "+{:#x} {}",
+                            x.offset,
+                            x.width.map_or("address".into(), |w| format!("{w} B"))
+                        )
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let array = if count > 1 {
+                    format!(
+                        "; the {} ranges of {} bytes after it fit it too: an array of {count}",
+                        count - 1,
+                        s.size
+                    )
+                } else {
+                    String::new()
+                };
+                out.push(NameProposal {
+                    name: format!("{}_{start:x}", snake(&s.name)),
+                    fact: format!(
+                        "an instance of {}? accessed at {} by {}, as {} is by the same: every access \
+                         begins at a field of {} and stays inside it{array}",
+                        s.name,
+                        shown.join(", "),
+                        functions.join(", "),
+                        whose.join(" and "),
+                        s.name,
+                    ),
+                    image: image.to_string(),
+                    at: accesses.iter().map(|x| x.at).min().unwrap_or(start),
+                    takes: Takes::Instance {
+                        at: start,
+                        structure: s.name.clone(),
+                        count,
+                    },
+                });
+                break;
+            }
+        }
+        out
     }
 
     /// The source a global's prompt offers: a reading of the image at the first instruction that

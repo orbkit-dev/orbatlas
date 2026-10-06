@@ -153,6 +153,16 @@ pub(crate) enum Req {
         ty: Option<String>,
         source: Source,
     },
+    /// An instance of a structure of the image's annotations/ placed at `at` (ATL-40).
+    Instance {
+        lib: String,
+        nid: String,
+        at: u64,
+        structure: String,
+        name: String,
+        count: u64,
+        source: Source,
+    },
     /// Two adjacent candidate ranges `(start, middle, end)` merged into one structure.
     MergeRanges {
         lib: String,
@@ -202,7 +212,7 @@ impl Req {
             Req::Split { .. } => Some("at"),
             Req::Merge { .. } => Some("index"),
             Req::MergeRanges { .. } => Some("name"),
-            Req::Object { .. } => Some("name"),
+            Req::Object { .. } | Req::Instance { .. } => Some("name"),
             _ => None,
         }
     }
@@ -233,6 +243,7 @@ impl Req {
             | Req::RemoveField { lib, .. }
             | Req::TakeFreebsd { lib, .. }
             | Req::Object { lib, .. }
+            | Req::Instance { lib, .. }
             | Req::MergeRanges { lib, .. } => lib,
         }
     }
@@ -286,6 +297,7 @@ impl App {
             | Edit::Label { .. }
             | Edit::Global { .. }
             | Edit::GlobalScalar { .. }
+            | Edit::GlobalInstance { .. }
             | Edit::GlobalField { .. }
             | Edit::Object { .. }
             | Edit::MergeRanges { .. } => self.code_requests(edit),
@@ -850,6 +862,22 @@ impl App {
                 source,
                 words(*part),
             )],
+            Edit::GlobalInstance {
+                function,
+                at,
+                structure,
+                name,
+                count,
+                source,
+            } => vec![Req::Instance {
+                lib: function.library.clone(),
+                nid: function.function.clone(),
+                at: *at,
+                structure: structure.clone(),
+                name: name.clone(),
+                count: *count,
+                source: source.clone(),
+            }],
             Edit::Object {
                 function,
                 nid,

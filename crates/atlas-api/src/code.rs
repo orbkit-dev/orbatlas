@@ -112,6 +112,31 @@ pub struct GlobalProposal {
     /// The names what the code does with it proposes (ATL-29), each with its fact.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<GlobalName>,
+    /// The instance of a structure a person laid there (ATL-40): `structure` is its structure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<Instance>,
+    /// The structures of the image's annotations/, each a type an instance may be placed of
+    /// (ATL-40).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub structures: Vec<StructureType>,
+}
+
+/// An instance of a structure laid over the image's data (ATL-40): its own name, its first byte,
+/// and how many structures it holds one after the other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Instance {
+    pub name: String,
+    pub at: u64,
+    pub count: u64,
+}
+
+/// A structure of an image's annotations/ (ATL-40): its name, its size and how many fields it
+/// names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureType {
+    pub name: String,
+    pub size: u64,
+    pub fields: usize,
 }
 
 /// A name proposed for a global from what the code does with it (ATL-29): the name, the fact it

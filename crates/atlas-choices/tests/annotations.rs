@@ -269,11 +269,15 @@ fn tiny() -> &'static Value {
             },
             "structures": {},
             "globals": {
-                "candidates": {"ranges": [{"start": "0x4000", "end": "0x4010", "functions": [set, get]}]},
+                "candidates": {"ranges": [{"start": "0x4000", "end": "0x4010", "functions": [set, get]},
+                                          {"start": "0x4020", "end": "0x4030", "functions": [set]}]},
                 "addresses": [
                     {"address": "0x4000", "accesses": [access(4, "write", "0x1014"), access(4, "read", "0x1044")]},
                     {"address": "0x4004", "accesses": [access(4, "read", "0x1048")]},
                     {"address": "0x4008", "accesses": [access(8, "write", "0x1018")]},
+                    // ATL-40: a second tiny_state, written as the first by sceTinyStateSet.
+                    {"address": "0x4020", "accesses": [access(4, "write", "0x1024")]},
+                    {"address": "0x4028", "accesses": [access(8, "write", "0x1028")]},
                 ],
             },
         })
@@ -298,7 +302,8 @@ fn tiny_source(parts: &[&str]) -> Value {
     json!({"for": parts, "kind": "reading", "image": "libSceTiny.sprx", "at": "0x0"})
 }
 
-/// tiny_state named as tiny.c declares it: a (+0, 4), b (+4, 4), c (+8, 8).
+/// TinyState as tiny.c declares it: a (+0, 4), b (+4, 4), c (+8, 8); tiny_state an instance of it
+/// (ATL-40).
 fn tiny_doc() -> Map<String, Value> {
     let m = tiny();
     let mut doc = annotations::empty(
@@ -308,12 +313,28 @@ fn tiny_doc() -> Map<String, Value> {
     );
     let field = |offset: u64, size: u64, name: &str| json!({"offset": offset, "size": size, "name": name, "sources": [tiny_source(&["name"])]});
     doc.insert(
-        "globals".into(),
-        json!([{"structure": "TinyState", "at": format!("{:#x}", tiny_state()), "size": 16,
+        "structures".into(),
+        json!([{"name": "TinyState", "size": 16,
                 "fields": [field(0, 4, "a"), field(4, 4, "b"), field(8, 8, "c")],
                 "sources": [tiny_source(&["structure"])]}]),
     );
+    doc.insert(
+        "globals".into(),
+        json!([{"name": "tiny_state", "type": "TinyState", "at": format!("{:#x}", tiny_state()),
+                "sources": [tiny_source(&["name", "type"])]}]),
+    );
     doc
+}
+
+/// tiny_doc with a second instance of TinyState at `at`.
+fn two_instances(at: &str) -> Map<String, Value> {
+    let mut d = tiny_doc();
+    d["globals"]
+        .as_array_mut()
+        .expect("globals")
+        .push(json!({"name": "tiny_other", "type": "TinyState", "at": at,
+               "sources": [tiny_source(&["name", "type"])]}));
+    d
 }
 
 fn tiny_codes(doc: &Map<String, Value>, measured: Option<&Value>) -> Vec<(String, &'static str)> {
@@ -332,6 +353,12 @@ fn plant_global(edit: &dyn Fn(&mut Value)) -> Map<String, Value> {
     d
 }
 
+fn plant_structure(edit: &dyn Fn(&mut Value)) -> Map<String, Value> {
+    let mut d = tiny_doc();
+    edit(&mut d["structures"][0]);
+    d
+}
+
 fn refused_global(doc: &Map<String, Value>, code: &str, at: &str) {
     let got = tiny_codes(doc, Some(tiny()));
     assert!(
@@ -340,8 +367,8 @@ fn refused_global(doc: &Map<String, Value>, code: &str, at: &str) {
     );
 }
 
-/// A global structure is checked for its own shape; each refusal planted in a file the check
-/// accepts.
+/// A global instance and its structure are checked for their shape (ATL-40); each refusal planted
+/// in a file the check accepts.
 #[test]
 fn a_global_structure_is_checked_for_its_shape() {
     assert_eq!(
@@ -349,22 +376,22 @@ fn a_global_structure_is_checked_for_its_shape() {
         tiny_codes(&tiny_doc(), Some(tiny()))
     );
     refused_global(
-        &plant_global(&|g| g["fields"][1]["offset"] = json!(2)),
+        &plant_structure(&|s| s["fields"][1]["offset"] = json!(2)),
         "overlap",
-        "globals[0].fields[1]",
+        "structures[0].fields[1]",
     );
     refused_global(
-        &plant_global(&|g| g["fields"][2]["size"] = json!(12)),
+        &plant_structure(&|s| s["fields"][2]["size"] = json!(12)),
         "outside",
-        "globals[0].fields[2]",
+        "structures[0].fields[2]",
     );
     refused_global(
-        &plant_global(&|g| g["size"] = json!(0)),
+        &plant_structure(&|s| s["size"] = json!(0)),
         "bad-size",
-        "globals[0].size",
+        "structures[0].size",
     );
     refused_global(
-        &plant_global(&|g| g["structure"] = json!("a b")),
+        &plant_global(&|g| g["name"] = json!("a b")),
         "bad-name",
         "globals[0]",
     );
@@ -375,37 +402,63 @@ fn a_global_structure_is_checked_for_its_shape() {
         "missing-source",
         "globals[0]",
     );
+    // An instance of a structure the file does not have, one with fields of its own, an array of
+    // none.
+    refused_global(
+        &plant_global(&|g| g["type"] = json!("NoSuchState")),
+        "unknown-structure",
+        "globals[0].type",
+    );
+    refused_global(
+        &plant_global(&|g| g["fields"] = json!([{"offset": 0, "size": 4, "name": "x"}])),
+        "bad-entry",
+        "globals[0].fields",
+    );
+    refused_global(
+        &plant_global(&|g| g["count"] = json!(0)),
+        "bad-size",
+        "globals[0].count",
+    );
+    // `struct TinyState` names the same structure.
+    assert_eq!(
+        Vec::<(String, &str)>::new(),
+        tiny_codes(
+            &plant_global(&|g| g["type"] = json!("struct TinyState")),
+            Some(tiny())
+        )
+    );
 }
 
-/// ps4-abi ABI-153: a global structure is held to the measured accesses of its range (ps4-abi ABI-152) by the
-/// rules a layout of names/ is held to (ps4-abi decision-21). tiny_state named as tiny.c declares it is
-/// accepted; each contradiction is planted in it, and taking the measurement away holds nothing.
+/// ps4-abi ABI-153, ATL-40: an instance is held to the measured accesses of its range (ps4-abi
+/// ABI-152) by the rules a layout of names/ is held to (ps4-abi decision-21), its structure's
+/// fields to the accesses of every instance of it. tiny_state as tiny.c declares it is accepted;
+/// each contradiction is planted in it, and taking the measurement away holds nothing.
 #[test]
 fn a_global_structure_is_held_to_the_measured_accesses_of_its_range() {
-    // A field where no access began: `b` moved to +6 and made 2 bytes (still inside its bytes).
+    // A field where no access to any instance began: `b` moved to +6 and made 2 bytes.
     refused_global(
-        &plant_global(&|g| {
-            g["fields"][1]["offset"] = json!(6);
-            g["fields"][1]["size"] = json!(2);
+        &plant_structure(&|s| {
+            s["fields"][1]["offset"] = json!(6);
+            s["fields"][1]["size"] = json!(2);
         }),
         "field-not-at-an-access-start",
-        "globals[0].fields[1] (b)",
+        "structures[0].fields[1] (b)",
     );
     // An access across two fields: `a` split into two 2-byte fields, which the 4-byte write at +0
     // and the 4-byte read at +0 cross.
-    let split = plant_global(&|g| {
-        g["fields"][0]["size"] = json!(2);
-        let mut hi = g["fields"][0].clone();
+    let split = plant_structure(&|s| {
+        s["fields"][0]["size"] = json!(2);
+        let mut hi = s["fields"][0].clone();
         hi["offset"] = json!(2);
         hi["name"] = json!("a_hi");
-        g["fields"].as_array_mut().expect("fields").insert(1, hi);
+        s["fields"].as_array_mut().expect("fields").insert(1, hi);
     });
     refused_global(&split, "access-across-fields", "globals[0].fields[0] (a)");
-    // The 8-byte write at +8 runs past a range of 12 bytes.
+    // The 8-byte write at +8 runs past a structure of 12 bytes.
     refused_global(
-        &plant_global(&|g| {
-            g["size"] = json!(12);
-            g["fields"].as_array_mut().expect("fields").truncate(2);
+        &plant_structure(&|s| {
+            s["size"] = json!(12);
+            s["fields"].as_array_mut().expect("fields").truncate(2);
         }),
         "access-across-the-range",
         "globals[0]",
@@ -413,10 +466,7 @@ fn a_global_structure_is_held_to_the_measured_accesses_of_its_range() {
     // A range no access touches.
     let far = format!("{:#x}", tiny_state() + 0x1000);
     refused_global(
-        &plant_global(&|g| {
-            g["at"] = json!(far);
-            g["fields"] = json!([]);
-        }),
+        &plant_global(&|g| g["at"] = json!(far)),
         "no-access-in-range",
         "globals[0]",
     );
@@ -436,19 +486,165 @@ fn a_global_structure_is_held_to_the_measured_accesses_of_its_range() {
         got.iter().any(|(_, c)| *c == "no-access-in-range"),
         "{got:?}"
     );
-    // What the decompiler is given: the structure and its fields, read from the file.
+    // What the decompiler is given: the instance, its own name, and its structure's fields.
     let a = annotations::Annotations::of(&tiny_doc());
     let g = a
         .global_at(tiny_state() + 9)
         .expect("the structure over +9");
     assert_eq!(
-        ("TinyState", Some("c")),
+        ("tiny_state", "TinyState", Some("c")),
         (
+            g.name.as_str(),
             g.structure.as_str(),
             g.field_at(tiny_state() + 9).map(|f| f.name.as_str())
         )
     );
     assert!(a.global_at(tiny_state() + 16).is_none());
+}
+
+/// ATL-40: a structure is a type, and two globals are instances of it, each with its own name and
+/// both with its fields; the second's accesses hold the structure too. The controls: an instance
+/// placed where its type does not fit the accesses (four bytes on, the 8-byte write at 0x4028
+/// crossing `b`) is refused, and so is a field that only the second instance's accesses would
+/// not begin.
+#[test]
+fn two_instances_of_one_structure_each_have_its_fields() {
+    let two = two_instances("0x4020");
+    assert_eq!(Vec::<(String, &str)>::new(), tiny_codes(&two, Some(tiny())));
+    let a = annotations::Annotations::of(&two);
+    assert_eq!(1, a.structures.len());
+    for (address, name, field) in [
+        (tiny_state(), "tiny_state", "a"),
+        (0x4029, "tiny_other", "c"),
+    ] {
+        let g = a.global_at(address).expect("an instance");
+        assert_eq!(
+            (name, "TinyState", 16, Some(field)),
+            (
+                g.name.as_str(),
+                g.structure.as_str(),
+                g.size,
+                g.field_at(address).map(|f| f.name.as_str())
+            )
+        );
+    }
+    // The control: four bytes on, the type does not fit.
+    let got = tiny_codes(&two_instances("0x4024"), Some(tiny()));
+    assert!(
+        got.iter()
+            .any(|(a, c)| *c == "access-across-fields" && a.starts_with("globals[1]")),
+        "{got:?}"
+    );
+    // An array of two from 0x4000 runs over the second range: its element 1 at 0x4010 holds no
+    // access, and 0x4020 is past it; held as a whole, it is accepted, and each element has the
+    // fields.
+    let mut array = tiny_doc();
+    array["globals"][0]["count"] = json!(2);
+    assert_eq!(
+        Vec::<(String, &str)>::new(),
+        tiny_codes(&array, Some(tiny()))
+    );
+    let a = annotations::Annotations::of(&array);
+    let g = a.global_at(0x4018).expect("the array's second element");
+    assert_eq!(
+        (32, 2, Some("c")),
+        (g.size, g.count, g.field_at(0x4018).map(|f| f.name.as_str()))
+    );
+    // The control: an array of three overlaps nothing but its third element covers 0x4020, where
+    // the second instance is.
+    let mut three = two_instances("0x4020");
+    three["globals"][0]["count"] = json!(3);
+    assert!(tiny_codes(&three, Some(tiny()))
+        .iter()
+        .any(|(_, c)| *c == "overlap"));
+}
+
+/// ATL-40: today's inline form (a structure laid at its address with its own fields, its name the
+/// variable's) reads as a structure and an instance of it with the same name, the sources moved
+/// with them; written back, it is in the new form, and the check accepts it. A structure of that
+/// name with another layout already in the file leaves the type named `<structure>_<at>`. The
+/// control: an inline entry with no size is left as it is, and refused.
+#[test]
+fn todays_inline_form_reads_and_migrates() {
+    let inline = |extra: &str| {
+        format!(
+            "schema: \"orbatlas-annotations/1\"\nlibrary: \"libSceTiny\"\nimage: \
+             {{\"path\":\"/system/common/lib/libSceTiny.sprx\",\"sha256\":\"{}\"}}\n\nglobals:\n\
+             - {{\"at\":\"0x4000\",\"fields\":[{{\"name\":\"a\",\"offset\":0,\"size\":4,\
+             \"sources\":[{{\"at\":\"0x0\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\
+             \"kind\":\"reading\"}}]}}],\"size\":16,\"sources\":[{{\"at\":\"0x0\",\
+             \"for\":[\"structure\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}}],\
+             \"structure\":\"TinyState\"}}\n{extra}",
+            "7".repeat(64)
+        )
+    };
+    let doc = read(&inline("")).expect("today's form reads");
+    assert_eq!(
+        json!([{"name": "TinyState", "type": "TinyState", "at": "0x4000",
+                "sources": [{"at": "0x0", "for": ["name", "type"], "image": "libSceTiny.sprx",
+                             "kind": "reading"}]}]),
+        doc["globals"]
+    );
+    assert_eq!(json!("TinyState"), doc["structures"][0]["name"]);
+    assert_eq!(json!(16), doc["structures"][0]["size"]);
+    assert_eq!(
+        json!(["structure"]),
+        doc["structures"][0]["sources"][0]["for"]
+    );
+    assert_eq!(Vec::<(String, &str)>::new(), tiny_codes(&doc, Some(tiny())));
+    let a = annotations::Annotations::of(&doc);
+    let g = a.global_at(0x4000).expect("the instance");
+    assert_eq!(
+        ("TinyState", "TinyState", Some("a")),
+        (
+            g.name.as_str(),
+            g.structure.as_str(),
+            g.field_at(0x4001).map(|f| f.name.as_str())
+        )
+    );
+    // Written, it is the new form, and reads back as it is.
+    let text = write(&doc, "");
+    assert!(
+        text.contains("\nstructures:\n") && !text.contains("\"structure\":"),
+        "{text}"
+    );
+    assert_eq!(doc, read(&text).expect("reads back"));
+    // A document that never came through `read` (a session's, a test's) is read as it migrates.
+    let raw = {
+        let mut d = Map::new();
+        for line in inline("")
+            .lines()
+            .filter(|l| !l.starts_with('-') && l.contains(": "))
+        {
+            let (k, v) = line.split_once(": ").expect("a key");
+            d.insert(k.into(), serde_json::from_str(v).expect("json"));
+        }
+        let entry = inline("")
+            .lines()
+            .find_map(|l| l.strip_prefix("- "))
+            .map(|l| serde_json::from_str::<Value>(l).expect("json"))
+            .expect("the entry");
+        d.insert("globals".into(), json!([entry]));
+        d
+    };
+    assert!(annotations::needs_migration(&raw));
+    assert_eq!(a, annotations::Annotations::of(&raw));
+    assert!(tiny_codes(&raw, Some(tiny())).is_empty());
+    // A structure TinyState of another layout already there: the type is TinyState_4000.
+    let taken = inline(
+        "\nstructures:\n- {\"name\":\"TinyState\",\"size\":8,\"sources\":[{\"at\":\"0x0\",\
+         \"for\":[\"structure\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}]}\n",
+    );
+    let doc = read(&taken).expect("reads");
+    assert_eq!(json!("TinyState_4000"), doc["globals"][0]["type"]);
+    assert_eq!(json!("TinyState"), doc["globals"][0]["name"]);
+    // The control: an inline entry with no size is left as it is, and refused.
+    let broken = inline("").replace("\"size\":16,", "");
+    let doc = read(&broken).expect("reads");
+    assert!(doc["globals"][0].get("structure").is_some());
+    assert!(tiny_codes(&doc, Some(tiny()))
+        .iter()
+        .any(|(a, c)| *c == "bad-entry" && a == "globals[0]"));
 }
 
 /// A plain scalar global at tiny_state's first byte (ps4-abi ABI-136.9): keyed by `name`, no fields.

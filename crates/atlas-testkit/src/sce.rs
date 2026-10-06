@@ -994,6 +994,29 @@ pub fn build_cells(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What instances.c exports (ATL-40).
+pub const INSTANCES_EXPORTS: &[&str] = &["sceInstancesInit", "sceInstancesPeek"];
+
+/// instances.c built into `<out>/instances.oelf`: module libSceInstances, with two globals of one
+/// structure (ATL-40).
+pub fn build_instances(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-fno-builtin",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "instances.c",
+            stem: "instances",
+            module: "libSceInstances",
+            exports: INSTANCES_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// libc_calls.c built into `<out>/libc_calls.oelf`: module libSceLibcCalls, importing open and
 /// ioctl by NID from the library `imports_from` (ps4-abi ABI-165).
 pub fn build_libc_calls(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

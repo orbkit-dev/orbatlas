@@ -113,6 +113,21 @@ impl App {
                 wb.name_object(shown, object, name, ty.as_deref(), pick)
                     .map_err(field_refused)
             }),
+            Req::Instance {
+                lib,
+                nid,
+                at,
+                structure,
+                name,
+                count,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let SourceWith::Pick(pick) = with else {
+                    return Err(refused("an instance is placed with its source"));
+                };
+                wb.place_instance(shown, *at, structure, name, *count, pick)
+                    .map_err(field_refused)
+            }),
             Req::MergeRanges {
                 lib,
                 nid,

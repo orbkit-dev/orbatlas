@@ -13,6 +13,13 @@ at 0xcc7 reaches its return at 0xccf unchanged` proposes `device_size`. **Take d
 in one edit and closes the dialog. The token menu offers the same Take directly. A global whose
 code proposes nothing gets no proposal and no Take.
 
+A global whose accesses fit a structure annotations/ already has is proposed as **an instance of**
+it: every access begins at a field of the structure, stays inside that field, and has the offset and
+the width an access to an instance already laid has, from the same function. For example, `an
+instance of SysctlMibCache? accessed at +0x0 8 B, +0x8 4 B, +0xc address by fn_16ff0, as
+trcmem_total is by the same`. Where the ranges right after it fit too, it is proposed as an array of
+them. Take places it under a name made of the structure's and the address, which you can change.
+
 ## What is it?
 
 The dialog first asks what the datum is:
@@ -20,8 +27,18 @@ The dialog first asks what the datum is:
 - **a single variable**: a name and a type, at its own size;
 - **a field of a structure**: a structure laid over the range around it. The range is inferred
   from the accesses around it (a proposal: change it as you read it), **range from** and
-  **bytes**. Name the **structure**, and the field, given as its offset in the structure and its
-  address.
+  **bytes**. Name the **structure**, the **variable** (left empty, it is named as the structure),
+  and the field, given as its offset in the structure and its address;
+- **an instance of an existing structure**: pick one of the structures annotations/ has (each with
+  its size and how many fields it names). Its size and fields are the structure's. Give where it
+  begins (**at**), how many lie one after the other (**count**, an array where it is more than 1),
+  and the variable's own **name**.
+
+A structure is a type: it is defined once, and any number of globals are instances of it, each with
+its own name. The C shows each by its name, with the structure's fields: `trcmem_total.name` and
+`trcmem_avail.name`. A field named on one instance is the structure's, so every instance has it. An
+instance is held to its own measured accesses as it is placed: a structure that does not fit them is
+refused ([annotations/](../annotations-schema.md)).
 
 The measured accesses are folded under their count. Click the count to list them.
 

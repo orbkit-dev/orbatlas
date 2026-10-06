@@ -1970,3 +1970,102 @@ fn libkernel_s_internal_functions_are_named_and_typed() {
     let m = wb.token_menu(&size, CodeView::C, cl, ct).expect("a menu");
     assert!(m.items.iter().all(|i| i.action != "name"), "{m:?}");
 }
+
+// --- ATL-40 -------------------------------------------------------------------------------------
+
+/// ATL-40 on the console's own libkernel: fn_16ff0 reads two sysctl MIB caches, at 0x58040 and
+/// 0x58078. SysctlMibCache laid over the first (0x38 bytes: the name's pointer at +0, the count at
+/// +8, the MIB at +0xc) and its variable named trcmem_total; the second is proposed an instance of
+/// SysctlMibCache from what fn_16ff0 does with it, and placed as trcmem_avail, the time it takes
+/// printed. The C shows `trcmem_avail.name` with what it points at after `.name`, and
+/// `trcmem_total.name` too. The control: before the second is placed, the C names it by its address.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn fn_16ff0_s_second_mib_cache_is_placed_as_a_second_sysctl_mib_cache() {
+    use atlas_app::workbench::global_names::Takes;
+    use atlas_app::workbench::Target;
+    let s = Scratch::new("instances");
+    let mut wb = libkernel_reading(&s, false);
+    let (before, _) = fn_16ff0(&mut wb);
+    assert!(before.contains("pcRam0000000000058078"), "{before}");
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let lay = |wb: &mut Workbench, target: Target, text: &str| {
+        wb.commit_annotation(&at, target, text, &reading_at(0x17018))
+            .unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    };
+    lay(
+        &mut wb,
+        Target::Global {
+            at: 0x58040,
+            size: 0x38,
+        },
+        "SysctlMibCache",
+    );
+    for (offset, size, name) in [(0, 8, "name"), (8, 4, "count"), (0xc, 0x2c, "mib")] {
+        let field = Target::GlobalField {
+            at: 0x58040,
+            offset,
+            size,
+            part: Part::Name,
+        };
+        lay(&mut wb, field, name);
+    }
+    let pick = |at: u64| match reading_at(at) {
+        atlas_app::workbench::SourceWith::Pick(p) => p,
+        _ => unreachable!(),
+    };
+    wb.place_instance(
+        &at,
+        0x58040,
+        "SysctlMibCache",
+        "trcmem_total",
+        1,
+        &pick(0x17018),
+    )
+    .expect("trcmem_total");
+
+    let names = names_of(&wb, &at, 0x58078);
+    let proposed = names
+        .iter()
+        .find(|n| matches!(n.takes, Takes::Instance { .. }))
+        .expect("an instance proposed");
+    assert_eq!(
+        Takes::Instance {
+            at: 0x58078,
+            structure: "SysctlMibCache".into(),
+            count: 1
+        },
+        proposed.takes
+    );
+    assert!(
+        proposed.fact.starts_with("an instance of SysctlMibCache?")
+            && proposed.fact.contains("trcmem_total"),
+        "{}",
+        proposed.fact
+    );
+    let started = Instant::now();
+    wb.place_instance(
+        &at,
+        0x58078,
+        "SysctlMibCache",
+        "trcmem_avail",
+        1,
+        &pick(proposed.at),
+    )
+    .expect("trcmem_avail");
+    let placed = started.elapsed();
+    let started = Instant::now();
+    let (c, _) = fn_16ff0(&mut wb);
+    println!(
+        "ATL-40: 0x58078 placed in {placed:?}, fn_16ff0's C read again in {:?}",
+        started.elapsed()
+    );
+    println!("{c}");
+    for variable in ["trcmem_total", "trcmem_avail"] {
+        assert!(
+            c.contains(&format!("{variable}.name /* → \"")),
+            "{variable}: {c}"
+        );
+    }
+    assert!(!c.contains("pcRam0000000000058078"), "{c}");
+}

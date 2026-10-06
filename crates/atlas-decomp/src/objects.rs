@@ -156,7 +156,7 @@ pub fn commands(
             notes.push(format!(
                 "not applied: the exported object {} at {:#x}: a person's {} of annotations/ \
                  covers it",
-                o.name, o.address, g.structure
+                o.name, o.address, g.name
             ));
             continue;
         }
@@ -178,14 +178,7 @@ pub fn commands(
 
 /// `map addr` of an exported object: of a person's type, else `xunknownN` of its size, else bytes.
 fn object_command(o: &Object, size: Option<u64>, facts: &Facts) -> Result<String, String> {
-    let scalar = |ty: Option<String>, size: u64| Global {
-        structure: o.name.clone(),
-        at: o.address,
-        size,
-        fields: Vec::new(),
-        scalar: true,
-        ty,
-    };
+    let scalar = |ty: Option<String>, size: u64| Global::scalar(&o.name, o.address, size, ty);
     if let Some(ty) = &o.ty {
         let size = size
             .or_else(|| atlas_shared::types::type_size(ty, &BTreeMap::new()))
@@ -211,14 +204,7 @@ fn object_command(o: &Object, size: Option<u64>, facts: &Facts) -> Result<String
 fn imported_type(o: &Object, facts: &Facts) -> Option<String> {
     let ty = o.ty.as_ref()?;
     let size = atlas_shared::types::type_size(ty, &BTreeMap::new())?;
-    let g = Global {
-        structure: o.name.clone(),
-        at: o.address,
-        size,
-        fields: Vec::new(),
-        scalar: true,
-        ty: Some(ty.clone()),
-    };
+    let g = Global::scalar(&o.name, o.address, size, Some(ty.clone()));
     global_commands(&g, facts).ok().map(|mut c| c.remove(0))
 }
 
@@ -259,12 +245,14 @@ mod tests {
         let (c, _) = commands(&[object(Some(16), None)], &[], &f);
         assert_eq!(vec!["map addr r0x61410 xunknown1 __stack_chk_guard[16]"], c);
         let person = Global {
+            name: "TinyState".into(),
             structure: "TinyState".into(),
             at: 0x613f0,
             size: 40,
             fields: Vec::new(),
             scalar: false,
             ty: None,
+            count: 1,
         };
         let (c, n) = commands(&[object(Some(8), None)], &[person], &f);
         assert!(c.is_empty());

@@ -395,7 +395,7 @@ fn globals(session: &Session, nid: &str) -> Vec<Finding> {
             let structure = laid
                 .as_ref()
                 .and_then(|l| l.global_at(start))
-                .map(|s| format!(" · ✎ {}", s.structure))
+                .map(|s| format!(" · ✎ {}", s.name))
                 .unwrap_or_default();
             let whose = if others.is_empty() {
                 "this function alone".to_string()

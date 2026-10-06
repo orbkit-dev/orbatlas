@@ -1113,6 +1113,17 @@ fn annotation_commands(
             text: typed::VARIABLE.into(),
             source: source.clone(),
         });
+        // ATL-40: the same datum placed as an instance of a structure tiny's annotations/ has.
+        if let Some(structure) = g.structures.first() {
+            add(Edit::GlobalInstance {
+                function: token.function.clone(),
+                at: g.address,
+                structure: structure.name.clone(),
+                name: typed::INSTANCE.into(),
+                count: 1,
+                source: source.clone(),
+            });
+        }
     }
     // ATL-16: each data object exported or imported, named in names/ by its NID, then typed.
     for (token, g) in r

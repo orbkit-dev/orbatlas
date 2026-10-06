@@ -37673,6 +37673,27 @@
     ],
     [
       {
+        "edit": "global_instance",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "structure": "TinyPair",
+        "name": "atlas_instance",
+        "count": 1,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "Ok": "atlas_instance at 0x10030: an instance of TinyPair, in annotations/"
+      }
+    ],
+    [
+      {
         "edit": "object",
         "function": {
           "library": "libSceTiny",
@@ -38820,9 +38841,12 @@
             "file": "annotations",
             "parts": [
               "annotations.globals 0x10058 at",
-              "annotations.globals 0x10058 size",
+              "annotations.globals 0x10058 name",
               "annotations.globals 0x10058 sources",
-              "annotations.globals 0x10058 structure"
+              "annotations.globals 0x10058 type",
+              "annotations.structures tiny_fds name",
+              "annotations.structures tiny_fds size",
+              "annotations.structures tiny_fds sources"
             ]
           }
         ]
@@ -39421,9 +39445,12 @@
             "file": "annotations",
             "parts": [
               "annotations.globals 0x10048 at",
-              "annotations.globals 0x10048 size",
+              "annotations.globals 0x10048 name",
               "annotations.globals 0x10048 sources",
-              "annotations.globals 0x10048 structure"
+              "annotations.globals 0x10048 type",
+              "annotations.structures atlas_merged name",
+              "annotations.structures atlas_merged size",
+              "annotations.structures atlas_merged sources"
             ]
           }
         ]
@@ -40697,9 +40724,12 @@
             "file": "annotations",
             "parts": [
               "annotations.globals 0x10030 at",
-              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 name",
               "annotations.globals 0x10030 sources",
-              "annotations.globals 0x10030 structure"
+              "annotations.globals 0x10030 type",
+              "annotations.structures atlas_global name",
+              "annotations.structures atlas_global size",
+              "annotations.structures atlas_global sources"
             ]
           }
         ]
@@ -40732,6 +40762,38 @@
               "annotations.globals 0x10030 name",
               "annotations.globals 0x10030 size",
               "annotations.globals 0x10030 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_instance",
+        "function": {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "at": 65584,
+        "structure": "TinyPair",
+        "name": "atlas_instance",
+        "count": 1,
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x10030"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10030 at",
+              "annotations.globals 0x10030 name",
+              "annotations.globals 0x10030 sources",
+              "annotations.globals 0x10030 type"
             ]
           }
         ]
@@ -40876,9 +40938,12 @@
             "file": "annotations",
             "parts": [
               "annotations.globals 0x10030 at",
-              "annotations.globals 0x10030 size",
+              "annotations.globals 0x10030 name",
               "annotations.globals 0x10030 sources",
-              "annotations.globals 0x10030 structure"
+              "annotations.globals 0x10030 type",
+              "annotations.structures TinyState name",
+              "annotations.structures TinyState size",
+              "annotations.structures TinyState sources"
             ]
           }
         ]
@@ -178534,7 +178599,14 @@
               "person": false,
               "from": "an object this image exports, NID NssxzaJ25go: no name is known, so its NID",
               "reading_at": 65560
-            }
+            },
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -178605,7 +178677,14 @@
               "person": false,
               "from": "an object this image exports, NID NssxzaJ25go: no name is known, so its NID",
               "reading_at": 65560
-            }
+            },
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -178716,7 +178795,14 @@
               "person": false,
               "from": "an object this image exports, NID f7uOxY9mM1U: ps4libdoc's name, which hashes to it (decision-8)",
               "reading_at": 65656
-            }
+            },
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -178781,7 +178867,14 @@
               "person": false,
               "from": "an object this image exports, NID f7uOxY9mM1U: ps4libdoc's name, which hashes to it (decision-8)",
               "reading_at": 65656
-            }
+            },
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -178939,6 +179032,13 @@
                   }
                 }
               }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
             ]
           }
         }
@@ -179011,7 +179111,14 @@
               65600
             ],
             "variable": null,
-            "object": null
+            "object": null,
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -179083,7 +179190,14 @@
               65600
             ],
             "variable": null,
-            "object": null
+            "object": null,
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ],
@@ -179240,6 +179354,13 @@
                     "at": "0xbeb"
                   }
                 }
+              }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
               }
             ]
           }
@@ -179398,6 +179519,13 @@
                     "at": "0xbeb"
                   }
                 }
+              }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
               }
             ]
           }
@@ -179576,6 +179704,13 @@
                   }
                 }
               }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
             ]
           }
         }
@@ -179733,6 +179868,13 @@
                     "at": "0xbeb"
                   }
                 }
+              }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
               }
             ]
           }
@@ -179911,6 +180053,13 @@
                   }
                 }
               }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
             ]
           }
         }
@@ -180068,6 +180217,13 @@
                     "at": "0xbeb"
                   }
                 }
+              }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
               }
             ]
           }
@@ -180246,6 +180402,13 @@
                   }
                 }
               }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
             ]
           }
         }
@@ -180404,6 +180567,13 @@
                   }
                 }
               }
+            ],
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
             ]
           }
         }
@@ -180540,7 +180710,14 @@
               65649
             ],
             "variable": null,
-            "object": null
+            "object": null,
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
           }
         }
       ]

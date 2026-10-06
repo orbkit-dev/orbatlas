@@ -694,6 +694,17 @@ pub enum Edit {
         ty: Option<String>,
         source: Source,
     },
+    /// An instance at `at` of the structure `structure` of the image's annotations/, `count` of
+    /// them one after the other (ATL-40): the variable's own name, its size and fields its
+    /// structure's. Typed again it renames, retypes or recounts it; an empty name removes it.
+    GlobalInstance {
+        function: FunctionId,
+        at: u64,
+        structure: String,
+        name: String,
+        count: u64,
+        source: Source,
+    },
     /// A field of the structure laid at `at`: its name or its type, `offset` bytes in.
     GlobalField {
         function: FunctionId,
@@ -897,6 +908,7 @@ impl Edit {
             Edit::Label { .. } => "label",
             Edit::Global { .. } => "global",
             Edit::GlobalScalar { .. } => "global_scalar",
+            Edit::GlobalInstance { .. } => "global_instance",
             Edit::GlobalField { .. } => "global_field",
             Edit::Object { .. } => "object",
             Edit::ConstantValue { .. } => "constant_value",

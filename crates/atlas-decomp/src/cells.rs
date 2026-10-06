@@ -3,7 +3,8 @@
 
 //! What a global nothing writes points at (ATL-28): a word of the image's initialised data that a
 //! relocation fills with an address, read from the image with that relocation applied, shown
-//! beside the global's token as a comment: `pcRam0000000000058040 /* → "vm.…" */`. Display only
+//! beside the global's token as a comment: `pcRam0000000000058040 /* → "vm.…" */`, or after the
+//! field of a person's structure that names it, `trcmem_total.name /* → "vm.…" */` (ATL-40). Display only
 //! (decision-25), and never guessed: a cell any measured access or a line of the C writes, a cell
 //! of zero fill (.bss), a cell no relocation fills, a cell of an image whose globals nothing
 //! measured, and an address that is no string, no function and no other datum of the image show
@@ -241,6 +242,13 @@ pub fn cell(image: &Image, measured: &Value, facts: &Facts, address: u64) -> Opt
     })
 }
 
+/// Whether `rest`, what follows a global's token, goes on into a member of it: `.`, `->` or `[`.
+fn member_follows(rest: &[CToken]) -> bool {
+    rest.iter()
+        .find(|t| !(t.kind == TokenKind::Syntax && t.text.trim().is_empty()))
+        .is_some_and(|t| matches!(t.text.trim(), "." | "->" | "["))
+}
+
 /// Whether line `li`'s token `ti` is written there: an assignment's left side, or `++`/`--`'s
 /// operand.
 fn written(p: &Pseudo, li: usize, ti: usize) -> bool {
@@ -260,10 +268,13 @@ pub fn show(p: &mut Pseudo, image: &Image, measured: &Value, facts: &Facts) {
     let mut named: Vec<(usize, usize, u64)> = Vec::new();
     for (li, l) in p.lines.iter().enumerate() {
         for (ti, t) in l.tokens.iter().enumerate() {
-            if t.kind == TokenKind::Global {
-                if let Some(a) = t.global {
-                    named.push((li, ti, a));
-                }
+            let Some(a) = t.global else { continue };
+            // A global, or a field of a person's structure (ATL-40): the comment goes after
+            // what names the cell, `cache.name /* → "vm.…" */`, never after a structure whose
+            // field the next token names.
+            let field = t.kind == TokenKind::Variable;
+            if t.kind == TokenKind::Global && !member_follows(&l.tokens[ti + 1..]) || field {
+                named.push((li, ti, a));
             }
         }
     }

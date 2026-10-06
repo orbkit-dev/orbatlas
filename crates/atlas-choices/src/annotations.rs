@@ -39,12 +39,16 @@ const PARAM_KEYS: &[&str] = &["name", "type"];
 const LOCAL_KEYS: &[&str] = &[
     "function", "register", "at", "stack", "name", "type", "sources", "note",
 ];
+/// A global: a scalar (`name`, `type`?, `at`, `size`), or an instance of a structure of the file
+/// (`name`, `type`, `at`, `count`?, ATL-40). `structure` and `fields` are today's inline form's,
+/// which [`read`] migrates ([`migrate`]); an entry left with them is one that could not be.
 const GLOBAL_KEYS: &[&str] = &[
     "structure",
     "name",
     "type",
     "at",
     "size",
+    "count",
     "fields",
     "sources",
     "note",
@@ -241,30 +245,61 @@ pub struct GlobalField {
     pub ty: Option<String>,
 }
 
-/// A structure a person laid over `[at, at + size)` of the image's data, or a plain scalar
-/// global there (ps4-abi ABI-136.9): one value, its name in `structure`, its type in `ty` where given, no
-/// fields.
+/// A global of the image's data a person named (ATL-40): an instance of a structure of the file
+/// (or an array of `count` of them) over `[at, at + size)`, or a plain scalar there (ps4-abi
+/// ABI-136.9), one value, its type in `ty` where given, no fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Global {
-    /// The structure's name, or the scalar's.
+    /// The variable's own name: what the C shows (`trcmem_avail.name`).
+    pub name: String,
+    /// An instance's structure, the type it is of; a scalar's name.
     pub structure: String,
     pub at: u64,
+    /// The whole range: the structure's size times `count`; a scalar's own size.
     pub size: u64,
+    /// The structure's fields, offsets from an element's first byte; none for a scalar.
     pub fields: Vec<GlobalField>,
-    /// A scalar: an entry keyed by `name` rather than `structure`.
+    /// A scalar: an entry with its own `size` and no structure.
     pub scalar: bool,
     /// A scalar's type, as names/ spells types.
     pub ty: Option<String>,
+    /// How many structures lie one after the other from `at`: 1 for one instance (and a scalar).
+    pub count: u64,
 }
 
 impl Global {
+    /// A plain scalar global: `name` over `[at, at + size)`, of type `ty` where given.
+    pub fn scalar(name: &str, at: u64, size: u64, ty: Option<String>) -> Global {
+        Global {
+            name: name.to_string(),
+            structure: name.to_string(),
+            at,
+            size,
+            fields: Vec::new(),
+            scalar: true,
+            ty,
+            count: 1,
+        }
+    }
+
     pub fn contains(&self, address: u64) -> bool {
         self.at <= address && address < self.at.saturating_add(self.size)
     }
 
-    /// The field `address` lies in.
+    /// One element's size: the structure's (a scalar's own).
+    pub fn element(&self) -> u64 {
+        (self.size / self.count.max(1)).max(1)
+    }
+
+    /// Where `address` lies: the element it is in and its offset in that element.
+    pub fn place(&self, address: u64) -> Option<(u64, u64)> {
+        let offset = address.checked_sub(self.at).filter(|o| *o < self.size)?;
+        Some((offset / self.element(), offset % self.element()))
+    }
+
+    /// The field `address` lies in, of whichever element holds it.
     pub fn field_at(&self, address: u64) -> Option<&GlobalField> {
-        let offset = address.checked_sub(self.at)?;
+        let (_, offset) = self.place(address)?;
         self.fields
             .iter()
             .find(|f| f.offset <= offset && offset < f.offset.saturating_add(f.size))
@@ -367,6 +402,14 @@ impl Annotations {
     }
 
     pub fn of(doc: &Map<String, Value>) -> Annotations {
+        // Today's inline form, where a document did not come through `read`: read as it migrates.
+        if needs_migration(doc) {
+            let mut d = doc.clone();
+            migrate(&mut d);
+            if d != *doc {
+                return Annotations::of(&d);
+            }
+        }
         let labels = items(doc, "functions")
             .iter()
             .filter_map(|l| {
@@ -395,28 +438,7 @@ impl Annotations {
                 })
             })
             .collect();
-        let globals = items(doc, "globals")
-            .iter()
-            .filter_map(|g| {
-                let o = g.as_object()?;
-                let fields = fields_of(o);
-                let scalar = is_scalar(o);
-                let name = o.get(if scalar { "name" } else { "structure" })?;
-                Some(Global {
-                    structure: name.as_str()?.to_string(),
-                    at: parse_address(o.get("at")?.as_str()?)?,
-                    size: o.get("size")?.as_u64().filter(|s| *s > 0)?,
-                    fields,
-                    scalar,
-                    ty: if scalar {
-                        o.get("type").and_then(Value::as_str).map(str::to_string)
-                    } else {
-                        None
-                    },
-                })
-            })
-            .collect();
-        let structures = items(doc, "structures")
+        let structures: Vec<ImageStructure> = items(doc, "structures")
             .iter()
             .filter_map(|e| {
                 let o = e.as_object()?;
@@ -426,6 +448,10 @@ impl Annotations {
                     fields: fields_of(o),
                 })
             })
+            .collect();
+        let globals = items(doc, "globals")
+            .iter()
+            .filter_map(|g| resolve(g.as_object()?, &structures))
             .collect();
         Annotations {
             labels,
@@ -448,7 +474,6 @@ impl Annotations {
     }
 }
 
-/// The sha256 a file says its image has.
 /// The well-formed fields of a structure entry, a global's or an image structure's.
 fn fields_of(o: &Map<String, Value>) -> Vec<GlobalField> {
     items(o, "fields")
@@ -462,6 +487,178 @@ fn fields_of(o: &Map<String, Value>) -> Vec<GlobalField> {
             })
         })
         .collect()
+}
+
+/// The structure a global's `type` names: `SysctlMibCache`, or `struct SysctlMibCache`.
+pub fn type_name(ty: &str) -> &str {
+    let t = ty.trim();
+    t.strip_prefix("struct ").map_or(t, str::trim)
+}
+
+/// Whether a global entry is an instance of a structure of the file (ATL-40): it has no `size`
+/// of its own, which its structure gives, and a `type` that names the structure.
+pub fn is_instance(entry: &Map<String, Value>) -> bool {
+    !entry.contains_key("size") && !entry.contains_key("structure") && entry.contains_key("type")
+}
+
+/// A global entry as the decompiler reads it, its instance's structure looked up in `structures`;
+/// `None` where it is not well formed, or its structure is not in the file.
+fn resolve(o: &Map<String, Value>, structures: &[ImageStructure]) -> Option<Global> {
+    let name = o.get("name")?.as_str()?.to_string();
+    let at = parse_address(o.get("at")?.as_str()?)?;
+    if is_instance(o) {
+        let ty = type_name(o.get("type")?.as_str()?);
+        let s = structures.iter().find(|s| s.name == ty)?;
+        let count = match o.get("count") {
+            None => 1,
+            Some(c) => c.as_u64().filter(|c| *c > 0)?,
+        };
+        return Some(Global {
+            name,
+            structure: s.name.clone(),
+            at,
+            size: s.size.checked_mul(count)?,
+            fields: s.fields.clone(),
+            scalar: false,
+            ty: None,
+            count,
+        });
+    }
+    if o.contains_key("structure") {
+        return None;
+    }
+    Some(Global::scalar(
+        &name,
+        at,
+        o.get("size")?.as_u64().filter(|s| *s > 0)?,
+        o.get("type").and_then(Value::as_str).map(str::to_string),
+    ))
+}
+
+// --- today's inline form, migrated (ATL-40) --------------------------------------------------------
+
+/// Whether `doc` holds a global in today's inline form: a structure laid at its address with its
+/// own fields, keyed by `structure`, its type's name doubling as the variable's.
+pub fn needs_migration(doc: &Map<String, Value>) -> bool {
+    items(doc, "globals")
+        .iter()
+        .any(|g| g.get("structure").is_some() && g.get("name").is_none())
+}
+
+/// The fields of a structure entry as a layout compares them: offset, size, name and type.
+fn layout_key(entry: &Value) -> Vec<(Value, Value, Value, Value)> {
+    items(entry.as_object().unwrap_or(&Map::new()), "fields")
+        .iter()
+        .map(|f| {
+            (
+                f["offset"].clone(),
+                f["size"].clone(),
+                f["name"].clone(),
+                f["type"].clone(),
+            )
+        })
+        .collect()
+}
+
+/// Every global of `doc` in today's inline form (`{"structure", "at", "size", "fields"}`) made a
+/// type plus an instance with the same name (ATL-40): the structure under `structures` (its
+/// fields, its size, the sources of its name), and the global `{"name", "type", "at"}`, its
+/// sources backing the name and the type. A structure of that name already in the file with the
+/// same layout is the one the instance takes; one with another layout leaves the type named
+/// `<structure>_<at>`. An entry that is not well formed is left as it is, for the check to refuse.
+/// [`read`] applies it, so the file changes only when it is next saved.
+pub fn migrate(doc: &mut Map<String, Value>) {
+    if !needs_migration(doc) {
+        return;
+    }
+    let mut structures: Vec<Value> = items(doc, "structures").to_vec();
+    let mut globals = Vec::new();
+    for g in items(doc, "globals") {
+        let Some(o) = g.as_object().filter(|o| {
+            o.contains_key("structure") && !o.contains_key("name") && !o.contains_key("type")
+        }) else {
+            globals.push(g.clone());
+            continue;
+        };
+        let (Some(name), Some(at), Some(size)) = (
+            o.get("structure")
+                .and_then(Value::as_str)
+                .filter(|n| is_c_identifier(n)),
+            o.get("at").and_then(Value::as_str).and_then(parse_address),
+            o.get("size").and_then(Value::as_u64).filter(|s| *s > 0),
+        ) else {
+            globals.push(g.clone());
+            continue;
+        };
+        let mut ty = Map::new();
+        ty.insert("size".into(), Value::from(size));
+        if let Some(f) = o.get("fields") {
+            ty.insert("fields".into(), f.clone());
+        }
+        let sources = o.get("sources").and_then(Value::as_array);
+        if let Some(sources) = sources {
+            ty.insert("sources".into(), Value::Array(sources.clone()));
+        }
+        let ty = Value::Object(ty);
+        let same = |s: &Value, n: &str| {
+            s["name"].as_str() == Some(n)
+                && s["size"].as_u64() == Some(size)
+                && layout_key(s) == layout_key(&ty)
+        };
+        let taken = |n: &str| structures.iter().any(|s| s["name"].as_str() == Some(n));
+        let tagged = format!("{name}_{at:x}");
+        let type_name = if structures.iter().any(|s| same(s, name)) {
+            name.to_string()
+        } else if !taken(name) {
+            let mut t = ty.clone();
+            t["name"] = Value::from(name);
+            structures.push(t);
+            name.to_string()
+        } else if structures.iter().any(|s| same(s, &tagged)) {
+            tagged
+        } else if !taken(&tagged) {
+            let mut t = ty.clone();
+            t["name"] = Value::from(tagged.as_str());
+            structures.push(t);
+            tagged
+        } else {
+            globals.push(g.clone());
+            continue;
+        };
+        let mut instance = Map::new();
+        instance.insert("name".into(), Value::from(name));
+        instance.insert("type".into(), Value::from(type_name));
+        instance.insert("at".into(), o["at"].clone());
+        if let Some(sources) = sources {
+            let backed: Vec<Value> = sources
+                .iter()
+                .map(|s| {
+                    let mut s = s.clone();
+                    if let Some(parts) = s.get_mut("for").and_then(Value::as_array_mut) {
+                        let mut now = Vec::new();
+                        for p in parts.iter() {
+                            if p.as_str() == Some("structure") {
+                                now.extend([Value::from("name"), Value::from("type")]);
+                            } else {
+                                now.push(p.clone());
+                            }
+                        }
+                        *parts = now;
+                    }
+                    s
+                })
+                .collect();
+            instance.insert("sources".into(), Value::Array(backed));
+        }
+        if let Some(n) = o.get("note") {
+            instance.insert("note".into(), n.clone());
+        }
+        globals.push(Value::Object(instance));
+    }
+    doc.insert("globals".into(), Value::Array(globals));
+    if !structures.is_empty() {
+        doc.insert("structures".into(), Value::Array(structures));
+    }
 }
 
 pub fn sha256_of(doc: &Map<String, Value>) -> Option<&str> {
@@ -565,6 +762,8 @@ pub fn read(text: &str) -> Result<Map<String, Value>, FormatError> {
             section = None;
         }
     }
+    // ATL-40: today's inline globals read as a type and an instance; written so on the next save.
+    migrate(&mut doc);
     Ok(doc)
 }
 
@@ -697,6 +896,14 @@ fn is_type_spelling(t: &str) -> bool {
 /// the image it names, where there is one: then its library and its image are held to it, and no
 /// unexported function's address may be an export's.
 pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
+    // ATL-40: today's inline form is checked as `read` migrates it.
+    if needs_migration(doc) {
+        let mut d = doc.clone();
+        migrate(&mut d);
+        if d != *doc {
+            return check(&d, measured);
+        }
+    }
     let mut f = Faults::default();
     for key in doc.keys().filter(|k| !TOP_KEYS.contains(&k.as_str())) {
         f.add(
@@ -1039,70 +1246,102 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
     }
 }
 
-/// A global structure over an address range of the image's data, its fields by offset. Held here
-/// to its own shape, and to the measured accesses to its range (ps4-abi ABI-152) by
-/// [`check_global_against`].
+/// A global over an address range of the image's data: a scalar, or an instance (an array of
+/// instances) of a structure of the file (ATL-40). Held here to its own shape, and to the measured
+/// accesses to its range (ps4-abi ABI-152): a scalar by [`check_global_against`], an instance by
+/// [`check_instance_against`], each field of a structure beginning where an access to one of its
+/// instances began.
 fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Value>) {
     let mut ranges: Vec<(u64, u64, String)> = Vec::new();
+    let read = Annotations::of(doc);
+    // Per structure, the offsets an access began at in any element of any instance of it.
+    let mut starts: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
+    // What the instances' accesses refuse, said after a field no access begins, as a layout's is.
+    let mut held_faults = Vec::new();
     for (i, entry) in items(doc, "globals").iter().enumerate() {
         let at = format!("globals[{i}]");
         let Some(entry) = entry.as_object() else {
             f.add(
                 &at,
                 "bad-entry",
-                "a global is {\"structure\": ..., \"at\": ..., \"size\": ..., \"fields\": [...]}",
+                "a global is {\"name\": ..., \"type\": ..., \"at\": ...}, an instance of a structure, \
+                 or {\"name\": ..., \"at\": ..., \"size\": ...}, a scalar",
             );
             continue;
         };
         f.unknown_keys(&at, entry, GLOBAL_KEYS, "a global");
-        // A structure is keyed by `structure`; a plain scalar by `name`, with an optional `type`
-        // and no fields (ps4-abi ABI-136.9).
-        let scalar = is_scalar(entry);
-        if entry.contains_key("structure") && entry.contains_key("name") {
+        if entry.contains_key("structure") {
             f.add(
                 &at,
                 "bad-entry",
-                "a global is a structure (`structure`) or a scalar (`name`), never both",
+                "today's inline form (`structure`, `size`, `fields`) reads as a structure and an \
+                 instance of it only when it names its structure, its address and its size, and \
+                 no structure of the file takes its name: write the structure under `structures` \
+                 and the global as {\"name\", \"type\", \"at\"}",
             );
+            continue;
         }
-        if !scalar && entry.contains_key("type") {
-            f.add(
-                format!("{at}.type"),
-                "bad-entry",
-                "a structure's type is its name: only a scalar (`name`) has a `type`",
-            );
-        }
-        if scalar && entry.contains_key("fields") {
+        if entry.contains_key("fields") {
             f.add(
                 format!("{at}.fields"),
                 "bad-entry",
-                "a scalar is one value and has no fields: lay a structure (`structure`) instead",
+                "a global has no fields: its structure's, under `structures`, are its fields",
             );
         }
-        let key = if scalar { "name" } else { "structure" };
-        let name = entry.get(key).and_then(Value::as_str);
-        if !name.is_some_and(is_c_identifier) {
-            f.add(
-                &at,
-                "bad-name",
-                format!(
-                    "{} is not a C identifier",
-                    entry.get(key).unwrap_or(&Value::Null)
-                ),
-            );
-        }
-        if scalar {
-            f.ty(&at, entry);
-        }
+        let instance = is_instance(entry);
+        let name = f.name(&at, entry);
         let start = f.address(&at, entry, "at");
-        let size = entry.get("size").and_then(Value::as_u64).filter(|s| *s > 0);
-        if size.is_none() {
-            f.add(
-                format!("{at}.size"),
-                "bad-size",
-                "a global's size is a count of bytes, above 0",
-            );
-        }
+        let size = if instance {
+            if entry
+                .get("count")
+                .is_some_and(|c| c.as_u64().is_none_or(|c| c == 0))
+            {
+                f.add(
+                    format!("{at}.count"),
+                    "bad-size",
+                    "an array's count is a number of structures, above 0",
+                );
+            }
+            let ty = entry.get("type").and_then(Value::as_str).unwrap_or("");
+            match read.structure(ty) {
+                None => {
+                    f.add(
+                        format!("{at}.type"),
+                        "unknown-structure",
+                        format!(
+                            "no structure of this file is named {:?}: an instance's type is a \
+                             structure under `structures`",
+                            type_name(ty)
+                        ),
+                    );
+                    None
+                }
+                Some(s) => entry
+                    .get("count")
+                    .map_or(Some(1), Value::as_u64)
+                    .filter(|c| *c > 0)
+                    .and_then(|c| s.size.checked_mul(c)),
+            }
+        } else {
+            if entry.contains_key("count") {
+                f.add(
+                    format!("{at}.count"),
+                    "bad-entry",
+                    "a scalar is one value: only an instance of a structure has a `count`",
+                );
+            }
+            f.ty(&at, entry);
+            let size = entry.get("size").and_then(Value::as_u64).filter(|s| *s > 0);
+            if size.is_none() {
+                f.add(
+                    format!("{at}.size"),
+                    "bad-size",
+                    "a scalar's size is a count of bytes, above 0; a global with no size is an \
+                     instance of the structure its `type` names",
+                );
+            }
+            size
+        };
         if let (Some(s), Some(n)) = (start, size) {
             if let Some((_, _, other)) = ranges.iter().find(|(a, b, _)| s < *b && *a < s + n) {
                 f.add(
@@ -1111,14 +1350,54 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                     format!("[{s:#x}, {:#x}) overlaps {other}", s + n),
                 );
             }
-            ranges.push((s, s + n, name.unwrap_or("?").to_string()));
+            ranges.push((s, s + n, name.clone().unwrap_or_else(|| "?".into())));
         }
-        check_fields(f, &at, entry, size);
-        f.sources(&at, if scalar { "scalar" } else { "structure" }, entry);
-        let held = check_global_against(&at, entry, accesses);
-        f.0.extend(held.faults);
-        f.1.extend(held.pending);
+        f.sources(&at, "global", entry);
+        if instance {
+            let g = resolve(entry, &read.structures);
+            if let Some(g) = g {
+                let (held, began) = check_instance_against(&at, &g, accesses);
+                held_faults.extend(held.faults);
+                f.1.extend(held.pending);
+                starts.entry(g.structure.clone()).or_default().extend(began);
+            }
+        } else {
+            let held = check_global_against(&at, entry, accesses);
+            f.0.extend(held.faults);
+            f.1.extend(held.pending);
+        }
     }
+    // A field of a structure begins where an access to one of its instances began (decision-21).
+    if accesses.is_none() {
+        f.0.extend(held_faults);
+        return;
+    }
+    for (i, s) in items(doc, "structures").iter().enumerate() {
+        let Some(began) = s["name"].as_str().and_then(|n| starts.get(n)) else {
+            continue;
+        };
+        for (j, field) in items(s.as_object().unwrap_or(&Map::new()), "fields")
+            .iter()
+            .enumerate()
+        {
+            let Some(offset) = field["offset"].as_u64() else {
+                continue;
+            };
+            if !began.contains(&offset) {
+                let name = field["name"].as_str().unwrap_or("?");
+                f.add(
+                    format!("structures[{i}].fields[{j}] ({name})"),
+                    names::FIELD_NOT_AT_AN_ACCESS_START,
+                    format!(
+                        "{}: no access to an instance of {} begins at +{offset}",
+                        names::not_at_an_access_start(offset),
+                        s["name"].as_str().unwrap_or("?")
+                    ),
+                );
+            }
+        }
+    }
+    f.0.extend(held_faults);
 }
 
 /// A structure's fields, a global's or an image structure's: ascending, not overlapping, inside
@@ -1201,7 +1480,110 @@ pub fn accesses_touching(globals: &Value, start: u64, end: u64) -> Vec<(u64, &Va
     out
 }
 
-/// A global structure held to the measured accesses to its range (ps4-abi ABI-152), by the rules a layout
+/// An instance of a structure (an array of them) held to the measured accesses to its range
+/// (ATL-40), element by element, by the rules a layout of names/ is held to its accesses: no access
+/// crosses a field's boundary, none runs across an element's edge, and a range no access touches
+/// is no instance of this image's code. Whether each field begins where an access began is held
+/// over every instance of its structure together, by the caller: the offsets accesses began at in
+/// each element are returned. With no measurement (`globals` `None`), nothing is held.
+pub fn check_instance_against(
+    at: &str,
+    g: &Global,
+    globals: Option<&Value>,
+) -> (Report, BTreeSet<u64>) {
+    let mut f = Faults::default();
+    let mut began = BTreeSet::new();
+    let Some(globals) = globals else {
+        return (Report::default(), began);
+    };
+    let element = g.element();
+    let end = g.at.saturating_add(g.size);
+    let mut any = false;
+    for (address, access) in accesses_touching(globals, g.at, end) {
+        let Some(access) = model::read::<GlobalAccess>(access) else {
+            continue;
+        };
+        any = true;
+        let width = access.width.flatten();
+        let last = address.saturating_add(width.unwrap_or(0));
+        let first = address.max(g.at);
+        let k = (first - g.at) / element;
+        let (lo, hi) = (g.at + k * element, g.at + (k + 1) * element);
+        if address < lo || last > hi {
+            f.add(
+                at,
+                "access-across-the-range",
+                format!(
+                    "the {}-byte {} at {address:#x} (instruction {}) runs across an edge of \
+                     [{lo:#x}, {hi:#x}), {} of {}: an instance holds each access to it whole",
+                    width.unwrap_or(0),
+                    access.access,
+                    access.at,
+                    if g.count > 1 {
+                        format!("element {k} of {}", g.name)
+                    } else {
+                        g.name.clone()
+                    },
+                    g.structure,
+                ),
+            );
+            continue;
+        }
+        let a = Access {
+            access: access.access,
+            offset: i64::try_from(address - lo).unwrap_or(i64::MAX),
+            width: width.unwrap_or(0),
+            at: Some(access.at),
+            ..Access::default()
+        };
+        began.extend(
+            names::access_starts(std::slice::from_ref(&a))
+                .into_iter()
+                .map(|(o, _)| o),
+        );
+        for (j, field) in g.fields.iter().enumerate() {
+            if let Some((o, w)) = names::crosses_field(field.offset, field.offset + field.size, &a)
+            {
+                f.add(
+                    format!("{at}.fields[{j}] ({})", field.name),
+                    "access-across-fields",
+                    format!(
+                        "the {w}-byte {} at +{o} of {} (instruction {}) crosses a boundary of \
+                         {}.{}, [{}, {}): a field holds each access to it whole, as a layout's \
+                         does",
+                        a.access,
+                        g.name,
+                        a.at.clone().unwrap_or_else(|| "?".into()),
+                        g.structure,
+                        field.name,
+                        field.offset,
+                        field.offset + field.size
+                    ),
+                );
+            }
+        }
+    }
+    if !any {
+        f.add(
+            at,
+            "no-access-in-range",
+            format!(
+                "no measured access touches [{:#x}, {end:#x}) (ABI-152): {} would name bytes this \
+                 image's code is not seen to use",
+                g.at, g.name
+            ),
+        );
+    }
+    (
+        Report {
+            faults: f.0,
+            pending: f.1,
+        },
+        began,
+    )
+}
+
+/// A scalar global held to the measured accesses to its range (ps4-abi ABI-152), by the rules a layout
 /// of names/ is held to its accesses (ps4-abi decision-21, `names::access_starts`, `names::crosses_field`):
 /// every field begins where an access began, no access crosses a field's boundary, no access runs
 /// across the range's edge, and a range no access touches is no structure of this image. With no

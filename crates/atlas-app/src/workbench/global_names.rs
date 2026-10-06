@@ -51,6 +51,12 @@ pub enum Takes {
     },
     /// A structure laid over `[at, at + size)`, the cells of an array.
     Structure { at: u64, size: u64 },
+    /// An instance at `at` of the structure `structure` of the file, `count` of them (ATL-40).
+    Instance {
+        at: u64,
+        structure: String,
+        count: u64,
+    },
 }
 
 /// The functions whose result is a file descriptor for the path they are given, and the position
@@ -315,6 +321,13 @@ impl Workbench {
             .map(|o| o.name.clone())
             .or_else(|| p.field.clone())
             .or_else(|| p.scalar.as_ref().map(|(n, _)| n.clone()));
+        // ATL-40: an instance of a structure the file has, where the accesses fit it.
+        let instances = if p.object.is_none() && p.structure.is_none() && p.scalar.is_none() {
+            self.session
+                .instance_proposals(measured, address, &image_name)
+        } else {
+            Vec::new()
+        };
         let found = code.instructions(&self.session, measured, |image, naming| {
             let mut effects: BTreeMap<u64, Option<Effects>> = BTreeMap::new();
             let mut out: Vec<NameProposal> = Vec::new();
@@ -448,7 +461,10 @@ impl Workbench {
             }
             Ok(out)
         });
-        found.unwrap_or_default()
+        instances
+            .into_iter()
+            .chain(found.unwrap_or_default())
+            .collect()
     }
 }
 

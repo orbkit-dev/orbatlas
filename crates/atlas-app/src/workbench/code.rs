@@ -305,6 +305,50 @@ impl Workbench {
         })
     }
 
+    /// An instance at `at` of the structure `structure` of the image shown's annotations/,
+    /// `count` of them, named `name` and backed by the source `pick` gives (ATL-40), in one edit:
+    /// held to check's rules, the structure's fields to this instance's measured accesses among
+    /// them. An empty name removes it.
+    pub fn place_instance(
+        &mut self,
+        shown: &Shown,
+        at: u64,
+        structure: &str,
+        name: &str,
+        count: u64,
+        pick: &serde_json::Map<String, Value>,
+    ) -> Result<String, crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        if let Shown::Unmeasured(_) = shown {
+            return Err(FieldRefusal::whole(
+                "a library nothing measures is read-only: its annotations/ is not this session's",
+            ));
+        }
+        let (source, _) =
+            self.session
+                .source_of("name", &["type".into()], pick, &self.quote_address(shown))?;
+        let stands = self
+            .session
+            .set_global_instance(at, structure, name, count)
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        if !stands {
+            return Ok(format!("{at:#x}: no instance"));
+        }
+        self.session
+            .shown_annotations()
+            .and_then(|f| f.source_global(at, source))
+            .map_err(|r| FieldRefusal::whole(r.0))?;
+        let array = if count > 1 {
+            format!(", an array of {count}")
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "{} at {at:#x}: an instance of {structure}{array}, in annotations/",
+            name.trim()
+        ))
+    }
+
     pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {
         let listed = match shown {
             Shown::Unexported { start, .. } => Some(*start),

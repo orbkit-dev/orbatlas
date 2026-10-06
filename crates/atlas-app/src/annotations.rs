@@ -45,6 +45,24 @@ impl AnnotationsPath {
     }
 }
 
+/// `ty` (a type as names/ spells one) with the structure `from` named `to`: `struct A *` as
+/// `struct B *`; `ty` as it is where it names no `from`.
+fn rename_type(ty: &str, from: &str, to: &str) -> String {
+    ty.split(' ')
+        .map(|w| {
+            let end = w
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(w.len());
+            if &w[..end] == from {
+                format!("{to}{}", &w[end..])
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// What `check` needs of an image's measurement: its library, its image, where its exports are,
 /// and its global state (ps4-abi ABI-152), which a global structure is held to. Kept instead of the
 /// measurement, which can be megabytes.
@@ -376,7 +394,7 @@ impl File {
         })
     }
 
-    // --- global structures (ps4-abi ABI-152's measured accesses hold them) --------------------------------
+    // --- globals (ps4-abi ABI-152's measured accesses hold them; ATL-40: types and instances) -------
 
     fn global_index(&self, at: u64) -> Option<usize> {
         self.list("globals")
@@ -384,23 +402,203 @@ impl File {
             .position(|g| g["at"].as_str().and_then(parse_address) == Some(at))
     }
 
-    /// The structure or scalar a person laid at `at`: its name and its size.
-    pub fn global(&self, at: u64) -> Option<(String, u64)> {
-        let g = &self.list("globals")[self.global_index(at)?];
-        Some((
-            g["structure"]
-                .as_str()
-                .or_else(|| g["name"].as_str())
-                .unwrap_or("")
-                .to_string(),
-            g["size"].as_u64().unwrap_or(0),
-        ))
+    fn structure_index(&self, name: &str) -> Option<usize> {
+        let name = core::type_name(name);
+        self.list("structures")
+            .iter()
+            .position(|s| s["name"].as_str() == Some(name))
     }
 
-    /// The structure over `[at, at + size)` named `name`: a new one, or the one at `at` renamed
-    /// and its range set; an empty name removes it with its fields. Whether it stands now.
+    /// The instance at `at`: its entry's index, its structure's, and the structure's size.
+    fn instance_at(&self, at: u64) -> Option<(usize, usize, u64)> {
+        let i = self.global_index(at)?;
+        let g = self.list("globals")[i].as_object()?;
+        if !core::is_instance(g) {
+            return None;
+        }
+        let j = self.structure_index(g.get("type")?.as_str()?)?;
+        let size = self.list("structures")[j]["size"].as_u64()?;
+        Some((i, j, size))
+    }
+
+    /// The structure or scalar a person laid at `at`: an instance's structure's name and its whole
+    /// size (an array's every element), or a scalar's name and size.
+    pub fn global(&self, at: u64) -> Option<(String, u64)> {
+        let g = self
+            .annotations()
+            .ok()?
+            .globals
+            .into_iter()
+            .find(|g| g.at == at)?;
+        Some((g.structure, g.size))
+    }
+
+    /// The instance at `at` (ATL-40): its own name, its structure's and its count.
+    pub fn instance(&self, at: u64) -> Option<(String, String, u64)> {
+        let g = self
+            .annotations()
+            .ok()?
+            .globals
+            .into_iter()
+            .find(|g| g.at == at)?;
+        (!g.scalar).then_some((g.name, g.structure, g.count))
+    }
+
+    /// The global entry at `at` as the steps cite it: its own keys, an instance's structure's
+    /// fields with theirs.
+    pub fn global_entry(&self, at: u64) -> Value {
+        let Some(i) = self.global_index(at) else {
+            return Value::Null;
+        };
+        let mut g = self.list("globals")[i].clone();
+        if let Some((_, j, _)) = self.instance_at(at) {
+            g["fields"] = self.list("structures")[j]["fields"].clone();
+        }
+        g
+    }
+
+    /// Every global whose structure is `name`, and every local typed by it, given `to` instead:
+    /// the structure renamed (ATL-40).
+    fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
+        for g in self.list_mut("globals")?.iter_mut() {
+            let Some(o) = g.as_object_mut().filter(|o| core::is_instance(o)) else {
+                continue;
+            };
+            if o.get("type").and_then(Value::as_str).map(core::type_name) == Some(name) {
+                o.insert("type".into(), json!(to));
+                crate::unsource(o, &[json!("type")]);
+            }
+        }
+        for l in self.list_mut("locals")?.iter_mut() {
+            let Some(o) = l.as_object_mut() else { continue };
+            let Some(t) = o.get("type").and_then(Value::as_str) else {
+                continue;
+            };
+            let renamed = rename_type(t, name, to);
+            if renamed != t {
+                o.insert("type".into(), json!(renamed));
+            }
+        }
+        if let Some(j) = self.structure_index(name) {
+            if let Some(s) = self.list_mut("structures")?[j].as_object_mut() {
+                s.insert("name".into(), json!(to));
+                crate::unsource(s, &[json!("structure")]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether anything but the global at `at` takes the structure `name`: another instance, or a
+    /// local typed by it.
+    fn structure_used_elsewhere(&self, name: &str, at: u64) -> bool {
+        let a = Annotations::of(&self.doc);
+        a.globals
+            .iter()
+            .any(|g| !g.scalar && g.structure == name && g.at != at)
+            || a.locals.iter().any(|l| {
+                l.ty.as_deref()
+                    .is_some_and(|t| rename_type(t, name, "\u{0}") != t)
+            })
+    }
+
+    /// The structure over `[at, at + size)` named `name` (ATL-40: a type and an instance of it
+    /// named as it is): a new one, or the one at `at` renamed (with every global and local of it)
+    /// and its size set; an empty name removes the instance, and its structure where nothing else
+    /// takes it. A structure of that name already in the file, of that size, is the one the
+    /// instance takes. Whether it stands now.
     pub fn set_global(&mut self, at: u64, size: u64, name: &str) -> Result<bool, Refusal> {
+        let name = name.trim().trim_start_matches("struct ").trim();
+        let existing = self.global_index(at);
+        let instance = self.instance(at);
+        if name.is_empty() {
+            if let Some(i) = existing {
+                let used = instance
+                    .as_ref()
+                    .is_some_and(|(_, s, _)| self.structure_used_elsewhere(s, at));
+                let structure = instance.map(|(_, s, _)| s);
+                self.checked(|f| {
+                    f.list_mut("globals")?.remove(i);
+                    if let (Some(s), false) = (structure, used) {
+                        if let Some(j) = f.structure_index(&s) {
+                            f.list_mut("structures")?.remove(j);
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+            return Ok(false);
+        }
+        self.checked(|f| {
+            match instance {
+                Some((variable, structure, count)) => {
+                    if structure != name {
+                        if f.structure_index(name).is_some() {
+                            return Err(Refusal(format!(
+                                "{name} is a structure of this file already: place an instance \
+                                 of it instead"
+                            )));
+                        }
+                        f.rename_structure(&structure, name)?;
+                        if variable == structure {
+                            let i = f.global_index(at).unwrap_or(0);
+                            if let Some(g) = f.list_mut("globals")?[i].as_object_mut() {
+                                g.insert("name".into(), json!(name));
+                                crate::unsource(g, &[json!("name")]);
+                            }
+                        }
+                    }
+                    let j = f
+                        .structure_index(name)
+                        .ok_or_else(|| Refusal("no structure".into()))?;
+                    let element = (size / count.max(1)).max(1);
+                    if let Some(s) = f.list_mut("structures")?[j].as_object_mut() {
+                        s.insert("size".into(), json!(element));
+                    }
+                }
+                None => {
+                    // A scalar there is reshaped into an instance: it keeps nothing of its keys.
+                    if let Some(i) = existing {
+                        f.list_mut("globals")?.remove(i);
+                    }
+                    match f.structure_index(name) {
+                        Some(j) => {
+                            let had = f.list("structures")[j]["size"].as_u64();
+                            if had != Some(size) {
+                                return Err(Refusal(format!(
+                                    "{name} is a structure of this file already, of {} bytes: \
+                                     place an instance of it, or name another",
+                                    had.unwrap_or(0)
+                                )));
+                            }
+                        }
+                        None => f
+                            .list_mut("structures")?
+                            .push(json!({"name": name, "size": size})),
+                    }
+                    f.list_mut("globals")?.push(json!({
+                        "name": name,
+                        "type": name,
+                        "at": format!("{at:#x}"),
+                    }));
+                }
+            }
+            Ok(true)
+        })
+    }
+
+    /// The instance at `at` of the structure `structure`, `count` of them one after the other,
+    /// named `name` (ATL-40): a new one, or the one at `at` renamed, retyped or recounted; a scalar
+    /// there is replaced. An empty name removes it, its structure kept. Held to check's rules, the
+    /// structure's fields to this instance's measured accesses among them. Whether it stands now.
+    pub fn set_global_instance(
+        &mut self,
+        at: u64,
+        structure: &str,
+        name: &str,
+        count: u64,
+    ) -> Result<bool, Refusal> {
         let name = name.trim();
+        let structure = core::type_name(structure).to_string();
         let existing = self.global_index(at);
         if name.is_empty() {
             if let Some(i) = existing {
@@ -411,28 +609,40 @@ impl File {
             }
             return Ok(false);
         }
+        if self.structure_index(&structure).is_none() {
+            return Err(Refusal(format!(
+                "unknown-structure: no structure of this file is named {structure:?}"
+            )));
+        }
+        if count == 0 {
+            return Err(Refusal(
+                "bad-size: an array holds one structure at least".into(),
+            ));
+        }
         self.checked(|f| {
             let list = f.list_mut("globals")?;
-            match existing
-                .and_then(|i| list.get_mut(i))
-                .and_then(Value::as_object_mut)
+            let mut e = match existing
+                .and_then(|i| list.get(i))
+                .and_then(Value::as_object)
             {
-                Some(g) => {
-                    if g.get("structure").and_then(Value::as_str) != Some(name) {
-                        g.insert("structure".into(), json!(name));
-                        crate::unsource(g, &[json!("structure")]);
-                    }
-                    // A structure never carries a scalar's keys: reshaping a scalar into one drops
-                    // them (ps4-abi ABI-136.9).
-                    g.remove("name");
-                    g.remove("type");
-                    g.insert("size".into(), json!(size));
+                Some(g) if core::is_instance(g) => g.clone(),
+                _ => Map::new(),
+            };
+            for (key, value) in [("name", json!(name)), ("type", json!(structure))] {
+                if e.get(key) != Some(&value) {
+                    e.insert(key.into(), value);
+                    crate::unsource(&mut e, &[json!(key)]);
                 }
-                None => list.push(json!({
-                    "structure": name,
-                    "at": format!("{at:#x}"),
-                    "size": size,
-                })),
+            }
+            e.insert("at".into(), json!(format!("{at:#x}")));
+            if count > 1 {
+                e.insert("count".into(), json!(count));
+            } else {
+                e.remove("count");
+            }
+            match existing {
+                Some(i) => list[i] = Value::Object(e),
+                None => list.push(Value::Object(e)),
             }
             Ok(true)
         })
@@ -459,6 +669,7 @@ impl File {
             }
             return Ok(false);
         }
+        let instance = self.instance_at(at).is_some();
         self.checked(|f| {
             let list = f.list_mut("globals")?;
             match existing
@@ -466,6 +677,12 @@ impl File {
                 .and_then(Value::as_object_mut)
             {
                 Some(g) => {
+                    // An instance reshaped into a scalar keeps nothing of its structure.
+                    if instance {
+                        g.remove("type");
+                        g.remove("count");
+                        crate::unsource(g, &[json!("type")]);
+                    }
                     if g.get("name").and_then(Value::as_str) != Some(name) {
                         g.insert("name".into(), json!(name));
                         crate::unsource(g, &[json!("name")]);
@@ -503,7 +720,7 @@ impl File {
     /// The scalar at `at`: its name and its type, where a scalar is laid there.
     pub fn global_scalar(&self, at: u64) -> Option<(String, Option<String>)> {
         let g = &self.list("globals")[self.global_index(at)?];
-        if g.get("structure").is_some() {
+        if g.get("structure").is_some() || g.get("size").is_none() {
             return None;
         }
         Some((
@@ -512,10 +729,10 @@ impl File {
         ))
     }
 
-    /// Whether the global at `at` is a scalar (keyed by `name`), where one is there.
+    /// Whether the global at `at` is a scalar (one with its own size), where one is there.
     pub fn global_is_scalar(&self, at: u64) -> Option<bool> {
         let g = &self.list("globals")[self.global_index(at)?];
-        Some(g.get("structure").is_none() && g.get("name").is_some())
+        Some(g.get("structure").is_none() && g.get("size").is_some())
     }
 
     /// The image structure named `name` (ps4-abi ABI-166), `size` bytes: a new one, or its size set; an
@@ -555,41 +772,61 @@ impl File {
         })
     }
 
+    /// `source` on the global at `at`; for an instance, also `structure` on its structure where
+    /// nothing backs that structure's name yet (ATL-40: a new structure is named with its
+    /// instance).
     pub fn source_global(&mut self, at: u64, source: Value) -> Result<(), Refusal> {
         let i = self
             .global_index(at)
-            .ok_or_else(|| Refusal(format!("no structure at {at:#x}")))?;
-        self.checked(|f| match f.list_mut("globals")?.get_mut(i) {
-            Some(Value::Object(g)) => {
-                crate::put_source(g, source);
-                Ok(())
+            .ok_or_else(|| Refusal(format!("no global at {at:#x}")))?;
+        let structure = self.instance_at(at).map(|(_, j, _)| j);
+        self.checked(|f| {
+            if let Some(j) = structure {
+                if let Some(Value::Object(s)) = f.list_mut("structures")?.get_mut(j) {
+                    let backed =
+                        atlas_choices::names::backed_parts("structure", &Value::Object(s.clone()));
+                    if !backed.contains("structure") {
+                        let mut for_structure = source.clone();
+                        for_structure["for"] = json!(["structure"]);
+                        crate::put_source(s, for_structure);
+                    }
+                }
             }
-            _ => Err(Refusal("that entry is not an object".into())),
+            match f.list_mut("globals")?.get_mut(i) {
+                Some(Value::Object(g)) => {
+                    crate::put_source(g, source);
+                    Ok(())
+                }
+                _ => Err(Refusal("that entry is not an object".into())),
+            }
         })
     }
 
+    /// The structure entry and the field of it at `offset` of the instance at `at` (an offset
+    /// into an array is into its element), where one is named there.
     fn field_index(&self, at: u64, offset: u64) -> Option<(usize, usize)> {
-        let i = self.global_index(at)?;
-        let j = self.list("globals")[i]["fields"]
+        let (_, j, size) = self.instance_at(at)?;
+        let offset = offset % size.max(1);
+        let k = self.list("structures")[j]["fields"]
             .as_array()?
             .iter()
             .position(|f| f["offset"].as_u64() == Some(offset))?;
-        Some((i, j))
+        Some((j, k))
     }
 
-    /// The name and the type of the field at `offset` of the structure at `at`.
+    /// The name and the type of the field at `offset` of the instance at `at`.
     pub fn global_field(&self, at: u64, offset: u64) -> Option<(String, Option<String>)> {
-        let (i, j) = self.field_index(at, offset)?;
-        let f = &self.list("globals")[i]["fields"][j];
+        let (j, k) = self.field_index(at, offset)?;
+        let f = &self.list("structures")[j]["fields"][k];
         Some((
             f["name"].as_str().unwrap_or("").to_string(),
             f["type"].as_str().map(str::to_string),
         ))
     }
 
-    /// The field at `offset` of the structure at `at`, `size` bytes, its `part` (`name` or
-    /// `type`) set to `text`: an empty name removes the field, an empty type the type. Whether a
-    /// field stands now.
+    /// The field at `offset` of the structure of the instance at `at`, `size` bytes, its `part`
+    /// (`name` or `type`) set to `text`: an empty name removes the field, an empty type the type.
+    /// The structure's field, so every instance of it has it (ATL-40). Whether a field stands now.
     pub fn set_global_field(
         &mut self,
         at: u64,
@@ -599,18 +836,20 @@ impl File {
         text: &str,
     ) -> Result<bool, Refusal> {
         let text = text.trim();
-        let Some(i) = self.global_index(at) else {
+        let Some((_, j, element)) = self.instance_at(at) else {
             return Err(Refusal(format!(
                 "no structure at {at:#x}: name the structure first"
             )));
         };
-        let existing = self.field_index(at, offset).map(|(_, j)| j);
+        let offset = offset % element.max(1);
+        let existing = self.field_index(at, offset).map(|(_, k)| k);
         if part == "name" && text.is_empty() {
-            if let Some(j) = existing {
+            if let Some(k) = existing {
                 self.checked(|f| {
-                    if let Some(Value::Array(fields)) = f.list_mut("globals")?[i].get_mut("fields")
+                    if let Some(Value::Array(fields)) =
+                        f.list_mut("structures")?[j].get_mut("fields")
                     {
-                        fields.remove(j);
+                        fields.remove(k);
                     }
                     Ok(())
                 })?;
@@ -623,7 +862,7 @@ impl File {
             ));
         }
         self.checked(|f| {
-            let Some(g) = f.list_mut("globals")?[i].as_object_mut() else {
+            let Some(g) = f.list_mut("structures")?[j].as_object_mut() else {
                 return Err(Refusal("that entry is not an object".into()));
             };
             let fields = g
@@ -631,19 +870,19 @@ impl File {
                 .or_insert_with(|| json!([]))
                 .as_array_mut()
                 .ok_or_else(|| Refusal("`fields` is not a list".into()))?;
-            let j = match existing {
-                Some(j) => j,
+            let k = match existing {
+                Some(k) => k,
                 None => {
                     // Kept in ascending order, as check holds them.
-                    let j = fields
+                    let k = fields
                         .iter()
                         .position(|x| x["offset"].as_u64().is_some_and(|o| o > offset))
                         .unwrap_or(fields.len());
-                    fields.insert(j, json!({"offset": offset, "size": size}));
-                    j
+                    fields.insert(k, json!({"offset": offset, "size": size}));
+                    k
                 }
             };
-            let Some(e) = fields.get_mut(j).and_then(Value::as_object_mut) else {
+            let Some(e) = fields.get_mut(k).and_then(Value::as_object_mut) else {
                 return Err(Refusal("that field is not an object".into()));
             };
             if part == "name" {
@@ -667,16 +906,18 @@ impl File {
         offset: u64,
         source: Value,
     ) -> Result<(), Refusal> {
-        let (i, j) = self
+        let (j, k) = self
             .field_index(at, offset)
             .ok_or_else(|| Refusal(format!("no field at +{offset} of the structure at {at:#x}")))?;
-        self.checked(|f| match f.list_mut("globals")?[i]["fields"].get_mut(j) {
-            Some(Value::Object(e)) => {
-                crate::put_source(e, source);
-                Ok(())
-            }
-            _ => Err(Refusal("that field is not an object".into())),
-        })
+        self.checked(
+            |f| match f.list_mut("structures")?[j]["fields"].get_mut(k) {
+                Some(Value::Object(e)) => {
+                    crate::put_source(e, source);
+                    Ok(())
+                }
+                _ => Err(Refusal("that field is not an object".into())),
+            },
+        )
     }
 
     // --- saving ----------------------------------------------------------------------------------

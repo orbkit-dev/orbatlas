@@ -162,7 +162,8 @@ The C says what a value means where the data can tell:
   value no name covers stays a number.
 - A global that nothing writes, in the image's initialised data, whose value is relocated to an
   address of the image, is shown with what it points at: `/* → "a string" */`, `/* → a function */`
-  or `/* → &` an address `*/`.
+  or `/* → &` an address `*/`. A pointer that is a field of a structure is shown so after the
+  field: `trcmem_total.name /* → "vm.ps4dev.trcmem_total" */`.
 
 Each of these is display only. The token keeps its value, and its menu's head says the number and
 what the reading rests on.

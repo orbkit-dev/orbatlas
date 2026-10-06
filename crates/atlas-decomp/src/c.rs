@@ -508,41 +508,48 @@ pub fn given(
         .map(|(n, _)| n.clone())
         .collect();
     let mut notes = vec![format!(
-        "{}: {} local(s), {} unexported function(s) and {} global structure(s) named by a person, \
-         marked {PERSON_MARK}",
+        "{}: {} local(s), {} unexported function(s), {} structure(s) and {} global(s) named by a \
+         person, marked {PERSON_MARK}",
         mark_path(&path),
         a.locals.len(),
         a.labels.len(),
+        a.structures.len(),
         a.globals.len()
     )];
     let mut laid = Vec::new();
     let mut described = Vec::new();
     let from = format!("{path} (decision-38)");
-    for g in &a.globals {
-        match ghidra_facts::global_commands(g, facts) {
-            Ok(commands) => {
-                described.extend(ghidra_facts::global_described(g, facts, &from));
-                laid.push(Laid {
-                    structure: g.structure.clone(),
-                    commands,
-                })
-            }
-            Err(why) => notes.push(format!("not applied: {}: {why}", g.structure)),
-        }
-    }
-    // ps4-abi ABI-166: the image's structures, a type a local may take, laid out before any function.
+    // ps4-abi ABI-166, ATL-40: the image's structures, each a type told once, laid out before any
+    // function and before the globals that are instances of it.
+    let told = ghidra_facts::told_names(&a);
     let mut structs = structs;
     for s in &a.structures {
-        match ghidra_facts::image_structure_command(s, facts) {
+        match ghidra_facts::image_structure_command(s, &told, facts) {
             Ok(command) => {
-                described.extend(ghidra_facts::image_structure_described(s, facts, &from));
-                structs.insert(s.name.clone());
+                described.extend(ghidra_facts::image_structure_described(
+                    s, &told, facts, &from,
+                ));
+                structs.insert(told.get(&s.name).unwrap_or(&s.name).clone());
                 laid.push(Laid {
                     structure: s.name.clone(),
                     commands: vec![command],
                 });
             }
             Err(why) => notes.push(format!("not applied: the structure {}: {why}", s.name)),
+        }
+    }
+    for g in &a.globals {
+        let commands = if g.scalar {
+            ghidra_facts::global_commands(g, facts)
+        } else {
+            ghidra_facts::instance_command(g, &told, &structs).map(|c| vec![c])
+        };
+        match commands {
+            Ok(commands) => laid.push(Laid {
+                structure: g.name.clone(),
+                commands,
+            }),
+            Err(why) => notes.push(format!("not applied: {}: {why}", g.name)),
         }
     }
     let sizes: BTreeMap<String, u64> = a
@@ -562,7 +569,7 @@ pub fn given(
         let (ty, array) = match l
             .ty
             .as_deref()
-            .map(|t| ghidra_facts::local_type(t, &structs))
+            .map(|t| ghidra_facts::local_type(&ghidra_facts::told_spelling(t, &told), &structs))
         {
             None => (None, None),
             Some(Ok((t, n))) => (Some(t), n),
@@ -623,11 +630,14 @@ fn mark_persons(
     objects: &[Object],
 ) {
     for line in &mut p.lines {
-        let mut after: Option<&Global> = None;
+        // The person's global just named, and the element of it an index picks (ATL-40).
+        let mut after: Option<(&Global, u64)> = None;
+        let mut indexing = false;
         for t in &mut line.tokens {
+            let text = t.text.trim();
             match t.kind {
                 TokenKind::Global => {
-                    let laid = globals.iter().find(|g| g.structure == t.text);
+                    let laid = globals.iter().find(|g| g.name == t.text);
                     // ATL-16: an object exported or imported, named for decomp by its NID.
                     let object = objects.iter().find(|o| o.name == t.text);
                     t.global = laid
@@ -641,22 +651,31 @@ fn mark_persons(
                             t.said = Some(o.said());
                         }
                     }
-                    after = laid;
+                    after = laid.map(|g| (g, 0));
+                    indexing = false;
                 }
-                TokenKind::Operator if t.text.trim() == "." => {}
-                TokenKind::Variable if after.is_some() => {
-                    let field = after.and_then(|g| {
-                        g.fields
-                            .iter()
-                            .find(|f| f.name == t.text)
-                            .map(|f| g.at + f.offset)
+                _ if after.is_some() && text == "[" => indexing = true,
+                _ if after.is_some() && text == "]" => indexing = false,
+                TokenKind::Constant if indexing => {
+                    if let (Some((g, k)), Some(v)) = (after.as_mut(), constant_value(&t.text)) {
+                        *k = v.min(g.count);
+                    }
+                }
+                TokenKind::Operator if text == "." => {}
+                TokenKind::Variable if after.is_some() && !indexing => {
+                    let field = after.and_then(|(g, k)| {
+                        (k < g.count)
+                            .then(|| g.fields.iter().find(|f| f.name == t.text))
+                            .flatten()
+                            .map(|f| g.at + k * g.element() + f.offset)
                     });
                     // A field is no local: the pass below leaves a token with an address alone.
                     t.global = field;
                     t.person = field.is_some();
                     after = None;
                 }
-                TokenKind::Syntax if t.text.trim().is_empty() => {}
+                TokenKind::Syntax if text.is_empty() => {}
+                _ if indexing => {}
                 _ => after = None,
             }
         }

@@ -372,7 +372,7 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     assert!(text.contains("TinyState✎.a✎"), "{text}");
     assert!(text.contains("TinyState✎.c✎"), "{text}");
     assert!(!text.contains(&ghidras), "{text}");
-    assert!(text.contains("1 global structure(s)"), "{text}");
+    assert!(text.contains("1 structure(s) and 1 global(s)"), "{text}");
     let tokens: Vec<_> = p.lines.iter().flat_map(|l| &l.tokens).collect();
     assert!(
         tokens
@@ -430,4 +430,84 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
     assert!(!text.contains("TinyState"), "{text}");
     assert!(text.contains(&ghidras), "{text}");
     assert!(text.contains("is not this image's"), "{text}");
+}
+
+/// ATL-40: a file in today's inline form (a structure laid at its address with its own fields, its
+/// name the variable's) opens as a structure and an instance of it with the same name: the C reads
+/// `TinyState.a`, and the file is not touched until it is saved with an edit, which writes the new
+/// form, which the check accepts. The control: opened and saved with no edit of it, the file is as
+/// it was.
+#[test]
+fn a_file_in_todays_inline_form_reads_and_migrates_on_the_next_save() {
+    let dir = std::env::temp_dir().join(format!("atlas-app-inline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _s = Scratch(dir.clone());
+    let measured = placed(&dir);
+    let mut wb = workbench(&dir, &measured);
+    let set = nid("sceTinyStateSet");
+    let shown = select(&mut wb, &set);
+    let (_, _, ghidras, at) = a_global(&wb, &shown);
+    let reading = |parts: &str| {
+        format!(r#"[{{"at":"0x0","for":[{parts}],"image":"libSceTiny.sprx","kind":"reading"}}]"#)
+    };
+    let field = |offset: u64, size: u64, name: &str| {
+        format!(
+            r#"{{"name":"{name}","offset":{offset},"size":{size},"sources":{}}}"#,
+            reading(r#""name""#)
+        )
+    };
+    let inline = format!(
+        "# A person's names.\nschema: \"orbatlas-annotations/1\"\nlibrary: \"libSceTiny\"\n\
+         image: {{\"path\":\"/system/common/lib/libSceTiny.sprx\",\"sha256\":\"{}\"}}\n\n\
+         globals:\n- {{\"at\":\"{at:#x}\",\"fields\":[{},{},{}],\"size\":16,\"sources\":{},\
+         \"structure\":\"TinyState\"}}\n",
+        measured["image"]["sha256"].as_str().expect("a sha256"),
+        field(0, 4, "a"),
+        field(4, 4, "b"),
+        field(8, 8, "c"),
+        reading(r#""structure""#),
+    );
+    let file = dir.join("annotations/ps4/1.00/libSceTiny.yaml");
+    std::fs::create_dir_all(file.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&file, &inline).expect("written");
+
+    let mut wb = workbench(&dir, &measured);
+    let shown = select(&mut wb, &set);
+    wb.decompile(&shown).expect("the C");
+    let text = c(&wb, &shown);
+    assert!(text.contains("TinyState✎.a✎"), "{text}");
+    assert!(!text.contains(&ghidras), "{text}");
+    // The control: saved with no edit of it, it is as it was.
+    wb.save(&[]);
+    assert_eq!(inline, std::fs::read_to_string(&file).expect("read"));
+
+    // An edit, then a save: the new form, the preamble kept, accepted by the check.
+    named(
+        &mut wb,
+        &shown,
+        Target::GlobalField {
+            at,
+            offset: 4,
+            size: 4,
+            part: Part::Name,
+        },
+        "bb",
+    );
+    let saved = wb.save(&[]);
+    let written = std::fs::read_to_string(&file).expect("read");
+    assert!(written.starts_with("# A person's names.\n"), "{written}");
+    assert!(
+        written.contains("\nstructures:\n") && !written.contains("\"structure\":"),
+        "{}: {written}",
+        saved.message
+    );
+    assert!(
+        written.contains(r#""name":"TinyState","sources""#)
+            && written.contains(r#""type":"TinyState""#)
+            && written.contains(r#""name":"bb""#),
+        "{written}"
+    );
+    let doc = atlas_choices::annotations::read(&written).expect("reads");
+    let report = atlas_choices::annotations::check(&doc, Some(&measured));
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
