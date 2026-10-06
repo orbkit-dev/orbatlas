@@ -1,18 +1,19 @@
 //! ATL-41: the window reopens where the viewer left the project, over atlas-fake's tiny
 //! recording. The place (the function, C or listing, the list's view and set, the way back, the
 //! step) is saved on exit in eframe's storage under the project's root, and a window opened over
-//! the same storage shows it again. Controls: a window over no saved place, a saved function or
-//! library the project lacks, another project's root and another library named on the command
-//! line all show the default, and say nothing.
+//! the same storage shows it again: an unexported function too (ATL-39), and whatever the set
+//! leaves in the list. Controls: a window over no saved place, a saved library the project lacks,
+//! another project's root and another library named on the command line all show the default, and
+//! say nothing; a saved function its library lacks opens that library at its first function.
 
 mod support;
 
 use std::collections::HashMap;
 use std::time::Duration;
 
-use atlas_api::{Atlas, FunctionId, ListView, View};
+use atlas_api::{Atlas, FunctionId, ListQuery, ListView, View};
 use atlas_fake::{Fake, Recording};
-use atlas_ui::reopen::PLACES_KEY;
+use atlas_ui::reopen::{Back, Left, Places, PLACES_KEY};
 use atlas_ui::views::code::Place;
 use atlas_ui::{AtlasUi, LAYOUT_KEY, RECENT_KEY};
 use egui_kittest::Harness;
@@ -142,18 +143,176 @@ fn the_window_reopens_where_the_project_was_left() {
     assert_default(&h);
 }
 
+/// eframe's storage holding only `left`, as tiny's place.
+fn saved(left: Left) -> Mem {
+    let mut mem = Mem::default();
+    mem.0.insert(
+        PLACES_KEY.into(),
+        Places(vec![("tiny".into(), left)]).text(),
+    );
+    mem
+}
+
+/// `function` left in C, the whole list, nothing else.
+fn left_at(function: FunctionId) -> Left {
+    Left {
+        function,
+        view: View::C,
+        list: ListView::All,
+        set: None,
+        back: Vec::new(),
+        step: None,
+    }
+}
+
+/// The functions `query` lists in tiny.
+fn listed(query: &ListQuery) -> Vec<FunctionId> {
+    let fake = Fake::tiny();
+    fake.function_list(fake.revision(), query)
+        .expect("tiny lists it")
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .map(|r| r.function.clone())
+        .collect()
+}
+
+/// The function opening `library` shows: the first its list holds.
+fn first_of(library: &str) -> FunctionId {
+    listed(&ListQuery::of(library))
+        .first()
+        .expect("the library lists a function")
+        .clone()
+}
+
+/// The owner's case: an unexported function (ATL-39), in C, the list narrowed to a set that does
+/// not hold it, an unexported function to go back to. Neither is among the library's exports, the
+/// list the place was checked against before: the window opened at the default.
 #[test]
-fn a_function_or_library_the_project_lacks_falls_back_to_the_default() {
+fn an_unexported_function_is_restored_whatever_the_set() {
+    let set = ListQuery {
+        set: Some("tiny".into()),
+        ..ListQuery::of("libSceTiny")
+    };
+    for f in [tiny("fn_600"), tiny("fn_ac0")] {
+        assert!(
+            !listed(&ListQuery::of("libSceTiny")).contains(&f),
+            "{f:?} is an export"
+        );
+        assert!(!listed(&set).contains(&f), "{f:?} is in the set");
+    }
+    let left = Left {
+        set: Some("tiny".into()),
+        back: vec![Back {
+            function: tiny("fn_ac0"),
+            view: View::C,
+            line: Some(5),
+        }],
+        ..left_at(tiny("fn_600"))
+    };
+    let h = reopened(at("tiny"), &saved(left.clone()), None);
+    let app = h.state();
+    assert_eq!(
+        app.sel.function,
+        Some(tiny("fn_600")),
+        "not the function left"
+    );
+    assert_eq!(app.functions.set.as_deref(), Some("tiny"), "not the set");
+    assert_eq!(
+        app.code.back,
+        vec![Place {
+            function: tiny("fn_ac0"),
+            view: View::C,
+            line: Some(5),
+        }],
+        "not the way back"
+    );
+    // Control: an address no unexported function starts at is no place; its library opens.
+    let gone = Left {
+        function: tiny("fn_601"),
+        back: vec![Back {
+            function: tiny("fn_ad1"),
+            view: View::C,
+            line: None,
+        }],
+        ..left
+    };
+    let h = reopened(at("tiny"), &saved(gone), None);
+    assert_eq!(h.state().sel.function, Some(first_of("libSceTiny")));
+    assert!(h.state().code.back.is_empty(), "a way back that is gone");
+}
+
+/// An export the set leaves out of the list is still there: the set narrows the list, it does not
+/// decide whether the place exists.
+#[test]
+fn a_set_that_leaves_the_function_out_does_not_lose_the_place() {
+    let set = ListQuery {
+        set: Some("tiny".into()),
+        ..ListQuery::of("libSceTiny")
+    };
+    assert!(!listed(&set).contains(&mode()), "the set holds it");
+    assert!(listed(&ListQuery::of("libSceTiny")).contains(&mode()));
+    let left = Left {
+        set: Some("tiny".into()),
+        ..left_at(mode())
+    };
+    let h = reopened(at("tiny"), &saved(left), None);
+    assert_eq!(h.state().sel.function, Some(mode()));
+    assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
+    // Control: without the place, the default.
+    assert_default(&reopened(at("tiny"), &Mem::default(), None));
+}
+
+/// A function its library no longer lists opens that library at its first function, the list's
+/// view and set kept; a library the project no longer lists opens the default.
+#[test]
+fn a_function_gone_opens_its_library_a_library_gone_the_default() {
+    let caller = first_of("libSceTinyCaller");
+    assert_ne!(caller, default_function(), "the library is the default's");
+    let gone = Left {
+        function: FunctionId {
+            library: "libSceTinyCaller".into(),
+            function: "nOsUcHfUnc0".into(),
+        },
+        view: View::Listing,
+        step: Some(1),
+        ..left_at(mode())
+    };
+    let h = reopened(at("tiny"), &saved(gone.clone()), None);
+    let app = h.state();
+    assert_eq!(
+        app.sel.function,
+        Some(caller),
+        "not its library's first function"
+    );
+    assert_eq!(app.sel.step, None);
+    assert_eq!(app.code.view, View::C);
+    assert_eq!(app.status, None, "a fallback says nothing");
+    // Control: its library gone too, the default.
+    let mut library_gone = gone;
+    library_gone.function.library = "libSceGone".into();
+    assert_default(&reopened(at("tiny"), &saved(library_gone), None));
+}
+
+#[test]
+fn a_function_or_library_the_project_lacks_is_not_restored() {
     let mem = left_and_saved();
     let places = mem.0.get(PLACES_KEY).expect("the places are saved").clone();
     assert!(places.contains("Zvyo9tPRsR8"), "{places}");
-    for (from, to) in [("Zvyo9tPRsR8", "nOsUcHfUnc0"), ("libSceTiny", "libSceGone")] {
-        let mut lacking = mem.clone();
-        lacking
-            .0
-            .insert(PLACES_KEY.into(), places.replace(from, to));
-        assert_default(&reopened(at("tiny"), &lacking, None));
-    }
+    let mut lacking = mem.clone();
+    lacking.0.insert(
+        PLACES_KEY.into(),
+        places.replace("Zvyo9tPRsR8", "nOsUcHfUnc0"),
+    );
+    let h = reopened(at("tiny"), &lacking, None);
+    assert_eq!(h.state().sel.function, Some(first_of("libSceTiny")));
+    assert_eq!(h.state().code.view, View::C);
+    let mut lacking = mem.clone();
+    lacking.0.insert(
+        PLACES_KEY.into(),
+        places.replace("libSceTiny", "libSceGone"),
+    );
+    assert_default(&reopened(at("tiny"), &lacking, None));
     // An app.ron from before ATL-41 (the layout and the recent projects, no places) reads, and
     // opens at the default.
     let mut old = Mem::default();

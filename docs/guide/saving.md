@@ -41,7 +41,9 @@ and are never written into the project:
   the C or the listing, the functions list's view and set, the selected step, and the last few
   places **Go > Back** returns to.
 
-Opening the project again shows that place. If its function or library is no longer in the project,
-the window opens where it would with nothing remembered, and says nothing about it. A library named
+Opening the project again shows that place, an unexported function's too, whatever the set the
+list is narrowed to. If its function is no longer in its library, the window opens that library at
+its first function; if the library is no longer in the project, the window opens where it would
+with nothing remembered. Either way it says nothing about it. A library named
 on the command line (`orbatlas --library <name>`) wins: the remembered place is used only when it
 is in that library. Choosing a function or opening a library before the place has loaded wins too.

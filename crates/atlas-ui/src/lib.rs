@@ -1237,9 +1237,11 @@ impl AtlasUi {
 
     /// The place saved for this project restored (ATL-41), through the selection as opening a
     /// library sets it (ATL-14): once the project's root and its library's list have answered,
-    /// asked again while either is Loading. A library or function the project no longer lists,
-    /// a library the command line named otherwise, a library opened or a function chosen first
-    /// leave the default as it is, and say nothing.
+    /// asked again while either is Loading. A function is there when its library lists it among
+    /// its exports or its unexported functions (ATL-39), whatever the set; one no longer there
+    /// opens its library at its first function. A library the project no longer lists, a library
+    /// the command line named otherwise, a library opened or a function chosen first leave the
+    /// default as it is, and say nothing.
     fn reopen(&mut self) {
         let rev = self.atlas.revision();
         if !matches!(self.reopen, reopen::Reopen::Done)
@@ -1276,30 +1278,67 @@ impl AtlasUi {
             }
             reopen::Reopen::Restoring(left) => {
                 let left = left.clone();
-                let query = atlas_api::ListQuery::of(&left.function.library);
-                let list = match self.atlas.function_list(rev, &query) {
+                let library = &left.function.library;
+                let list = match self
+                    .atlas
+                    .function_list(rev, &atlas_api::ListQuery::of(library))
+                {
                     Err(Refusal::Loading) => return,
                     list => list,
                 };
+                // A library the project no longer lists: the default.
+                let Ok(list) = list else {
+                    self.reopen = reopen::Reopen::Done;
+                    return;
+                };
+                let rows = |l: &atlas_api::FunctionList, f: &FunctionId| {
+                    l.groups
+                        .iter()
+                        .flat_map(|g| &g.rows)
+                        .any(|r| r.function == *f)
+                };
+                // An unexported function (ATL-39) is not among the exports: it is found where the
+                // Internal view finds it, asked only when a place is not an export. The set is
+                // the list's narrowing, never whether a place is there.
+                let places =
+                    std::iter::once(&left.function).chain(left.back.iter().map(|b| &b.function));
+                let internal = if !places
+                    .into_iter()
+                    .any(|f| f.library == list.library && !rows(&list, f))
+                {
+                    None
+                } else {
+                    let query = atlas_api::ListQuery {
+                        view: atlas_api::ListView::Internal,
+                        ..atlas_api::ListQuery::of(library)
+                    };
+                    match self.atlas.function_list(rev, &query) {
+                        Err(Refusal::Loading) => return,
+                        internal => internal.ok(),
+                    }
+                };
                 self.reopen = reopen::Reopen::Done;
-                let Ok(list) = list else { return };
                 let listed = |f: &FunctionId| {
                     f.library != list.library
-                        || list
-                            .groups
-                            .iter()
-                            .flat_map(|g| &g.rows)
-                            .any(|r| r.function == *f)
+                        || rows(&list, f)
+                        || internal.as_ref().is_some_and(|l| rows(l, f))
                 };
-                if !listed(&left.function) {
-                    return;
-                }
+                // A function no longer there: its library, at its first function, as opening it
+                // shows it.
+                let (function, view, step) = if listed(&left.function) {
+                    (left.function.clone(), left.view, left.step)
+                } else {
+                    let Some(first) = list.groups.iter().flat_map(|g| &g.rows).next() else {
+                        return;
+                    };
+                    (first.function.clone(), atlas_api::View::default(), None)
+                };
                 self.sel = Selection {
-                    function: Some(left.function.clone()),
-                    step: left.step,
+                    function: Some(function),
+                    step,
                     ..Selection::default()
                 };
-                self.code.view = left.view;
+                self.code.view = view;
                 self.code.back = left
                     .back
                     .iter()
