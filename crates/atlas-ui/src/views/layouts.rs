@@ -623,7 +623,10 @@ pub(crate) fn middle(
     }
     ui.add_space(8.0);
     let table = api_table(l, refusal.cloned());
-    crate::components::field_table(ui, t, &table, draft)
+    // Its sizes are measured, never a type's: no size is asked.
+    crate::components::field_table(ui, t, &table, draft, &|_| {
+        crate::components::TypeSize::Unknown
+    })
 }
 
 /// An API structure as the field table shows it: each field at its measured offset, its size up
@@ -633,7 +636,13 @@ pub(crate) fn api_table(
     refusal: Option<(Option<String>, String)>,
 ) -> crate::components::FieldTable {
     use crate::components::{FieldTable, TableKind, TableRow};
-    let total: u64 = l.grid.iter().map(|r| r.cells.len() as u64).sum();
+    // The last row of the grid is padded to sixteen with blank cells: they are not its bytes.
+    let total: u64 = l
+        .grid
+        .iter()
+        .flat_map(|r| &r.cells)
+        .filter(|c| !c.symbol.trim().is_empty())
+        .count() as u64;
     let mut fields = l.fields.clone();
     fields.sort_by_key(|f| f.offset);
     let rows = fields

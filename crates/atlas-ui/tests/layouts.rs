@@ -81,12 +81,14 @@ fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
     for step in ["size", "bytes +0..+4", "field +4", "bytes +8..+24", "ready"] {
         assert!(has(&h, step), "no step {step:?}");
     }
-    // The fields, each with the chip of its source.
+    // The fields, each with the chip of its source in its evidence, once it is selected (ATL-44).
     assert_eq!(Some("mode".to_string()), value_of(&h, "name +0x4"));
+    click(&mut h, "+0x4");
     assert!(
         has(&h, "reading libSceTiny.sprx 0x0"),
         "no chip of mode's source"
     );
+    click(&mut h, "+0x0");
     assert!(has(&h, "measured: bytes 0 to 4 reached by no access this…"));
     shot(&mut h, "layouts");
     // Control: a field whose source is taken away draws no chip for it.
@@ -99,8 +101,9 @@ fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
             st.cited.clear();
         }
     }
-    let h = open(r, Tab::Structures);
+    let mut h = open(r, Tab::Structures);
     assert_eq!(Some("mode".to_string()), value_of(&h, "name +0x4"));
+    click(&mut h, "+0x4");
     assert!(!has(&h, "reading libSceTiny.sprx 0x0"));
 }
 

@@ -45,6 +45,11 @@ pub mod typed {
     /// renamed is renamed with (its name, then this).
     pub const FIELD: &str = "atlas_table_field";
     pub const RENAMED: &str = "_atlas";
+    /// ATL-44: the types whose size the recorder asks of a field, beside those its tables hold:
+    /// a pointer, an int, an array of 11, and one this tool cannot size ([`UNSIZED`]).
+    pub const FIELD_TYPES: &[&str] = &["const char *", "int", "int [11]", UNSIZED];
+    /// A type no size is known of: the size stays a person's.
+    pub const UNSIZED: &str = "AtlasOpaque";
     /// ATL-39: a prototype typed for an unexported function: its return type, and its one
     /// parameter's type and name.
     pub const PROTOTYPE_RETURNS: &str = "int32_t";
@@ -964,6 +969,15 @@ impl Atlas for Fake {
     ) -> Result<atlas_api::ImageStructure, Refusal> {
         self.at(at)?;
         self.recording.structures.table(of)
+    }
+
+    fn field_type_size(
+        &self,
+        at: Revision,
+        of: &atlas_api::TypeSizeAt,
+    ) -> Result<Option<u64>, Refusal> {
+        self.at(at)?;
+        self.recording.structures.size(of)
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {

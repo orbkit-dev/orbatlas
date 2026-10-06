@@ -13,7 +13,9 @@ pub mod type_card;
 pub use call_card::call_card;
 pub use code_line::{code_line, token, LineEvents, TokenLook};
 pub use dialog::{dialog, DialogResponse};
-pub use field_table::{field_table, FieldTable, TableAction, TableDraft, TableKind, TableRow};
+pub use field_table::{
+    field_table, AccessWords, FieldTable, TableAction, TableDraft, TableKind, TableRow, TypeSize,
+};
 pub use pill::{badge, chip, Tone};
 pub use source_form::{source_chip, source_kind, SourceChoice, SourceFormState, TAKE_LINE};
 pub use step_row::step_row;

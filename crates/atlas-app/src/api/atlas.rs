@@ -741,6 +741,18 @@ impl Atlas for App {
         })
     }
 
+    fn field_type_size(
+        &self,
+        at: Revision,
+        of: &atlas_api::TypeSizeAt,
+    ) -> Result<Option<u64>, Refusal> {
+        self.at(at)?;
+        let f = &of.function;
+        self.on_shown(&f.library, &f.function, |wb, _| {
+            wb.field_type_size(&of.spelling).map_err(refused)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         self.at(at)?;
         self.with_preview(|p, g| {

@@ -1068,6 +1068,17 @@ impl Atlas for Cached {
         })
     }
 
+    fn field_type_size(
+        &self,
+        at: Revision,
+        of: &atlas_api::TypeSizeAt,
+    ) -> Result<Option<u64>, Refusal> {
+        let o = of.clone();
+        self.ask(key!("field_type_size", of), at, move |a| {
+            a.field_type_size(at, &o)
+        })
+    }
+
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
         let l = library.to_string();
         self.ask(key!("header", library), at, move |a| a.header(at, &l))

@@ -4,7 +4,7 @@
 
 use atlas_api::{
     Edit, FieldRow, FunctionId, ImageStructure, ImageStructures, Refusal, StructureAt,
-    StructureChange,
+    StructureChange, TypeSizeAt,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,9 @@ pub struct StructureViews {
     /// Each structure listed, as its field table shows it.
     #[serde(default)]
     pub tables: Vec<(StructureAt, Result<ImageStructure, Refusal>)>,
+    /// ATL-44: the size of each type asked of a field, by the image of a function.
+    #[serde(default)]
+    pub sizes: Vec<(TypeSizeAt, Result<Option<u64>, Refusal>)>,
 }
 
 fn not_recorded<T>(what: String) -> Result<T, Refusal> {
@@ -52,6 +55,20 @@ impl StructureViews {
             Some((_, Ok(t))) => Ok(t.clone()),
             Some((_, Err(r))) => Err(r.clone()),
             None => not_recorded(format!("the structure {}", of.name)),
+        }
+    }
+
+    /// The bytes a field of the type `of` holds: as recorded for its image (a function of its
+    /// library); a type not recorded is refused, never guessed.
+    pub fn size(&self, of: &TypeSizeAt) -> Result<Option<u64>, Refusal> {
+        let found = self.sizes.iter().find(|(k, _)| k == of).or_else(|| {
+            self.sizes.iter().find(|(k, _)| {
+                k.spelling == of.spelling && k.function.library == of.function.library
+            })
+        });
+        match found {
+            Some((_, a)) => a.clone(),
+            None => not_recorded(format!("the size of {:?}", of.spelling)),
         }
     }
 

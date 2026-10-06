@@ -9,13 +9,14 @@ use egui::{RichText, Ui};
 
 use atlas_api::{
     Atlas, Edit, FunctionId, ImageStructure, Layout, Part, Refusal, Source, StructureAt,
-    StructureChange,
+    StructureChange, TypeSizeAt,
 };
 
 use super::layouts::{self, columns, image_of, library, list_head, send, LayoutsView};
 use super::step_panel;
 use crate::components::{
-    chip, field_table, FieldTable, TableAction, TableDraft, TableKind, TableRow, Tone,
+    chip, field_table, AccessWords, FieldTable, TableAction, TableDraft, TableKind, TableRow, Tone,
+    TypeSize,
 };
 use crate::theme::Theme;
 use crate::{Selection, StructureKind};
@@ -156,6 +157,23 @@ impl StructuresView {
             ),
             // An image's structure has no steps: its table, and its instances under it.
             StructureKind::Image => {
+                // A field's size follows its type (ATL-44): the size the check holds it to, asked
+                // of the image; none for no type, or a type it cannot size.
+                let atlas_ro: &dyn Atlas = atlas;
+                let size_of = |spelling: &str| -> TypeSize {
+                    let Some(f) = &image else {
+                        return TypeSize::Unknown;
+                    };
+                    let at = TypeSizeAt {
+                        function: f.clone(),
+                        spelling: spelling.trim().to_string(),
+                    };
+                    match atlas_ro.field_type_size(rev, &at) {
+                        Ok(Some(n)) => TypeSize::Known(n),
+                        Err(Refusal::Loading) => TypeSize::Pending,
+                        Ok(None) | Err(_) => TypeSize::Unknown,
+                    }
+                };
                 layouts::columns_two(ui, "structures", &mut list, |ui| match &table {
                     None => {
                         ui.label(RichText::new("select a structure").color(t.dim));
@@ -164,7 +182,13 @@ impl StructuresView {
                         ui.label(RichText::new(r.to_string()).color(t.red));
                     }
                     Some(Ok(s)) => {
-                        done = field_table(ui, t, &image_view(s, refused.clone()), image_table);
+                        done = field_table(
+                            ui,
+                            t,
+                            &image_view(s, refused.clone()),
+                            image_table,
+                            &size_of,
+                        );
                         ui.add_space(10.0);
                         instances(ui, t, &table);
                     }
@@ -465,21 +489,7 @@ pub fn image_view(s: &ImageStructure, refusal: Option<(Option<String>, String)>)
                 sourced: r.sourced,
                 cited: Vec::new(),
                 faults: faults_of(Some(&r.key())),
-                accesses: r
-                    .accesses
-                    .iter()
-                    .map(|a| {
-                        format!(
-                            "{} {} at +{:#x} by {} ({:#x}, through {})",
-                            a.width.map_or("an address".into(), |w| format!("{w}-byte")),
-                            a.access,
-                            a.offset,
-                            a.function,
-                            a.at,
-                            a.instance
-                        )
-                    })
-                    .collect(),
+                accesses: r.accesses.iter().map(access_words).collect(),
                 proposals: r
                     .proposals
                     .iter()
@@ -494,6 +504,21 @@ pub fn image_view(s: &ImageStructure, refusal: Option<(Option<String>, String)>)
             .collect(),
         faults: faults_of(None),
         refusal,
+    }
+}
+
+/// A measured access in three parts: who made it, what it is (`4-byte read`, `takes its
+/// address`), where (`+0x8 · at 0x4000 · through the_cache`).
+pub fn access_words(a: &atlas_api::FieldAccess) -> AccessWords {
+    let what = match (a.width, a.access.as_str()) {
+        (_, "address") => "takes its address".to_string(),
+        (Some(w), kind) => format!("{w}-byte {kind}"),
+        (None, kind) => kind.to_string(),
+    };
+    AccessWords {
+        who: a.function.clone(),
+        what,
+        at: format!("+{:#x} · at {:#x} · through {}", a.offset, a.at, a.instance),
     }
 }
 

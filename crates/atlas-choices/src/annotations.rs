@@ -1213,16 +1213,30 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
     }
 }
 
+/// The named types a field of an image's structure may be, with their sizes (ATL-42): the file's
+/// own structures, by their name and as `struct <name>`.
+pub fn structure_sizes(doc: &Map<String, Value>) -> BTreeMap<String, u64> {
+    Annotations::of(doc)
+        .structures
+        .into_iter()
+        .flat_map(|s| [(format!("struct {}", s.name), s.size), (s.name, s.size)])
+        .collect()
+}
+
+/// The bytes a field of `spelling` holds in a structure of the image `doc` annotates (ATL-44): the
+/// one size the check holds a field's type to, atlas-shared's sizes of C's spellings (a pointer 8,
+/// `int [11]` 44) with the file's structures named by theirs. `None` where this tool cannot say:
+/// the size is then a person's.
+pub fn field_type_size(doc: &Map<String, Value>, spelling: &str) -> Option<u64> {
+    atlas_shared::types::type_size(spelling, &structure_sizes(doc))
+}
+
 /// An image structure (ps4-abi ABI-166): a C identifier, a size above 0, and fields as a global
 /// structure's, ascending, not overlapping, inside its size.
 fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
     let mut seen = BTreeSet::new();
     // ATL-42: a field's type is held to its size, a structure of the file sized by its own.
-    let sizes: BTreeMap<String, u64> = Annotations::of(doc)
-        .structures
-        .into_iter()
-        .flat_map(|s| [(format!("struct {}", s.name), s.size), (s.name, s.size)])
-        .collect();
+    let sizes = structure_sizes(doc);
     for (i, entry) in items(doc, "structures").iter().enumerate() {
         let at = format!("structures[{i}]");
         let Some(entry) = entry.as_object() else {

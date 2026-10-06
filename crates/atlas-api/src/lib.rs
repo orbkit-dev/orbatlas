@@ -1112,6 +1112,10 @@ pub trait Atlas: Send {
     ) -> Result<ImageStructures, Refusal>;
     /// One structure of an image as its field table shows it (ATL-42).
     fn image_structure(&self, at: Revision, of: &StructureAt) -> Result<ImageStructure, Refusal>;
+    /// The bytes a field of the type `of` holds in a structure of its image (ATL-44): a pointer 8,
+    /// `int [11]` 44, a structure of the image its size; `None` where this tool cannot say, the
+    /// size then a person's. The one size the check holds a field's type to.
+    fn field_type_size(&self, at: Revision, of: &TypeSizeAt) -> Result<Option<u64>, Refusal>;
     // ATL-17, the live preview.
     /// A library's headers generated from the names as they are now, unsaved edits included.
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;

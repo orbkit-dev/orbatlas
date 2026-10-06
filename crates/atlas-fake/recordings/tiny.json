@@ -38035,6 +38035,61 @@
         "structure": "TinyPair",
         "change": {
           "change": "field",
+          "offset": 8,
+          "size": 4,
+          "name": "second",
+          "ty": "int",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "Ok": "TinyPair.second at +0x8, 4 byte(s), int"
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 44,
+          "name": "second",
+          "ty": "int [11]",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "+0x8",
+            "why": "outside: [8, 52) is past the structure's size"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
           "offset": 16,
           "size": 4,
           "name": "atlas_table_field",
@@ -41232,6 +41287,39 @@
           "size": 8,
           "name": "atlas_table_field",
           "ty": "uint64_t",
+          "source": {
+            "kind": "reading",
+            "image": "libSceTiny.sprx",
+            "at": "0x8"
+          }
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.structures TinyPair fields"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "restructure",
+        "function": {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "structure": "TinyPair",
+        "change": {
+          "change": "field",
+          "offset": 8,
+          "size": 4,
+          "name": "second",
+          "ty": "int",
           "source": {
             "kind": "reading",
             "image": "libSceTiny.sprx",
@@ -182845,6 +182933,80 @@
             "instances": [],
             "faults": []
           }
+        }
+      ]
+    ],
+    "sizes": [
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "TinyPair"
+        },
+        {
+          "Ok": 16
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "uint64_t"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "const char *"
+        },
+        {
+          "Ok": 8
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "int"
+        },
+        {
+          "Ok": 4
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "int [11]"
+        },
+        {
+          "Ok": 44
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "spelling": "AtlasOpaque"
+        },
+        {
+          "Ok": null
         }
       ]
     ]

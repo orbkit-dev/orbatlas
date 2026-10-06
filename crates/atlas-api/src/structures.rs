@@ -14,6 +14,14 @@ pub struct StructureAt {
     pub name: String,
 }
 
+/// A type typed for a field of a structure of the image `function` is in, by its spelling
+/// (ATL-44): `const char *`, `int [11]`, a structure of the image.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TypeSizeAt {
+    pub function: FunctionId,
+    pub spelling: String,
+}
+
 /// The structures of the image `function` is in, as its annotations/ defines them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImageStructures {

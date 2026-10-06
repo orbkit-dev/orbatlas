@@ -61,6 +61,8 @@ pub struct Questions {
     /// ATL-42: the images whose structures (by a function of each), and each structure's table.
     pub image_structures: Vec<FunctionId>,
     pub structure_tables: Vec<atlas_api::StructureAt>,
+    /// ATL-44: the types whose size a field asks.
+    pub type_sizes: Vec<atlas_api::TypeSizeAt>,
     /// ATL-12: the jobs, each started of a fresh Atlas after the commands, in order.
     pub jobs: Vec<Job>,
     /// ATL-17: the libraries whose headers, the site's paths and the functions whose address.
@@ -142,6 +144,7 @@ impl Questions {
             internals: keys(&c.internals),
             image_structures: keys(&r.structures.lists),
             structure_tables: keys(&r.structures.tables),
+            type_sizes: keys(&r.structures.sizes),
             jobs: keys(&r.jobs),
             preview_headers: keys(&r.previews.headers),
             preview_pages: keys(&r.previews.pages),
@@ -440,6 +443,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         r.structures
             .tables
             .push((k.clone(), a.image_structure(at, k)));
+    }
+    for k in &q.type_sizes {
+        r.structures
+            .sizes
+            .push((k.clone(), a.field_type_size(at, k)));
     }
     let p = &mut r.previews;
     for k in &q.preview_headers {

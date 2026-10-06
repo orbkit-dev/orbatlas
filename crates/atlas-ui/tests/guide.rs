@@ -366,13 +366,33 @@ fn s_structures_api() -> H {
     h
 }
 
-/// ATL-42: this image's TinyPair, its second field removed: the gap it leaves.
+/// The centre given most of the window, as a person drags its edges: the left column narrower,
+/// the right one too.
+fn widen_centre(h: &mut H) {
+    let tree = h.state_mut().dock.main_surface_mut();
+    let mut first = true;
+    for node in tree.iter_mut() {
+        if let egui_dock::Node::Horizontal(split) = node {
+            split.fraction = if first { 0.14 } else { 0.86 };
+            first = false;
+        }
+    }
+    h.run_steps(4);
+}
+
+/// ATL-42, ATL-44: this image's TinyPair, its second field removed, the gap selected, and a field
+/// being added there typed `int`: its size from the type.
 fn s_structures_image() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     // As a type card's Edit structure opens it.
     h.state_mut().sel.edit_image_structure("TinyPair");
     h.run_steps(4);
+    widen_centre(&mut h);
+    button(&mut h, "actions +0x8");
     button(&mut h, "Remove +0x8");
+    button(&mut h, "Add a field at +0x8");
+    type_into(&mut h, "new field name", "len");
+    type_into(&mut h, "new field type", "int");
     h
 }
 

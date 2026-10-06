@@ -2202,6 +2202,32 @@ fn sysctl_mib_cache_gets_its_length_and_its_mib_from_its_gap() {
         .expect_err("across the name");
     assert_eq!(Some("+0x4".to_string()), refused.field, "{refused:?}");
 
+    // ATL-44: a field's size follows its type, as the check sizes it: the name's pointer 8, the
+    // MIB's int [11] 44, the structure its 0x38. A type that does not fit the gap, int [12] (48
+    // bytes from +0xc, past 0x38), is refused at its field. The control: a type this tool cannot
+    // size gives none.
+    let size = |t: &str| wb.field_type_size(t).expect("a size asked");
+    assert_eq!(Some(8), size("const char *"));
+    assert_eq!(Some(4), size("int"));
+    assert_eq!(Some(0x2c), size("int [11]"));
+    assert_eq!(Some(0x38), size("SysctlMibCache"));
+    assert_eq!(None, size("NoSuchType"));
+    let too_big = size("int [12]").expect("int [12] is sized");
+    let refused = wb
+        .restructure(
+            &at,
+            "SysctlMibCache",
+            Change::Field {
+                offset: 0xc,
+                size: too_big,
+                name: "mib".into(),
+                ty: Some("int [12]".into()),
+                pick: pick(mib.at),
+            },
+        )
+        .expect_err("int [12] does not fit");
+    assert_eq!(Some("+0xc".to_string()), refused.field, "{refused:?}");
+
     let take = |offset: u64, size: u64, name: &str, ty: &str, at_: u64| Change::Field {
         offset,
         size,

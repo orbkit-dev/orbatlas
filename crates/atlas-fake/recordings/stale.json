@@ -574,7 +574,8 @@
   },
   "structures": {
     "lists": [],
-    "tables": []
+    "tables": [],
+    "sizes": []
   },
   "jobs": [
     [

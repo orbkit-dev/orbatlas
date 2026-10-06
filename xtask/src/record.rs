@@ -244,6 +244,27 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 });
             }
         }
+        // ATL-44: the size of each type a table holds or proposes, and of those a test types.
+        let mut spellings: Vec<String> = Vec::new();
+        for at in &q.structure_tables {
+            if let Ok(t) = a.image_structure(a.revision(), at) {
+                spellings.push(at.name.clone());
+                for r in &t.rows {
+                    spellings.extend(r.ty.clone());
+                    spellings.extend(r.proposals.iter().filter_map(|p| p.ty.clone()));
+                }
+            }
+        }
+        spellings.extend(typed::FIELD_TYPES.iter().map(|t| t.to_string()));
+        for spelling in spellings {
+            let at = atlas_api::TypeSizeAt {
+                function: first.clone(),
+                spelling,
+            };
+            if !q.type_sizes.contains(&at) {
+                q.type_sizes.push(at);
+            }
+        }
     }
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
@@ -1253,6 +1274,22 @@ fn structure_commands(r: &Recording, add: &mut dyn FnMut(Edit)) {
             size: last.size,
             name: name(last),
             ty: Some(format!("uint8_t [{}]", last.size + 1)),
+            source: at_last.clone(),
+        }));
+        // ATL-44: the last field typed int, its size following (4), and int [11], 44 bytes, which
+        // does not fit.
+        add(edit(C::Field {
+            offset: last.offset,
+            size: 4,
+            name: name(last),
+            ty: Some("int".into()),
+            source: at_last.clone(),
+        }));
+        add(edit(C::Field {
+            offset: last.offset,
+            size: 44,
+            name: name(last),
+            ty: Some("int [11]".into()),
             source: at_last.clone(),
         }));
         add(edit(C::Field {

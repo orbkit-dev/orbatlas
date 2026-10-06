@@ -158,6 +158,18 @@ impl Workbench {
         ))
     }
 
+    /// The bytes a field of `spelling` holds in a structure of the image shown (ATL-44): the size
+    /// its annotations/'s check holds a field's type to; `None` where it cannot say.
+    pub fn field_type_size(&self, spelling: &str) -> Result<Option<u64>, String> {
+        let file = self
+            .session
+            .shown_file()
+            .ok_or("no annotations file is open for the image shown")?;
+        Ok(atlas_choices::annotations::field_type_size(
+            &file.doc, spelling,
+        ))
+    }
+
     /// The structure `name` of the image shown as its field table shows it (see the module).
     pub fn image_structure(&self, shown: &Shown, name: &str) -> Result<StructureView, String> {
         let file = self

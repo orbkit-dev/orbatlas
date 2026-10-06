@@ -771,3 +771,30 @@ fn an_unexported_function_s_prototype_is_read_and_checked() {
         .to_string();
     assert!(annotations::for_image(&doc, &sha).is_err());
 }
+
+/// ATL-44: a field's size follows its type, by the size the check holds a type to: a pointer 8,
+/// `int` 4, `int [11]` 44, a structure of the file its own size, `struct` or not. The controls: a
+/// type this tool cannot size gives none, and a structure the file does not have is unknown too.
+#[test]
+fn a_field_s_type_gives_its_size() {
+    let doc = tiny_doc();
+    let size = |t: &str| annotations::field_type_size(&doc, t);
+    assert_eq!(Some(8), size("const char *"));
+    assert_eq!(Some(4), size("int"));
+    assert_eq!(Some(44), size("int [11]"));
+    assert_eq!(Some(16), size("TinyState"));
+    assert_eq!(Some(32), size("struct TinyState [2]"));
+    assert_eq!(None, size("NoSuchState"));
+    assert_eq!(None, size(""));
+    // The check holds a field to the same size: int [11] over 8 bytes is refused, int over 4 not.
+    let codes = |ty: &str| {
+        tiny_codes(
+            &plant_structure(&|s| s["fields"][0]["type"] = json!(ty)),
+            Some(tiny()),
+        )
+    };
+    assert!(codes("int [11]")
+        .iter()
+        .any(|(a, c)| *c == "bad-size" && a.contains("fields[0].type")));
+    assert!(!codes("int").iter().any(|(_, c)| *c == "bad-size"));
+}
