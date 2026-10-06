@@ -24,6 +24,9 @@ To work with the code:
   the line above or below).
 - **Drag** to select text. **⌘C** copies it as it is shown, and **⌘A** selects the whole function.
 - **⌘F** (**Edit > Find…**) opens a find bar over the code, which counts what it finds. Esc closes it.
+- Select a line with a `{` or `}` and its match is marked: both braces, the matching line, and a
+  faint guide down the block. A brace in a comment or a string is not counted. Where the match is
+  scrolled away, the gutter names its line (`▾ line 43`); a click scrolls to it.
 
 ## The summary card
 

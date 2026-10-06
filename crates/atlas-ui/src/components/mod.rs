@@ -1,5 +1,6 @@
 //! The components, one each, drawn from the Theme.
 
+pub mod braces;
 pub mod call_card;
 pub mod code_line;
 pub mod dialog;

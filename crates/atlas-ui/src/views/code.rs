@@ -15,6 +15,7 @@ use atlas_api::{
 use super::annotate::{unexported, LabelDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
 use super::global::GlobalDialog;
+use crate::components::braces::{self, Matched};
 use crate::components::{call_card, code_line, token_menu, type_card, TokenLook};
 use crate::keys::KeyMap;
 use crate::shell::action_command;
@@ -913,6 +914,19 @@ impl CodeView {
         sel.line = self.line_at(sel);
     }
 
+    /// The braces the selected line shows (ATL-47): a brace on it and its match, over the lines of
+    /// the C as drawn. None in the listing, or where the line holds no matched brace.
+    pub fn brace(&self, sel: &Selection) -> Option<Matched> {
+        if self.view != View::C {
+            return None;
+        }
+        let token = sel.token.as_ref()?;
+        if token.function != self.shown()?.function {
+            return None;
+        }
+        braces::matched(&self.shown_lines(), token.line, Some(token.token))
+    }
+
     /// The line the selected token is on, in the reading shown, with its address where the line
     /// has one: the shared selection a source form reads (ATL-2.9).
     pub fn line_at(&self, sel: &Selection) -> Option<LineAt> {
@@ -1126,6 +1140,8 @@ impl CodeView {
         let uses = self.uses.clone();
         let scroll_to = self.scroll_to.take();
         let mut rects = Vec::new();
+        let brace = self.brace(sel);
+        let mut guide = BraceGuide::default();
         let scrolled = egui::ScrollArea::both()
             .auto_shrink([false, false])
             .scroll_source(egui::containers::scroll_area::ScrollSource {
@@ -1144,8 +1160,9 @@ impl CodeView {
                         }
                         Row::Line(i, line) => (*i, line),
                     };
-                    let highlight =
-                        sel.token.as_ref().is_some_and(|s| s.line == i) || uses.contains(&i);
+                    let highlight = sel.token.as_ref().is_some_and(|s| s.line == i)
+                        || uses.contains(&i)
+                        || brace.is_some_and(|m| m.there.line == i);
                     let look = |j: usize| {
                         let here = |a: &Option<TokenAt>| {
                             a.as_ref().is_some_and(|a| a.line == i && a.token == j)
@@ -1156,6 +1173,12 @@ impl CodeView {
                             TokenLook::Range
                         } else if here(&sel.token) {
                             TokenLook::Selected
+                        } else if brace.is_some_and(|m| {
+                            [m.here, m.there]
+                                .iter()
+                                .any(|b| b.line == i && b.token == j)
+                        }) {
+                            TokenLook::Brace
                         } else if query
                             .as_deref()
                             .is_some_and(|q| finds(q, &line.tokens[j].text))
@@ -1166,6 +1189,9 @@ impl CodeView {
                         }
                     };
                     let ev = code_line(ui, t, i, line, highlight, look);
+                    if let Some(m) = brace {
+                        guide.saw(&m, i, line, &ev.rects);
+                    }
                     for (j, r) in ev.rects.iter().enumerate() {
                         rects.push(((i, j), *r));
                     }
@@ -1195,7 +1221,13 @@ impl CodeView {
                         }
                     }
                 }
+                guide.paint(ui, t)
             });
+        if let (Some(m), Some(up)) = (brace, scrolled.inner) {
+            if self.brace_hint(ui, t, scrolled.inner_rect, m.there.line, up) {
+                self.scroll_to = Some(m.there.line);
+            }
+        }
         self.rects = rects;
         self.selected_rect = selected_rect;
         if let Some(at) = toggled {
@@ -1207,6 +1239,33 @@ impl CodeView {
             secondary,
             hovered,
         }
+    }
+
+    /// Where a brace's match scrolled away is (ATL-47): its line number at the top of the C's
+    /// gutter (`up`) or at its bottom, over the lines; whether it was clicked.
+    fn brace_hint(&self, ui: &mut Ui, t: &Theme, area: Rect, line: usize, up: bool) -> bool {
+        let text = format!("{} line {}", if up { '▴' } else { '▾' }, line + 1);
+        let size = egui::vec2(96.0, t.code_line + 4.0);
+        let at = if up {
+            area.left_top() + egui::vec2(2.0, 2.0)
+        } else {
+            area.left_bottom() + egui::vec2(2.0, -size.y - 2.0)
+        };
+        let words = self
+            .shown_lines()
+            .into_iter()
+            .find(|(i, _)| *i == line)
+            .map(|(_, l)| line_text(&l).trim().to_string())
+            .unwrap_or_default();
+        let mut child =
+            ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, size)));
+        child
+            .add(
+                egui::Button::new(RichText::new(text).font(t.mono(t.small)).color(t.amber))
+                    .fill(t.raised),
+            )
+            .on_hover_text(words)
+            .clicked()
     }
 
     /// A drag across tokens and lines selects text, unless a `popup` is open; where the pointer is.
@@ -1783,6 +1842,61 @@ impl CodeView {
         }
         if loading {
             self.enqueue(Again::Act(action, token), rev, sel);
+        }
+    }
+}
+
+/// Where the braces of a match were drawn this frame (ATL-47): the left of the first word of the
+/// `{`'s line, and both braces' lines.
+#[derive(Default)]
+struct BraceGuide {
+    indent: Option<f32>,
+    open: Option<Rect>,
+    close: Option<Rect>,
+    there: Option<Rect>,
+}
+
+impl BraceGuide {
+    /// Line `i`, drawn as `rects`, noted where it holds a brace of `m`.
+    fn saw(&mut self, m: &Matched, i: usize, line: &CodeLine, rects: &[Rect]) {
+        let at = |j: usize| rects.get(j).copied();
+        if i == m.pair.open.line {
+            self.open = at(m.pair.open.token);
+            self.indent = line
+                .tokens
+                .iter()
+                .position(|t| !t.text.trim().is_empty())
+                .and_then(at)
+                .map(|r| r.left());
+        }
+        if i == m.pair.close.line {
+            self.close = at(m.pair.close.token);
+        }
+        if i == m.there.line {
+            self.there = at(m.there.token);
+        }
+    }
+
+    /// A faint line down the block, from the `{`'s line to the `}`'s, at the indent of the
+    /// smaller; and where the match is out of view, whether above it.
+    fn paint(&self, ui: &Ui, t: &Theme) -> Option<bool> {
+        if let (Some(o), Some(c)) = (self.open, self.close) {
+            let x = self.indent.unwrap_or(o.left()).min(c.left()) + 1.0;
+            if c.top() > o.bottom() {
+                ui.painter().line_segment(
+                    [egui::pos2(x, o.bottom()), egui::pos2(x, c.top())],
+                    egui::Stroke::new(1.0, t.faint),
+                );
+            }
+        }
+        let clip = ui.clip_rect();
+        let there = self.there?;
+        if there.bottom() <= clip.top() {
+            Some(true)
+        } else if there.top() >= clip.bottom() {
+            Some(false)
+        } else {
+            None
         }
     }
 }

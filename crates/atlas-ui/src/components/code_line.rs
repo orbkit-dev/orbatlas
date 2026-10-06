@@ -16,6 +16,8 @@ pub enum TokenLook {
     Found,
     /// Inside the text selected by a drag (ATL-2.4).
     Range,
+    /// A brace of the selected line, or its match (ATL-47).
+    Brace,
 }
 
 /// One token. A token that is about something (a local, a call, a global) senses clicks.
@@ -29,6 +31,7 @@ pub fn token(ui: &mut Ui, t: &Theme, token: &Token, look: TokenLook) -> Response
         TokenLook::Menu => text = text.background_color(t.token_sel),
         TokenLook::Found => text = text.background_color(t.hl).underline(),
         TokenLook::Range => text = text.background_color(t.token_sel),
+        TokenLook::Brace => text = text.background_color(t.token_sel).color(t.amber).strong(),
         TokenLook::Plain => {}
     }
     if matches!(token.subject, Some(Subject::Call { .. })) && look == TokenLook::Plain {
