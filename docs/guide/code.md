@@ -46,7 +46,9 @@ returns.
 Right-click a token, or select it and press Enter, to open its menu. The menu offers what can be
 done with that kind of token, each item with what it would do in small type:
 
-- a **call**: Show the declaration (the call card), Follow it, Copy;
+- a **call**: Show the declaration (the call card), Follow it, Copy; a call of an internal
+  function also has Name it and its Takes ([An internal function](#an-internal-function));
+- an internal function's own name: Name it and its Takes;
 - a **local**: Customize variable…, Name this value only (where the local merges several values),
   Show every use, Copy;
 - a **global**: Name it…, a **Take** for each name proposed for it ([Globals](globals.md)), Copy;
@@ -86,6 +88,39 @@ of the tab then shows **← back to** the function you came from, and the path y
 A function the C passes by its address, rather than calls, is shown like a call. Its menu has
 Follow it, Name it (an unexported function's start is named in annotations/) and Copy. Its card is
 marked *passed by its address, not called here*.
+
+## An internal function
+
+A function the image does not export (an *internal* function) is shown as `fn_<address>` until a
+person names it: `void fn_ba0(void)`. It is named and typed in annotations/, keyed by its address
+in this image only, and nothing of it reaches a header or the site.
+
+- Its name in its own C, a call of it, or its address passed has **Name it** in the menu. Below it
+  is a **Take** for each name its code proposes, each saying the fact it rests on:
+  - an export runs it once: `<the export's words>_init`, when the export passes it to
+    `pthread_once` (the other exports that do the same are counted);
+  - it opens a path: `open_<the path's last part>`, when it calls `open` on a string, or on the
+    path `snprintf` writes from one;
+  - it writes a global a person named: `set_<global>`.
+
+  Take is one edit, sourced by a reading of the image where its fact is.
+- **Token > Rename…** (**F2**, or *Rename* in the palette) opens the same dialog for the function
+  under the selection, or for the internal function shown when nothing that can be named is
+  selected.
+
+The **Name this function** dialog has:
+
+- the **name**, and the Takes;
+- the **prototype**: what it **returns**, and its parameters, each a type and a name (**+
+  parameter** adds one, **remove** takes one away). measured/ measures exports, so it measures no
+  ceiling of an internal function's parameters: the dialog says so, with any flows from exports
+  that reach its arguments, which are a floor at most;
+- the **source** of the choice.
+
+**Apply** writes the name and the prototype in one edit. decomp is told the prototype, so the
+function's own C and every C calling it show its parameters' names and types, and the call card
+says *not exported, typed by a person*. The name shows at once in the C, the listing, the summary
+card's *reached by*, the call cards and the functions list.
 
 ## Customize variable
 

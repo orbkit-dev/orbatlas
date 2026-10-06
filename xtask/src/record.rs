@@ -225,6 +225,11 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
             },
             // ATL-14: a library opened beside the first, one with no names file yet.
             ListQuery::of(tiny::TINY_CALLER),
+            // ATL-39: the starts the image does not export.
+            ListQuery {
+                view: ListView::Internal,
+                ..ListQuery::of(&lib)
+            },
         ],
     };
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
@@ -563,6 +568,18 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                 address: unexported.unwrap_or(c.address),
             },
         );
+        // ATL-39: an unexported function's own name, from its own C, and its Name dialog.
+        if g.function.starts_with("fn_") {
+            form(
+                a,
+                q,
+                FormFor::Label {
+                    function: g.clone(),
+                    address: c.address,
+                },
+            );
+            q.internals.push(g.clone());
+        }
     }
     if let Ok(l) = a.listing(at, g) {
         for (i, line) in l.lines.iter().enumerate() {
@@ -998,7 +1015,63 @@ fn annotation_commands(
                 address,
                 name: typed::LABEL.into(),
                 source: offered.unwrap_or_else(|| reading_of(c)),
+                prototype: None,
             });
+        }
+        // ATL-39: an unexported function named from its own C, then typed with it, and a
+        // prototype refused (a parameter with no name).
+        if let (Some(address), None) = (unexported_at(&c.function), &c.banner) {
+            let of = FormFor::Label {
+                function: c.function.clone(),
+                address,
+            };
+            let source = r
+                .function_views
+                .source_forms
+                .iter()
+                .find(|(k, _)| *k == of)
+                .and_then(|(_, sf)| sf.as_ref().ok())
+                .and_then(|sf| sf.kinds.iter().find(|k| k.kind == "reading"))
+                .map(default_pick)
+                .and_then(|p| Source::from_pick(&p).ok())
+                .unwrap_or_else(|| reading_of(c));
+            for prototype in [
+                None,
+                Some(typed::prototype()),
+                Some(atlas_api::InternalPrototype {
+                    params: vec![atlas_api::Param {
+                        ty: typed::PROTOTYPE_PARAM.0.into(),
+                        name: String::new(),
+                    }],
+                    ..typed::prototype()
+                }),
+            ] {
+                add(Edit::Label {
+                    function: c.function.clone(),
+                    address,
+                    name: typed::LABEL.into(),
+                    source: source.clone(),
+                    prototype,
+                });
+            }
+        }
+    }
+    // ATL-39: every name proposed for an unexported function taken, from its Name dialog and from
+    // a menu of a C naming it.
+    for (_, i) in &r.code_views.internals {
+        for n in i.iter().flat_map(|i| &i.names) {
+            add(n.edit.clone());
+        }
+    }
+    for (_, m) in &r.menus {
+        for e in m
+            .iter()
+            .flat_map(|m| &m.items)
+            .filter_map(|i| i.edit.clone())
+        {
+            if matches!(e, Edit::Label { .. }) {
+                add(e);
+            }
         }
     }
     // The datum of the export that reads a global (tiny.c's own state), whichever function the
@@ -1433,4 +1506,10 @@ pub fn structure_edits(r: &Recording, layout: &str) -> Vec<Edit> {
         }
     }
     out
+}
+
+/// The address of an unexported function, from its identity `fn_<hex address>`; `None` for an
+/// export.
+fn unexported_at(f: &FunctionId) -> Option<u64> {
+    u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
 }

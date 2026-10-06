@@ -49,6 +49,7 @@ fn label_edit(name: &str) -> Edit {
         address: ADDRESS,
         name: name.into(),
         source: reading(),
+        prototype: None,
     }
 }
 

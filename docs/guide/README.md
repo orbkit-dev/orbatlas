@@ -71,6 +71,7 @@ on a right click. The keys are the platform's standard ones:
 | ⌘[ | Go > Back |
 | arrows | Go > the previous or next token, the line above or below |
 | Enter | Go > Open the token's menu |
+| F2 | Token > Rename… (an internal function, [The code](code.md#an-internal-function)) |
 | Esc | closes a menu, a card or a dialog |
 
 ![The command palette, finding the commands that hold "the"](img/palette.png)

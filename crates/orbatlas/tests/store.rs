@@ -373,13 +373,23 @@ fn updating(painted: &[(Tab, String)], tab: Option<Tab>) -> bool {
 /// The edit applied as a view applies it, and the frames after it timed: until the steps (the view
 /// the edit is made from) show no Loading and no updating, and until no view does.
 fn timed(w: &mut Window, name: &str, edit: Edit) -> (Duration, Duration, Duration, Vec<Tab>) {
-    // Made from the steps, as the person makes it.
+    timed_from(w, Tab::Steps, name, edit)
+}
+
+/// As [`timed`], the edit made from `from`, whose freshness is timed.
+fn timed_from(
+    w: &mut Window,
+    from: Tab,
+    name: &str,
+    edit: Edit,
+) -> (Duration, Duration, Duration, Vec<Tab>) {
+    // Made from the view, as the person makes it.
     let views = w.app.views().cloned().expect("asked on a worker");
     let start = Instant::now();
     let against = w.app.atlas.revision();
-    views.begin(Tab::Steps.id());
+    views.begin(from.id());
     let made = w.app.atlas.command(atlas_api::Command { against, edit });
-    views.end(Tab::Steps.id());
+    views.end(from.id());
     made.unwrap_or_else(|r| panic!("{name}: {r}"));
     let applied = start.elapsed();
     let limit = Duration::from_secs(60);
@@ -394,7 +404,7 @@ fn timed(w: &mut Window, name: &str, edit: Edit) -> (Duration, Duration, Duratio
     let steps = w
         .until(limit, |p| {
             seen(p);
-            !loading(p, Some(Tab::Steps)) && !updating(p, Some(Tab::Steps))
+            !loading(p, Some(from)) && !updating(p, Some(from))
         })
         .map(|d| d + applied)
         .unwrap_or(limit);
@@ -406,7 +416,7 @@ fn timed(w: &mut Window, name: &str, edit: Edit) -> (Duration, Duration, Duratio
         .map(|d| d + steps)
         .unwrap_or(limit);
     eprintln!(
-        "{name:>12}: applied {:>7.1} ms, the steps fresh {:>7.1} ms, every view {:>7.1} ms, \
+        "{name:>12}: applied {:>7.1} ms, {from:?} fresh {:>7.1} ms, every view {:>7.1} ms, \
          Loading… shown in {blank:?}",
         applied.as_secs_f64() * 1e3,
         steps.as_secs_f64() * 1e3,
@@ -531,4 +541,78 @@ fn an_edit_of_libkernel_answers_its_view_at_once() {
     w.app.views().expect("asked on a worker").keep(false);
     let (_, _, _, blank) = timed(&mut w, "control", doc("Does what it does, and more."));
     assert!(blank.contains(&Tab::Steps), "{blank:?}");
+}
+
+/// ATL-39: an internal function of libkernel renamed from its own C, and typed, in the window as
+/// ATL-38 times an edit: fn_16ff0's C shows the name once decomp has read the image again (it is
+/// told a new symbol), the C from before shown meanwhile, marked updating, never Loading. The
+/// times are printed; the control is ATL-38's, the same window with answers dropped.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn an_internal_rename_of_libkernel_answers_its_c_at_once() {
+    let store = support::store();
+    let project = support::Scratch::project("internal-edits");
+    let locator = atlas_app::commands::Locator {
+        home: None,
+        store_var: Some(store.into_os_string()),
+    };
+    let opened = atlas_app::commands::project::open(
+        &project.0,
+        Some("libkernel"),
+        &locator,
+        atlas_app::settings::Settings::located(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let app = opened.app;
+    let f = atlas_api::FunctionId {
+        library: "libkernel".into(),
+        function: "fn_16ff0".into(),
+    };
+    let reading = Source::Reading {
+        image: "libkernel.sprx".into(),
+        at: "0x16ff0".into(),
+    };
+    let mut ui = AtlasUi::in_background(Box::new(app), None, atlas_ui::cache::BUDGET);
+    ui.sel.function = Some(f.clone());
+    ui.show_tab(Tab::Code);
+    let mut w = Window {
+        ctx: egui::Context::default(),
+        app: ui,
+    };
+    w.until(Duration::from_secs(120), |p| {
+        !loading(p, None) && !updating(p, None)
+    })
+    .expect("the window settles");
+    std::thread::sleep(Duration::from_secs(5));
+    w.until(Duration::from_secs(60), |p| !loading(p, None))
+        .expect("settled");
+    let label = |prototype| Edit::Label {
+        function: f.clone(),
+        address: 0x16ff0,
+        name: "dmem_init".into(),
+        source: reading.clone(),
+        prototype,
+    };
+    for (name, edit) in [
+        ("rename", label(None)),
+        (
+            "prototype",
+            label(Some(atlas_api::InternalPrototype {
+                returns: "void".into(),
+                params: vec![],
+            })),
+        ),
+    ] {
+        let (_, code, every, blank) = timed_from(&mut w, Tab::Code, name, edit);
+        assert!(blank.is_empty(), "{name}: Loading… shown in {blank:?}");
+        assert!(code < EVERY_VIEW, "{name}: the C took {code:?}");
+        assert!(every < EVERY_VIEW, "{name}: every view took {every:?}");
+    }
+    let at = w.app.atlas.revision();
+    let c = w.app.atlas.function_c(at, &f).expect("its C");
+    assert_eq!("dmem_init", c.name);
+    assert_eq!(
+        Some("annotations"),
+        c.said.as_ref().map(|s| s.kind.as_str())
+    );
 }

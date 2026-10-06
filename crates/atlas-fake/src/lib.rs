@@ -38,6 +38,21 @@ pub mod typed {
     pub const LABEL: &str = "atlas_label";
     /// ATL-2.9: a page typed under SEE ALSO.
     pub const SEE_ALSO: &str = "atlas_see_also(3)";
+    /// ATL-39: a prototype typed for an unexported function: its return type, and its one
+    /// parameter's type and name.
+    pub const PROTOTYPE_RETURNS: &str = "int32_t";
+    pub const PROTOTYPE_PARAM: (&str, &str) = ("int32_t", "atlas_param");
+
+    /// The prototype the recorder types for an unexported function.
+    pub fn prototype() -> atlas_api::InternalPrototype {
+        atlas_api::InternalPrototype {
+            returns: PROTOTYPE_RETURNS.into(),
+            params: vec![atlas_api::Param {
+                ty: PROTOTYPE_PARAM.0.into(),
+                name: PROTOTYPE_PARAM.1.into(),
+            }],
+        }
+    }
 
     /// The name the recorder gives the `k`th local of the first function.
     pub fn local(k: usize) -> String {
@@ -910,6 +925,15 @@ impl Atlas for Fake {
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
         self.recording.code_views.summary(function)
+    }
+
+    fn internal(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::Internal, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.internal(function)
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<atlas_api::HeaderPreview, Refusal> {

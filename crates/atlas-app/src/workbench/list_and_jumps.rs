@@ -3,6 +3,7 @@
 
 //! The workbench: the function list and the jumps (ps4-abi doc-5 §3.1, §3.6, ABI-137).
 
+use super::internal::InternalName;
 use super::*;
 
 impl Workbench {
@@ -407,6 +408,11 @@ impl Workbench {
             Some(Prototype::Ours { from, .. }) => (
                 match from {
                     FactFrom::Measured => format!("measured/{library}.json (decision-14)"),
+                    // ATL-39: a person's prototype of an unexported function, this image only.
+                    FactFrom::Annotations => self.session.annotations_path(&image).map_or_else(
+                        || "annotations/ (decision-38)".to_string(),
+                        |p| format!("{} (decision-38)", annotations_shown(&p)),
+                    ),
                     _ => format!("names/{library}.yaml"),
                 },
                 entry
@@ -422,7 +428,13 @@ impl Workbench {
             Some(Prototype::Guess { .. }) | None => ("Ghidra's guess (ABI-131)".into(), None),
         };
         let state = if matches!(jump, Jump::Function { .. }) {
-            "not exported"
+            match prototype {
+                Some(Prototype::Ours {
+                    from: FactFrom::Annotations,
+                    ..
+                }) => "not exported, typed by a person",
+                _ => "not exported",
+            }
         } else if parts.is_none() {
             "not measured"
         } else {
@@ -439,6 +451,10 @@ impl Workbench {
                     from: FactFrom::Measured,
                     ..
                 }) => "measured, not named",
+                Some(Prototype::Ours {
+                    from: FactFrom::Annotations,
+                    ..
+                }) => "typed by a person",
                 Some(Prototype::Libc { .. }) => "declared by libc",
                 Some(Prototype::LibcUnchecked { .. }) => "not measured",
                 Some(Prototype::Wrapper { .. }) => "a proven thin wrapper",
@@ -479,38 +495,61 @@ impl Workbench {
             key: key.into(),
         };
         let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
-        let call_items =
-            |text: &str, jump: Option<&Jump>, passed: bool| -> (String, Vec<MenuItem>) {
-                let place = jump.map(|j| self.place_of(shown, j));
-                let mut items = vec![item(
-                    "card",
-                    "Show the declaration",
-                    "the call card".into(),
-                    "K",
-                )];
-                match &place {
-                    Some(Ok(Followed::Place { message, .. })) => {
-                        items.push(item("follow", "Follow it", message.clone(), "Enter"))
-                    }
-                    Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
-                    _ => {}
-                }
-                if matches!(jump, Some(Jump::Function { .. })) {
-                    items.push(item(
-                        "name",
-                        "Name it",
-                        "an unexported start, in annotations/".into(),
-                        "n",
-                    ));
-                }
-                items.push(copy(text));
-                let what = if passed {
-                    "a function passed by its address, not called here"
-                } else {
-                    "a call"
+        // ATL-39: Name it, and a Take for each name proposed, of the unexported function at
+        // `address`; the names taken, in their order.
+        let name_items =
+            |address: u64, detail: &str| -> (Vec<MenuItem>, Vec<(u64, InternalName)>) {
+                let mut items = vec![item("name", "Name it", detail.into(), "n")];
+                // A library nothing measures is read-only: nothing of it is proposed.
+                let proposed = match shown {
+                    Shown::Unmeasured(_) => Vec::new(),
+                    _ => self
+                        .internal(&Shown::Unexported {
+                            start: address,
+                            end: address,
+                        })
+                        .map(|f| f.names)
+                        .unwrap_or_default(),
                 };
-                (format!("{text} · {what}"), items)
+                items.extend(
+                    proposed
+                        .iter()
+                        .map(|n| item("take", &format!("Take {}", n.name), n.fact.clone(), "")),
+                );
+                (items, proposed.into_iter().map(|n| (address, n)).collect())
             };
+        let call_items = |text: &str,
+                          jump: Option<&Jump>,
+                          passed: bool|
+         -> (String, Vec<MenuItem>, Vec<(u64, InternalName)>) {
+            let place = jump.map(|j| self.place_of(shown, j));
+            let mut items = vec![item(
+                "card",
+                "Show the declaration",
+                "the call card".into(),
+                "K",
+            )];
+            match &place {
+                Some(Ok(Followed::Place { message, .. })) => {
+                    items.push(item("follow", "Follow it", message.clone(), "Enter"))
+                }
+                Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
+                _ => {}
+            }
+            let mut named = Vec::new();
+            if let Some(Jump::Function { address, .. }) = jump {
+                let (more, proposed) = name_items(*address, "an unexported start, in annotations/");
+                items.extend(more);
+                named = proposed;
+            }
+            items.push(copy(text));
+            let what = if passed {
+                "a function passed by its address, not called here"
+            } else {
+                "a call"
+            };
+            (format!("{text} · {what}"), items, named)
+        };
         let menu =
             |kind: &str, head: String, items: Vec<MenuItem>, local: Option<LocalInfo>| TokenMenu {
                 kind: kind.into(),
@@ -518,6 +557,13 @@ impl Workbench {
                 items,
                 local,
                 takes: Vec::new(),
+                named: Vec::new(),
+            };
+        let call_menu =
+            |(head, items, named): (String, Vec<MenuItem>, Vec<(u64, InternalName)>)| {
+                let mut m = menu("call", head, items, None);
+                m.named = named;
+                m
             };
         match view {
             CodeView::Listing => {
@@ -533,8 +579,7 @@ impl Workbench {
                             .as_ref()
                             .is_some_and(|j| !matches!(j, Jump::Local(_))) =>
                     {
-                        let (head, items) = call_items(&s.text, l.jump.as_ref(), false);
-                        menu("call", head, items, None)
+                        call_menu(call_items(&s.text, l.jump.as_ref(), false))
                     }
                     SpanKind::Immediate => menu(
                         "constant",
@@ -554,8 +599,7 @@ impl Workbench {
                     .ok_or_else(|| format!("line {line} has no token {token}"))?;
                 // ATL-25: a function passed by its address is followed, named and shown as a call.
                 if let Some(call) = t.passed.and_then(|_| l.call_of(t)).map(|i| &l.calls[i]) {
-                    let (head, items) = call_items(&t.text, call.jump.as_ref(), true);
-                    return Ok(menu("call", head, items, None));
+                    return Ok(call_menu(call_items(&t.text, call.jump.as_ref(), true)));
                 }
                 if let Some(storage) = t.local {
                     let mut items = vec![item(
@@ -648,11 +692,33 @@ impl Workbench {
                     return Ok(m);
                 }
                 Ok(match t.kind {
+                    // ATL-39: the name of an unexported function shown, in its own C.
+                    TokenKind::Function
+                        if l.call_of(t).is_none()
+                            && t.text == c.name
+                            && matches!(shown, Shown::Unexported { .. }) =>
+                    {
+                        let (mut items, named) = name_items(
+                            c.address,
+                            "this function, in annotations/ (this image only)",
+                        );
+                        items.push(copy(&t.text));
+                        let mut m = menu(
+                            "none",
+                            format!("{} · this function, not exported", t.text),
+                            items,
+                            None,
+                        );
+                        m.named = named;
+                        m
+                    }
                     TokenKind::Function => {
                         let call = l.call_of(t).map(|i| &l.calls[i]);
-                        let (head, items) =
-                            call_items(&t.text, call.and_then(|k| k.jump.as_ref()), false);
-                        menu("call", head, items, None)
+                        call_menu(call_items(
+                            &t.text,
+                            call.and_then(|k| k.jump.as_ref()),
+                            false,
+                        ))
                     }
                     // ATL-27: a constant shown by what it reads as says its number.
                     TokenKind::Constant => menu(
@@ -719,5 +785,21 @@ impl Workbench {
             }
         }
         out.into_iter().collect()
+    }
+}
+
+/// An annotations file's path from its `annotations/` on: what a chip cites, never the host's
+/// directories.
+pub(crate) fn annotations_shown(path: &std::path::Path) -> String {
+    let parts: Vec<String> = path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    match parts
+        .iter()
+        .rposition(|p| p == atlas_choices::annotations::DIR)
+    {
+        Some(i) => parts[i..].join("/"),
+        None => path.display().to_string(),
     }
 }

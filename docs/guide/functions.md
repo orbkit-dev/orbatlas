@@ -9,8 +9,9 @@ At the top:
 
 - **library**: the library shown. Picking another library opens it, just as Open in the
   [Project](project.md) tab does.
-- **view**: `all`, `sce` (the functions with a known `sce` name), `named`, `unnamed`, or
-  `contradiction` (the functions whose names entry the measurement contradicts).
+- **view**: `all`, `sce` (the functions with a known `sce` name), `named`, `unnamed`,
+  `contradiction` (the functions whose names entry the measurement contradicts), or `internal`
+  (the functions the image does not export, below).
 - **set**: the members of one constant set only, or `none` for every function.
 - **a name or a NID**: a search box.
 
@@ -37,3 +38,9 @@ When a set is picked, from here or from the [Project](project.md) tab, the list 
 functions, and its header names the set:
 
 ![The list narrowed to the set tiny](img/functions-set.png)
+
+The `internal` view lists the functions the image does not export, in two groups, `internal,
+named` (named in annotations/) and `internal, unnamed`, each by its name or `fn_<address>`. In
+place of a progress each row shows `← N`: how many direct calls and jumps of the image reach it.
+Click a row to open its C, where it is named and typed ([An internal function](code.md#an-internal-function)).
+A set narrows the view to nothing: a set's members are exports.

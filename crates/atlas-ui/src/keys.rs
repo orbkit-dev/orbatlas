@@ -28,6 +28,8 @@ pub const STANDARD: &[&str] = &[
     "ArrowUp",
     "ArrowDown",
     "Enter",
+    // ATL-39: Rename, as the platforms' file browsers and editors bind it.
+    "F2",
 ];
 
 #[derive(Clone, Debug, PartialEq)]

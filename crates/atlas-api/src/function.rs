@@ -20,15 +20,18 @@ pub enum ListView {
     Unnamed,
     /// Those whose names contradict the measurement.
     Contradiction,
+    /// The function starts the image does not export (ATL-39), named in annotations/ and not.
+    Internal,
 }
 
 impl ListView {
-    pub const ALL: [ListView; 5] = [
+    pub const ALL: [ListView; 6] = [
         ListView::All,
         ListView::Sce,
         ListView::Named,
         ListView::Unnamed,
         ListView::Contradiction,
+        ListView::Internal,
     ];
 
     pub fn words(self) -> &'static str {
@@ -38,6 +41,7 @@ impl ListView {
             ListView::Named => "named",
             ListView::Unnamed => "unnamed",
             ListView::Contradiction => "contradiction",
+            ListView::Internal => "internal",
         }
     }
 }
@@ -76,6 +80,10 @@ pub struct ListRow {
     /// Its progress in thousandths.
     pub permille: u32,
     pub contradiction: bool,
+    /// An unexported function's (ATL-39): how many direct calls and jumps of its image reach it,
+    /// shown in place of a progress it has none of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callers: Option<usize>,
 }
 
 /// A group of the list (ready, exhausted, in progress, …) and its rows.

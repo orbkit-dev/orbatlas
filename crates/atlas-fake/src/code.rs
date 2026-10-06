@@ -23,6 +23,9 @@ pub struct CodeViews {
     /// ATL-30: each recorded function's summary card.
     #[serde(default)]
     pub summaries: Vec<(FunctionId, Result<atlas_api::Summary, Refusal>)>,
+    /// ATL-39: each recorded unexported function as its Name dialog shows it.
+    #[serde(default)]
+    pub internals: Vec<(FunctionId, Result<atlas_api::Internal, Refusal>)>,
 }
 
 /// The type a token of the C is about, where it is about one: a type by its name, a field by
@@ -100,6 +103,12 @@ impl CodeViews {
         })
     }
 
+    pub fn internal(&self, f: &FunctionId) -> Result<atlas_api::Internal, Refusal> {
+        find(&self.internals, f, || {
+            format!("the unexported function {}", f.function)
+        })
+    }
+
     pub fn global(&self, at: &TokenAt) -> Result<GlobalProposal, Refusal> {
         find(&self.globals, at, || {
             format!("the global of line {} token {}", at.line, at.token)
@@ -135,6 +144,14 @@ impl CodeViews {
             // before them (the spike's) records none.
             if !self.summaries.is_empty() && !self.summaries.iter().any(|(k, _)| k == f) {
                 gaps.push(format!("no summary of {}", c.name));
+            }
+            // ATL-39: likewise each unexported function's Name dialog.
+            if !self.internals.is_empty()
+                && f.function.starts_with("fn_")
+                && c.banner.is_none()
+                && !self.internals.iter().any(|(k, _)| k == f)
+            {
+                gaps.push(format!("no Name dialog of {}", c.name));
             }
             match self.listings.iter().find(|(k, _)| k == f) {
                 None => gaps.push(format!("no listing of {}", c.name)),

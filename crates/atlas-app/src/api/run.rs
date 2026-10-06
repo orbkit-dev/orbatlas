@@ -73,14 +73,29 @@ impl App {
                 from,
                 text,
                 source,
+                prototype,
             } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
                 let address = match from {
                     LabelFrom::C(line, address) => wb.label_target_on(shown, *line, *address),
                     LabelFrom::Shown => wb.label_target(shown, usize::MAX),
                 }
                 .map_err(refused)?;
-                wb.commit_annotation(shown, Target::Label { address }, text, with)
+                let named = wb
+                    .commit_annotation(shown, Target::Label { address }, text, with)
                     .map(|c| c.committed.message)
+                    .map_err(field_refused)?;
+                // ATL-39: the prototype typed with it, backed by the same source.
+                let (Some(p), SourceWith::Pick(pick)) = (prototype, with) else {
+                    return Ok(named);
+                };
+                if text.trim().is_empty() {
+                    return Ok(named);
+                }
+                let typed = code::prototype_of(p).map_err(|why| Refusal::Refused {
+                    field: Some("prototype".into()),
+                    why,
+                })?;
+                wb.type_unexported(shown, address, typed, pick)
                     .map_err(field_refused)
             }),
             Req::Object {

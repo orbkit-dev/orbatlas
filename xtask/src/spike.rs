@@ -492,6 +492,7 @@ fn data_plans(c: &atlas_api::FunctionC, read: &Source) -> Vec<Plan> {
         address: label_at,
         name: typed::LABEL.into(),
         source: read.clone(),
+        prototype: None,
     }));
     let global = c
         .lines

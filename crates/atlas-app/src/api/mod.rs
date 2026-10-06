@@ -917,3 +917,61 @@ impl App {
         })
     }
 }
+
+impl App {
+    /// The functions list's `internal` view (ATL-39): the function starts the image shown does not
+    /// export, named in annotations/ and not, each with how many direct calls and jumps reach it;
+    /// a search narrows them by name or `fn_<address>`, and a set, whose members are exports, to
+    /// none.
+    fn internal_list(&self, q: &ListQuery) -> Result<FunctionList, Refusal> {
+        let root = self.root_path();
+        let sets_dir = crate::launch::under(&root, "sets");
+        let sets = crate::launch::choices(&root, &sets_dir).sets;
+        let (rows, progress) = self.on(&q.library, |wb| {
+            Ok((
+                wb.internal_rows().map_err(refused)?,
+                wb.marks().progress_line(),
+            ))
+        })?;
+        let search = q.search.to_lowercase();
+        let mut named = Vec::new();
+        let mut unnamed = Vec::new();
+        for r in rows {
+            let id = format!("fn_{:x}", r.address);
+            let shown = r.name.clone().unwrap_or_else(|| id.clone());
+            let found =
+                search.is_empty() || shown.to_lowercase().contains(&search) || id.contains(&search);
+            if !found || q.set.is_some() {
+                continue;
+            }
+            let row = ListRow {
+                function: FunctionId {
+                    library: q.library.clone(),
+                    function: id,
+                },
+                name: shown,
+                named: r.name.is_some(),
+                tag: None,
+                permille: 0,
+                contradiction: false,
+                callers: Some(r.callers),
+            };
+            if r.name.is_some() {
+                named.push(row);
+            } else {
+                unnamed.push(row);
+            }
+        }
+        let group = |id: &str, rows: Vec<ListRow>| ListGroup {
+            group: id.into(),
+            label: format!("internal, {}", id.replace('_', " ")),
+            rows,
+        };
+        Ok(FunctionList {
+            library: q.library.clone(),
+            progress,
+            sets,
+            groups: vec![group("named", named), group("unnamed", unnamed)],
+        })
+    }
+}

@@ -359,18 +359,23 @@ pub fn menu(
             ))
         }
     };
-    // ATL-29: the k-th Take takes the k-th name proposed.
+    // ATL-29: the k-th Take takes the k-th name proposed; ATL-39: a function's, after a
+    // global's.
     let mut takes = m.takes.iter();
+    let mut named = m.named.iter();
     let items = m
         .items
         .iter()
         .map(|i| {
             let action = action(&i.action)?;
             let edit = match action {
-                Action::Take => Some(take_edit(
-                    function,
-                    takes.next().ok_or("a Take with no name proposed")?,
-                )),
+                Action::Take => Some(match takes.next() {
+                    Some(n) => take_edit(function, n),
+                    None => named
+                        .next()
+                        .map(|(address, n)| label_take(function, *address, n))
+                        .ok_or("a Take with no name proposed")?,
+                }),
                 _ => None,
             };
             Ok(MenuItem {
@@ -479,6 +484,95 @@ pub fn take_edit(
             name,
             source,
         },
+    }
+}
+
+/// The one edit that takes a name proposed for the unexported function at `address` (ATL-39),
+/// made from the C of `function`, sourced by a reading of the image where its fact is.
+pub fn label_take(
+    function: &FunctionId,
+    address: u64,
+    n: &crate::workbench::internal::InternalName,
+) -> atlas_api::Edit {
+    atlas_api::Edit::Label {
+        function: function.clone(),
+        address,
+        name: n.name.clone(),
+        source: Source::Reading {
+            image: n.image.clone(),
+            at: format!("{:#x}", n.at),
+        },
+        prototype: None,
+    }
+}
+
+/// A prototype typed for an unexported function, as annotations/ holds it (ATL-39): `None` for
+/// an empty return type, which takes the prototype away; refused where a parameter has no name.
+pub fn prototype_of(
+    p: &atlas_api::InternalPrototype,
+) -> Result<Option<atlas_choices::annotations::Prototype>, String> {
+    if p.returns.trim().is_empty() {
+        return Ok(None);
+    }
+    let params = p
+        .params
+        .iter()
+        .enumerate()
+        .map(|(k, q)| {
+            if q.name.trim().is_empty() || q.ty.trim().is_empty() {
+                Err(format!(
+                    "parameter {} has no {}: each has a type and a name",
+                    k + 1,
+                    if q.ty.trim().is_empty() {
+                        "type"
+                    } else {
+                        "name"
+                    }
+                ))
+            } else {
+                Ok((q.ty.trim().to_string(), q.name.trim().to_string()))
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Some(atlas_choices::annotations::Prototype {
+        returns: p.returns.trim().to_string(),
+        params,
+    }))
+}
+
+/// An unexported function as its Name dialog shows it (ATL-39), each name proposed taken from its
+/// own C.
+pub fn internal(
+    function: &FunctionId,
+    f: &crate::workbench::internal::InternalFunction,
+) -> atlas_api::Internal {
+    atlas_api::Internal {
+        function: function.clone(),
+        address: f.address,
+        name: f.name.clone(),
+        prototype: f.prototype.as_ref().map(|p| atlas_api::InternalPrototype {
+            returns: p.returns.clone(),
+            params: p
+                .params
+                .iter()
+                .map(|(ty, name)| atlas_api::Param {
+                    ty: ty.clone(),
+                    name: name.clone(),
+                })
+                .collect(),
+        }),
+        ceiling: f.ceiling,
+        measured: f.measured.clone(),
+        callers: f.callers,
+        names: f
+            .names
+            .iter()
+            .map(|n| atlas_api::GlobalName {
+                name: n.name.clone(),
+                fact: n.fact.clone(),
+                edit: label_take(function, f.address, n),
+            })
+            .collect(),
     }
 }
 

@@ -326,3 +326,55 @@ pub struct SummaryEntry {
     /// The function it names, which a click follows to.
     pub function: Option<FunctionId>,
 }
+
+/// A person's prototype of an unexported function (ATL-39): its return type and its parameters,
+/// in annotations/, this image only; it reaches no header.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct InternalPrototype {
+    pub returns: String,
+    pub params: Vec<crate::Param>,
+}
+
+impl InternalPrototype {
+    /// As C declares it, under `name`: `int32_t f(void *fn, int32_t x)`, `void f(void)`.
+    pub fn declared(&self, name: &str) -> String {
+        let join = |ty: &str, n: &str| {
+            if ty.trim_end().ends_with('*') {
+                format!("{}{n}", ty.trim())
+            } else {
+                format!("{} {n}", ty.trim())
+            }
+        };
+        let params = if self.params.is_empty() {
+            "void".to_string()
+        } else {
+            self.params
+                .iter()
+                .map(|p| join(&p.ty, &p.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!("{}({params})", join(&self.returns, name))
+    }
+}
+
+/// An unexported function as its Name dialog shows it (ATL-39): what annotations/ gives it, what
+/// measured/ says of its parameters, how many sites of its image call it, and the names its
+/// code's facts propose, each taken in one edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Internal {
+    /// `fn_<address>` of its library.
+    pub function: FunctionId,
+    pub address: u64,
+    /// Its name in annotations/, where a person gave one.
+    pub name: Option<String>,
+    pub prototype: Option<InternalPrototype>,
+    /// The most parameters measured/ allows it, where it measures a ceiling.
+    pub ceiling: Option<u32>,
+    /// What measured/ says of its parameters, and what it does not, in words.
+    pub measured: String,
+    /// How many direct calls and jumps of its image reach it.
+    pub callers: usize,
+    /// The names proposed, each with its fact and its edit (a [`crate::Edit::Label`]).
+    pub names: Vec<GlobalName>,
+}

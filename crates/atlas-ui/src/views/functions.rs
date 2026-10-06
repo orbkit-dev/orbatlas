@@ -223,11 +223,17 @@ impl FunctionsView {
                             if let Some(tag) = &row.tag {
                                 ui.label(RichText::new(tag).size(t.small).color(t.dim));
                             }
-                            ui.label(
-                                RichText::new(format!("{}%", (row.permille + 5) / 10))
-                                    .size(t.small)
-                                    .color(t.muted),
-                            );
+                            // ATL-39: an unexported function has no progress: its callers.
+                            let after = match row.callers {
+                                Some(n) => format!("← {n}"),
+                                None => format!("{}%", (row.permille + 5) / 10),
+                            };
+                            let r = ui.label(RichText::new(after).size(t.small).color(t.muted));
+                            if let Some(n) = row.callers {
+                                r.on_hover_text(format!(
+                                    "{n} direct call(s) and jump(s) of the image reach it"
+                                ));
+                            }
                         });
                     }
                 }

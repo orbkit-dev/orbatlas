@@ -203,7 +203,7 @@ pub struct CallAt {
     pub call: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Param {
     pub ty: String,
     pub name: String,
@@ -655,12 +655,16 @@ pub enum Edit {
         size: u64,
         source: Source,
     },
-    /// A name for an unexported function start.
+    /// A name for an unexported function start, by the C of `function`: a call or a passing of
+    /// it, or its own. With a prototype (ATL-39), its prototype too, backed by the same source;
+    /// `None` leaves the prototype as it is, and an empty return type takes it away.
     Label {
         function: FunctionId,
         address: u64,
         name: String,
         source: Source,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prototype: Option<InternalPrototype>,
     },
     /// A structure laid over `[at, at + size)` of the image's data.
     Global {
@@ -1074,6 +1078,9 @@ pub trait Atlas: Send {
     fn type_card(&self, at: Revision, ty: &TypeAt) -> Result<TypeCard, Refusal>;
     /// A function's summary card, above its C (ATL-30).
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<Summary, Refusal>;
+    /// An unexported function (`fn_<address>`) as its Name dialog shows it (ATL-39): its name and
+    /// prototype, what measured/ says of its parameters, its callers, and the names proposed.
+    fn internal(&self, at: Revision, function: &FunctionId) -> Result<Internal, Refusal>;
     // ATL-17, the live preview.
     /// A library's headers generated from the names as they are now, unsaved edits included.
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal>;

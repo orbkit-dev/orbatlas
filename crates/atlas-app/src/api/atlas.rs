@@ -225,6 +225,8 @@ impl Atlas for App {
             ListView::Named => V::Named,
             ListView::Unnamed => V::Unnamed,
             ListView::Contradiction => V::Contradiction,
+            // ATL-39: the starts the image does not export, apart from the naming queue.
+            ListView::Internal => return self.internal_list(q),
         };
         let marks = self.on(lib, |wb| Ok(wb.marks()))?;
         // A set narrows the list to its members.
@@ -270,6 +272,7 @@ impl Atlas for App {
                             tag: r.tag.clone(),
                             permille: r.permille,
                             contradiction: r.contradiction,
+                            callers: None,
                         })
                         .collect(),
                 }
@@ -692,6 +695,20 @@ impl Atlas for App {
         self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.summary(shown)
                 .map(|s| code::summary(f, &s))
+                .map_err(refused)
+        })
+    }
+
+    fn internal(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::Internal, Refusal> {
+        self.at(at)?;
+        let f = function;
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.internal(shown)
+                .map(|i| code::internal(f, &i))
                 .map_err(refused)
         })
     }

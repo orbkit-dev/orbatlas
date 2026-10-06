@@ -423,7 +423,7 @@ impl Workbench {
     }
 
     /// Who reaches each function start of the image `key` names, read once per image.
-    fn reach(&self, key: &str, image: &Image) -> Arc<Reach> {
+    pub(crate) fn reach(&self, key: &str, image: &Image) -> Arc<Reach> {
         self.reach
             .borrow_mut()
             .entry(key.to_string())

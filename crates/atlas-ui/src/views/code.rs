@@ -626,6 +626,37 @@ impl CodeView {
         }
     }
 
+    /// Rename (ATL-39): the selected token's function where its menu offers Name it, else the
+    /// function shown where it is unexported; whether a dialog opened.
+    pub fn rename(
+        &mut self,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        ctx: &egui::Context,
+        status: &mut Option<String>,
+    ) -> bool {
+        if self.offers(atlas, sel).contains(&Action::Name) {
+            self.run_action(Action::Name, atlas, sel, ctx, status);
+            return self.label.is_some();
+        }
+        let Some(f) = sel.function.clone() else {
+            return false;
+        };
+        match unexported(&f) {
+            Some(address) => {
+                self.label = Some(LabelDialog::new(f, address, atlas.revision()));
+                true
+            }
+            None => {
+                *status = Some(format!(
+                    "{}: an export is named in the function view, by the name that hashes to its NID",
+                    f.function
+                ));
+                false
+            }
+        }
+    }
+
     /// A token command run on the selected token, as its menu would run it.
     pub fn run_action(
         &mut self,
@@ -1694,12 +1725,17 @@ impl CodeView {
                 };
                 loading = self.follow(at, atlas, sel, status);
             }
-            (Action::Name, Some(Subject::Call { call })) => {
-                let target = lines
-                    .get(token.line)
-                    .and_then(|l| l.calls.get(*call))
-                    .and_then(|c| c.target.clone());
-                match target.as_ref().and_then(unexported) {
+            // ATL-39: a call's or a passing's callee, else the function shown, its own name.
+            (Action::Name, subject) => {
+                let address = match subject {
+                    Some(Subject::Call { call }) => lines
+                        .get(token.line)
+                        .and_then(|l| l.calls.get(*call))
+                        .and_then(|c| c.target.as_ref())
+                        .and_then(unexported),
+                    _ => unexported(&token.function),
+                };
+                match address {
                     Some(address) => {
                         self.label = Some(LabelDialog::new(token.function.clone(), address, rev))
                     }

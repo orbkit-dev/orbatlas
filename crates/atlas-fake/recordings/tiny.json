@@ -2880,7 +2880,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": {
                 "call": {
@@ -2919,7 +2919,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "target": {
                 "library": "libSceTiny",
@@ -7724,7 +7724,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": {
                 "call": {
@@ -7744,7 +7744,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": {
                 "call": {
@@ -7783,7 +7783,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "target": {
                 "library": "libSceTiny",
@@ -7795,7 +7795,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "target": {
                 "library": "libSceTiny",
@@ -8237,7 +8237,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": {
                 "call": {
@@ -8276,7 +8276,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "target": {
                 "library": "libSceTiny",
@@ -8809,7 +8809,7 @@
       "said": {
         "kind": "guess",
         "mark": "○",
-        "words": "Ghidra's guess (no names entry and no measurement)"
+        "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
       },
       "lines": [
         {
@@ -8840,7 +8840,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": null
             },
@@ -9014,7 +9014,7 @@
               "subject": null
             },
             {
-              "text": "(no",
+              "text": "(not",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9026,7 +9026,7 @@
               "subject": null
             },
             {
-              "text": "names",
+              "text": "exported:",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9038,7 +9038,7 @@
               "subject": null
             },
             {
-              "text": "entry",
+              "text": "annotations/",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9050,7 +9050,19 @@
               "subject": null
             },
             {
-              "text": "and",
+              "text": "gives",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "it",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9074,7 +9086,30 @@
               "subject": null
             },
             {
-              "text": "measurement)",
+              "text": "prototype",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "                    ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "   ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "yet)",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9364,7 +9399,7 @@
       "said": {
         "kind": "guess",
         "mark": "○",
-        "words": "Ghidra's guess (no names entry and no measurement)"
+        "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
       },
       "lines": [
         {
@@ -9395,7 +9430,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": null
             },
@@ -9486,7 +9521,7 @@
               "subject": null
             },
             {
-              "text": "(no",
+              "text": "(not",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9498,7 +9533,7 @@
               "subject": null
             },
             {
-              "text": "names",
+              "text": "exported:",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9510,7 +9545,7 @@
               "subject": null
             },
             {
-              "text": "entry",
+              "text": "annotations/",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9522,7 +9557,19 @@
               "subject": null
             },
             {
-              "text": "and",
+              "text": "gives",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "it",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9546,7 +9593,30 @@
               "subject": null
             },
             {
-              "text": "measurement)",
+              "text": "prototype",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "                    ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "   ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "yet)",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -9609,7 +9679,7 @@
       "said": {
         "kind": "guess",
         "mark": "○",
-        "words": "Ghidra's guess (no names entry and no measurement)"
+        "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
       },
       "lines": [
         {
@@ -9651,7 +9721,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
               },
               "subject": null
             },
@@ -10032,7 +10102,7 @@
               "subject": null
             },
             {
-              "text": "(no",
+              "text": "(not",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -10044,7 +10114,7 @@
               "subject": null
             },
             {
-              "text": "names",
+              "text": "exported:",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -10056,7 +10126,7 @@
               "subject": null
             },
             {
-              "text": "entry",
+              "text": "annotations/",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -10068,7 +10138,19 @@
               "subject": null
             },
             {
-              "text": "and",
+              "text": "gives",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": " ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "it",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -10092,7 +10174,30 @@
               "subject": null
             },
             {
-              "text": "measurement)",
+              "text": "prototype",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            }
+          ],
+          "calls": []
+        },
+        {
+          "tokens": [
+            {
+              "text": "                    ",
+              "kind": "syntax",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "   ",
+              "kind": "comment",
+              "said": null,
+              "subject": null
+            },
+            {
+              "text": "yet)",
               "kind": "comment",
               "said": null,
               "subject": null
@@ -12283,7 +12388,7 @@
           "writes": [
             "0xbdd"
           ],
-          "line": 14
+          "line": 15
         },
         {
           "variable": "iVar2",
@@ -12296,7 +12401,7 @@
           "writes": [
             "0xc18"
           ],
-          "line": 19
+          "line": 20
         },
         {
           "variable": "iVar2",
@@ -12309,7 +12414,7 @@
           "writes": [
             "0xc4f"
           ],
-          "line": 24
+          "line": 25
         }
       ]
     }
@@ -12482,7 +12587,7 @@
           "said": {
             "kind": "guess",
             "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
+            "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
           },
           "signature": null,
           "doc": null,
@@ -12654,7 +12759,7 @@
           "said": {
             "kind": "guess",
             "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
+            "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
           },
           "signature": null,
           "doc": null,
@@ -12684,7 +12789,7 @@
           "said": {
             "kind": "guess",
             "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
+            "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
           },
           "signature": null,
           "doc": null,
@@ -12745,7 +12850,7 @@
           "said": {
             "kind": "guess",
             "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
+            "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
           },
           "signature": null,
           "doc": null,
@@ -12762,7 +12867,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "call": 0
       },
       {
@@ -12792,7 +12897,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "call": 0
       },
       {
@@ -12812,36 +12917,6 @@
           "doc": null,
           "from": "Ghidra's guess (ABI-131)",
           "follow": "libSceTiny: open",
-          "followable": true
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "fn_ba0"
-        },
-        "line": 18,
-        "call": 0
-      },
-      {
-        "Ok": {
-          "callee": {
-            "library": "libSceTiny",
-            "function": "eLdDw6l0-bU"
-          },
-          "name": "snprintf",
-          "state": "Ghidra's guess",
-          "said": {
-            "kind": "guess",
-            "mark": "○",
-            "words": "Ghidra's guess (not declared here: no sce prefix, libc declares it (decision-17))"
-          },
-          "signature": null,
-          "doc": null,
-          "from": "Ghidra's guess (ABI-131)",
-          "follow": "libSceTiny: snprintf",
           "followable": true
         }
       }
@@ -12859,6 +12934,36 @@
         "Ok": {
           "callee": {
             "library": "libSceTiny",
+            "function": "eLdDw6l0-bU"
+          },
+          "name": "snprintf",
+          "state": "Ghidra's guess",
+          "said": {
+            "kind": "guess",
+            "mark": "○",
+            "words": "Ghidra's guess (not declared here: no sce prefix, libc declares it (decision-17))"
+          },
+          "signature": null,
+          "doc": null,
+          "from": "Ghidra's guess (ABI-131)",
+          "follow": "libSceTiny: snprintf",
+          "followable": true
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "line": 20,
+        "call": 0
+      },
+      {
+        "Ok": {
+          "callee": {
+            "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
           "name": "open",
@@ -12882,7 +12987,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "call": 0
       },
       {
@@ -12912,7 +13017,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "call": 0
       },
       {
@@ -12942,7 +13047,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 28,
+        "line": 29,
         "call": 0
       },
       {
@@ -12972,7 +13077,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 37,
+        "line": 38,
         "call": 0
       },
       {
@@ -13002,7 +13107,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "call": 0
       },
       {
@@ -24511,6 +24616,44 @@
               "detail": "an unexported start, in annotations/"
             },
             {
+              "action": "take",
+              "label": "Take device_size_init",
+              "detail": "sceTinyDeviceSize passes it to pthread_once, argument 2 of the call at 0xcc2: it is run once",
+              "edit": {
+                "edit": "label",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "m9DUHFBdE5c"
+                },
+                "address": 2976,
+                "name": "device_size_init",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0xcc2"
+                }
+              }
+            },
+            {
+              "action": "take",
+              "label": "Take open_tiny",
+              "detail": "it opens \"/dev/tiny%d\" at 0xbdd: open is given rbp-0x30, the path snprintf writes from \"/dev/tiny%d\" at 0xbd0",
+              "edit": {
+                "edit": "label",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "m9DUHFBdE5c"
+                },
+                "address": 2976,
+                "name": "open_tiny",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0xbdd"
+                }
+              }
+            },
+            {
               "action": "copy",
               "label": "Copy",
               "detail": "fn_ba0"
@@ -25332,13 +25475,13 @@
       },
       {
         "Ok": {
-          "kind": "call",
-          "head": "fn_600 · a call",
+          "kind": "none",
+          "head": "fn_600 · this function, not exported",
           "items": [
             {
-              "action": "card",
-              "label": "Show the declaration",
-              "detail": "the call card"
+              "action": "name",
+              "label": "Name it",
+              "detail": "this function, in annotations/ (this image only)"
             },
             {
               "action": "copy",
@@ -25581,7 +25724,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "(no",
+          "head": "(not",
           "items": []
         }
       }
@@ -25598,7 +25741,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "names",
+          "head": "exported:",
           "items": []
         }
       }
@@ -25615,7 +25758,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "entry",
+          "head": "annotations/",
           "items": []
         }
       }
@@ -25632,7 +25775,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "and",
+          "head": "gives",
           "items": []
         }
       }
@@ -25649,7 +25792,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "no",
+          "head": "it",
           "items": []
         }
       }
@@ -25666,7 +25809,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "measurement)",
+          "head": "no",
           "items": []
         }
       }
@@ -25678,7 +25821,41 @@
           "function": "fn_600"
         },
         "line": 5,
-        "token": 19
+        "token": 20
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "prototype",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "line": 6,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "yet)",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "line": 6,
+        "token": 3
       },
       {
         "Ok": {
@@ -25694,7 +25871,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 6,
+        "line": 7,
         "token": 1
       },
       {
@@ -25727,7 +25904,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 6,
+        "line": 7,
         "token": 3
       },
       {
@@ -25744,7 +25921,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 6,
+        "line": 7,
         "token": 5
       },
       {
@@ -25767,7 +25944,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 6,
+        "line": 7,
         "token": 6
       },
       {
@@ -25784,7 +25961,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 1
       },
       {
@@ -25801,7 +25978,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 3
       },
       {
@@ -25818,7 +25995,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 4
       },
       {
@@ -25841,7 +26018,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 6
       },
       {
@@ -25858,7 +26035,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 8
       },
       {
@@ -25875,7 +26052,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 9
       },
       {
@@ -25892,7 +26069,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 7,
+        "line": 8,
         "token": 11
       },
       {
@@ -25909,7 +26086,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 8,
+        "line": 9,
         "token": 1
       },
       {
@@ -25942,7 +26119,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 8,
+        "line": 9,
         "token": 3
       },
       {
@@ -25959,7 +26136,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 8,
+        "line": 9,
         "token": 5
       },
       {
@@ -25976,7 +26153,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 8,
+        "line": 9,
         "token": 6
       },
       {
@@ -25993,7 +26170,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 9,
+        "line": 10,
         "token": 1
       },
       {
@@ -26010,7 +26187,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 10,
+        "line": 11,
         "token": 1
       },
       {
@@ -26027,7 +26204,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 10,
+        "line": 11,
         "token": 3
       },
       {
@@ -26060,7 +26237,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 10,
+        "line": 11,
         "token": 4
       },
       {
@@ -26077,7 +26254,7 @@
           "library": "libSceTiny",
           "function": "fn_600"
         },
-        "line": 11,
+        "line": 12,
         "token": 0
       },
       {
@@ -26116,13 +26293,13 @@
       },
       {
         "Ok": {
-          "kind": "call",
-          "head": "fn_ac0 · a call",
+          "kind": "none",
+          "head": "fn_ac0 · this function, not exported",
           "items": [
             {
-              "action": "card",
-              "label": "Show the declaration",
-              "detail": "the call card"
+              "action": "name",
+              "label": "Name it",
+              "detail": "this function, in annotations/ (this image only)"
             },
             {
               "action": "copy",
@@ -26281,7 +26458,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "(no",
+          "head": "(not",
           "items": []
         }
       }
@@ -26298,7 +26475,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "names",
+          "head": "exported:",
           "items": []
         }
       }
@@ -26315,7 +26492,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "entry",
+          "head": "annotations/",
           "items": []
         }
       }
@@ -26332,7 +26509,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "and",
+          "head": "gives",
           "items": []
         }
       }
@@ -26349,7 +26526,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "no",
+          "head": "it",
           "items": []
         }
       }
@@ -26366,7 +26543,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "measurement)",
+          "head": "no",
           "items": []
         }
       }
@@ -26378,29 +26555,12 @@
           "function": "fn_ac0"
         },
         "line": 3,
-        "token": 19
+        "token": 20
       },
       {
         "Ok": {
           "kind": "none",
-          "head": " */",
-          "items": []
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "fn_ac0"
-        },
-        "line": 4,
-        "token": 1
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "return",
+          "head": "prototype",
           "items": []
         }
       }
@@ -26417,7 +26577,24 @@
       {
         "Ok": {
           "kind": "none",
-          "head": ";",
+          "head": "yet)",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "line": 4,
+        "token": 3
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": " */",
           "items": []
         }
       }
@@ -26429,6 +26606,40 @@
           "function": "fn_ac0"
         },
         "line": 5,
+        "token": 1
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "return",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "line": 5,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "line": 6,
         "token": 0
       },
       {
@@ -26484,13 +26695,51 @@
       },
       {
         "Ok": {
-          "kind": "call",
-          "head": "fn_ba0 · a call",
+          "kind": "none",
+          "head": "fn_ba0 · this function, not exported",
           "items": [
             {
-              "action": "card",
-              "label": "Show the declaration",
-              "detail": "the call card"
+              "action": "name",
+              "label": "Name it",
+              "detail": "this function, in annotations/ (this image only)"
+            },
+            {
+              "action": "take",
+              "label": "Take device_size_init",
+              "detail": "sceTinyDeviceSize passes it to pthread_once, argument 2 of the call at 0xcc2: it is run once",
+              "edit": {
+                "edit": "label",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "address": 2976,
+                "name": "device_size_init",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0xcc2"
+                }
+              }
+            },
+            {
+              "action": "take",
+              "label": "Take open_tiny",
+              "detail": "it opens \"/dev/tiny%d\" at 0xbdd: open is given rbp-0x30, the path snprintf writes from \"/dev/tiny%d\" at 0xbd0",
+              "edit": {
+                "edit": "label",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_ba0"
+                },
+                "address": 2976,
+                "name": "open_tiny",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0xbdd"
+                }
+              }
             },
             {
               "action": "copy",
@@ -27042,7 +27291,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "(no",
+          "head": "(not",
           "items": []
         }
       }
@@ -27059,7 +27308,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "names",
+          "head": "exported:",
           "items": []
         }
       }
@@ -27076,7 +27325,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "entry",
+          "head": "annotations/",
           "items": []
         }
       }
@@ -27093,7 +27342,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "and",
+          "head": "gives",
           "items": []
         }
       }
@@ -27110,7 +27359,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "no",
+          "head": "it",
           "items": []
         }
       }
@@ -27127,7 +27376,7 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "measurement)",
+          "head": "no",
           "items": []
         }
       }
@@ -27139,7 +27388,41 @@
           "function": "fn_ba0"
         },
         "line": 10,
-        "token": 19
+        "token": 20
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "prototype",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "line": 11,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": "yet)",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "line": 11,
+        "token": 3
       },
       {
         "Ok": {
@@ -27155,7 +27438,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 11,
+        "line": 12,
         "token": 1
       },
       {
@@ -27188,7 +27471,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 11,
+        "line": 12,
         "token": 3
       },
       {
@@ -27205,7 +27488,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 11,
+        "line": 12,
         "token": 5
       },
       {
@@ -27228,7 +27511,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 11,
+        "line": 12,
         "token": 6
       },
       {
@@ -27245,7 +27528,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 12,
+        "line": 13,
         "token": 1
       },
       {
@@ -27294,7 +27577,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 12,
+        "line": 13,
         "token": 3
       },
       {
@@ -27311,7 +27594,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 12,
+        "line": 13,
         "token": 5
       },
       {
@@ -27334,7 +27617,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 12,
+        "line": 13,
         "token": 6
       },
       {
@@ -27351,7 +27634,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 1
       },
       {
@@ -27384,7 +27667,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 2
       },
       {
@@ -27401,7 +27684,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 3
       },
       {
@@ -27434,7 +27717,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 4
       },
       {
@@ -27451,7 +27734,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 5
       },
       {
@@ -27474,7 +27757,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 6
       },
       {
@@ -27491,7 +27774,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 7
       },
       {
@@ -27508,7 +27791,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 8
       },
       {
@@ -27525,7 +27808,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 10
       },
       {
@@ -27542,7 +27825,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 11
       },
       {
@@ -27559,7 +27842,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 12
       },
       {
@@ -27582,7 +27865,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 13
       },
       {
@@ -27599,7 +27882,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 14
       },
       {
@@ -27622,7 +27905,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 15
       },
       {
@@ -27639,7 +27922,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 13,
+        "line": 14,
         "token": 16
       },
       {
@@ -27656,7 +27939,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 1
       },
       {
@@ -27694,7 +27977,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 3
       },
       {
@@ -27711,7 +27994,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 5
       },
       {
@@ -27744,7 +28027,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 6
       },
       {
@@ -27761,7 +28044,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 7
       },
       {
@@ -27794,7 +28077,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 8
       },
       {
@@ -27811,7 +28094,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 9
       },
       {
@@ -27834,7 +28117,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 10
       },
       {
@@ -27851,7 +28134,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 14,
+        "line": 15,
         "token": 11
       },
       {
@@ -27868,7 +28151,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 1
       },
       {
@@ -27885,7 +28168,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 3
       },
       {
@@ -27902,7 +28185,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 4
       },
       {
@@ -27940,7 +28223,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 6
       },
       {
@@ -27957,7 +28240,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 8
       },
       {
@@ -27980,7 +28263,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 9
       },
       {
@@ -27997,7 +28280,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 15,
+        "line": 16,
         "token": 11
       },
       {
@@ -28014,7 +28297,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 16,
+        "line": 17,
         "token": 1
       },
       {
@@ -28063,7 +28346,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 16,
+        "line": 17,
         "token": 3
       },
       {
@@ -28080,7 +28363,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 16,
+        "line": 17,
         "token": 5
       },
       {
@@ -28118,7 +28401,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 16,
+        "line": 17,
         "token": 6
       },
       {
@@ -28135,7 +28418,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 17,
+        "line": 18,
         "token": 1
       },
       {
@@ -28204,7 +28487,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 17,
+        "line": 18,
         "token": 3
       },
       {
@@ -28221,7 +28504,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 17,
+        "line": 18,
         "token": 5
       },
       {
@@ -28259,7 +28542,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 17,
+        "line": 18,
         "token": 6
       },
       {
@@ -28276,7 +28559,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 1
       },
       {
@@ -28309,7 +28592,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 2
       },
       {
@@ -28326,7 +28609,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 3
       },
       {
@@ -28359,7 +28642,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 4
       },
       {
@@ -28376,7 +28659,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 5
       },
       {
@@ -28399,7 +28682,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 6
       },
       {
@@ -28416,7 +28699,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 7
       },
       {
@@ -28433,7 +28716,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 8
       },
       {
@@ -28450,7 +28733,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 10
       },
       {
@@ -28467,7 +28750,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 11
       },
       {
@@ -28484,7 +28767,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 12
       },
       {
@@ -28507,7 +28790,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 13
       },
       {
@@ -28524,7 +28807,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 14
       },
       {
@@ -28547,7 +28830,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 15
       },
       {
@@ -28564,7 +28847,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 18,
+        "line": 19,
         "token": 16
       },
       {
@@ -28581,7 +28864,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 1
       },
       {
@@ -28619,7 +28902,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 3
       },
       {
@@ -28636,7 +28919,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 5
       },
       {
@@ -28669,7 +28952,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 6
       },
       {
@@ -28686,7 +28969,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 7
       },
       {
@@ -28719,7 +29002,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 8
       },
       {
@@ -28736,7 +29019,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 9
       },
       {
@@ -28759,7 +29042,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 10
       },
       {
@@ -28776,7 +29059,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 19,
+        "line": 20,
         "token": 11
       },
       {
@@ -28793,7 +29076,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 1
       },
       {
@@ -28810,7 +29093,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 3
       },
       {
@@ -28827,7 +29110,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 4
       },
       {
@@ -28865,7 +29148,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 6
       },
       {
@@ -28882,7 +29165,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 8
       },
       {
@@ -28905,7 +29188,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 9
       },
       {
@@ -28922,7 +29205,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 20,
+        "line": 21,
         "token": 11
       },
       {
@@ -28939,7 +29222,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 21,
+        "line": 22,
         "token": 1
       },
       {
@@ -28988,7 +29271,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 21,
+        "line": 22,
         "token": 3
       },
       {
@@ -29005,7 +29288,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 21,
+        "line": 22,
         "token": 5
       },
       {
@@ -29043,7 +29326,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 21,
+        "line": 22,
         "token": 6
       },
       {
@@ -29060,7 +29343,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 22,
+        "line": 23,
         "token": 1
       },
       {
@@ -29129,7 +29412,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 22,
+        "line": 23,
         "token": 3
       },
       {
@@ -29146,7 +29429,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 22,
+        "line": 23,
         "token": 5
       },
       {
@@ -29184,7 +29467,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 22,
+        "line": 23,
         "token": 6
       },
       {
@@ -29201,7 +29484,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 1
       },
       {
@@ -29234,7 +29517,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 2
       },
       {
@@ -29251,7 +29534,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 3
       },
       {
@@ -29284,7 +29567,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 4
       },
       {
@@ -29301,7 +29584,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 5
       },
       {
@@ -29324,7 +29607,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 6
       },
       {
@@ -29341,7 +29624,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 7
       },
       {
@@ -29358,7 +29641,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 8
       },
       {
@@ -29375,7 +29658,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 10
       },
       {
@@ -29392,7 +29675,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 11
       },
       {
@@ -29409,7 +29692,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 12
       },
       {
@@ -29432,7 +29715,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 13
       },
       {
@@ -29449,7 +29732,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 14
       },
       {
@@ -29472,7 +29755,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 15
       },
       {
@@ -29489,7 +29772,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 23,
+        "line": 24,
         "token": 16
       },
       {
@@ -29506,7 +29789,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 1
       },
       {
@@ -29544,7 +29827,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 3
       },
       {
@@ -29561,7 +29844,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 5
       },
       {
@@ -29594,7 +29877,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 6
       },
       {
@@ -29611,7 +29894,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 7
       },
       {
@@ -29644,7 +29927,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 8
       },
       {
@@ -29661,7 +29944,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 9
       },
       {
@@ -29684,7 +29967,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 10
       },
       {
@@ -29701,7 +29984,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 24,
+        "line": 25,
         "token": 11
       },
       {
@@ -29718,7 +30001,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 1
       },
       {
@@ -29735,7 +30018,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 3
       },
       {
@@ -29752,7 +30035,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 4
       },
       {
@@ -29790,7 +30073,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 6
       },
       {
@@ -29807,7 +30090,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 8
       },
       {
@@ -29830,7 +30113,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 9
       },
       {
@@ -29847,7 +30130,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 25,
+        "line": 26,
         "token": 11
       },
       {
@@ -29864,7 +30147,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 26,
+        "line": 27,
         "token": 1
       },
       {
@@ -29913,7 +30196,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 26,
+        "line": 27,
         "token": 3
       },
       {
@@ -29930,7 +30213,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 26,
+        "line": 27,
         "token": 5
       },
       {
@@ -29968,7 +30251,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 26,
+        "line": 27,
         "token": 6
       },
       {
@@ -29985,7 +30268,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 27,
+        "line": 28,
         "token": 1
       },
       {
@@ -30054,7 +30337,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 27,
+        "line": 28,
         "token": 3
       },
       {
@@ -30071,7 +30354,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 27,
+        "line": 28,
         "token": 5
       },
       {
@@ -30109,7 +30392,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 27,
+        "line": 28,
         "token": 6
       },
       {
@@ -30126,7 +30409,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 28,
+        "line": 29,
         "token": 1
       },
       {
@@ -30159,7 +30442,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 28,
+        "line": 29,
         "token": 2
       },
       {
@@ -30176,7 +30459,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 28,
+        "line": 29,
         "token": 3
       },
       {
@@ -30193,7 +30476,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 28,
+        "line": 29,
         "token": 4
       },
       {
@@ -30210,7 +30493,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 1
       },
       {
@@ -30227,7 +30510,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 3
       },
       {
@@ -30244,7 +30527,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 4
       },
       {
@@ -30277,7 +30560,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 6
       },
       {
@@ -30294,7 +30577,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 8
       },
       {
@@ -30317,7 +30600,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 9
       },
       {
@@ -30334,7 +30617,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 29,
+        "line": 30,
         "token": 11
       },
       {
@@ -30351,7 +30634,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 30,
+        "line": 31,
         "token": 1
       },
       {
@@ -30400,7 +30683,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 30,
+        "line": 31,
         "token": 3
       },
       {
@@ -30417,7 +30700,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 30,
+        "line": 31,
         "token": 5
       },
       {
@@ -30450,7 +30733,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 30,
+        "line": 31,
         "token": 6
       },
       {
@@ -30467,7 +30750,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 31,
+        "line": 32,
         "token": 1
       },
       {
@@ -30495,7 +30778,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 31,
+        "line": 32,
         "token": 3
       },
       {
@@ -30512,7 +30795,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 31,
+        "line": 32,
         "token": 5
       },
       {
@@ -30535,42 +30818,8 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 31,
+        "line": 32,
         "token": 6
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": ";",
-          "items": []
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "fn_ba0"
-        },
-        "line": 32,
-        "token": 1
-      },
-      {
-        "Ok": {
-          "kind": "none",
-          "head": "return",
-          "items": []
-        }
-      }
-    ],
-    [
-      {
-        "function": {
-          "library": "libSceTiny",
-          "function": "fn_ba0"
-        },
-        "line": 32,
-        "token": 2
       },
       {
         "Ok": {
@@ -30592,7 +30841,24 @@
       {
         "Ok": {
           "kind": "none",
-          "head": "}",
+          "head": "return",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "line": 33,
+        "token": 2
+      },
+      {
+        "Ok": {
+          "kind": "none",
+          "head": ";",
           "items": []
         }
       }
@@ -30659,6 +30925,23 @@
       },
       {
         "Ok": {
+          "kind": "none",
+          "head": "}",
+          "items": []
+        }
+      }
+    ],
+    [
+      {
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "line": 38,
+        "token": 1
+      },
+      {
+        "Ok": {
           "kind": "call",
           "head": "exit · a call",
           "items": [
@@ -30687,7 +30970,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 37,
+        "line": 38,
         "token": 2
       },
       {
@@ -30704,7 +30987,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 37,
+        "line": 38,
         "token": 3
       },
       {
@@ -30727,7 +31010,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 37,
+        "line": 38,
         "token": 4
       },
       {
@@ -30744,7 +31027,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 37,
+        "line": 38,
         "token": 5
       },
       {
@@ -30761,7 +31044,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 1
       },
       {
@@ -30778,7 +31061,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 2
       },
       {
@@ -30795,7 +31078,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 4
       },
       {
@@ -30812,7 +31095,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 6
       },
       {
@@ -30829,7 +31112,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 8
       },
       {
@@ -30846,7 +31129,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 38,
+        "line": 39,
         "token": 9
       },
       {
@@ -30863,7 +31146,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 1
       },
       {
@@ -30880,7 +31163,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 3
       },
       {
@@ -30897,7 +31180,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 5
       },
       {
@@ -30914,7 +31197,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 6
       },
       {
@@ -30931,7 +31214,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 8
       },
       {
@@ -30948,7 +31231,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 9
       },
       {
@@ -30965,7 +31248,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 10
       },
       {
@@ -30993,7 +31276,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 11
       },
       {
@@ -31010,7 +31293,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 12
       },
       {
@@ -31027,7 +31310,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 39,
+        "line": 40,
         "token": 13
       },
       {
@@ -31044,7 +31327,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 1
       },
       {
@@ -31061,7 +31344,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 2
       },
       {
@@ -31078,7 +31361,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 3
       },
       {
@@ -31095,7 +31378,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 4
       },
       {
@@ -31112,7 +31395,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 5
       },
       {
@@ -31129,7 +31412,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 6
       },
       {
@@ -31146,7 +31429,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 40,
+        "line": 41,
         "token": 7
       },
       {
@@ -31163,7 +31446,7 @@
           "library": "libSceTiny",
           "function": "fn_ba0"
         },
-        "line": 41,
+        "line": 42,
         "token": 0
       },
       {
@@ -31742,9 +32025,9 @@
       ],
       "uses": [
         3,
-        6,
-        8,
-        10
+        7,
+        9,
+        11
       ],
       "source": {
         "label": "reading libSceTiny.sprx 0x60e",
@@ -31791,18 +32074,18 @@
       ],
       "uses": [
         5,
-        14,
         15,
         16,
         17,
-        19,
+        18,
         20,
         21,
         22,
-        24,
+        23,
         25,
         26,
-        27
+        27,
+        28
       ],
       "source": {
         "label": "reading libSceTiny.sprx 0xbdd",
@@ -31849,7 +32132,7 @@
       ],
       "uses": [
         6,
-        29
+        30
       ],
       "source": {
         "label": "reading libSceTiny.sprx 0xc70",
@@ -31895,12 +32178,12 @@
       ],
       "uses": [
         7,
-        13,
         14,
-        18,
+        15,
         19,
-        23,
-        24
+        20,
+        24,
+        25
       ],
       "source": {
         "label": "reading libSceTiny.sprx 0xba0",
@@ -31946,8 +32229,8 @@
       ],
       "uses": [
         8,
-        11,
-        30
+        12,
+        31
       ],
       "source": {
         "label": "reading libSceTiny.sprx 0xba0",
@@ -36934,6 +37217,166 @@
     ],
     [
       {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x600"
+        }
+      },
+      {
+        "Ok": "the name of fn_600 set · source: reading libSceTiny.sprx 0x600"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x600"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "Ok": "int32_t atlas_label(int32_t atlas_param) in annotations/"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x600"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": ""
+            }
+          ]
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "prototype",
+            "why": "parameter 1 has no name: each has a type and a name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "address": 2752,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xac0"
+        }
+      },
+      {
+        "Ok": "the name of fn_ac0 set · source: reading libSceTiny.sprx 0xac0"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "address": 2752,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xac0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "Ok": "int32_t atlas_label(int32_t atlas_param) in annotations/"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "address": 2752,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xac0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": ""
+            }
+          ]
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "prototype",
+            "why": "parameter 1 has no name: each has a type and a name"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "value",
         "function": {
           "library": "libSceTiny",
@@ -37002,6 +37445,162 @@
       },
       {
         "Ok": "the name of the local at RAX from 0xc4f of 0xba0 set · source: reading libSceTiny.sprx 0xba0"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xba0"
+        }
+      },
+      {
+        "Ok": "the name of fn_ba0 set · source: reading libSceTiny.sprx 0xba0"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xba0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "Ok": "int32_t atlas_label(int32_t atlas_param) in annotations/"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xba0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": ""
+            }
+          ]
+        }
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "prototype",
+            "why": "parameter 1 has no name: each has a type and a name"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "device_size_init",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "Ok": "the name of fn_ba0 set · source: reading libSceTiny.sprx 0xcc2"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "open_tiny",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xbdd"
+        }
+      },
+      {
+        "Ok": "the name of fn_ba0 set · source: reading libSceTiny.sprx 0xbdd"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "address": 2976,
+        "name": "device_size_init",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "Ok": "the name of fn_ba0 set · source: reading libSceTiny.sprx 0xcc2"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "address": 2976,
+        "name": "open_tiny",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xbdd"
+        }
+      },
+      {
+        "Ok": "the name of fn_ba0 set · source: reading libSceTiny.sprx 0xbdd"
       }
     ],
     [
@@ -39646,6 +40245,144 @@
     ],
     [
       {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x600"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0x600 address",
+              "annotations.functions 0x600 name",
+              "annotations.functions 0x600 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0x600"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0x600 address",
+              "annotations.functions 0x600 name",
+              "annotations.functions 0x600 params",
+              "annotations.functions 0x600 returns",
+              "annotations.functions 0x600 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "address": 2752,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xac0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xac0 address",
+              "annotations.functions 0xac0 name",
+              "annotations.functions 0xac0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        "address": 2752,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xac0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xac0 address",
+              "annotations.functions 0xac0 name",
+              "annotations.functions 0xac0 params",
+              "annotations.functions 0xac0 returns",
+              "annotations.functions 0xac0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
         "edit": "value",
         "function": {
           "library": "libSceTiny",
@@ -39747,6 +40484,191 @@
               "annotations.locals 0xba0 RAX from 0xc4f name",
               "annotations.locals 0xba0 RAX from 0xc4f register",
               "annotations.locals 0xba0 RAX from 0xc4f sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xba0"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "atlas_label",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xba0"
+        },
+        "prototype": {
+          "returns": "int32_t",
+          "params": [
+            {
+              "ty": "int32_t",
+              "name": "atlas_param"
+            }
+          ]
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 params",
+              "annotations.functions 0xba0 returns",
+              "annotations.functions 0xba0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "device_size_init",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        "address": 2976,
+        "name": "open_tiny",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xbdd"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "address": 2976,
+        "name": "device_size_init",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "address": 2976,
+        "name": "open_tiny",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xbdd"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0xba0 address",
+              "annotations.functions 0xba0 name",
+              "annotations.functions 0xba0 sources"
             ]
           }
         ]
@@ -47391,6 +48313,168 @@
                 "group": "system",
                 "label": "system",
                 "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "internal",
+          "set": null,
+          "search": ""
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 87 · mean 21.9% · linked by libc 2",
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "named",
+                "label": "internal, named",
+                "rows": []
+              },
+              {
+                "group": "unnamed",
+                "label": "internal, unnamed",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_5f0"
+                    },
+                    "name": "fn_5f0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 1
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_600"
+                    },
+                    "name": "fn_600",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 2
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_6e0"
+                    },
+                    "name": "fn_6e0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 0
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_780"
+                    },
+                    "name": "fn_780",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 4
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_930"
+                    },
+                    "name": "fn_930",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 2
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_940"
+                    },
+                    "name": "fn_940",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 2
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_ac0"
+                    },
+                    "name": "fn_ac0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 0
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_ad0"
+                    },
+                    "name": "fn_ad0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 1
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_ba0"
+                    },
+                    "name": "fn_ba0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 0
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_cd0"
+                    },
+                    "name": "fn_cd0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 0
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "fn_ce0"
+                    },
+                    "name": "fn_ce0",
+                    "named": false,
+                    "tag": null,
+                    "permille": 0,
+                    "contradiction": false,
+                    "callers": 0
+                  }
+                ]
               }
             ]
           }
@@ -135984,7 +137068,7 @@
             "said": {
               "kind": "guess",
               "mark": "○",
-              "words": "Ghidra's guess (no names entry and no measurement)"
+              "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
             },
             "signature": null,
             "doc": null,
@@ -136204,7 +137288,7 @@
             "said": {
               "kind": "guess",
               "mark": "○",
-              "words": "Ghidra's guess (no names entry and no measurement)"
+              "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
             },
             "signature": null,
             "doc": null,
@@ -154247,7 +155331,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 13,
+            "line": 14,
             "call": 0
           }
         ],
@@ -154270,7 +155354,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 14,
+            "line": 15,
             "call": 0
           }
         ],
@@ -154282,29 +155366,6 @@
               "function": "wuCroIGjt2g"
             },
             "message": "libSceTiny: open"
-          }
-        }
-      ],
-      [
-        [
-          "c",
-          {
-            "function": {
-              "library": "libSceTiny",
-              "function": "fn_ba0"
-            },
-            "line": 18,
-            "call": 0
-          }
-        ],
-        {
-          "Ok": {
-            "kind": "place",
-            "function": {
-              "library": "libSceTiny",
-              "function": "eLdDw6l0-bU"
-            },
-            "message": "libSceTiny: snprintf"
           }
         }
       ],
@@ -154325,6 +155386,29 @@
             "kind": "place",
             "function": {
               "library": "libSceTiny",
+              "function": "eLdDw6l0-bU"
+            },
+            "message": "libSceTiny: snprintf"
+          }
+        }
+      ],
+      [
+        [
+          "c",
+          {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "line": 20,
+            "call": 0
+          }
+        ],
+        {
+          "Ok": {
+            "kind": "place",
+            "function": {
+              "library": "libSceTiny",
               "function": "wuCroIGjt2g"
             },
             "message": "libSceTiny: open"
@@ -154339,7 +155423,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 23,
+            "line": 24,
             "call": 0
           }
         ],
@@ -154362,7 +155446,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 24,
+            "line": 25,
             "call": 0
           }
         ],
@@ -154385,7 +155469,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 28,
+            "line": 29,
             "call": 0
           }
         ],
@@ -154408,7 +155492,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 37,
+            "line": 38,
             "call": 0
           }
         ],
@@ -154431,7 +155515,7 @@
               "library": "libSceTiny",
               "function": "fn_ba0"
             },
-            "line": 39,
+            "line": 40,
             "call": 0
           }
         ],
@@ -158080,7 +159164,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": {
                     "call": {
@@ -158119,7 +159203,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "target": {
                     "library": "libSceTiny",
@@ -159140,7 +160224,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": {
                     "call": {
@@ -159179,7 +160263,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "target": {
                     "library": "libSceTiny",
@@ -165671,7 +166755,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": {
                     "call": {
@@ -165691,7 +166775,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": {
                     "call": {
@@ -165730,7 +166814,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "target": {
                     "library": "libSceTiny",
@@ -165742,7 +166826,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "target": {
                     "library": "libSceTiny",
@@ -165881,7 +166965,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": null
                 },
@@ -166055,7 +167139,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(no",
+                  "text": "(not",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166067,7 +167151,7 @@
                   "subject": null
                 },
                 {
-                  "text": "names",
+                  "text": "exported:",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166079,7 +167163,7 @@
                   "subject": null
                 },
                 {
-                  "text": "entry",
+                  "text": "annotations/",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166091,7 +167175,19 @@
                   "subject": null
                 },
                 {
-                  "text": "and",
+                  "text": "gives",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": " ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "it",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166115,7 +167211,30 @@
                   "subject": null
                 },
                 {
-                  "text": "measurement)",
+                  "text": "prototype",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                }
+              ],
+              "calls": []
+            },
+            {
+              "tokens": [
+                {
+                  "text": "                    ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "   ",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "yet)",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166451,7 +167570,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": null
                 },
@@ -166884,7 +168003,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(no",
+                  "text": "(not",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166896,7 +168015,7 @@
                   "subject": null
                 },
                 {
-                  "text": "names",
+                  "text": "exported:",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166908,7 +168027,7 @@
                   "subject": null
                 },
                 {
-                  "text": "entry",
+                  "text": "annotations/",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166920,7 +168039,19 @@
                   "subject": null
                 },
                 {
-                  "text": "and",
+                  "text": "gives",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": " ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "it",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -166944,7 +168075,30 @@
                   "subject": null
                 },
                 {
-                  "text": "measurement)",
+                  "text": "prototype",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                }
+              ],
+              "calls": []
+            },
+            {
+              "tokens": [
+                {
+                  "text": "                    ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "   ",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "yet)",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -169177,7 +170331,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": null
                 },
@@ -169558,7 +170712,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(no",
+                  "text": "(not",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -169570,7 +170724,7 @@
                   "subject": null
                 },
                 {
-                  "text": "names",
+                  "text": "exported:",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -169582,7 +170736,7 @@
                   "subject": null
                 },
                 {
-                  "text": "entry",
+                  "text": "annotations/",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -169594,7 +170748,19 @@
                   "subject": null
                 },
                 {
-                  "text": "and",
+                  "text": "gives",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": " ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "it",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -169618,7 +170784,30 @@
                   "subject": null
                 },
                 {
-                  "text": "measurement)",
+                  "text": "prototype",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                }
+              ],
+              "calls": []
+            },
+            {
+              "tokens": [
+                {
+                  "text": "                    ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "   ",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "yet)",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -171854,7 +173043,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": null
                 },
@@ -172254,7 +173443,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(no",
+                  "text": "(not",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -172266,7 +173455,7 @@
                   "subject": null
                 },
                 {
-                  "text": "names",
+                  "text": "exported:",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -172278,7 +173467,7 @@
                   "subject": null
                 },
                 {
-                  "text": "entry",
+                  "text": "annotations/",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -172290,7 +173479,19 @@
                   "subject": null
                 },
                 {
-                  "text": "and",
+                  "text": "gives",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": " ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "it",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -172314,7 +173515,30 @@
                   "subject": null
                 },
                 {
-                  "text": "measurement)",
+                  "text": "prototype",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                }
+              ],
+              "calls": []
+            },
+            {
+              "tokens": [
+                {
+                  "text": "                    ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "   ",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "yet)",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -174586,7 +175810,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (not exported: annotations/ gives it no prototype yet)"
                   },
                   "subject": null
                 },
@@ -174967,7 +176191,7 @@
                   "subject": null
                 },
                 {
-                  "text": "(no",
+                  "text": "(not",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -174979,7 +176203,7 @@
                   "subject": null
                 },
                 {
-                  "text": "names",
+                  "text": "exported:",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -174991,7 +176215,7 @@
                   "subject": null
                 },
                 {
-                  "text": "entry",
+                  "text": "annotations/",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -175003,7 +176227,19 @@
                   "subject": null
                 },
                 {
-                  "text": "and",
+                  "text": "gives",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": " ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "it",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -175027,7 +176263,30 @@
                   "subject": null
                 },
                 {
-                  "text": "measurement)",
+                  "text": "prototype",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                }
+              ],
+              "calls": []
+            },
+            {
+              "tokens": [
+                {
+                  "text": "                    ",
+                  "kind": "syntax",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "   ",
+                  "kind": "comment",
+                  "said": null,
+                  "subject": null
+                },
+                {
+                  "text": "yet)",
                   "kind": "comment",
                   "said": null,
                   "subject": null
@@ -177834,165 +179093,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 12,
-          "token": 1
-        },
-        {
-          "Ok": {
-            "address": 65620,
-            "start": 65616,
-            "size": 33,
-            "from": "the candidate range [0x10050, 0x10071) of measured/ (ABI-152): a proposal, never a structure",
-            "structure": null,
-            "offset": 4,
-            "width": 4,
-            "field": null,
-            "field_type": null,
-            "access_count": 12,
-            "accesses": [
-              {
-                "address": 65616,
-                "offset": 0,
-                "width": 4,
-                "access": "write",
-                "function": "exit",
-                "at": 2916
-              },
-              {
-                "address": 65616,
-                "offset": 0,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3205
-              },
-              {
-                "address": 65620,
-                "offset": 4,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 2993
-              },
-              {
-                "address": 65620,
-                "offset": 4,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3051
-              },
-              {
-                "address": 65620,
-                "offset": 4,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3106
-              },
-              {
-                "address": 65620,
-                "offset": 4,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3161
-              },
-              {
-                "address": 65624,
-                "offset": 8,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3057
-              },
-              {
-                "address": 65628,
-                "offset": 12,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3112
-              },
-              {
-                "address": 65632,
-                "offset": 16,
-                "width": 4,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3167
-              },
-              {
-                "address": 65640,
-                "offset": 24,
-                "width": 8,
-                "access": "read",
-                "function": "sceTinyDeviceSize",
-                "at": 3271
-              },
-              {
-                "address": 65640,
-                "offset": 24,
-                "width": 8,
-                "access": "write",
-                "function": "fn_ba0",
-                "at": 3198
-              },
-              {
-                "address": 65648,
-                "offset": 32,
-                "width": null,
-                "access": "address",
-                "function": "sceTinyDeviceSize",
-                "at": 3252
-              }
-            ],
-            "source": {
-              "label": "reading libSceTiny.sprx 0x10050",
-              "pick": {
-                "kind": "reading",
-                "image": "libSceTiny.sprx",
-                "at": "0x10050"
-              }
-            },
-            "candidate": [
-              65616,
-              65649
-            ],
-            "variable": null,
-            "object": null,
-            "names": [
-              {
-                "name": "tiny_fd",
-                "fact": "3 of its 4 writes store open's result, the first at 0xbeb in fn_ba0; open is given rbp-0x30, the path snprintf writes from \"/dev/tiny%d\" at 0xbd0",
-                "edit": {
-                  "edit": "global_scalar",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "fn_ba0"
-                  },
-                  "at": 65620,
-                  "size": 4,
-                  "part": "name",
-                  "text": "tiny_fd",
-                  "source": {
-                    "kind": "reading",
-                    "image": "libSceTiny.sprx",
-                    "at": "0xbeb"
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ],
-      [
-        {
-          "function": {
-            "library": "libSceTiny",
-            "function": "fn_ba0"
-          },
-          "line": 16,
+          "line": 13,
           "token": 1
         },
         {
@@ -178151,6 +179252,164 @@
             "function": "fn_ba0"
           },
           "line": 17,
+          "token": 1
+        },
+        {
+          "Ok": {
+            "address": 65620,
+            "start": 65616,
+            "size": 33,
+            "from": "the candidate range [0x10050, 0x10071) of measured/ (ABI-152): a proposal, never a structure",
+            "structure": null,
+            "offset": 4,
+            "width": 4,
+            "field": null,
+            "field_type": null,
+            "access_count": 12,
+            "accesses": [
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "exit",
+                "at": 2916
+              },
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3205
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              },
+              {
+                "address": 65624,
+                "offset": 8,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3057
+              },
+              {
+                "address": 65628,
+                "offset": 12,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3112
+              },
+              {
+                "address": 65632,
+                "offset": 16,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3167
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyDeviceSize",
+                "at": 3271
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3198
+              },
+              {
+                "address": 65648,
+                "offset": 32,
+                "width": null,
+                "access": "address",
+                "function": "sceTinyDeviceSize",
+                "at": 3252
+              }
+            ],
+            "source": {
+              "label": "reading libSceTiny.sprx 0x10050",
+              "pick": {
+                "kind": "reading",
+                "image": "libSceTiny.sprx",
+                "at": "0x10050"
+              }
+            },
+            "candidate": [
+              65616,
+              65649
+            ],
+            "variable": null,
+            "object": null,
+            "names": [
+              {
+                "name": "tiny_fd",
+                "fact": "3 of its 4 writes store open's result, the first at 0xbeb in fn_ba0; open is given rbp-0x30, the path snprintf writes from \"/dev/tiny%d\" at 0xbd0",
+                "edit": {
+                  "edit": "global_scalar",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "at": 65620,
+                  "size": 4,
+                  "part": "name",
+                  "text": "tiny_fd",
+                  "source": {
+                    "kind": "reading",
+                    "image": "libSceTiny.sprx",
+                    "at": "0xbeb"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_ba0"
+          },
+          "line": 18,
           "token": 1
         },
         {
@@ -178327,7 +179586,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 21,
+          "line": 22,
           "token": 1
         },
         {
@@ -178485,7 +179744,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 22,
+          "line": 23,
           "token": 1
         },
         {
@@ -178662,7 +179921,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 26,
+          "line": 27,
           "token": 1
         },
         {
@@ -178820,7 +180079,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 27,
+          "line": 28,
           "token": 1
         },
         {
@@ -178997,7 +180256,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 30,
+          "line": 31,
           "token": 1
         },
         {
@@ -179155,7 +180414,7 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
-          "line": 31,
+          "line": 32,
           "token": 1
         },
         {
@@ -180767,37 +182026,37 @@
                   {
                     "text": "xRam0000000000010050",
                     "detail": "0x10050, written at 0xc85",
-                    "line": 31,
+                    "line": 32,
                     "function": null
                   },
                   {
                     "text": "iRam0000000000010054",
                     "detail": "0x10054, written at 0xbb1, 0xbeb, 0xc22, 0xc59",
-                    "line": 12,
+                    "line": 13,
                     "function": null
                   },
                   {
                     "text": "iRam0000000000010058",
                     "detail": "0x10058, written at 0xbf1",
-                    "line": 17,
+                    "line": 18,
                     "function": null
                   },
                   {
                     "text": "iRam000000000001005c",
                     "detail": "0x1005c, written at 0xc28",
-                    "line": 22,
+                    "line": 23,
                     "function": null
                   },
                   {
                     "text": "iRam0000000000010060",
                     "detail": "0x10060, written at 0xc5f",
-                    "line": 27,
+                    "line": 28,
                     "function": null
                   },
                   {
                     "text": "xRam0000000000010068",
                     "detail": "0x10068, written at 0xc7e",
-                    "line": 30,
+                    "line": 31,
                     "function": null
                   }
                 ]
@@ -180809,7 +182068,7 @@
                   {
                     "text": "\"/dev/tiny%d\"",
                     "detail": "0x1fce, loaded at 0xbbb",
-                    "line": 13,
+                    "line": 14,
                     "function": null
                   }
                 ]
@@ -180821,7 +182080,7 @@
                   {
                     "text": "exit",
                     "detail": "called at 0xc9b, ud2 after it: the compiler does not expect it to return",
-                    "line": 37,
+                    "line": 38,
                     "function": {
                       "library": "libSceTiny",
                       "function": "uMei1W9uyNo"
@@ -180843,6 +182102,108 @@
                     }
                   }
                 ]
+              }
+            ]
+          }
+        }
+      ]
+    ],
+    "internals": [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "address": 1536,
+            "name": null,
+            "prototype": null,
+            "ceiling": null,
+            "measured": "measured/ measures exports, not this function: no ceiling of its parameters is measured, so no number of them is refused; flows measured from 2 export(s) (Fy0Ob1yWhY8, VBbg0Nvry6I) reach its arguments 0, 1, 2, 3, 4, 5, none moved there: each a value left in its register, which it could read",
+            "callers": 2,
+            "names": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ac0"
+            },
+            "address": 2752,
+            "name": null,
+            "prototype": null,
+            "ceiling": null,
+            "measured": "measured/ measures exports, not this function: no ceiling of its parameters is measured, so no number of them is refused; no flow measured from an export reaches it",
+            "callers": 0,
+            "names": []
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "address": 2976,
+            "name": null,
+            "prototype": null,
+            "ceiling": null,
+            "measured": "measured/ measures exports, not this function: no ceiling of its parameters is measured, so no number of them is refused; no flow measured from an export reaches it",
+            "callers": 0,
+            "names": [
+              {
+                "name": "device_size_init",
+                "fact": "sceTinyDeviceSize passes it to pthread_once, argument 2 of the call at 0xcc2: it is run once",
+                "edit": {
+                  "edit": "label",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "address": 2976,
+                  "name": "device_size_init",
+                  "source": {
+                    "kind": "reading",
+                    "image": "libSceTiny.sprx",
+                    "at": "0xcc2"
+                  }
+                }
+              },
+              {
+                "name": "open_tiny",
+                "fact": "it opens \"/dev/tiny%d\" at 0xbdd: open is given rbp-0x30, the path snprintf writes from \"/dev/tiny%d\" at 0xbd0",
+                "edit": {
+                  "edit": "label",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "address": 2976,
+                  "name": "open_tiny",
+                  "source": {
+                    "kind": "reading",
+                    "image": "libSceTiny.sprx",
+                    "at": "0xbdd"
+                  }
+                }
               }
             ]
           }

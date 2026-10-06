@@ -17,4 +17,5 @@
     "go.up": "ArrowUp",
     "go.down": "ArrowDown",
     "go.open": "Enter",
+    "token.name": "F2",
 }

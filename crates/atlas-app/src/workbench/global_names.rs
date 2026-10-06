@@ -151,40 +151,50 @@ pub fn callee_name(jump: Option<&Jump>, naming: &Naming) -> Option<String> {
     }
 }
 
+/// The path the call at `call` opens, where it is a call of `open` or its kin given a string, or
+/// a buffer a writer wrote from a string before it: the path, the function called and the words
+/// of the fact.
+pub(crate) fn opened(
+    effects: &Effects,
+    call: u64,
+    naming: &Naming,
+) -> Option<(String, String, String)> {
+    let c = effects.call(call)?;
+    let callee = callee_name(c.jump.as_ref(), naming)?;
+    let (_, position) = OPENS.iter().find(|(n, _)| *n == callee)?;
+    let (path, words) = match c.args.get(*position)? {
+        Value::String { text, .. } => Some((text.clone(), format!("{callee} is given \"{text}\""))),
+        frame @ Value::Frame(slot) => effects
+            .calls
+            .iter()
+            .rfind(|x| x.at < c.at && x.args.first() == Some(frame))
+            .and_then(|x| {
+                let writer = callee_name(x.jump.as_ref(), naming)?;
+                let (_, from) = WRITERS.iter().find(|(n, _)| *n == writer)?;
+                match x.args.get(*from)? {
+                    Value::String { text, .. } => Some((
+                        text.clone(),
+                        format!(
+                            "{callee} is given {slot}, the path {writer} writes from \
+                             \"{text}\" at {:#x}",
+                            x.at
+                        ),
+                    )),
+                    _ => None,
+                }
+            }),
+        _ => None,
+    }?;
+    Some((path, callee, words))
+}
+
 /// What a store of `call`'s result proposes: the name and the words of the fact past the call.
 fn result_name(effects: &Effects, call: u64, naming: &Naming) -> Option<(String, String, String)> {
     let c = effects.call(call)?;
     let callee = callee_name(c.jump.as_ref(), naming)?;
-    if let Some((_, position)) = OPENS.iter().find(|(n, _)| *n == callee) {
-        let path = match c.args.get(*position)? {
-            Value::String { text, .. } => {
-                Some((text.clone(), format!("{callee} is given \"{text}\"")))
-            }
-            frame @ Value::Frame(slot) => effects
-                .calls
-                .iter()
-                .rfind(|x| x.at < c.at && x.args.first() == Some(frame))
-                .and_then(|x| {
-                    let writer = callee_name(x.jump.as_ref(), naming)?;
-                    let (_, from) = WRITERS.iter().find(|(n, _)| *n == writer)?;
-                    match x.args.get(*from)? {
-                        Value::String { text, .. } => Some((
-                            text.clone(),
-                            format!(
-                                "{callee} is given {slot}, the path {writer} writes from \
-                                 \"{text}\" at {:#x}",
-                                x.at
-                            ),
-                        )),
-                        _ => None,
-                    }
-                }),
-            _ => None,
-        };
-        if let Some((path, words)) = path {
-            if let Some(base) = path_base(&path) {
-                return Some((format!("{base}_fd"), callee, words));
-            }
+    if let Some((path, _, words)) = opened(effects, call, naming) {
+        if let Some(base) = path_base(&path) {
+            return Some((format!("{base}_fd"), callee, words));
         }
     }
     let name = snake(&callee);

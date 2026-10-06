@@ -1356,8 +1356,15 @@ fn fn_16ff0_passed_to_pthread_once_is_followed() {
     let menu = wb
         .token_menu(&at, CodeView::C, line, passed)
         .expect("a menu");
-    let actions: Vec<&str> = menu.items.iter().map(|i| i.action.as_str()).collect();
+    // ATL-39: the names proposed for it after Name it.
+    let actions: Vec<&str> = menu
+        .items
+        .iter()
+        .map(|i| i.action.as_str())
+        .filter(|a| *a != "take")
+        .collect();
     assert_eq!(vec!["card", "follow", "name", "copy"], actions, "{menu:?}");
+    assert!(menu.items.iter().any(|i| i.action == "take"), "{menu:?}");
     assert!(menu.head.contains("passed by its address"), "{}", menu.head);
     let card = wb.card(&at, CardFrom::C { line, call }).expect("the card");
     assert!(card.passed && card.followable, "{card:?}");
@@ -1754,4 +1761,212 @@ fn each_of_libkernels_functions_assessed_alone_is_its_entry_of_the_library() {
     let alone = start.elapsed() / whole.rows.len() as u32;
     eprintln!("libkernel assessed whole in {built:?}, a function alone in {alone:?}");
     assert!(alone * 10 < built, "alone {alone:?}, whole {built:?}");
+}
+
+// --- ATL-39 ---------------------------------------------------------------------------------------
+
+/// The token of the C of `at` naming the function shown itself: a function's name no call is.
+fn own_name(wb: &Workbench, at: &Shown) -> (usize, usize) {
+    use atlas_decomp::decomp::TokenKind;
+    let p = wb.decompile(at).expect("the C");
+    p.lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| {
+                    t.kind == TokenKind::Function && t.text == p.name && l.call_of(t).is_none()
+                })
+                .map(|j| (i, j))
+        })
+        .expect("its own name")
+}
+
+/// A reading of libkernel's image at `at`, as the Name dialog's source form picks it.
+fn reading_at(at: u64) -> atlas_app::workbench::SourceWith {
+    let mut pick = serde_json::Map::new();
+    pick.insert("kind".into(), json!("reading"));
+    pick.insert("image".into(), json!("libkernel.sprx"));
+    pick.insert("at".into(), json!(format!("{at:#x}")));
+    atlas_app::workbench::SourceWith::Pick(pick)
+}
+
+/// ATL-39 on the console's own libkernel: fn_16ff0's own name in its C offers Name it and the
+/// names its facts propose, direct_memory_size_init (sceKernelGetDirectMemorySize runs it once by
+/// pthread_once) and open_dmem (it opens "/dev/dmem%d"); renamed from its own C, its C and
+/// sceKernelGetDirectMemorySize's name it, the time each takes printed. fn_30db0, which
+/// scePthreadMutexDestroy calls, given a prototype, is told to decomp: the caller's card shows it,
+/// a person's. The list's internal view holds both. The controls: before, the card is Ghidra's
+/// guess and the C names fn_16ff0; a constant's menu offers no Name it.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_internal_functions_are_named_and_typed() {
+    use atlas_app::workbench::{CardFrom, CodeView, Target};
+    let s = Scratch::new("internal");
+    let mut wb = libkernel(&s, ghidra());
+    let size = select(&mut wb, &nid("sceKernelGetDirectMemorySize"));
+    wb.decompile(&size).expect("the C");
+    let init = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let (line, token) = own_name(&wb, &init);
+    let menu = wb
+        .token_menu(&init, CodeView::C, line, token)
+        .expect("a menu");
+    println!("{menu:#?}");
+    let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_str()).collect();
+    assert!(labels.contains(&"Name it"), "{labels:?}");
+    assert!(
+        labels.contains(&"Take direct_memory_size_init"),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"Take open_dmem"), "{labels:?}");
+    let started = Instant::now();
+    let i = wb.internal(&init).expect("its Name dialog");
+    println!(
+        "the Name dialog read in {:?}: {}",
+        started.elapsed(),
+        i.measured
+    );
+    for n in &i.names {
+        println!("  {} — {}", n.name, n.fact);
+    }
+    assert!(i.measured.contains("no ceiling"), "{}", i.measured);
+    // One once-routine, many exports running it: one name, the others counted.
+    let inits: Vec<_> = i
+        .names
+        .iter()
+        .filter(|n| n.name.ends_with("_init"))
+        .collect();
+    assert_eq!(1, inits.len(), "{inits:?}");
+    assert!(
+        inits[0].fact.contains("other exports do too"),
+        "{}",
+        inits[0].fact
+    );
+
+    // Renamed from its own C: what an edit costs, its C and its caller's read again.
+    let started = Instant::now();
+    wb.commit_annotation(
+        &init,
+        Target::Label { address: 0x16ff0 },
+        "dmem_init",
+        &reading_at(0x16ff0),
+    )
+    .expect("named");
+    let edited = started.elapsed();
+    let own = wb.decompile(&init).expect("its C again");
+    let own_c = started.elapsed();
+    let caller = wb.decompile(&size).expect("the caller's C again");
+    let both = started.elapsed();
+    println!("rename: the edit {edited:?}, its own C at {own_c:?}, its caller's at {both:?}");
+    assert_eq!("dmem_init", own.name);
+    let text = caller
+        .lines
+        .iter()
+        .map(|l| l.text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("dmem_init") && !text.contains("fn_16ff0"),
+        "{text}"
+    );
+
+    // fn_30db0 typed: its caller's card shows the prototype; before, Ghidra's guess.
+    let destroy = select(&mut wb, &nid("scePthreadMutexDestroy"));
+    let card = |wb: &mut Workbench| {
+        let p = wb.decompile(&destroy).expect("the C");
+        let (line, call) = p
+            .lines
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| {
+                l.calls
+                    .iter()
+                    .position(|k| {
+                        matches!(
+                            k.jump,
+                            Some(Jump::Function {
+                                address: 0x30db0,
+                                ..
+                            })
+                        )
+                    })
+                    .map(|k| (i, k))
+            })
+            .expect("the call of fn_30db0");
+        wb.card(&destroy, CardFrom::C { line, call })
+            .expect("its card")
+    };
+    let before = card(&mut wb);
+    assert!(before.signature.is_none(), "{before:?}");
+    let common = wb.shown("libkernel", "fn_30db0").expect("fn_30db0 shows");
+    wb.commit_annotation(
+        &common,
+        Target::Label { address: 0x30db0 },
+        "mutex_destroy_common",
+        &reading_at(0x30db0),
+    )
+    .expect("named");
+    let atlas_app::workbench::SourceWith::Pick(pick) = reading_at(0x30db0) else {
+        unreachable!()
+    };
+    let started = Instant::now();
+    wb.type_unexported(
+        &common,
+        0x30db0,
+        Some(atlas_choices::annotations::Prototype {
+            returns: "int32_t".into(),
+            params: vec![("void *".into(), "mutex".into())],
+        }),
+        &pick,
+    )
+    .expect("typed");
+    let after = card(&mut wb);
+    println!(
+        "typed: the caller's C and card in {:?}: {after:?}",
+        started.elapsed()
+    );
+    assert_eq!("not exported, typed by a person", after.state);
+    let sig = after.signature.expect("the prototype told");
+    assert_eq!(
+        Some(vec![("void *".to_string(), Some("mutex".to_string()))]),
+        sig.params
+    );
+    let p = wb.decompile(&destroy).expect("the C");
+    let text = p
+        .lines
+        .iter()
+        .map(|l| l.text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    println!("{text}");
+    assert!(text.contains("mutex_destroy_common("), "{text}");
+
+    // The list's internal view.
+    let started = Instant::now();
+    let rows = wb.internal_rows().expect("the internal list");
+    println!(
+        "{} internal functions listed in {:?}",
+        rows.len(),
+        started.elapsed()
+    );
+    let named: Vec<_> = rows.iter().filter(|r| r.name.is_some()).collect();
+    assert_eq!(2, named.len(), "{named:?}");
+    assert!(rows.iter().any(|r| r.address == 0x30db0 && r.callers > 0));
+
+    // The control: a constant's menu offers no Name it.
+    let p = wb.decompile(&size).expect("the C");
+    let (cl, ct) = p
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.kind == atlas_decomp::decomp::TokenKind::Constant)
+                .map(|j| (i, j))
+        })
+        .expect("a constant");
+    let m = wb.token_menu(&size, CodeView::C, cl, ct).expect("a menu");
+    assert!(m.items.iter().all(|i| i.action != "name"), "{m:?}");
 }

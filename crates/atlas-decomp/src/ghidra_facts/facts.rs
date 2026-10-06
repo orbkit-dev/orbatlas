@@ -41,6 +41,29 @@ pub fn facts_with(
     declarations: &dyn Declarations,
     libc: &Libc,
 ) -> Facts {
+    facts_annotated(
+        image,
+        naming,
+        libraries,
+        written,
+        declarations,
+        libc,
+        &BTreeMap::new(),
+    )
+}
+
+/// As [`facts_with`], with a person's prototype of each unexported function of `prototypes`, from
+/// the image's annotations/ (ATL-39, decision-38): what decomp is told of it, as of an export by
+/// its names/ declaration, so its own C and its callers' show its parameters' names and types.
+pub fn facts_annotated(
+    image: &Image,
+    naming: &Naming,
+    libraries: &[Library],
+    written: &BinaryImage,
+    declarations: &dyn Declarations,
+    libc: &Libc,
+    prototypes: &BTreeMap<u64, Annotated>,
+) -> Facts {
     let symbols = ghidra_image::symbols(image, naming);
     let mut out = Facts::default();
     // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name;
@@ -106,6 +129,23 @@ pub fn facts_with(
             );
             continue;
         }
+        // ATL-39: an unexported function a person gave a prototype in annotations/.
+        if let Some(p) = prototypes
+            .get(at)
+            .filter(|_| !image.exports().contains_key(at))
+        {
+            let prototype =
+                annotated_prototype(p, name, &structs, &carrier.enums, &mut sent, &mut out);
+            out.functions.insert(
+                *at,
+                Function {
+                    name: name.clone(),
+                    prototype,
+                    noreturn: None,
+                },
+            );
+            continue;
+        }
         let nids = nids_of(at);
         // A names/ declaration first, then FreeBSD's through a proven wrapper, then libc's where
         // libc-report finds its page agrees (ps4-abi ABI-159), then ps4-abi decision-14's.
@@ -144,6 +184,11 @@ pub fn facts_with(
                         },
                     }
                 }
+                // ATL-39: a start the image does not export has no NID to declare it by: a
+                // person's prototype in annotations/ is what tells decomp of it.
+                Err(_) if nids.is_empty() && image.unexported(*at).is_some() => Prototype::Guess {
+                    why: "not exported: annotations/ gives it no prototype yet".into(),
+                },
                 Err(why) => libc_or(why, &mut sent, &mut out),
             },
         };
@@ -176,6 +221,46 @@ pub fn facts_with(
 
     prototype_comments(&mut out, &code, &ambiguous);
     out
+}
+
+/// A person's prototype of an unexported function (annotations/, ATL-39), as decomp is told a
+/// names/ declaration, under `name`, the name decomp knows it by; Ghidra's guess where it cannot
+/// be sent, saying why.
+fn annotated_prototype(
+    p: &Annotated,
+    name: &str,
+    structs: &BTreeSet<String>,
+    enums: &Enums,
+    sent: &mut BTreeSet<String>,
+    out: &mut Facts,
+) -> Prototype {
+    let declaration = Declared {
+        text: p.declared(name),
+        signature: Some(Signature {
+            returns: p.returns.clone(),
+            params: Some(
+                p.params
+                    .iter()
+                    .map(|(ty, n)| (ty.clone(), Some(n.clone())))
+                    .collect(),
+            ),
+            variadic: false,
+        }),
+    };
+    match prototype_line(&declaration, name, structs, enums) {
+        Ok((line, substituted)) => {
+            send(sent, out, [line.clone()]);
+            Prototype::Ours {
+                from: From::Annotations,
+                line,
+                declaration,
+                substituted,
+            }
+        }
+        Err(why) => Prototype::Guess {
+            why: format!("annotations/'s prototype is not sent: {why}"),
+        },
+    }
 }
 
 /// Each of `commands` into `out` in order, once: a command sent already is not sent again.

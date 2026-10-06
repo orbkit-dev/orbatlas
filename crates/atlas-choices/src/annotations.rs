@@ -33,7 +33,9 @@ const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = &["functions", "locals", "globals", "structures"];
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
 const STRUCTURE_KEYS: &[&str] = &["name", "size", "fields", "sources", "note"];
-const FUNCTION_KEYS: &[&str] = &["address", "name", "sources", "note"];
+const FUNCTION_KEYS: &[&str] = &["address", "name", "returns", "params", "sources", "note"];
+/// A parameter of an unexported function's prototype (ATL-39).
+const PARAM_KEYS: &[&str] = &["name", "type"];
 const LOCAL_KEYS: &[&str] = &[
     "function", "register", "at", "stack", "name", "type", "sources", "note",
 ];
@@ -278,12 +280,81 @@ pub struct ImageStructure {
     pub fields: Vec<GlobalField>,
 }
 
+/// A person's prototype of an unexported function (ATL-39): its return type and its parameters,
+/// each a type as names/ spells types and a name. It rides on the function's entry, keyed like
+/// its name by the address, for this image only, and reaches no header (decision-38).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Prototype {
+    pub returns: String,
+    /// Each parameter's type and name, in order; none is `(void)`.
+    pub params: Vec<(String, String)>,
+}
+
+impl Prototype {
+    /// The prototype a function entry gives, where it gives a return type and every parameter is
+    /// well formed; `None` where it gives none.
+    pub fn of(entry: &Map<String, Value>) -> Option<Prototype> {
+        let returns = entry.get("returns")?.as_str()?.trim().to_string();
+        let params = items(entry, "params")
+            .iter()
+            .map(|p| {
+                Some((
+                    p.get("type")?.as_str()?.trim().to_string(),
+                    p.get("name")?.as_str()?.trim().to_string(),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Prototype { returns, params })
+    }
+
+    /// Its keys as an entry writes them: `returns`, and `params` where it has any.
+    pub fn keys(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        out.insert("returns".into(), Value::from(self.returns.as_str()));
+        if !self.params.is_empty() {
+            let params = self
+                .params
+                .iter()
+                .map(|(ty, name)| serde_json::json!({"name": name, "type": ty}))
+                .collect();
+            out.insert("params".into(), Value::Array(params));
+        }
+        out
+    }
+
+    /// As C declares it, under `name`: `int32_t f(void *fn, int32_t x)`, `void f(void)`.
+    pub fn declared(&self, name: &str) -> String {
+        let params = if self.params.is_empty() {
+            "void".to_string()
+        } else {
+            self.params
+                .iter()
+                .map(|(ty, n)| join_declarator(ty, n))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!("{}({params})", join_declarator(&self.returns, name))
+    }
+}
+
+/// A type and a name as C writes them: `char *p`, `int x`.
+fn join_declarator(ty: &str, name: &str) -> String {
+    let ty = ty.trim();
+    if ty.ends_with('*') {
+        format!("{ty}{name}")
+    } else {
+        format!("{ty} {name}")
+    }
+}
+
 /// What a file says, as the decompiler applies it: every well-formed entry, whatever else is
 /// wrong with the file. Whether to apply it at all is [`for_image`]'s.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Annotations {
     /// Address → name of each unexported function.
     pub labels: BTreeMap<u64, String>,
+    /// Address → prototype of each unexported function a person typed (ATL-39).
+    pub prototypes: BTreeMap<u64, Prototype>,
     pub locals: Vec<Local>,
     pub globals: Vec<Global>,
     pub structures: Vec<ImageStructure>,
@@ -301,6 +372,15 @@ impl Annotations {
             .filter_map(|l| {
                 let address = parse_address(l.get("address")?.as_str()?)?;
                 Some((address, l.get("name")?.as_str()?.to_string()))
+            })
+            .collect();
+        let prototypes = items(doc, "functions")
+            .iter()
+            .filter_map(|l| {
+                let o = l.as_object()?;
+                let address = parse_address(o.get("address")?.as_str()?)?;
+                o.get("name")?.as_str()?;
+                Some((address, Prototype::of(o)?))
             })
             .collect();
         let locals = items(doc, "locals")
@@ -349,6 +429,7 @@ impl Annotations {
             .collect();
         Annotations {
             labels,
+            prototypes,
             locals,
             globals,
             structures,
@@ -763,7 +844,70 @@ fn check_functions(f: &mut Faults, doc: &Map<String, Value>, exports: &BTreeMap<
                 );
             }
         }
+        check_prototype(f, &at, entry);
         f.sources(&at, "label", entry);
+    }
+}
+
+/// An unexported function's prototype (ATL-39): a return type and parameters, each a type as
+/// names/ spells one and a C identifier, no name twice; parameters come with a return type.
+fn check_prototype(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
+    let returns = entry.get("returns");
+    if let Some(r) = returns {
+        if !r.as_str().is_some_and(is_type_spelling) {
+            f.add(
+                format!("{at}.returns"),
+                "bad-type",
+                format!("{r} is not a type as names/ spells one: `void`, `int32_t`, `char *`"),
+            );
+        }
+    }
+    let Some(params) = entry.get("params") else {
+        return;
+    };
+    if returns.is_none() {
+        f.add(
+            format!("{at}.params"),
+            "bad-entry",
+            "a prototype is whole: its params come with its returns",
+        );
+    }
+    let Some(params) = params.as_array() else {
+        f.add(
+            format!("{at}.params"),
+            "bad-entry",
+            "params is a list of {\"name\": ..., \"type\": ...}",
+        );
+        return;
+    };
+    let mut seen = BTreeSet::new();
+    for (k, p) in params.iter().enumerate() {
+        let here = format!("{at}.params[{k}]");
+        let Some(p) = p.as_object() else {
+            f.add(
+                &here,
+                "bad-entry",
+                "a parameter is {\"name\": ..., \"type\": ...}",
+            );
+            continue;
+        };
+        f.unknown_keys(&here, p, PARAM_KEYS, "a parameter");
+        let ty = p.get("type").and_then(Value::as_str);
+        if !ty.is_some_and(|t| is_type_spelling(t) && t.trim() != "void") {
+            f.add(
+                format!("{here}.type"),
+                "bad-type",
+                format!(
+                    "{} is not a parameter's type as names/ spells one: `int32_t`, `char *`",
+                    p.get("type").unwrap_or(&Value::Null)
+                ),
+            );
+        }
+        if let Some(name) = f.name(&here, p) {
+            if !seen.insert(name.clone()) {
+                f.add(&here, "duplicate", format!("{name} names two parameters"));
+            }
+        }
     }
 }
 

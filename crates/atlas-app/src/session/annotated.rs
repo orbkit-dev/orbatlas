@@ -104,6 +104,27 @@ impl Session {
         self.shown_annotations()?.set_label(address, name)
     }
 
+    /// The prototype a person gave the unexported function start at `address` of the image shown
+    /// (ATL-39).
+    pub fn prototype(&self, address: u64) -> Option<atlas_choices::annotations::Prototype> {
+        let f = self.shown_file()?;
+        f.annotations().ok()?;
+        f.prototype(address)
+    }
+
+    /// The unexported function at `address` of the image shown given `prototype` with its
+    /// `source`, in its annotations (ATL-39); `None` takes it away. Held to check's rules as it is
+    /// typed; refused where the function has no name, which the prototype rides on.
+    pub fn set_prototype(
+        &mut self,
+        address: u64,
+        prototype: Option<&atlas_choices::annotations::Prototype>,
+        source: Option<Value>,
+    ) -> Result<(), Refusal> {
+        self.shown_annotations()?
+            .set_prototype(address, prototype, source)
+    }
+
     /// A source a person typed for the name at `address`: like any typed name, it cites an address,
     /// a run or a commit (ps4-abi decision-18), by check's rule for a source.
     pub fn type_label_source(&mut self, address: u64, text: &str) -> Result<(), Refusal> {

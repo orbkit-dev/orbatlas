@@ -33,6 +33,7 @@ mod code;
 mod edits;
 mod findings;
 pub mod global_names;
+pub mod internal;
 mod list_and_jumps;
 mod saving;
 mod source_form;
@@ -515,6 +516,10 @@ pub struct TokenMenu {
     /// For a global: the names its `take` items take, in their order (ATL-29).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<global_names::NameProposal>,
+    /// For an unexported function, called, passed or shown (ATL-39): its address and the names
+    /// its `take` items take, in their order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named: Vec<(u64, internal::InternalName)>,
 }
 
 /// One thing a token offers: what the page does for it (`customize`, `value`, `uses`, `copy`,

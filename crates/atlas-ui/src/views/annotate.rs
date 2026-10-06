@@ -7,8 +7,8 @@
 use egui::{Id, RichText, Ui};
 
 use atlas_api::{
-    Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, LocalId, MergedValue, Part, Refusal,
-    Revision,
+    Atlas, Command, CustomizeForm, Edit, FormFor, FunctionId, Internal, InternalPrototype, LocalId,
+    MergedValue, Param, Part, Refusal, Revision,
 };
 
 use super::customize::Outcome;
@@ -184,14 +184,23 @@ pub fn unexported(f: &FunctionId) -> Option<u64> {
     u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
 }
 
-/// Name this function: a name for the unexported start `address` a call of the function shown
-/// leads to, keyed in annotations/ by its address in that function's image.
+/// Name this function: a name for an unexported start, a call of the function shown leads to or
+/// the function shown itself, keyed in annotations/ by its address in that function's image, and
+/// its prototype (ATL-39): a return type and parameters, each a type and a name. The names its
+/// code's facts propose are offered beside, each taken with Take, saying its fact.
 pub struct LabelDialog {
     /// The function shown, whose image the start is in.
     pub function: FunctionId,
     pub address: u64,
     pub against: Revision,
     pub name: String,
+    pub returns: String,
+    /// Each parameter's type and name.
+    pub params: Vec<(String, String)>,
+    /// The prototype annotations/ held when the dialog was filled: what an edit of it is told
+    /// from.
+    pub was: Option<InternalPrototype>,
+    filled: bool,
     pub source: SourceChoice,
     pub refusal: Option<Refusal>,
 }
@@ -210,8 +219,64 @@ impl LabelDialog {
             address,
             against,
             name: String::new(),
+            returns: String::new(),
+            params: Vec::new(),
+            was: None,
+            filled: false,
             source,
             refusal: None,
+        }
+    }
+
+    /// The unexported function itself, `fn_<address>` of the library shown.
+    pub fn internal_id(&self) -> FunctionId {
+        FunctionId {
+            library: self.function.library.clone(),
+            function: format!("fn_{:x}", self.address),
+        }
+    }
+
+    /// Its fields filled from what annotations/ holds, once, when the answer comes; fields typed
+    /// in before it came are kept.
+    fn fill(&mut self, i: &Internal) {
+        if self.filled {
+            return;
+        }
+        self.filled = true;
+        self.was = i.prototype.clone();
+        let touched = !self.name.is_empty() || !self.returns.is_empty() || !self.params.is_empty();
+        if touched {
+            return;
+        }
+        self.name = i.name.clone().unwrap_or_default();
+        if let Some(p) = &i.prototype {
+            self.returns = p.returns.clone();
+            self.params = p
+                .params
+                .iter()
+                .map(|q| (q.ty.clone(), q.name.clone()))
+                .collect();
+        }
+    }
+
+    /// The prototype the edit carries: `None` where the fields say what annotations/ holds.
+    pub fn prototype(&self) -> Option<InternalPrototype> {
+        let typed = InternalPrototype {
+            returns: self.returns.trim().to_string(),
+            params: self
+                .params
+                .iter()
+                .map(|(ty, name)| Param {
+                    ty: ty.trim().to_string(),
+                    name: name.trim().to_string(),
+                })
+                .collect(),
+        };
+        let empty = typed.returns.is_empty() && typed.params.is_empty();
+        match &self.was {
+            None if empty => None,
+            Some(w) if *w == typed => None,
+            _ => Some(typed),
         }
     }
 
@@ -222,6 +287,10 @@ impl LabelDialog {
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
+        let internal = atlas.internal(atlas.revision(), &self.internal_id());
+        if let Ok(i) = &internal {
+            self.fill(i);
+        }
         let about = format!("fn_{:x} · annotations/, this image only", self.address);
         let r = dialog(
             ctx,
@@ -229,11 +298,15 @@ impl LabelDialog {
             Id::new("name-this-function"),
             "Name this function",
             &about,
-            480.0,
+            520.0,
             |ui| {
+                let callers = match &internal {
+                    Ok(i) => format!(", {} site(s) of the image call it", i.callers),
+                    Err(_) => String::new(),
+                };
                 ui.label(
                     RichText::new(format!(
-                        "a start at {:#x} the image does not export",
+                        "a start at {:#x} the image does not export{callers}",
                         self.address
                     ))
                     .size(t.small)
@@ -244,9 +317,72 @@ impl LabelDialog {
                     field(ui, "name", &mut self.name, "label-name");
                 });
                 refused(ui, t, &self.refusal, Some("name"));
+                let mut out = Outcome::Open;
+                // The names its code's facts propose, each taken in one edit.
+                if let Ok(i) = &internal {
+                    for n in &i.names {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button(format!("Take {}", n.name)).clicked() {
+                                out = self.take(atlas, n.edit.clone());
+                            }
+                            ui.label(RichText::new(&n.fact).size(t.small).color(t.dim));
+                        });
+                    }
+                }
+                ui.separator();
+                ui.label(
+                    RichText::new("prototype · this image only, no header's")
+                        .size(t.small)
+                        .color(t.muted),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("returns").color(t.muted));
+                    field(ui, "returns", &mut self.returns, "label-returns");
+                });
+                let mut remove = None;
+                for (k, (ty, name)) in self.params.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{}", k + 1)).color(t.muted));
+                        ui.scope(|ui| {
+                            ui.set_max_width(200.0);
+                            field(
+                                ui,
+                                &format!("parameter {} type", k + 1),
+                                ty,
+                                &format!("label-param-type-{k}"),
+                            );
+                        });
+                        ui.scope(|ui| {
+                            ui.set_max_width(160.0);
+                            field(
+                                ui,
+                                &format!("parameter {} name", k + 1),
+                                name,
+                                &format!("label-param-name-{k}"),
+                            );
+                        });
+                        if ui.small_button("remove").clicked() {
+                            remove = Some(k);
+                        }
+                    });
+                }
+                if let Some(k) = remove {
+                    self.params.remove(k);
+                }
+                let ceiling = internal.as_ref().ok().and_then(|i| i.ceiling);
+                let room = ceiling.is_none_or(|c| self.params.len() < c as usize);
+                if ui
+                    .add_enabled(room, egui::Button::new("+ parameter"))
+                    .clicked()
+                {
+                    self.params.push((String::new(), String::new()));
+                }
+                if let Ok(i) = &internal {
+                    ui.label(RichText::new(&i.measured).size(t.small).color(t.dim));
+                }
+                refused(ui, t, &self.refusal, Some("prototype"));
                 self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 refused(ui, t, &self.refusal, None);
-                let mut out = Outcome::Open;
                 ui.horizontal(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
                         .fill(t.green);
@@ -267,6 +403,20 @@ impl LabelDialog {
         }
     }
 
+    /// A name proposed, taken as its own edit.
+    fn take(&mut self, atlas: &mut dyn Atlas, edit: Edit) -> Outcome {
+        match run(atlas, self.against, edit) {
+            Ok(m) => Outcome::Applied(m),
+            Err(r) => {
+                if let Refusal::Stale { now } = r {
+                    self.against = now;
+                }
+                self.refusal = Some(r);
+                Outcome::Open
+            }
+        }
+    }
+
     fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
         let source = match self.source.source() {
             Ok((s, _)) => s,
@@ -280,16 +430,8 @@ impl LabelDialog {
             address: self.address,
             name: self.name.trim().to_string(),
             source,
+            prototype: self.prototype(),
         };
-        match run(atlas, self.against, edit) {
-            Ok(m) => Outcome::Applied(m),
-            Err(r) => {
-                if let Refusal::Stale { now } = r {
-                    self.against = now;
-                }
-                self.refusal = Some(r);
-                Outcome::Open
-            }
-        }
+        self.take(atlas, edit)
     }
 }

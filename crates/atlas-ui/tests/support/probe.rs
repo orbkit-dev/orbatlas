@@ -130,6 +130,7 @@ impl Atlas for Probe {
         global_proposal(at: Revision, t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(at: Revision, t: &atlas_api::TypeAt) -> Result<atlas_api::TypeCard, Refusal>;
         summary(at: Revision, f: &FunctionId) -> Result<atlas_api::Summary, Refusal>;
+        internal(at: Revision, f: &FunctionId) -> Result<atlas_api::Internal, Refusal>;
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {

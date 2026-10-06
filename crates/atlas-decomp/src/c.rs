@@ -87,6 +87,9 @@ pub enum Said {
     /// FreeBSD's page's prototype of an import from libc itself, which nothing measures, so
     /// nothing checks it (ps4-abi ABI-162). The prototype and where from.
     LibcUnchecked(String),
+    /// A person's prototype of an unexported function, from the image's annotations/ (ATL-39,
+    /// decision-38).
+    Annotations,
     /// Ghidra's guess, and why we told it nothing.
     Guess(String),
     /// A data object's name (ATL-16): whether a name was found for its NID (a person's in names/,
@@ -102,6 +105,7 @@ impl Said {
             Said::Names | Said::FreeBsd(_) | Said::Libc(_) => '●',
             Said::Measured => '◐',
             Said::Uncorroborated(_) => '◌',
+            Said::Annotations => PERSON_MARK,
             Said::LibcUnchecked(_) => '◑',
             Said::Guess(_) | Said::Object { named: false, .. } => '○',
             Said::Object { named: true, .. } => '●',
@@ -120,6 +124,9 @@ impl Said {
             Said::Libc(words) | Said::LibcUnchecked(words) | Said::Object { words, .. } => {
                 words.clone()
             }
+            Said::Annotations => {
+                "a person's, from annotations/ (decision-38): this image only, no header's".into()
+            }
             Said::Guess(why) => format!("Ghidra's guess ({why})"),
         }
     }
@@ -137,6 +144,7 @@ impl Said {
             Said::Uncorroborated(_) => "uncorroborated",
             Said::Libc(_) => "libc",
             Said::LibcUnchecked(_) => "libc_unchecked",
+            Said::Annotations => "annotations",
             Said::Guess(_) => "guess",
             Said::Object { .. } => "object",
         }
@@ -153,6 +161,10 @@ impl Said {
                 from: FactFrom::Measured,
                 ..
             } => Said::Measured,
+            Prototype::Ours {
+                from: FactFrom::Annotations,
+                ..
+            } => Said::Annotations,
             // ps4-abi ABI-131: FreeBSD's prototype through a proven thin wrapper, ours as the syscall's
             // is only where an export corroborates the number (ps4-abi decision-28).
             Prototype::Wrapper {

@@ -106,6 +106,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("token.uses", "Show every use", Menu::Token),
     def("token.value", "Name this value only", Menu::Token),
     def("token.global", "Name the global…", Menu::Token),
+    // ATL-39: the function shown, or the unexported function the token is, named and typed.
+    def("token.name", "Rename…", Menu::Token),
     def("store.add-firmware", "Add firmware…", Menu::Store),
     def("store.add-title", "Add title…", Menu::Store),
     def("library.measure", "Measure…", Menu::Library),
@@ -140,6 +142,7 @@ pub fn command_action(id: &str) -> Option<Action> {
         "token.uses" => Action::Uses,
         "token.value" => Action::Value,
         "token.global" => Action::Global,
+        "token.name" => Action::Name,
         _ => return None,
     })
 }

@@ -354,6 +354,17 @@ impl AtlasUi {
             "view.preview" => self.previewer.is_some(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
+            // ATL-39: the token's function, else the unexported function shown.
+            "token.name" => {
+                self.code
+                    .offers(self.atlas.as_ref(), &self.sel)
+                    .contains(&atlas_api::Action::Name)
+                    || self
+                        .sel
+                        .function
+                        .as_ref()
+                        .is_some_and(|f| views::annotate::unexported(f).is_some())
+            }
             "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
                 self.sel.function.is_some()
             }
@@ -510,6 +521,11 @@ impl AtlasUi {
             "go.open" => self
                 .code
                 .open_menu_at_selection(self.atlas.as_ref(), &self.sel),
+            "token.name" => {
+                self.show_tab(Tab::Code);
+                self.code
+                    .rename(self.atlas.as_mut(), &mut self.sel, ctx, &mut self.status);
+            }
             id => {
                 if let Some(tab) = Tab::ALL.into_iter().find(|t| t.command() == id) {
                     self.show_tab(tab);

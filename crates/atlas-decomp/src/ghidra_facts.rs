@@ -230,6 +230,10 @@ impl Prototype {
     /// What the printed C's comment says of it.
     pub fn said(&self) -> String {
         match self {
+            Prototype::Ours {
+                from: From::Annotations,
+                ..
+            } => format!("prototype: a person's, from {}", From::Annotations.word()),
             Prototype::Ours { from, .. } => format!("prototype: ours, from {}", from.word()),
             Prototype::Wrapper {
                 nr,
@@ -354,6 +358,9 @@ pub enum From {
     NamesPending,
     /// Decision-14: the measurement alone.
     Measured,
+    /// A person's prototype of an unexported function, in the image's annotations/ (ATL-39,
+    /// decision-38): this image only, and no header's.
+    Annotations,
 }
 
 impl From {
@@ -364,6 +371,7 @@ impl From {
                 "names/, as written (the header declares it () until its arity is exact)"
             }
             From::Measured => "measured/ (decision-14)",
+            From::Annotations => "annotations/ (decision-38), this image only",
         }
     }
 }
@@ -445,6 +453,7 @@ mod prototypes;
 mod readings;
 mod structures;
 mod syscalls;
+pub use atlas_choices::annotations::Prototype as Annotated;
 pub use atlas_choices::described::*;
 pub use declarations::*;
 pub use facts::*;

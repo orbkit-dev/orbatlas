@@ -247,6 +247,45 @@ impl File {
         })
     }
 
+    /// The prototype a person gave the unexported function at `address` (ATL-39).
+    pub fn prototype(&self, address: u64) -> Option<core::Prototype> {
+        let i = self.label_index(address)?;
+        self.list("functions")[i]
+            .as_object()
+            .and_then(core::Prototype::of)
+    }
+
+    /// The unexported function at `address` given `prototype`, backed by `source` (ATL-39);
+    /// `None` takes its prototype away. A prototype rides on the function's name: refused where it
+    /// has none.
+    pub fn set_prototype(
+        &mut self,
+        address: u64,
+        prototype: Option<&core::Prototype>,
+        source: Option<Value>,
+    ) -> Result<(), Refusal> {
+        let i = self.label_index(address).ok_or_else(|| {
+            Refusal(format!(
+                "fn_{address:x} has no name: a prototype rides on its name, so name it first"
+            ))
+        })?;
+        self.checked(|f| match f.list_mut("functions")?.get_mut(i) {
+            Some(Value::Object(l)) => {
+                l.remove("returns");
+                l.remove("params");
+                crate::unsource(l, &[json!("prototype")]);
+                if let Some(p) = prototype {
+                    l.extend(p.keys());
+                    if let Some(s) = source {
+                        crate::put_source(l, s);
+                    }
+                }
+                Ok(())
+            }
+            _ => Err(Refusal("that entry is not an object".into())),
+        })
+    }
+
     // --- locals ----------------------------------------------------------------------------------
 
     fn local_index(&self, function: u64, storage: Storage) -> Option<usize> {

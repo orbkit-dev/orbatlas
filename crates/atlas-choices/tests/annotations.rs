@@ -500,3 +500,78 @@ fn a_scalar_global_is_one_value_every_access_begins_at() {
     let g = a.global_at(tiny_state()).expect("the scalar");
     assert!(g.scalar && g.structure == "gTinyStateStart" && g.fields.is_empty());
 }
+
+/// ATL-39: an unexported function's prototype rides on its entry: a return type and parameters,
+/// each a type as names/ spells one and a C identifier, read back as the decompiler is told it.
+/// Each refusal is planted in the file the check accepts, which is its control; and a prototype
+/// in a file for another image applies no more than its names.
+#[test]
+fn an_unexported_function_s_prototype_is_read_and_checked() {
+    let mut doc = good();
+    entry(&mut doc, "functions", 0)["returns"] = json!("int32_t");
+    entry(&mut doc, "functions", 0)["params"] =
+        json!([{"name": "session", "type": "void *"}, {"name": "flags", "type": "uint32_t"}]);
+    assert_eq!(Vec::<(String, &str)>::new(), codes(&doc));
+    let text = write(&doc, &annotations::default_preamble("libSceIme"));
+    let back = read(&text).expect("reads back");
+    let a = annotations::Annotations::of(&back);
+    let p = a.prototypes.get(&0x7ab0).expect("a prototype");
+    assert_eq!(
+        "int32_t ime_helper(void *session, uint32_t flags)",
+        p.declared("ime_helper")
+    );
+    let void = annotations::Prototype {
+        returns: "void".into(),
+        params: vec![],
+    };
+    assert_eq!("void f(void)", void.declared("f"));
+    // The control: an entry with a name alone has no prototype.
+    assert!(annotations::Annotations::of(&good()).prototypes.is_empty());
+
+    for (plant, code, at) in [
+        (
+            json!({"returns": "int ("}),
+            "bad-type",
+            "functions[0].returns",
+        ),
+        (
+            json!({"params": [{"name": "x", "type": "int"}]}),
+            "bad-entry",
+            "functions[0].params",
+        ),
+        (
+            json!({"returns": "int", "params": [{"name": "1x", "type": "int"}]}),
+            "bad-name",
+            "functions[0].params[0]",
+        ),
+        (
+            json!({"returns": "int", "params": [{"name": "x", "type": "void"}]}),
+            "bad-type",
+            "functions[0].params[0].type",
+        ),
+        (
+            json!({"returns": "int", "params": [{"name": "x", "type": "int"}, {"name": "x", "type": "char *"}]}),
+            "duplicate",
+            "functions[0].params[1]",
+        ),
+        (
+            json!({"returns": "int", "params": [{"name": "x", "type": "int", "doc": "d"}]}),
+            "unknown-key",
+            "functions[0].params[0].doc",
+        ),
+    ] {
+        let mut bad = good();
+        for (k, v) in plant.as_object().expect("an object") {
+            entry(&mut bad, "functions", 0)[k] = v.clone();
+        }
+        reject(&bad, code, at);
+    }
+
+    // decision-38: another image's file applies nothing, a prototype no more than a name.
+    doc["image"]["sha256"] = json!("0".repeat(64));
+    let sha = measured()["image"]["sha256"]
+        .as_str()
+        .expect("a sha")
+        .to_string();
+    assert!(annotations::for_image(&doc, &sha).is_err());
+}

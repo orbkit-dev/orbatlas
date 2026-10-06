@@ -569,7 +569,8 @@
     "trials": [],
     "globals": [],
     "types": [],
-    "summaries": []
+    "summaries": [],
+    "internals": []
   },
   "jobs": [
     [
