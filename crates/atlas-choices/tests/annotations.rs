@@ -798,3 +798,82 @@ fn a_field_s_type_gives_its_size() {
         .any(|(a, c)| *c == "bad-size" && a.contains("fields[0].type")));
     assert!(!codes("int").iter().any(|(_, c)| *c == "bad-size"));
 }
+
+/// ATL-45: several register definitions of one function may share a name (one variable a person
+/// split out) when they share a type; a stack slot's ranges (`from`, `to`) name it between them,
+/// read back as the local's range, the whole slot's entry beside them. Each planted against the
+/// good file: two types under one name, a register's `from`, a range backwards or half-given, two
+/// ranges of one slot overlapping, and a range sharing a register's name.
+#[test]
+fn a_split_shares_a_name_and_a_slot_is_named_by_its_ranges() {
+    let with = |extra: Vec<Value>| {
+        let mut doc = good();
+        doc["locals"].as_array_mut().expect("a list").extend(extra);
+        doc
+    };
+    let value = |at: &str, name: &str, ty: Option<&str>| {
+        let mut v = json!({"function": UNEXPORTED, "register": "RAX", "at": at, "name": name,
+                           "sources": [source(&["name", "type"])]});
+        if let Some(t) = ty {
+            v["type"] = json!(t);
+        }
+        v
+    };
+    let range = |from: &str, to: &str, name: &str| {
+        json!({"function": UNEXPORTED, "stack": "-0x40", "from": from, "to": to, "name": name,
+               "type": "uint64_t", "sources": [source(&["name", "type"])]})
+    };
+    // Shared by two definitions of one type: one variable.
+    let doc = with(vec![
+        value("0x7ad0", "progname", Some("const char *")),
+        value("0x7ae0", "progname", Some("const char *")),
+        range("0x7ab4", "0x7ac0", "mib_len"),
+        range("0x7ac4", "0x7ad8", "dmem_info"),
+    ]);
+    assert_eq!(Vec::<(String, &str)>::new(), codes(&doc));
+    let a = annotations::Annotations::of(&doc);
+    let ranges: Vec<_> = a.locals.iter().filter_map(|l| l.range).collect();
+    assert_eq!(vec![(0x7ab4, 0x7ac0), (0x7ac4, 0x7ad8)], ranges);
+    let text = write(&doc, &annotations::default_preamble("libSceIme"));
+    assert_eq!(codes(&doc), codes(&read(&text).expect("reads back")));
+
+    reject(
+        &with(vec![
+            value("0x7ad0", "progname", Some("const char *")),
+            value("0x7ae0", "progname", Some("int")),
+        ]),
+        "duplicate",
+        "locals[3]",
+    );
+    let mut doc = with(vec![value("0x7ad0", "progname", None)]);
+    entry(&mut doc, "locals", 2)["from"] = json!("0x7ad0");
+    entry(&mut doc, "locals", 2)["to"] = json!("0x7ae0");
+    reject(&doc, "bad-range", "locals[2]");
+    reject(
+        &with(vec![range("0x7ac0", "0x7ab4", "back")]),
+        "bad-range",
+        "locals[2]",
+    );
+    let mut doc = with(vec![range("0x7ab4", "0x7ac0", "half")]);
+    entry(&mut doc, "locals", 2)
+        .as_object_mut()
+        .expect("an object")
+        .remove("to");
+    reject(&doc, "bad-range", "locals[2]");
+    reject(
+        &with(vec![
+            range("0x7ab4", "0x7ac0", "mib_len"),
+            range("0x7abc", "0x7ad8", "dmem_info"),
+        ]),
+        "overlap",
+        "locals[3]",
+    );
+    reject(
+        &with(vec![
+            value("0x7ad0", "shared", None),
+            range("0x7ab4", "0x7ac0", "shared"),
+        ]),
+        "duplicate",
+        "locals[3]",
+    );
+}

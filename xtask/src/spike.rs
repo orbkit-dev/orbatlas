@@ -155,6 +155,7 @@ fn record(locator: &atlas_app::commands::Locator, commit: &str) -> Result<Record
     let plan = crate::record::Plan {
         library: LIBRARY.into(),
         whole: whole.clone(),
+        callees_of: Vec::new(),
         recorded_from: format!(
             "atlas-app over the reference data at {} and the owner's store (`cargo xtask \
              record-spike`): {}",
@@ -802,7 +803,8 @@ fn see_also_plans(r: &Recording) -> Vec<Plan> {
     plans
 }
 
-/// ATL-2.4: each value of the first function's merged variables named alone; a structure of its
+/// ATL-2.4: each value of the first function's merged variables named alone (and split out,
+/// ATL-45); a structure of its
 /// image, and its first local typed as it; its first local with the first source its form in
 /// annotations/ offers; the structure over the first global the functions read, and its field.
 fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Vec<Plan>, String> {
@@ -831,6 +833,17 @@ fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Ve
             function: function.clone(),
             storage: storage.clone(),
             name: typed::value(k),
+            source: pick.clone(),
+        }));
+        // ATL-45: the same value split out, named and typed.
+        plans.push(plan(Edit::SplitLocal {
+            function: function.clone(),
+            parts: vec![atlas_api::SplitPart {
+                storage: storage.clone(),
+                range: None,
+                name: typed::split(k),
+                ty: Some(typed::SPLIT_TYPES[0].into()),
+            }],
             source: pick,
         }));
     }

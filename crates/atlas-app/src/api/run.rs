@@ -67,6 +67,17 @@ impl App {
                     .map(|c| c.committed.message)
                     .map_err(field_refused)
             }),
+            Req::SplitLocal {
+                lib,
+                nid,
+                parts,
+                source,
+            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+                let SourceWith::Pick(pick) = with else {
+                    return Err(refused("a split is written with its source"));
+                };
+                wb.split_local(shown, parts, pick).map_err(field_refused)
+            }),
             Req::Label {
                 lib,
                 nid,

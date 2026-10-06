@@ -154,6 +154,7 @@ fn constants(addresses: Vec<u64>, texts: &[String]) -> atlas_decomp::c::CLine {
                 field: None,
                 passed: None,
                 reading: None,
+                display: None,
             })
             .collect(),
         calls: Vec::new(),

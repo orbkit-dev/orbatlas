@@ -50,6 +50,10 @@ pub const TINY_PASSES: &str = "sceTinyPassesFunction";
 /// size it kept, and the functions the init calls by libc's names.
 pub const TINY_DEVICE: &str = "sceTinyDeviceSize";
 pub const TINY_DEVICE_CALLS: [&str; 5] = ["open", "snprintf", "ioctl", "exit", "pthread_once"];
+/// ATL-45: the export whose C merges two values of one register into one variable, and the one
+/// whose stack slot holds two things one after the other, its address passed to calls.
+pub const TINY_SPLIT_REGISTER: &str = "sceTinySplitsRegister";
+pub const TINY_SPLIT_SLOT: &str = "sceTinySplitsSlot";
 /// The second library, importing tiny's exports.
 pub const TINY_CALLER: &str = "libSceTinyCaller";
 /// tiny.c's module again as a library nothing measures, and a measured caller importing from it.
@@ -104,6 +108,8 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_PASSES_FUNCTION".into(),
             // ATL-29, ATL-30: an init function run by pthread_once, as libkernel's fn_16ff0.
             "-DTINY_DEVICE".into(),
+            // ATL-45: a register and a stack slot reused, for the split.
+            "-DTINY_SPLIT".into(),
             "-fasynchronous-unwind-tables".into(),
             "-Wl,--eh-frame-hdr".into(),
             sym("A", "fnTwoArgs"),
@@ -124,6 +130,8 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             TINY_DEVICE_CALLS[2],
             TINY_DEVICE_CALLS[3],
             TINY_DEVICE_CALLS[4],
+            TINY_SPLIT_REGISTER,
+            TINY_SPLIT_SLOT,
         ],
     )
 }

@@ -127,6 +127,7 @@ impl Atlas for Probe {
         listing_menu(at: Revision, t: &TokenAt) -> Result<TokenMenu, Refusal>;
         follow(at: Revision, v: View, c: &CallAt) -> Result<Followed, Refusal>;
         trial(at: Revision, a: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
+        split_panel(at: Revision, l: &LocalId) -> Result<atlas_api::SplitPanel, Refusal>;
         global_proposal(at: Revision, t: &TokenAt) -> Result<GlobalProposal, Refusal>;
         type_card(at: Revision, t: &atlas_api::TypeAt) -> Result<atlas_api::TypeCard, Refusal>;
         summary(at: Revision, f: &FunctionId) -> Result<atlas_api::Summary, Refusal>;

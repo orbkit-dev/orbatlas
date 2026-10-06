@@ -616,6 +616,34 @@ impl Workbench {
                             "v",
                         ));
                     }
+                    // ATL-45: its split panel, and a split at this value; a stack slot's address
+                    // is taken, so it is split by its ranges, by the display.
+                    items.push(item(
+                        "split",
+                        "Split…",
+                        "its definitions and uses, or its ranges, from the instructions".into(),
+                        "",
+                    ));
+                    let here = match storage {
+                        Storage::Register { .. } => {
+                            "this value a variable of its own from here on: \
+                                                     decomp's symbol from its first use"
+                                .to_string()
+                        }
+                        Storage::Stack { .. } => {
+                            let taken = self
+                                .split_panel(shown, storage)
+                                .map(|(p, _)| {
+                                    p.taken
+                                        .iter()
+                                        .map(|u| format!("{} at {:#x}", u.what, u.at))
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_default();
+                            format!("refused: {}", super::split::split_refused(&t.text, &taken))
+                        }
+                    };
+                    items.push(item("split_here", "Split here", here, ""));
                     items.push(item(
                         "uses",
                         "Show every use",
@@ -655,12 +683,12 @@ impl Workbench {
                                 there before the first decompile (ABI-166)"
                             .into(),
                     };
-                    return Ok(menu(
-                        "local",
-                        format!("{} · a local, {storage}", t.text),
-                        items,
-                        Some(local),
-                    ));
+                    // ATL-45: a name the display gives says so.
+                    let head = match &t.display {
+                        Some(words) => format!("{} · a local, {storage} · {words}", t.text),
+                        None => format!("{} · a local, {storage}", t.text),
+                    };
+                    return Ok(menu("local", head, items, Some(local)));
                 }
                 if t.global.is_some() {
                     // ATL-16: an object exported or imported is named by its NID in names/; any

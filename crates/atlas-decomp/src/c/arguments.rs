@@ -36,16 +36,23 @@ impl Frame {
 /// function and the argument's position. Arguments are counted across the lines decomp wraps a
 /// call over; an argument that is an expression, a cast or a call holds no constant.
 pub(super) fn constant_arguments(lines: &[CLine]) -> Vec<(At, String, usize)> {
+    whole_arguments(lines)
+        .into_iter()
+        .filter(|(at, _, _)| lines[at.0].tokens[at.1].kind == TokenKind::Constant)
+        .collect()
+}
+
+/// Every token the C passes as a whole argument to a function it calls by name, of any kind (a
+/// constant, a variable): the token, the function and the argument's position (ATL-45).
+pub(crate) fn whole_arguments(lines: &[CLine]) -> Vec<(At, String, usize)> {
     let mut out = Vec::new();
     let mut stack: Vec<Frame> = Vec::new();
     let mut callee: Option<String> = None;
-    let finish = |f: &Frame, lines: &[CLine], out: &mut Vec<(At, String, usize)>| {
+    let finish = |f: &Frame, _: &[CLine], out: &mut Vec<(At, String, usize)>| {
         let (Some(name), Some([at])) = (&f.callee, f.argument.as_deref()) else {
             return;
         };
-        if lines[at.0].tokens[at.1].kind == TokenKind::Constant {
-            out.push((*at, name.clone(), f.position));
-        }
+        out.push((*at, name.clone(), f.position));
     };
     for (li, line) in lines.iter().enumerate() {
         for (ti, t) in line.tokens.iter().enumerate() {

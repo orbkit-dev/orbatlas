@@ -37,7 +37,7 @@ const FUNCTION_KEYS: &[&str] = &["address", "name", "returns", "params", "source
 /// A parameter of an unexported function's prototype (ATL-39).
 const PARAM_KEYS: &[&str] = &["name", "type"];
 const LOCAL_KEYS: &[&str] = &[
-    "function", "register", "at", "stack", "name", "type", "sources", "note",
+    "function", "register", "at", "stack", "from", "to", "name", "type", "sources", "note",
 ];
 /// A global: a scalar (`name`, `type`?, `at`, `size`), or an instance of a structure of the file
 /// (`name`, `type`, `at`, `count`?, ATL-40). `structure` and `fields` are today's inline form's,
@@ -227,12 +227,26 @@ impl<'de> serde::Deserialize<'de> for Storage {
 // --- what a file says, read ----------------------------------------------------------------------
 
 /// A local's name, and its type as names/ spells types, where the person gave one.
+///
+/// ATL-45: several register locals of one function may share a name, each a definition of the
+/// one variable a person split out; and a stack slot's `range` (`from`, `to`: the first and the
+/// last instruction of it, inclusive) names the slot between them only, for the display: decomp
+/// is never told a range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
     pub function: u64,
     pub storage: Storage,
     pub name: String,
     pub ty: Option<String>,
+    pub range: Option<(u64, u64)>,
+}
+
+impl Local {
+    /// The range of a stack slot an entry names (ATL-45): `from` and `to`, where it gives both.
+    pub fn range_of(entry: &Map<String, Value>) -> Option<(u64, u64)> {
+        let at = |k: &str| entry.get(k).and_then(Value::as_str).and_then(parse_address);
+        Some((at("from")?, at("to")?))
+    }
 }
 
 /// A field of a global structure: its offset from the structure's first byte, its size, its name,
@@ -435,6 +449,7 @@ impl Annotations {
                     storage: Storage::of(o).ok()?,
                     name: o.get("name")?.as_str()?.to_string(),
                     ty: o.get("type").and_then(Value::as_str).map(str::to_string),
+                    range: Local::range_of(o),
                 })
             })
             .collect();
@@ -778,10 +793,15 @@ fn order(section: &str, v: &Value) -> (u64, Option<Storage>, String) {
     match section {
         "functions" => (at("address"), None, String::new()),
         "structures" => (0, None, v["name"].as_str().unwrap_or("").to_string()),
+        // ATL-45: a slot's ranges in the order of their first instruction.
         "locals" => (
             at("function"),
             v.as_object().and_then(|o| Storage::of(o).ok()),
-            v["name"].as_str().unwrap_or("").to_string(),
+            format!(
+                "{:016x}{}",
+                at("from").min(u64::MAX - 1),
+                v["name"].as_str().unwrap_or("")
+            ),
         ),
         _ => (at("at"), None, String::new()),
     }
@@ -1120,7 +1140,10 @@ fn check_prototype(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
 
 fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
     let mut storages = BTreeSet::new();
-    let mut names_in = BTreeSet::new();
+    // ATL-45: per function and name, what kind of entry holds it, and its type: a name shared by
+    // several register values, or by several ranges of one stack slot, with one type, is one
+    // variable a person split out; any other repeat is two locals of one name.
+    let mut names_in: BTreeMap<(u64, String), (NameKind, Option<String>)> = BTreeMap::new();
     let structures: BTreeMap<String, u64> = Annotations::of(doc)
         .structures
         .into_iter()
@@ -1128,6 +1151,8 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
         .collect();
     // Per function, the stack range each typed local covers (ps4-abi ABI-166).
     let mut stack: BTreeMap<u64, Vec<(i64, i64, String)>> = BTreeMap::new();
+    // ATL-45: per function and slot, the instructions each range of it spans.
+    let mut spans: BTreeMap<(u64, i64), Vec<Span>> = BTreeMap::new();
     for (i, entry) in items(doc, "locals").iter().enumerate() {
         let at = format!("locals[{i}]");
         let Some(entry) = entry.as_object() else {
@@ -1147,8 +1172,9 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                 None
             }
         };
+        let range = check_range(f, &at, entry, storage);
         if let (Some(func), Some(s)) = (function, storage) {
-            if !storages.insert((func, s)) {
+            if !storages.insert((func, s, range.map(|r| r.0))) {
                 f.add(
                     &at,
                     "duplicate",
@@ -1156,17 +1182,37 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                 );
             }
         }
+        let ty = entry.get("type").and_then(Value::as_str);
         if let (Some(func), Some(name)) = (function, f.name(&at, entry)) {
-            if !names_in.insert((func, name.clone())) {
-                f.add(
+            let kind = match (storage, range) {
+                (Some(Storage::Register { .. }), _) => NameKind::Register,
+                (Some(Storage::Stack { offset }), Some(_)) => NameKind::Range(offset),
+                _ => NameKind::Other,
+            };
+            let typed = ty.map(|t| t.trim().to_string());
+            match names_in.get(&(func, name.clone())) {
+                None => {
+                    names_in.insert((func, name), (kind, typed));
+                }
+                Some((k, t)) if *k == kind && kind != NameKind::Other && *t == typed => {}
+                Some((k, t)) if *k == kind && kind != NameKind::Other => f.add(
+                    &at,
+                    "duplicate",
+                    format!(
+                        "{name} names two definitions of one variable of {func:#x} with two \
+                         types, {} and {}: one variable has one type",
+                        t.as_deref().unwrap_or("none"),
+                        typed.as_deref().unwrap_or("none")
+                    ),
+                ),
+                Some(_) => f.add(
                     &at,
                     "duplicate",
                     format!("{name} names two locals of {func:#x}"),
-                );
+                ),
             }
         }
         f.ty(&at, entry);
-        let ty = entry.get("type").and_then(Value::as_str);
         if let Some(t) = ty {
             let text = t.trim();
             let base = atlas_shared::types::array(text)
@@ -1182,8 +1228,29 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                 }
             }
         }
+        let name = entry.get("name").and_then(Value::as_str).unwrap_or("?");
+        // ATL-45: a slot's ranges are the display's, never decomp's: they overlap each other not.
+        if let (Some(func), Some(Storage::Stack { offset }), Some((from, to))) =
+            (function, storage, range)
+        {
+            let taken = spans.entry((func, offset)).or_default();
+            if let Some((_, _, other)) = taken.iter().find(|(a, b, _)| from <= *b && *a <= to) {
+                f.add(
+                    &at,
+                    "overlap",
+                    format!(
+                        "{name} ({from:#x} to {to:#x}) overlaps {other} on the slot at {} of \
+                         {func:#x}: an instruction of a slot belongs to one range",
+                        signed_hex(offset)
+                    ),
+                );
+            }
+            taken.push((from, to, name.to_string()));
+        }
         // ps4-abi ABI-166: two stack locals of one function that overlap give decomp no C at all.
-        if let (Some(func), Some(Storage::Stack { offset }), Some(t)) = (function, storage, ty) {
+        if let (Some(func), Some(Storage::Stack { offset }), Some(t), None) =
+            (function, storage, ty, range)
+        {
             let tagless: BTreeMap<String, u64> = structures
                 .iter()
                 .flat_map(|(n, s)| [(n.clone(), *s), (format!("struct {n}"), *s)])
@@ -1191,7 +1258,6 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
             if let Some(size) =
                 atlas_shared::types::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok())
             {
-                let name = entry.get("name").and_then(Value::as_str).unwrap_or("?");
                 let taken = stack.entry(func).or_default();
                 if let Some((_, _, other)) = taken
                     .iter()
@@ -1201,7 +1267,8 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                         &at,
                         "overlap",
                         format!(
-                            "{name} at {} ({size} bytes) overlaps {other} of {func:#x}: decomp gives                              no C for a function whose forced locals overlap",
+                            "{name} at {} ({size} bytes) overlaps {other} of {func:#x}: decomp gives \
+                             no C for a function whose forced locals overlap",
                             signed_hex(offset)
                         ),
                     );
@@ -1210,6 +1277,59 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
             }
         }
         f.sources(&at, "local", entry);
+    }
+}
+
+/// A range of a slot already named (ATL-45): its first and last instruction, and its name.
+type Span = (u64, u64, String);
+
+/// What holds a local's name (ATL-45): a register's value, a range of the stack slot at an offset,
+/// or a whole stack slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NameKind {
+    Register,
+    Range(i64),
+    Other,
+}
+
+/// A local entry's range (ATL-45): `from` and `to`, both instructions, `from` not after `to`, on a
+/// stack slot only. `None` where it names none, or a bad one (said).
+fn check_range(
+    f: &mut Faults,
+    at: &str,
+    entry: &Map<String, Value>,
+    storage: Option<Storage>,
+) -> Option<(u64, u64)> {
+    let (has_from, has_to) = (entry.contains_key("from"), entry.contains_key("to"));
+    if !has_from && !has_to {
+        return None;
+    }
+    if !matches!(storage, Some(Storage::Stack { .. })) {
+        f.add(
+            at,
+            "bad-range",
+            "`from` and `to` name a range of a stack slot: a register's value is keyed by `at`",
+        );
+        return None;
+    }
+    match Local::range_of(entry) {
+        Some((from, to)) if from <= to => Some((from, to)),
+        Some((from, to)) => {
+            f.add(
+                at,
+                "bad-range",
+                format!("the range starts at {from:#x}, after its end {to:#x}"),
+            );
+            None
+        }
+        None => {
+            f.add(
+                at,
+                "bad-range",
+                "a range names `from` and `to`, each the address of an instruction (\"0x…\")",
+            );
+            None
+        }
     }
 }
 

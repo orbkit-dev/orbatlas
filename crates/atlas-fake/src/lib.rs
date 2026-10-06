@@ -75,6 +75,14 @@ pub mod typed {
     pub fn value(k: usize) -> String {
         format!("atlas_value_{k}")
     }
+
+    /// ATL-45: the names and types the recorder splits a local into, its `k`th definition or
+    /// range each (the types of the first two, then none); and the name it gives every one at once.
+    pub fn split(k: usize) -> String {
+        format!("atlas_split_{k}")
+    }
+    pub const SPLIT_TYPES: [&str; 2] = ["int64_t", "uint64_t"];
+    pub const SPLIT_SHARED: &str = "atlas_split";
 }
 
 use std::path::{Path, PathBuf};
@@ -396,6 +404,22 @@ impl Fake {
                 name,
                 ..
             } => self.name_value(function, storage, name),
+            // ATL-45: the tokens a split names show the name; the C is not decompiled again.
+            Edit::SplitLocal { .. } => {
+                for (function, tokens, name) in self.recording.code_views.split(edit) {
+                    for c in &mut self.recording.c {
+                        if c.function != function {
+                            continue;
+                        }
+                        for (i, j) in &tokens {
+                            if let Some(t) = c.lines.get_mut(*i).and_then(|l| l.tokens.get_mut(*j))
+                            {
+                                t.text.clone_from(&name);
+                            }
+                        }
+                    }
+                }
+            }
             Edit::ImageStructure { function, name, .. } => {
                 for f in &mut self.recording.forms {
                     let ty = format!("struct {name}");
@@ -942,6 +966,11 @@ impl Atlas for Fake {
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
         self.recording.code_views.summary(function)
+    }
+
+    fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.split_panel(local)
     }
 
     fn internal(

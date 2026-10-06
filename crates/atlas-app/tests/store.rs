@@ -2446,3 +2446,247 @@ fn libkernels_once_word_is_named_from_pthread_once() {
         p.annotations
     );
 }
+
+// --- ATL-45 -------------------------------------------------------------------------------------
+
+/// fn_16ff0 (dmem_init) with its two MIB caches placed as trcmem_total and trcmem_avail, as ATL-40
+/// places them, its C read.
+fn dmem_init_placed(s: &Scratch) -> (Workbench, Shown) {
+    use atlas_app::workbench::Target;
+    let mut wb = libkernel_reading(s, false);
+    let at = wb.shown("libkernel", "fn_16ff0").expect("fn_16ff0 shows");
+    let lay = |wb: &mut Workbench, target: Target, text: &str| {
+        wb.commit_annotation(&at, target, text, &reading_at(0x17018))
+            .unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    };
+    lay(
+        &mut wb,
+        Target::Global {
+            at: 0x58040,
+            size: 0x38,
+        },
+        "SysctlMibCache",
+    );
+    for (offset, size, name) in [(0, 8, "name"), (8, 4, "count"), (0xc, 0x2c, "mib")] {
+        let field = Target::GlobalField {
+            at: 0x58040,
+            offset,
+            size,
+            part: Part::Name,
+        };
+        lay(&mut wb, field, name);
+    }
+    for (address, name) in [(0x58040, "trcmem_total"), (0x58078, "trcmem_avail")] {
+        wb.place_instance(&at, address, "SysctlMibCache", name, 1, &split_pick())
+            .expect(name);
+    }
+    (wb, at)
+}
+
+fn split_pick() -> serde_json::Map<String, serde_json::Value> {
+    match reading_at(0x16ff0) {
+        atlas_app::workbench::SourceWith::Pick(p) => p,
+        _ => unreachable!(),
+    }
+}
+
+/// ATL-45 on the console's own libkernel, dmem_init (fn_16ff0). The local passed to
+/// sysctlnametomib lists its definitions from the instructions: trcmem_total.name loaded at 0x17018
+/// and used as sysctlnametomib's first argument at 0x17070, trcmem_avail.name at 0x17094 used at
+/// 0x170ff, and _getprogname()'s results, the one at 0x170d2 given to fprintf. asStack_48 lists its
+/// ranges: a size_t (sysctlnametomib's size_t *), a char [32] (snprintf's buffer of 0x20) and a
+/// uint64_t (ioctl's _IOR, 8 bytes). Split in one edit (the sysctl names as sysctl_name, the
+/// programme names as progname, the ranges mib_len, dmem_path, dmem_info), the C declares progname
+/// (decomp's split), shows sysctl_name where decomp keeps the value in no register (display only),
+/// and each range by its name and declaration (display only); every line keeps its instructions.
+/// The control: before, the C has none of them.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn dmem_init_s_merged_local_and_its_slot_are_split() {
+    use atlas_choices::annotations::{Register, Storage};
+    let s = Scratch::new("split");
+    let (mut wb, at) = dmem_init_placed(&s);
+    let p = wb.decompile(&at).expect("the C");
+    let before: String = p.lines.iter().map(|l| l.text() + "\n").collect();
+    println!("{before}");
+    for name in [
+        "sysctl_name",
+        "progname =",
+        "mib_len",
+        "dmem_path",
+        "dmem_info",
+    ] {
+        assert!(!before.contains(name), "the control: {name}");
+    }
+    // The local passed as sysctlnametomib's first argument.
+    let storage = p
+        .lines
+        .iter()
+        .find_map(|l| {
+            let call = l.tokens.iter().position(|t| t.text == "sysctlnametomib")?;
+            l.tokens[call..].iter().find_map(|t| t.local)
+        })
+        .expect("sysctlnametomib's first argument is a local");
+    let started = Instant::now();
+    let (panel, _) = wb.split_panel(&at, storage).expect("its panel");
+    println!(
+        "ATL-45: the panel of {} read in {:?}",
+        panel.variable,
+        started.elapsed()
+    );
+    for d in &panel.definitions {
+        println!(
+            "  {:#x} <- {} ({}, key {:?}, decomp {})",
+            d.at, d.what, d.register, d.key, d.decomp
+        );
+        for u in &d.uses {
+            println!("      -> {:#x} {}", u.at, u.what);
+        }
+    }
+    let def = |at: u64| {
+        panel
+            .definitions
+            .iter()
+            .find(|d| d.at == at)
+            .unwrap_or_else(|| panic!("no definition at {at:#x}: {panel:#?}"))
+    };
+    let used = |d: &atlas_decomp::split::Definition, at: u64, what: &str| {
+        d.uses.iter().any(|u| u.at == at && u.what == what)
+    };
+    let total = def(0x17018);
+    assert_eq!(
+        ("R15", "trcmem_total.name"),
+        (total.register.as_str(), total.what.as_str())
+    );
+    assert!(used(total, 0x17070, "sysctlnametomib arg0"), "{total:?}");
+    assert!(!total.decomp, "decomp keeps it in no register: {total:?}");
+    let avail = def(0x17094);
+    assert_eq!("trcmem_avail.name", avail.what);
+    assert!(used(avail, 0x170ff, "sysctlnametomib arg0"), "{avail:?}");
+    let progname = def(0x170d2);
+    assert_eq!("_getprogname()", progname.what);
+    assert!(used(progname, 0x170ea, "fprintf arg2"), "{progname:?}");
+    assert!(progname.decomp, "{progname:?}");
+
+    let slot = Storage::Stack { offset: -0x48 };
+    let (ranges, _) = wb.split_panel(&at, slot).expect("asStack_48's panel");
+    for r in &ranges.ranges {
+        println!("  {:#x}..{:#x} {:?}", r.from, r.to, r.inferred);
+    }
+    let types: Vec<&str> = ranges
+        .ranges
+        .iter()
+        .map(|r| r.inferred.as_ref().map_or("", |(t, _)| t.as_str()))
+        .collect();
+    assert_eq!(
+        vec!["size_t", "char [32]", "uint64_t"],
+        types,
+        "{ranges:#?}"
+    );
+
+    // The split, one edit.
+    let mut parts = Vec::new();
+    let mut keys = Vec::new();
+    for d in &panel.definitions {
+        let Some(k) = d.key else { continue };
+        let name = match d.what.as_str() {
+            "trcmem_total.name" | "trcmem_avail.name" => "sysctl_name",
+            "_getprogname()" => "progname",
+            _ => continue,
+        };
+        if keys.contains(&k) {
+            continue;
+        }
+        keys.push(k);
+        parts.push(atlas_app::annotations::SplitPart {
+            storage: k,
+            range: None,
+            name: name.into(),
+            ty: Some("const char *".into()),
+        });
+    }
+    for (r, (name, ty)) in ranges.ranges.iter().zip([
+        ("mib_len", "size_t"),
+        ("dmem_path", "char [32]"),
+        ("dmem_info", "uint64_t"),
+    ]) {
+        parts.push(atlas_app::annotations::SplitPart {
+            storage: slot,
+            range: Some((r.from, r.to)),
+            name: name.into(),
+            ty: Some(ty.into()),
+        });
+    }
+    let started = Instant::now();
+    let said = wb.split_local(&at, &parts, &split_pick()).expect("split");
+    let p2 = wb.decompile(&at).expect("the C after");
+    println!(
+        "ATL-45: {said}; the C read again in {:?}",
+        started.elapsed()
+    );
+    let after: String = p2.lines.iter().map(|l| l.text() + "\n").collect();
+    println!("{after}");
+    for a in &p2.annotations {
+        println!("  {a}");
+    }
+    assert!(after.contains("progname = _getprogname()"), "{after}");
+    assert!(after.contains("sysctlnametomib(sysctl_name,"), "{after}");
+    assert!(after.contains(",&mib_len)"), "{after}");
+    assert!(after.contains("(caddr_t)&dmem_info"), "{after}");
+    assert!(after.contains("size_t mib_len;"), "{after}");
+    assert!(after.contains("char dmem_path [32];"), "{after}");
+    assert!(after.contains("snprintf((char *)dmem_path,0x20"), "{after}");
+    assert!(
+        after.contains("ioctl(") && after.contains("dmem_info"),
+        "{after}"
+    );
+    assert_eq!(
+        1,
+        after.matches("progname;").count(),
+        "declared once: {after}"
+    );
+    let shown = |name: &str| {
+        p2.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .filter(|t| t.text == name && t.address.is_some())
+            .all(|t| t.display.is_some())
+    };
+    assert!(shown("sysctl_name") && shown("dmem_path"), "display only");
+    // The token menu says so.
+    let (line, token) = p2
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.text == "dmem_path" && t.address.is_some())
+                .map(|j| (i, j))
+        })
+        .expect("dmem_path used");
+    let menu = wb
+        .token_menu(&at, atlas_app::workbench::CodeView::C, line, token)
+        .expect("its menu");
+    assert!(menu.head.contains("display only"), "{}", menu.head);
+    let refused = menu
+        .items
+        .iter()
+        .find(|i| i.action == "split_here")
+        .expect("Split here");
+    assert!(
+        refused.detail.contains("union type (ATL-46)"),
+        "{}",
+        refused.detail
+    );
+    // The line -> address map is the same.
+    let addresses = |p: &atlas_app::code::Pseudo| -> Vec<Vec<u64>> {
+        p.lines
+            .iter()
+            .filter(|l| !l.addresses.is_empty())
+            .map(|l| l.addresses.clone())
+            .collect()
+    };
+    assert_eq!(addresses(&p), addresses(&p2));
+    let _ = Register::named("R15");
+}

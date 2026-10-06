@@ -262,6 +262,10 @@ pub enum Action {
     Global,
     /// A proposed name taken, its edit the item's own (ATL-29).
     Take,
+    /// ATL-45: a local's split panel opened.
+    Split,
+    /// ATL-45: the value the token prints made a variable of its own from there on, or why not.
+    SplitHere,
 }
 
 /// One thing a token offers. Its key, where it has one, is the front end's (its key map), not
@@ -650,6 +654,14 @@ pub enum Edit {
         name: String,
         source: Source,
     },
+    /// ATL-45: a local split by a person, in one edit: each part a definition (a register value,
+    /// by its key) or a range of a stack slot, named and typed; parts sharing a name are one
+    /// variable; an empty name takes a part back. Every part rests on `source`.
+    SplitLocal {
+        function: FunctionId,
+        parts: Vec<SplitPart>,
+        source: Source,
+    },
     /// A structure of the image shown, a type a local may take (annotations/, ATL-2.4).
     ImageStructure {
         function: FunctionId,
@@ -846,7 +858,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 47] = [
+    pub const FAMILIES: [&'static str; 48] = [
         "function_name",
         "param",
         "returns",
@@ -862,6 +874,7 @@ impl Edit {
         "merge",
         "local",
         "value",
+        "split_local",
         "image_structure",
         "label",
         "global",
@@ -914,6 +927,7 @@ impl Edit {
             Edit::Merge { .. } => "merge",
             Edit::Local(_) => "local",
             Edit::Value { .. } => "value",
+            Edit::SplitLocal { .. } => "split_local",
             Edit::ImageStructure { .. } => "image_structure",
             Edit::Label { .. } => "label",
             Edit::Global { .. } => "global",
@@ -1094,6 +1108,9 @@ pub trait Atlas: Send {
     fn follow(&self, at: Revision, view: View, call: &CallAt) -> Result<Followed, Refusal>;
     /// The C with a local's pending name and type tried, nothing kept.
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal>;
+    /// ATL-45: a local's split panel: its definitions and uses, or its ranges, from the
+    /// instructions.
+    fn split_panel(&self, at: Revision, local: &LocalId) -> Result<SplitPanel, Refusal>;
     /// What a global token proposes: its range and its field.
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal>;
     /// What a type the C names is, as the decompiler is told it, and where that comes from

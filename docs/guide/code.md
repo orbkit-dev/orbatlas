@@ -53,7 +53,7 @@ done with that kind of token, each item with what it would do in small type:
   function also has Name it and its Takes ([An internal function](#an-internal-function));
 - an internal function's own name: Name it and its Takes;
 - a **local**: Customize variable…, Name this value only (where the local merges several values),
-  Show every use, Copy;
+  Split… and Split here ([Split a local](#split-a-local)), Show every use, Copy;
 - a **global**: Name it…, a **Take** for each name proposed for it ([Globals](globals.md)), Copy;
 - every token: **Copy line**, **Copy function**.
 
@@ -140,6 +140,43 @@ card's *reached by*, the call cards and the functions list.
 **Apply** writes the change into annotations/, for this image only. Where the decompiler merged
 several values into one local, **Name this value only** names one of them and leaves the others.
 **Show every use** marks every line of the function that uses the local.
+
+## Split a local
+
+![fn_da0's stack slot selected: its split panel under the C, two ranges, each its span and inferred type](img/split.png)
+
+Decomp often keeps two variables of the source in one local: a register reused for a second value,
+or a stack slot reused for a second purpose. **Selecting a local** (or **Split…** in its menu)
+opens its **split panel** under the C. Everything in it is read from the function's instructions,
+never from the C's text:
+
+- a local in a **register**: each **definition**, the address of the instruction writing it and
+  what it writes (a global's field such as `g_trcmem_total.name`, a call's result such as
+  `_getprogname()`, a constant), with each of its **uses** under it: a call it is given to and as
+  which argument (`sysctlnametomib arg0`), or a line of the C. Where a known prototype says so,
+  the type its uses give it is shown beside;
+- a **stack slot**: its **ranges** between redefinitions, each with its address span, the
+  instructions using it, and the type its uses give it: passed as `size_t *` to
+  `sysctlnametomib`, as a buffer of 32 bytes to `snprintf`, written by `ioctl`'s `_IOR` size. The
+  calls its address is passed to are listed.
+
+Give each definition or range a **name** and a **type**. Definitions given one name are one
+variable; ranges given names are the boundaries you approve. **Apply the split** writes all of it
+into annotations/ in one edit, which one Undo takes back.
+
+How the C follows:
+
+- a definition decomp keeps in a register is split by decomp itself: it gets its own declaration
+  and is used under its name from that value on. Definitions sharing a name are declared once;
+- a definition decomp keeps in no register (a global's value it copied) and every range of a stack
+  slot are shown by their names **by the display only**: decomp still keeps one variable there.
+  The C renames the tokens of each range's instructions and declares each range's variable under
+  the slot's, `size_t mib_len; /* asStack_48 from … to …: display only */`; the token's menu says
+  it is display only. Every line keeps its instructions.
+
+**Split here** on a value names the definition it prints, in the split panel. On a stack slot whose
+address is taken it is refused, and says why: its ranges are named in the split panel, or a union
+type serves it.
 
 ## What the compiler inserted
 

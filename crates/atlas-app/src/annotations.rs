@@ -14,6 +14,16 @@ use serde_json::{json, Map, Value};
 
 use crate::{unsaved, Refusal};
 
+/// ATL-45: one part of a split, as [`File::set_splits`] writes it: a register value by its key
+/// (`range` none), or a range `[from, to]` of a stack slot; its name (empty: taken away) and type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitPart {
+    pub storage: Storage,
+    pub range: Option<(u64, u64)>,
+    pub name: String,
+    pub ty: Option<String>,
+}
+
 /// A path this crate may write annotations to: `annotations/<platform>/<firmware>/<library>.yaml`,
 /// with no `measured` or `names` anywhere in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,10 +388,13 @@ impl File {
 
     // --- locals ----------------------------------------------------------------------------------
 
+    /// The entry naming the whole local at `storage` (a stack slot's range is no such entry,
+    /// ATL-45).
     fn local_index(&self, function: u64, storage: Storage) -> Option<usize> {
         self.list("locals").iter().position(|l| {
             l["function"].as_str().and_then(parse_address) == Some(function)
                 && l.as_object().and_then(|o| Storage::of(o).ok()) == Some(storage)
+                && l.get("from").is_none()
         })
     }
 
@@ -443,6 +456,80 @@ impl File {
                 crate::unsource(e, &[json!(part)]);
             }
             Ok(true)
+        })
+    }
+
+    /// ATL-45: a local split in one edit, held to check's rules once, after every part: each part
+    /// a register value keyed by its storage (`range` none) or a range `[from, to]` of a stack
+    /// slot, given its name and its type (none: no type), backed by `source`; an empty name takes
+    /// the part's entry away. A range of a slot replaces any other of the slot it overlaps. How
+    /// many parts were named, and how many entries taken away.
+    pub fn set_splits(
+        &mut self,
+        function: u64,
+        parts: &[SplitPart],
+        source: Value,
+    ) -> Result<(usize, usize), Refusal> {
+        self.checked(|f| {
+            let (mut named, mut taken) = (0, 0);
+            for part in parts {
+                let list = f.list_mut("locals")?;
+                let of = |l: &Value| {
+                    let o = l.as_object()?;
+                    (o.get("function")?.as_str().and_then(parse_address) == Some(function)
+                        && Storage::of(o).ok() == Some(part.storage))
+                    .then(|| core::Local::range_of(o))
+                };
+                if let Some((from, to)) = part.range {
+                    let before = list.len();
+                    list.retain(|l| match of(l) {
+                        Some(Some((a, b))) => a == from || b < from || a > to,
+                        _ => true,
+                    });
+                    taken += before - list.len();
+                }
+                let at = list.iter().position(|l| match (of(l), part.range) {
+                    (Some(None), None) => true,
+                    (Some(Some((a, _))), Some((from, _))) => a == from,
+                    _ => false,
+                });
+                let name = part.name.trim();
+                if name.is_empty() {
+                    if let Some(i) = at {
+                        list.remove(i);
+                        taken += 1;
+                    }
+                    continue;
+                }
+                let i = match at {
+                    Some(i) => i,
+                    None => {
+                        let mut e = part.storage.keys();
+                        e.insert("function".into(), json!(format!("{function:#x}")));
+                        list.push(Value::Object(e));
+                        list.len() - 1
+                    }
+                };
+                let Some(e) = list[i].as_object_mut() else {
+                    return Err(Refusal("that entry is not an object".into()));
+                };
+                if let Some((from, to)) = part.range {
+                    e.insert("from".into(), json!(format!("{from:#x}")));
+                    e.insert("to".into(), json!(format!("{to:#x}")));
+                }
+                e.insert("name".into(), json!(name));
+                match part.ty.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                    Some(t) => {
+                        e.insert("type".into(), json!(t));
+                    }
+                    None => {
+                        e.remove("type");
+                    }
+                }
+                crate::put_source(e, source.clone());
+                named += 1;
+            }
+            Ok((named, taken))
         })
     }
 

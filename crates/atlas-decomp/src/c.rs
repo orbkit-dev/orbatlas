@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use atlas_choices::annotations::{Annotations, Global, Storage};
+use atlas_choices::annotations::{Annotations, Global, Local, Storage};
 use atlas_format::measured as model;
 use atlas_image::image::Jump;
 use atlas_shared::ioccom;
@@ -27,6 +27,7 @@ use crate::objects::{NameFrom, Object};
 
 mod arguments;
 use arguments::read_constants;
+pub(crate) use arguments::whole_arguments;
 
 /// Whether following `line` leads somewhere: a branch, an export, an import, or a function start.
 pub fn followable(line: &Line) -> bool {
@@ -229,6 +230,10 @@ pub struct CToken {
     /// still is, and what the reading rests on; for a comment showing what a global points at
     /// (ATL-28), the global's value. `None` for a token shown as decomp printed it.
     pub reading: Option<Reading>,
+    /// ATL-45: a name the display gives the token and decomp was not told, and why: a range of a
+    /// stack slot a person named, or a value decomp keeps in no register. `None` for a token as
+    /// decomp printed it.
+    pub display: Option<String>,
 }
 
 /// What a constant of the C is shown as instead of the number decomp printed (ATL-27): display
@@ -255,6 +260,7 @@ impl CToken {
             field: None,
             passed: None,
             reading: None,
+            display: None,
         }
     }
 }
@@ -480,6 +486,12 @@ pub struct Given {
     pub globals: Vec<Global>,
     /// Each structure of it decomp is told, as a person reads it (ATL-23).
     pub described: Vec<ghidra_facts::Described>,
+    /// ATL-45: each range of a stack slot a person named, which the display shows and decomp is
+    /// never told.
+    pub ranges: Vec<Local>,
+    /// ATL-45: per function, each name decomp is told for a definition that shares its person's
+    /// name with another (`progname__2`), and that name, which the display shows.
+    pub aliases: BTreeMap<u64, BTreeMap<String, String>>,
 }
 
 /// What an image's annotations give decomp and the C: `annotations` as
@@ -564,7 +576,15 @@ pub fn given(
         .collect();
     let mut renames: BTreeMap<u64, Vec<Rename>> = BTreeMap::new();
     let mut stack: BTreeMap<u64, Vec<(i64, i64, String)>> = BTreeMap::new();
+    let mut ranges = Vec::new();
+    let mut aliases: BTreeMap<u64, BTreeMap<String, String>> = BTreeMap::new();
+    let mut told_names: BTreeMap<(u64, String), usize> = BTreeMap::new();
     for l in &a.locals {
+        // ATL-45: a range of a stack slot is the display's alone.
+        if l.range.is_some() {
+            ranges.push(l.clone());
+            continue;
+        }
         // A local's array is kept (ps4-abi ABI-166); a parameter's decays.
         let (ty, array) = match l
             .ty
@@ -598,9 +618,23 @@ pub fn given(
                 taken.push((offset, offset + size, l.name.clone()));
             }
         }
+        // ATL-45: decomp declares a name once per symbol, so a name several definitions share is
+        // told under a name of its own each after the first, and shown as the person's.
+        let seen = told_names.entry((l.function, l.name.clone())).or_default();
+        *seen += 1;
+        let name = if *seen > 1 {
+            let alias = format!("{}{ALIAS}{}", l.name, *seen);
+            aliases
+                .entry(l.function)
+                .or_default()
+                .insert(alias.clone(), l.name.clone());
+            alias
+        } else {
+            l.name.clone()
+        };
         renames.entry(l.function).or_default().push(Rename {
             storage: l.storage,
-            name: l.name.clone(),
+            name,
             ty,
             array,
         });
@@ -611,8 +645,14 @@ pub fn given(
         labels: a.labels.into_values().collect(),
         globals: a.globals,
         described,
+        ranges,
+        aliases,
     }
 }
+
+/// What a name several definitions share is told to decomp with between the person's name and its
+/// count (ATL-45): `progname__2`.
+pub const ALIAS: &str = "__";
 
 fn mark_path(path: &str) -> String {
     format!("{PERSON_MARK} {path}")
@@ -1362,7 +1402,6 @@ mod tests {
 #[cfg(test)]
 mod given_tests {
     use super::*;
-    use atlas_choices::annotations::Local;
 
     fn local(offset: i64, name: &str, ty: &str) -> Local {
         Local {
@@ -1370,6 +1409,7 @@ mod given_tests {
             storage: Storage::Stack { offset },
             name: name.into(),
             ty: Some(ty.into()),
+            range: None,
         }
     }
 

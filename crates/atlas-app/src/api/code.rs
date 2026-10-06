@@ -322,6 +322,8 @@ fn action(a: &str) -> Result<Action, String> {
         "name" => Action::Name,
         "global" => Action::Global,
         "take" => Action::Take,
+        "split" => Action::Split,
+        "split_here" => Action::SplitHere,
         other => {
             return Err(format!(
                 "an action the menu has and atlas-api lacks: {other}"
@@ -771,6 +773,130 @@ pub fn summary(
                     .collect(),
             })
             .collect(),
+    }
+}
+
+/// ATL-45: a local's split panel in atlas-api's types: the definitions with the names a person
+/// gave them, or the slot's ranges, a person's (approved bounds) in place of those computed that
+/// they overlap; the source and the types its form offers.
+pub fn split_panel(
+    local: &LocalId,
+    p: &atlas_decomp::split::Panel,
+    saved: &[atlas_choices::annotations::Local],
+    form: Option<&CustomizeForm>,
+) -> atlas_api::SplitPanel {
+    use atlas_api::{SplitDefinition, SplitRange, SplitUse};
+    let uses = |u: &[atlas_decomp::split::Use]| -> Vec<SplitUse> {
+        u.iter()
+            .map(|u| SplitUse {
+                at: u.at,
+                what: u.what.clone(),
+                line: u.line,
+            })
+            .collect()
+    };
+    let definitions = p
+        .definitions
+        .iter()
+        .map(|d| {
+            let person = saved
+                .iter()
+                .find(|l| l.range.is_none() && Some(l.storage) == d.key);
+            SplitDefinition {
+                at: d.at,
+                register: d.register.clone(),
+                what: d.what.clone(),
+                uses: uses(&d.uses),
+                tokens: d.tokens.clone(),
+                key: d.key.as_ref().map(storage),
+                decomp: d.decomp,
+                inferred: d.inferred.clone(),
+                name: person.map(|l| l.name.clone()),
+                ty: person.and_then(|l| l.ty.clone()),
+            }
+        })
+        .collect();
+    let mine: Vec<&atlas_choices::annotations::Local> = saved
+        .iter()
+        .filter(|l| l.storage == p.storage && l.range.is_some())
+        .collect();
+    let mut ranges: Vec<SplitRange> = Vec::new();
+    for l in &mine {
+        let Some((from, to)) = l.range else { continue };
+        let inside: Vec<&atlas_decomp::split::SlotRange> = p
+            .ranges
+            .iter()
+            .filter(|r| r.from <= to && from <= r.to)
+            .collect();
+        ranges.push(SplitRange {
+            from,
+            to,
+            inferred: inside.first().and_then(|r| r.inferred.clone()),
+            uses: inside
+                .iter()
+                .flat_map(|r| uses(&r.uses))
+                .filter(|u| (from..=to).contains(&u.at))
+                .collect(),
+            tokens: inside.iter().flat_map(|r| r.tokens.clone()).collect(),
+            name: Some(l.name.clone()),
+            ty: l.ty.clone(),
+            saved: true,
+        });
+    }
+    for r in &p.ranges {
+        let covered = mine
+            .iter()
+            .filter_map(|l| l.range)
+            .any(|(from, to)| r.from <= to && from <= r.to);
+        if !covered {
+            ranges.push(SplitRange {
+                from: r.from,
+                to: r.to,
+                inferred: r.inferred.clone(),
+                uses: uses(&r.uses),
+                tokens: r.tokens.clone(),
+                name: None,
+                ty: None,
+                saved: false,
+            });
+        }
+    }
+    ranges.sort_by_key(|r| r.from);
+    let follows = match p.storage {
+        atlas_choices::annotations::Storage::Register { .. } => {
+            "A definition decomp keeps in a register is split by decomp itself: a symbol from its \
+             first-use address, declared and used from that value on. One it keeps in no register \
+             is shown by its name by the display only, marked so on its tokens. Definitions given \
+             one name are one variable."
+        }
+        atlas_choices::annotations::Storage::Stack { .. } => {
+            "Its address is taken, so decomp keeps the slot as one variable: each range's name is \
+             shown by the display only, on the tokens of the range's instructions, and declared \
+             under the slot's. A union type serves it in decomp (ATL-46)."
+        }
+    };
+    atlas_api::SplitPanel {
+        local: local.clone(),
+        variable: p.variable.clone(),
+        definitions,
+        ranges,
+        taken: uses(&p.taken),
+        unplaced: p.unplaced.clone(),
+        why: p.why.clone(),
+        follows: follows.into(),
+        refused_here: match p.storage {
+            atlas_choices::annotations::Storage::Stack { .. } => {
+                let taken: Vec<String> = p
+                    .taken
+                    .iter()
+                    .map(|u| format!("{} at {:#x}", u.what, u.at))
+                    .collect();
+                Some(crate::workbench::split::split_refused(&p.variable, &taken))
+            }
+            atlas_choices::annotations::Storage::Register { .. } => None,
+        },
+        source: form.map(|f| f.source.clone()),
+        types: form.map(|f| f.types.clone()).unwrap_or_default(),
     }
 }
 

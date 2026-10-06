@@ -828,13 +828,17 @@ impl Code {
                 atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
                     ghidra_image::destination(image, extern_base, at)
                 });
+            let effects = atlas_decomp::effects::of(image, address).ok();
             // ATL-48: an address printed as a number, taken by the line's instructions, is the
             // global or the function there.
-            if let Ok(effects) = atlas_decomp::effects::of(image, address) {
-                atlas_decomp::addresses::mark(&mut p, image, &effects, &open.facts, |at| {
+            if let Some(effects) = &effects {
+                atlas_decomp::addresses::mark(&mut p, image, effects, &open.facts, |at| {
                     ghidra_image::destination(image, extern_base, at)
                 });
             }
+            // ATL-45: a person's split as the C shows it: shared names once, a slot's ranges, and
+            // a value decomp keeps in no register, each by the display.
+            atlas_decomp::split::show(&mut p, effects.as_ref(), &open.facts, &open.given);
             // ATL-24: the stack protector, by its pattern in the instructions, folded in the C.
             let guard = compiler::Guard::of(image, &opened.objects);
             if let Some(sp) = compiler::stack_protector(image, address, &guard) {
@@ -843,6 +847,38 @@ impl Code {
             // ATL-28: what a global nothing writes points at, beside it.
             atlas_decomp::cells::show(&mut p, image, measured, &open.facts);
             Ok(Arc::new(p))
+        })
+    }
+
+    /// The split panel of the local at `storage` of the function at `address` of the image
+    /// `measured` names (ATL-45): its definitions and uses, or its ranges, from the instructions,
+    /// the C read first. Refused where the C prints no use of it.
+    pub fn split_panel(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+        storage: atlas_choices::annotations::Storage,
+    ) -> Result<atlas_decomp::split::Panel, String> {
+        let p = self.decompile_of(session, measured, address)?;
+        let (line, token) = p
+            .lines
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| {
+                l.tokens
+                    .iter()
+                    .position(|t| t.local == Some(storage) && t.address.is_some())
+                    .map(|j| (i, j))
+            })
+            .ok_or_else(|| format!("the C prints no use of the local at {storage}"))?;
+        let reader = self.reader.borrow();
+        let Some((_, Ok(open))) = reader.open.get(&image_key(measured)) else {
+            return Err("the image is not open".into());
+        };
+        self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+            let e = atlas_decomp::effects::of(&opened.image, address)?;
+            atlas_decomp::split::panel(&p, &e, &open.facts, &open.given.globals, line, token)
         })
     }
 

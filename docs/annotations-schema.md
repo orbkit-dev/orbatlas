@@ -87,3 +87,34 @@ pointer 8, a structure of the file its size. Otherwise `check` refuses it as `ba
 A scalar's `type` may be a type a header tells decomp (`pthread_once_t`, which a prototype's
 parameter names), at that type's size: decomp is told the type before the scalar. A scalar of
 another size is not told to decomp, and the C says why.
+
+## A local split (ATL-45)
+
+A person splits a local decomp merged with the same `locals` entries, two additions:
+
+- **Definitions share a name.** Several register entries of one function (`register` and `at`,
+  each a definition's first-use address) may carry one `name`: they are one variable. They name
+  one `type`, or none. decomp is told one symbol per definition, limited by its first-use address
+  (`type varnode`); it declares a name once per symbol, so the second and later are told as
+  `<name>__2`, `<name>__3` and shown as the name, declared once. A definition decomp keeps in no
+  register (a global's value it copied) takes no symbol: the C shows the name on the tokens that
+  print it, display only.
+- **A stack slot's ranges.** A stack entry with `from` and `to` (the first and the last
+  instruction of the range, inclusive) names the slot between them only:
+
+```yaml
+locals:
+- {"function":"0x16ff0","stack":"-0x48","from":"0x17010","to":"0x17109","name":"mib_len","type":"size_t","sources":[…]}
+- {"function":"0x16ff0","stack":"-0x48","from":"0x1712b","to":"0x171e9","name":"dmem_path","type":"char [32]","sources":[…]}
+```
+
+A range is never told to decomp: a slot whose address is taken stays one variable there. The C
+shows each range's name on the slot's tokens of its instructions (and on those after it until the
+next range begins) and declares its variable under the slot's, display only. An entry of the
+whole slot (no `from`) is told to decomp as before, and may stand beside its ranges.
+
+| code | what |
+|---|---|
+| `duplicate` | one name on two locals of a function that are not definitions of one variable (register values, or ranges of one slot), or on such definitions with two types |
+| `bad-range` | `from` and `to` on a register's entry; one of them alone, or not an address; `from` after `to` |
+| `overlap` | two ranges of one slot share an instruction |

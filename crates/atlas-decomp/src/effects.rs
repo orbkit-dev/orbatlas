@@ -56,6 +56,10 @@ pub struct CallSite {
     pub jump: Option<Jump>,
     /// The value of each integer argument register (`rdi` … `r9`) at the call.
     pub args: Vec<Value>,
+    /// ATL-45: for each argument, the instruction whose write of a register reaches it on every
+    /// path, register copies followed back (the value's definition), and that register by its
+    /// 64-bit name (`RAX`, `R15`); `None` where no one write does.
+    pub origins: Vec<Option<(u64, String)>>,
     /// The compiler put `ud2` right after it: the call is not expected to return.
     pub noreturn: bool,
 }
@@ -67,6 +71,26 @@ pub struct Stored {
     pub global: u64,
     pub width: u64,
     pub value: Value,
+}
+
+/// ATL-45: an instruction touching the frame at `rbp` plus `displacement` (negative below it):
+/// what it does there, and how many bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameUse {
+    pub at: u64,
+    pub displacement: i64,
+    pub width: u64,
+    pub access: FrameAccess,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrameAccess {
+    /// `mov [rbp-x], r` or `mov [rbp-x], imm`: the value written.
+    Store(Value),
+    /// Any other instruction reading or updating it in place.
+    Load,
+    /// `lea r, [rbp-x]`: its address taken.
+    Address,
 }
 
 /// A return, and what it leaves in `rax`.
@@ -90,6 +114,11 @@ pub struct Effects {
     /// Each address of the image an instruction takes (`lea r, [rip+a]`): the instruction and the
     /// address (ATL-48), strings among them.
     pub taken: Vec<(u64, u64)>,
+    /// ATL-45: each instruction touching the frame below or above `rbp`, in address order.
+    pub frame: Vec<FrameUse>,
+    /// ATL-45: whether the function sets up `rbp` as its frame first (`push rbp; mov rbp, rsp`),
+    /// so that `rbp` plus `d` is the stack at its entry plus `d - 8`.
+    pub framed: bool,
 }
 
 impl Effects {
@@ -235,6 +264,54 @@ impl Body {
     }
 }
 
+impl Body {
+    /// The instruction at index `d` as a value's definition (ATL-45): its address, and the
+    /// register it writes by its 64-bit name (a call's, `RAX`).
+    fn origin(&self, d: usize) -> (u64, String) {
+        let x = self.insns[d];
+        let register = if x.flow_control() == FlowControl::Call {
+            Register::RAX
+        } else {
+            x.op0_register().full_register()
+        };
+        (x.ip(), format!("{register:?}"))
+    }
+}
+
+/// What instruction `i` does at `rbp` plus a displacement, where it touches the frame there
+/// (ATL-45): its address taken, a store of a register or a constant, or a read.
+fn frame_use(body: &mut Body, image: &Image, i: usize) -> Option<FrameUse> {
+    let x = body.insns[i];
+    let memory = (0..x.op_count()).any(|k| x.op_kind(k) == OpKind::Memory);
+    if !memory || x.memory_base() != Register::RBP || x.memory_index() != Register::None {
+        return None;
+    }
+    let displacement = x.memory_displacement64() as i64;
+    let width = x.memory_size().size() as u64;
+    let access = if x.mnemonic() == Mnemonic::Lea {
+        FrameAccess::Address
+    } else if x.mnemonic() == Mnemonic::Mov && x.op0_kind() == OpKind::Memory {
+        FrameAccess::Store(match x.op1_kind() {
+            OpKind::Register => body.value(image, i, x.op1_register().full_register(), 0).0,
+            OpKind::Immediate8
+            | OpKind::Immediate16
+            | OpKind::Immediate32
+            | OpKind::Immediate8to32
+            | OpKind::Immediate8to64
+            | OpKind::Immediate32to64 => Value::Constant(x.immediate(1)),
+            _ => Value::Unknown,
+        })
+    } else {
+        FrameAccess::Load
+    };
+    Some(FrameUse {
+        at: x.ip(),
+        displacement,
+        width,
+        access,
+    })
+}
+
 /// `rbp-0x40`, as the listing writes a frame slot.
 fn frame(displacement: i64) -> String {
     if displacement < 0 {
@@ -264,6 +341,14 @@ pub fn of(image: &Image, start: u64) -> Result<Effects, String> {
         ..Effects::default()
     };
     let none = std::collections::BTreeSet::new();
+    out.framed = matches!(
+        body.insns.get(..2),
+        Some([push, mov]) if push.mnemonic() == Mnemonic::Push
+            && push.op0_register() == Register::RBP
+            && mov.mnemonic() == Mnemonic::Mov
+            && mov.op0_register() == Register::RBP
+            && mov.op1_register() == Register::RSP
+    );
     for i in 0..body.insns.len() {
         let x = body.insns[i];
         if let Some(a) = (x.mnemonic() == Mnemonic::Lea).then(|| rip(&x)).flatten() {
@@ -274,13 +359,17 @@ pub fn of(image: &Image, start: u64) -> Result<Effects, String> {
         }
         match x.flow_control() {
             FlowControl::Call | FlowControl::IndirectCall => {
-                let args = (0..INT_REGS.len())
-                    .map(|p| body.value(image, i, arg_register(p), 0).0)
-                    .collect();
+                let (mut args, mut origins) = (Vec::new(), Vec::new());
+                for p in 0..INT_REGS.len() {
+                    let (v, d) = body.value(image, i, arg_register(p), 0);
+                    args.push(v);
+                    origins.push(d.map(|d| body.origin(d)));
+                }
                 out.calls.push(CallSite {
                     at: x.ip(),
                     jump: jump(image, &x, &none, &mut |_| {}),
                     args,
+                    origins,
                     noreturn: body
                         .insns
                         .get(i + 1)
@@ -296,6 +385,10 @@ pub fn of(image: &Image, start: u64) -> Result<Effects, String> {
                 });
             }
             _ => {}
+        }
+        // ATL-45: the frame at rbp, touched.
+        if let Some(u) = frame_use(&mut body, image, i) {
+            out.frame.push(u);
         }
         // A store to the image's data, of a register or a constant.
         if x.mnemonic() == Mnemonic::Mov && x.op0_kind() == OpKind::Memory && x.op_count() == 2 {

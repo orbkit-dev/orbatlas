@@ -2,8 +2,8 @@
 //! and menus, where each call leads, the C after a trial, what a global proposes).
 
 use atlas_api::{
-    CallAt, CallCard, CodeLine, Followed, FunctionId, GlobalProposal, Listing, Refusal, Subject,
-    TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, View,
+    CallAt, CallCard, CodeLine, Edit, Followed, FunctionId, GlobalProposal, Listing, LocalId,
+    Refusal, SplitPanel, Subject, TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, View,
 };
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +26,13 @@ pub struct CodeViews {
     /// ATL-39: each recorded unexported function as its Name dialog shows it.
     #[serde(default)]
     pub internals: Vec<(FunctionId, Result<atlas_api::Internal, Refusal>)>,
+    /// ATL-45: each recorded local's split panel.
+    #[serde(default)]
+    pub split_panels: Vec<(LocalId, Result<SplitPanel, Refusal>)>,
 }
+
+/// ATL-45: the tokens of a function's C a split names, and the name.
+pub type Named = (FunctionId, Vec<(usize, usize)>, String);
 
 /// The type a token of the C is about, where it is about one: a type by its name, a field by
 /// its structure's.
@@ -109,6 +115,63 @@ impl CodeViews {
         })
     }
 
+    pub fn split_panel(&self, local: &LocalId) -> Result<SplitPanel, Refusal> {
+        find(&self.split_panels, local, || {
+            format!("the split panel of the local {}", local.storage.words())
+        })
+    }
+
+    /// ATL-45: a split applied to the recorded panels: each part's name and type on the definition
+    /// keyed so, or on the range of those bounds (a range of other bounds put in place of those it
+    /// overlaps); the tokens it names, for [`crate::Fake`]'s C.
+    pub fn split(&mut self, edit: &Edit) -> Vec<Named> {
+        let Edit::SplitLocal {
+            function, parts, ..
+        } = edit
+        else {
+            return Vec::new();
+        };
+        let mut named = Vec::new();
+        for (l, panel) in &mut self.split_panels {
+            let Ok(panel) = panel else { continue };
+            if l.function != *function {
+                continue;
+            }
+            for part in parts {
+                let name = (!part.name.trim().is_empty()).then(|| part.name.trim().to_string());
+                match part.range {
+                    None => {
+                        for d in &mut panel.definitions {
+                            if d.key.as_ref() == Some(&part.storage) {
+                                d.name.clone_from(&name);
+                                d.ty.clone_from(&part.ty);
+                                if let Some(n) = &name {
+                                    named.push((function.clone(), d.tokens.clone(), n.clone()));
+                                }
+                            }
+                        }
+                    }
+                    Some((from, to)) if l.storage == part.storage => {
+                        panel
+                            .ranges
+                            .retain(|r| r.from == from || r.to < from || r.from > to);
+                        if let Some(r) = panel.ranges.iter_mut().find(|r| r.from == from) {
+                            r.to = to;
+                            r.name.clone_from(&name);
+                            r.ty.clone_from(&part.ty);
+                            r.saved = name.is_some();
+                            if let Some(n) = &name {
+                                named.push((function.clone(), r.tokens.clone(), n.clone()));
+                            }
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        named
+    }
+
     pub fn global(&self, at: &TokenAt) -> Result<GlobalProposal, Refusal> {
         find(&self.globals, at, || {
             format!("the global of line {} token {}", at.line, at.token)
@@ -144,6 +207,18 @@ impl CodeViews {
             // before them (the spike's) records none.
             if !self.summaries.is_empty() && !self.summaries.iter().any(|(k, _)| k == f) {
                 gaps.push(format!("no summary of {}", c.name));
+            }
+            // ATL-45: likewise each local's split panel.
+            if !self.split_panels.is_empty() {
+                for form in r.forms.iter().filter(|x| x.local.function == *f) {
+                    if !self.split_panels.iter().any(|(k, _)| *k == form.local) {
+                        gaps.push(format!(
+                            "no split panel of the local {} of {}",
+                            form.local.storage.words(),
+                            c.name
+                        ));
+                    }
+                }
             }
             // ATL-39: likewise each unexported function's Name dialog.
             if !self.internals.is_empty()

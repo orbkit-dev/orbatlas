@@ -50,6 +50,13 @@ pub(crate) enum Req {
         text: String,
         source: Source,
     },
+    /// ATL-45: a local split, its parts as annotations/ writes them.
+    SplitLocal {
+        lib: String,
+        nid: String,
+        parts: Vec<crate::annotations::SplitPart>,
+        source: Source,
+    },
     Label {
         lib: String,
         nid: String,
@@ -215,7 +222,7 @@ impl Req {
             | Req::Annotate { field, .. }
             | Req::Constant { field, .. } => *field,
             Req::Sourced { field, .. } => Some(field),
-            Req::Value { .. } => Some("name"),
+            Req::Value { .. } | Req::SplitLocal { .. } => Some("name"),
             Req::Split { .. } => Some("at"),
             Req::Merge { .. } => Some("index"),
             Req::MergeRanges { .. } => Some("name"),
@@ -231,6 +238,7 @@ impl Req {
             | Req::Sourced { lib, .. }
             | Req::Annotate { lib, .. }
             | Req::Value { lib, .. }
+            | Req::SplitLocal { lib, .. }
             | Req::Label { lib, .. }
             | Req::Split { lib, .. }
             | Req::Merge { lib, .. }
@@ -301,6 +309,7 @@ impl App {
             | Edit::TakeFreebsd { .. } => self.layout_requests(edit),
             Edit::Local(_)
             | Edit::Value { .. }
+            | Edit::SplitLocal { .. }
             | Edit::ImageStructure { .. }
             | Edit::Label { .. }
             | Edit::Global { .. }
@@ -798,6 +807,34 @@ impl App {
                 name,
                 source,
             } => vec![self.value_request(function, storage, name, source)?],
+            Edit::SplitLocal {
+                function,
+                parts,
+                source,
+            } => {
+                let parts = parts
+                    .iter()
+                    .map(|p| {
+                        Ok(crate::annotations::SplitPart {
+                            storage: code::storage_of(&p.storage).map_err(|why| {
+                                Refusal::Refused {
+                                    field: Some("name".into()),
+                                    why,
+                                }
+                            })?,
+                            range: p.range,
+                            name: p.name.clone(),
+                            ty: p.ty.clone(),
+                        })
+                    })
+                    .collect::<Result<Vec<_>, Refusal>>()?;
+                vec![Req::SplitLocal {
+                    lib: function.library.clone(),
+                    nid: function.function.clone(),
+                    parts,
+                    source: source.clone(),
+                }]
+            }
             Edit::ImageStructure {
                 function,
                 name,

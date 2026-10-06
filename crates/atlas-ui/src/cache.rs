@@ -1037,6 +1037,13 @@ impl Atlas for Cached {
         self.ask(key!("summary", function), at, move |a| a.summary(at, &f))
     }
 
+    fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
+        let l = local.clone();
+        self.ask(key!("split_panel", local), at, move |a| {
+            a.split_panel(at, &l)
+        })
+    }
+
     fn internal(
         &self,
         at: Revision,

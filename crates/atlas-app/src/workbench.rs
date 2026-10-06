@@ -37,6 +37,7 @@ pub mod internal;
 mod list_and_jumps;
 mod saving;
 mod source_form;
+pub mod split;
 pub mod structures;
 pub mod summary;
 mod versions_and_layouts;

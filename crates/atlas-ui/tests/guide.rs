@@ -326,6 +326,54 @@ fn s_customize() -> H {
     h
 }
 
+/// ATL-45: a stack slot used twice, its address passed to calls (tiny_split_slot, which
+/// sceTinySplitsSlot calls): selected, its split panel shows its two ranges, each with its span and
+/// inferred type.
+fn s_split() -> H {
+    let f = tiny()
+        .recording()
+        .code_views
+        .split_panels
+        .iter()
+        .find(|(_, p)| p.as_ref().is_ok_and(|p| p.ranges.len() == 2))
+        .map(|(l, _)| l.function.clone())
+        .expect("a slot of two ranges is recorded");
+    let mut h = window(tiny(), Some(f.clone()));
+    let fake = tiny();
+    let c = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.function == f)
+        .expect("its C")
+        .clone();
+    let slot = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(|t| {
+            t.text.contains("Stack_")
+                && matches!(
+                    t.subject,
+                    Some(Subject::Local {
+                        storage: atlas_api::Storage::Stack { .. }
+                    })
+                )
+        })
+        .expect("a stack slot")
+        .text
+        .clone();
+    h.state_mut().sel.token = Some(token(&f, &slot, |s| matches!(s, Subject::Local { .. })));
+    h.run_steps(4);
+    assert!(
+        h.query_all_by_label(&format!("Split {slot}"))
+            .next()
+            .is_some(),
+        "no split panel"
+    );
+    h
+}
+
 fn s_palette() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::K);
@@ -461,6 +509,7 @@ const SHOTS: &[(&str, Make)] = &[
     ("type-card", s_type_card),
     ("passed", s_passed),
     ("customize", s_customize),
+    ("split", s_split),
     ("canary-folded", s_canary_folded),
     ("canary-compiler", s_canary_compiler),
     ("freebsd", s_freebsd),

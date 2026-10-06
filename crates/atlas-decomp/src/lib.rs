@@ -14,6 +14,8 @@
 //! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
 //! - [`compiler`]: the code the compiler inserted, by its exact pattern, folded in the C (ATL-24).
 //! - [`cells`]: what a global nothing writes points at, shown beside it in the C (ATL-28).
+//! - [`split`]: a local's definitions and uses, a stack slot's ranges, and the C a person's split
+//!   shows (ATL-45).
 //!
 //! ⚠ Nothing here is written anywhere but a scratch copy of the image's XML: the C and the listing
 //! are built from the user's image at run time and dropped. decomp's path is the caller's
@@ -30,3 +32,4 @@ pub mod effects;
 pub mod ghidra_facts;
 pub mod listing;
 pub mod objects;
+pub mod split;

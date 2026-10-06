@@ -699,6 +699,18 @@ impl Atlas for App {
         })
     }
 
+    fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
+        self.at(at)?;
+        let f = &local.function;
+        let storage = code::storage_of(&local.storage).map_err(refused)?;
+        let form = self.customize_form(at, local).ok();
+        self.on_shown(&f.library, &f.function, |wb, shown| {
+            wb.split_panel(shown, storage)
+                .map(|(p, saved)| code::split_panel(local, &p, &saved, form.as_ref()))
+                .map_err(refused)
+        })
+    }
+
     fn internal(
         &self,
         at: Revision,

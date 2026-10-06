@@ -161,7 +161,8 @@ fn f(name: &str) -> FunctionId {
 /// written for, the one whose argument is a structure, the one with a merged variable, the one
 /// whose argument a set of constants is bound to, one that reads a global, and the one whose stack
 /// protector the C folds (ATL-24), the one that passes a function by its address (ATL-25), and the
-/// one that runs tiny's device init by pthread_once (ATL-29, ATL-30).
+/// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), and the two a person splits a
+/// local of (ATL-45).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -175,6 +176,8 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_CANARY,
         tiny::TINY_PASSES,
         tiny::TINY_DEVICE,
+        tiny::TINY_SPLIT_REGISTER,
+        tiny::TINY_SPLIT_SLOT,
     ]
     .iter()
     .map(|n| f(n))
@@ -208,6 +211,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     let plan = Plan {
         library: lib.clone(),
         whole: whole(),
+        callees_of: vec![f(tiny::TINY_SPLIT_SLOT)],
         recorded_from: "atlas-app over the synthetic project of atlas_app::tiny, built from \
                         tiny.c by atlas-testkit (`cargo xtask record`)"
             .into(),
@@ -321,6 +325,9 @@ fn tiny_bindings(_: &dyn Atlas, q: &mut Questions) {
 pub struct Plan {
     pub library: String,
     pub whole: Vec<FunctionId>,
+    /// Functions whose every unexported callee is recorded whole too (ATL-45: tiny's split slot,
+    /// in a hidden function).
+    pub callees_of: Vec<FunctionId>,
     pub recorded_from: String,
     pub versions: Vec<String>,
     pub lists: Vec<ListQuery>,
@@ -376,6 +383,20 @@ pub fn found(
             .iter()
             .flat_map(|l| &l.calls)
             .filter(|k| k.passed)
+            .filter_map(|k| k.target.clone())
+            .filter(|t| t.function.starts_with("fn_"))
+        {
+            once(&mut functions, t);
+        }
+    }
+    for g in &plan.callees_of {
+        let Ok(c) = a.function_c(at, g) else {
+            continue;
+        };
+        for t in c
+            .lines
+            .iter()
+            .flat_map(|l| &l.calls)
             .filter_map(|k| k.target.clone())
             .filter(|t| t.function.starts_with("fn_"))
         {
@@ -586,6 +607,8 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
                 ty: cf.ty.clone(),
             });
         }
+        // ATL-45: its split panel.
+        once(&mut q.split_panels, local.clone());
     }
     // A label of the first unexported start the C calls, else of the function shown.
     let unexported = c.lines.iter().flat_map(|l| &l.calls).find_map(|k| {
@@ -1087,6 +1110,75 @@ fn annotation_commands(
                     prototype,
                 });
             }
+        }
+    }
+    // ATL-45: each local of two definitions or more split, each named and typed apart; then all
+    // under one name; one refused (one name, two types); and a slot's ranges named.
+    for (local, panel) in &r.code_views.split_panels {
+        let Ok(panel) = panel else { continue };
+        let Some(c) = c_of(&local.function) else {
+            continue;
+        };
+        if c.banner.is_some() {
+            continue;
+        }
+        let source = panel
+            .source
+            .as_ref()
+            .map_or_else(|| reading_of(c), |s| s.pick.clone());
+        let keys: Vec<atlas_api::Storage> = panel
+            .definitions
+            .iter()
+            .filter_map(|d| d.key.clone())
+            .fold(Vec::new(), |mut v, k| {
+                if !v.contains(&k) {
+                    v.push(k);
+                }
+                v
+            });
+        let ty = |k: usize| typed::SPLIT_TYPES.get(k).map(|t| t.to_string());
+        let split = |parts: Vec<atlas_api::SplitPart>| Edit::SplitLocal {
+            function: local.function.clone(),
+            parts,
+            source: source.clone(),
+        };
+        if keys.len() >= 2 {
+            let part = |k: usize, name: String, ty: Option<String>| atlas_api::SplitPart {
+                storage: keys[k].clone(),
+                range: None,
+                name,
+                ty,
+            };
+            add(split(
+                (0..keys.len())
+                    .map(|k| part(k, typed::split(k), ty(k)))
+                    .collect(),
+            ));
+            add(split(
+                (0..keys.len())
+                    .map(|k| part(k, typed::SPLIT_SHARED.into(), ty(0)))
+                    .collect(),
+            ));
+            add(split(
+                (0..keys.len())
+                    .map(|k| part(k, typed::SPLIT_SHARED.into(), ty(k)))
+                    .collect(),
+            ));
+        }
+        if panel.ranges.len() >= 2 {
+            add(split(
+                panel
+                    .ranges
+                    .iter()
+                    .enumerate()
+                    .map(|(k, x)| atlas_api::SplitPart {
+                        storage: local.storage.clone(),
+                        range: Some((x.from, x.to)),
+                        name: typed::split(k),
+                        ty: x.inferred.as_ref().map(|(t, _)| t.clone()),
+                    })
+                    .collect(),
+            ));
         }
     }
     // ATL-39: every name proposed for an unexported function taken, from its Name dialog and from

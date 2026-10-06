@@ -14,6 +14,7 @@ pub mod layouts;
 pub mod make_set;
 pub mod manual;
 pub mod project;
+pub mod split;
 pub mod step_panel;
 pub mod structures;
 pub mod summary;

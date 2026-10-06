@@ -54,6 +54,91 @@ pub struct MergedValue {
     pub line: usize,
 }
 
+/// ATL-45: a use of a definition or of a range of a stack slot: the instruction, what it is
+/// (`sysctlnametomib arg0`, `line 12`, `read (8 bytes)`), and the line of the C it is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitUse {
+    pub at: u64,
+    pub what: String,
+    pub line: Option<usize>,
+}
+
+/// ATL-45: one definition of a register local, from the instructions: the instruction writing it,
+/// the register, what defines it, its uses, and the tokens of the C printing it. A split of it is
+/// keyed by `key` (the register from its first-use address); `decomp` says whether decomp splits
+/// it itself or the display shows the name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitDefinition {
+    pub at: u64,
+    pub register: String,
+    pub what: String,
+    pub uses: Vec<SplitUse>,
+    pub tokens: Vec<(usize, usize)>,
+    pub key: Option<Storage>,
+    pub decomp: bool,
+    /// The type its uses give it, and why.
+    pub inferred: Option<(String, String)>,
+    /// The name and the type a person gave it, where they did.
+    pub name: Option<String>,
+    pub ty: Option<String>,
+}
+
+/// ATL-45: one range of a stack slot between redefinitions: its first and last instruction, the
+/// type its uses give it and why, its uses and tokens; a person's name and type for it, where
+/// they gave one (`saved`: the bounds are the person's, approved).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitRange {
+    pub from: u64,
+    pub to: u64,
+    pub inferred: Option<(String, String)>,
+    pub uses: Vec<SplitUse>,
+    pub tokens: Vec<(usize, usize)>,
+    pub name: Option<String>,
+    pub ty: Option<String>,
+    pub saved: bool,
+}
+
+/// ATL-45: a local's split panel, all from the instruction stream: a register local's
+/// definitions with their uses, or a stack slot's ranges and the calls its address is passed to.
+/// The person groups them into named variables (several may share one) in one edit,
+/// [`crate::Edit::SplitLocal`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitPanel {
+    pub local: LocalId,
+    /// The local as the C names it.
+    pub variable: String,
+    pub definitions: Vec<SplitDefinition>,
+    pub ranges: Vec<SplitRange>,
+    /// A stack slot's address passed to calls: each call.
+    pub taken: Vec<SplitUse>,
+    /// The tokens of it no definition holds.
+    pub unplaced: Vec<(usize, usize)>,
+    /// Why nothing could be read, where nothing was.
+    pub why: Option<String>,
+    /// How the C follows a split of this local, in words.
+    pub follows: String,
+    /// Why 'Split here' is refused for it, where it is: a stack slot whose address is taken, and
+    /// what serves it instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_here: Option<String>,
+    /// The source a split is written with, as one line.
+    pub source: Option<SourceLine>,
+    /// The types offered.
+    pub types: Vec<String>,
+}
+
+/// ATL-45: one part of a split: a register value by its key (`range` none), or a range of a stack
+/// slot `[from, to]` of `storage`, given a name and a type; an empty name takes it back.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SplitPart {
+    pub storage: Storage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<(u64, u64)>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+}
+
 /// The C of a function with a local's pending name and type tried and put back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TrialAsk {

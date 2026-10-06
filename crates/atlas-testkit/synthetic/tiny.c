@@ -1125,6 +1125,69 @@ uint64_t sceTinyDeviceSize(void)
 }
 #endif
 
+#ifdef TINY_SPLIT
+/* ATL-45: a register holding two values one after the other, as libkernel's dmem_init keeps a sysctl
+ * name and then _getprogname()'s result in one: tiny_split_handle's result is kept in a callee-saved
+ * register across two calls, then tiny_split_count's in the same register across two more, and
+ * decomp merges the two into one variable a person splits. And a stack slot used for two purposes,
+ * its address passed to calls, as dmem_init's asStack_48: a size ioctl writes (_IOR, 8 bytes) and
+ * then a mode of 4 bytes tiny_split_mode is given (in tiny_split_slot, which sceTinySplitsSlot
+ * calls). Each callee reads what it is given, so decomp
+ * recovers its parameters (ABI-131); none is given a constant, so the constants view lists no new
+ * argument. Built only with -DTINY_SPLIT (and -DTINY_DEVICE, for ioctl),
+ * which exports sceTinySplitsRegister and sceTinySplitsSlot. */
+__attribute__((noinline, visibility("hidden"))) int64_t tiny_split_handle(int32_t x)
+{
+	return (int64_t)x * 7 + 3;
+}
+
+__attribute__((noinline, visibility("hidden"))) int64_t tiny_split_count(int32_t x)
+{
+	return (int64_t)x * 11 + 5;
+}
+
+__attribute__((noinline, visibility("hidden"))) int64_t tiny_split_use(int64_t v, int32_t k)
+{
+	return v * 3 + k;
+}
+
+int64_t sceTinySplitsRegister(int32_t x)
+{
+	int64_t handle = tiny_split_handle(x);
+	int64_t s = tiny_split_use(handle, x);
+	s += tiny_split_use(handle, x + 1);
+	int64_t count = tiny_split_count(x);
+	s += tiny_split_use(count, x + 2);
+	s += tiny_split_use(count, x + 3);
+	return s;
+}
+
+__attribute__((noinline, visibility("hidden"))) int32_t tiny_split_mode(int32_t *mode)
+{
+	return *mode + 1;
+}
+
+__attribute__((noinline, visibility("hidden"))) int32_t tiny_split_slot(int32_t fd)
+{
+	union {
+		uint64_t size;
+		int32_t mode;
+	} u;
+	u.size = 0;
+	if (ioctl(fd, 0x4008800au, &u.size) == -1)
+		return -1;
+	int32_t got = (int32_t)u.size;
+	u.mode = got * 3;
+	return tiny_split_mode(&u.mode);
+}
+
+/* The slot's function is hidden, so the constant it gives ioctl is no export's argument. */
+int32_t sceTinySplitsSlot(int32_t fd)
+{
+	return tiny_split_slot(fd) + 1; /* not a tail call */
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

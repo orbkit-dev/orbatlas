@@ -105,6 +105,9 @@ pub const COMMANDS: &[CommandDef] = &[
     def("token.follow", "Follow it", Menu::Token),
     def("token.uses", "Show every use", Menu::Token),
     def("token.value", "Name this value only", Menu::Token),
+    // ATL-45: a local's split panel, and a split at the value selected.
+    def("token.split", "Split…", Menu::Token),
+    def("token.split-here", "Split here", Menu::Token),
     def("token.global", "Name the global…", Menu::Token),
     // ATL-39: the function shown, or the unexported function the token is, named and typed.
     def("token.name", "Rename…", Menu::Token),
@@ -130,6 +133,8 @@ pub fn action_command(action: Action) -> &'static str {
         Action::Global => "token.global",
         // ATL-29: a name proposed, taken from the menu; no command of its own.
         Action::Take => "token.take",
+        Action::Split => "token.split",
+        Action::SplitHere => "token.split-here",
     }
 }
 
@@ -143,6 +148,8 @@ pub fn command_action(id: &str) -> Option<Action> {
         "token.value" => Action::Value,
         "token.global" => Action::Global,
         "token.name" => Action::Name,
+        "token.split" => Action::Split,
+        "token.split-here" => Action::SplitHere,
         _ => return None,
     })
 }

@@ -58,6 +58,8 @@ pub struct Questions {
     pub summaries: Vec<FunctionId>,
     /// ATL-39: the unexported functions whose Name dialog.
     pub internals: Vec<FunctionId>,
+    /// ATL-45: the locals whose split panel.
+    pub split_panels: Vec<LocalId>,
     /// ATL-42: the images whose structures (by a function of each), and each structure's table.
     pub image_structures: Vec<FunctionId>,
     pub structure_tables: Vec<atlas_api::StructureAt>,
@@ -142,6 +144,7 @@ impl Questions {
             types: keys(&c.types),
             summaries: keys(&c.summaries),
             internals: keys(&c.internals),
+            split_panels: keys(&c.split_panels),
             image_structures: keys(&r.structures.lists),
             structure_tables: keys(&r.structures.tables),
             type_sizes: keys(&r.structures.sizes),
@@ -433,6 +436,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.internals {
         c.internals.push((k.clone(), a.internal(at, k)));
+    }
+    for k in &q.split_panels {
+        c.split_panels.push((k.clone(), a.split_panel(at, k)));
     }
     for k in &q.image_structures {
         r.structures
