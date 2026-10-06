@@ -490,6 +490,20 @@ fn layout_records<'f>(facts: &Facts<'f>, key: &str) -> Vec<&'f Value> {
         .collect()
 }
 
+/// The layout keys reached through each function, by its NID, in key order (ATL-38): what a
+/// function's row reads of the layouts, read once for every row of the library.
+type Reach = BTreeMap<String, Vec<String>>;
+
+fn reach(facts: &Facts) -> Reach {
+    let mut out = Reach::new();
+    for key in layout_keys(facts) {
+        if let Some(nid) = reached_from(facts, &key) {
+            out.entry(nid).or_default().push(key);
+        }
+    }
+    out
+}
+
 /// The NID of the function layout `key` is an argument or the return of: its first record's.
 pub fn reached_from(facts: &Facts, key: &str) -> Option<String> {
     Some(argument_of(layout_records(facts, key).first()?)?.function_nid)
@@ -647,35 +661,58 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
     out
 }
 
+/// The layouts reached through function `nid` ([`Reach`]): those reached through an argument, and
+/// those [`past_the_arguments`].
+struct Reached<'k> {
+    within: Vec<&'k String>,
+    past: Vec<&'k String>,
+}
+
+impl<'k> Reached<'k> {
+    fn of(facts: &Facts, reach: &'k Reach, nid: &str) -> Reached<'k> {
+        let keys = reach.get(nid).map_or(&[][..], Vec::as_slice);
+        if keys.is_empty() {
+            return Reached {
+                within: Vec::new(),
+                past: Vec::new(),
+            };
+        }
+        let record = facts.measured["functions"][nid].function();
+        let entry = function_entry(facts.names, nid);
+        let (past, within) = keys
+            .iter()
+            .partition(|key| past_the_arguments(facts, entry, record.as_ref(), key));
+        Reached { within, past }
+    }
+}
+
 /// What the checklist of function `nid` leaves out: each string layout reached through one of its
 /// parameters.
-fn function_not_applicable(facts: &Facts, nid: &str) -> Vec<String> {
-    let keys = layout_keys(facts);
-    let reached = keys
-        .iter()
-        .filter(|key| reached_from(facts, key).as_deref() == Some(nid));
+fn function_not_applicable(facts: &Facts, reached: &Reached) -> Vec<String> {
     let mut out: Vec<String> = reached
-        .clone()
-        .filter(|key| !past_the_arguments(facts, nid, key))
+        .within
+        .iter()
         .filter_map(|key| layout_not_applicable(facts, key))
         .collect();
-    out.extend(
-        reached
-            .filter(|key| past_the_arguments(facts, nid, key))
-            .map(|key| {
-                format!(
-                    "{key}: reached through a register at or above the arguments the arity bounds \
+    out.extend(reached.past.iter().map(|key| {
+        format!(
+            "{key}: reached through a register at or above the arguments the arity bounds \
                      (ABI-159): a caller's leftover pointer, no argument"
-                )
-            }),
-    );
+        )
+    }));
     out
 }
 
-/// Whether layout `key` of `nid` is reached through an integer position at or above the arity the
-/// measurement fixes or bounds from above, or a person's sourced choice within it: a register a
-/// caller left pointing at its own memory, which is no argument (ps4-abi ABI-159).
-pub fn past_the_arguments(facts: &Facts, nid: &str, key: &str) -> bool {
+/// Whether layout `key` of a function (its measured `record` and its names `entry`) is reached
+/// through an integer position at or above the arity the measurement fixes or bounds from above, or
+/// a person's sourced choice within it: a register a caller left pointing at its own memory, which
+/// is no argument (ps4-abi ABI-159).
+fn past_the_arguments(
+    facts: &Facts,
+    entry: Option<&Value>,
+    record: &model::Function,
+    key: &str,
+) -> bool {
     let Some(arg) = layout_records(facts, key)
         .first()
         .and_then(|r| argument_of(r))
@@ -683,9 +720,7 @@ pub fn past_the_arguments(facts: &Facts, nid: &str, key: &str) -> bool {
     else {
         return false;
     };
-    let record = facts.measured["functions"][nid].function();
-    let record = record.as_ref();
-    let settled = function_entry(facts.names, nid).and_then(|e| names::settled_arity(e, record));
+    let settled = entry.and_then(|e| names::settled_arity(e, record));
     let ceiling = record.arity.as_ref().and_then(|a| a.ceiling.as_ref());
     generate::exact_integer_arity(record)
         .ok()
@@ -740,7 +775,12 @@ fn derived_arg(facts: &Facts, nid: &str, i: usize) -> Vec<Method> {
 }
 
 /// The checklist of function `nid`, and what it leaves out as not applicable into `not_applicable`.
-fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>) -> Vec<Element> {
+fn function_elements(
+    facts: &Facts,
+    reached: &Reached,
+    nid: &str,
+    not_applicable: &mut Vec<String>,
+) -> Vec<Element> {
     let entry = function_entry(facts.names, nid);
     let written = entry.and_then(|e| e["function"].as_str());
     let Some(record) = facts.measured["functions"]
@@ -879,14 +919,10 @@ fn function_elements(facts: &Facts, nid: &str, not_applicable: &mut Vec<String>)
     }
     return_elements(&args, entry, known, own_missing, &mut out);
     // Every layout reached through one of its parameters.
-    for key in layout_keys(facts) {
-        if reached_from(facts, &key).as_deref() == Some(nid)
-            && !past_the_arguments(facts, nid, &key)
-        {
-            for mut e in layout_elements(facts, &key) {
-                e.what = format!("{key}: {}", e.what);
-                out.push(e);
-            }
+    for key in &reached.within {
+        for mut e in layout_elements(facts, key) {
+            e.what = format!("{key}: {}", e.what);
+            out.push(e);
         }
     }
     out
@@ -1145,12 +1181,13 @@ pub fn linked_by_libc(facts: &Facts, nid: &str) -> Option<Vec<TreeVerdict>> {
     ))
 }
 
-fn function_row(facts: &Facts, nid: &str) -> Row {
+fn function_row(facts: &Facts, reach: &Reach, nid: &str) -> Row {
     let entry = function_entry(facts.names, nid);
+    let reached = Reached::of(facts, reach, nid);
     let progress = {
         let mut not_applicable = Vec::new();
-        let elements = function_elements(facts, nid, &mut not_applicable);
-        not_applicable.extend(function_not_applicable(facts, nid));
+        let elements = function_elements(facts, &reached, nid, &mut not_applicable);
+        not_applicable.extend(function_not_applicable(facts, &reached));
         Progress {
             elements,
             not_applicable,
@@ -1262,7 +1299,7 @@ pub fn entry_rows(facts: &Facts, section: &str, entry: &Value) -> Vec<Row> {
     if section == "functions" {
         return entry["function"]
             .as_str()
-            .map(|n| vec![function_row(facts, &atlas_shared::nid(n))])
+            .map(|n| vec![function_row(facts, &reach(facts), &atlas_shared::nid(n))])
             .unwrap_or_default();
     }
     let keys = names::bound_keys(entry);
@@ -1288,15 +1325,16 @@ pub fn rows(facts: &Facts) -> Vec<Row> {
         })
         .collect();
     functions.sort();
+    let reach = reach(facts);
     let mut out: Vec<Row> = functions
         .into_iter()
-        .map(|(_, nid)| function_row(facts, nid))
+        .map(|(_, nid)| function_row(facts, &reach, nid))
         .collect();
     for entry in items(facts.names, "functions") {
         if let Some(name) = entry["function"].as_str() {
             let nid = atlas_shared::nid(name);
             if !facts.measured["functions"][&nid].is_object() {
-                out.push(function_row(facts, &nid));
+                out.push(function_row(facts, &reach, &nid));
             }
         }
     }
@@ -1345,7 +1383,22 @@ fn fault_prefixes(names: &Map<String, Value>, row: &Row) -> Vec<String> {
 /// entry, else ready where marked, else exhausted, else untouched where none of the person's part
 /// is done, else in progress. `report` is what check said of these names.
 pub fn assess(facts: &Facts, report: &names::Report) -> Library {
-    let entries = rows(facts)
+    assess_of(facts, report, None)
+}
+
+/// As [`assess`], of function `nid` alone where it is given (ATL-38): its row, as [`assess`] has
+/// it, the one entry of the library returned. What an edit of it shows at once, before the whole
+/// library is assessed again.
+pub fn assess_function(facts: &Facts, report: &names::Report, nid: &str) -> Library {
+    assess_of(facts, report, Some(nid))
+}
+
+fn assess_of(facts: &Facts, report: &names::Report, only: Option<&str>) -> Library {
+    let rows = match only {
+        None => rows(facts),
+        Some(nid) => vec![function_row(facts, &reach(facts), nid)],
+    };
+    let entries = rows
         .into_iter()
         .map(|row| {
             let prefixes = fault_prefixes(facts.names, &row);
@@ -1370,13 +1423,14 @@ pub fn assess(facts: &Facts, report: &names::Report) -> Library {
         .platform
         .as_deref()
         .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
-    let differences = crate::versions::differences(
+    let differences = crate::versions::differences_of(
         facts.names,
         facts.measured,
         platform,
         image.firmware.as_deref().unwrap_or("?"),
         &[],
         true,
+        only,
     );
     // ps4-abi ABI-117's pending `differs-in-older-version`: what an arm contradicts of an unscoped entry.
     let pending = crate::versions::pending(&report.differs, platform);

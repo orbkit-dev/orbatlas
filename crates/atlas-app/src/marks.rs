@@ -232,7 +232,11 @@ pub struct Marks {
 
 impl Marks {
     pub fn build(session: &Session) -> Marks {
-        let faults = session.faults();
+        Marks::build_with(session, session.faults())
+    }
+
+    /// As [`Marks::build`], with `faults` what check says of the session's names now.
+    pub fn build_with(session: &Session, faults: Vec<Fault>) -> Marks {
         let blamed: std::collections::BTreeSet<String> = faults
             .iter()
             .filter_map(|f| match place(session, &f.at) {

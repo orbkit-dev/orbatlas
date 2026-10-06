@@ -74,20 +74,26 @@ impl Workbench {
     /// The function's status after its declaration: the library, the NID, the address, whether it is
     /// named, what kind of wrapper it is, and what copying from FreeBSD would do (ps4-abi doc-5 §3.2).
     pub fn status(&self, nid: &str) -> Vec<String> {
-        let marks = self.marks();
-        let Some(row) = marks.rows.iter().find(|r| r.nid == nid) else {
+        // The function's row of the list, read without its marks (ATL-38).
+        let Some(record) = self.session.measured()["functions"].get(nid) else {
             return vec![nid.to_string()];
         };
-        let nid = nid.to_string();
-        let named = match row.mark() {
-            '✓' => "✓ named",
-            '·' => "· known name only",
-            _ => "unnamed",
+        let named = if self
+            .session
+            .function_entry(nid)
+            .is_some_and(|i| self.session.names()["functions"][i]["function"].is_string())
+        {
+            "✓ named"
+        } else if self.session.known_name(nid).is_some() {
+            "· known name only"
+        } else {
+            "unnamed"
         };
+        let nid = nid.to_string();
         let mut parts = vec![
             self.session.library().to_string(),
             nid.clone(),
-            row.address.clone(),
+            record["address"].as_str().unwrap_or("").to_string(),
             named.to_string(),
         ];
         for (label, text) in self.session.function_findings(&nid) {
@@ -130,7 +136,7 @@ impl Workbench {
     }
 
     pub(crate) fn blocked(&self) -> Vec<String> {
-        let faults = self.marks().faults.len();
+        let faults = self.faults().len();
         if faults == 0 {
             return Vec::new();
         }

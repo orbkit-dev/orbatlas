@@ -794,8 +794,17 @@ impl CodeView {
         let rev = atlas.revision();
         let fresh = matches!(&self.c, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
         let moved = !matches!(&self.c, Some((_, f, _)) if f == function);
-        if !fresh {
-            self.c = Some((rev, function.clone(), atlas.function_c(rev, function)));
+        // ATL-38: the answer before the edit, while the new one is asked, is kept as it was.
+        let (answer, at) = match fresh {
+            true => (None, rev),
+            false => {
+                let (a, at) = crate::cache::answered(rev, || atlas.function_c(rev, function));
+                (Some(a), at)
+            }
+        };
+        let kept = matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
+        if let Some(answer) = answer.filter(|_| !kept) {
+            self.c = Some((at, function.clone(), answer));
             self.hover = None;
             self.card = None;
             self.menu = None;
@@ -808,7 +817,8 @@ impl CodeView {
         if self.view == View::Listing {
             let fresh = matches!(&self.listing, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
             if !fresh {
-                self.listing = Some((rev, function.clone(), atlas.listing(rev, function)));
+                let (answer, at) = crate::cache::answered(rev, || atlas.listing(rev, function));
+                self.listing = Some((at, function.clone(), answer));
             }
         }
         if self.shown_view != self.view {
@@ -1614,9 +1624,11 @@ impl CodeView {
         };
         match (action, &tok.subject) {
             (Action::Customize, Some(Subject::Local { storage })) => {
-                match atlas.customize_form(rev, &local_of(storage)) {
-                    Ok(form) => self.customize = Some(Customize::new(form, rev)),
-                    Err(r) => refused(r, status),
+                // ATL-38: the form is made against the revision its answer is of.
+                match crate::cache::answered(rev, || atlas.customize_form(rev, &local_of(storage)))
+                {
+                    (Ok(form), at) => self.customize = Some(Customize::new(form, at)),
+                    (Err(r), _) => refused(r, status),
                 }
             }
             (Action::Uses, Some(Subject::Local { storage })) => {
@@ -1637,17 +1649,20 @@ impl CodeView {
                     *status = Some(format!("{}: one value of no merged variable", tok.text));
                     return;
                 };
-                match atlas.customize_form(rev, &local_of(storage)) {
-                    Ok(form) => {
-                        self.value = ValueDialog::new(token.function.clone(), k, v, &all, form, rev)
+                match crate::cache::answered(rev, || atlas.customize_form(rev, &local_of(storage)))
+                {
+                    (Ok(form), at) => {
+                        self.value = ValueDialog::new(token.function.clone(), k, v, &all, form, at)
                     }
-                    Err(r) => refused(r, status),
+                    (Err(r), _) => refused(r, status),
                 }
             }
             (Action::Global, Some(Subject::Global { .. })) => {
-                match atlas.global_proposal(rev, &token) {
-                    Ok(p) => self.global = Some(GlobalDialog::new(token.function.clone(), p, rev)),
-                    Err(r) => refused(r, status),
+                match crate::cache::answered(rev, || atlas.global_proposal(rev, &token)) {
+                    (Ok(p), at) => {
+                        self.global = Some(GlobalDialog::new(token.function.clone(), p, at))
+                    }
+                    (Err(r), _) => refused(r, status),
                 }
             }
             (Action::Card, Some(Subject::Call { call })) => {

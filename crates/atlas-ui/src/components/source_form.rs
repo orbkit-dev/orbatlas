@@ -76,7 +76,7 @@ impl SourceFormState {
             .form
             .as_ref()
             .is_none_or(|(_, a)| crate::cache::loading(a));
-        let answer = atlas.source_form(rev, &self.of);
+        let (answer, at) = crate::cache::answered(rev, || atlas.source_form(rev, &self.of));
         if first {
             if let Ok(f) = &answer {
                 self.reuse = (!f.reuse.is_empty()).then_some(0);
@@ -90,7 +90,7 @@ impl SourceFormState {
                 }
             }
         }
-        self.form = Some((rev, answer));
+        self.form = Some((at, answer));
     }
 
     /// Whether the form's answer is still Loading.
@@ -182,8 +182,8 @@ impl SourceFormState {
         let rev = atlas.revision();
         let fresh = matches!(&self.check, Some((r, a, c)) if *r == rev && *a == ask && !crate::cache::loading(c));
         if !fresh {
-            let answer = atlas.check_source(rev, &ask);
-            self.check = Some((rev, ask, answer));
+            let (answer, at) = crate::cache::answered(rev, || atlas.check_source(rev, &ask));
+            self.check = Some((at, ask, answer));
         }
         self.check.as_ref().map(|(_, _, c)| c)
     }

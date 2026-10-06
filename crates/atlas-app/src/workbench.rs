@@ -776,6 +776,12 @@ impl On<'_> {
     }
 }
 
+/// A library and its revision: what a cache of the workbench is kept by.
+type Revised = (String, u64);
+
+/// A function's progress entry, where it has one.
+type Assessed = Option<atlas_generate::progress::Entry>;
+
 /// The workbench: a session, its edits, and the caches every answer about it is read from. What a
 /// front end shows, selects, searches and follows is its own (decision-10).
 pub struct Workbench {
@@ -794,6 +800,12 @@ pub struct Workbench {
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
     /// How many times the marks were built: once per change, never per request.
     pub marks_built: Cell<usize>,
+    /// What check says of the current library, for one revision of it (ATL-38): the marks' and the
+    /// edited function's alone.
+    faults: RefCell<Option<(Revised, Arc<Vec<atlas_choices::names::Fault>>)>>,
+    /// One function's progress entry, assessed alone for one revision while the marks of that
+    /// revision are not built (ATL-38).
+    entry: RefCell<Option<((Revised, String), Assessed)>>,
     layouts: RefCell<Option<Arc<Layouts>>>,
     /// How many times the layout list was built: once per change.
     pub layouts_built: Cell<usize>,
@@ -815,6 +827,8 @@ impl Workbench {
             xrefs: None,
             marks: RefCell::new(Default::default()),
             marks_built: Cell::new(0),
+            faults: RefCell::new(None),
+            entry: RefCell::new(None),
             layouts: RefCell::new(None),
             layouts_built: Cell::new(0),
             proposals: RefCell::new(Default::default()),

@@ -1726,3 +1726,32 @@ fn fn_16ff0_s_card_lists_its_facts() {
         assert!(e.line.is_some() || e.leads.is_some(), "{e:?}");
     }
 }
+
+// --- ATL-38 ---------------------------------------------------------------------------------------
+
+/// ATL-38: each of libkernel's functions assessed alone, what an edit of it shows before the whole
+/// list is assessed again, is its entry of the whole library's, and in a fraction of the time the
+/// whole takes. The control: the whole library holds the functions compared.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn each_of_libkernels_functions_assessed_alone_is_its_entry_of_the_library() {
+    let s = Scratch::new("alone");
+    let wb = open(&s);
+    let faults = wb.session.faults();
+    let start = Instant::now();
+    let whole = atlas_app::marks::Marks::build(&wb.session);
+    let built = start.elapsed();
+    assert!(whole.rows.len() > 1000, "{} rows", whole.rows.len());
+    let start = Instant::now();
+    for r in &whole.rows {
+        assert_eq!(
+            whole.function_progress(&r.nid),
+            wb.session.function_progress(&faults, &r.nid).as_ref(),
+            "{}",
+            r.nid
+        );
+    }
+    let alone = start.elapsed() / whole.rows.len() as u32;
+    eprintln!("libkernel assessed whole in {built:?}, a function alone in {alone:?}");
+    assert!(alone * 10 < built, "alone {alone:?}, whole {built:?}");
+}

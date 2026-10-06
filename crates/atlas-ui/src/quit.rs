@@ -74,7 +74,15 @@ impl Quit {
     ) -> Option<Leave> {
         self.leave.as_ref()?;
         if self.unsaved.is_none() {
-            match atlas.unsaved(atlas.revision()) {
+            // ATL-38: only what is unsaved now settles it, never the answer from before an edit.
+            let at = atlas.revision();
+            let (answer, of) = crate::cache::answered(at, || atlas.unsaved(at));
+            let answer = if of == at {
+                answer
+            } else {
+                Err(Refusal::Loading)
+            };
+            match answer {
                 Err(Refusal::Loading) => {
                     *status = Some("reading what is unsaved…".into());
                     ctx.request_repaint();

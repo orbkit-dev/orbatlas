@@ -434,3 +434,35 @@ fn every_status_has_a_mark() {
         "{copies:?}"
     );
 }
+
+/// ATL-38: a function's progress assessed alone, what an edit of it shows before the whole list is
+/// assessed again, is its entry of the whole library's, for every function, before an edit and
+/// after it. The control: assessed alone over the names before the edit, it is not its entry after.
+#[test]
+fn a_function_assessed_alone_is_its_entry_of_the_whole_library() {
+    let dir = Scratch::new("alone");
+    let mut wb = Workbench::new(ime(&dir.0, true));
+    let alike = |wb: &Workbench| {
+        let marks = wb.marks();
+        let faults = wb.session.faults();
+        assert!(marks.rows.len() > 3, "{} rows", marks.rows.len());
+        for r in &marks.rows {
+            assert_eq!(
+                marks.function_progress(&r.nid),
+                wb.session.function_progress(&faults, &r.nid).as_ref(),
+                "{}",
+                r.nid
+            );
+        }
+    };
+    alike(&wb);
+    let before = wb.function_progress(PANEL_SIZE);
+    assert!(before.is_some());
+    wb.toggle_ready(PANEL_SIZE).expect("marked ready");
+    let built = wb.marks_built.get();
+    let after = wb.function_progress(PANEL_SIZE);
+    assert_eq!(built, wb.marks_built.get(), "assessed with the whole list");
+    assert_eq!(after.as_ref(), wb.marks().function_progress(PANEL_SIZE));
+    alike(&wb);
+    assert_ne!(before, after, "the edit changed nothing the entry shows");
+}

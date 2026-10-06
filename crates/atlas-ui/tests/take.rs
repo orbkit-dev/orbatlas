@@ -196,8 +196,12 @@ fn the_selection_moves_on_once_the_steps_after_the_edit_answer() {
         .expect("Take on the row")
         .click();
     h.run_steps(2);
-    // The steps after the edit are still Loading: the selection waits for them.
-    assert!(has(&h, "Loading…"), "the steps answered within the frame");
+    // The steps after the edit are still asked, those before shown as updating (ATL-38): the
+    // selection waits for them.
+    assert!(
+        has(&h, atlas_ui::UPDATING),
+        "the steps answered within the frame"
+    );
     assert_eq!(h.state().sel.step, Some(0));
     support::probe::quiet(&mut h, &asked, SLOW);
     let s = steps(&h, &passes_second());

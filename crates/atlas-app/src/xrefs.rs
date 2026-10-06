@@ -147,14 +147,20 @@ fn function_name(labels: &BTreeMap<u64, String>, start: u64) -> String {
         .unwrap_or_else(|| format!("fn_{start:x}"))
 }
 
+/// The run file of each corpus: its id, its path and its document.
+type Runs = std::sync::Arc<Vec<(String, String, Value)>>;
+
 /// The run files of every corpus, the sha256 of the library's own image, and its labels.
-type Context = (Vec<(String, String, Value)>, String, BTreeMap<u64, String>);
+type Context = (Runs, String, BTreeMap<u64, String>);
 
 /// The index, built on first use for the firmware the session's image was measured on.
 pub struct Xrefs {
     config: Config,
     /// The index and the firmware it was built for, once built.
     index: Option<(String, Result<Index, String>)>,
+    /// The run files of the library they were read for, by its image's sha256 (ATL-38): read once,
+    /// not for every site listed; measured/ changed under the session opens another workbench.
+    runs: Option<((String, String), Runs)>,
 }
 
 impl Xrefs {
@@ -162,6 +168,7 @@ impl Xrefs {
         Xrefs {
             config,
             index: None,
+            runs: None,
         }
     }
 
@@ -187,18 +194,26 @@ impl Xrefs {
     }
 
     /// The runs, the library's own image and its labels, for `session`.
-    fn context(&self, session: &Session) -> Result<Context, String> {
+    fn context(&mut self, session: &Session) -> Result<Context, String> {
         let measured = session.measured();
         let library = measured["library"].as_str().unwrap_or("");
-        let corpora = match self.config.measured_dir.as_deref() {
-            Some(dir) => atlas_generate::inputs::read_corpora(dir, library)?,
-            None => Vec::new(),
-        };
-        let files = xrefs::run_files(measured, corpora);
         let own_image = measured["image"]["sha256"]
             .as_str()
             .unwrap_or("")
             .to_string();
+        let key = (library.to_string(), own_image.clone());
+        let files = match &self.runs {
+            Some((k, files)) if *k == key => files.clone(),
+            _ => {
+                let corpora = match self.config.measured_dir.as_deref() {
+                    Some(dir) => atlas_generate::inputs::read_corpora(dir, library)?,
+                    None => Vec::new(),
+                };
+                let files = Runs::new(xrefs::run_files(measured, corpora));
+                self.runs = Some((key, files.clone()));
+                files
+            }
+        };
         Ok((files, own_image, session.labels_of(session.measured())))
     }
 

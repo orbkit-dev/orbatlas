@@ -135,42 +135,91 @@ pub fn report_plain(
     headers: &dyn HeaderMembers,
     readiness: &dyn Readiness,
 ) -> Report {
-    let mut f = Faults::default();
-    // A record that does not read as its model is reported, and the measurement is not checked
-    // against: an ill-typed record would otherwise read as an empty one (ATL-7.5).
-    let unreadable = measured
-        .map(atlas_format::measured::unreadable)
-        .unwrap_or_default();
-    if !unreadable.is_empty() {
-        for (at, why) in unreadable {
-            f.add(
-                format!("measured.{at}"),
-                "unreadable-record",
-                format!("the measurement's record does not read as its model: {why}"),
-            );
+    let read = Measurements::of(measured, hardware, corpora);
+    report_over(names, &read, hardware, corpora, headers, readiness)
+}
+
+/// What the check reads of the measurements whatever the names say (ATL-38): the records that do not
+/// read as their model, where two measurements disagree, and the measurement with every corpus
+/// and the console's laid over it. A session reads it once and checks every edit over it.
+#[derive(Debug, Clone)]
+pub struct Measurements {
+    /// The records that do not read; where any does, nothing else is checked.
+    unreadable: Vec<Fault>,
+    /// Where a corpus or the console disagrees with the measurement.
+    faults: Vec<Fault>,
+    merged: Value,
+}
+
+impl Measurements {
+    pub fn of(
+        measured: Option<&Value>,
+        hardware: Option<&Value>,
+        corpora: &[Value],
+    ) -> Measurements {
+        let mut f = Faults::default();
+        // A record that does not read as its model is reported, and the measurement is not
+        // checked against: an ill-typed record would otherwise read as an empty one (ATL-7.5).
+        let unreadable = measured
+            .map(atlas_format::measured::unreadable)
+            .unwrap_or_default();
+        if !unreadable.is_empty() {
+            for (at, why) in unreadable {
+                f.add(
+                    format!("measured.{at}"),
+                    "unreadable-record",
+                    format!("the measurement's record does not read as its model: {why}"),
+                );
+            }
+            return Measurements {
+                unreadable: f.0,
+                faults: Vec::new(),
+                merged: Value::Null,
+            };
         }
-        return f.report();
-    }
-    let with_corpora = measured.map(|m| {
-        for corpus in corpora {
-            for (at, code, why) in crate::measured::corpus_contradictions(m, corpus) {
-                f.add(at, code, format!("{why}. Neither is taken over the other"));
+        let with_corpora = measured.map(|m| {
+            for corpus in corpora {
+                for (at, code, why) in crate::measured::corpus_contradictions(m, corpus) {
+                    f.add(at, code, format!("{why}. Neither is taken over the other"));
+                }
+            }
+            crate::measured::corpus_overlay(m, corpora)
+        });
+        let measured = with_corpora.as_ref();
+        if let (Some(m), Some(h)) = (measured, hardware) {
+            for (key, code, why) in crate::measured::hardware_contradictions(m, h) {
+                f.add(
+                    format!("measured.{key}"),
+                    code,
+                    format!("{why}. Neither is taken over the other: re-measure, or fix the tool"),
+                );
             }
         }
-        crate::measured::corpus_overlay(m, corpora)
-    });
-    let measured = with_corpora.as_ref();
-    if let (Some(m), Some(h)) = (measured, hardware) {
-        for (key, code, why) in crate::measured::hardware_contradictions(m, h) {
-            f.add(
-                format!("measured.{key}"),
-                code,
-                format!("{why}. Neither is taken over the other: re-measure, or fix the tool"),
-            );
+        Measurements {
+            unreadable: Vec::new(),
+            faults: f.0,
+            merged: crate::measured::hardware_overlay(measured, hardware),
         }
     }
-    let merged = crate::measured::hardware_overlay(measured, hardware);
-    let measured = &merged;
+}
+
+/// As [`report_plain`], over what was read of the measurements already: `read` is
+/// [`Measurements::of`] the measurement, `hardware` and `corpora`.
+pub fn report_over(
+    names: &Map<String, Value>,
+    read: &Measurements,
+    hardware: Option<&Value>,
+    corpora: &[Value],
+    headers: &dyn HeaderMembers,
+    readiness: &dyn Readiness,
+) -> Report {
+    let mut f = Faults::default();
+    if !read.unreadable.is_empty() {
+        f.0.clone_from(&read.unreadable);
+        return f.report();
+    }
+    f.0.clone_from(&read.faults);
+    let measured = &read.merged;
     let schema = names.get("schema");
     if !schema
         .and_then(Value::as_str)

@@ -134,14 +134,18 @@ impl FunctionView {
                     }
                 }
                 ui.separator();
-                let steps = match atlas.steps(rev, &f) {
+                let (steps, of) = crate::cache::answered(rev, || atlas.steps(rev, &f));
+                let steps = match steps {
                     Ok(s) => s,
                     Err(r) => {
                         ui.label(RichText::new(r.to_string()).color(t.red));
                         return;
                     }
                 };
-                if let Some((_, after)) = self.advance.take().filter(|(g, _)| *g == f) {
+                // ATL-38: the steps from before the edit, while the new ones are asked, do not move
+                // the selection.
+                let after_edit = of == rev;
+                if let Some((_, after)) = self.advance.take_if(|(g, _)| after_edit && *g == f) {
                     sel.step = Self::next_open(&steps, after);
                 }
                 let shown = Self::step_shown(&steps, sel);

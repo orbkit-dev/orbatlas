@@ -2203,6 +2203,7 @@ dependencies = [
  "atlas-app",
  "atlas-fake",
  "atlas-ui",
+ "egui",
  "serde_json",
 ]
 

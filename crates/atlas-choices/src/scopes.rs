@@ -643,13 +643,63 @@ pub fn report_versions(
     headers: &dyn HeaderMembers,
     readiness: &dyn Readiness,
 ) -> Report {
+    let read = Versions::of(declared, hardware, corpora, older);
+    report_versions_over(
+        names, declared, hardware, corpora, older, &read, headers, readiness,
+    )
+}
+
+/// What the check reads of the declared version's measurements and of each older root's whatever
+/// the names say (ATL-38, [`names::Measurements`]): read once by a session, which checks every edit
+/// over it with [`report_versions_over`].
+#[derive(Debug, Clone)]
+pub struct Versions {
+    declared: names::Measurements,
+    older: Vec<names::Measurements>,
+}
+
+impl Versions {
+    pub fn of(
+        declared: Option<&Value>,
+        hardware: Option<&Value>,
+        corpora: &[Value],
+        older: &[(String, Value)],
+    ) -> Versions {
+        Versions {
+            declared: names::Measurements::of(declared, hardware, corpora),
+            older: older
+                .iter()
+                .map(|(_, doc)| names::Measurements::of(Some(doc), None, &[]))
+                .collect(),
+        }
+    }
+}
+
+/// As [`report_versions`], over `read`: [`Versions::of`] the same measurements.
+#[allow(clippy::too_many_arguments)]
+pub fn report_versions_over(
+    names: &Map<String, Value>,
+    declared: Option<&Value>,
+    hardware: Option<&Value>,
+    corpora: &[Value],
+    older: &[(String, Value)],
+    read: &Versions,
+    headers: &dyn HeaderMembers,
+    readiness: &dyn Readiness,
+) -> Report {
     let firmware = declared.map_or_else(
         || atlas_format::conventions::REFERENCE.to_string(),
         firmware_of,
     );
     let (resolved, _) = resolve_declared(names, &firmware, declared);
-    let mut report =
-        names::report_plain(&resolved, declared, hardware, corpora, headers, readiness);
+    let mut report = names::report_over(
+        &resolved,
+        &read.declared,
+        hardware,
+        corpora,
+        headers,
+        readiness,
+    );
     let Some(declared) = declared else {
         return report;
     };
@@ -680,9 +730,9 @@ pub fn report_versions(
         }
     };
     // Each older root at its declared arms.
-    for (fw, doc) in older {
+    for ((fw, doc), read) in older.iter().zip(&read.older) {
         let (r, scoped) = resolve_declared(names, fw, Some(doc));
-        let older_report = names::report_plain(&r, Some(doc), None, &[], headers, &NotAssessed);
+        let older_report = names::report_over(&r, read, None, &[], headers, &NotAssessed);
         for f in older_report.faults {
             let s = thing_of(&f.at, &scoped).is_some();
             sort(f, s, &format!("firmware {fw}"));

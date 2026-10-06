@@ -271,3 +271,264 @@ fn the_binary_opens_the_project_over_the_store() {
         String::from_utf8_lossy(&refused.stderr)
     );
 }
+
+// --- ATL-38: an edit answers at once --------------------------------------------------------------
+//
+// The window (atlas-ui in its default layout, the steps shown, its project asked on the worker as
+// the desktop asks it) over the reference project on the store, libkernel open: after a name, a
+// return type, a doc and a save made from the steps, how long until the steps show the new state,
+// and until every view does, and whether any view went blank meanwhile.
+
+/// The longest the steps may take to show an edit: about 100 ms alone; `cargo xtask store-tests`
+/// runs this binary's tests at once.
+const STEPS_FRESH: Duration = Duration::from_millis(500);
+
+/// The longest every view may take: the C of a name or a return type is read again by decomp,
+/// about 0.7 s alone.
+const EVERY_VIEW: Duration = Duration::from_secs(4);
+
+use std::time::{Duration, Instant};
+
+use atlas_api::{Edit, ListQuery, Source};
+use atlas_ui::{AtlasUi, Tab};
+
+/// Every text a frame paints, where it is painted.
+fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Pos2)> {
+    fn walk(s: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+        match s {
+            egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.pos)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+struct Window {
+    ctx: egui::Context,
+    app: AtlasUi,
+}
+
+impl Window {
+    /// One frame: the texts each tab paints.
+    fn frame(&mut self) -> Vec<(Tab, String)> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1440.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let app = &mut self.app;
+        let out = self.ctx.run_ui(input, |ui| app.ui(ui));
+        let painted = texts(&out.shapes);
+        let mut by_tab = Vec::new();
+        for tab in Tab::ALL {
+            let Some(rect) = self.app.tab_rect(tab) else {
+                continue;
+            };
+            for (text, pos) in &painted {
+                if rect.contains(*pos) {
+                    by_tab.push((tab, text.clone()));
+                }
+            }
+        }
+        by_tab
+    }
+
+    /// Frames until `done` holds of what they paint, or `limit`; how long it took.
+    fn until(
+        &mut self,
+        limit: Duration,
+        mut done: impl FnMut(&[(Tab, String)]) -> bool,
+    ) -> Option<Duration> {
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            let painted = self.frame();
+            if done(&painted) {
+                return Some(start.elapsed());
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        None
+    }
+}
+
+fn loading(painted: &[(Tab, String)], tab: Option<Tab>) -> bool {
+    painted
+        .iter()
+        .any(|(t, s)| tab.is_none_or(|x| x == *t) && s.contains("Loading…"))
+}
+
+fn updating(painted: &[(Tab, String)], tab: Option<Tab>) -> bool {
+    painted
+        .iter()
+        .any(|(t, s)| tab.is_none_or(|x| x == *t) && s.contains("updating…"))
+}
+
+/// The edit applied as a view applies it, and the frames after it timed: until the steps (the view
+/// the edit is made from) show no Loading and no updating, and until no view does.
+fn timed(w: &mut Window, name: &str, edit: Edit) -> (Duration, Duration, Duration, Vec<Tab>) {
+    // Made from the steps, as the person makes it.
+    let views = w.app.views().cloned().expect("asked on a worker");
+    let start = Instant::now();
+    let against = w.app.atlas.revision();
+    views.begin(Tab::Steps.id());
+    let made = w.app.atlas.command(atlas_api::Command { against, edit });
+    views.end(Tab::Steps.id());
+    made.unwrap_or_else(|r| panic!("{name}: {r}"));
+    let applied = start.elapsed();
+    let limit = Duration::from_secs(60);
+    let mut blank = Vec::new();
+    let mut seen = |p: &[(Tab, String)]| {
+        for (t, s) in p {
+            if s.contains("Loading…") && !blank.contains(t) {
+                blank.push(*t);
+            }
+        }
+    };
+    let steps = w
+        .until(limit, |p| {
+            seen(p);
+            !loading(p, Some(Tab::Steps)) && !updating(p, Some(Tab::Steps))
+        })
+        .map(|d| d + applied)
+        .unwrap_or(limit);
+    let all = w
+        .until(limit, |p| {
+            seen(p);
+            !loading(p, None) && !updating(p, None)
+        })
+        .map(|d| d + steps)
+        .unwrap_or(limit);
+    eprintln!(
+        "{name:>12}: applied {:>7.1} ms, the steps fresh {:>7.1} ms, every view {:>7.1} ms, \
+         Loading… shown in {blank:?}",
+        applied.as_secs_f64() * 1e3,
+        steps.as_secs_f64() * 1e3,
+        all.as_secs_f64() * 1e3
+    );
+    (applied, steps, all, blank)
+}
+
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn an_edit_of_libkernel_answers_its_view_at_once() {
+    let store = support::store();
+    let project = support::Scratch::project("edits");
+    let locator = atlas_app::commands::Locator {
+        home: None,
+        store_var: Some(store.into_os_string()),
+    };
+    let opened = atlas_app::commands::project::open(
+        &project.0,
+        Some("libkernel"),
+        &locator,
+        atlas_app::settings::Settings::located(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let app = opened.app;
+    let rows: Vec<_> = app
+        .function_list(app.revision(), &ListQuery::of("libkernel"))
+        .expect("libkernel's list")
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .filter(|r| !r.named && r.name != r.function.function)
+        .take(1)
+        .collect();
+    let row = rows.first().expect("a function to name").clone();
+    let f: FunctionId = row.function.clone();
+    let form = app
+        .source_form(
+            app.revision(),
+            &FormFor::Part {
+                function: f.clone(),
+                part: "returns".into(),
+            },
+        )
+        .unwrap_or_else(|r| panic!("{r}"));
+    let pick = form
+        .kinds
+        .iter()
+        .find(|k| k.kind == "reading")
+        .map(atlas_app::api::function::default_pick)
+        .expect("a reading offered");
+    let source = Source::from_pick(&pick).unwrap_or_else(|e| panic!("{e:?}"));
+
+    let mut ui = AtlasUi::in_background(Box::new(app), None, atlas_ui::cache::BUDGET);
+    ui.sel.function = Some(f.clone());
+    ui.show_tab(Tab::Steps);
+    let mut w = Window {
+        ctx: egui::Context::default(),
+        app: ui,
+    };
+    let opened = w
+        .until(Duration::from_secs(120), |p| {
+            !loading(p, None) && !updating(p, None)
+        })
+        .expect("the window settles");
+    eprintln!("opened: every view in {opened:?}");
+    // The progress computed on its thread is settled too, so it is not timed with the first edit.
+    std::thread::sleep(Duration::from_secs(5));
+    w.until(Duration::from_secs(60), |p| !loading(p, None))
+        .expect("settled");
+
+    let held = |name: &str, (_, steps, every, blank): (Duration, Duration, Duration, Vec<Tab>)| {
+        assert!(blank.is_empty(), "{name}: Loading… shown in {blank:?}");
+        assert!(steps < STEPS_FRESH, "{name}: the steps took {steps:?}");
+        assert!(every < EVERY_VIEW, "{name}: every view took {every:?}");
+    };
+    let t = timed(
+        &mut w,
+        "name",
+        Edit::FunctionName {
+            function: f.clone(),
+            name: row.name.clone(),
+        },
+    );
+    held("name", t);
+    // Its row of the list is named.
+    let at = w.app.atlas.revision();
+    let named = w
+        .app
+        .atlas
+        .function_list(at, &ListQuery::of("libkernel"))
+        .expect("the list")
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .any(|r| r.function == f && r.named);
+    assert!(named, "the list does not show {} named", row.name);
+    let t = timed(
+        &mut w,
+        "return type",
+        Edit::Returns {
+            function: f.clone(),
+            ty: "int".into(),
+            source: source.clone(),
+            also: vec![],
+        },
+    );
+    held("return type", t);
+    let doc = |text: &str| Edit::Doc {
+        function: f.clone(),
+        param: None,
+        text: text.into(),
+        source: source.clone(),
+        also: vec![],
+    };
+    let t = timed(&mut w, "doc", doc("Does what it does."));
+    held("doc", t);
+    let t = timed(&mut w, "save", Edit::Save { confirmed: vec![] });
+    held("save", t);
+
+    // Control: with the answers dropped on a new revision, as before ATL-38, the views go blank.
+    w.app.views().expect("asked on a worker").keep(false);
+    let (_, _, _, blank) = timed(&mut w, "control", doc("Does what it does, and more."));
+    assert!(blank.contains(&Tab::Steps), "{blank:?}");
+}

@@ -55,8 +55,8 @@ impl FunctionsView {
         let rev = atlas.revision();
         let fresh = matches!(&self.list, Some((r, lq, a)) if *r == rev && *lq == q && !crate::cache::loading(a));
         if !fresh {
-            let answer = atlas.function_list(rev, &q);
-            self.list = Some((rev, q, answer));
+            let (answer, at) = crate::cache::answered(rev, || atlas.function_list(rev, &q));
+            self.list = Some((at, q, answer));
         }
         match &self.list {
             Some((_, _, l)) => l,

@@ -340,3 +340,55 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
     assert!(!asking(&h));
     assert_eq!(root(&h), "other");
 }
+
+/// ATL-38: closing at once after an edit, over a slow project asked on the worker, asks: what was
+/// unsaved before the edit, which the views show meanwhile, never settles it. The control: that
+/// answer is there to be shown, and says nothing is unsaved.
+#[test]
+fn closing_right_after_an_edit_over_a_slow_project_asks() {
+    use std::time::{Duration, Instant};
+    let (probe, _) = support::probe::Probe::new(Fake::new(tiny()), Duration::from_millis(300));
+    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    let mut h = harness_of(app);
+    let start = Instant::now();
+    while !unsaved_now(&h).is_some_and(|u| u.is_empty()) {
+        assert!(start.elapsed() < Duration::from_secs(30), "never answered");
+        std::thread::sleep(Duration::from_millis(20));
+        h.run_steps(1);
+    }
+    let atlas = &mut h.state_mut().atlas;
+    let against = atlas.revision();
+    atlas
+        .command(Command {
+            against,
+            edit: leaving("returns"),
+        })
+        .expect("applied");
+    // Control: what was unsaved before the edit is shown meanwhile, and it is nothing.
+    let a = &h.state().atlas;
+    let at = a.revision();
+    let (before, of) = atlas_ui::cache::answered(at, || a.unsaved(at));
+    assert_ne!(at, of, "what is unsaved now answered at once");
+    assert!(before.expect("answered before").is_empty());
+    let sent = close(&mut h);
+    assert!(!sent.contains(&ViewportCommand::Close), "{sent:?}");
+    assert!(!closing(&h), "closed on what was unsaved before the edit");
+    let start = Instant::now();
+    while !h.state().quit.open() {
+        assert!(start.elapsed() < Duration::from_secs(30), "never asked");
+        std::thread::sleep(Duration::from_millis(20));
+        h.run_steps(1);
+    }
+    assert!(!closing(&h));
+}
+
+/// What is unsaved at the revision now, where it has answered.
+fn unsaved_now(h: &Harness<'_, AtlasUi>) -> Option<atlas_api::Unsaved> {
+    let a = &h.state().atlas;
+    let at = a.revision();
+    match atlas_ui::cache::answered(at, || a.unsaved(at)) {
+        (Ok(u), of) if of == at => Some(u),
+        _ => None,
+    }
+}

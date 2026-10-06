@@ -214,8 +214,16 @@ impl ManualView {
         self.follow(atlas, sel);
         let rev = atlas.revision();
         let fresh = matches!(&self.shown, Some((r, p, a)) if *r == rev && *p == self.page && !crate::cache::loading(a));
-        if !fresh {
-            let answer = atlas.manual(rev, &self.page);
+        let (answer, at) = match fresh {
+            true => (None, rev),
+            false => {
+                let (a, at) = crate::cache::answered(rev, || atlas.manual(rev, &self.page));
+                (Some(a), at)
+            }
+        };
+        // ATL-38: the page before the edit, while the new one is asked, is kept as it was.
+        let kept = matches!(&self.shown, Some((r, p, a)) if *r == at && *p == self.page && !crate::cache::loading(a));
+        if let Some(answer) = answer.filter(|_| !kept) {
             self.cache.link_hooks_clear();
             self.links = answer
                 .as_ref()
@@ -224,7 +232,7 @@ impl ManualView {
             for l in &self.links {
                 self.cache.add_link_hook(l.clone());
             }
-            self.shown = Some((rev, self.page.clone(), answer));
+            self.shown = Some((at, self.page.clone(), answer));
         }
         let mut copy = false;
         ui.horizontal_wrapped(|ui| {

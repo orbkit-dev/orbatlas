@@ -285,7 +285,9 @@ fn the_manual_page_is_the_one_manuals_would_write_from_the_unsaved_edits() {
 
 /// ATL-13: what the other libraries declare (their names, measurements, corpora and ps4libdoc's
 /// names, read by `declared_beside`) is read once for the library open, not once per query, and an
-/// edit, which writes nothing, leaves it. The control: a save has it read again.
+/// edit, which writes nothing, leaves it; so does a save of the library alone (ATL-38), which
+/// writes nothing it reads beside itself. The control: a save that writes another library has it
+/// read again.
 #[test]
 fn what_the_other_libraries_declare_is_read_once_until_a_save() {
     let s = Scratch::new("beside");
@@ -306,8 +308,20 @@ fn what_the_other_libraries_declare_is_read_once_until_a_save() {
     );
     assert_eq!(first, wb.session.see_also_proposals(&unlink()));
     assert_eq!(start, read(&wb), "an edit read it again");
-    // Control: after a save, the next query reads it again.
     wb.save(&[]);
+    assert!(!wb.session.is_dirty(), "saved");
     assert_eq!(first, wb.session.see_also_proposals(&unlink()));
-    assert_eq!(start + 1, read(&wb), "a save is not read past");
+    assert_eq!(
+        start,
+        read(&wb),
+        "a save of the library alone read it again"
+    );
+    // Control: once another library is written, the next query reads it again.
+    wb.session.forget_beside(&["libSceTinyCaller".to_string()]);
+    assert_eq!(first, wb.session.see_also_proposals(&unlink()));
+    assert_eq!(
+        start + 1,
+        read(&wb),
+        "a save of another library is not read past"
+    );
 }

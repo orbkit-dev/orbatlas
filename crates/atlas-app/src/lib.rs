@@ -327,6 +327,9 @@ struct Library {
     reference: String,
     /// Each image's annotations file (ps4-abi decision-38), where the session was given the directory.
     annotations: Vec<annotations::File>,
+    /// What check reads of `image`, `hardware`, `corpora` and `older` whatever the names say, read
+    /// on the first check and kept (ATL-38): an edit is checked over it.
+    read: std::cell::OnceCell<atlas_choices::scopes::Versions>,
 }
 
 /// One library's edits whole ([`Session::edits`]): its names document, its annotations, whether
@@ -424,6 +427,7 @@ impl Library {
             platform: atlas_format::conventions::DEFAULT_PLATFORM.into(),
             reference: atlas_format::conventions::REFERENCE.into(),
             annotations: Vec::new(),
+            read: Default::default(),
         })
     }
 
@@ -543,12 +547,21 @@ impl Library {
     /// SDK arm, each entry as it applies there; what an older version contradicts of an unscoped
     /// entry is pending, in `differs`.
     fn report(&self, tools: &Tools) -> names::Report {
-        atlas_choices::scopes::report_versions(
+        let read = self.read.get_or_init(|| {
+            atlas_choices::scopes::Versions::of(
+                Some(&self.image),
+                self.hardware.as_ref(),
+                &self.corpora,
+                &self.older,
+            )
+        });
+        atlas_choices::scopes::report_versions_over(
             &self.names,
             Some(&self.image),
             self.hardware.as_ref(),
             &self.corpora,
             &self.older,
+            read,
             tools.headers(),
             &atlas_generate::progress::Checklist {
                 families: &tools.families(),

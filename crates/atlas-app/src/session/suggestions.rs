@@ -659,28 +659,51 @@ impl Session {
     /// now (ps4-abi ABI-105): abi-core's progress model, the one `ps4-abi progress` prints, with `faults`
     /// what check says of these names.
     pub fn progress(&self, faults: &[Fault]) -> atlas_generate::progress::Library {
+        self.progress_of(faults, None)
+    }
+
+    /// Function `nid`'s entry of [`Self::progress`], assessed alone (ATL-38): what an edit of it
+    /// shows at once, before the whole library is assessed again.
+    pub fn function_progress(
+        &self,
+        faults: &[Fault],
+        nid: &str,
+    ) -> Option<atlas_generate::progress::Entry> {
+        self.progress_of(faults, Some(nid))
+            .entries
+            .into_iter()
+            .find(|e| e.row.kind == atlas_choices::names::Kind::Function && e.row.key == nid)
+    }
+
+    fn progress_of(
+        &self,
+        faults: &[Fault],
+        only: Option<&str>,
+    ) -> atlas_generate::progress::Library {
         let known: std::collections::BTreeMap<String, String> = self
             .lib
             .known
             .iter()
             .map(|(n, k)| (n.clone(), k.name.clone()))
             .collect();
-        let mut progress = atlas_generate::progress::assess(
-            &atlas_generate::progress::Facts {
-                measured: &self.lib.measured,
-                corpora: &self.lib.corpora,
-                console: &self.lib.console,
-                names: &self.lib.names,
-                known: &known,
-                pages: &self.freebsd,
-                others: self,
-                families: &self.tools.families(),
-            },
-            &names::Report {
-                faults: faults.to_vec(),
-                ..Default::default()
-            },
-        );
+        let facts = atlas_generate::progress::Facts {
+            measured: &self.lib.measured,
+            corpora: &self.lib.corpora,
+            console: &self.lib.console,
+            names: &self.lib.names,
+            known: &known,
+            pages: &self.freebsd,
+            others: self,
+            families: &self.tools.families(),
+        };
+        let report = names::Report {
+            faults: faults.to_vec(),
+            ..Default::default()
+        };
+        let mut progress = match only {
+            None => atlas_generate::progress::assess(&facts, &report),
+            Some(nid) => atlas_generate::progress::assess_function(&facts, &report, nid),
+        };
         // ps4-abi decision-29 §7: over the range. `assess` counted the arms; the older roots are laid on
         // here, as `ps4-abi progress` lays them (`atlas_generate::progress::load_roots`), with check's
         // own pending differences over every version (ps4-abi ABI-117).
@@ -689,13 +712,14 @@ impl Session {
                 &self.lib.report(&self.tools).differs,
                 &self.lib.platform,
             );
-            let functions = atlas_generate::versions::differences(
+            let functions = atlas_generate::versions::differences_of(
                 &self.lib.names,
                 &self.lib.measured,
                 &self.lib.platform,
                 self.lib.declared(),
                 &self.lib.older,
                 false,
+                only,
             );
             atlas_generate::progress::over_range(
                 &mut progress,
@@ -716,7 +740,8 @@ impl Session {
     /// ([`Self::save_all`] writes every library's).
     pub fn save(&mut self) -> Result<(), Refusal> {
         let faults = self.check_faults();
-        self.beside.get_mut().take();
+        let written = [self.library().to_string()];
+        self.forget_beside(&written);
         self.lib.save_checked(false, faults).map_err(Refusal::from)
     }
 }

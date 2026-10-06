@@ -1,11 +1,19 @@
 //! The one way atlas-ui reaches atlas-api (ATL-13): every query answered once per (query,
 //! arguments, revision) and kept, so a view that asks each frame asks the backend once; every
-//! command passed through, and a new revision drops what was kept. [`Cached::inline`] asks on the
-//! caller's thread; [`Cached::background`] asks on a worker thread that owns the backend, and a
-//! query that has not answered within the budget is [`Refusal::Loading`] until it has.
+//! command passed through. [`Cached::inline`] asks on the caller's thread; [`Cached::background`]
+//! asks on a worker thread that owns the backend, and a query that has not answered within the
+//! budget is [`Refusal::Loading`] until it has.
+//!
+//! ATL-38: a new revision keeps what was answered. A query asked at it is asked again in the
+//! background, and until its answer comes the one before is shown, the view that shows it marked
+//! as updating ([`Views`]); a command made from a view showing such an answer carries that
+//! answer's revision, so it is refused as `Stale`. The queries of the view the last command was
+//! made from are answered first, and a query whose view is no longer drawn is dropped unasked.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -33,8 +41,27 @@ pub fn loading<T>(answer: &Result<T, Refusal>) -> bool {
     matches!(answer, Err(Refusal::Loading))
 }
 
+thread_local! {
+    /// The revision the last answer [`Cached`] gave on this thread answers for.
+    static ANSWERED: Cell<Option<Revision>> = const { Cell::new(None) };
+}
+
+/// `ask`'s answer and the revision it answers for (ATL-38): `at`, or an older one while the
+/// answer at `at` is being asked. A view that keeps an answer keeps it with this revision, so it
+/// asks again until it holds the answer at the revision now.
+pub fn answered<T>(at: Revision, ask: impl FnOnce() -> T) -> (T, Revision) {
+    ANSWERED.with(|c| c.set(None));
+    let got = ask();
+    (got, ANSWERED.with(Cell::take).unwrap_or(at))
+}
+
 /// How long a query asked for the first time is waited for before the frame goes on without it.
 pub const BUDGET: Duration = Duration::from_millis(8);
+
+/// How long a query whose last answer took at most this is waited for, beyond [`BUDGET`], and the
+/// most a frame waits so for all of them (ATL-38): an answer that cheap is shown in the frame that
+/// asks it, never marked updating.
+pub const CHEAP: Duration = Duration::from_millis(50);
 
 /// The environment variable that, set, has the worker print each query's time to stderr and each
 /// time it has nothing left to answer (ATL-13's measurement).
@@ -43,14 +70,18 @@ pub const LOG_VAR: &str = "ORBATLAS_LOG_QUERIES";
 type Answer = Box<dyn Any + Send>;
 type Query = Box<dyn FnOnce(&dyn Atlas) -> Answer + Send>;
 type Change = Box<dyn FnOnce(&mut dyn Atlas) + Send>;
-type Key = (String, Revision);
 
-enum Slot {
-    Pending,
-    Ready(Answer),
-    /// Answered, and asked again (ATL-31: a progress still computing): the answer is shown
-    /// until the new one comes.
-    Again(Answer),
+/// What is kept of one query (its name and arguments).
+#[derive(Default)]
+struct Slot {
+    /// The newest answer, and the revision it answers for.
+    answer: Option<(Revision, Answer)>,
+    /// The revision it is asked at on the worker, not answered yet.
+    asked: Option<Revision>,
+    /// The frame it was last asked in ([`Views::frame`]).
+    frame: u64,
+    /// How long its last answer took.
+    took: Option<Duration>,
 }
 
 /// The queries the worker answers only when no other is waiting (ATL-31): what takes long and
@@ -60,17 +91,55 @@ const LAST: &[&str] = &["progress"];
 /// How often a progress still computing is asked again.
 pub const PROGRESS_AGAIN: Duration = Duration::from_millis(250);
 
+struct Queued {
+    key: String,
+    at: Revision,
+    run: Query,
+    /// Asked by the view the last command was made from: answered before the others.
+    first: bool,
+    /// Asked with no answer kept to show meanwhile: its view shows Loading.
+    blank: bool,
+}
+
+/// A query's name: its key's first word.
+fn name_of(key: &str) -> &str {
+    key.split(' ').next().unwrap_or(key)
+}
+
 #[derive(Default)]
 struct Jobs {
     /// Commands first: an edit never waits behind the queries asked before it.
     changes: VecDeque<Change>,
-    queries: VecDeque<(Key, Query)>,
+    queries: VecDeque<Queued>,
     closed: bool,
+    /// After a change that moved the revision, or an answer to the edited view, until the window
+    /// has drawn the frame after the one it came in (its count) or [`SETTLE`] has passed: only the
+    /// edited view's queries are started, so one a view drawn before it asked does not hold them
+    /// (ATL-38).
+    settle: Option<(u64, Instant)>,
+}
+
+/// The longest the worker waits after an edit for the window to ask what the edited view shows.
+pub const SETTLE: Duration = Duration::from_millis(50);
+
+/// What the views drawn are shown (ATL-38).
+#[derive(Default)]
+struct Drawn {
+    /// The view being drawn.
+    view: Option<egui::Id>,
+    /// The view the last command was made from.
+    edited: Option<egui::Id>,
+    /// Each view shown an answer older than the revision now, this frame and the one before: the
+    /// oldest revision shown.
+    older: HashMap<egui::Id, Revision>,
+    before: HashMap<egui::Id, Revision>,
+    /// How long this frame waited for cheap answers.
+    waited: Duration,
 }
 
 #[derive(Default)]
 struct Shared {
-    slots: Mutex<HashMap<Key, Slot>>,
+    slots: Mutex<HashMap<String, Slot>>,
     answered: Condvar,
     jobs: Mutex<Jobs>,
     work: Condvar,
@@ -79,6 +148,27 @@ struct Shared {
     /// The backend's revision, as the last command left it: what an [`Asker`] reads without
     /// waiting on the worker.
     revision: Mutex<u64>,
+    /// The frame drawn now: none are counted until [`Views::frame`] is called.
+    frame: AtomicU64,
+    /// How many frames were drawn whole ([`Views::drawn`]).
+    frames_drawn: AtomicU64,
+    /// A new revision drops every answer, as before ATL-38: a test's control ([`Views::keep`]).
+    forget: std::sync::atomic::AtomicBool,
+    drawn: Mutex<Drawn>,
+    /// How long the last answer of each query, by its name, took (ATL-38): a query of a kind that
+    /// answers cheap is waited for and answered before those that take long.
+    took: Mutex<HashMap<String, Duration>>,
+}
+
+impl Shared {
+    /// A view was shown `kept`, an answer older than the revision asked.
+    fn shown_older(&self, kept: Revision) {
+        let mut d = lock(&self.drawn);
+        if let Some(v) = d.view {
+            let r = d.older.entry(v).or_insert(kept);
+            *r = older(*r, kept);
+        }
+    }
 }
 
 enum Backend {
@@ -95,7 +185,16 @@ pub struct Cached {
     shared: Arc<Shared>,
     revision: Revision,
     /// When each query asked again was last asked ([`Cached::again`]).
-    asked_again: Mutex<HashMap<Key, Instant>>,
+    asked_again: Mutex<HashMap<(String, Revision), Instant>>,
+}
+
+/// The older of two revisions.
+fn older(a: Revision, b: Revision) -> Revision {
+    if a.0 <= b.0 {
+        a
+    } else {
+        b
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -111,6 +210,71 @@ fn answer<T: Clone + 'static>(a: &Answer) -> Result<T, Refusal> {
                 why: "the cache holds another answer under this query's key".into(),
             })
         })
+}
+
+/// The answer kept in `slot` for `at`, said to answer for `at`.
+fn kept<T: Clone + 'static>(slot: &Slot, at: Revision) -> Option<Result<T, Refusal>> {
+    match &slot.answer {
+        Some((r, a)) if *r == at => {
+            ANSWERED.with(|c| c.set(Some(at)));
+            Some(answer(a))
+        }
+        _ => None,
+    }
+}
+
+/// What the window tells the cache of its frames and views (ATL-38): which view is drawn, so an
+/// answer older than the revision now marks it updating and a command made from it carries that
+/// answer's revision; when a frame begins, so a query no view asked in the last two frames is
+/// dropped unasked.
+#[derive(Clone)]
+pub struct Views {
+    shared: Arc<Shared>,
+}
+
+impl Views {
+    /// A frame begins.
+    pub fn frame(&self) {
+        self.shared.frame.fetch_add(1, Ordering::SeqCst);
+        let mut d = lock(&self.shared.drawn);
+        d.before = std::mem::take(&mut d.older);
+        d.waited = Duration::ZERO;
+        d.view = None;
+    }
+
+    /// Whether a new revision keeps the answers before it, to show until the new ones come; `false`
+    /// drops them, each view Loading until its answer comes, as before ATL-38: a test's control.
+    pub fn keep(&self, keep: bool) {
+        self.shared.forget.store(!keep, Ordering::SeqCst);
+    }
+
+    /// A frame is drawn whole: every view drawn asked what it shows.
+    pub fn drawn(&self) {
+        self.shared.frames_drawn.fetch_add(1, Ordering::SeqCst);
+        self.shared.work.notify_all();
+    }
+
+    /// View `id` is drawn now.
+    pub fn begin(&self, id: egui::Id) {
+        lock(&self.shared.drawn).view = Some(id);
+    }
+
+    /// View `id` is drawn: the oldest revision of an answer it was shown in place of the revision
+    /// now, where it was shown one.
+    pub fn end(&self, id: egui::Id) -> Option<Revision> {
+        let mut d = lock(&self.shared.drawn);
+        d.view = None;
+        d.older.get(&id).copied()
+    }
+
+    /// Whether view `id` was shown an answer older than the revision now, this frame or the last.
+    pub fn updating(&self, id: egui::Id) -> Option<Revision> {
+        let d = lock(&self.shared.drawn);
+        match (d.older.get(&id), d.before.get(&id)) {
+            (Some(a), Some(b)) => Some(older(*a, *b)),
+            (a, b) => a.or(b).copied(),
+        }
+    }
 }
 
 impl Cached {
@@ -152,21 +316,32 @@ impl Cached {
         }
     }
 
-    /// The answer of `run` for `key` at `at`: kept, else asked.
+    /// What the window tells this cache of its frames and views.
+    pub fn views(&self) -> Views {
+        Views {
+            shared: self.shared.clone(),
+        }
+    }
+
+    /// The answer of `run` for `key` at `at`: kept, else asked; while it is asked, the answer
+    /// before it, where one was kept.
     fn ask<T, F>(&self, key: String, at: Revision, run: F) -> Result<T, Refusal>
     where
         T: Clone + Send + 'static,
         F: FnOnce(&dyn Atlas) -> Result<T, Refusal> + Send + 'static,
     {
-        let key = (key, at);
+        let frame = self.shared.frame.load(Ordering::SeqCst);
         let mut slots = lock(&self.shared.slots);
-        if let Some(Slot::Ready(a) | Slot::Again(a)) = slots.get(&key) {
-            return answer(a);
+        let slot = slots.entry(key.clone()).or_default();
+        slot.frame = frame;
+        if let Some(got) = kept(slot, at) {
+            return got;
         }
         let budget = match &self.backend {
             Backend::Inline(atlas) => {
                 let got = run(atlas.as_ref());
-                slots.insert(key, Slot::Ready(Box::new(got.clone())));
+                slot.answer = Some((at, Box::new(got.clone())));
+                ANSWERED.with(|c| c.set(Some(at)));
                 return got;
             }
             Backend::Worker { thread: None, .. } => {
@@ -177,28 +352,72 @@ impl Cached {
             }
             Backend::Worker { budget, .. } => *budget,
         };
-        if slots.contains_key(&key) {
-            return Err(Refusal::Loading);
+        // Asked at a revision that is not the one now: only what was kept for it answers.
+        if at != self.revision {
+            return Err(Refusal::Stale { now: self.revision });
         }
-        slots.insert(key.clone(), Slot::Pending);
-        {
-            let mut jobs = lock(&self.shared.jobs);
-            jobs.queries.push_back((
-                key.clone(),
-                Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
-            ));
+        // Asked already: not waited for again.
+        let asked = slot.asked == Some(at);
+        // ATL-38: an answer that came cheap last time is waited for longer, within what the frame
+        // has left of [`CHEAP`]: one with nothing to show meanwhile as long as that, one with the
+        // answer before it about as long as it took.
+        let took = slot
+            .took
+            .or_else(|| lock(&self.shared.took).get(name_of(&key)).copied());
+        let left = CHEAP.saturating_sub(lock(&self.shared.drawn).waited);
+        let cheap = match took.filter(|t| !asked && *t <= CHEAP) {
+            None => Duration::ZERO,
+            Some(_) if slot.answer.is_none() => left,
+            Some(t) => (t * 2 + Duration::from_millis(5)).min(left),
+        };
+        let wait = match (asked, &slot.answer) {
+            (true, _) => Duration::ZERO,
+            (false, Some(_)) => cheap,
+            (false, None) => budget.max(cheap),
+        };
+        if !asked {
+            slot.asked = Some(at);
+            let first = {
+                let d = lock(&self.shared.drawn);
+                d.view.is_some() && d.view == d.edited
+            };
+            let blank = slot.answer.is_none();
+            lock(&self.shared.jobs).queries.push_back(Queued {
+                key: key.clone(),
+                at,
+                run: Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
+                first,
+                blank,
+            });
+            self.shared.work.notify_one();
         }
-        self.shared.work.notify_one();
-        let deadline = Instant::now() + budget;
+        let started = Instant::now();
+        let deadline = started + wait;
+        let waited = |shared: &Shared| {
+            if !cheap.is_zero() {
+                lock(&shared.drawn).waited += started.elapsed();
+            }
+        };
         loop {
-            match slots.get(&key) {
-                Some(Slot::Ready(a) | Slot::Again(a)) => return answer(a),
-                None => return Err(Refusal::Loading),
-                Some(Slot::Pending) => {}
+            let Some(slot) = slots.get(&key) else {
+                waited(&self.shared);
+                return Err(Refusal::Loading);
+            };
+            if let Some(got) = kept(slot, at) {
+                waited(&self.shared);
+                return got;
             }
             let now = Instant::now();
             if now >= deadline {
-                return Err(Refusal::Loading);
+                waited(&self.shared);
+                let Some((r, a)) = &slot.answer else {
+                    return Err(Refusal::Loading);
+                };
+                let (r, got) = (*r, answer(a));
+                drop(slots);
+                self.shared.shown_older(r);
+                ANSWERED.with(|c| c.set(Some(r)));
+                return got;
             }
             slots = self
                 .shared
@@ -216,42 +435,54 @@ impl Cached {
         T: Send + 'static,
         F: FnOnce(&dyn Atlas) -> Result<T, Refusal> + Send + 'static,
     {
-        let key = (key, at);
         {
             let mut asked = lock(&self.asked_again);
-            if asked.get(&key).is_some_and(|t| t.elapsed() < every) {
+            let k = (key.clone(), at);
+            if asked.get(&k).is_some_and(|t| t.elapsed() < every) {
                 return;
             }
-            asked.insert(key.clone(), Instant::now());
+            asked.insert(k, Instant::now());
         }
         let mut slots = lock(&self.shared.slots);
+        let Some(slot) = slots.get_mut(&key) else {
+            return;
+        };
         match &self.backend {
             Backend::Inline(atlas) => {
-                slots.insert(key, Slot::Ready(Box::new(run(atlas.as_ref()))));
+                slot.answer = Some((at, Box::new(run(atlas.as_ref()))));
             }
             Backend::Worker { .. } => {
-                let Some(Slot::Ready(_)) = slots.get(&key) else {
+                if !matches!(&slot.answer, Some((r, _)) if *r == at) || slot.asked.is_some() {
                     return;
-                };
-                if let Some(Slot::Ready(a)) = slots.remove(&key) {
-                    slots.insert(key.clone(), Slot::Again(a));
                 }
+                slot.asked = Some(at);
                 drop(slots);
-                lock(&self.shared.jobs).queries.push_back((
+                lock(&self.shared.jobs).queries.push_back(Queued {
                     key,
-                    Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
-                ));
+                    at,
+                    run: Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
+                    first: false,
+                    blank: false,
+                });
                 self.shared.work.notify_one();
             }
         }
     }
 
-    /// `change` applied to the backend, waited for; a new revision drops every answer kept.
+    /// `change` applied to the backend, waited for. A new revision keeps every answer, to be shown
+    /// until its view asks it again (ATL-38); what was asked for the revision before is dropped, and
+    /// so is the answer of a query no view asked in the last two frames.
     fn change<T, F>(&mut self, change: F) -> Result<T, Refusal>
     where
         T: Send + 'static,
         F: FnOnce(&mut dyn Atlas) -> Result<T, Refusal> + Send + 'static,
     {
+        {
+            let mut d = lock(&self.shared.drawn);
+            if d.view.is_some() {
+                d.edited = d.view;
+            }
+        }
         let (got, revision) = match &mut self.backend {
             Backend::Inline(atlas) => {
                 let got = change(atlas.as_mut());
@@ -273,10 +504,26 @@ impl Cached {
             }
         };
         if revision != self.revision {
+            let frame = self.shared.frame.load(Ordering::SeqCst);
+            {
+                let mut jobs = lock(&self.shared.jobs);
+                jobs.queries.clear();
+            }
+            // What a view shows now: an answer at the revision before, or one a view asked again
+            // in the last two frames (a view that keeps its answer asks it only when it moved).
+            let before = self.revision;
+            let forget = self.shared.forget.load(Ordering::SeqCst);
+            lock(&self.shared.slots).retain(|_, s| {
+                if forget {
+                    return false;
+                }
+                s.asked = None;
+                s.answer
+                    .as_ref()
+                    .is_some_and(|(r, _)| *r == before || s.frame + 2 > frame)
+            });
             self.revision = revision;
             *lock(&self.shared.revision) = revision.0;
-            lock(&self.shared.slots).clear();
-            lock(&self.shared.jobs).queries.clear();
             lock(&self.asked_again).clear();
             self.shared.answered.notify_all();
         }
@@ -353,8 +600,21 @@ impl Drop for Cached {
     }
 }
 
-/// The worker: one job at a time, commands first; a query whose slot was dropped (a new
-/// revision) is skipped.
+/// The next query to answer, each in the order asked: those no interaction waits for after every
+/// other (ATL-31); before them, the edited view's first, then those whose view shows Loading, then
+/// those of a kind that answered cheap last time, then the rest (ATL-38).
+fn next(queries: &mut VecDeque<Queued>, took: &HashMap<String, Duration>) -> Option<Queued> {
+    let rank = |q: &Queued| {
+        let last = LAST.iter().any(|l| q.key == *l);
+        let slow = took.get(name_of(&q.key)).is_some_and(|t| *t > CHEAP);
+        (last, !q.first, !q.blank, slow)
+    };
+    let i = (0..queries.len()).min_by_key(|i| rank(&queries[*i]))?;
+    queries.remove(i)
+}
+
+/// The worker: one job at a time, commands first; a query asked for a revision before the one now,
+/// or that no view asked in the last two frames, is dropped unasked.
 fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
     loop {
         let job = {
@@ -369,39 +629,91 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                 if let Some(c) = jobs.changes.pop_front() {
                     break Err(c);
                 }
-                // ATL-31: a query no interaction waits for is answered after every other.
-                let first = jobs
-                    .queries
-                    .iter()
-                    .position(|(k, _)| !LAST.iter().any(|l| k.0 == *l))
-                    .unwrap_or(0);
-                if let Some(q) = jobs.queries.remove(first) {
+                let drawn = shared.frames_drawn.load(Ordering::SeqCst);
+                if let Some((at, until)) = jobs.settle {
+                    if drawn >= at || Instant::now() >= until {
+                        jobs.settle = None;
+                    }
+                }
+                if let Some((_, until)) = jobs.settle {
+                    // The edited view's, and one a view shows Loading for that answers cheap: what
+                    // the edit moved the selection to.
+                    let took = lock(&shared.took);
+                    let now = |q: &Queued| {
+                        q.first
+                            || (q.blank && took.get(name_of(&q.key)).is_some_and(|t| *t <= CHEAP))
+                    };
+                    let found = jobs.queries.iter().position(now);
+                    drop(took);
+                    if let Some(i) = found {
+                        if let Some(q) = jobs.queries.remove(i) {
+                            break Ok(q);
+                        }
+                    }
+                    let wait = until.saturating_duration_since(Instant::now());
+                    jobs = shared
+                        .work
+                        .wait_timeout(jobs, wait)
+                        .unwrap_or_else(|e| e.into_inner())
+                        .0;
+                    continue;
+                }
+                if let Some(q) = next(&mut jobs.queries, &lock(&shared.took)) {
                     break Ok(q);
                 }
                 jobs = shared.work.wait(jobs).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let (key, run) = match job {
+        let q = match job {
             Err(change) => {
+                let before = atlas.revision();
                 change(atlas.as_mut());
+                // A window that counts its frames asks what the edited view shows next (ATL-38).
+                let frame = shared.frame.load(Ordering::SeqCst);
+                if atlas.revision() != before && frame > 0 {
+                    lock(&shared.jobs).settle = Some((frame + 1, Instant::now() + SETTLE));
+                }
                 continue;
             }
             Ok(q) => q,
         };
-        if !matches!(
-            lock(&shared.slots).get(&key),
-            Some(Slot::Pending | Slot::Again(_))
-        ) {
-            continue;
+        {
+            let frame = shared.frame.load(Ordering::SeqCst);
+            let mut slots = lock(&shared.slots);
+            let Some(slot) = slots.get_mut(&q.key) else {
+                continue;
+            };
+            if slot.asked != Some(q.at) {
+                continue;
+            }
+            // ATL-38: its view is no longer drawn.
+            if slot.frame + 2 <= frame {
+                slot.asked = None;
+                if slot.answer.is_none() {
+                    slots.remove(&q.key);
+                }
+                continue;
+            }
         }
         let started = Instant::now();
-        let got = run(atlas.as_ref());
+        let got = (q.run)(atlas.as_ref());
         let took = started.elapsed();
         {
             let mut slots = lock(&shared.slots);
-            if let Some(slot @ (Slot::Pending | Slot::Again(_))) = slots.get_mut(&key) {
-                *slot = Slot::Ready(got);
+            if let Some(slot) = slots.get_mut(&q.key) {
+                if slot.asked == Some(q.at) {
+                    slot.answer = Some((q.at, got));
+                    slot.asked = None;
+                    slot.took = Some(took);
+                }
             }
+        }
+        lock(&shared.took).insert(name_of(&q.key).to_string(), took);
+        // The edited view answered: what it shows now (a step moved on) is asked in the frame
+        // after, before the other views' (ATL-38).
+        let frame = shared.frame.load(Ordering::SeqCst);
+        if q.first && frame > 0 {
+            lock(&shared.jobs).settle = Some((frame + 1, Instant::now() + SETTLE));
         }
         shared.answered.notify_all();
         if let Some(ctx) = &shared.wake {
@@ -409,10 +721,11 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
         }
         if let Some(since) = log {
             eprintln!(
-                "query {:>8.1} ms  {} @{}",
+                "query {:>8.1} ms  {} @{}{}",
                 took.as_secs_f64() * 1e3,
-                key.0,
-                key.1 .0
+                q.key,
+                q.at.0,
+                if q.first { " (first)" } else { "" }
             );
             let jobs = lock(&shared.jobs);
             if jobs.queries.is_empty() && jobs.changes.is_empty() {
@@ -743,7 +1056,13 @@ impl Atlas for Cached {
         })
     }
 
-    fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
+    /// ATL-38: made from a view that is or was last frame shown an answer older than the revision
+    /// now, it is made against that answer's revision, and so refused as `Stale`.
+    fn command(&mut self, mut command: Command) -> Result<Applied, Refusal> {
+        let view = lock(&self.shared.drawn).view;
+        if let Some(shown) = view.and_then(|v| self.views().updating(v)) {
+            command.against = older(command.against, shown);
+        }
         self.change(move |a| a.command(command))
     }
 

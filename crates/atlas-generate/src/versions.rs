@@ -292,10 +292,24 @@ pub fn differences(
     older: &[(String, Value)],
     with_arms: bool,
 ) -> BTreeMap<String, Vec<Difference>> {
+    differences_of(names, measured, platform, declared, older, with_arms, None)
+}
+
+/// As [`differences`], of function `only` alone where it is given (ATL-38).
+pub fn differences_of(
+    names: &Map<String, Value>,
+    measured: &Value,
+    platform: &str,
+    declared: &str,
+    older: &[(String, Value)],
+    with_arms: bool,
+    only: Option<&str>,
+) -> BTreeMap<String, Vec<Difference>> {
     measured["functions"]
         .as_object()
         .into_iter()
         .flatten()
+        .filter(|(nid, _)| only.is_none_or(|o| o == nid.as_str()))
         .filter_map(|(nid, record)| {
             let d = function_differences(names, nid, record, platform, declared, older, with_arms);
             (!d.is_empty()).then(|| (nid.clone(), d))

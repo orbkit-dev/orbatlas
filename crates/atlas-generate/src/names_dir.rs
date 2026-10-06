@@ -87,12 +87,38 @@ impl<'a> NamesDir<'a> {
     /// where it has no file.
     pub fn read(&self, library: &str, shown: &str) -> Result<Option<Map<String, Value>>, String> {
         match self.text(library)? {
-            Some(text) => names::read(&text)
-                .map(Some)
-                .map_err(|e| format!("{shown}{e}")),
+            Some(text) => parsed(text).map(Some).map_err(|e| format!("{shown}{e}")),
             None => Ok(None),
         }
     }
+}
+
+/// How many texts [`parsed`] keeps what it made of.
+const PARSED: usize = 64;
+
+/// What `names::read` makes of `text`: read once for the same text (ATL-38), so that a save or a
+/// preview that reads every names file reads again only those that changed.
+fn parsed(text: String) -> Result<Map<String, Value>, String> {
+    use std::sync::{Arc, Mutex};
+    type Kept = Vec<(String, Arc<Map<String, Value>>)>;
+    static KEPT: Mutex<Kept> = Mutex::new(Vec::new());
+    let lock = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut kept = lock();
+        if let Some(i) = kept.iter().position(|(t, _)| *t == text) {
+            let hit = kept.remove(i);
+            let doc = hit.1.as_ref().clone();
+            kept.push(hit);
+            return Ok(doc);
+        }
+    }
+    let doc = names::read(&text).map_err(|e| e.to_string())?;
+    let mut kept = lock();
+    if kept.len() == PARSED {
+        kept.remove(0);
+    }
+    kept.push((text, Arc::new(doc.clone())));
+    Ok(doc)
 }
 
 #[cfg(test)]

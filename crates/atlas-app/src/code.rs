@@ -371,6 +371,22 @@ pub use atlas_decomp::c::{
     Call, MergedValue, Pseudo, Said, C_HEAD, PERSON_MARK,
 };
 
+/// A digest of everything decomp is told of an image and the C is read with (ATL-38): the XML, the
+/// facts and the annotations given, as Debug spells them, so that nothing they hold is left out.
+fn told(written: &BinaryImage, facts: &Facts, given: &atlas_decomp::c::Given) -> u64 {
+    use std::hash::Hasher;
+    struct Digest(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for Digest {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut d = Digest(std::collections::hash_map::DefaultHasher::new());
+    let _ = std::fmt::Write::write_fmt(&mut d, format_args!("{written:?}{facts:?}{given:?}"));
+    d.0.finish()
+}
+
 /// What the facts told decomp about the current library rest on: its revision, then each imported
 /// library's, so an edit of any of them opens the image again.
 type Key = Vec<(String, Option<u64>)>;
@@ -378,6 +394,9 @@ type Key = Vec<(String, Option<u64>)>;
 /// One library's image as decomp holds it, and the C read from it so far.
 struct Open {
     sha256: String,
+    /// What decomp was told ([`told`]): an edit that leaves it keeps the image open and its C
+    /// (ATL-38).
+    told: u64,
     facts: Facts,
     extern_base: u64,
     c: BTreeMap<u64, Result<Arc<Pseudo>, String>>,
@@ -494,6 +513,10 @@ impl Code {
             .is_some_and(|(key, open)| open.is_ok() && Self::is_current(session, measured, key));
         if !fresh {
             self.open_image(session, measured);
+            // ATL-38: kept open, told nothing new, its C read already is the C now.
+            if let Some(done) = self.decompiled_of(session, measured, address) {
+                return done;
+            }
         }
         let result = self.read(session, measured, address);
         if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
@@ -588,11 +611,21 @@ impl Code {
         Ok(facts)
     }
 
-    /// Open the current library's image in decomp with the facts, in place of an older opening.
+    /// Open the current library's image in decomp with the facts, in place of an older opening;
+    /// one told what it was told already is kept, with the C read from it, under the key now
+    /// (ATL-38: a doc, a save, anything that tells decomp nothing new, reads no C again).
     fn open_image(&self, session: &Session, measured: &serde_json::Value) {
         let library = image_key(measured);
         let prepared = self.facts_for(session, measured);
         let mut reader = self.reader.borrow_mut();
+        if let (Ok((written, facts, imports)), Some((key, Ok(open)))) =
+            (&prepared, reader.open.get_mut(&library))
+        {
+            if open.told == told(written, facts, &Self::given(session, measured, facts)) {
+                *key = Self::key(session, measured, imports);
+                return;
+            }
+        }
         let entry = match prepared {
             Err(e) => (Self::key(session, measured, &BTreeSet::new()), Err(e)),
             Ok((written, facts, imports)) => {
@@ -618,15 +651,8 @@ impl Code {
                         // A label changes the XML and not always the commands: start afresh.
                         decompiler.close(sha256);
                         let extern_base = written.extern_base;
-                        let path = session
-                            .annotations_path(measured)
-                            .map(|p| p.display().to_string());
-                        let mut a = atlas_decomp::c::given(
-                            session.annotations_for(measured),
-                            path.as_deref(),
-                            &facts,
-                        );
-                        a.notes.extend(facts.object_notes.iter().cloned());
+                        let a = Self::given(session, measured, &facts);
+                        let told = told(&written, &facts, &a);
                         // ps4-abi ABI-131: decomp recovers the parameters of each callee we give no prototype.
                         decompiler.open_annotated(
                             sha256,
@@ -637,6 +663,7 @@ impl Code {
                         );
                         let open = Open {
                             sha256: sha256.to_string(),
+                            told,
                             facts,
                             extern_base,
                             c: BTreeMap::new(),
@@ -648,6 +675,21 @@ impl Code {
             }
         };
         reader.open.insert(library, entry);
+    }
+
+    /// What of the image's annotations decomp is given and the C marks, with the facts' notes.
+    fn given(
+        session: &Session,
+        measured: &serde_json::Value,
+        facts: &Facts,
+    ) -> atlas_decomp::c::Given {
+        let path = session
+            .annotations_path(measured)
+            .map(|p| p.display().to_string());
+        let mut a =
+            atlas_decomp::c::given(session.annotations_for(measured), path.as_deref(), facts);
+        a.notes.extend(facts.object_notes.iter().cloned());
+        a
     }
 
     /// The image as decomp's XML, the facts, and the other libraries it imports from.

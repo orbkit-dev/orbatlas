@@ -68,6 +68,9 @@ pub struct App {
     jobs: jobs::Jobs,
     /// The live preview's outputs, each library's kept by its revision (ATL-17).
     preview: RefCell<crate::preview::Preview>,
+    /// What the function view reads of the function last asked about, at the revision it was read
+    /// at (ATL-38): its declaration, its step's form and its evidence read it once, not each.
+    reads: RefCell<Option<(Revision, FunctionId, std::sync::Arc<function::Reads>)>>,
 }
 
 /// What the query names does not exist.
@@ -201,10 +204,12 @@ fn library(wb: &mut Workbench, lib: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Refused where `lib` measures no function `nid`.
+/// Refused where `lib` measures no function `nid`: a row of its list, read without the list's
+/// marks (ATL-38), which an edit makes again.
 fn function_of(wb: &mut Workbench, lib: &str, nid: &str) -> Result<(), Refusal> {
     library(wb, lib)?;
-    if wb.marks().rows.iter().any(|r| r.nid == nid) {
+    let measured = wb.session.measured()["functions"].as_object();
+    if measured.is_some_and(|m| m.contains_key(nid)) {
         Ok(())
     } else {
         Err(missing(format!("{lib} measures no function {nid}")))
@@ -380,6 +385,7 @@ impl App {
             digest_note: None,
             jobs: jobs::Jobs::default(),
             preview: RefCell::default(),
+            reads: RefCell::default(),
         })
     }
 
@@ -483,20 +489,21 @@ impl App {
         self.held.borrow().inputs.root.clone()
     }
 
-    /// Every function of `lib`, by its NID, and its name where names/ gives one.
+    /// Every function of `lib`, by its NID, and its name where names/ gives one: the list's rows,
+    /// read without its marks (ATL-38), which an edit makes again.
     fn rows(&self, lib: &str) -> Vec<(FunctionId, String)> {
         self.on(lib, |wb| {
             Ok(wb
-                .marks()
-                .rows
-                .iter()
+                .session
+                .functions()
+                .into_iter()
                 .map(|r| {
                     (
                         FunctionId {
                             library: lib.into(),
                             function: r.nid.clone(),
                         },
-                        r.name.clone().unwrap_or_else(|| r.nid.clone()),
+                        r.name.unwrap_or(r.nid),
                     )
                 })
                 .collect())
@@ -593,16 +600,28 @@ impl App {
     }
 
     /// Everything one function's views are drawn from, read once.
-    fn reads(&self, f: &FunctionId) -> function::Reads {
+    fn reads(&self, f: &FunctionId) -> std::sync::Arc<function::Reads> {
+        let now = self.history.revision();
+        if let Some((r, g, reads)) = &*self.reads.borrow() {
+            if *r == now && g == f {
+                return reads.clone();
+            }
+        }
+        let reads = std::sync::Arc::new(self.read_function(f));
+        *self.reads.borrow_mut() = Some((now, f.clone(), reads.clone()));
+        reads
+    }
+
+    fn read_function(&self, f: &FunctionId) -> function::Reads {
         let (lib, nid) = (f.library.as_str(), f.function.as_str());
         function::Reads {
             steps: self.on_function(lib, nid, |wb| {
-                let marks = wb.marks();
+                let progress = wb.function_progress(nid);
                 let findings = wb.findings(nid);
                 Ok(crate::steps::of(
                     &wb.session,
                     nid,
-                    marks.function_progress(nid),
+                    progress.as_ref(),
                     &findings,
                 ))
             }),
@@ -618,8 +637,8 @@ impl App {
             callers: self.on_function(lib, nid, |wb| wb.sites(nid).map_err(refused)),
             progress: self.on_function(lib, nid, |wb| {
                 Ok(wb
-                    .marks()
                     .function_progress(nid)
+                    .as_ref()
                     .map(atlas_generate::reader::entry_view))
             }),
             see_also: self.on_function(lib, nid, |wb| Ok(wb.session.see_also_proposals(nid))),
@@ -812,6 +831,18 @@ impl App {
         Ok(f(&mut preview, &given))
     }
 
+    /// How many times the list's marks were built, and how many functions decomp read the C of
+    /// (ATL-38): what a test counts.
+    pub fn built(&self) -> (usize, usize) {
+        let held = self.held.borrow();
+        held.workbench.as_ref().map_or((0, 0), |wb| {
+            (
+                wb.marks_built.get(),
+                wb.code.as_ref().map_or(0, |c| c.decompiled_count()),
+            )
+        })
+    }
+
     /// Each library read again by the preview, in order (ATL-17): what a test counts.
     pub fn previews_generated(&self) -> Vec<String> {
         self.preview.borrow().generated.clone()
@@ -875,12 +906,12 @@ impl App {
     fn reads_steps(&self, f: &FunctionId) -> Result<crate::steps::Steps, Refusal> {
         let nid = f.function.as_str();
         self.on_function(&f.library, nid, |wb| {
-            let marks = wb.marks();
+            let progress = wb.function_progress(nid);
             let findings = wb.findings(nid);
             Ok(crate::steps::of(
                 &wb.session,
                 nid,
-                marks.function_progress(nid),
+                progress.as_ref(),
                 &findings,
             ))
         })

@@ -56,11 +56,19 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 ## The API
 
 - **Queries** are pure reads, keyed by what they show plus the project's **revision**. An edit
-  bumps the revision. A front end caches by (query, revision), so a view can never show state
-  from before an edit. ps4-abi's stale C cannot exist here. atlas-ui's views ask every frame, so
-  they reach the project only through `atlas_ui::cache` (ATL-13): each query answered once per
-  (query, arguments, revision); the desktop asks on a worker thread that owns the `Atlas` (which
-  is `Send` for it), and a view whose answer has not come within a frame shows `Loading`.
+  bumps the revision. A front end caches by (query, revision), so a view never shows state from
+  before an edit as if it were current. ps4-abi's stale C cannot exist here. atlas-ui's views ask
+  every frame, so they reach the project only through `atlas_ui::cache` (ATL-13): each query
+  answered once per (query, arguments, revision); the desktop asks on a worker thread that owns
+  the `Atlas` (which is `Send` for it), and a view whose answer has not come within a frame shows
+  `Loading`. After an edit (ATL-38) a view keeps showing its answer from before, marked
+  "updating…", until the new one comes, and a command made from it carries that answer's revision,
+  so it is refused as `Stale`. The worker answers the view the edit was made from first, then a
+  view showing `Loading`, then what answered cheap last time; a query no view asked in the last
+  two frames is dropped unasked; one that answered cheap last time is waited for within the frame.
+  atlas-app reads again only what an edit changes: the edited function's progress alone for its
+  views (the whole list's when the list is asked), the check over the measurements read once, the
+  C only when what decomp is told changed, and nothing on a save.
 - **Commands** take what they change by **identity**, never by position: a local is
   `(function, storage)`, not `(line, token)`. A command carries the revision it was made against.
   A mismatch is refused as `Stale`, and the front end reads again.

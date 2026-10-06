@@ -161,8 +161,14 @@ impl Session {
         &mut self,
         confirmed: &[PathBuf],
     ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
-        // A save changes what the other libraries declare (ATL-13).
-        self.beside.get_mut().take();
+        // A save changes what the other libraries declare (ATL-13): what is read beside a library
+        // other than one written (ATL-38: a save of the library edited alone keeps it).
+        let written: Vec<String> = std::iter::once(&self.lib)
+            .chain(self.others.get_mut().values().flatten())
+            .filter(|l| l.dirty)
+            .map(|l| l.name().to_string())
+            .collect();
+        self.forget_beside(&written);
         // What check says of each changed library first, since saying it reads the others.
         let mut faults: std::collections::BTreeMap<String, Result<Vec<Fault>, String>> =
             Default::default();

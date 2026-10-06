@@ -2,7 +2,7 @@
 //! after `delay`, as a slow backend answers.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atlas_api::*;
@@ -17,6 +17,8 @@ pub struct Probe {
     pub delay: Duration,
     /// How long the progress takes besides (ATL-31): a progress slower than every other query.
     pub progress_delay: Duration,
+    /// Each query that reached the fake, by its name, in order (ATL-38).
+    pub order: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl Probe {
@@ -27,12 +29,17 @@ impl Probe {
             asked: asked.clone(),
             delay,
             progress_delay: Duration::ZERO,
+            order: Arc::default(),
         };
         (p, asked)
     }
 
-    fn ask(&self) {
+    fn ask(&self, name: &'static str) {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        self.order
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(name);
         if !self.delay.is_zero() {
             std::thread::sleep(self.delay);
         }
@@ -69,7 +76,7 @@ fn wait(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration, unlo
 macro_rules! via {
     ($($m:ident ( $($a:ident : $t:ty),* ) -> $r:ty;)*) => {
         $(fn $m(&self, $($a: $t),*) -> $r {
-            self.ask();
+            self.ask(stringify!($m));
             self.inner.$m($($a),*)
         })*
     };
@@ -126,7 +133,7 @@ impl Atlas for Probe {
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
-        self.ask();
+        self.ask("progress");
         std::thread::sleep(self.progress_delay);
         self.inner.progress(at)
     }

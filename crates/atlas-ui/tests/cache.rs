@@ -113,16 +113,24 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
     let row = &rows.first().expect("a function").1;
     assert!(has(&inline, row) && has(&h, row), "the list shows {row}");
 
-    // An edit through the worker: a new revision, asked again in the background.
+    // An edit through the worker: a new revision, asked again in the background, each view showing
+    // what it showed before, marked updating, meanwhile (ATL-38).
     let before = h.state().atlas.revision();
     edit(&mut h);
     assert_ne!(before, h.state().atlas.revision());
     h.run_steps(1);
     assert!(
-        has(&h, "Loading…"),
+        has(&h, atlas_ui::UPDATING),
         "the new revision is asked in the background"
     );
+    assert!(!has(&h, "Loading…"), "a view went blank after the edit");
     assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
+    let start = Instant::now();
+    while has(&h, atlas_ui::UPDATING) && start.elapsed() < Duration::from_secs(60) {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!has(&h, atlas_ui::UPDATING), "still updating");
 
     // Control: the same slow project asked on the UI thread holds the first frame for every query
     // it makes, and never shows Loading.

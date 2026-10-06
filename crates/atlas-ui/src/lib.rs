@@ -94,6 +94,11 @@ impl Tab {
         Tab::Header,
     ];
 
+    /// The id the cache knows the view by while it is drawn (ATL-38).
+    pub fn id(self) -> egui::Id {
+        egui::Id::new(("tab", self))
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Tab::Functions => "Functions",
@@ -211,6 +216,8 @@ pub struct AtlasUi {
     pub previewer: Option<Box<dyn Previewer>>,
     /// Where another thread asks the project, where it is asked on a worker.
     asker: Option<cache::Asker>,
+    /// What the cache is told of the frames and the views drawn (ATL-38).
+    views: Option<cache::Views>,
     /// What opens and makes projects, where the launcher may (ATL-2.7).
     pub projects: Option<Box<dyn Projects>>,
     /// The projects opened last, the latest first: the viewer's, saved with the layout.
@@ -271,6 +278,7 @@ impl AtlasUi {
             }
         };
         let asker = cached.asker();
+        let views = Some(cached.views());
         let atlas: Box<dyn Atlas> = Box::new(cached);
         let function = atlas.functions().first().map(|(f, _)| f.clone());
         AtlasUi {
@@ -311,6 +319,7 @@ impl AtlasUi {
             header: views::header::HeaderView::default(),
             previewer: None,
             asker,
+            views,
             projects: None,
             recent: Vec::new(),
             status: None,
@@ -321,6 +330,12 @@ impl AtlasUi {
             version: None,
             installed: false,
         }
+    }
+
+    /// What the cache is told of the frames and the views drawn, where it is asked on a worker or
+    /// in line (ATL-38).
+    pub fn views(&self) -> Option<&cache::Views> {
+        self.views.as_ref()
     }
 
     /// Whether the command `id` can run now.
@@ -680,6 +695,9 @@ impl AtlasUi {
         }
         let t = self.theme.clone();
         let ctx = ui.ctx().clone();
+        if let Some(v) = &self.views {
+            v.frame();
+        }
         if !self.drawn {
             self.drawn = true;
             if std::env::var_os(cache::LOG_VAR).is_some() {
@@ -751,6 +769,7 @@ impl AtlasUi {
             action: &mut action,
             status: &mut self.status,
             keys: &self.keys,
+            views: self.views.as_ref(),
         };
         let mut style = egui_dock::Style::from_egui(ui.style());
         style.tab_bar.bg_fill = t.panel;
@@ -810,6 +829,9 @@ impl AtlasUi {
         }
         self.jobs
             .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status);
+        if let Some(v) = &self.views {
+            v.drawn();
+        }
         match self
             .quit
             .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status)
@@ -991,6 +1013,7 @@ struct Viewer<'a> {
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
+    views: Option<&'a cache::Views>,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -1009,6 +1032,29 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
+        let id = tab.id();
+        if let Some(v) = self.views {
+            v.begin(id);
+        }
+        self.draw(ui, tab);
+        // ATL-38: a view shown an answer from before the last edit, while the new one is asked, says
+        // so in its corner.
+        if self.views.and_then(|v| v.end(id)).is_some() {
+            let t = self.theme;
+            let corner = ui.clip_rect().right_top() + egui::vec2(-90.0, 2.0);
+            ui.put(
+                egui::Rect::from_min_size(corner, egui::vec2(86.0, 16.0)),
+                egui::Label::new(RichText::new(UPDATING).size(t.small).color(t.dim)),
+            );
+        }
+    }
+}
+
+/// What a view shown an answer from before the last edit says, while the new one is asked (ATL-38).
+pub const UPDATING: &str = "updating…";
+
+impl Viewer<'_> {
+    fn draw(&mut self, ui: &mut Ui, tab: &mut Tab) {
         let t = self.theme;
         // The dock draws a tab in a ui of unbounded width (its scroll bars are off): a view is
         // held to the tab, so a wrapping line wraps at its edge.

@@ -313,6 +313,19 @@ impl Session {
         read
     }
 
+    /// What is read beside a library dropped where a library other than it is among `written`: a
+    /// save of `written` changes what every other library reads beside it, and nothing it reads
+    /// beside itself.
+    pub fn forget_beside(&mut self, written: &[String]) {
+        let beside = self.beside.get_mut();
+        if beside
+            .as_ref()
+            .is_some_and(|(k, _)| written.iter().any(|w| w != k))
+        {
+            *beside = None;
+        }
+    }
+
     /// As [`Self::declared_functions_of`] the current library.
     pub(crate) fn declared_functions(&self) -> std::collections::BTreeSet<String> {
         self.declared_functions_of(&self.lib)

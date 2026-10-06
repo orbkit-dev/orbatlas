@@ -383,8 +383,8 @@ impl Customize {
         let rev = atlas.revision();
         let fresh = matches!(&self.trial, Some((r, a, t)) if *r == rev && *a == ask && !crate::cache::loading(t));
         if !fresh {
-            let answer = atlas.trial(rev, &ask);
-            self.trial = Some((rev, ask, answer));
+            let (answer, at) = crate::cache::answered(rev, || atlas.trial(rev, &ask));
+            self.trial = Some((at, ask, answer));
         }
         ui.label(
             RichText::new("the C after: decomp's, the pending name and type tried and put back")

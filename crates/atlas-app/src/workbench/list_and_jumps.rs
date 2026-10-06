@@ -14,12 +14,57 @@ impl Workbench {
                 return Arc::clone(m);
             }
         }
-        let built = Arc::new(Marks::build(&self.session));
+        let faults = self.faults().as_ref().clone();
+        let built = Arc::new(Marks::build_with(&self.session, faults));
         self.marks_built.set(self.marks_built.get() + 1);
         self.marks
             .borrow_mut()
             .insert(self.session.library().to_string(), Arc::clone(&built));
         built
+    }
+
+    /// The marks of the current library where they are built for its revision now, without
+    /// building them.
+    fn marks_built_now(&self) -> Option<Arc<Marks>> {
+        self.marks
+            .borrow()
+            .get(self.session.library())
+            .filter(|m| m.is_for(&self.session))
+            .cloned()
+    }
+
+    /// What check says of the current library's names now, once per revision (ATL-38).
+    pub fn faults(&self) -> Arc<Vec<atlas_choices::names::Fault>> {
+        let key = (self.session.library().to_string(), self.session.revision());
+        if let Some((k, f)) = &*self.faults.borrow() {
+            if *k == key {
+                return Arc::clone(f);
+            }
+        }
+        let faults = Arc::new(self.session.faults());
+        *self.faults.borrow_mut() = Some((key, Arc::clone(&faults)));
+        faults
+    }
+
+    /// Function `nid`'s progress entry now: the marks', where they are built for this revision;
+    /// else assessed alone (ATL-38), as the marks would assess it, so an edit of it shows without
+    /// the whole library assessed again.
+    pub fn function_progress(&self, nid: &str) -> Option<atlas_generate::progress::Entry> {
+        if let Some(m) = self.marks_built_now() {
+            return m.function_progress(nid).cloned();
+        }
+        let key = (
+            (self.session.library().to_string(), self.session.revision()),
+            nid.to_string(),
+        );
+        if let Some((k, e)) = &*self.entry.borrow() {
+            if *k == key {
+                return e.clone();
+            }
+        }
+        let entry = self.session.function_progress(&self.faults(), nid);
+        *self.entry.borrow_mut() = Some((key, entry.clone()));
+        entry
     }
 
     /// The library's progress in one line (ps4-abi ABI-105): ready / exhausted / total and the mean.
@@ -148,7 +193,8 @@ impl Workbench {
             })?;
             return Ok(Shown::Unexported { start, end });
         }
-        if !self.marks().rows.iter().any(|r| r.nid == function) {
+        let measured = self.session.measured()["functions"].as_object();
+        if !measured.is_some_and(|m| m.contains_key(function)) {
             return Err(format!("{library} measures no function {function}"));
         }
         Ok(Shown::Export(function.to_string()))
