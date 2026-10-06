@@ -456,6 +456,8 @@ fn names_are_proposed_from_its_facts_and_taken(dir: &std::path::Path) {
         .lines
         .iter()
         .enumerate()
+        // ATL-48: the once word pthread_once is given is a global too; this is the returned one.
+        .filter(|(_, l)| l.tokens.iter().any(|t| t.text == "return"))
         .find_map(|(li, l)| {
             l.tokens
                 .iter()

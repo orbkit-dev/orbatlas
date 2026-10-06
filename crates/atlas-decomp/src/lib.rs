@@ -8,6 +8,7 @@
 //! - [`decomp`]: the `decomp` process per image, kept warm, its C read back as tokens.
 //! - [`ghidra_facts`]: what names/, measured/, FreeBSD and libc say, as decomp's commands.
 //! - [`listing`]: one function's disassembly as lines of spans, named and marked.
+//! - [`addresses`]: an address the C prints as a number, the global or the function it is (ATL-48).
 //! - [`c`]: the C as lines, each name and type told what it rests on.
 //! - [`compare`]: two listings or two readings of C of one function aligned.
 //! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
@@ -19,6 +20,7 @@
 //! ([`decomp::Decomp`]): nothing here reads pins.toml or knows where a tool is.
 #![forbid(unsafe_code)]
 
+pub mod addresses;
 pub mod c;
 pub mod cells;
 pub mod compare;

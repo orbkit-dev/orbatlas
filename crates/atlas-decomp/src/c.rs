@@ -881,7 +881,7 @@ fn annotate_ioctls(p: &mut Pseudo) {
 }
 
 /// A constant as decomp prints it: `0x40445302`, `12`, `-0x16`; read as its 64-bit pattern.
-fn constant_value(text: &str) -> Option<u64> {
+pub(crate) fn constant_value(text: &str) -> Option<u64> {
     let t = text.trim();
     let (negative, t) = match t.strip_prefix('-') {
         Some(rest) => (true, rest),

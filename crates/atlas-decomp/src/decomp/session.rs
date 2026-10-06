@@ -125,6 +125,8 @@ impl Session {
             // is said, and the image reads on without it. ⚠ Before the caller's commands: those
             // load functions, and `map addr` maps into the scope of the function loaded last.
             self.unlaid.clear();
+            // ATL-48: a type a person's scalar is laid as, told before it, is not sent again.
+            let mut ran: BTreeSet<&String> = BTreeSet::new();
             for laid in &self.annotated.laid {
                 for c in &laid.commands {
                     let out = p.run(c, deadline)?;
@@ -136,9 +138,13 @@ impl Session {
                         ));
                         break;
                     }
+                    ran.insert(c);
                 }
             }
-            for c in callers.iter().filter(|c| !own.contains(c)) {
+            for c in callers
+                .iter()
+                .filter(|c| !own.contains(c) && !ran.contains(c))
+            {
                 check(c, p.run(c, deadline)?)?;
             }
             // A new process holds no lock, and the C cached from the last one rested on its locks.

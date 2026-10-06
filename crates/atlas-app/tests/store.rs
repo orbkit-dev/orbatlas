@@ -1302,8 +1302,8 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
 /// an unexported start, so its token is the call passed by that address: atlas-api's subject is
 /// that call, whose target is fn_16ff0; its menu follows it, names it and copies it; following it
 /// opens fn_16ff0's C; its card says it is passed, not called here. The controls: pthread_once's
-/// token on the same line is a call, not passed, and the constant 0x61568 has no subject and no
-/// Follow.
+/// token on the same line is a call, not passed, and the constant 0x61568, a datum (ATL-48), has
+/// no Follow.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn fn_16ff0_passed_to_pthread_once_is_followed() {
@@ -1381,7 +1381,10 @@ fn fn_16ff0_passed_to_pthread_once_is_followed() {
     assert_eq!(None, l.calls[k].passed);
     assert!(!api.calls[k].passed);
     let constant = token("0x61568");
-    assert_eq!(None, api.tokens[constant].subject);
+    assert_eq!(
+        Some(atlas_api::Subject::Global { address: 0x61568 }),
+        api.tokens[constant].subject
+    );
     let menu = wb
         .token_menu(&at, CodeView::C, line, constant)
         .expect("a menu");
@@ -2280,4 +2283,166 @@ fn sysctl_mib_cache_gets_its_length_and_its_mib_from_its_gap() {
     );
     assert_eq!(0x38, v.size);
     assert!(v.faults.is_empty(), "{:?}", v.faults);
+}
+
+// --- ATL-48 -------------------------------------------------------------------------------------
+
+/// ATL-48 on the console's own libkernel: sceKernelGetDirectMemorySize's
+/// `pthread_once((pthread_once_t *)0x61568,dmem_init)`, fn_16ff0 named dmem_init first as the
+/// owner has it. The constant is the global at 0x61568, from the `lea` that gives it to
+/// pthread_once; its menu offers Name it… and Take dmem_init_once, whose fact says what it is
+/// passed as. Taken, decomp is told the symbol and prints `&dmem_init_once`; the type its
+/// parameter points to, pthread_once_t, is then proposed, and taken: `pthread_once(&dmem_init_once,
+/// dmem_init)`. The controls: before the label the name proposed is fn_16ff0_once, and no type is
+/// proposed before a name.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernels_once_word_is_named_from_pthread_once() {
+    use atlas_app::workbench::global_names::Takes;
+    use atlas_app::workbench::{CodeView, Target};
+    let s = Scratch::new("once-word");
+    let mut wb = libkernel_reading(&s, false);
+    let size = select(&mut wb, &nid("sceKernelGetDirectMemorySize"));
+    let line_of = |wb: &Workbench| {
+        let p = wb.decompile(&size).expect("the C");
+        let i = p
+            .lines
+            .iter()
+            .position(|l| l.text().contains("pthread_once("))
+            .expect("pthread_once's line");
+        (p.clone(), i)
+    };
+    let (p, line) = line_of(&wb);
+    println!("before: {}", p.lines[line].text());
+    let token = p.lines[line]
+        .tokens
+        .iter()
+        .position(|t| t.text == "0x61568")
+        .expect("the constant");
+    assert_eq!(Some(0x61568), p.lines[line].tokens[token].global);
+    let unlabelled = wb.global_target(&size, line, token).expect("its proposal");
+    assert!(
+        unlabelled.names.iter().any(|n| n.name == "fn_16ff0_once"),
+        "{:?}",
+        unlabelled.names
+    );
+
+    wb.commit_annotation(
+        &size,
+        Target::Label { address: 0x16ff0 },
+        "dmem_init",
+        &reading_at(0x16ff0),
+    )
+    .expect("labelled");
+    let (p, line) = line_of(&wb);
+    let text = p.lines[line].text();
+    println!("labelled: {text}");
+    let token = p.lines[line]
+        .tokens
+        .iter()
+        .position(|t| t.text == "0x61568")
+        .expect("the constant");
+    let menu = wb
+        .token_menu(&size, CodeView::C, line, token)
+        .expect("a menu");
+    let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_str()).collect();
+    assert!(labels.contains(&"Name it…"), "{labels:?}");
+    assert!(labels.contains(&"Take dmem_init_once"), "{labels:?}");
+    // No type before a name: a type is given to a named scalar.
+    assert!(
+        labels.iter().all(|l| !l.starts_with("Take the type")),
+        "{labels:?}"
+    );
+    let g = wb.global_target(&size, line, token).expect("its proposal");
+    let once = g
+        .names
+        .iter()
+        .find(|n| n.name == "dmem_init_once")
+        .expect("dmem_init_once");
+    assert!(
+        once.fact
+            .contains("passed to pthread_once as its argument 1")
+            && once.fact.contains("the once control of dmem_init"),
+        "{}",
+        once.fact
+    );
+    let Takes::Scalar {
+        at: 0x61568,
+        size: bytes,
+    } = once.takes
+    else {
+        panic!("{:?}", once.takes)
+    };
+
+    wb.commit_annotation(
+        &size,
+        Target::GlobalScalar {
+            at: 0x61568,
+            size: bytes,
+            part: Part::Name,
+        },
+        "dmem_init_once",
+        &reading_at(once.at),
+    )
+    .expect("named");
+    let (p, line) = line_of(&wb);
+    let text = p.lines[line].text();
+    println!("named: {text}");
+    assert!(
+        text.contains("&dmem_init_once"),
+        "{text}\n{:?}",
+        p.annotations
+    );
+    let token = p.lines[line]
+        .tokens
+        .iter()
+        .position(|t| t.text == "dmem_init_once")
+        .expect("the name");
+    assert_eq!(Some(0x61568), p.lines[line].tokens[token].global);
+    let g = wb.global_target(&size, line, token).expect("its proposal");
+    for n in &g.names {
+        println!("  {} — {} ({:?})", n.name, n.fact, n.takes);
+    }
+    let ty = g
+        .names
+        .iter()
+        .find(|n| matches!(n.takes, Takes::ScalarType { .. }))
+        .expect("a type proposed");
+    let menu = wb
+        .token_menu(&size, CodeView::C, line, token)
+        .expect("a menu");
+    assert!(
+        menu.items
+            .iter()
+            .any(|i| i.label == "Take the type pthread_once_t"),
+        "{menu:#?}"
+    );
+    assert_eq!("pthread_once_t", ty.name);
+    let Takes::ScalarType {
+        at: 0x61568,
+        size: bytes,
+    } = ty.takes
+    else {
+        panic!("{:?}", ty.takes)
+    };
+    wb.commit_annotation(
+        &size,
+        Target::GlobalScalar {
+            at: 0x61568,
+            size: bytes,
+            part: Part::Type,
+        },
+        "pthread_once_t",
+        &reading_at(ty.at),
+    )
+    .expect("typed");
+    let (p, line) = line_of(&wb);
+    let text = p.lines[line].text();
+    println!("typed: {text}");
+    // Typed, decomp prints it as pthread_once is declared to take it: no cast.
+    assert!(
+        text.contains("pthread_once(&dmem_init_once,dmem_init)"),
+        "{text}\n{:?}",
+        p.annotations
+    );
 }

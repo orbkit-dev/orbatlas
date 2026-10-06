@@ -828,6 +828,13 @@ impl Code {
                 atlas_decomp::c::c_of(&decompiled, &open.facts, measured, &open.given, |at| {
                     ghidra_image::destination(image, extern_base, at)
                 });
+            // ATL-48: an address printed as a number, taken by the line's instructions, is the
+            // global or the function there.
+            if let Ok(effects) = atlas_decomp::effects::of(image, address) {
+                atlas_decomp::addresses::mark(&mut p, image, &effects, &open.facts, |at| {
+                    ghidra_image::destination(image, extern_base, at)
+                });
+            }
             // ATL-24: the stack protector, by its pattern in the instructions, folded in the C.
             let guard = compiler::Guard::of(image, &opened.objects);
             if let Some(sp) = compiler::stack_protector(image, address, &guard) {

@@ -25,7 +25,54 @@ pub fn global_commands(
             global.name, global.structure
         ));
     }
-    scalar_commands(global, &structs, &aligns)
+    let refused = match scalar_commands(global, &structs, &aligns) {
+        Ok(commands) => return Ok(commands),
+        Err(why) => why,
+    };
+    // ATL-48: a type decomp is told by a header (`pthread_once_t`, a structure), of the scalar's
+    // size.
+    let Some(ty) = global.ty.as_deref().map(str::trim) else {
+        return Err(refused);
+    };
+    match facts.described.get(ty).map(|d| &d.shape) {
+        None | Some(Shape::Opaque { .. }) => return Err(refused),
+        Some(_) => {}
+    }
+    let size = atlas_choices::described::card(ty, |n| {
+        Ok(facts
+            .described
+            .get(n)
+            .cloned()
+            .or_else(|| atlas_choices::described::core(n)))
+    })?
+    .size;
+    match size {
+        Some(n) if n == global.size => {
+            // Told before the scalar, as the caller's commands tell it later (which then do
+            // not tell it again).
+            let mut out: Vec<String> = facts
+                .commands
+                .iter()
+                .filter(|c| {
+                    c.starts_with(&format!("parse line struct {ty} "))
+                        || c.starts_with(&format!("parse line union {ty} "))
+                        || (c.starts_with("parse line typedef ") && c.ends_with(&format!(" {ty};")))
+                })
+                .cloned()
+                .collect();
+            out.push(format!(
+                "map addr r{:#x} {}",
+                global.at,
+                declare(ty, Some(&global.name))
+            ));
+            Ok(out)
+        }
+        Some(n) => Err(format!(
+            "{}: {ty} is {n} bytes in decomp, and the scalar {} (decision-38)",
+            global.name, global.size
+        )),
+        None => Err(refused),
+    }
 }
 
 /// The name decomp is told each image structure of annotations/ by (ATL-40): its own, or
@@ -281,5 +328,52 @@ mod tests {
         );
         // Not sent: no symbol.
         assert!(instance_command(&a.globals[0], &told, &BTreeSet::new()).is_err());
+    }
+
+    /// ATL-48: a scalar typed by a structure a header tells decomp (`pthread_once_t`, which a
+    /// prototype's parameter names) is told that type, its definition first, at the type's size.
+    /// The controls: a scalar of another size is refused, and a type decomp is not told keeps the
+    /// refusal it had.
+    #[test]
+    fn a_scalar_takes_a_type_a_header_tells_decomp() {
+        use crate::ghidra_facts::{Described, Member};
+        let line = "parse line struct pthread_once_t { int32_t state; uint1 field_0x4[4]; void \
+                    *mutex; };";
+        let mut facts = Facts {
+            commands: vec!["parse line typedef int4 clockid_t;".into(), line.into()],
+            ..Facts::default()
+        };
+        facts.described.insert(
+            "pthread_once_t".into(),
+            Described {
+                name: "pthread_once_t".into(),
+                shape: Shape::Structure {
+                    size: 16,
+                    members: vec![Member {
+                        name: "state".into(),
+                        offset: 0,
+                        size: 4,
+                        ty: "int32_t".into(),
+                        spelled: None,
+                    }],
+                },
+                from: "a header".into(),
+                source: atlas_choices::described::Source::Annotations,
+            },
+        );
+        let once = |size, ty: &str| {
+            atlas_choices::annotations::Global::scalar("once", 0x61568, size, Some(ty.into()))
+        };
+        assert_eq!(
+            Ok(vec![
+                line.to_string(),
+                "map addr r0x61568 pthread_once_t once".to_string()
+            ]),
+            global_commands(&once(16, "pthread_once_t"), &facts)
+        );
+        let refused = global_commands(&once(8, "pthread_once_t"), &facts).expect_err("8 bytes");
+        assert!(refused.contains("16 bytes"), "{refused}");
+        let unknown = global_commands(&once(16, "sem_t"), &facts).expect_err("not told");
+        assert!(unknown.contains("only a header can give"), "{unknown}");
     }
 }

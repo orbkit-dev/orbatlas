@@ -5,6 +5,16 @@ named with **Name it…** from its token menu, or with **Token > Name the global
 
 ![Name it on sceTinyDeviceSize's global: device_size proposed, and what the datum is](img/name-it.png)
 
+## An address printed as a number
+
+decomp prints the address of a datum it has no name for as a number: `pthread_once((int4
+*)0x10070,fn_ba0)`. Where the instructions of that line take that very address (a `lea` relative
+to `rip`, or a call given it by one in an argument register) and it lies in the image's writable data
+or bss, the number is that global: its menu offers **Name it…** and the names proposed, as any
+global's. A function's address printed as a number is that function, passed by its address: Follow
+it, Name it. A number the line's instructions do not take, or one outside the image's data, stays a
+number. Once named, decomp is told the symbol and prints `&fn_ba0_once`.
+
 ## Names proposed from the code
 
 At the top of the dialog are the names proposed from what the code does with the global, each with
@@ -19,6 +29,13 @@ the width an access to an instance already laid has, from the same function. For
 instance of SysctlMibCache? accessed at +0x0 8 B, +0x8 4 B, +0xc address by fn_16ff0, as
 trcmem_total is by the same`. Where the ranges right after it fit too, it is proposed as an array of
 them. Take places it under a name made of the structure's and the address, which you can change.
+
+A global whose address is given to a call is proposed from what the call takes it as. Given to
+`pthread_once` as its once control, it is proposed `<the function run once>_once`
+(`fn_ba0_once`, or `dmem_init_once` once that function is named `dmem_init`); given to a function
+whose prototype is declared, the parameter's own name (`once_control`). Once it is named, a
+parameter declared `T *` proposes its type, `T`: **Take the type pthread_once_t** gives it that type
+and its size, and the C shows `pthread_once(&dmem_init_once,dmem_init)`.
 
 ## What is it?
 

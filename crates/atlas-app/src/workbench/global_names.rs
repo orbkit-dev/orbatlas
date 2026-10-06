@@ -40,6 +40,9 @@ pub struct NameProposal {
 pub enum Takes {
     /// The variable at `at`, `size` bytes, named in annotations/.
     Scalar { at: u64, size: u64 },
+    /// The type of the variable a person named at `at`, `size` bytes, in annotations/ (ATL-48):
+    /// the proposal's `name` is the type.
+    ScalarType { at: u64, size: u64 },
     /// The field at `offset` of the person's structure at `at`, named in annotations/.
     Field { at: u64, offset: u64, size: u64 },
     /// The data object the image exports (`library` `None`) or imports, named in names/ by its
@@ -57,6 +60,36 @@ pub enum Takes {
         structure: String,
         count: u64,
     },
+}
+
+impl NameProposal {
+    /// Its menu item's label: `Take <name>`, or `Take the type <type>`.
+    pub fn label(&self) -> String {
+        match self.takes {
+            Takes::ScalarType { .. } => format!("Take the type {}", self.name),
+            _ => format!("Take {}", self.name),
+        }
+    }
+}
+
+/// A global's address given to a call in an argument register (ATL-48): where, in which
+/// function, to what, at which position, and for pthread_once's once control the function it
+/// runs once.
+#[derive(Debug, Clone)]
+struct PassedTo {
+    call: u64,
+    function: u64,
+    jump: Jump,
+    callee: String,
+    position: usize,
+    init: Option<String>,
+}
+
+/// The type a parameter declared `T *` points to, `T`: `None` for no pointer, `void *` and
+/// `const` data.
+pub fn pointee(ty: &str) -> Option<String> {
+    let t = ty.trim().strip_suffix('*')?.trim();
+    (!t.is_empty() && t != "void" && !t.starts_with("const ")).then(|| t.to_string())
 }
 
 /// The functions whose result is a file descriptor for the path they are given, and the position
@@ -459,12 +492,173 @@ impl Workbench {
                     );
                 }
             }
-            Ok(out)
+            // ATL-48: its address given to a call, read where the code takes it.
+            let mut passed: Vec<PassedTo> = Vec::new();
+            for a in accesses
+                .iter()
+                .filter(|a| a.address == address && a.access == "address")
+            {
+                let Some(e) = effects
+                    .entry(a.function)
+                    .or_insert_with(|| effects::of(image, a.function).ok())
+                else {
+                    continue;
+                };
+                for c in &e.calls {
+                    let (Some(jump), Some(callee)) =
+                        (c.jump.as_ref(), callee_name(c.jump.as_ref(), naming))
+                    else {
+                        continue;
+                    };
+                    for (position, v) in c.args.iter().enumerate() {
+                        if *v != Value::Address(address) {
+                            continue;
+                        }
+                        if passed
+                            .iter()
+                            .any(|x| x.callee == callee && x.position == position)
+                        {
+                            continue;
+                        }
+                        let init = match (callee.as_str(), position, c.args.get(1)) {
+                            ("pthread_once", 0, Some(Value::Address(f))) => {
+                                Some(function_name(image, naming, *f))
+                            }
+                            _ => None,
+                        };
+                        passed.push(PassedTo {
+                            call: c.at,
+                            function: a.function,
+                            jump: jump.clone(),
+                            callee: callee.clone(),
+                            position,
+                            init,
+                        });
+                    }
+                }
+            }
+            let passed: Vec<(PassedTo, String)> = passed
+                .into_iter()
+                .map(|x| {
+                    let caller = function_name(image, naming, x.function);
+                    (x, caller)
+                })
+                .collect();
+            Ok((out, passed))
         });
-        instances
-            .into_iter()
-            .chain(found.unwrap_or_default())
-            .collect()
+        let (mut found, passed) = found.unwrap_or_default();
+        if p.object.is_none() && p.structure.is_none() {
+            found.extend(self.passed_names(shown, measured, p, &image_name, &now, &passed));
+        }
+        instances.into_iter().chain(found).collect()
+    }
+
+    /// What a global's address given to a call proposes (ATL-48): for pthread_once's once
+    /// control `<the function it runs once>_once`; the parameter's own name where the callee's
+    /// prototype is declared; and, once a person named it, the type its parameter points to.
+    fn passed_names(
+        &self,
+        shown: &Shown,
+        measured: &serde_json::Value,
+        p: &Proposal,
+        image_name: &str,
+        now: &Option<String>,
+        passed: &[(PassedTo, String)],
+    ) -> Vec<NameProposal> {
+        let Some(code) = self.code.as_ref() else {
+            return Vec::new();
+        };
+        let address = p.address;
+        let mut out: Vec<NameProposal> = Vec::new();
+        let mut types: Vec<NameProposal> = Vec::new();
+        for (x, caller) in passed {
+            let param = code
+                .function_at(&self.session, measured, &x.jump)
+                .ok()
+                .flatten()
+                .and_then(|f| f.prototype.signature())
+                .and_then(|s| s.params)
+                .and_then(|ps| ps.get(x.position).cloned());
+            let ty = param.as_ref().and_then(|(t, _)| pointee(t));
+            let size = ty
+                .as_ref()
+                .and_then(|t| {
+                    atlas_choices::described::card(t, |n| self.type_described(shown, n)).ok()
+                })
+                .and_then(|c| c.size)
+                .filter(|s| *s > 0);
+            let declared = param.as_ref().map_or_else(String::new, |(t, n)| {
+                format!(
+                    ", declared {}{}",
+                    t.trim(),
+                    n.as_ref().map_or_else(String::new, |n| format!(" {n}"))
+                )
+            });
+            let given = format!(
+                "passed to {} as its argument {} at {:#x} in {caller}{declared}",
+                x.callee,
+                x.position + 1,
+                x.call
+            );
+            // A variable a person laid keeps its size where it is renamed; a new one is named at
+            // its widest access (decomp has a word of no type only for 1, 2, 4 or 8 bytes), and
+            // its type gives it the type's size.
+            let laid = p.scalar.as_ref().map(|_| p.size);
+            let name_size = laid.unwrap_or(p.width.max(1));
+            let size = size.or(laid).unwrap_or(p.width.max(1));
+            let mut offer = |n: NameProposal| {
+                let shown_now = match n.takes {
+                    Takes::ScalarType { .. } => p.scalar.as_ref().and_then(|(_, t)| t.as_ref()),
+                    _ => now.as_ref(),
+                };
+                let list = if matches!(n.takes, Takes::ScalarType { .. }) {
+                    &mut types
+                } else {
+                    &mut out
+                };
+                if Some(&n.name) != shown_now && !list.iter().any(|y| y.name == n.name) {
+                    list.push(n);
+                }
+            };
+            if let Some(init) = &x.init {
+                offer(NameProposal {
+                    name: format!("{init}_once"),
+                    fact: format!("{given}: the once control of {init}, which it runs once"),
+                    image: image_name.to_string(),
+                    at: x.call,
+                    takes: Takes::Scalar {
+                        at: address,
+                        size: name_size,
+                    },
+                });
+            }
+            if let Some(name) = param.as_ref().and_then(|(_, n)| n.as_deref()).map(snake) {
+                if !name.is_empty() {
+                    offer(NameProposal {
+                        name,
+                        fact: format!("{given}: the parameter's own name"),
+                        image: image_name.to_string(),
+                        at: x.call,
+                        takes: Takes::Scalar {
+                            at: address,
+                            size: name_size,
+                        },
+                    });
+                }
+            }
+            // A type is given to a named scalar.
+            if let (Some(ty), Some(_)) = (&ty, &p.scalar) {
+                offer(NameProposal {
+                    name: ty.clone(),
+                    fact: format!("{given}: it points to a {ty}"),
+                    image: image_name.to_string(),
+                    at: x.call,
+                    takes: Takes::ScalarType { at: address, size },
+                });
+            }
+        }
+        out.extend(types);
+        out
     }
 }
 
@@ -490,6 +684,20 @@ mod tests {
             Some("is_neo_mode".to_string()),
             from_export("sceKernelIsNeoMode")
         );
+    }
+
+    /// ATL-48: a parameter declared `T *` proposes `T` for what is passed to it. The controls: no
+    /// pointer, `void *` and `const` data propose no type.
+    #[test]
+    fn a_pointer_parameter_proposes_what_it_points_to() {
+        assert_eq!(
+            Some("pthread_once_t".to_string()),
+            pointee("pthread_once_t *")
+        );
+        assert_eq!(Some("char *".to_string()), pointee("char **"));
+        assert_eq!(None, pointee("pthread_once_t"));
+        assert_eq!(None, pointee("void *"));
+        assert_eq!(None, pointee("const char *"));
     }
 
     /// A path's last part, printf's conversions left out. The control: a path of nothing but a

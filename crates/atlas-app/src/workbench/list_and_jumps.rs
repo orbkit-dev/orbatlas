@@ -693,7 +693,7 @@ impl Workbench {
                     items.extend(
                         takes
                             .iter()
-                            .map(|n| item("take", &format!("Take {}", n.name), n.fact.clone(), "")),
+                            .map(|n| item("take", &n.label(), n.fact.clone(), "")),
                     );
                     items.push(copy(&t.text));
                     let mut m = menu("global", head, items, None);

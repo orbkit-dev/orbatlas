@@ -8223,7 +8223,11 @@
               "text": "0x10070",
               "kind": "constant",
               "said": null,
-              "subject": null
+              "subject": {
+                "global": {
+                  "address": 65648
+                }
+              }
             },
             {
               "text": ",",
@@ -24557,9 +24561,35 @@
       },
       {
         "Ok": {
-          "kind": "constant",
-          "head": "0x10070 · a constant",
+          "kind": "global",
+          "head": "0x10070 · a global",
           "items": [
+            {
+              "action": "global",
+              "label": "Name it…",
+              "detail": "a variable or a field of a structure, in annotations/ (this image                              only)"
+            },
+            {
+              "action": "take",
+              "label": "Take fn_ba0_once",
+              "detail": "passed to pthread_once as its argument 1 at 0xcc2 in sceTinyDeviceSize: the once control of fn_ba0, which it runs once",
+              "edit": {
+                "edit": "global_scalar",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "m9DUHFBdE5c"
+                },
+                "at": 65648,
+                "size": 1,
+                "part": "name",
+                "text": "fn_ba0_once",
+                "source": {
+                  "kind": "reading",
+                  "image": "libSceTiny.sprx",
+                  "at": "0xcc2"
+                }
+              }
+            },
             {
               "action": "copy",
               "label": "Copy",
@@ -34505,6 +34535,27 @@
           "library": "libSceTiny",
           "function": "m9DUHFBdE5c"
         },
+        "at": 65648,
+        "size": 1,
+        "part": "name",
+        "text": "fn_ba0_once",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "Ok": "the name of the scalar at 0x10070 set · source: reading libSceTiny.sprx 0xcc2"
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
         "at": 65640,
         "size": 8,
         "part": "name",
@@ -38984,6 +39035,38 @@
             "file": "names",
             "parts": [
               "functions m9DUHFBdE5c function"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "global_scalar",
+        "function": {
+          "library": "libSceTiny",
+          "function": "m9DUHFBdE5c"
+        },
+        "at": 65648,
+        "size": 1,
+        "part": "name",
+        "text": "fn_ba0_once",
+        "source": {
+          "kind": "reading",
+          "image": "libSceTiny.sprx",
+          "at": "0xcc2"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.globals 0x10070 at",
+              "annotations.globals 0x10070 name",
+              "annotations.globals 0x10070 size",
+              "annotations.globals 0x10070 sources"
             ]
           }
         ]
@@ -74574,6 +74657,177 @@
             "function": "m9DUHFBdE5c"
           },
           "at": 65616,
+          "offset": 32,
+          "part": "name"
+        },
+        {
+          "Ok": {
+            "of": {
+              "for": "global_field",
+              "function": {
+                "library": "libSceTiny",
+                "function": "m9DUHFBdE5c"
+              },
+              "at": 65616,
+              "offset": 32,
+              "part": "name"
+            },
+            "title": "the name of the field +32 at 0x10050",
+            "text": null,
+            "reuse": [
+              {
+                "cited": {
+                  "kind": "reading",
+                  "label": "reading libSceTiny.sprx 0x0",
+                  "text": "name and type: reading libSceTiny.sprx 0x0"
+                },
+                "backs": [
+                  "pair",
+                  "TinyPair",
+                  "TinyPair.first",
+                  "TinyPair.second"
+                ],
+                "pick": {
+                  "at": "0x0",
+                  "image": "libSceTiny.sprx",
+                  "kind": "reading"
+                }
+              }
+            ],
+            "kinds": [
+              {
+                "kind": "freebsd",
+                "label": "FreeBSD",
+                "says": "a manual page or syscalls.master",
+                "level": {
+                  "label": "tree",
+                  "choices": [
+                    {
+                      "label": "synthetic @ 000000000000",
+                      "detail": null,
+                      "set": {
+                        "commit": "000000000000"
+                      },
+                      "next": {
+                        "label": "page",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": null,
+                        "none": "no page of this tree: search every page, or pick another tree"
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "reading",
+                "label": "Code I read",
+                "says": "an address in Sony's image",
+                "level": {
+                  "label": "image",
+                  "choices": [
+                    {
+                      "label": "libSceTiny.sprx · 11.00 (the image these names are for)",
+                      "detail": "0x10070, where this line is read",
+                      "set": {
+                        "at": "0x10070",
+                        "image": "libSceTiny.sprx"
+                      },
+                      "next": {
+                        "label": "address",
+                        "choices": [],
+                        "picked": 0,
+                        "typed": {
+                          "key": "at",
+                          "label": "address",
+                          "cursor": true
+                        },
+                        "none": null
+                      }
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "call-site",
+                "label": "A call site",
+                "says": "a caller serve lists",
+                "level": {
+                  "label": "caller",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "no site calls it in the images indexed"
+                }
+              },
+              {
+                "kind": "console-run",
+                "label": "A console run",
+                "says": "what the console printed",
+                "level": {
+                  "label": "run",
+                  "choices": [
+                    {
+                      "label": "2026-09-28-tiny",
+                      "detail": null,
+                      "set": {
+                        "run": "2026-09-28-tiny"
+                      },
+                      "next": null
+                    }
+                  ],
+                  "picked": 0,
+                  "typed": null,
+                  "none": null
+                }
+              },
+              {
+                "kind": "sony-string",
+                "label": "Sony's string",
+                "says": "a log or error text in the image",
+                "level": {
+                  "label": "string",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": null,
+                  "none": "m9DUHFBdE5c references no string the hints read: atlas-cli hints reads them"
+                }
+              },
+              {
+                "kind": "argument-flow",
+                "label": "An argument's path",
+                "says": "the chain an argument follows, written out",
+                "level": {
+                  "label": "chain",
+                  "choices": [],
+                  "picked": 0,
+                  "typed": {
+                    "key": "chain",
+                    "label": "the chain, hop by hop",
+                    "cursor": false
+                  },
+                  "none": null
+                }
+              }
+            ],
+            "backs": []
+          }
+        }
+      ],
+      [
+        {
+          "for": "global_field",
+          "function": {
+            "library": "libSceTiny",
+            "function": "m9DUHFBdE5c"
+          },
+          "at": 65616,
           "offset": 24,
           "part": "name"
         },
@@ -109419,6 +109673,249 @@
               "function": "m9DUHFBdE5c"
             },
             "at": 65616,
+            "part": "name"
+          },
+          "pick": {
+            "at": "zz",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "at",
+              "message": "\"zz\" is not an address: 0x followed by hex digits"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x0",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x0",
+              "text": "name: reading libSceTiny.sprx 0x0"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "commit": "000000000000",
+            "kind": "freebsd"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "file",
+              "message": "pick a page"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "at": "0x10070",
+            "image": "libSceTiny.sprx",
+            "kind": "reading"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "reading",
+              "label": "reading libSceTiny.sprx 0x10070",
+              "text": "name: reading libSceTiny.sprx 0x10070"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x10070\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "call-site"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "console-run",
+            "run": "2026-09-28-tiny"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": {
+              "kind": "console-run",
+              "label": "console run 2026-09-28-tiny",
+              "text": "name: console-run 2026-09-28-tiny"
+            },
+            "line": "{\"for\": [\"name\"], \"kind\": \"console-run\", \"run\": \"2026-09-28-tiny\"}",
+            "quote": null,
+            "refused": null
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "sony-string"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "image",
+              "message": "pick the image"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
+            "part": "name"
+          },
+          "pick": {
+            "kind": "argument-flow"
+          },
+          "also": []
+        },
+        {
+          "Ok": {
+            "cited": null,
+            "line": null,
+            "quote": null,
+            "refused": {
+              "field": "chain",
+              "message": "pick chain"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "of": {
+            "for": "global_field",
+            "function": {
+              "library": "libSceTiny",
+              "function": "m9DUHFBdE5c"
+            },
+            "at": 65616,
+            "offset": 32,
             "part": "name"
           },
           "pick": {
@@ -179343,6 +179840,171 @@
               "from": "an object this image exports, NID f7uOxY9mM1U: ps4libdoc's name, which hashes to it (decision-8)",
               "reading_at": 65656
             },
+            "structures": [
+              {
+                "name": "TinyPair",
+                "size": 16,
+                "fields": 2
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "m9DUHFBdE5c"
+          },
+          "line": 6,
+          "token": 8
+        },
+        {
+          "Ok": {
+            "address": 65648,
+            "start": 65616,
+            "size": 33,
+            "from": "the candidate range [0x10050, 0x10071) of measured/ (ABI-152): a proposal, never a structure",
+            "structure": null,
+            "offset": 32,
+            "width": 1,
+            "field": null,
+            "field_type": null,
+            "access_count": 12,
+            "accesses": [
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "exit",
+                "at": 2916
+              },
+              {
+                "address": 65616,
+                "offset": 0,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3205
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 2993
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3051
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3106
+              },
+              {
+                "address": 65620,
+                "offset": 4,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3161
+              },
+              {
+                "address": 65624,
+                "offset": 8,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3057
+              },
+              {
+                "address": 65628,
+                "offset": 12,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3112
+              },
+              {
+                "address": 65632,
+                "offset": 16,
+                "width": 4,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3167
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "read",
+                "function": "sceTinyDeviceSize",
+                "at": 3271
+              },
+              {
+                "address": 65640,
+                "offset": 24,
+                "width": 8,
+                "access": "write",
+                "function": "fn_ba0",
+                "at": 3198
+              },
+              {
+                "address": 65648,
+                "offset": 32,
+                "width": null,
+                "access": "address",
+                "function": "sceTinyDeviceSize",
+                "at": 3252
+              }
+            ],
+            "source": {
+              "label": "reading libSceTiny.sprx 0x10050",
+              "pick": {
+                "kind": "reading",
+                "image": "libSceTiny.sprx",
+                "at": "0x10050"
+              }
+            },
+            "candidate": [
+              65616,
+              65649
+            ],
+            "variable": null,
+            "object": null,
+            "names": [
+              {
+                "name": "fn_ba0_once",
+                "fact": "passed to pthread_once as its argument 1 at 0xcc2 in sceTinyDeviceSize: the once control of fn_ba0, which it runs once",
+                "edit": {
+                  "edit": "global_scalar",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "m9DUHFBdE5c"
+                  },
+                  "at": 65648,
+                  "size": 1,
+                  "part": "name",
+                  "text": "fn_ba0_once",
+                  "source": {
+                    "kind": "reading",
+                    "image": "libSceTiny.sprx",
+                    "at": "0xcc2"
+                  }
+                }
+              }
+            ],
             "structures": [
               {
                 "name": "TinyPair",

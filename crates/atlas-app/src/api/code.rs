@@ -460,6 +460,15 @@ pub fn take_edit(
             text: name,
             source,
         },
+        // ATL-48: the type of a scalar a person named.
+        Takes::ScalarType { at, size } => Edit::GlobalScalar {
+            function,
+            at: *at,
+            size: *size,
+            part: atlas_api::Part::Type,
+            text: name,
+            source,
+        },
         Takes::Field { at, offset, size } => Edit::GlobalField {
             function,
             at: *at,

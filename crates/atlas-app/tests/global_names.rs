@@ -99,9 +99,12 @@ fn a_global_s_names_are_proposed_from_what_the_code_does_with_it() {
     assert!(init.function.starts_with("fn_"), "{init:?}");
 
     // Returned by an exported function: the export's words.
-    let returned = globals(&app, &sc);
+    let returned: Vec<_> = globals(&app, &sc)
+        .into_iter()
+        .filter(|(_, line, _)| line.contains("return"))
+        .collect();
     let [(at, line, p)] = returned.as_slice() else {
-        panic!("one global in {returned:?}")
+        panic!("one global returned in {returned:?}")
     };
     assert!(line.contains("return"), "{line}");
     let [n] = p.names.as_slice() else {
@@ -218,11 +221,19 @@ fn a_global_s_names_are_proposed_from_what_the_code_does_with_it() {
         "{named_c:?}"
     );
     let again = globals(&app, &named_c);
-    assert!(again[0].2.names.is_empty(), "{:?}", again[0].2.names);
+    let kept = &again
+        .iter()
+        .find(|g| g.2.address == p.address)
+        .expect("kept")
+        .2;
+    assert!(kept.names.is_empty(), "{:?}", kept.names);
     run(&mut app, Edit::Undo).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(
         vec!["device_size"],
-        globals(&app, &c(&app, &size))[0]
+        globals(&app, &c(&app, &size))
+            .iter()
+            .find(|g| g.2.address == p.address)
+            .expect("kept")
             .2
             .names
             .iter()

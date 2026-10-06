@@ -87,6 +87,9 @@ pub struct Effects {
     pub returns: Vec<Returned>,
     /// Each string the code loads the address of: the instruction, the string's address and text.
     pub strings: Vec<(u64, u64, String)>,
+    /// Each address of the image an instruction takes (`lea r, [rip+a]`): the instruction and the
+    /// address (ATL-48), strings among them.
+    pub taken: Vec<(u64, u64)>,
 }
 
 impl Effects {
@@ -267,6 +270,7 @@ pub fn of(image: &Image, start: u64) -> Result<Effects, String> {
             if let Some(text) = string_at(image, a) {
                 out.strings.push((x.ip(), a, text));
             }
+            out.taken.push((x.ip(), a));
         }
         match x.flow_control() {
             FlowControl::Call | FlowControl::IndirectCall => {

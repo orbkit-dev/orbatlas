@@ -134,3 +134,120 @@ fn a_function_s_values_are_read_from_its_instructions() {
             .count()
     );
 }
+
+/// A line of the C at `addresses`, of constants spelled `texts`.
+fn constants(addresses: Vec<u64>, texts: &[String]) -> atlas_decomp::c::CLine {
+    use atlas_decomp::c::{CLine, CToken};
+    use atlas_decomp::decomp::TokenKind;
+    CLine {
+        tokens: texts
+            .iter()
+            .map(|t| CToken {
+                kind: TokenKind::Constant,
+                text: t.clone(),
+                said: None,
+                local: None,
+                global: None,
+                person: false,
+                value: None,
+                address: None,
+                field: None,
+                passed: None,
+                reading: None,
+            })
+            .collect(),
+        calls: Vec::new(),
+        addresses,
+    }
+}
+
+/// ATL-48: a constant whose line's instructions take the address it prints is the global there
+/// (pthread_once's once word, in bss) or the function that starts there (tiny_device_init, passed
+/// by a `lea`), the function a call of the line passed by that address. The controls: the same
+/// once word on a line of no instruction, tiny_device_size's address on pthread_once's line (a
+/// datum its instructions do not take), and the string snprintf is given on its own line (taken,
+/// but read-only, no datum) stay constants.
+#[test]
+fn an_address_a_line_takes_is_the_global_or_the_function_there() {
+    use atlas_decomp::addresses::{self, Taken};
+    use atlas_decomp::c::{Pseudo, Said};
+    let image = image();
+    let destination = |a| atlas_image::ghidra_image::destination(&image, u64::MAX, a);
+    let size = image
+        .export_address(&nid("sceTinyDeviceSize"))
+        .expect("exported");
+    let e = effects::of(&image, size).expect("its effects");
+    let once = e
+        .calls
+        .iter()
+        .find(|c| to(&c.jump, "pthread_once"))
+        .expect("pthread_once called");
+    let (Value::Address(word), Value::Address(init)) = (once.args[0].clone(), once.args[1].clone())
+    else {
+        panic!("{:?}", once.args)
+    };
+    let Value::Global { at: kept, .. } = e.returns[0].value else {
+        panic!("{:?}", e.returns)
+    };
+    assert_eq!(
+        Some(Taken::Datum),
+        addresses::what(&image, word, &destination)
+    );
+    let ie = effects::of(&image, init).expect("tiny_device_init's effects");
+    let snprintf = ie
+        .calls
+        .iter()
+        .find(|c| to(&c.jump, "snprintf"))
+        .expect("snprintf called");
+    let Value::String { at: path, .. } = snprintf.args[2] else {
+        panic!("{:?}", snprintf.args)
+    };
+    let hex = |v: u64| format!("{v:#x}");
+    let mut p = Pseudo {
+        name: "sceTinyDeviceSize".into(),
+        address: size,
+        said: Said::Guess("a test's".into()),
+        lines: vec![
+            constants(vec![once.at], &[hex(word), hex(init), hex(kept)]),
+            constants(Vec::new(), &[hex(word)]),
+        ],
+        warnings: Vec::new(),
+        annotations: Vec::new(),
+        values: Vec::new(),
+        folds: Vec::new(),
+    };
+    addresses::mark(
+        &mut p,
+        &image,
+        &e,
+        &atlas_decomp::ghidra_facts::Facts::default(),
+        destination,
+    );
+    let l = &p.lines[0];
+    assert_eq!(Some(word), l.tokens[0].global);
+    assert_eq!(Some(init), l.tokens[1].passed);
+    let call = l.call_of(&l.tokens[1]).expect("its call");
+    assert!(
+        matches!(l.calls[call].jump, Some(atlas_image::image::Jump::Function { address, .. }) if address == init),
+        "{:?}",
+        l.calls[call]
+    );
+    // The controls.
+    assert_eq!((None, None), (l.tokens[2].global, l.tokens[2].passed));
+    assert_eq!(None, p.lines[1].tokens[0].global);
+    let mut q = Pseudo {
+        address: init,
+        lines: vec![constants(vec![snprintf.at], &[hex(path)])],
+        ..p.clone()
+    };
+    addresses::mark(
+        &mut q,
+        &image,
+        &ie,
+        &atlas_decomp::ghidra_facts::Facts::default(),
+        destination,
+    );
+    assert!(ie.taken.iter().any(|(_, a)| *a == path));
+    let t = &q.lines[0].tokens[0];
+    assert_eq!((None, None), (t.global, t.passed));
+}

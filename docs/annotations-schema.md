@@ -81,3 +81,9 @@ A structure no global is an instance of (a local's type) is held to no access.
 A field's type whose size this tool knows is as many bytes as the field: `int [11]` is 44, a
 pointer 8, a structure of the file its size. Otherwise `check` refuses it as `bad-size`, at
 `structures[i].fields[j].type`. Decomp is told the bytes no field names as `field_0x<offset>`.
+
+### A scalar's type from a header (ATL-48)
+
+A scalar's `type` may be a type a header tells decomp (`pthread_once_t`, which a prototype's
+parameter names), at that type's size: decomp is told the type before the scalar. A scalar of
+another size is not told to decomp, and the C says why.
