@@ -128,29 +128,106 @@ fn external_ps4libdoc_is_the_references_byte_for_byte_and_every_kept_name_hashes
     assert_eq!(bad, vec![format!("{lib}: sceKernelStab under {stat}")]);
 }
 
-/// At the reference commit names/ carries no section, matches no page and takes no constant family, so the
-/// transposition's input from names/ (ATL-5.6's to read) is empty, and external/freebsd-man is the
-/// descriptions alone.
+/// The constant families the sets of names/ take, `(tree, header, prefix)`, from each set's `from:`
+/// line (a names file is in its writer's form: one JSON object per line).
+fn families(names: &BTreeMap<String, String>) -> BTreeSet<(String, String, String)> {
+    names
+        .values()
+        .flat_map(|t| t.lines())
+        .filter_map(|l| l.trim_start().strip_prefix("from: "))
+        .map(|j| {
+            let v: Value = serde_json::from_str(j).unwrap_or_else(|e| panic!("{j}: {e}"));
+            let part = |k: &str| v[k].as_str().expect(k).to_string();
+            (part("tree"), part("header"), part("prefix"))
+        })
+        .collect()
+}
+
+/// Every paragraph id names/ carries, by section, from each `carry:` line.
+fn carried_ids(names: &BTreeMap<String, String>) -> BTreeSet<(String, String)> {
+    names
+        .values()
+        .flat_map(|t| t.lines())
+        .filter_map(|l| l.trim_start().strip_prefix("- "))
+        .filter(|j| j.starts_with("{\"section\""))
+        .flat_map(|j| {
+            let v: Value = serde_json::from_str(j).unwrap_or_else(|e| panic!("{j}: {e}"));
+            let section = v["section"].as_str().expect("a section").to_string();
+            v["paragraphs"]
+                .as_array()
+                .expect("paragraphs")
+                .iter()
+                .map(|p| (section.clone(), p.as_str().expect("an id").to_string()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// What the committed transposed sections hold, as the transposition's input: each file's page
+/// (the tree by its directory, the page by the rest of its path) and the paragraphs it holds of
+/// each section.
+fn wanted_of(committed: &BTreeMap<String, String>) -> freebsd_carry::Wanted {
+    let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
+    let mut wanted = freebsd_carry::Wanted::default();
+    for (file, text) in committed {
+        let Some(rest) = file.strip_prefix(&format!("{}/", freebsd_carry::SUBDIR)) else {
+            continue;
+        };
+        let (short, page) = rest.split_once('/').expect("<tree>/<page>");
+        let tree = trees
+            .iter()
+            .find(|t| t.commit.starts_with(short))
+            .unwrap_or_else(|| panic!("{file}: no pinned tree {short}"));
+        let base = page.rsplit('/').next().expect("a file name");
+        let (name, section) = base.rsplit_once('.').expect("<name>.<section>");
+        let m = freebsd_carry::Match {
+            name: name.into(),
+            section: section.into(),
+            page: page.into(),
+            commit: tree.commit.clone(),
+            label: tree.label(),
+            by_person: false,
+            how: String::new(),
+        };
+        assert_eq!(m.file(), *file);
+        let sections = freebsd_carry::of_transposed(text)
+            .sections
+            .into_iter()
+            .map(|(s, ps)| (s, ps.into_iter().map(|p| p.id).collect()))
+            .collect();
+        wanted.sections.insert(file.clone(), (m, sections));
+    }
+    wanted
+}
+
+/// external/freebsd-man at the reference commit is byte for byte what the transposition writes:
+/// the descriptions of every pinned tree; each constant family the sets of names/ take, read by the
+/// pinned clang; and each carried page's notice and paragraphs, from its tree, for the paragraphs
+/// the committed file holds, which are those names/ carries. Which page a carry is from is matched
+/// by the measurement, above this crate: atlas-cli's `external-freebsd-man --check` over the
+/// reference holds that (crates/atlas-cli/tests/commands.rs).
 #[test]
 fn external_freebsd_man_is_the_references_byte_for_byte() {
     let names = committed("names");
     assert!(!names.is_empty(), "names/");
-    for key in ["carry:", "freebsd_page:", "constants:"] {
-        let with: Vec<&String> = names
-            .iter()
-            .filter(|(_, t)| t.contains(key))
-            .map(|(p, _)| p)
-            .collect();
-        assert!(with.is_empty(), "names/ has {key}: {with:?}");
-    }
+    let committed = committed("external/freebsd-man");
+    let wanted = wanted_of(&committed);
+    let held: BTreeSet<(String, String)> = wanted
+        .sections
+        .values()
+        .flat_map(|(_, s)| {
+            s.iter()
+                .flat_map(|(n, ids)| ids.iter().map(|id| (n.clone(), id.clone())))
+        })
+        .collect();
+    assert_eq!(carried_ids(&names), held, "the paragraphs carried");
     let generated = freebsd_carry::transpose(
         &atlas_testkit::pins::trees::<atlas_external::Tree>(),
         &support::bin(),
-        &|_| Ok(freebsd_carry::Wanted::default()),
-        &BTreeSet::new(),
+        &|_| Ok(wanted.clone()),
+        &families(&names),
     )
     .expect("every pinned tree is fetched");
-    let committed = committed("external/freebsd-man");
     assert_eq!(
         generated.keys().collect::<BTreeSet<_>>(),
         committed.keys().collect::<BTreeSet<_>>(),
@@ -158,4 +235,26 @@ fn external_freebsd_man_is_the_references_byte_for_byte() {
     );
     assert_eq!(differences(&generated, &committed), Vec::<String>::new());
     controls(&generated, &committed, "descriptions.tsv");
+    // Each file names/ asks for is held: the committed ones the transposition does not write
+    // when what names/ asks for of them is taken away.
+    for file in committed
+        .keys()
+        .filter(|f| !f.ends_with(".md") && f.as_str() != "descriptions.tsv")
+    {
+        let mut less = wanted.clone();
+        less.sections.remove(file);
+        let mut families = families(&names);
+        families.retain(|(_, h, p)| !file.ends_with(&format!("/{h}/{p}.tsv")));
+        let generated = freebsd_carry::transpose(
+            &atlas_testkit::pins::trees::<atlas_external::Tree>(),
+            &support::bin(),
+            &|_| Ok(less.clone()),
+            &families,
+        )
+        .expect("transposes");
+        assert_eq!(
+            differences(&generated, &committed),
+            vec![format!("{file}: committed, not generated")]
+        );
+    }
 }

@@ -140,6 +140,15 @@ struct Kernel {
     known: BTreeMap<String, String>,
 }
 
+/// `names` with no constant set and no binding: libkernel as it was named before the owner made
+/// the clockid_t set and bound it to the type (orbdata 45e6505), for a test of what a set changes.
+fn without_sets(names: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = names.clone();
+    out.remove("constants");
+    out.remove("bindings");
+    out
+}
+
 /// The console's libkernel of 11.00, its measurement and names/ at the reference commit, and ps4libdoc's
 /// names of its exports.
 fn libkernel() -> &'static Kernel {
@@ -686,7 +695,9 @@ fn a_callee_nothing_prototypes_gets_decomps_own_recovery_said_to_be_ghidras_gues
 /// ps4-abi ABI-159, on the thin-wrapper path: libkernel's own clock_gettime's syscalls.master prototype
 /// reaches decomp with its types carried: `clockid_t` a typedef of the pinned headers' `int`,
 /// `struct timespec` laid out from them. The control: with no headers given, the same row loses
-/// them (`clockid_t` read as a register, `timespec` a named opaque type).
+/// them (`clockid_t` read as a register, `timespec` a named opaque type). Over libkernel's names
+/// with no set bound to clockid_t ([`without_sets`]): a bound set makes the type its enum, the
+/// next test's case.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn a_thin_wrappers_prototype_carries_freebsds_types_from_the_pinned_headers() {
@@ -696,9 +707,10 @@ fn a_thin_wrappers_prototype_carries_freebsds_types_from_the_pinned_headers() {
     let image = Image::read(k.raw.clone()).expect("libkernel");
     let naming = kernel_naming(k);
     let written = binary_image(&image, &naming);
+    let names = without_sets(&k.names);
     let lib = [Library {
         measured: &k.measured,
-        names: &k.names,
+        names: &names,
     }];
     let types = pinned_types();
     let fam = families();
@@ -756,7 +768,8 @@ fn a_thin_wrappers_prototype_carries_freebsds_types_from_the_pinned_headers() {
 
 /// ps4-abi ABI-161, the owner's case: libkernel with CLOCK_* bound to clockid_t, the type clock_gettime's
 /// syscalls.master prototype carries: sceKernelGetProcessTime's call reads
-/// CLOCK_PROCESS_CPUTIME_ID. The control: libkernel's names as they are read 0xf.
+/// CLOCK_PROCESS_CPUTIME_ID. The control: libkernel's names with no set ([`without_sets`]) read
+/// 0xf. The owner's own set (orbdata 45e6505) reads it too.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn sce_kernel_get_process_time_reads_clock_process_cputime_id_with_the_set_bound() {
@@ -768,7 +781,8 @@ fn sce_kernel_get_process_time_reads_clock_process_cputime_id_with_the_set_bound
     let written = binary_image(&image, &naming);
     let types = pinned_types();
     let fam = families();
-    let mut bound = k.names.clone();
+    let unbound = without_sets(&k.names);
+    let mut bound = unbound.clone();
     bound.insert(
         "constants".into(),
         json!([{"set": "clockid", "kind": "enum",
@@ -813,7 +827,12 @@ fn sce_kernel_get_process_time_reads_clock_process_cputime_id_with_the_set_bound
         with.contains("clock_gettime(CLOCK_PROCESS_CPUTIME_ID,"),
         "{with}"
     );
-    let without = c_of(&k.names);
+    let without = c_of(&unbound);
     assert!(without.contains("clock_gettime(0xf,"), "{without}");
+    let owners = c_of(&k.names);
+    assert!(
+        owners.contains("clock_gettime(CLOCK_PROCESS_CPUTIME_ID,"),
+        "{owners}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

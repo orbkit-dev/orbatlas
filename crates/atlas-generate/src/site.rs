@@ -413,14 +413,17 @@ fn library(site: &Site, l: &LibraryPage) -> Result<String, String> {
     )
 }
 
+/// Where [`manual_html`] has mandoc point an `.In`, `%I` the header, for it to resolve.
+const IN_HREF: &str = "in:%I";
+
 /// The manual page as mandoc renders it, each cross reference pointed where `f.xrefs` says. A
-/// reference nothing resolves is an error rather than a dead link.
+/// reference nothing resolves is an error rather than a dead link. The function's own header
+/// (`.In`) links to the header the site offers; any other, such as one a carried FreeBSD section
+/// includes (`sys/stat.h`), is a header the site does not offer and is shown unlinked.
 fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, String> {
-    let mut html = crate::manuals::html(
-        mandoc,
-        crate::manuals::without_evidence(&f.manual),
-        &format!("{root}include/%I"),
-    )?;
+    let mut html =
+        crate::manuals::html(mandoc, crate::manuals::without_evidence(&f.manual), IN_HREF)?;
+    html = resolve_includes(&html, &f.header, &format!("{root}{}", f.header_url));
     for x in &f.xrefs {
         let from = format!(
             "href=\"{}\"",
@@ -444,6 +447,39 @@ fn manual_html(f: &FunctionPage, mandoc: &Path, root: &str) -> Result<String, St
         ));
     }
     Ok(html)
+}
+
+/// `html` with each `.In` mandoc pointed at [`IN_HREF`] resolved: `header` linked to `url`, any
+/// other header's link taken away, its name kept.
+fn resolve_includes(html: &str, header: &str, url: &str) -> String {
+    let prefix = format!("href=\"{}", IN_HREF.replace("%I", ""));
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(&prefix) {
+        let Some(open) = rest[..at].rfind("<a ") else {
+            break;
+        };
+        let after = &rest[at + prefix.len()..];
+        let (Some(quote), Some(close)) = (after.find('"'), after.find("</a>")) else {
+            break;
+        };
+        let target = &after[..quote];
+        let Some(gt) = after[quote..].find('>') else {
+            break;
+        };
+        let text = &after[quote + gt + 1..close];
+        out.push_str(&rest[..open]);
+        if target == esc(header) {
+            out.push_str(&rest[open..at]);
+            out.push_str(&format!("href=\"{}\"", esc(url)));
+            out.push_str(&after[quote + 1..close + 4]);
+        } else {
+            out.push_str(text);
+        }
+        rest = &after[close + 4..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `html`, a manual page as mandoc renders it, with each of `types` linked to its page where its
@@ -1589,6 +1625,19 @@ mod tests {
         );
         assert!(fill("a {{y}}", &[("x", "1")]).is_err());
         assert!(fill("a {{y", &[("y", "1")]).is_err());
+    }
+
+    /// mandoc's `.In`, as it renders it: the function's own header links to the site's copy, and a
+    /// header the site does not offer (one a carried FreeBSD section includes) keeps its name and
+    /// loses its link. The control: without the resolution both lead to `in:`, nowhere.
+    #[test]
+    fn the_functions_header_is_linked_and_another_header_is_not() {
+        let html = "<code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"in:orbis/libkernel.h\">orbis/libkernel.h</a>&gt;</code>\n<code class=\"In\">&lt;<a class=\"In\" href=\"in:sys/stat.h\">sys/stat.h</a>&gt;</code>";
+        assert_eq!(
+            "<code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libkernel.h\">orbis/libkernel.h</a>&gt;</code>\n<code class=\"In\">&lt;sys/stat.h&gt;</code>",
+            resolve_includes(html, "orbis/libkernel.h", "../include/orbis/libkernel.h")
+        );
+        assert_eq!(2, html.matches("href=\"in:").count(), "control");
     }
 
     #[test]

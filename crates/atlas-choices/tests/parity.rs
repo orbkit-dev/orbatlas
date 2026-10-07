@@ -113,8 +113,9 @@ fn codes(r: &Report) -> BTreeSet<(String, &'static str)> {
     r.faults.iter().map(|f| (f.at.clone(), f.code)).collect()
 }
 
-/// Every committed file is consistent, and waits for exactly the bounds ps4-abi said; neither has
-/// a see_also or a carry, so the check reads no page for them, as ps4-abi's did not.
+/// Every committed file is consistent, and waits for exactly the bounds ps4-abi said. A file with
+/// a see_also or a carry (libkernel since orbdata 45e6505, which ps4-abi's names/ had none of) has
+/// them held to the pinned trees as `check` holds them, and none is a fault.
 #[test]
 fn every_committed_names_file_has_ps4_abis_verdict() {
     let listed: BTreeSet<String> = atlas_testkit::reference::listed("names")
@@ -145,8 +146,22 @@ fn every_committed_names_file_has_ps4_abis_verdict() {
             .collect();
         assert_eq!(expected, pending, "{library}");
         assert!(r.differs.is_empty(), "{library}: {:?}", r.differs);
-        assert!(!see_also::has_see_also(&i.names), "{library}");
-        assert!(!carry::has_carry(&i.names), "{library}");
+        let docs = docs();
+        if see_also::has_see_also(&i.names) {
+            let declared = functions(&i.names);
+            let found = see_also::see_also_faults(&i.names, &|n| declared.contains(n), &docs);
+            assert_eq!(Vec::<names::Fault>::new(), found, "{library}: its see_also");
+        }
+        if carry::has_carry(&i.names) {
+            let known = support::known_names(library, &i.measured);
+            let found = carry::faults(
+                &i.names,
+                &i.measured,
+                &|n| known.get(n).map(|k| k.name.clone()),
+                &docs,
+            );
+            assert_eq!(Vec::<names::Fault>::new(), found, "{library}: its carry");
+        }
     }
     assert!(
         inputs("libkernel").hardware.is_some(),
@@ -224,10 +239,8 @@ fn a_planted_fault_in_each_input_is_reported_with_its_code() {
     );
 }
 
-/// A see_also and a carry are held to the pinned trees when a file has one: the control for their
-/// absence above. A page no tree has, and a function no header declares, are refused.
-#[test]
-fn a_see_also_and_a_carry_are_checked_when_a_file_has_them() {
+/// The pinned FreeBSD trees' pages, read as they are (`docs.live`), as `check` holds a carry to them.
+fn docs() -> atlas_external::freebsd_doc::Docs {
     let trees = atlas_testkit::pins::trees::<atlas_external::Tree>();
     let descriptions = atlas_external::freebsd_doc::pinned_descriptions(&trees).expect("described");
     let mut docs = atlas_external::freebsd_doc::Docs::of(
@@ -237,6 +250,25 @@ fn a_see_also_and_a_carry_are_checked_when_a_file_has_them() {
     )
     .expect("the pinned trees");
     docs.live = true;
+    docs
+}
+
+/// The functions `names` names: what a see_also may name in section 3 beside a FreeBSD page.
+fn functions(names: &Map<String, Value>) -> BTreeSet<String> {
+    names["functions"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|f| f["function"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// A see_also and a carry are held to the pinned trees when a file has one: the control for the
+/// committed files' having no fault in theirs above. A page no tree has, and a function no header
+/// declares, are refused.
+#[test]
+fn a_see_also_and_a_carry_are_checked_when_a_file_has_them() {
+    let docs = docs();
     let mut i = inputs("libkernel");
     let entry = i.names["functions"]
         .as_array_mut()

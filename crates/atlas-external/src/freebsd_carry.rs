@@ -112,12 +112,16 @@ impl Match {
 
     /// The sentence before every carried section: whose text it is, from which page at which commit,
     /// and how the page was matched (ps4-abi decision-40). `licence_file` is the manual pages' file of
-    /// FreeBSD's notices, under `man/`.
+    /// FreeBSD's notices, under `man/`. A manual page states facts, not how they were learned: the
+    /// task a match's way names (`(ABI-43)`) is the evidence's, and left out here ([`without_tasks`]).
     pub fn origin(&self, licence_file: &str) -> String {
         let how = if self.by_person {
             "matched to the function by a person in names/".to_string()
         } else {
-            format!("matched to the function by measurement ({})", self.how)
+            format!(
+                "matched to the function by measurement ({})",
+                without_tasks(&self.how)
+            )
         };
         format!(
             "The rest of this section is FreeBSD's, from its page {} ({}) at {}, {how}. It \
@@ -129,6 +133,35 @@ impl Match {
             licence_file
         )
     }
+}
+
+/// `how`, a match's way as [`crate::freebsd_man::freebsd_name`] gives it, without the ps4-abi tasks
+/// it names: ` (ABI-43)` and `, ABI-75` are taken out, the rest kept as it is.
+pub fn without_tasks(how: &str) -> String {
+    let mut out = how.to_string();
+    while let Some((start, end)) = task_at(&out) {
+        out.replace_range(start..end, "");
+    }
+    out
+}
+
+/// The first task [`without_tasks`] takes out of `s`, as the byte range to remove.
+fn task_at(s: &str) -> Option<(usize, usize)> {
+    let mut from = 0;
+    while let Some(i) = s[from..].find("ABI-").map(|i| from + i) {
+        let digits = s[i + 4..].bytes().take_while(u8::is_ascii_digit).count();
+        let end = i + 4 + digits;
+        if digits > 0 {
+            if s[..i].ends_with(" (") && s[end..].starts_with(')') {
+                return Some((i - 2, end + 1));
+            }
+            if s[..i].ends_with(", ") {
+                return Some((i - 2, end));
+            }
+        }
+        from = end;
+    }
+    None
 }
 
 /// The page `nid` is matched to: the person's `freebsd_page` in `entry`, else the automatic match
@@ -831,6 +864,47 @@ mod tests {
 
     fn lines(s: &str) -> Vec<String> {
         s.lines().map(str::to_string).collect()
+    }
+
+    /// Each way freebsd_name gives loses its task and keeps the rest, and the origin sentence names
+    /// none. The control: a way naming no task, and a word that only looks like one, are kept whole.
+    #[test]
+    fn a_matchs_way_is_stated_without_the_task_that_found_it() {
+        for (how, want) in [
+            (
+                "the errno-wrapper template: every argument goes to _fstat (ABI-43)",
+                "the errno-wrapper template: every argument goes to _fstat",
+            ),
+            (
+                "a forwarder: every argument goes to fstat (ABI-71)",
+                "a forwarder: every argument goes to fstat",
+            ),
+            (
+                "Sony's export name sceKernelFstat → fstat (the rule sceKernel, ABI-75)",
+                "Sony's export name sceKernelFstat → fstat (the rule sceKernel)",
+            ),
+            ("its export name", "its export name"),
+            ("an ABI-x (ABI-) way", "an ABI-x (ABI-) way"),
+        ] {
+            assert_eq!(want, without_tasks(how), "{how}");
+        }
+        let m = Match {
+            name: "fstat".into(),
+            section: "2".into(),
+            page: "lib/libc/sys/stat.2".into(),
+            commit: "5ed7eb0d97ba4436218e810f61bd059acba984c2".into(),
+            label: "FreeBSD 11 @ 5ed7eb0d97ba".into(),
+            by_person: false,
+            how: "the errno-wrapper template: every argument goes to _fstat (ABI-43)".into(),
+        };
+        let origin = m.origin("LICENSE-FreeBSD");
+        assert!(
+            origin.contains(
+                "by measurement (the errno-wrapper template: every argument goes to _fstat). It"
+            ),
+            "{origin}"
+        );
+        assert!(!origin.contains("ABI-"), "{origin}");
     }
 
     #[test]

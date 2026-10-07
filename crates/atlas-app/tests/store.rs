@@ -1024,12 +1024,23 @@ fn libkernels_canary_reads_stack_chk_guard() {
 /// ATL-22: sceKernelGetProcessTime, which names/ does not name and ps4libdoc does, has its name
 /// step's proposal: ps4libdoc's name hashing to its NID, from libkernel's module table with the
 /// firmware listing it; taken, the step is done. The control: sceKernelMunmap, named already, has
-/// none.
+/// none. The owner has since named sceKernelGetProcessTime (orbdata 45e6505), so the scratch copy
+/// of names/ has its entry taken out first: libkernel as it was before.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn sce_kernel_get_process_time_s_name_is_proposed_from_ps4libdoc() {
     let s = Scratch::new("take");
-    let mut wb = open(&s);
+    let path = s.names("libkernel");
+    let text = std::fs::read_to_string(&path).expect("names/libkernel.yaml");
+    let mut doc = atlas_choices::names::read(&text).expect("reads");
+    let functions = doc["functions"].as_array_mut().expect("functions");
+    let before = functions.len();
+    functions.retain(|f| f["function"] != "sceKernelGetProcessTime");
+    assert_eq!(before - 1, functions.len(), "names/ names it once");
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).expect("the scratch names");
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let mut wb = launch::open(&path, &root().join("measured/libkernel.json"), &inputs)
+        .expect("opens with every input");
     let steps_of = |wb: &Workbench, n: &str| {
         let marks = wb.marks();
         atlas_app::steps::of(&wb.session, n, marks.function_progress(n), &wb.findings(n))
@@ -1217,15 +1228,22 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
         fold.line.text().trim()
     );
     assert_eq!(compiler::CANARY, fold.role);
-    // The body: the call of clock_gettime and its return, nothing else.
+    // The body: the call of clock_gettime and its return, nothing else. A comment is left out
+    // whole, however many lines it is wrapped over (what decomp says of the prototype is).
     let declaration =
         |l: &str| l.ends_with(';') && !l.contains(['=', '(']) && !l.starts_with("return");
+    let mut in_comment = false;
     let body: Vec<&str> = folded
         .iter()
         .map(|l| l.trim())
         .skip_while(|l| *l != "{")
         .skip(1)
-        .filter(|l| !l.is_empty() && !l.starts_with("/*") && *l != "}" && !declaration(l))
+        .filter(|l| {
+            let comment = in_comment || l.starts_with("/*");
+            in_comment = comment && !l.ends_with("*/");
+            !comment
+        })
+        .filter(|l| !l.is_empty() && *l != "}" && !declaration(l))
         .collect();
     assert_eq!(2, body.len(), "{body:?}");
     assert!(body[0].starts_with("clock_gettime("), "{body:?}");

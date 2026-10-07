@@ -5,6 +5,9 @@
 //! clock_id, which libc's page declares `clockid_t`, is proposed FreeBSD 11's sys/sys/time.h CLOCK_*
 //! before any set is made, a new set named clockid_t, bound to the type. The control: without the
 //! pinned pages the parameter has no type, so nothing names the set after it or binds the type.
+//! The owner has since made that set (orbdata 45e6505), so each test starts from the reference's
+//! libkernel with every set removed first, through the session's own edit ([`before_any_set`]):
+//! what is tested is the proposing, not how far the naming has got.
 
 mod support;
 
@@ -32,7 +35,27 @@ fn kernel(dir: &std::path::Path, pages: bool) -> Session {
                 .expect("cargo xtask bootstrap fetched the tree");
         }
     }
+    before_any_set(&mut s);
     s
+}
+
+/// `s` with every set its names file holds removed, with its bindings, by the edit a person makes
+/// (`Edit::Remove`): libkernel as it was before any set was made.
+fn before_any_set(s: &mut Session) {
+    let sets: Vec<String> = s
+        .names()
+        .get("constants")
+        .and_then(serde_json::Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|c| c["set"].as_str().map(str::to_string))
+        .collect();
+    for name in sets {
+        s.edit_constants(&atlas_app::constants::Edit::Remove { name: name.clone() })
+            .unwrap_or_else(|e| panic!("{name} removed: {e:?}"));
+    }
+    assert!(s.names().get("constants").is_none(), "{:?}", s.names());
+    assert!(s.names().get("bindings").is_none(), "{:?}", s.names());
 }
 
 #[test]

@@ -79,6 +79,12 @@ fn pages() -> &'static BTreeMap<String, String> {
     })
 }
 
+/// The manual pages of [`pages`], man3/'s, without the notice file beside them
+/// ([`manuals::LICENCE_FILE`], there once a page carries FreeBSD's text).
+fn man3() -> impl Iterator<Item = (&'static String, &'static String)> {
+    pages().iter().filter(|(k, _)| k.starts_with("man3/"))
+}
+
 /// One library's inputs, with `names_doc` in place of its names file when given.
 struct Inputs {
     measured: atlas_generate::generate::Measured,
@@ -218,11 +224,10 @@ fn man_is_exactly_what_the_generator_writes_now() {
 /// include/orbis names a page.
 #[test]
 fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
-    let pages = pages();
     let declared = declared();
     assert!(declared.len() >= 90, "too few declared: {}", declared.len());
     let names: Vec<String> = declared.keys().map(|n| manuals::file(n)).collect();
-    assert_eq!(pages.keys().cloned().collect::<Vec<_>>(), names);
+    assert_eq!(man3().map(|(k, _)| k.clone()).collect::<Vec<_>>(), names);
     for name in declared.keys() {
         let (library, header) = (
             &declared[name].library,
@@ -241,7 +246,7 @@ fn every_declared_function_has_a_page_and_each_page_every_section_in_order() {
             "{name} has a page and no declaration in {library}{header}.h"
         );
     }
-    for (name, page) in pages {
+    for (name, page) in man3() {
         let at: Vec<usize> = SECTIONS
             .iter()
             .map(|s| {
@@ -924,17 +929,15 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
 /// caught, in the section it is planted in.
 #[test]
 fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
-    let pages = pages();
-    assert!(!pages.is_empty());
-    for (name, page) in pages {
+    assert!(man3().next().is_some());
+    for (name, page) in man3() {
         assert_eq!(
             Vec::<(String, &str, String)>::new(),
             how_learned(page),
             "{name}"
         );
     }
-    let (_, page) = pages
-        .iter()
+    let (_, page) = man3()
         .find(|(n, _)| n.ends_with("/sceKernelUnlink.3"))
         .expect("sceKernelUnlink's page");
     let rv = "On failure it returns 0x80020000 | errno.\n";
