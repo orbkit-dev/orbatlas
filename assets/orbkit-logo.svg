@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 170 775 885" role="img" aria-labelledby="title desc">
+  <title id="title">OrbKit</title>
+  <desc id="desc">Modular geometric OrbKit symbol in cyan, blue and violet, on a transparent background.</desc>
+  <defs>
+    <linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="310" y1="360" x2="800" y2="940"><stop stop-color="#08c9ed"/><stop offset=".5" stop-color="#1ab8f6"/><stop offset="1" stop-color="#4973ff"/></linearGradient>
+    <linearGradient id="modules" gradientUnits="userSpaceOnUse" x1="690" y1="410" x2="990" y2="640"><stop stop-color="#21b2f3"/><stop offset=".48" stop-color="#477eff"/><stop offset="1" stop-color="#7050ff"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#358dff"/><stop offset="1" stop-color="#4e6bff"/></linearGradient>
+    <linearGradient id="bottom" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6255ff"/><stop offset="1" stop-color="#7844ff"/></linearGradient>
+    <linearGradient id="orb" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2858ff"/><stop offset="1" stop-color="#246cff"/></linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0fc9ee"/><stop offset="1" stop-color="#12bdf2"/></linearGradient>
+  </defs>
+  <path fill="url(#shell)" d="M264 401 L625 196 L694 235 L694 451 Q694 463 687 459 L572 396 Q566 392 561 395 L385 493 Q380 496 380 502 L380 733 L544 826 Q552 830 552 842 L552 982 Q552 992 548 989 L264 825 Z"/>
+  <path fill="url(#shell)" d="M580 842 L696 777 L696 991 L631 1028 Q625 1032 620 1028 L580 1006 Z"/>
+  <path fill="url(#top)" d="M719 269 Q719 248 737 258 L826 311 Q834 315 834 327 L834 397 Q834 418 817 410 L728 359 Q719 354 719 343 Z"/>
+  <path fill="url(#modules)" d="M854 385 Q854 374 864 369 L877 361 Q885 356 894 361 L978 410 Q987 414 987 426 L986 456 Q986 467 977 473 L873 533 Q854 542 854 524 Z"/>
+  <path fill="url(#modules)" d="M719 403 Q719 382 736 391 L825 443 Q834 448 834 459 L834 580 Q834 586 840 582 L986 500 L986 581 Q986 594 978 600 L871 665 L981 733 Q990 737 990 750 L990 814 Q990 826 981 832 L914 871 Q905 876 896 870 L715 764 L748 743 Q758 738 758 725 L758 511 Q758 502 750 497 L729 485 Q719 479 719 466 Z"/>
+  <path fill="url(#bottom)" d="M717 867 Q717 856 726 851 L764 830 Q775 824 784 830 L844 865 L844 899 Q845 910 836 914 L735 971 Q718 979 717 960 Z"/>
+  <ellipse fill="url(#orb)" cx="570.5" cy="624.5" rx="138.5" ry="140"/>
+  <path fill="url(#cap)" d="M443 570 C465 517 514 484 570.5 484 C627 484 677 518 697 570 C686 644 636 692 570.5 692 C505 692 455 647 443 570 Z"/>
+</svg>

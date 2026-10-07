@@ -1,3 +1,5 @@
+<img src="assets/orbkit-256.png" width="128" height="128" alt="OrbKit">
+
 # orbatlas
 
 orbatlas measures a platform's API from its own binaries, lets a person name what a measurement
@@ -38,7 +40,8 @@ test a process, the test binaries side by side), and then the doc tests; argumen
 `cargo nextest run`. `cargo test --workspace` runs the same tests one binary after another, more
 slowly. A missing input fails a test; it is never skipped. The tests that read your store are run
 by `ORBATLAS_STORE=<store> cargo xtask store-tests`. `cargo xtask screenshots` draws the user's
-guide's images again (docs/guide/img/); every other run holds them to what the tests draw.
+guide's images again (docs/guide/img/); every other run holds them to what the tests draw. `cargo xtask
+icon` renders OrbKit's logo (assets/README.md) to the window's icon and the site's favicon.
 
 ## The configuration file
 

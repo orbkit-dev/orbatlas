@@ -30,6 +30,13 @@ pub const STYLE_CSS: &str = include_str!("site/style.css");
 pub const SEARCH_JS: &str = include_str!("site/search.js");
 pub const STYLE: &str = "assets/style.css";
 pub const SCRIPT: &str = "assets/search.js";
+/// OrbKit's logo (the repository's assets/README.md, ATL-50): the header's mark and the favicon,
+/// served at [`LOGO`].
+pub const LOGO_SVG: &[u8] = include_bytes!("../../../assets/orbkit-logo.svg");
+/// The favicon for a browser that takes no SVG, 32 pixels square, served at [`FAVICON`].
+pub const FAVICON_PNG: &[u8] = include_bytes!("../../../assets/orbkit-32.png");
+pub const LOGO: &str = "assets/orbkit-logo.svg";
+pub const FAVICON: &str = "assets/orbkit-32.png";
 
 // --- templates ------------------------------------------------------------------------------------
 
@@ -1017,6 +1024,8 @@ fn rendered_paths(site: &Site) -> Vec<String> {
             reader::SEARCH,
             STYLE,
             SCRIPT,
+            LOGO,
+            FAVICON,
         ]
         .map(String::from),
     );
@@ -1040,6 +1049,8 @@ pub fn page(site: &Site, mandoc: &Path, path: &str) -> Option<Result<Vec<u8>, St
         }
         STYLE => return Some(Ok(STYLE_CSS.as_bytes().to_vec())),
         SCRIPT => return Some(Ok(SEARCH_JS.as_bytes().to_vec())),
+        LOGO => return Some(Ok(LOGO_SVG.to_vec())),
+        FAVICON => return Some(Ok(FAVICON_PNG.to_vec())),
         _ => {}
     }
     if let Some(l) = site

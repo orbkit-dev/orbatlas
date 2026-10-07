@@ -77,6 +77,8 @@ fn the_site_has_every_page_it_promises() {
         reader::SEARCH,
         site::STYLE,
         site::SCRIPT,
+        site::LOGO,
+        site::FAVICON,
     ] {
         assert!(files.contains_key(path), "no {path}");
     }
@@ -538,8 +540,20 @@ fn notice_faults(path: &str, page: &str) -> Vec<String> {
             out.push(format!("{path}: no {needed:?}"));
         }
     }
-    for banned in ["<img", "<svg class=\"logo", "logo."] {
-        if page.contains(banned) {
+    // ATL-50: OrbKit's own logo (the header's mark, the favicon) is the one image a page shows;
+    // ps4-abi ABI-135 keeps any other, a PlayStation logo above all, off the site.
+    let mut rest = page.to_string();
+    for own in [site::LOGO, site::FAVICON] {
+        rest = rest.replace(own, "own-mark");
+    }
+    for part in rest.split("<img").skip(1) {
+        let tag = part.split('>').next().unwrap_or("");
+        if !tag.contains("src=\"") || !tag.contains("own-mark\"") {
+            out.push(format!("{path}: <img{tag}>"));
+        }
+    }
+    for banned in ["<svg class=\"logo", "logo."] {
+        if rest.contains(banned) {
             out.push(format!("{path}: {banned}"));
         }
     }
@@ -547,7 +561,8 @@ fn notice_faults(path: &str, page: &str) -> Vec<String> {
 }
 
 /// AC #4: every page carries the notice and the attribution for ps4libdoc and FreeBSD, and no
-/// image. The control strips the notice from one page and plants an image in another.
+/// image but OrbKit's logo (ATL-50). The control strips the notice from one page and plants an
+/// image in another.
 #[test]
 fn every_page_carries_the_notice_and_the_attribution() {
     let (_, files) = committed();
@@ -607,6 +622,9 @@ fn link_faults(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
         for src in attrs(&page, "src") {
             if src.contains("://") || src.starts_with('/') {
                 out.push(format!("{path}: src {src}"));
+            } else if !files.contains_key(&resolve(path, src)) {
+                // ATL-50: the header's logo, as a link's target, is a file of the site.
+                out.push(format!("{path}: src {src} leads nowhere"));
             }
         }
         for href in attrs(&page, "href") {
@@ -643,22 +661,24 @@ fn link_faults(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
 }
 
 /// AC #5: relative links only, each to a file of the site; nothing loaded from elsewhere; the
-/// templates are the crate's. The control plants an absolute link, a dead one and a script from
-/// elsewhere.
+/// templates are the crate's. The control plants an absolute link, a dead one, a script from
+/// elsewhere and an image the site lacks.
 #[test]
 fn the_site_works_from_a_plain_static_bucket() {
     let (_, files) = committed();
     assert_eq!(Vec::<String>::new(), link_faults(files));
     assert_eq!(site::STYLE_CSS.as_bytes(), files[site::STYLE].as_slice());
     assert_eq!(site::SEARCH_JS.as_bytes(), files[site::SCRIPT].as_slice());
+    assert_eq!(site::LOGO_SVG, files[site::LOGO].as_slice());
+    assert_eq!(site::FAVICON_PNG, files[site::FAVICON].as_slice());
     let mut planted = files.clone();
     let index = text(files, reader::INDEX).replace(
         "<main>",
-        "<main><a href=\"/abs.html\">a</a><a href=\"nosuch.html\">b</a><script src=\"https://cdn.example/x.js\"></script>",
+        "<main><a href=\"/abs.html\">a</a><a href=\"nosuch.html\">b</a><script src=\"https://cdn.example/x.js\"></script><img src=\"nologo.svg\">",
     );
     planted.insert(reader::INDEX.into(), index.into_bytes());
     let found = link_faults(&planted);
-    assert_eq!(4, found.len(), "{found:#?}");
+    assert_eq!(5, found.len(), "{found:#?}");
 }
 
 // --- addresses ------------------------------------------------------------------------------------

@@ -607,6 +607,8 @@ pub fn content_type(path: &str) -> &'static str {
         "js" => "text/javascript; charset=utf-8",
         "json" => "application/json",
         "gz" => "application/gzip",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
         _ => "text/plain; charset=utf-8",
     }
 }

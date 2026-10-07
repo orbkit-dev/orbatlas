@@ -194,6 +194,22 @@ fn with_no_edit_the_preview_is_what_atlas_cli_writes() {
         .expect("the index");
     assert_eq!(index.body, bytes(w.site.join("index.html")));
     assert_ne!(served.body, index.body, "control: another page differs");
+    // ATL-50: OrbKit's logo and the favicon, served as atlas-cli writes them, as images.
+    for (path, kind) in [
+        ("assets/orbkit-logo.svg", "image/svg+xml"),
+        ("assets/orbkit-32.png", "image/png"),
+    ] {
+        let served = a.preview_page(a.revision(), path).expect("an asset");
+        assert_eq!(
+            (kind, bytes(w.site.join(path))),
+            (served.content_type.as_str(), served.body)
+        );
+    }
+    assert!(
+        a.preview_page(a.revision(), "assets/orbkit-1024.png")
+            .is_err(),
+        "control: a size the site lacks"
+    );
     // ATL-35: every type's page, and their index, served as atlas-cli writes them.
     let types: Vec<String> = std::fs::read_dir(w.site.join("types"))
         .expect("the type pages")

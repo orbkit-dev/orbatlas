@@ -1384,6 +1384,14 @@ impl AtlasUi {
     fn edited_dot(&mut self, _frame: &eframe::Frame) {}
 }
 
+/// OrbKit's logo, 512 pixels square (assets/README.md, `cargo xtask icon`, ATL-50).
+const ICON_PNG: &[u8] = include_bytes!("../../../assets/orbkit-512.png");
+
+/// The window's and the Dock's icon: [`ICON_PNG`] decoded.
+pub fn icon() -> Result<egui::IconData, String> {
+    eframe::icon_data::from_png_bytes(ICON_PNG).map_err(|e| format!("the icon: {e}"))
+}
+
 /// The desktop window over `atlas`, its layout restored from the last run.
 pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
     run_with(atlas, None, None)
@@ -1396,10 +1404,17 @@ pub fn run_with(
     previewer: Option<Box<dyn Previewer>>,
     library: Option<String>,
 ) -> eframe::Result {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1440.0, 900.0])
+        .with_title("orbatlas")
+        .with_app_id("orbatlas");
+    // ATL-50: a logo that does not decode leaves eframe's default; the window still opens.
+    match icon() {
+        Ok(icon) => viewport = viewport.with_icon(icon),
+        Err(e) => eprintln!("orbatlas: {e}"),
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1440.0, 900.0])
-            .with_title("orbatlas"),
+        viewport,
         // ATL-20: without winit's default menu, whose Quit ends the process unasked, ⌘Q reaches
         // the key map's File > Quit, which asks about unsaved edits first.
         #[cfg(target_os = "macos")]

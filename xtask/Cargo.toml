@@ -16,3 +16,5 @@ atlas-testkit = { path = "../crates/atlas-testkit" }
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"
+# ATL-50: `icon` renders assets/orbkit-logo.svg to the PNGs, no system tool; no text, so no fonts.
+resvg = { version = "0.48", default-features = false }
