@@ -3,7 +3,8 @@
 
 //! The decompiler over the console's own modules (ps4-abi's abi-core/tests/decomp.rs and
 //! ghidra_facts.rs at f6c51e4, their store-bound tests, ATL-5.11): libSceIme read whole in under
-//! 5 s and then from the cache, and libkernel's facts — its measured noreturn and syscall fixup, the
+//! 5 s and then from the cache, its InitializeImeModule read under every fact without the image
+//! loading every function to comment it, and libkernel's facts — its measured noreturn and syscall fixup, the
 //! proven thin wrapper unlink, decomp's recovery of a callee nothing prototypes, clock_gettime's
 //! FreeBSD types, and sceKernelGetProcessTime's CLOCK_PROCESS_CPUTIME_ID. Each check keeps its
 //! control. The measurement and names/ are the reference data's (atlas_testkit::reference).
@@ -156,40 +157,45 @@ fn libkernel() -> &'static Kernel {
     K.get_or_init(|| {
         let raw = module("libkernel.sprx");
         let measured = libkernel_measured();
-        let names = atlas_choices::names::read(
-            &committed("names/libkernel.yaml").expect("names/libkernel.yaml"),
-        )
-        .expect("names/libkernel.yaml reads");
-        // ps4libdoc's module file of the image, from the commit's external/ps4libdoc.
-        let source = measured["image"]["source_path"]
-            .as_str()
-            .expect("a source path")
-            .trim_start_matches('/')
-            .to_string();
-        let external = scratch("ps4libdoc");
-        let file = format!("{source}.json");
-        let text = committed(&format!("external/ps4libdoc/{file}"))
-            .unwrap_or_else(|| panic!("external/ps4libdoc/{file}: not in the reference"));
-        let to = external.join(&file);
-        std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
-        std::fs::write(&to, text).expect("written");
-        let known = atlas_external::ps4libdoc::known_names(
-            "libkernel",
-            measured["image"]["source_path"].as_str().unwrap_or(""),
-            &external,
-        )
-        .expect("known names")
-        .into_iter()
-        .map(|(n, k)| (n, k.name))
-        .collect();
-        let _ = std::fs::remove_dir_all(external);
-        Kernel {
-            raw,
-            measured,
-            names,
-            known,
-        }
+        named("libkernel", raw, measured)
     })
+}
+
+/// `library`'s image `raw` and its measurement, with its names/ at the reference commit and
+/// ps4libdoc's names of its exports.
+fn named(library: &str, raw: Vec<u8>, measured: Value) -> Kernel {
+    let path = format!("names/{library}.yaml");
+    let names = atlas_choices::names::read(&committed(&path).unwrap_or_else(|| panic!("{path}")))
+        .unwrap_or_else(|e| panic!("{path} reads: {e}"));
+    // ps4libdoc's module file of the image, from the commit's external/ps4libdoc.
+    let source = measured["image"]["source_path"]
+        .as_str()
+        .expect("a source path")
+        .trim_start_matches('/')
+        .to_string();
+    let external = scratch(&format!("ps4libdoc-{library}"));
+    let file = format!("{source}.json");
+    let text = committed(&format!("external/ps4libdoc/{file}"))
+        .unwrap_or_else(|| panic!("external/ps4libdoc/{file}: not in the reference"));
+    let to = external.join(&file);
+    std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&to, text).expect("written");
+    let known = atlas_external::ps4libdoc::known_names(
+        library,
+        measured["image"]["source_path"].as_str().unwrap_or(""),
+        &external,
+    )
+    .expect("known names")
+    .into_iter()
+    .map(|(n, k)| (n, k.name))
+    .collect();
+    let _ = std::fs::remove_dir_all(external);
+    Kernel {
+        raw,
+        measured,
+        names,
+        known,
+    }
 }
 
 fn kernel_naming(k: &Kernel) -> Naming<'static> {
@@ -419,6 +425,88 @@ fn libsceime_decompiles_in_under_five_seconds_then_from_the_cache() {
         vec!["option readonly off".into()],
     );
     assert!(d.cached(&sha, at).is_none());
+}
+
+/// The C of libSceIme's InitializeImeModule (11.00) under every fact of its measurement and names/,
+/// which comment each of its 270 functions: the image loads without loading any function to comment
+/// it, and the C carries its own comment. That load was most of decomp's work on the image, ten
+/// times the reading of InitializeImeModule, and on a loaded machine it alone outran the 10 s a step
+/// is given, timed out on whichever comment it had reached (the owner's `comment instruction
+/// r0x10170 …`). The control: with the comments sent at the load, it loads every function before
+/// the first is read; and every export's C is the same either way.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn initializeimemodule_decompiles_without_the_image_loading_every_function() {
+    let raw = module("libSceIme.sprx");
+    let measured = committed_json("measured/libSceIme.json").expect("measured/libSceIme.json");
+    let ime = named("libSceIme", raw, measured);
+    let image = Image::read(ime.raw.clone()).expect("libSceIme");
+    let naming = kernel_naming(&ime);
+    let written = binary_image(&image, &naming);
+    let lib = [Library {
+        measured: &ime.measured,
+        names: &ime.names,
+    }];
+    let f = facts(&image, &naming, &lib, &written, &NamesEntries, &families());
+    let commented = f
+        .commands
+        .iter()
+        .filter(|c| c.starts_with("lo fu "))
+        .count();
+    assert!(commented > 200, "{commented} functions commented");
+    let at = address_of(&f, "InitializeImeModule");
+    let exports: BTreeSet<u64> = image.exports().keys().copied().collect();
+    assert!(exports.contains(&at) && exports.len() > 50);
+    let sha = sha256(&ime.raw);
+    let dir = scratch("ime-comments");
+
+    let read = |defer: bool| {
+        let trace = dir.join(format!("trace-{defer}"));
+        let mut g = ghidra();
+        g.trace = Some(trace.clone());
+        let mut d = Decompiler::new(g);
+        d.set_defer_comments(defer);
+        d.open(&sha, written.clone(), f.commands.clone());
+        let started = Instant::now();
+        let first = d.decompile(&sha, at).unwrap_or_else(|e| panic!("{e}"));
+        let took = started.elapsed();
+        let sent: Vec<String> = std::fs::read_to_string(&trace)
+            .expect("the trace")
+            .lines()
+            .filter(|l| !l.starts_with("#>"))
+            .map(str::to_string)
+            .collect();
+        let decompiled = sent.iter().position(|c| c == "decompile").expect("read");
+        let loaded = sent[..decompiled]
+            .iter()
+            .filter(|c| c.starts_with("lo fu ") || c.starts_with("load addr "))
+            .count();
+        let every: BTreeMap<u64, String> = exports
+            .iter()
+            .map(|e| {
+                let c = d
+                    .decompile(&sha, *e)
+                    .unwrap_or_else(|x| panic!("{e:#x}: {x}"));
+                (*e, c.c.clone())
+            })
+            .collect();
+        (first, took, loaded, every)
+    };
+    let (c, took, loaded, every) = read(true);
+    let (_, eager_took, eager_loaded, eager_every) = read(false);
+    eprintln!(
+        "InitializeImeModule: {took:?} with {loaded} functions loaded before its reading; \
+         {eager_took:?} and {eager_loaded} with the comments sent at the load"
+    );
+    assert_eq!("InitializeImeModule", c.name);
+    assert!(c.c.contains("prototype: Ghidra's guess"), "{}", c.c);
+    assert_eq!(2, loaded, "its comments' and its own");
+    assert!(eager_loaded > commented, "{eager_loaded}");
+    assert_eq!(every.len(), eager_every.len());
+    for (e, text) in &every {
+        assert_eq!(&eager_every[e], text, "{e:#x}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The console's libkernel, every fact of its measurement and names/ sent, and every command

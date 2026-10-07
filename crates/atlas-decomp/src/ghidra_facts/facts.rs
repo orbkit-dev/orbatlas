@@ -428,13 +428,14 @@ pub(super) fn libc_declarations(
 /// Say in the printed C which prototypes are ours, for every function with code whose name is its
 /// own. They are written without the `warning` type: decomp deletes a function's warning comments
 /// whenever its analysis restarts, as it does in unlink's (ps4-abi ABI-131), and a comment command gives a
-/// comment every type then printed in the body.
+/// comment every type then printed in the body. A session sends each function's when it is first
+/// read, not when the image is loaded ([`crate::decomp::Decompiler`]).
 pub(super) fn prototype_comments(
     out: &mut Facts,
     code: &BTreeSet<u64>,
     ambiguous: &BTreeSet<String>,
 ) {
-    let mut comments = vec!["option commentinstruction warning off".to_string()];
+    let mut comments = vec![crate::decomp::COMMENTS_OPEN.to_string()];
     for (at, f) in &out.functions {
         if !code.contains(at) || ambiguous.contains(&f.name) {
             continue;
@@ -463,6 +464,6 @@ pub(super) fn prototype_comments(
             out.recoverable.insert(f.name.clone());
         }
     }
-    comments.push("option commentinstruction warning on".into());
+    comments.push(crate::decomp::COMMENTS_CLOSE.into());
     out.commands.extend(comments);
 }

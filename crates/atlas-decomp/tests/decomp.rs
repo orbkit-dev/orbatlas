@@ -298,6 +298,80 @@ fn the_callers_commands_reach_decomp() {
     }
 }
 
+/// A function's comments wait until it is read: the image loads without loading any function to
+/// comment it, each function read is told its own once, and its C shows them as when they came
+/// with the load. The control: with the comments sent at the load (`set_defer_comments(false)`),
+/// every commented function is loaded before the first is read, and the C is the same.
+#[test]
+fn a_functions_comments_are_sent_when_it_is_read() {
+    let (two, three) = (tiny_export("fnTwoArgs"), tiny_export("fnThreeArgs"));
+    let commands: Vec<String> = [
+        "option readonly on".to_string(),
+        atlas_decomp::decomp::COMMENTS_OPEN.into(),
+        "lo fu fnTwoArgs".into(),
+        format!("comment instruction r{two:#x} prototype: two's own"),
+        "lo fu fnThreeArgs".into(),
+        format!("comment instruction r{three:#x} prototype: three's own"),
+        format!("comment instruction r{three:#x} values: three's enum"),
+        atlas_decomp::decomp::COMMENTS_CLOSE.into(),
+    ]
+    .into();
+    let dir = std::env::temp_dir().join(format!("atlas-decomp-defer-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let read = |defer: bool| {
+        let trace = dir.join(format!("trace-{defer}"));
+        let _ = std::fs::remove_file(&trace);
+        let mut g = ghidra();
+        g.trace = Some(trace.clone());
+        let mut d = Decompiler::new(g);
+        d.set_defer_comments(defer);
+        let sha = sha256(tiny());
+        d.open(&sha, tiny_image(), commands.clone());
+        let c: Vec<String> = [two, three, two]
+            .iter()
+            .map(|at| {
+                d.decompile(&sha, *at)
+                    .unwrap_or_else(|e| panic!("{e}"))
+                    .c
+                    .clone()
+            })
+            .collect();
+        let sent: Vec<String> = std::fs::read_to_string(&trace)
+            .expect("the trace")
+            .lines()
+            .filter(|l| !l.starts_with("#>"))
+            .map(str::to_string)
+            .collect();
+        (c, sent)
+    };
+    let before = |sent: &[String], what: &str| {
+        let first = sent
+            .iter()
+            .position(|c| c == "decompile")
+            .expect("a decompile");
+        sent[..first].iter().filter(|c| c.contains(what)).count()
+    };
+    let (c, sent) = read(true);
+    assert!(c[0].contains("prototype: two's own"), "{}", c[0]);
+    assert!(!c[0].contains("three's"), "{}", c[0]);
+    assert!(c[1].contains("prototype: three's own"), "{}", c[1]);
+    assert!(c[1].contains("values: three's enum"), "{}", c[1]);
+    assert_eq!(c[0], c[2]);
+    assert_eq!(0, before(&sent, "fnThreeArgs"), "{sent:#?}");
+    let told = |what: &str| sent.iter().filter(|c| c.contains(what)).count();
+    assert_eq!(
+        (1, 1, 1),
+        (told("two's own"), told("three's own"), told("three's enum"))
+    );
+    assert_eq!(2, told(atlas_decomp::decomp::COMMENTS_OPEN), "{sent:#?}");
+
+    let (eager, sent) = read(false);
+    assert_eq!(c, eager, "the same C either way");
+    assert_eq!(1, before(&sent, "fnThreeArgs"), "{sent:#?}");
+    assert_eq!(1, sent.iter().filter(|c| c.contains("three's own")).count());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 const MERGED: &str = "sceTinyMergedValues";
 
 /// tiny.c built with sceTinyMergedValues (ps4-abi ABI-156): one register holds a call's result and then an

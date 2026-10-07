@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Ghidra's console decompiler driven from atlas-decomp (ps4-abi's ABI-81 and decision-25, ATL-5.8): one `decomp` process per
-//! image, kept warm across functions, fed [`BinaryImage`]'s XML and the caller's commands, and read
+//! image, kept warm across functions, fed [`BinaryImage`]'s XML and the caller's commands (each
+//! function's comments when it is first read, the rest when the image is loaded), and read
 //! back as C and its tokens. Its output is a person's reading aid, never a fact: nothing here writes
 //! anywhere but a scratch copy of the XML, and every failure (a timeout, a crash, an address decomp
 //! refuses, its own error text) is a [`Failure`] for a person to read, never a panic.
@@ -369,7 +370,15 @@ pub struct Decompiler {
     sessions: HashMap<String, Session>,
     /// Whether [`PRINT_OPTIONS`] are sent: always, but for a test's control.
     print_options: bool,
+    /// Whether each function's comments wait until it is read: always, but for a test's control.
+    defer_comments: bool,
 }
+
+/// What opens and closes the comments [`crate::ghidra_facts::facts`] gives each function (its
+/// prototype's, its enums', its noreturn's): the instruction comments made between are not of the
+/// `warning` type, which decomp deletes whenever a function's analysis restarts.
+pub const COMMENTS_OPEN: &str = "option commentinstruction warning off";
+pub const COMMENTS_CLOSE: &str = "option commentinstruction warning on";
 
 /// decomp's print options sent to every image (ps4-abi ABI-166): NULL for a null pointer, and `x += y`
 /// where decomp can say it. Neither loses anything the C said before.
@@ -382,7 +391,15 @@ impl Decompiler {
             timeout: DEFAULT_TIMEOUT,
             sessions: HashMap::new(),
             print_options: true,
+            defer_comments: true,
         }
+    }
+
+    /// With each function's comments sent when the image is loaded, as they come in the commands,
+    /// rather than when the function is first read: a test's control. Takes effect on the next
+    /// [`Decompiler::open`].
+    pub fn set_defer_comments(&mut self, on: bool) {
+        self.defer_comments = on;
     }
 
     /// Without [`PRINT_OPTIONS`]: the C as decomp prints it by its own defaults, a test's control.
@@ -437,6 +454,10 @@ impl Decompiler {
         let mut session = Session::new(image, commands, recover);
         session.annotated = annotated;
         session.print_options = self.print_options;
+        if !self.defer_comments {
+            session.eager = session.commands.clone();
+            session.comments.clear();
+        }
         self.sessions.insert(sha256.to_string(), session);
     }
 
@@ -762,6 +783,60 @@ mod tests {
         let used = vec![token(None), token(Some(0x13d))];
         let (named, _, unapplied) = outcome(&locals, &renames, &BTreeMap::new(), &used);
         assert_eq!((1, 0), (named.len(), unapplied.len()));
+    }
+
+    /// The comments of each function are kept off the load, by name, in their order; a run of
+    /// them with any other command in it, and one never closed, are sent at the load as they come.
+    #[test]
+    fn a_functions_comments_are_kept_for_its_reading() {
+        let s = |l: &[&str]| l.iter().map(|c| c.to_string()).collect::<Vec<_>>();
+        let commands = s(&[
+            "option readonly on",
+            COMMENTS_OPEN,
+            "lo fu a",
+            "comment instruction r0x10 one",
+            "comment instruction r0x10 two",
+            "lo fu b",
+            "comment instruction r0x20 three",
+            COMMENTS_CLOSE,
+            "map addr r0x30 int4 x",
+        ]);
+        let (eager, by_name) = comments(&commands);
+        assert_eq!(s(&["option readonly on", "map addr r0x30 int4 x"]), eager);
+        assert_eq!(
+            BTreeMap::from([
+                (
+                    "a".to_string(),
+                    s(&[
+                        "lo fu a",
+                        "comment instruction r0x10 one",
+                        "comment instruction r0x10 two"
+                    ])
+                ),
+                (
+                    "b".to_string(),
+                    s(&["lo fu b", "comment instruction r0x20 three"])
+                ),
+            ]),
+            by_name
+        );
+        // The controls: another command in the run, a comment before any function, no close.
+        for odd in [
+            s(&[
+                COMMENTS_OPEN,
+                "lo fu a",
+                "option noreturn a",
+                COMMENTS_CLOSE,
+            ]),
+            s(&[
+                COMMENTS_OPEN,
+                "comment instruction r0x10 one",
+                COMMENTS_CLOSE,
+            ]),
+            s(&[COMMENTS_OPEN, "lo fu a", "comment instruction r0x10 one"]),
+        ] {
+            assert_eq!((odd.clone(), BTreeMap::new()), comments(&odd), "{odd:?}");
+        }
     }
 
     #[test]

@@ -11,6 +11,13 @@ pub(super) struct Session {
     pub(super) data_imports: BTreeMap<u64, String>,
     pub(super) symbols: BTreeMap<u64, String>,
     pub(super) commands: Vec<String>,
+    /// Those of `commands` sent when the process starts: all but `comments`.
+    pub(super) eager: Vec<String>,
+    /// The commands that only comment one function, by its name: sent when it is first read, not
+    /// when the image is loaded ([`comments`]).
+    pub(super) comments: BTreeMap<String, Vec<String>>,
+    /// The functions this process has been sent the comments of.
+    pub(super) commented: BTreeSet<String>,
     pub(super) process: Option<Process>,
     pub(super) file: Option<PathBuf>,
     pub(super) cache: HashMap<u64, Arc<Decompiled>>,
@@ -35,11 +42,15 @@ impl Session {
         commands: Vec<String>,
         recover: BTreeSet<String>,
     ) -> Session {
+        let (eager, comments) = comments(&commands);
         Session {
             symbols: symbols(&image.xml),
             xml: image.xml,
             data_imports: image.data_imports,
             commands,
+            eager,
+            comments,
+            commented: BTreeSet::new(),
             process: None,
             file: None,
             cache: HashMap::new(),
@@ -65,7 +76,7 @@ impl Session {
             let target = format!("r{at:#x} ");
             // A caller that types the import itself is not second-guessed.
             let typed = self
-                .commands
+                .eager
                 .iter()
                 .any(|c| c.starts_with("map addr") && c.contains(&target));
             if !typed {
@@ -73,8 +84,36 @@ impl Session {
                 out.push(format!("map addr r{at:#x} xunknown8 {}", identifier(name)));
             }
         }
-        out.extend(self.commands.iter().cloned());
+        out.extend(self.eager.iter().cloned());
         out
+    }
+
+    /// The comments of the function named `name`, each once per process: off the image's load,
+    /// where commenting every function would load each ([`comments`]).
+    pub(super) fn comment(
+        &mut self,
+        name: Option<&str>,
+        deadline: Deadline,
+    ) -> Result<(), Failure> {
+        let Some((name, commands)) = name.and_then(|n| self.comments.get_key_value(n)) else {
+            return Ok(());
+        };
+        if self.commented.contains(name) {
+            return Ok(());
+        }
+        let p = self
+            .process
+            .as_mut()
+            .ok_or_else(|| Failure::Start("no process".into()))?;
+        for c in [COMMENTS_OPEN]
+            .into_iter()
+            .chain(commands.iter().map(String::as_str))
+            .chain([COMMENTS_CLOSE])
+        {
+            check(c, p.run(c, deadline)?)?;
+        }
+        self.commented.insert(name.clone());
+        Ok(())
     }
 
     pub(super) fn start(
@@ -117,7 +156,7 @@ impl Session {
                 });
             }
             let prelude = self.prelude();
-            let (own, callers) = prelude.split_at(prelude.len() - self.commands.len());
+            let (own, callers) = prelude.split_at(prelude.len() - self.eager.len());
             for c in own {
                 check(c, p.run(c, deadline)?)?;
             }
@@ -147,6 +186,8 @@ impl Session {
             {
                 check(c, p.run(c, deadline)?)?;
             }
+            // Nor any function's comments.
+            self.commented.clear();
             // A new process holds no lock, and the C cached from the last one rested on its locks.
             if !self.locked.is_empty() {
                 self.locked.clear();
@@ -154,6 +195,22 @@ impl Session {
             }
             self.process = Some(p);
         }
+        self.process
+            .as_mut()
+            .ok_or_else(|| Failure::Start("no process".into()))
+    }
+
+    /// The process, started by `deadline`, told the comments of the function named `symbol` in
+    /// `budget`: what reads it next.
+    pub(super) fn ready(
+        &mut self,
+        decomp: &Decomp,
+        deadline: Deadline,
+        symbol: Option<&str>,
+        budget: Duration,
+    ) -> Result<&mut Process, Failure> {
+        self.start(decomp, deadline)?;
+        self.comment(symbol, Deadline::new(budget))?;
         self.process
             .as_mut()
             .ok_or_else(|| Failure::Start("no process".into()))
@@ -199,7 +256,7 @@ impl Session {
             .get(&address)
             .cloned()
             .unwrap_or_default();
-        let p = self.start(decomp, deadline)?;
+        let p = self.ready(decomp, deadline, symbol.as_deref(), budget)?;
         let tried = read(
             p,
             symbol.as_deref(),
@@ -230,7 +287,7 @@ impl Session {
                         .unwrap_or(output.trim())
                 ));
                 self.process = None;
-                let p = self.start(decomp, deadline)?;
+                let p = self.ready(decomp, deadline, symbol.as_deref(), budget)?;
                 let again = read(p, symbol.as_deref(), address, &kept, Deadline::new(budget))?;
                 // The next function starts clean too: the process held the dropped maps.
                 self.process = None;
@@ -348,4 +405,51 @@ impl Drop for Session {
             let _ = std::fs::remove_file(f);
         }
     }
+}
+
+/// `commands` split into those sent when the image is loaded and, by function name, those that only
+/// comment one function: each run of `lo fu <name>` and the `comment instruction`s after it, between
+/// [`COMMENTS_OPEN`] and [`COMMENTS_CLOSE`]. Sent at the load, they load every function of the image
+/// to comment it, which is most of the load's work (libSceIme's 270 functions: nine tenths of its load,
+/// ten times its first function's reading, and past decomp's budget on a loaded machine); a comment shows in its own function's C
+/// alone, so it is sent when that function is first read. A run with any other command in it is
+/// sent at the load, as it comes.
+pub(super) fn comments(commands: &[String]) -> (Vec<String>, BTreeMap<String, Vec<String>>) {
+    let mut eager = Vec::new();
+    let mut deferred: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut rest = commands;
+    while let Some(open) = rest.iter().position(|c| c == COMMENTS_OPEN) {
+        eager.extend(rest[..open].iter().cloned());
+        let after = &rest[open + 1..];
+        let Some(close) = after.iter().position(|c| c == COMMENTS_CLOSE) else {
+            eager.extend(rest[open..].iter().cloned());
+            rest = &[];
+            break;
+        };
+        let inner = &after[..close];
+        let mut runs: Vec<(&str, Vec<String>)> = Vec::new();
+        let mut clean = true;
+        for c in inner {
+            if let Some(name) = c.strip_prefix("lo fu ") {
+                runs.push((name, vec![c.clone()]));
+            } else if let (true, Some((_, run))) =
+                (c.starts_with("comment instruction "), runs.last_mut())
+            {
+                run.push(c.clone());
+            } else {
+                clean = false;
+                break;
+            }
+        }
+        if clean {
+            for (name, run) in runs {
+                deferred.entry(name.to_string()).or_default().extend(run);
+            }
+        } else {
+            eager.extend(rest[open..open + close + 2].iter().cloned());
+        }
+        rest = &after[close + 1..];
+    }
+    eager.extend(rest.iter().cloned());
+    (eager, deferred)
 }
