@@ -133,6 +133,59 @@ fn with_page(dir: &std::path::Path, second: &str) -> Session {
     s
 }
 
+/// ATL-53: a suggestion two FreeBSD trees' pages back is taken with both pages' notes, each a
+/// clause of its own, joined by "; " so neither runs into the other ("…accepted by a person; name
+/// and type proposed…"). The control: one page's suggestion is taken with its note alone, nothing
+/// joined to it.
+#[test]
+fn the_notes_of_a_suggestion_taken_read_as_clauses_of_their_own() {
+    let dir = std::env::temp_dir().join(format!("ps4-abi-notes-{}", std::process::id()));
+    let passes = nid("sceTinyPassesSecond");
+    let note = |s: &Session| -> String {
+        let i = s.function_entry(&passes).expect("an entry");
+        s.names()["functions"][i]["params"][1]["note"]
+            .as_str()
+            .expect("a note")
+            .to_string()
+    };
+
+    let mut one = with_page(&dir.join("one"), "path");
+    assert_eq!("path", one.take_suggestion(&passes, 1, 1).expect("taken"));
+    let alone = note(&one);
+    assert!(alone.ends_with("accepted by a person"), "{alone}");
+    assert!(
+        !alone.contains("; "),
+        "the control joined something: {alone}"
+    );
+
+    let two = with_page(&dir.join("two"), "path");
+    let other = dir.join("two/freebsd9");
+    let man = other.join("lib/libc/sys");
+    std::fs::create_dir_all(&man).expect("mkdir");
+    std::fs::write(
+        man.join("sceTinyPassesSecond.2"),
+        ".Sh SYNOPSIS\n.Ft int\n.Fn sceTinyPassesSecond \"int32_t a\" \"const char *path\"\n",
+    )
+    .expect("write");
+    let mut two = two
+        .with_freebsd(&other, "FreeBSD 9 @ 89abcdef0123")
+        .expect("pages");
+    let notes: Vec<String> = two.suggestions(&passes, 1)[0]
+        .backing
+        .iter()
+        .filter_map(|b| b.note.clone())
+        .collect();
+    assert_eq!(2, notes.len(), "{notes:?}");
+    assert_eq!("path", two.take_suggestion(&passes, 1, 1).expect("taken"));
+    let joined = note(&two);
+    assert_eq!(notes.join("; "), joined);
+    assert!(
+        joined.contains("accepted by a person; name and type proposed from"),
+        "{joined}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// ps4-abi ABI-62: FreeBSD's page and the flow to sceTinyTakesPath both name the second argument `path`:
 /// one suggestion, two origins, no conflict. Taking it writes the name, the page's type and both
 /// sources, and the check accepts the file. The control: a page naming it `name` gives two

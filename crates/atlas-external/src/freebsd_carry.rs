@@ -600,12 +600,44 @@ pub fn transpose(
     wanted: &dyn Fn(&Docs) -> Result<Wanted, String>,
     families: &BTreeSet<(String, String, String)>,
 ) -> Result<BTreeMap<String, String>, String> {
-    let descriptions = crate::freebsd_doc::pinned_descriptions(trees)?;
-    let mut files = crate::freebsd_doc::descriptions_files(&descriptions);
-    let docs = Docs::of(trees, &descriptions, Path::new(crate::freebsd_doc::FILE))?;
-    files.extend(wanted_files(&docs, &wanted(&docs)?)?);
-    files.extend(crate::constants::transpose(trees, bin, families)?);
-    Ok(files)
+    let base = Base::of(trees)?;
+    let carried = wanted_files(&base.docs, &wanted(&base.docs)?)?;
+    let constants = crate::constants::transpose(trees, bin, families)?;
+    Ok(joined(&base.files, &carried, &constants))
+}
+
+/// The part of [`transpose`] that only the pinned trees decide (ATL-53): the descriptions of every
+/// tree, as files, and the trees' [`Docs`] the carried sections are transposed from.
+#[derive(Debug, Clone)]
+pub struct Base {
+    pub files: BTreeMap<String, String>,
+    pub docs: Docs,
+}
+
+impl Base {
+    /// Every tree of `trees` (`pins.toml`'s, in its order), its descriptions read and its pages
+    /// scanned.
+    pub fn of(trees: &[crate::Tree]) -> Result<Base, String> {
+        let descriptions = crate::freebsd_doc::pinned_descriptions(trees)?;
+        let files = crate::freebsd_doc::descriptions_files(&descriptions);
+        let docs = Docs::of(trees, &descriptions, Path::new(crate::freebsd_doc::FILE))?;
+        Ok(Base { files, docs })
+    }
+}
+
+/// One transposition's files from its three parts, as [`transpose`] joins them: the [`Base`]'s,
+/// the carried sections' and matches' ([`wanted_files`]) and the constant families'
+/// ([`crate::constants::transpose`]); a later part's file in place of an earlier's of the same path.
+pub fn joined(
+    base: &BTreeMap<String, String>,
+    carried: &BTreeMap<String, String>,
+    constants: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut files = base.clone();
+    for part in [carried, constants] {
+        files.extend(part.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
+    files
 }
 
 /// FreeBSD's description of the function `nid` for its header's `.Nd` block (ps4-abi decision-24, and

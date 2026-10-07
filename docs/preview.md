@@ -38,9 +38,13 @@ the sections carried from a FreeBSD page, the pages a person matched and the con
 sets take. The session transposes it itself, by that command's code
 (`atlas_generate::outputs::freebsd_man_of`) over names/ with its edits, in memory and at once: the
 preview reads the sections and the matches from it, and external/'s descriptions from the disk, so
-nothing names/ carries is refused as not transposed. It is made again only when what of names/ it
-reads moves (`freebsd_man_key`: each names file that carries or matches a page, whole, and every
-set's family). A save writes it into external/freebsd-man/, the files the command writes, byte for
+nothing names/ carries is refused as not transposed. It is made in three parts, each kept by what
+it reads and made again only when that moves (ATL-53): the pinned trees' descriptions and pages, by
+the trees; the sections carried and the pages matched, by `freebsd_carry_key` (in a library that
+carries or matches a page, every entry of a function that does, by its name, `when`,
+`freebsd_page` and `carry`); and the constants, by every set's family. An edit of anything else
+transposes nothing. The first is made on a thread of its own as the project opens, so a save after
+edits that move none of them writes it without making it. A save writes it into external/freebsd-man/, the files the command writes, byte for
 byte, and removes a section or a family nothing carries any more, so `atlas-cli external-freebsd-man
 --check` is clean after it; the save's message names the files written. The check, in the session
 and `atlas-cli check`, holds a carry to the pinned tree itself and never read external/ for it.

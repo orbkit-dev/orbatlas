@@ -88,6 +88,17 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
     };
     let mut a = atlas_app::api::App::open(inputs, Some(tiny::STORE.into()), tiny::TINY, "tiny")
         .unwrap_or_else(|e| panic!("{e}"));
+    // ATL-53: the transposition of names/ as opened is made at once, on its thread.
+    assert_eq!(
+        a.transpositions_made(),
+        atlas_app::transposition::Made {
+            whole: 1,
+            base: 1,
+            carried: 1,
+            constants: 1
+        },
+        "made as the project opened"
+    );
     let tree = support::settings()
         .trees
         .iter()
@@ -126,7 +137,31 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
         .unwrap_or_else(|r| panic!("the manual page: {r}"))
         .markdown
     };
-    let before = manual(&a);
+    manual(&a);
+    let matched = a.transpositions_made();
+    // ATL-53: an edit of what the transposition does not read transposes nothing: a doc of the
+    // function that matches the page.
+    command(
+        &mut a,
+        Edit::Doc {
+            function: function.clone(),
+            param: None,
+            text: "Takes a path.".into(),
+            source: Source::Freebsd {
+                commit: tree.commit.clone(),
+                file: "lib/libc/sys/stat.2".into(),
+                line: 1,
+            },
+            also: vec![],
+        },
+    );
+    let documented = manual(&a);
+    assert!(documented.contains("Takes a path."), "{documented}");
+    assert_eq!(
+        a.transpositions_made(),
+        matched,
+        "a doc transposed something"
+    );
     command(
         &mut a,
         Edit::Carry {
@@ -143,8 +178,20 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
     // The control: nothing is transposed on disk, which the preview read before ATL-36.
     assert!(!Path::new(&section).exists(), "{section}");
     let after = manual(&a);
-    assert_ne!(after, before, "the carried section is on the page");
+    assert_ne!(after, documented, "the carried section is on the page");
     assert!(after.contains("FreeBSD"), "{after}");
+    // The control: the carry is transposed again, and only its part; the stale part from before
+    // it, which carried nothing, is not what the page read.
+    let carried = a.transpositions_made();
+    assert_eq!(
+        carried,
+        atlas_app::transposition::Made {
+            whole: matched.whole + 1,
+            carried: matched.carried + 1,
+            ..matched
+        },
+        "what the carry made"
+    );
     let header = a.header(a.revision(), tiny::TINY).expect("the headers");
     assert_eq!(header.refused, None, "the generator refuses nothing");
     // Not saved, external/ is stale: --check names the section the names in the session carry
@@ -152,6 +199,12 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
     let saved = command(&mut a, Edit::Save { confirmed: vec![] });
     assert!(saved.contains("transposed"), "{saved}");
     assert!(Path::new(&section).is_file(), "{section}");
+    // The save writes the transposition the session made: it makes none (ATL-53).
+    assert_eq!(
+        a.transpositions_made(),
+        carried,
+        "the save transposed again"
+    );
     let (code, said) = check();
     assert_eq!(code, 0, "--check after the save: {said}");
     // The control: the transposition taken away, --check reports it.

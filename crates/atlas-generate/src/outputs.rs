@@ -109,14 +109,33 @@ pub fn freebsd_man(
 }
 
 /// [`freebsd_man`] over `names` (names/, with a session's edits read in place of its files, ATL-36)
-/// in place of `paths.names`: what `atlas-cli external-freebsd-man` writes once they are saved.
+/// in place of `paths.names`: what `atlas-cli external-freebsd-man` writes once they are saved. Its
+/// three parts (ATL-53), each of which a session keeps by what it reads: the [`Base`] of the pinned
+/// trees, [`freebsd_carried`] and the families' constants, [`freebsd_families`].
+///
+/// [`Base`]: atlas_external::freebsd_carry::Base
 pub fn freebsd_man_of(
     names: NamesDir,
     paths: &Paths,
     pinned: &crate::Pinned,
 ) -> Result<BTreeMap<String, String>, String> {
-    let (roots, newest) = roots(paths)?;
-    let libraries = crate::manuals::libraries(names, &newest);
+    let families = freebsd_families(names)?;
+    let base = atlas_external::freebsd_carry::Base::of(&pinned.trees)?;
+    let carried = freebsd_carried(names, paths, &base.docs)?;
+    let constants = atlas_external::constants::transpose(&pinned.trees, &pinned.bin, &families)?;
+    Ok(atlas_external::freebsd_carry::joined(
+        &base.files,
+        &carried,
+        &constants,
+    ))
+}
+
+/// A constant family, `(tree, header, prefix)`, as a set's `from:` names it.
+pub type Family = (String, String, String);
+
+/// Every constant family names/' sets take (their `from:` lines): what the transposition of the
+/// constants reads of names/, and all it reads.
+pub fn freebsd_families(names: NamesDir) -> Result<std::collections::BTreeSet<Family>, String> {
     let mut families = std::collections::BTreeSet::new();
     for library in crate::generate::libraries(names) {
         let doc = crate::progress::names_of(names, &library)?;
@@ -132,35 +151,57 @@ pub fn freebsd_man_of(
             }
         }
     }
-    let wanted = |docs: &atlas_external::freebsd_doc::Docs| {
-        crate::manuals::carried_pages(names, &roots, &paths.external, docs, &libraries)
-            .map_err(|r| r.0)
-    };
-    atlas_external::freebsd_carry::transpose(&pinned.trees, &pinned.bin, &wanted, &families)
+    Ok(families)
 }
 
-/// What of `names` [`freebsd_man_of`] reads, as one hash (ATL-36): every names file of a library that
-/// carries or matches a FreeBSD page, whole (an automatic match reads the function's name and its
-/// library's names), and every constant set's family. A transposition is made again only when it
-/// moves; nothing else of names/ changes what it writes.
-pub fn freebsd_man_key(names: NamesDir) -> Result<u64, String> {
+/// The files of the sections names/ carries from FreeBSD's pages and of the pages a person matched,
+/// transposed from the trees of `docs` ([`atlas_external::freebsd_carry::Base`]'s).
+pub fn freebsd_carried(
+    names: NamesDir,
+    paths: &Paths,
+    docs: &atlas_external::freebsd_doc::Docs,
+) -> Result<BTreeMap<String, String>, String> {
+    let (roots, newest) = roots(paths)?;
+    let libraries = crate::manuals::libraries(names, &newest);
+    let wanted = crate::manuals::carried_pages(names, &roots, &paths.external, docs, &libraries)
+        .map_err(|r| r.0)?;
+    atlas_external::freebsd_carry::wanted_files(docs, &wanted)
+}
+
+/// What of `names` [`freebsd_carried`] reads, as one hash (ATL-36, ATL-53): in each library that
+/// carries or matches a FreeBSD page, every entry of each function one of whose entries does, by
+/// its name, its `when`, its `freebsd_page` and its `carry`. Nothing else of names/ is read: a
+/// page is matched from the function's name, its measurement and ps4libdoc's names, an entry's
+/// version from its `when` and the measurement, and the paragraphs from the pinned tree. The
+/// measurement, ps4libdoc and the trees are not names/: what keeps the part keeps them too.
+pub fn freebsd_carry_key(names: NamesDir) -> Result<u64, String> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for library in names.libraries() {
         let doc = crate::progress::names_of(names, &library)?;
-        library.hash(&mut h);
-        if atlas_choices::carry::has_carry(&doc) {
-            serde_json::Value::Object(doc.clone())
-                .to_string()
-                .hash(&mut h);
+        if !atlas_choices::carry::has_carry(&doc) {
+            continue;
         }
-        for set in doc
-            .get("constants")
+        library.hash(&mut h);
+        let functions = doc
+            .get("functions")
             .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let read =
+            |e: &serde_json::Value| e.get("freebsd_page").is_some() || e.get("carry").is_some();
+        let carrying: std::collections::BTreeSet<String> = functions
+            .iter()
+            .filter(|e| read(e))
+            .map(|e| e["function"].to_string())
+            .collect();
+        for e in functions
+            .iter()
+            .filter(|e| carrying.contains(&e["function"].to_string()))
         {
-            set.get("from").map(ToString::to_string).hash(&mut h);
+            for field in ["function", "when", "freebsd_page", "carry"] {
+                e.get(field).map(ToString::to_string).hash(&mut h);
+            }
         }
     }
     Ok(h.finish())
@@ -193,38 +234,46 @@ mod tests {
         atlas_choices::names::write(doc.as_object().expect("an object"), "")
     }
 
-    fn library(function: &str, carry: bool) -> String {
+    /// libA's names: `function`, matched to stat(2) where `carry`, beside `other` and its doc.
+    fn library(function: &str, carry: bool, other: &str, doc: &str) -> String {
         let mut entry = serde_json::json!({"function": function});
         if carry {
             entry["freebsd_page"] = "stat(2)".into();
         }
+        let other = serde_json::json!({"function": other, "doc": doc});
         text(serde_json::json!({
-            "schema": atlas_choices::names::SCHEMA, "library": "libA", "functions": [entry],
+            "schema": atlas_choices::names::SCHEMA, "library": "libA", "functions": [entry, other],
         }))
     }
 
-    /// The key moves with what the transposition reads of names/: a page matched, and every name of
-    /// a library that carries; the control, a rename in a library that carries nothing, leaves it.
+    /// The key moves with what the transposition reads of names/ (ATL-53): a page matched, and the
+    /// name of a function that matches one; the controls, a rename or a doc of a function that
+    /// matches nothing, leave it, in a library that carries and in one that does not.
     #[test]
     fn the_key_moves_only_with_what_the_transposition_reads() {
         let dir = std::env::temp_dir().join(format!("atlas-freebsd-key-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a directory");
         let key = |text: String| {
             let edited: crate::names_dir::Edited = [("libA".to_string(), text)].into();
-            freebsd_man_key(NamesDir::with(&dir, &edited)).unwrap_or_else(|e| panic!("{e}"))
+            freebsd_carry_key(NamesDir::with(&dir, &edited)).unwrap_or_else(|e| panic!("{e}"))
         };
-        let plain = key(library("sceA", false));
+        let plain = key(library("sceA", false, "sceB", "one"));
         assert_eq!(
-            key(library("sceRenamed", false)),
+            key(library("sceRenamed", false, "sceB", "one")),
             plain,
             "control: a rename alone"
         );
-        let carrying = key(library("sceA", true));
+        let carrying = key(library("sceA", true, "sceB", "one"));
         assert_ne!(carrying, plain, "a page matched");
         assert_ne!(
-            key(library("sceRenamed", true)),
+            key(library("sceRenamed", true, "sceB", "one")),
             carrying,
-            "a rename where it carries"
+            "a rename of the function that matches"
+        );
+        assert_eq!(
+            key(library("sceA", true, "sceOther", "two")),
+            carrying,
+            "control: a rename and a doc of another function, where it carries"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

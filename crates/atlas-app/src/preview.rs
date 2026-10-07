@@ -328,6 +328,7 @@ impl Preview {
         if let Some(t) = self.computing.take() {
             t.join().ok();
         }
+        self.transpositions.settle();
     }
 
     /// The functions `library`'s headers declare, by name, with their NIDs.

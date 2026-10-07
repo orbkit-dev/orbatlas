@@ -204,8 +204,10 @@ impl Session {
                 }
             }
         }
+        // Each origin's note is a clause of its own (ATL-53): joined as the return type's are,
+        // by "; ", so one does not run into the next.
         if !notes.is_empty() {
-            param.insert("note".into(), json!(notes.join(" ")));
+            param.insert("note".into(), json!(notes.join("; ")));
         }
         self.lib.touch();
         Ok(())

@@ -967,6 +967,11 @@ pub fn carried_pages<'n>(
     for r in read(names, roots, external, &carrying)? {
         let lib = r.library(Some(docs));
         for entry in r.n.names_doc["functions"].as_array().into_iter().flatten() {
+            // An entry that neither matches a page nor carries adds nothing: its match is not
+            // looked for (ATL-53).
+            if entry.get("freebsd_page").is_none() && entry.get("carry").is_none() {
+                continue;
+            }
             let Some(nid) = entry["function"].as_str().map(atlas_shared::nid) else {
                 continue;
             };

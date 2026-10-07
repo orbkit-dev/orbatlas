@@ -378,7 +378,7 @@ impl App {
             Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
             r => r.to_string(),
         })?;
-        Ok(App {
+        let app = App {
             held: RefCell::new(held),
             history: crate::history::History::new(Revision(1)),
             library: library.to_string(),
@@ -390,7 +390,10 @@ impl App {
             preview: RefCell::default(),
             reads: RefCell::default(),
             review: None,
-        })
+        };
+        // The transposition of what names/ carries started at once (ATL-53).
+        app.with_preview(|_, _| ()).ok();
+        Ok(app)
     }
 
     /// The same application, `note` of its notes the one Regenerate sets right (ATL-12).
@@ -832,6 +835,12 @@ impl App {
             revisions: &revisions,
         };
         let mut preview = self.preview.borrow_mut();
+        // The first query, or the first since measured/ changed, starts the transposition of
+        // what names/ carries on a thread of its own (ATL-53): a save after edits that do not
+        // move what it reads finds it made.
+        preview
+            .transpositions
+            .prepare((&paths.names, &edited), &paths, tools);
         Ok(f(&mut preview, &given))
     }
 
@@ -888,6 +897,12 @@ impl App {
     /// Each library read again by the preview, in order (ATL-17): what a test counts.
     pub fn previews_generated(&self) -> Vec<String> {
         self.preview.borrow().generated.clone()
+    }
+
+    /// How many transpositions of external/freebsd-man, and of each of their parts, the session
+    /// made (ATL-53): what a test counts.
+    pub fn transpositions_made(&self) -> crate::transposition::Made {
+        self.preview.borrow_mut().transpositions.made()
     }
 
     fn mandoc(&self) -> Result<(PathBuf, String), Refusal> {
