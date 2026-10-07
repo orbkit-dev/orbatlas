@@ -27,7 +27,21 @@ pub struct JobRecord {
     /// The project's progress after it (ATL-31), every library computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_progress: Option<atlas_api::ProjectProgress>,
+    /// A review job's review after it (ATL-51), and each of its changes opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewRecord>,
 }
+
+/// A pull request reviewed (ATL-51): the review, and what each change opened answers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReviewRecord {
+    pub review: atlas_api::Review,
+    pub details: Vec<(usize, Result<atlas_api::ReviewDetail, Refusal>)>,
+}
+
+/// What a project with no review open answers the review.
+pub(crate) const NO_REVIEW: &str =
+    "no pull request is under review: File > Review pull request… starts one";
 
 /// A recorded job replayed: one more line each time it is read.
 struct Replay {
@@ -192,6 +206,10 @@ impl Fake {
             self.recording.progress = Some(p.clone());
             self.base.progress = Some(p.clone());
         }
+        if let Some(r) = &replay.record.review {
+            self.recording.review = Some(r.clone());
+            self.base.review = Some(r.clone());
+        }
         self.revision = Revision(self.revision.0 + 1);
         Ok(Applied {
             revision: self.revision,
@@ -304,19 +322,56 @@ mod tests {
     }
 
     #[test]
+    fn a_recorded_review_is_open_once_its_job_is_finished_and_each_change_opens() {
+        let mut fake = Fake::review();
+        assert!(matches!(
+            fake.review(fake.revision()),
+            Err(Refusal::NotFound { .. })
+        ));
+        let started = start(
+            &mut fake,
+            Job::Review {
+                pr: "pr/name".into(),
+            },
+        )
+        .expect("recorded");
+        while !started.watch.progress().state.ended() {}
+        fake.finish_job(started.id).expect("finished");
+        let r = fake.review(fake.revision()).expect("a review");
+        assert_eq!(r.verdict, atlas_api::Verdict::Accept, "{}", r.summary);
+        let first = r.changes.first().expect("a change");
+        assert!(fake.review_detail(fake.revision(), first.id).is_ok());
+        // Control: a change it has not is not found, and another review replaces it.
+        assert!(fake.review_detail(fake.revision(), 999).is_err());
+        let started = start(
+            &mut fake,
+            Job::Review {
+                pr: "pr/contradiction".into(),
+            },
+        )
+        .expect("recorded");
+        while !started.watch.progress().state.ended() {}
+        fake.finish_job(started.id).expect("finished");
+        let r = fake.review(fake.revision()).expect("a review");
+        assert!(matches!(r.verdict, atlas_api::Verdict::Reject { .. }));
+    }
+
+    #[test]
     fn every_kind_of_job_is_recorded_and_one_missing_is_a_gap() {
-        let (tiny, stale) = (Fake::tiny(), Fake::stale());
+        let (tiny, stale, review) = (Fake::tiny(), Fake::stale(), Fake::review());
         assert_eq!(
-            job_gaps(&[tiny.recording(), stale.recording()]),
+            job_gaps(&[tiny.recording(), stale.recording(), review.recording()]),
             Vec::<String>::new()
         );
-        // Control: without the stale project's, the store's jobs and Measure have no answer.
+        // Control: without the stale project's and the review project's, the store's jobs,
+        // Measure and Review have no answer.
         assert_eq!(
             job_gaps(&[tiny.recording()]),
             vec![
                 "no answer to the add_firmware job",
                 "no answer to the add_title job",
-                "no answer to the measure job"
+                "no answer to the measure job",
+                "no answer to the review job"
             ]
         );
     }

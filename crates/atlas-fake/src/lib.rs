@@ -98,7 +98,7 @@ use atlas_api::{CodeLine, Followed, GlobalProposal, Listing, TrialAsk, View};
 
 mod constants;
 mod jobs;
-pub use jobs::{job_gaps, JobRecord};
+pub use jobs::{job_gaps, JobRecord, ReviewRecord};
 mod project;
 pub use project::FakeProjects;
 mod preview;
@@ -196,6 +196,10 @@ pub struct Recording {
     /// ATL-17: each library's headers, each page of the site and each function's address in it.
     #[serde(default)]
     pub previews: Previews,
+    /// ATL-51: the pull request under review, and each change of it opened: none until a review
+    /// job recorded is finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewRecord>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -217,6 +221,10 @@ pub fn recording_path() -> PathBuf {
 pub const HOW_TO_RECORD: &str =
     "record it with `ORBATLAS_STORE=<the store> cargo xtask record-spike` (asks atlas-app over \
      ps4-abi's data at its pinned commit, in a scratch copy, and the store, read only)";
+
+/// recordings/review.json, as committed (ATL-51): tiny's project as a git repository with pull
+/// requests to review, and the reviews of them.
+pub const REVIEW: &str = include_str!("../recordings/review.json");
 
 /// recordings/tiny.json, as committed.
 pub const TINY: &str = include_str!("../recordings/tiny.json");
@@ -281,6 +289,15 @@ impl Fake {
         match serde_json::from_str::<Recording>(STALE) {
             Ok(r) => Fake::new(r),
             Err(e) => panic!("recordings/stale.json does not read as atlas-api's types: {e}"),
+        }
+    }
+
+    /// tiny's project with pull requests (ATL-51), committed as recordings/review.json and made
+    /// by `cargo xtask record`.
+    pub fn review() -> Fake {
+        match serde_json::from_str::<Recording>(REVIEW) {
+            Ok(r) => Fake::new(r),
+            Err(e) => panic!("recordings/review.json does not read as atlas-api's types: {e}"),
         }
     }
 
@@ -1022,6 +1039,41 @@ impl Atlas for Fake {
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
         self.at(at)?;
         self.recording.previews.url(function)
+    }
+
+    fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
+        self.at(at)?;
+        self.recording
+            .review
+            .as_ref()
+            .map(|r| r.review.clone())
+            .ok_or_else(|| Refusal::NotFound {
+                why: jobs::NO_REVIEW.into(),
+            })
+    }
+
+    fn review_detail(
+        &self,
+        at: Revision,
+        change: usize,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.at(at)?;
+        let r = self
+            .recording
+            .review
+            .as_ref()
+            .ok_or_else(|| Refusal::NotFound {
+                why: jobs::NO_REVIEW.into(),
+            })?;
+        r.details
+            .iter()
+            .find(|(c, _)| *c == change)
+            .map(|(_, d)| d.clone())
+            .unwrap_or_else(|| {
+                Err(Refusal::NotFound {
+                    why: format!("not recorded: change {change} of the review opened"),
+                })
+            })
     }
 
     fn history(&self, at: Revision) -> Result<atlas_api::History, Refusal> {

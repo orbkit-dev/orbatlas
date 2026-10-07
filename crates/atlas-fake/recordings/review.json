@@ -1,0 +1,1097 @@
+{
+  "recorded_from": "atlas-app over tiny's project as a git repository with pull requests (atlas_app::tiny::review), built from tiny.c by atlas-testkit (`cargo xtask record`)",
+  "revision": 1,
+  "functions": [
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Ou3iL1abvng"
+      },
+      "Ou3iL1abvng"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Fy0Ob1yWhY8"
+      },
+      "Fy0Ob1yWhY8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gV8jh3eD1Zc"
+      },
+      "gV8jh3eD1Zc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ioQkKnMURgo"
+      },
+      "ioQkKnMURgo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NHwl+Alc8ng"
+      },
+      "NHwl+Alc8ng"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WYdwP6ksrn0"
+      },
+      "WYdwP6ksrn0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "WB66evu8bsU"
+      },
+      "WB66evu8bsU"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "E3Rp6g2v5Mw"
+      },
+      "E3Rp6g2v5Mw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "gQkZ4joSvXk"
+      },
+      "gQkZ4joSvXk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "--W0hmlwKvk"
+      },
+      "--W0hmlwKvk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PRTApTB7ZDA"
+      },
+      "PRTApTB7ZDA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "HT-9CWIJCDE"
+      },
+      "HT-9CWIJCDE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lk0q4r+hjVM"
+      },
+      "lk0q4r+hjVM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "N9l1zhDrtjs"
+      },
+      "N9l1zhDrtjs"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kdQEGUT7pfk"
+      },
+      "kdQEGUT7pfk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9BcDykPmo1I"
+      },
+      "9BcDykPmo1I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Rq1xxsMuDjE"
+      },
+      "Rq1xxsMuDjE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A8cHHZjjV1k"
+      },
+      "A8cHHZjjV1k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6RLHf-iTGKM"
+      },
+      "6RLHf-iTGKM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "A0cpItARoDw"
+      },
+      "A0cpItARoDw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "-rgrC7sMLYM"
+      },
+      "-rgrC7sMLYM"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PrU+N+Xx37k"
+      },
+      "PrU+N+Xx37k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lostWKnVOd0"
+      },
+      "lostWKnVOd0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "sEpKCG269lY"
+      },
+      "sEpKCG269lY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "kAasipRXjIc"
+      },
+      "kAasipRXjIc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "TfhEONtxobc"
+      },
+      "TfhEONtxobc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "6omtaPcmRII"
+      },
+      "6omtaPcmRII"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "zuAzpFFZhr8"
+      },
+      "zuAzpFFZhr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VmpZCMZVuEA"
+      },
+      "VmpZCMZVuEA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QvUA3xYh1PI"
+      },
+      "QvUA3xYh1PI"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "MJ0kZzetO8g"
+      },
+      "sceTinyTakesPath"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1ZoQ5gVVHjk"
+      },
+      "1ZoQ5gVVHjk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "JC2T1OVVGgc"
+      },
+      "JC2T1OVVGgc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QHb0dComj3M"
+      },
+      "QHb0dComj3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Affj1gsWKws"
+      },
+      "Affj1gsWKws"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Zvyo9tPRsR8"
+      },
+      "sceTinyTakesMode"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "y8KQ-PJxzxI"
+      },
+      "sceTinyTakesBuffer"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "pl1SObUN+Jg"
+      },
+      "pl1SObUN+Jg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "1VW3SlNoMFo"
+      },
+      "1VW3SlNoMFo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "fRXxGGDh09A"
+      },
+      "fRXxGGDh09A"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "ch1BiGvCRMk"
+      },
+      "ch1BiGvCRMk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "9uNm2j+b8xg"
+      },
+      "9uNm2j+b8xg"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "nHh3N+W1C0Q"
+      },
+      "nHh3N+W1C0Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Sz2uzBwbJ3M"
+      },
+      "Sz2uzBwbJ3M"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VBbg0Nvry6I"
+      },
+      "VBbg0Nvry6I"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "lLMT9vJAck0"
+      },
+      "lLMT9vJAck0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "NQu40oVObbY"
+      },
+      "NQu40oVObbY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "daSK3+x2RDQ"
+      },
+      "daSK3+x2RDQ"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "8IQEsfSk1oo"
+      },
+      "8IQEsfSk1oo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "InSuHaB0TEk"
+      },
+      "InSuHaB0TEk"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "4Bw8Q5-glr8"
+      },
+      "4Bw8Q5-glr8"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "VGUlPSE6xJA"
+      },
+      "VGUlPSE6xJA"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "LbMJYKtd3G4"
+      },
+      "LbMJYKtd3G4"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p4JK3wsKnQE"
+      },
+      "p4JK3wsKnQE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "t+UTkaNne-k"
+      },
+      "t+UTkaNne-k"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "p+6sGA-BYaY"
+      },
+      "p+6sGA-BYaY"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "KusDFYx375Q"
+      },
+      "KusDFYx375Q"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "0s75ZeJXMU0"
+      },
+      "0s75ZeJXMU0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "efz4QBEyqHc"
+      },
+      "efz4QBEyqHc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "QL1emo7cbhc"
+      },
+      "QL1emo7cbhc"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "wuCroIGjt2g"
+      },
+      "wuCroIGjt2g"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "eLdDw6l0-bU"
+      },
+      "eLdDw6l0-bU"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "PfccT7qURYE"
+      },
+      "PfccT7qURYE"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "uMei1W9uyNo"
+      },
+      "uMei1W9uyNo"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "Z4QosVuAsA0"
+      },
+      "Z4QosVuAsA0"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "m9DUHFBdE5c"
+      },
+      "m9DUHFBdE5c"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "usD2xTR+XWw"
+      },
+      "usD2xTR+XWw"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "a3MmBF4kTMI"
+      },
+      "a3MmBF4kTMI"
+    ]
+  ],
+  "c": [],
+  "cards": [],
+  "menus": [],
+  "forms": [],
+  "steps": [],
+  "pages": [],
+  "versions": [],
+  "commands": [],
+  "layouts": [],
+  "layout": [],
+  "layout_steps": [],
+  "proposals": [],
+  "module_state": [],
+  "range_steps": [],
+  "function_views": {
+    "lists": [],
+    "declarations": [],
+    "evidence": [],
+    "fill_ins": [],
+    "carries": [],
+    "source_forms": [],
+    "checks": []
+  },
+  "constants": [],
+  "constant_sets": [],
+  "families": [],
+  "headers": [],
+  "arg_values": [],
+  "constant_arguments": [],
+  "project": {
+    "root": "tiny-review",
+    "store": {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 353520
+        }
+      ]
+    },
+    "platform": "ps4",
+    "firmware": "11.00",
+    "firmwares": [
+      {
+        "id": "11.00",
+        "text": "11.00"
+      }
+    ],
+    "libraries": [
+      {
+        "library": "libSceTiny",
+        "named": true
+      },
+      {
+        "library": "libSceTinyCaller",
+        "named": false
+      }
+    ],
+    "sets": [
+      "tiny"
+    ]
+  },
+  "progress": null,
+  "stores": [
+    {
+      "root": "../store",
+      "groups": [
+        {
+          "group": "ps4/firmware/11.00",
+          "files": 4,
+          "bytes": 353520
+        }
+      ]
+    }
+  ],
+  "function_pages": [],
+  "code_views": {
+    "listings": [],
+    "listing_cards": [],
+    "listing_menus": [],
+    "follows": [],
+    "trials": [],
+    "globals": [],
+    "types": [],
+    "summaries": [],
+    "internals": [],
+    "split_panels": []
+  },
+  "structures": {
+    "lists": [],
+    "tables": [],
+    "sizes": []
+  },
+  "jobs": [
+    [
+      {
+        "job": "review",
+        "pr": "--upload-pack=x"
+      },
+      {
+        "Err": {
+          "refused": {
+            "field": "pr",
+            "why": "\"--upload-pack=x\" is not a pull request: it reads as an option"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "review",
+        "pr": "pr/name"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review",
+              "pr": "pr/name"
+            },
+            "lines": [
+              "fetching pr/name of the project",
+              "base b902ebf77ced (the merge base), head f6e3f4c254b2",
+              "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "accept: every check passes"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "the pull request pr/name reviewed: accept: every check passes"
+            }
+          },
+          "finished": {
+            "Ok": "the pull request pr/name reviewed: accept: every check passes"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 353520
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 85,
+                "mean_percent": 22.758501
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 3,
+                "mean_percent": 13.893079
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "pr/name",
+              "head": "f6e3f4c254b2b6de42dad9516df82c0c03da89c9",
+              "base": "b902ebf77ced4a4ad179242507375bd2ccabba02",
+              "verdict": {
+                "verdict": "accept"
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "1 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml"
+                  ]
+                },
+                {
+                  "check": "check",
+                  "outcome": "pass",
+                  "said": "no new contradiction (0 before, 0 after)",
+                  "lines": [
+                    "checked: libSceTiny, the libraries it changes"
+                  ]
+                },
+                {
+                  "check": "generated",
+                  "outcome": "pass",
+                  "said": "2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTiny.h: 1 line(s) added, 1 removed",
+                    "man/man3/sceTinyTakesPath.3: 2 line(s) added, 2 removed"
+                  ]
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": []
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": []
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyTakesPath",
+                  "state": "changed",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  "fields": [
+                    {
+                      "field": "params.0.name",
+                      "before": "path",
+                      "after": "src"
+                    }
+                  ],
+                  "sources": [
+                    "params.0: name and type: reading libSceTiny.sprx 0x0",
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                }
+              ],
+              "summary": "Review of pr/name: base b902ebf77ced (the merge base), head f6e3f4c254b2\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x0\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [
+                      {
+                        "kind": "skipped",
+                        "text": "include/orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#endif"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(const char *path);"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(const char *src);"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#if defined(__clang__)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "#pragma clang diagnostic pop"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "lines left out"
+                      }
+                    ],
+                    "manual": [
+                      {
+                        "kind": "skipped",
+                        "text": "15 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh SYNOPSIS"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".In orbis/libSceTiny.h"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Ft \"int32_t\""
+                      },
+                      {
+                        "kind": "removed",
+                        "text": ".Fn sceTinyTakesPath \"const char *path\""
+                      },
+                      {
+                        "kind": "added",
+                        "text": ".Fn sceTinyTakesPath \"const char *src\""
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh DESCRIPTION"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "Not described."
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".Sh RETURN VALUES"
+                      },
+                      {
+                        "kind": "skipped",
+                        "text": "59 line(s) the same"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "source of the returns: measurement the synthetic module's own source"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".It"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "param 0 (src): source of the name and type: reading libSceTiny.sprx 0x0"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ".El"
+                      }
+                    ],
+                    "c_before": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "                    /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
+                    "c_after": [
+                      "int32_t sceTinyTakesPath(char *src)",
+                      "",
+                      "{",
+                      "                    /* prototype: ours, from names/ */",
+                      "  return *src + 5;",
+                      "}"
+                    ],
+                    "notes": []
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "job": "review",
+        "pr": "pr/contradiction"
+      },
+      {
+        "Ok": {
+          "progress": {
+            "job": {
+              "job": "review",
+              "pr": "pr/contradiction"
+            },
+            "lines": [
+              "fetching pr/contradiction of the project",
+              "base b902ebf77ced (the merge base), head 459c1967fe07",
+              "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
+              "opening each side as a project, read only",
+              "checking each side",
+              "generating include/ and man/ from each side",
+              "measured/ and the console's runs",
+              "reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+            ],
+            "done": 6,
+            "total": 6,
+            "state": {
+              "state": "succeeded",
+              "message": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+            }
+          },
+          "finished": {
+            "Ok": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+          },
+          "project": {
+            "root": "tiny-review",
+            "store": {
+              "root": "../store",
+              "groups": [
+                {
+                  "group": "ps4/firmware/11.00",
+                  "files": 4,
+                  "bytes": 353520
+                }
+              ]
+            },
+            "platform": "ps4",
+            "firmware": "11.00",
+            "firmwares": [
+              {
+                "id": "11.00",
+                "text": "11.00"
+              }
+            ],
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "named": true
+              },
+              {
+                "library": "libSceTinyCaller",
+                "named": false
+              }
+            ],
+            "sets": [
+              "tiny"
+            ]
+          },
+          "project_progress": {
+            "libraries": [
+              {
+                "library": "libSceTiny",
+                "entries": 85,
+                "mean_percent": 22.758501
+              },
+              {
+                "library": "libSceTinyCaller",
+                "entries": 3,
+                "mean_percent": 13.893079
+              }
+            ]
+          },
+          "review": {
+            "review": {
+              "pr": "pr/contradiction",
+              "head": "459c1967fe0728a9faf7d819dbd1d978d67e58cb",
+              "base": "b902ebf77ced4a4ad179242507375bd2ccabba02",
+              "verdict": {
+                "verdict": "reject",
+                "why": [
+                  "check FAIL: 1 new contradiction(s), 0 file(s) that do not read",
+                  "generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+                ]
+              },
+              "checks": [
+                {
+                  "check": "files",
+                  "outcome": "pass",
+                  "said": "1 file(s) changed, each a plain file",
+                  "lines": [
+                    "M names/libSceTiny.yaml"
+                  ]
+                },
+                {
+                  "check": "check",
+                  "outcome": "fail",
+                  "said": "1 new contradiction(s), 0 file(s) that do not read",
+                  "lines": [
+                    "new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
+                    "checked: libSceTiny, the libraries it changes"
+                  ]
+                },
+                {
+                  "check": "generated",
+                  "outcome": "fail",
+                  "said": "the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated",
+                  "lines": [
+                    "include/orbis/libSceTiny.h: no longer generated",
+                    "include/orbis/libSceTiny.names.h: no longer generated",
+                    "man/man3/sceTinyTakesBuffer.3: no longer generated",
+                    "man/man3/sceTinyTakesMode.3: no longer generated",
+                    "man/man3/sceTinyTakesPath.3: no longer generated",
+                    "refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`"
+                  ]
+                },
+                {
+                  "check": "measured",
+                  "outcome": "pass",
+                  "said": "measured/ is not changed, but for what the console's runs give",
+                  "lines": []
+                },
+                {
+                  "check": "hardware",
+                  "outcome": "pass",
+                  "said": "no console run is added or changed",
+                  "lines": []
+                }
+              ],
+              "changes": [
+                {
+                  "id": 0,
+                  "library": "libSceTiny",
+                  "file": "names/libSceTiny.yaml",
+                  "kind": "function",
+                  "subject": "sceTinyNoSuchFunction",
+                  "state": "added",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "RJ49XndouCY"
+                  },
+                  "fields": [
+                    {
+                      "field": "function",
+                      "before": null,
+                      "after": "sceTinyNoSuchFunction"
+                    },
+                    {
+                      "field": "returns",
+                      "before": null,
+                      "after": "int32_t"
+                    }
+                  ],
+                  "sources": [
+                    "returns: measurement the synthetic module's own source"
+                  ]
+                }
+              ],
+              "files": [
+                {
+                  "status": "M",
+                  "path": "names/libSceTiny.yaml"
+                }
+              ],
+              "summary": "Review of pr/contradiction: base b902ebf77ced (the merge base), head 459c1967fe07\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/man3/sceTinyTakesBuffer.3: no longer generated\n      man/man3/sceTinyTakesMode.3: no longer generated\n      man/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+            },
+            "details": [
+              [
+                0,
+                {
+                  "Ok": {
+                    "change": 0,
+                    "header": [],
+                    "manual": [],
+                    "c_before": [],
+                    "c_after": [],
+                    "notes": [
+                      "the pull request's headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
+                      "no manual page is generated for it on either side",
+                      "the base's C: not found: libSceTiny measures no function RJ49XndouCY",
+                      "the pull request's C: not found: libSceTiny measures no function RJ49XndouCY"
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ]
+  ],
+  "previews": {
+    "headers": [],
+    "pages": [],
+    "urls": []
+  }
+}

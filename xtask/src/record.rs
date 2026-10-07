@@ -29,6 +29,11 @@ pub fn stale_file() -> PathBuf {
     crate::tools::root().join("crates/atlas-fake/recordings/stale.json")
 }
 
+/// The review project's recording (ATL-51).
+pub fn review_file() -> PathBuf {
+    crate::tools::root().join("crates/atlas-fake/recordings/review.json")
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let check = match args {
         [] => false,
@@ -39,8 +44,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&scratch);
     let made = render(&scratch);
     let _ = std::fs::remove_dir_all(&scratch);
-    let (text, stale, gaps) = made?;
-    let files = [(recording_file(), text), (stale_file(), stale)];
+    let (text, stale, review, gaps) = made?;
+    let files = [
+        (recording_file(), text),
+        (stale_file(), stale),
+        (review_file(), review),
+    ];
     if check {
         for (path, text) in &files {
             let was =
@@ -100,9 +109,9 @@ pub fn project(scratch: &Path) -> Result<impl FnMut() -> Result<Box<dyn Atlas>, 
     )
 }
 
-/// The recordings' texts, as committed (tiny's and the stale project's), and the fake's gaps in
-/// them.
-pub fn render(scratch: &Path) -> Result<(String, String, Vec<String>), String> {
+/// The recordings' texts, as committed (tiny's, the stale project's and the review project's),
+/// and the fake's gaps in them.
+pub fn render(scratch: &Path) -> Result<(String, String, String, Vec<String>), String> {
     let mut open = project(scratch)?;
     let q = {
         let a = open()?;
@@ -110,14 +119,38 @@ pub fn render(scratch: &Path) -> Result<(String, String, Vec<String>), String> {
     };
     let r = replay::ask(&q, &mut open)?;
     let s = stale(scratch)?;
+    let v = review(scratch)?;
     let mut gaps = atlas_fake::Fake::new(r.clone()).gaps();
-    gaps.extend(atlas_fake::job_gaps(&[&r, &s]));
+    gaps.extend(atlas_fake::job_gaps(&[&r, &s, &v]));
     let text = |r: &Recording| -> Result<String, String> {
         let mut text = serde_json::to_string_pretty(r).map_err(|e| e.to_string())?;
         text.push('\n');
         Ok(text)
     };
-    Ok((text(&r)?, text(&s)?, gaps))
+    Ok((text(&r)?, text(&s)?, text(&v)?, gaps))
+}
+
+/// The review project's questions (ATL-51): the project, and each job of `tiny::review_jobs`.
+pub fn review_questions() -> Questions {
+    Questions {
+        recorded_from: "atlas-app over tiny's project as a git repository with pull requests \
+                        (atlas_app::tiny::review), built from tiny.c by atlas-testkit (`cargo \
+                        xtask record`)"
+            .into(),
+        project: true,
+        jobs: tiny::review_jobs(),
+        ..Questions::default()
+    }
+}
+
+/// The review project's recording, of a review project made afresh from the one in `scratch`.
+pub fn review(scratch: &Path) -> Result<Recording, String> {
+    let settings = settings()?;
+    let dir = tiny::review(scratch)?;
+    let mut open = move || -> Result<Box<dyn Atlas>, String> {
+        Ok(Box::new(tiny::open_review(&dir, &settings)?))
+    };
+    replay::ask(&review_questions(), &mut open)
 }
 
 /// The stale project's questions (ATL-12): the project, as opening it noticed its measured/ was

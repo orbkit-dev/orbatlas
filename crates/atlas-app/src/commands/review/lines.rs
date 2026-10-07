@@ -1,0 +1,202 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Two texts compared line by line (ATL-51): the headers, the manual pages and the C before and
+//! after a pull request, as the lines that differ with a few around them.
+
+use atlas_api::{DiffKind, DiffLine};
+
+/// The most cells the longest common subsequence is computed over; two texts that differ in more
+/// are shown as the one replaced by the other.
+const CELLS: usize = 4_000_000;
+
+/// Each line of `before` and `after`, in order: kept, removed or added.
+fn ops<'t>(before: &[&'t str], after: &[&'t str]) -> Vec<(DiffKind, &'t str)> {
+    let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let suffix = before[prefix..]
+        .iter()
+        .rev()
+        .zip(after[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (b, a) = (
+        &before[prefix..before.len() - suffix],
+        &after[prefix..after.len() - suffix],
+    );
+    let mut out: Vec<(DiffKind, &str)> = before[..prefix]
+        .iter()
+        .map(|l| (DiffKind::Same, *l))
+        .collect();
+    if b.len().saturating_mul(a.len()) > CELLS {
+        out.extend(b.iter().map(|l| (DiffKind::Removed, *l)));
+        out.extend(a.iter().map(|l| (DiffKind::Added, *l)));
+    } else {
+        // lcs[i][j]: the longest common subsequence of b[i..] and a[j..].
+        let w = a.len() + 1;
+        let mut lcs = vec![0u32; (b.len() + 1) * w];
+        for i in (0..b.len()).rev() {
+            for j in (0..a.len()).rev() {
+                lcs[i * w + j] = if b[i] == a[j] {
+                    lcs[(i + 1) * w + j + 1] + 1
+                } else {
+                    lcs[(i + 1) * w + j].max(lcs[i * w + j + 1])
+                };
+            }
+        }
+        let (mut i, mut j) = (0, 0);
+        while i < b.len() || j < a.len() {
+            if i < b.len() && j < a.len() && b[i] == a[j] {
+                out.push((DiffKind::Same, b[i]));
+                i += 1;
+                j += 1;
+            } else if i < b.len() && (j == a.len() || lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
+                out.push((DiffKind::Removed, b[i]));
+                i += 1;
+            } else {
+                out.push((DiffKind::Added, a[j]));
+                j += 1;
+            }
+        }
+    }
+    out.extend(
+        before[before.len() - suffix..]
+            .iter()
+            .map(|l| (DiffKind::Same, *l)),
+    );
+    out
+}
+
+/// What differs between `before` and `after`: each line removed or added, `context` lines kept
+/// around each, and the lines between said as skipped. Empty where they are the same.
+pub(crate) fn diff(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
+    let (b, a): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
+    let ops = ops(&b, &a);
+    let changed: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, (k, _))| *k != DiffKind::Same)
+        .map(|(i, _)| i)
+        .collect();
+    if changed.is_empty() {
+        return Vec::new();
+    }
+    let near = |i: usize| {
+        changed
+            .iter()
+            .any(|c| i + context >= *c && i <= c + context)
+    };
+    let mut out = Vec::new();
+    let mut skipped = 0usize;
+    for (i, (kind, text)) in ops.iter().enumerate() {
+        if *kind == DiffKind::Same && !near(i) {
+            skipped += 1;
+            continue;
+        }
+        if skipped > 0 {
+            out.push(skip(skipped));
+            skipped = 0;
+        }
+        out.push(DiffLine {
+            kind: *kind,
+            text: text.to_string(),
+        });
+    }
+    if skipped > 0 {
+        out.push(skip(skipped));
+    }
+    out
+}
+
+fn skip(n: usize) -> DiffLine {
+    DiffLine {
+        kind: DiffKind::Skipped,
+        text: format!("{n} line(s) the same"),
+    }
+}
+
+/// How many lines a difference adds and removes.
+pub(crate) fn counted(lines: &[DiffLine]) -> (usize, usize) {
+    let n = |k| lines.iter().filter(|l| l.kind == k).count();
+    (n(DiffKind::Added), n(DiffKind::Removed))
+}
+
+/// The hunks of `lines` (each run between two skips) that mention `word`; every hunk where none
+/// does.
+pub(crate) fn mentioning(lines: Vec<DiffLine>, word: &str) -> Vec<DiffLine> {
+    let mut hunks: Vec<Vec<DiffLine>> = vec![Vec::new()];
+    for l in lines {
+        if l.kind == DiffKind::Skipped {
+            hunks.push(vec![l]);
+            hunks.push(Vec::new());
+        } else if let Some(h) = hunks.last_mut() {
+            h.push(l);
+        }
+    }
+    let says = |h: &Vec<DiffLine>| {
+        h.iter()
+            .any(|l| l.kind != DiffKind::Skipped && l.text.contains(word))
+    };
+    if word.is_empty() || !hunks.iter().any(says) {
+        return hunks.into_iter().flatten().collect();
+    }
+    let mut out = Vec::new();
+    for h in hunks.into_iter().filter(|h| !h.is_empty()) {
+        if h[0].kind == DiffKind::Skipped {
+            if out
+                .last()
+                .is_none_or(|l: &DiffLine| l.kind != DiffKind::Skipped)
+            {
+                out.push(DiffLine {
+                    kind: DiffKind::Skipped,
+                    text: "lines left out".into(),
+                });
+            }
+        } else if says(&h) {
+            out.extend(h);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unified(lines: &[DiffLine]) -> Vec<String> {
+        lines.iter().map(DiffLine::unified).collect()
+    }
+
+    #[test]
+    fn a_difference_is_its_lines_with_context_and_the_rest_skipped() {
+        let before = "a\nb\nc\nd\ne\nf\ng\n";
+        let after = "a\nb\nc\nD\ne\nf\ng\nh\n";
+        assert_eq!(
+            unified(&diff(before, after, 1)),
+            vec![
+                "@@ 2 line(s) the same",
+                " c",
+                "-d",
+                "+D",
+                " e",
+                "@@ 1 line(s) the same",
+                " g",
+                "+h"
+            ]
+        );
+        assert_eq!(counted(&diff(before, after, 1)), (2, 1));
+        // Control: the same text is no difference.
+        assert!(diff(before, before, 3).is_empty());
+    }
+
+    #[test]
+    fn the_hunks_mentioning_a_name_are_kept() {
+        let before = "int f(void);\nx\nx\nx\nx\nx\nx\nint g(void);\n";
+        let after = "int f(int a);\nx\nx\nx\nx\nx\nx\nint g(int b);\n";
+        let kept = unified(&mentioning(diff(before, after, 1), "g("));
+        assert!(kept.contains(&"+int g(int b);".to_string()), "{kept:?}");
+        assert!(!kept.iter().any(|l| l.contains("f(")), "{kept:?}");
+        // Control: a name no hunk mentions keeps them all.
+        let all = unified(&mentioning(diff(before, after, 1), "h("));
+        assert!(all.iter().any(|l| l.contains("f(")), "{all:?}");
+    }
+}

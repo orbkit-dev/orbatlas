@@ -235,6 +235,19 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
             ),
             Err(_) => (None, None),
         };
+        // ATL-51: a review finished, and each of its changes opened.
+        let review = match (&finished, job) {
+            (Ok(_), Job::Review { .. }) => b.review(b.revision()).ok().map(|review| {
+                let at = b.revision();
+                let details = review
+                    .changes
+                    .iter()
+                    .map(|c| (c.id, b.review_detail(at, c.id)))
+                    .collect();
+                crate::ReviewRecord { review, details }
+            }),
+            _ => None,
+        };
         out.push((
             job.clone(),
             Ok(JobRecord {
@@ -242,6 +255,7 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                 finished,
                 project,
                 project_progress,
+                review,
             }),
         ));
     }

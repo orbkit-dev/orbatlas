@@ -30,6 +30,7 @@ binaries. Your own project looks the same, with your libraries in it.
 12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/.
 13. [Saving and quitting](saving.md).
 14. [What is generated](generated.md): the headers, the manual pages and the site.
+15. [Reviewing a pull request](review.md): what a pull request of the data changes, checked here.
 
 ## The window
 
@@ -44,7 +45,8 @@ The window is a set of dockable tabs. The default layout puts these tabs on scre
 
 Drag a tab by its title to move it, or drag a separator to resize two columns. The window keeps
 your arrangement for the next run. **View > Reset the layout** brings the default back. The
-Header tab is not in the default layout. **View > Header** opens it beside the C.
+Header and Review tabs are not in the default layout. **View > Header** and **View > Review** open
+them beside the C.
 
 The window also reopens each project where you left it: the same library and function, the C or
 the listing, the list's view and set, the steps' selected step and the way **Go > Back** goes.

@@ -64,6 +64,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("file.new-project", "New project…", Menu::File),
     def("file.save", "Save", Menu::File),
     def("file.discard", "Discard unsaved edits", Menu::File),
+    // ATL-51: a pull request of the data reviewed, apart from the working tree.
+    def("file.review", "Review pull request…", Menu::File),
     def("file.quit", "Quit", Menu::File),
     def("edit.undo", "Undo", Menu::Edit),
     def("edit.redo", "Redo", Menu::Edit),
@@ -78,6 +80,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.evidence", "Evidence", Menu::View),
     def("view.manual", "Manual", Menu::View),
     def("view.header-file", "Header", Menu::View),
+    def("view.review", "Review", Menu::View),
     def("view.structures", "Structures", Menu::View),
     def("view.module_state", "Module state", Menu::View),
     def("code.c", "The C", Menu::View),

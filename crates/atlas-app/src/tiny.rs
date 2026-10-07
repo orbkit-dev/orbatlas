@@ -76,6 +76,8 @@ pub const REPO: &str = "repo";
 pub const STORE: &str = "../store";
 pub const FREEBSD: &str = "../freebsd";
 pub const XREFS: &str = "../cache/xrefs";
+/// Where its reviews are fetched and laid out (ATL-51), relative to it.
+pub const REVIEW_CACHE: &str = "../cache/review";
 
 /// The label of the FreeBSD tree the pages are placed in.
 pub const TINY_TREE: &str = "synthetic @ 000000000000";
@@ -360,6 +362,7 @@ pub fn inputs(settings: &Settings) -> Inputs {
         xrefs_cache: Some(PathBuf::from(XREFS)),
         freebsd_pages: vec![(PathBuf::from(FREEBSD), TINY_TREE.to_string())],
         pinned_pages: false,
+        review_cache: Some(PathBuf::from(REVIEW_CACHE)),
         ..Inputs::new(".", format!("{STORE}/ps4/firmware"), settings.clone())
     }
 }
@@ -733,4 +736,274 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
         .map_err(|r| format!("the set of constants: {what} refused: {r}"))?;
     }
     Ok(())
+}
+
+/// The directory of tiny's review project below the scratch directory (ATL-51), and what it is
+/// shown as.
+pub const REVIEW: &str = "review";
+pub const REVIEW_ROOT: &str = "tiny-review";
+
+/// The pull requests of tiny's review project, each a branch of its repository off the one commit
+/// of `main`:
+/// - [`PR_NAME`] names sceTinyTakesPath's parameter anew, every check passing;
+/// - [`PR_CONTRADICTION`] adds a function no export's NID is the hash of;
+/// - [`PR_MEASURED`] changes a measured file by hand, so it does not reproduce, and
+///   [`PR_REGENERATED`] makes measured/ again, so it does;
+/// - [`PR_UNMASKED`] adds a console run whose klog holds a user id, and [`PR_MASKED`] the same run
+///   cut as the cut masks it;
+/// - [`PR_LINK`] adds a names file that is a symbolic link out of the repository.
+pub const PR_NAME: &str = "pr/name";
+pub const PR_CONTRADICTION: &str = "pr/contradiction";
+pub const PR_MEASURED: &str = "pr/measured";
+pub const PR_REGENERATED: &str = "pr/regenerated";
+pub const PR_UNMASKED: &str = "pr/unmasked-id";
+pub const PR_MASKED: &str = "pr/masked-id";
+pub const PR_LINK: &str = "pr/link";
+
+/// The name [`PR_NAME`] gives sceTinyTakesPath's parameter, and the function
+/// [`PR_CONTRADICTION`] adds.
+pub const REVIEW_PARAM: &str = "src";
+pub const REVIEW_NO_SUCH: &str = "sceTinyNoSuchFunction";
+/// The console run the run's pull requests add, and the invented user id its klog prints.
+pub const REVIEW_RUN: &str = "2026-10-07-review";
+pub const REVIEW_USER_ID: &str = "1234567890";
+
+/// git in `dir` as the review project's commits are made: every GIT_* of this process cleared, no
+/// configuration of the person's read, one author at one date, so every commit is the same commit
+/// on every machine.
+fn review_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut c = atlas_shared::git::git();
+    c.arg("-C").arg(dir);
+    for setting in [
+        "core.hooksPath=/dev/null",
+        "commit.gpgsign=false",
+        "user.name=orbatlas",
+        "user.email=orbatlas@example.invalid",
+        "init.defaultBranch=main",
+        "core.autocrlf=false",
+    ] {
+        c.arg("-c").arg(setting);
+    }
+    let date = "2026-10-07T12:00:00+00:00";
+    c.env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date);
+    let out = c.args(args).output().map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `edit` applied to the file `rel` of `repo`, as text.
+fn edit_text(repo: &Path, rel: &str, edit: impl Fn(&str) -> String) -> Result<(), String> {
+    let path = repo.join(rel);
+    let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
+    let after = edit(&text);
+    if after == text {
+        return Err(format!("{rel}: the edit changed nothing"));
+    }
+    std::fs::write(&path, after).map_err(io(path.display()))
+}
+
+/// A measured file of `repo` as `edit` leaves its JSON, rendered as the measurement renders it.
+fn edit_measured(
+    repo: &Path,
+    library: &str,
+    edit: impl Fn(&mut serde_json::Value),
+) -> Result<(), String> {
+    let path = repo.join(format!("measured/{library}.json"));
+    let text = std::fs::read_to_string(&path).map_err(io(path.display()))?;
+    let mut doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    edit(&mut doc);
+    std::fs::write(&path, atlas_measure::ingest::render(&doc)).map_err(io(path.display()))
+}
+
+/// sceTinyTakesPath's arity bounded from above, as tiny.c gives it by construction: what
+/// [`build`] writes into measured/, and nothing measure --all gives.
+fn bounded(doc: &mut serde_json::Value, function: &str) {
+    let bound = |v: u64| {
+        serde_json::json!({"value": v, "callers": ["tiny.c"], "source": "tiny.c, by construction",
+                           "assumes": "tiny.c declares it", "method": "written by the test",
+                           "task": "ABI-97"})
+    };
+    let r = &mut doc["functions"][nid(function)];
+    r["arity"]["ceiling"] = bound(1);
+    r["float_arity"] = serde_json::json!({"ceiling": bound(0)});
+    r["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
+}
+
+/// The review run's record and its klog, the user id as `id` writes it.
+fn review_run(id: &str) -> (String, String) {
+    let record = serde_json::json!({
+        "schema": atlas_format::runs::RUN_SCHEMA,
+        "run": REVIEW_RUN,
+        "log": format!("{REVIEW_RUN}.klog"),
+        "firmware": "11.00",
+        "title": "TEST00000",
+        "custody": "written for the review's tests: no console ran it",
+        "targets": {
+            "second": {
+                "function": TINY_FUNCTION,
+                "library": TINY,
+                "module": "/system/common/lib/libSceTiny.sprx",
+                "arg": 1,
+                "method": "two-fills",
+                "call": "sceTinyPassesSecond(1, path)",
+                "task": "ATL-51"
+            }
+        }
+    });
+    let log = format!(
+        "10:00:00.000 <118>sce.second  rc 0/0, wrote [0, 4) = 4 bytes; 0 hole(s) totalling 0 \
+         bytes   <- a test's line\n10:00:00.001 <118>sce.second  scePadInit rc 0x00000000, user \
+         id {id}, handle 3\n"
+    );
+    (
+        serde_json::to_string_pretty(&record).unwrap_or_default(),
+        log,
+    )
+}
+
+/// tiny's project made again at `<scratch>/review` from the one [`build`] made there, as a git
+/// repository with pull requests to review (ATL-51): its one commit on `main` is tiny's project
+/// with measured/ made by `measure --all` from its store (libSceTinyOuter's file, which no image
+/// of the store's system/common/lib exports, and the console run, which measure --all does not
+/// read, left out) but for sceTinyTakesPath's arity bounded by hand as [`build`] bounds it; each
+/// pull request a branch off it ([`PR_NAME`] and the others). Made afresh each time; the working
+/// directory is the review repository when it returns.
+pub fn review(scratch: &Path) -> Result<PathBuf, String> {
+    let to = scratch.join(REVIEW);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(io(to.display()))?;
+    }
+    for dir in [REPO, "store", "freebsd"] {
+        copy_tree(&scratch.join(dir), &to.join(dir))?;
+    }
+    let repo = to.join(REPO);
+    std::fs::remove_file(repo.join(format!("measured/{TINY_OUTER}.json")))
+        .map_err(io("libSceTinyOuter's measurement"))?;
+    let hardware = repo.join("hardware");
+    std::fs::remove_dir_all(&hardware).map_err(io(hardware.display()))?;
+    std::fs::create_dir_all(&hardware).map_err(io(hardware.display()))?;
+    std::fs::write(hardware.join(".keep"), "").map_err(io(hardware.display()))?;
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    let regenerate = |repo: &Path| -> Result<(), String> {
+        let place = crate::commands::jobs::Place::new(repo, Some(&repo.join(STORE)), None, None);
+        let mut ctx = place.context()?;
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = crate::commands::jobs::regenerate(
+            &mut ctx,
+            &mut crate::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        if code != 0 {
+            return Err(format!(
+                "measure --all over the review project: {}",
+                String::from_utf8_lossy(&err)
+            ));
+        }
+        Ok(())
+    };
+    regenerate(&repo)?;
+    edit_measured(&repo, TINY, |d| bounded(d, TINY_PAGE))?;
+    review_git(&repo, &["init", "--quiet"])?;
+    review_git(&repo, &["add", "--all"])?;
+    review_git(&repo, &["commit", "--quiet", "-m", "tiny's project"])?;
+    let branch = |name: &str, make: &dyn Fn(&Path) -> Result<(), String>| -> Result<(), String> {
+        review_git(&repo, &["checkout", "--quiet", "-b", name, "main"])?;
+        make(&repo)?;
+        review_git(&repo, &["add", "--all"])?;
+        review_git(&repo, &["commit", "--quiet", "-m", name])?;
+        review_git(&repo, &["checkout", "--quiet", "main"])?;
+        Ok(())
+    };
+    let names = format!("names/{TINY}.yaml");
+    branch(PR_NAME, &|r| {
+        edit_text(r, &names, |t| {
+            t.replacen(
+                "\"name\": \"path\"",
+                &format!("\"name\": \"{REVIEW_PARAM}\""),
+                1,
+            )
+        })
+    })?;
+    branch(PR_CONTRADICTION, &|r| {
+        edit_text(r, &names, |t| {
+            t.replacen(
+                "functions:\n",
+                &format!(
+                    "functions:\n- function: \"{REVIEW_NO_SUCH}\"\n  returns: \"int32_t\"\n  \
+                     sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \
+                     \"the synthetic module's own source\"}}\n"
+                ),
+                1,
+            )
+        })
+    })?;
+    branch(PR_MEASURED, &|r| {
+        edit_measured(r, TINY, |d| bounded(d, "sceTinyTakesMode"))
+    })?;
+    branch(PR_REGENERATED, &|r| regenerate(r))?;
+    for (pr, id) in [
+        (PR_UNMASKED, REVIEW_USER_ID),
+        (PR_MASKED, atlas_format::hardware::USER_TOKEN),
+    ] {
+        branch(pr, &|r| {
+            let (record, log) = review_run(id);
+            write(
+                &r.join(format!("hardware/{REVIEW_RUN}.json"))
+                    .display()
+                    .to_string(),
+                &record,
+            )?;
+            write(
+                &r.join(format!("hardware/{REVIEW_RUN}.klog"))
+                    .display()
+                    .to_string(),
+                &log,
+            )
+        })?;
+    }
+    branch(PR_LINK, &|r| {
+        let link = r.join("names/libSceTinyLink.yaml");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/etc/hosts", &link).map_err(io(link.display()))?;
+        Ok(())
+    })?;
+    Ok(to)
+}
+
+/// tiny's review project opened as the desktop opens a project.
+pub fn open_review(review: &Path, settings: &Settings) -> Result<App, String> {
+    let repo = review.join(REPO);
+    std::env::set_current_dir(&repo).map_err(io(repo.display()))?;
+    App::open(
+        inputs(settings),
+        Some(PathBuf::from(STORE)),
+        TINY,
+        REVIEW_ROOT,
+    )
+}
+
+/// The jobs recorded of tiny's review project: a pull request every check passes, one that adds
+/// a contradiction, and one named as no pull request is.
+pub fn review_jobs() -> Vec<atlas_api::Job> {
+    use atlas_api::Job;
+    vec![
+        Job::Review {
+            pr: "--upload-pack=x".into(),
+        },
+        Job::Review { pr: PR_NAME.into() },
+        Job::Review {
+            pr: PR_CONTRADICTION.into(),
+        },
+    ]
 }

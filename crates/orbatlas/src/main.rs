@@ -10,22 +10,26 @@ use std::path::PathBuf;
 
 use atlas_api::Atlas;
 
-const USAGE: &str = "usage: orbatlas [<project>] [--library <name>] [--no-window]
+const USAGE: &str = "usage: orbatlas [<project>] [--library <name>] [--review <pr>] [--no-window]
   <project>        a data repository holding orbatlas.toml (docs/project-file.md); else
                    project = \"<path>\" in ~/.config/orbatlas/config.toml
   --library        the library open first; else the first names/ names
+  --review         review a pull request of the project once the window is up: its number
+                   (pull/<n>/head of origin), a branch or a commit, or another clone's path
   --no-window      open it, print what the window would show first, and exit
 the store is $ORBATLAS_STORE, else store = \"<path>\" in ~/.config/orbatlas/config.toml";
 
 struct Args {
     project: Option<PathBuf>,
     library: Option<String>,
+    review: Option<String>,
     window: bool,
 }
 
 fn args(given: &[String]) -> Result<Args, String> {
     let mut project = None;
     let mut library = None;
+    let mut review = None;
     let mut window = true;
     let mut it = given.iter();
     while let Some(a) = it.next() {
@@ -36,6 +40,12 @@ fn args(given: &[String]) -> Result<Args, String> {
                 }
                 library = Some(it.next().ok_or("--library needs a name")?.clone());
             }
+            "--review" => {
+                if review.is_some() {
+                    return Err("--review is given twice".into());
+                }
+                review = Some(it.next().ok_or("--review needs a pull request")?.clone());
+            }
             "--no-window" => window = false,
             flag if flag.starts_with('-') => return Err(format!("orbatlas does not take {flag}")),
             path if project.is_none() => project = Some(PathBuf::from(path)),
@@ -45,6 +55,7 @@ fn args(given: &[String]) -> Result<Args, String> {
     Ok(Args {
         project,
         library,
+        review,
         window,
     })
 }
@@ -146,7 +157,12 @@ fn main() {
     }
     // ATL-17: View > Preview in browser starts the local server over the window's project.
     let browser: Box<dyn atlas_ui::Previewer> = Box::new(preview::Browser::default());
-    if let Err(e) = atlas_ui::run_with(Box::new(opened.app), Some(browser), a.library.clone()) {
+    if let Err(e) = atlas_ui::run_with(
+        Box::new(opened.app),
+        Some(browser),
+        a.library.clone(),
+        a.review.clone(),
+    ) {
         eprintln!("FAILED  {e}");
         std::process::exit(1)
     }

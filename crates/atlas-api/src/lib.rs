@@ -25,6 +25,8 @@ mod unsaved;
 pub use unsaved::*;
 mod structures;
 pub use structures::*;
+mod review;
+pub use review::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1140,6 +1142,11 @@ pub trait Atlas: Send {
     fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal>;
     /// Where the site has `function`'s page: its own, else its library's.
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal>;
+    /// ATL-51: the pull request under review, once a [`Job::Review`] has finished; none before.
+    fn review(&self, at: Revision) -> Result<Review, Refusal>;
+    /// One change of the review opened: its function's header, manual page and C before and
+    /// after.
+    fn review_detail(&self, at: Revision, change: usize) -> Result<ReviewDetail, Refusal>;
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
     // ATL-12, the long jobs.

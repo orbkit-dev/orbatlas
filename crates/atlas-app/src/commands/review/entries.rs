@@ -1,0 +1,752 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What a pull request changes in names/, annotations/ and sets/, entry by entry (ATL-51): each
+//! file git says it changes read on both sides by the readers the check reads them with, each
+//! entry keyed by what names it (a function by its name, a structure, a label by its address, a
+//! global by its name, a local by its function and storage, a set by its name), and each part of
+//! an entry that differs said before and after, with the entry's sources.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use atlas_api::{ChangeKind, ChangeState, ChangedFile, FieldChange, FunctionId, ReviewChange};
+use serde_json::{Map, Value};
+
+/// What the pull request changes in the files read entry by entry.
+#[derive(Debug, Default)]
+pub(crate) struct Changes {
+    pub changes: Vec<ReviewChange>,
+    /// The files of the head that do not read, each with why.
+    pub unreadable: Vec<String>,
+    /// The libraries whose names/, annotations/ or measured/ the pull request changes.
+    pub libraries: BTreeSet<String>,
+}
+
+/// A file of names/, annotations/ or sets/, by its path relative to the project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Of {
+    /// names/<library>.yaml, or names/<platform>/<library>.yaml.
+    Names {
+        platform: Option<String>,
+        library: String,
+    },
+    /// annotations/<platform>/<firmware>/<library>.yaml.
+    Annotations {
+        platform: String,
+        firmware: String,
+        library: String,
+    },
+    /// sets/<name>.list.
+    Set { name: String },
+}
+
+fn of(path: &str) -> Option<Of> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let stem = |f: &str, ext: &str| f.strip_suffix(ext).map(str::to_string);
+    match parts.as_slice() {
+        ["names", f] => Some(Of::Names {
+            platform: None,
+            library: stem(f, ".yaml")?,
+        }),
+        ["names", p, f] => Some(Of::Names {
+            platform: Some(p.to_string()),
+            library: stem(f, ".yaml")?,
+        }),
+        ["annotations", p, fw, f] => Some(Of::Annotations {
+            platform: p.to_string(),
+            firmware: fw.to_string(),
+            library: stem(f, ".yaml")?,
+        }),
+        ["sets", f] => Some(Of::Set {
+            name: stem(f, ".list")?,
+        }),
+        _ => None,
+    }
+}
+
+/// The library a measured/ file is of: `measured/<lib>.json` and below (firmware/, callers/,
+/// hardware/).
+fn measured_library(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("measured/")?;
+    let file = rest.rsplit('/').next()?;
+    file.strip_suffix(".json").map(str::to_string)
+}
+
+fn read(dir: &Path, rel: &str) -> Option<Result<String, String>> {
+    let path = dir.join(rel);
+    path.is_file()
+        .then(|| std::fs::read_to_string(&path).map_err(|e| format!("{rel}: {e}")))
+}
+
+/// A side's file read by `reader`: what it reads as, or why it does not.
+fn parsed<T>(
+    text: Option<Result<String, String>>,
+    what: &str,
+    reader: impl Fn(&str) -> Result<T, String>,
+) -> (Option<T>, Option<String>) {
+    match text {
+        None => (None, None),
+        Some(Err(e)) => (None, Some(e)),
+        Some(Ok(t)) => match reader(&t) {
+            Ok(v) => (Some(v), None),
+            Err(e) => (None, Some(format!("{what}: {e}"))),
+        },
+    }
+}
+
+/// A file's path and what each side reads it as.
+type Sides<'m> = (
+    &'m str,
+    Option<&'m Map<String, Value>>,
+    Option<&'m Map<String, Value>>,
+);
+
+/// Everything `files` changes between the side at `base` and the side at `head`, entry by entry.
+pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Changes {
+    let mut out = Changes::default();
+    for f in files {
+        if let Some(lib) = measured_library(&f.path) {
+            out.libraries.insert(lib);
+        }
+        let Some(of) = of(&f.path) else { continue };
+        let (before, after) = (read(base, &f.path), read(head, &f.path));
+        let mut unreadable = |e: Option<String>| {
+            if let Some(e) = e {
+                out.unreadable.push(format!("{}: {e}", f.path));
+            }
+        };
+        match &of {
+            Of::Names { platform, library } => {
+                let what = "does not read as names/";
+                let (b, _) = parsed(before, what, |t| {
+                    atlas_choices::names::read(t).map_err(|e| e.to_string())
+                });
+                let (a, e) = parsed(after, what, |t| {
+                    atlas_choices::names::read(t).map_err(|e| e.to_string())
+                });
+                unreadable(e);
+                out.libraries.insert(library.clone());
+                let label = match platform {
+                    Some(p) => format!("{p}/{library}"),
+                    None => library.clone(),
+                };
+                let ids = platform.is_none().then_some(library.as_str());
+                let addresses = Addresses::of(head, library);
+                let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                names(&label, ids, &addresses, files, &mut out.changes);
+            }
+            Of::Annotations {
+                platform,
+                firmware,
+                library,
+            } => {
+                let what = "does not read as annotations/";
+                let (b, _) = parsed(before, what, |t| {
+                    atlas_choices::annotations::read(t).map_err(|e| e.to_string())
+                });
+                let (a, e) = parsed(after, what, |t| {
+                    atlas_choices::annotations::read(t).map_err(|e| e.to_string())
+                });
+                unreadable(e);
+                out.libraries.insert(library.clone());
+                // The C is the reference firmware's, so only its annotations are shown in it.
+                let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
+                    && firmware == atlas_format::conventions::REFERENCE;
+                let addresses = if at_reference {
+                    Addresses::of(head, library)
+                } else {
+                    Addresses::default()
+                };
+                let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                annotations(library, &addresses, files, &mut out.changes);
+            }
+            Of::Set { name } => {
+                let what = "does not read as a set";
+                let (b, _) = parsed(before, what, |t| atlas_choices::sets::read(name, t));
+                let (a, e) = parsed(after, what, |t| atlas_choices::sets::read(name, t));
+                unreadable(e);
+                set(name, &f.path, b.as_ref(), a.as_ref(), &mut out.changes);
+            }
+        }
+    }
+    // Library by library, each file's entries in its order.
+    out.changes.sort_by(|a, b| a.library.cmp(&b.library));
+    for (id, c) in out.changes.iter_mut().enumerate() {
+        c.id = id;
+    }
+    out
+}
+
+/// The exports of a library's measurement on one side, by address: what an address of names/'
+/// labels or annotations/ is, an export's NID or an unexported start.
+#[derive(Debug, Default)]
+struct Addresses {
+    library: String,
+    nids: BTreeMap<u64, String>,
+}
+
+fn address(s: &str) -> Option<u64> {
+    u64::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok()
+}
+
+impl Addresses {
+    fn of(side: &Path, library: &str) -> Addresses {
+        let doc: Value = std::fs::read_to_string(side.join(format!("measured/{library}.json")))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let nids = doc["functions"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(nid, r)| Some((address(r["address"].as_str()?)?, nid.clone())))
+            .collect();
+        Addresses {
+            library: library.to_string(),
+            nids,
+        }
+    }
+
+    /// The function at `at`: its export, else the unexported start; none where nothing was read.
+    fn function(&self, at: &str) -> Option<FunctionId> {
+        if self.library.is_empty() {
+            return None;
+        }
+        let a = address(at)?;
+        Some(FunctionId {
+            library: self.library.clone(),
+            function: self
+                .nids
+                .get(&a)
+                .cloned()
+                .unwrap_or_else(|| format!("fn_{a:x}")),
+        })
+    }
+}
+
+/// A value as one line: a string as it is, anything else as JSON.
+fn words(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// What names an element of a list within an entry: a field by its offset, a value of a set by its
+/// value, an error by its code, a carried section by its section; else its place.
+fn element_key(v: &Value, i: usize) -> String {
+    for k in ["offset", "value", "code", "section"] {
+        if let Some(x) = v.get(k) {
+            return words(x);
+        }
+    }
+    i.to_string()
+}
+
+/// Every part of `entry` as `path → words`, its sources apart, each said with what it backs.
+fn flat(v: &Value, path: &str, parts: &mut BTreeMap<String, String>, sources: &mut Vec<String>) {
+    let join = |k: &str| {
+        if path.is_empty() {
+            k.to_string()
+        } else {
+            format!("{path}.{k}")
+        }
+    };
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k == "sources" {
+                    for s in x.as_array().into_iter().flatten() {
+                        let said = atlas_choices::names::describe_source(s);
+                        sources.push(if path.is_empty() {
+                            said
+                        } else {
+                            format!("{path}: {said}")
+                        });
+                    }
+                    continue;
+                }
+                flat(x, &join(k), parts, sources);
+            }
+        }
+        Value::Array(xs) if xs.iter().all(|x| !x.is_object() && !x.is_array()) => {
+            parts.insert(
+                path.to_string(),
+                xs.iter().map(words).collect::<Vec<_>>().join(", "),
+            );
+        }
+        Value::Array(xs) => {
+            for (i, x) in xs.iter().enumerate() {
+                flat(x, &join(&element_key(x, i)), parts, sources);
+            }
+        }
+        other => {
+            parts.insert(path.to_string(), words(other));
+        }
+    }
+}
+
+/// One entry of a list, keyed, as each side has it.
+struct Keyed<'v> {
+    subject: String,
+    entry: &'v Value,
+}
+
+/// The entries of `list` keyed by `key`, in order; a key given twice is told apart by its place.
+fn keyed<'v>(
+    list: Option<&'v Value>,
+    key: &dyn Fn(&Value) -> Option<(String, String)>,
+) -> Vec<(String, Keyed<'v>)> {
+    let mut out: Vec<(String, Keyed<'v>)> = Vec::new();
+    for (i, e) in list
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let (mut k, subject) = key(e).unwrap_or_else(|| (format!("#{i}"), format!("entry {i}")));
+        if out.iter().any(|(o, _)| *o == k) {
+            k = format!("{k}#{i}");
+        }
+        out.push((k, Keyed { subject, entry: e }));
+    }
+    out
+}
+
+/// How a list of a file is read: its key in the file, the kind of entry, what keys an entry and
+/// names it, and the function it is of.
+struct List<'a> {
+    key: &'static str,
+    kind: ChangeKind,
+    keyed: &'a dyn Fn(&Value) -> Option<(String, String)>,
+    function: &'a dyn Fn(&Value) -> Option<FunctionId>,
+}
+
+/// One file's lists compared, and every other top-level key as an entry of its own.
+fn compare(library: &str, lists: &[List<'_>], sides: Sides<'_>, out: &mut Vec<ReviewChange>) {
+    let (file, before, after) = sides;
+    for l in lists {
+        let b = keyed(before.and_then(|m| m.get(l.key)), l.keyed);
+        let a = keyed(after.and_then(|m| m.get(l.key)), l.keyed);
+        let mut keys: Vec<&String> = b.iter().map(|(k, _)| k).collect();
+        for (k, _) in &a {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+        for k in keys {
+            let was = b.iter().find(|(x, _)| x == k).map(|(_, e)| e);
+            let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
+            let change = entry_change(library, file, l, was, now);
+            out.extend(change);
+        }
+    }
+    let listed: Vec<&str> = lists.iter().map(|l| l.key).collect();
+    let mut tops: BTreeSet<&String> = BTreeSet::new();
+    tops.extend(before.into_iter().flat_map(|m| m.keys()));
+    tops.extend(after.into_iter().flat_map(|m| m.keys()));
+    for k in tops.into_iter().filter(|k| !listed.contains(&k.as_str())) {
+        let (b, a) = (
+            before.and_then(|m| m.get(k)).map(words),
+            after.and_then(|m| m.get(k)).map(words),
+        );
+        if b != a {
+            out.push(ReviewChange {
+                id: 0,
+                library: library.to_string(),
+                file: file.to_string(),
+                kind: ChangeKind::Other,
+                subject: k.clone(),
+                state: state(b.is_some(), a.is_some()),
+                function: None,
+                fields: vec![FieldChange {
+                    field: k.clone(),
+                    before: b,
+                    after: a,
+                }],
+                sources: Vec::new(),
+            });
+        }
+    }
+}
+
+fn state(before: bool, after: bool) -> ChangeState {
+    match (before, after) {
+        (false, _) => ChangeState::Added,
+        (_, false) => ChangeState::Removed,
+        _ => ChangeState::Changed,
+    }
+}
+
+fn entry_change(
+    library: &str,
+    file: &str,
+    l: &List<'_>,
+    was: Option<&Keyed<'_>>,
+    now: Option<&Keyed<'_>>,
+) -> Option<ReviewChange> {
+    let mut parts = [BTreeMap::new(), BTreeMap::new()];
+    let mut sources = [Vec::new(), Vec::new()];
+    for (i, side) in [was, now].iter().enumerate() {
+        if let Some(e) = side {
+            let [p0, p1] = &mut parts;
+            let p = if i == 0 { p0 } else { p1 };
+            let [s0, s1] = &mut sources;
+            let s = if i == 0 { s0 } else { s1 };
+            flat(e.entry, "", p, s);
+        }
+    }
+    if was.map(|e| e.entry) == now.map(|e| e.entry) {
+        return None;
+    }
+    let mut keys: BTreeSet<&String> = parts[0].keys().collect();
+    keys.extend(parts[1].keys());
+    let mut fields: Vec<FieldChange> = keys
+        .into_iter()
+        .filter(|k| parts[0].get(*k) != parts[1].get(*k))
+        .map(|k| FieldChange {
+            field: k.clone(),
+            before: parts[0].get(k).cloned(),
+            after: parts[1].get(k).cloned(),
+        })
+        .collect();
+    // An entry added or removed lists its sources whole; one changed says how they changed.
+    if was.is_some() && now.is_some() && sources[0] != sources[1] {
+        fields.push(FieldChange {
+            field: "sources".into(),
+            before: Some(sources[0].join("; ")),
+            after: Some(sources[1].join("; ")),
+        });
+    }
+    let shown = now.or(was)?;
+    let [s_was, s_now] = sources;
+    Some(ReviewChange {
+        id: 0,
+        library: library.to_string(),
+        file: file.to_string(),
+        kind: l.kind,
+        subject: shown.subject.clone(),
+        state: state(was.is_some(), now.is_some()),
+        function: (l.function)(shown.entry),
+        fields,
+        sources: if now.is_some() { s_now } else { s_was },
+    })
+}
+
+fn str_of<'v>(e: &'v Value, k: &str) -> Option<&'v str> {
+    e.get(k).and_then(Value::as_str)
+}
+
+/// names/<library>.yaml compared: its functions, structures, labels, constant sets, bindings and
+/// objects. `ids`: the library a function's identity is in, where the file is the reference
+/// platform's.
+fn names(
+    library: &str,
+    ids: Option<&str>,
+    addresses: &Addresses,
+    sides: Sides<'_>,
+    out: &mut Vec<ReviewChange>,
+) {
+    let function_key = |e: &Value| {
+        let name = str_of(e, "function")?;
+        let scope: Vec<String> = ["when", "from"]
+            .iter()
+            .filter_map(|k| e.get(*k).map(|v| format!("{k} {}", words(v))))
+            .collect();
+        let subject = if scope.is_empty() {
+            name.to_string()
+        } else {
+            format!("{name} ({})", scope.join(", "))
+        };
+        Some((subject.clone(), subject))
+    };
+    let export = |e: &Value| {
+        Some(FunctionId {
+            library: ids?.to_string(),
+            function: atlas_shared::nid(str_of(e, "function")?),
+        })
+    };
+    let by =
+        |k: &'static str| move |e: &Value| str_of(e, k).map(|s| (s.to_string(), s.to_string()));
+    let label_key = |e: &Value| {
+        let at = str_of(e, "address")?;
+        let name = str_of(e, "name").unwrap_or("");
+        Some((at.to_string(), format!("{name} at {at}")))
+    };
+    let label_function = |e: &Value| {
+        ids?;
+        addresses.function(str_of(e, "address")?)
+    };
+    let binding_key = |e: &Value| {
+        let target: Vec<String> = ["type", "function", "param", "structure", "field"]
+            .iter()
+            .filter_map(|k| e.get(*k).map(words))
+            .collect();
+        let set = str_of(e, "set").unwrap_or("?");
+        let k = format!("{set} -> {}", target.join(" "));
+        Some((k.clone(), k))
+    };
+    let object_key = |e: &Value| {
+        let nid = str_of(e, "nid")?;
+        let lib = str_of(e, "library").unwrap_or("");
+        let name = str_of(e, "name").unwrap_or(nid);
+        Some((format!("{nid} {lib}"), name.to_string()))
+    };
+    let none = |_: &Value| None;
+    let structure_key = by("structure");
+    let set_key = by("set");
+    let lists = [
+        List {
+            key: "functions",
+            kind: ChangeKind::Function,
+            keyed: &function_key,
+            function: &export,
+        },
+        List {
+            key: "structures",
+            kind: ChangeKind::Structure,
+            keyed: &structure_key,
+            function: &none,
+        },
+        List {
+            key: "labels",
+            kind: ChangeKind::InternalFunction,
+            keyed: &label_key,
+            function: &label_function,
+        },
+        List {
+            key: "constants",
+            kind: ChangeKind::ConstantSet,
+            keyed: &set_key,
+            function: &none,
+        },
+        List {
+            key: "bindings",
+            kind: ChangeKind::Binding,
+            keyed: &binding_key,
+            function: &none,
+        },
+        List {
+            key: "objects",
+            kind: ChangeKind::Object,
+            keyed: &object_key,
+            function: &none,
+        },
+    ];
+    compare(library, &lists, sides, out);
+}
+
+/// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
+/// and locals.
+fn annotations(
+    library: &str,
+    addresses: &Addresses,
+    sides: Sides<'_>,
+    out: &mut Vec<ReviewChange>,
+) {
+    let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
+    let function_key = |e: &Value| {
+        let at = str_of(e, "address")?;
+        let name = str_of(e, "name").unwrap_or("");
+        Some((at.to_string(), format!("{name} at {at}")))
+    };
+    let at_function = |e: &Value| addresses.function(str_of(e, "address")?);
+    let local_key = |e: &Value| {
+        let f = str_of(e, "function")?;
+        let storage: Vec<String> = ["register", "at", "stack", "from", "to"]
+            .iter()
+            .filter_map(|k| e.get(*k).map(|v| format!("{k} {}", words(v))))
+            .collect();
+        let name = str_of(e, "name").unwrap_or("");
+        Some((
+            format!("{f} {}", storage.join(" ")),
+            format!("{name} in {f} ({})", storage.join(", ")),
+        ))
+    };
+    let local_function = |e: &Value| addresses.function(str_of(e, "function")?);
+    let none = |_: &Value| None;
+    let lists = [
+        List {
+            key: "structures",
+            kind: ChangeKind::ImageStructure,
+            keyed: &name_key,
+            function: &none,
+        },
+        List {
+            key: "globals",
+            kind: ChangeKind::Global,
+            keyed: &name_key,
+            function: &none,
+        },
+        List {
+            key: "functions",
+            kind: ChangeKind::InternalFunction,
+            keyed: &function_key,
+            function: &at_function,
+        },
+        List {
+            key: "locals",
+            kind: ChangeKind::Local,
+            keyed: &local_key,
+            function: &local_function,
+        },
+    ];
+    compare(library, &lists, sides, out);
+}
+
+/// sets/<name>.list compared: each entry added or removed, with its source.
+fn set(
+    name: &str,
+    file: &str,
+    before: Option<&atlas_choices::sets::Set>,
+    after: Option<&atlas_choices::sets::Set>,
+    out: &mut Vec<ReviewChange>,
+) {
+    let entries = |s: Option<&atlas_choices::sets::Set>| -> BTreeMap<String, String> {
+        s.into_iter()
+            .flat_map(|s| &s.entries)
+            .map(|e| (e.written(), e.source.clone()))
+            .collect()
+    };
+    let (b, a) = (entries(before), entries(after));
+    if b == a && before.is_some() == after.is_some() {
+        return;
+    }
+    let mut keys: BTreeSet<&String> = b.keys().collect();
+    keys.extend(a.keys());
+    let fields = keys
+        .into_iter()
+        .filter(|k| b.get(*k) != a.get(*k))
+        .map(|k| FieldChange {
+            field: format!("entry {k}"),
+            before: b.get(k).cloned(),
+            after: a.get(k).cloned(),
+        })
+        .collect();
+    out.push(ReviewChange {
+        id: 0,
+        library: format!("sets/{name}"),
+        file: file.to_string(),
+        kind: ChangeKind::Set,
+        subject: name.to_string(),
+        state: state(before.is_some(), after.is_some()),
+        function: None,
+        fields,
+        sources: if after.is_some() { a } else { b }
+            .into_iter()
+            .map(|(k, s)| format!("{k}: {s}"))
+            .collect(),
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_read_by_where_it_lies() {
+        assert_eq!(
+            of("names/libSceTiny.yaml"),
+            Some(Of::Names {
+                platform: None,
+                library: "libSceTiny".into()
+            })
+        );
+        assert_eq!(
+            of("annotations/ps4/11.00/libSceTiny.yaml"),
+            Some(Of::Annotations {
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+                library: "libSceTiny".into()
+            })
+        );
+        assert_eq!(
+            of("sets/tiny.list"),
+            Some(Of::Set {
+                name: "tiny".into()
+            })
+        );
+        assert_eq!(
+            measured_library("measured/callers/npxs/libX.json").as_deref(),
+            Some("libX")
+        );
+        // Control: a file of no such directory is no entry's.
+        assert_eq!(of("README.md"), None);
+        assert_eq!(of("names/notes.txt"), None);
+    }
+
+    #[test]
+    fn an_entry_s_parts_and_its_sources_are_said_apart() {
+        let entry = serde_json::json!({
+            "function": "sceFoo",
+            "params": [{"name": "a", "type": "int", "sources": [{"for": ["name"], "kind": "reading", "image": "x.sprx", "at": "0x1"}]}],
+            "see_also": ["open", "close"],
+            "sources": [{"for": ["returns"], "kind": "measurement", "fact": "f"}]
+        });
+        let (mut parts, mut sources) = (BTreeMap::new(), Vec::new());
+        flat(&entry, "", &mut parts, &mut sources);
+        assert_eq!(parts.get("params.0.name").map(String::as_str), Some("a"));
+        assert_eq!(
+            parts.get("see_also").map(String::as_str),
+            Some("open, close")
+        );
+        assert_eq!(sources.len(), 2, "{sources:?}");
+        assert!(
+            sources.contains(&"params.0: name: reading x.sprx 0x1".to_string()),
+            "{sources:?}"
+        );
+        // Control: no source is a part of the entry.
+        assert!(!parts.keys().any(|k| k.contains("sources")), "{parts:?}");
+    }
+
+    #[test]
+    fn a_function_named_is_one_change_with_its_part_before_and_after() {
+        let doc = |name: &str| {
+            let mut m = Map::new();
+            m.insert("library".into(), "libX".into());
+            m.insert(
+                "functions".into(),
+                serde_json::json!([{"function": "sceFoo", "params": [{"name": name, "type": "int"}]}]),
+            );
+            m
+        };
+        let mut out = Vec::new();
+        let (a, b) = (doc("a"), doc("b"));
+        names(
+            "libX",
+            Some("libX"),
+            &Addresses::default(),
+            ("names/libX.yaml", Some(&a), Some(&b)),
+            &mut out,
+        );
+        assert_eq!(out.len(), 1, "{out:?}");
+        let c = &out[0];
+        assert_eq!(
+            (c.kind, c.state, c.subject.as_str()),
+            (ChangeKind::Function, ChangeState::Changed, "sceFoo")
+        );
+        assert_eq!(
+            c.function.as_ref().map(|f| f.function.clone()),
+            Some(atlas_shared::nid("sceFoo"))
+        );
+        assert_eq!(
+            c.fields,
+            vec![FieldChange {
+                field: "params.0.name".into(),
+                before: Some("a".into()),
+                after: Some("b".into())
+            }]
+        );
+        // Control: the same file on both sides changes nothing.
+        let mut same = Vec::new();
+        names(
+            "libX",
+            Some("libX"),
+            &Addresses::default(),
+            ("names/libX.yaml", Some(&a), Some(&a)),
+            &mut same,
+        );
+        assert!(same.is_empty(), "{same:?}");
+    }
+}

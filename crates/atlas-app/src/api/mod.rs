@@ -72,6 +72,8 @@ pub struct App {
     /// What the function view reads of the function last asked about, at the revision it was read
     /// at (ATL-38): its declaration, its step's form and its evidence read it once, not each.
     reads: RefCell<Option<(Revision, FunctionId, std::sync::Arc<function::Reads>)>>,
+    /// The pull request under review, once a review job has finished (ATL-51).
+    review: Option<Box<crate::commands::review::Held>>,
 }
 
 /// What the query names does not exist.
@@ -387,6 +389,7 @@ impl App {
             jobs: jobs::Jobs::default(),
             preview: RefCell::default(),
             reads: RefCell::default(),
+            review: None,
         })
     }
 
@@ -798,7 +801,7 @@ impl App {
     /// The pinned mandoc, and its version as its path names it.
     /// `f` over the live preview, given the session's names as they are now (ATL-17). Nothing
     /// is written.
-    fn with_preview<T>(
+    pub(crate) fn with_preview<T>(
         &self,
         f: impl FnOnce(&mut crate::preview::Preview, &crate::preview::Given) -> T,
     ) -> Result<T, Refusal> {
@@ -830,6 +833,44 @@ impl App {
         };
         let mut preview = self.preview.borrow_mut();
         Ok(f(&mut preview, &given))
+    }
+
+    /// Every contradiction the check finds in `library`'s names (ATL-51): what a save of it is
+    /// refused over ([`crate::Session::check_faults`]), the library made current to read it.
+    pub(crate) fn library_faults(
+        &self,
+        library: &str,
+    ) -> Result<Vec<atlas_choices::names::Fault>, String> {
+        let mut held = self.held.borrow_mut();
+        let wb = held.workbench(library).map_err(|r| r.to_string())?;
+        wb.session.check_faults()
+    }
+
+    /// The review job asked of this project (ATL-51): its pull request, the project's place and
+    /// inputs, and the review cache they name.
+    pub(crate) fn review_ask(&self, pr: &str) -> Result<crate::commands::review::Ask, Refusal> {
+        let held = self.held.borrow();
+        let cache = held.inputs.review_cache.clone().ok_or_else(|| {
+            refused("no review cache: this project was opened with no home to keep reviews under")
+        })?;
+        Ok(crate::commands::review::Ask {
+            pr: pr.to_string(),
+            place: held.place(),
+            inputs: held.inputs.clone(),
+            cache,
+        })
+    }
+
+    /// The pull request under review, or why there is none (ATL-51).
+    pub(crate) fn reviewing(&self) -> Result<&crate::commands::review::Held, Refusal> {
+        self.review.as_deref().ok_or_else(|| {
+            missing("no pull request is under review: File > Review pull request… starts one")
+        })
+    }
+
+    /// A review job's end kept (ATL-51).
+    pub(crate) fn keep_review(&mut self, made: crate::commands::review::Made) {
+        self.review = Some(Box::new(crate::commands::review::Held::new(made)));
     }
 
     /// How many times the list's marks were built, and how many functions decomp read the C of

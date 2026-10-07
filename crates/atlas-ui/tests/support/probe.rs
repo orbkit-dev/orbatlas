@@ -135,6 +135,8 @@ impl Atlas for Probe {
         image_structures(at: Revision, f: &FunctionId) -> Result<atlas_api::ImageStructures, Refusal>;
         image_structure(at: Revision, s: &atlas_api::StructureAt) -> Result<atlas_api::ImageStructure, Refusal>;
         field_type_size(at: Revision, s: &atlas_api::TypeSizeAt) -> Result<Option<u64>, Refusal>;
+        review(at: Revision) -> Result<atlas_api::Review, Refusal>;
+        review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {

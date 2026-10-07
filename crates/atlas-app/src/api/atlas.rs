@@ -894,8 +894,26 @@ impl Atlas for App {
         self.applied(message)
     }
 
+    fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
+        self.at(at)?;
+        Ok(self.reviewing()?.review().clone())
+    }
+
+    fn review_detail(
+        &self,
+        at: Revision,
+        change: usize,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.at(at)?;
+        self.reviewing()?.detail(change).map_err(missing)
+    }
+
     fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.at(start.against)?;
+        if let atlas_api::Job::Review { pr } = &start.job {
+            let ask = self.review_ask(pr)?;
+            return jobs::start_review(&mut self.jobs, &start.job, ask);
+        }
         let unsaved = !self.history.summary().undo.is_empty();
         let place = self.held.borrow().place();
         jobs::start(&mut self.jobs, &start.job, &place, unsaved)
@@ -910,6 +928,11 @@ impl Atlas for App {
         let (staged, message, staging) = self.jobs.take(id)?;
         jobs::apply(&staged, staging.as_deref())
             .map_err(|e| refused(format!("{message}: not applied ({e}); nothing changed")))?;
+        if let jobs::Staged::Review(made) = staged {
+            self.keep_review(*made);
+            self.history.changed();
+            return self.applied(message);
+        }
         let mut held = self.held.borrow_mut();
         held.store_libraries = None;
         match staged {
@@ -932,6 +955,7 @@ impl Atlas for App {
                 }
                 self.history.discarded();
             }
+            jobs::Staged::Review(_) => {}
         }
         self.applied(message)
     }

@@ -51,6 +51,8 @@ pub(crate) enum Staged {
         measured: PathBuf,
         root: PathBuf,
     },
+    /// A pull request reviewed (ATL-51): nothing of the project changes; the session keeps it.
+    Review(Box<crate::commands::review::Made>),
 }
 
 /// One job, as its thread and its watch share it.
@@ -214,7 +216,7 @@ impl Place {
     }
 
     /// The host's paths a job's lines name, as the project shows them.
-    fn shown(&self, staging: &Path) -> Vec<(String, String)> {
+    pub(crate) fn shown(&self, staging: &Path) -> Vec<(String, String)> {
         let mut out = vec![
             (format!("{}/", staging.display()), String::new()),
             (format!("{}/", self.root.display()), String::new()),
@@ -529,6 +531,12 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
             });
             (body, None, Some(staging.clone()))
         }
+        Job::Review { .. } => {
+            return Err(refused(
+                None,
+                "a review is started by the project's session, with its inputs",
+            ))
+        }
         Job::Regenerate => {
             let mut ctx = place.context().map_err(|e| refused(None, e))?;
             let total = in_project::regenerated(&ctx) as u32;
@@ -550,6 +558,39 @@ fn started(jobs: &mut Jobs, job: &Job, place: &Place, unsaved: bool) -> Result<S
         }
     };
     Ok(jobs.spawn(job.clone(), total, staging, shown, body))
+}
+
+/// ATL-51: the review `ask` started on a thread of its own, one job at a time as every job is.
+/// Nothing of the project is written: what it makes is kept for finishing.
+pub(crate) fn start_review(
+    jobs: &mut Jobs,
+    job: &Job,
+    ask: crate::commands::review::Ask,
+) -> Result<Started, Refusal> {
+    if let Some(running) = jobs.running() {
+        return Err(refused(
+            None,
+            format!("{}: one job at a time", running.words()),
+        ));
+    }
+    if let Err(e) = crate::commands::review::git::from(&ask.pr) {
+        return Err(refused(Some("pr"), e));
+    }
+    let shown = ask.place.shown(Path::new("/nonexistent"));
+    let total = crate::commands::review::STEPS;
+    let body: Body = Box::new(move |shared, io| {
+        let mut line = |l: String| io.err(&l);
+        let step = |n: u32| shared.counted(n as usize, total as usize);
+        crate::commands::review::run(&ask, &mut line, &step, &|| shared.cancelled()).map(|made| {
+            let message = format!(
+                "the pull request {} reviewed: {}",
+                made.review.pr,
+                made.review.verdict.words()
+            );
+            (Staged::Review(Box::new(made)), message)
+        })
+    });
+    Ok(jobs.spawn(job.clone(), Some(total), None, shown, body))
 }
 
 /// The Regenerate job's run: measured/ regenerated into `made` (`measure --all`, README.md
@@ -632,6 +673,7 @@ pub(crate) fn apply(staged: &Staged, staging: Option<&Path>) -> Result<(), Strin
             measured,
             root,
         } => swap(made, measured, root),
+        Staged::Review(_) => Ok(()),
     };
     if let Some(dir) = staging {
         let _ = std::fs::remove_dir_all(dir);

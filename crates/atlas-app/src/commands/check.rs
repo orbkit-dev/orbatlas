@@ -325,7 +325,7 @@ fn check_annotations(path: &str, measured: Option<&str>, io: &mut Io<'_>) -> i32
 /// The measurement of the image `annotations/<platform>/<firmware>/<lib>.yaml` is for: the
 /// platform's reference root where its image is of that firmware, else its root at that firmware
 /// (ps4-abi decision-29 §1).
-fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let parts = || -> Option<(PathBuf, String, String, String)> {
         let library = path.file_stem()?.to_str()?.to_string();
         let fw_dir = path.parent()?;

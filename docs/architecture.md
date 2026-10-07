@@ -75,7 +75,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **Answers** are typed. `Refused { field, why }` says which field of a form it is about, so the
   UI puts it there.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
-  regenerated. A job is started against a revision (`start_job`), watched through its `JobWatch`
+  regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
+  job finished; each side is opened as a project of its own, read only, so the check, the
+  generation and the C go through one path). A job is started against a revision (`start_job`), watched through its `JobWatch`
   without asking the project, so a front end reads its progress every frame and can cancel it, and
   then finished (`finish_job`): one that succeeded is applied and bumps the revision; one that failed
   or was cancelled changes nothing. atlas-fake replays recorded jobs line by line

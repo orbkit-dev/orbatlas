@@ -118,6 +118,8 @@ pub struct Inputs {
     pub home: Option<PathBuf>,
     /// Where a measuring job keeps each caller image's sweep (ATL-12); `None` recomputes every one.
     pub sweep_cache: Option<PathBuf>,
+    /// Where a review fetches and lays out a pull request (ATL-51); `None` reviews none.
+    pub review_cache: Option<PathBuf>,
 }
 
 impl Inputs {
@@ -142,6 +144,7 @@ impl Inputs {
             pinned_pages: true,
             home: None,
             sweep_cache: None,
+            review_cache: None,
         }
     }
 }

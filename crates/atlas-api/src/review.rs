@@ -1,0 +1,263 @@
+//! ATL-51: an orbdata pull request reviewed. A review is a job ([`crate::Job::Review`]): the pull
+//! request fetched, its merge base and its head laid out apart from the person's working tree,
+//! what it changes in names/, annotations/ and sets/ read entry by entry, and what it changes
+//! checked here, never run: the check before and after, the headers and the manual pages
+//! generated from each side, measured/ regenerated from the reviewer's store, a console run's
+//! klog and record held to its cut. Whole pull requests only: the verdict is the pull request's,
+//! and the summary is text the person copies, nothing sent anywhere.
+
+use serde::{Deserialize, Serialize};
+
+use crate::FunctionId;
+
+/// The review of a pull request, as the Review view shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Review {
+    /// What was asked: a pull request's number, a branch or a commit, or another clone's path.
+    pub pr: String,
+    /// The pull request's head commit, and the merge base it is held to.
+    pub head: String,
+    pub base: String,
+    pub verdict: Verdict,
+    /// Every check, in the order they ran.
+    pub checks: Vec<ReviewCheck>,
+    /// What it changes, library by library, each entry once.
+    pub changes: Vec<ReviewChange>,
+    /// Every file it changes, as git says it (`A`, `M`, `D`, a rename's `R`).
+    pub files: Vec<ChangedFile>,
+    /// The verdict, the checks and a note per change, as text to copy.
+    pub summary: String,
+}
+
+/// The whole pull request taken or left: nothing in between.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "verdict", rename_all = "snake_case")]
+pub enum Verdict {
+    /// Every check passes.
+    Accept,
+    /// A check fails, or cannot be verified here: each said.
+    Reject { why: Vec<String> },
+}
+
+impl Verdict {
+    pub fn words(&self) -> String {
+        match self {
+            Verdict::Accept => "accept: every check passes".into(),
+            Verdict::Reject { why } => format!("reject: {}", why.join("; ")),
+        }
+    }
+}
+
+/// How a check came out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Pass,
+    Fail,
+    /// What it checks cannot be made again here (a firmware the store lacks): it fails the
+    /// verdict, as a failure does.
+    CannotVerify,
+}
+
+impl Outcome {
+    pub fn words(self) -> &'static str {
+        match self {
+            Outcome::Pass => "pass",
+            Outcome::Fail => "FAIL",
+            Outcome::CannotVerify => "cannot verify",
+        }
+    }
+}
+
+/// One check of the pull request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewCheck {
+    /// Which: `files`, `check`, `generated`, `measured`, `hardware`.
+    pub check: String,
+    pub outcome: Outcome,
+    /// What it found, in a line.
+    pub said: String,
+    /// What it found, each thing on a line of its own.
+    pub lines: Vec<String>,
+}
+
+/// What kind of entry a change is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    /// names/: an export's name and prototype.
+    Function,
+    /// names/: an API structure.
+    Structure,
+    /// names/: a set of constants.
+    ConstantSet,
+    /// names/: a set bound to a parameter, a field or a type.
+    Binding,
+    /// names/: a data object.
+    Object,
+    /// names/ `labels`, annotations/ `functions`: an unexported function.
+    InternalFunction,
+    /// annotations/: a structure of the image.
+    ImageStructure,
+    /// annotations/: a global.
+    Global,
+    /// annotations/: a local of a function.
+    Local,
+    /// sets/: a set of functions.
+    Set,
+    /// A key of a file outside the entries above.
+    Other,
+}
+
+impl ChangeKind {
+    pub fn words(self) -> &'static str {
+        match self {
+            ChangeKind::Function => "function",
+            ChangeKind::Structure => "structure",
+            ChangeKind::ConstantSet => "constant set",
+            ChangeKind::Binding => "binding",
+            ChangeKind::Object => "object",
+            ChangeKind::InternalFunction => "internal function",
+            ChangeKind::ImageStructure => "image structure",
+            ChangeKind::Global => "global",
+            ChangeKind::Local => "local",
+            ChangeKind::Set => "set of functions",
+            ChangeKind::Other => "entry",
+        }
+    }
+}
+
+/// Whether an entry is new, gone or changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeState {
+    Added,
+    Removed,
+    Changed,
+}
+
+impl ChangeState {
+    pub fn words(self) -> &'static str {
+        match self {
+            ChangeState::Added => "added",
+            ChangeState::Removed => "removed",
+            ChangeState::Changed => "changed",
+        }
+    }
+}
+
+/// One entry the pull request changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewChange {
+    /// Its number in the review: what [`crate::Atlas::review_detail`] is asked with.
+    pub id: usize,
+    /// The library its file is of (`ps5/libX` for another platform's names), or the set's name.
+    pub library: String,
+    /// The file, relative to the project.
+    pub file: String,
+    pub kind: ChangeKind,
+    /// The entry: a function's name, a structure's, a global's, `0x…` for an address.
+    pub subject: String,
+    pub state: ChangeState,
+    /// The function it is of, where it is of one: its C, header and manual page are shown.
+    pub function: Option<FunctionId>,
+    /// Each part that differs, before and after.
+    pub fields: Vec<FieldChange>,
+    /// The sources of the entry as the pull request leaves it (as it was, where it is removed).
+    pub sources: Vec<String>,
+}
+
+/// One part of an entry, before and after; `None` where it is not there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldChange {
+    /// `name`, `returns`, `params.0.type`, `fields.8.name`, `ready`, `see_also`.
+    pub field: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// A file the pull request changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangedFile {
+    pub status: String,
+    pub path: String,
+}
+
+/// One change opened: what its function's header, manual page and C are before and after.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewDetail {
+    pub change: usize,
+    /// The library's headers, the lines that differ with some around them.
+    pub header: Vec<DiffLine>,
+    /// The function's manual page (mdoc), likewise.
+    pub manual: Vec<DiffLine>,
+    /// The function's C, decompiled with each side's annotations.
+    pub c_before: Vec<String>,
+    pub c_after: Vec<String>,
+    /// What could not be shown, and why.
+    pub notes: Vec<String>,
+}
+
+/// One line of a difference.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffLine {
+    pub kind: DiffKind,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffKind {
+    /// On both sides.
+    Same,
+    /// Only after.
+    Added,
+    /// Only before.
+    Removed,
+    /// Lines on both sides left out: the text says how many.
+    Skipped,
+}
+
+impl DiffLine {
+    /// The line as a unified diff prints it.
+    pub fn unified(&self) -> String {
+        match self.kind {
+            DiffKind::Same => format!(" {}", self.text),
+            DiffKind::Added => format!("+{}", self.text),
+            DiffKind::Removed => format!("-{}", self.text),
+            DiffKind::Skipped => format!("@@ {}", self.text),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verdict_and_an_outcome_serialise_by_name() {
+        let v = serde_json::to_value(Verdict::Reject {
+            why: vec!["check fails".into()],
+        })
+        .expect("serialises");
+        assert_eq!(v["verdict"], "reject");
+        assert_eq!(
+            serde_json::to_value(Outcome::CannotVerify).expect("serialises"),
+            "cannot_verify"
+        );
+        // Control: a verdict atlas-api does not know is refused, never read as one it does.
+        assert!(serde_json::from_value::<Verdict>(serde_json::json!({"verdict": "half"})).is_err());
+    }
+
+    #[test]
+    fn a_diff_line_prints_as_a_unified_diff() {
+        let l = |kind, text: &str| DiffLine {
+            kind,
+            text: text.into(),
+        };
+        assert_eq!(l(DiffKind::Added, "x").unified(), "+x");
+        assert_eq!(l(DiffKind::Removed, "x").unified(), "-x");
+        // Control: a line on both sides is neither.
+        assert_eq!(l(DiffKind::Same, "x").unified(), " x");
+    }
+}

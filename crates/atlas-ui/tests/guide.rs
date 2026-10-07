@@ -50,6 +50,17 @@ fn stale() -> Fake {
     Fake::new(r)
 }
 
+/// tiny's answers with the project and the jobs of tiny's review project (ATL-51): its pull
+/// requests and their reviews, over views that show tiny.
+fn reviews() -> Fake {
+    let v = Fake::review().recording().clone();
+    let mut r = Fake::tiny().recording().clone();
+    r.recorded_from = v.recorded_from;
+    r.project = v.project;
+    r.jobs = v.jobs;
+    Fake::new(r)
+}
+
 /// A function of tiny's by the name its C or its list shows.
 fn named(name: &str) -> FunctionId {
     let fake = tiny();
@@ -490,6 +501,36 @@ fn s_quit() -> H {
     h
 }
 
+/// `pr` reviewed from File > Review pull request…, its progress closed once it ended.
+fn reviewed(pr: &str) -> H {
+    let mut h = window(reviews(), Some(named("sceTinyTakesPath")));
+    button(&mut h, "File");
+    item(&mut h, "Review pull request…");
+    type_into(&mut h, "pull request", pr);
+    button(&mut h, "Start");
+    for _ in 0..400 {
+        if h.state().jobs.progress().is_some_and(|p| p.state.ended()) {
+            break;
+        }
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    button(&mut h, "Close");
+    h.run_steps(4);
+    h
+}
+
+fn s_review() -> H {
+    reviewed("pr/contradiction")
+}
+
+fn s_review_change() -> H {
+    let mut h = reviewed("pr/name");
+    click(&mut h, "function sceTinyTakesPath (changed)");
+    scroll(&mut h, Tab::Review, 320.0);
+    h
+}
+
 /// How a screenshot is made: the window, brought to what it shows.
 type Make = fn() -> H;
 
@@ -524,6 +565,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("constants", s_constants),
     ("make-set", s_make_set),
     ("name-it", s_name_it),
+    ("review", s_review),
+    ("review-change", s_review_change),
     ("quit", s_quit),
 ];
 

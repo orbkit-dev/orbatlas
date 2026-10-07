@@ -1105,6 +1105,20 @@ impl Atlas for Cached {
         })
     }
 
+    fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
+        self.ask(key!("review"), at, move |a| a.review(at))
+    }
+
+    fn review_detail(
+        &self,
+        at: Revision,
+        change: usize,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.ask(key!("review_detail", change), at, move |a| {
+            a.review_detail(at, change)
+        })
+    }
+
     /// ATL-38: made from a view that is or was last frame shown an answer older than the revision
     /// now, it is made against that answer's revision, and so refused as `Stale`.
     fn command(&mut self, mut command: Command) -> Result<Applied, Refusal> {

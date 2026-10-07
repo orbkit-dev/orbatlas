@@ -526,7 +526,7 @@ fn the_view_menu_reopens_every_tab_the_layout_lacks_in_a_sensible_node() {
         .into_iter()
         .filter(|t| default_layout().find_tab(t).is_none())
         .collect();
-    assert_eq!(missing, vec![Tab::Header]);
+    assert_eq!(missing, vec![Tab::Header, Tab::Review]);
     // The focus on the functions' node: the header still opens beside the C, not there.
     let functions = h.state().dock.find_tab(&Tab::Functions).expect("functions");
     h.state_mut()

@@ -27,6 +27,10 @@ pub enum Form {
         library: String,
         firmware: String,
     },
+    /// File > Review pull request… (ATL-51).
+    Review {
+        pr: String,
+    },
 }
 
 impl Form {
@@ -52,11 +56,16 @@ impl Form {
         }
     }
 
+    pub fn review() -> Form {
+        Form::Review { pr: String::new() }
+    }
+
     fn title(&self) -> &'static str {
         match self {
             Form::AddFirmware { .. } => "Add firmware",
             Form::AddTitle { .. } => "Add title",
             Form::Measure { .. } => "Measure a library",
+            Form::Review { .. } => "Review a pull request",
         }
     }
 
@@ -81,6 +90,9 @@ impl Form {
                 library: library.trim().into(),
                 firmware: opt(firmware),
             },
+            Form::Review { pr } => Job::Review {
+                pr: pr.trim().into(),
+            },
         }
     }
 }
@@ -99,6 +111,8 @@ pub struct JobsView {
     /// A refusal of the form and the field it is about.
     pub refusal: Option<(Option<String>, String)>,
     running: Option<Running>,
+    /// A review job finished (ATL-51): the window shows the Review view, once.
+    pub reviewed: bool,
 }
 
 impl JobsView {
@@ -239,6 +253,23 @@ impl JobsView {
                             "CUSA03173, or npxs (else param.sfo's)",
                         );
                     }
+                    Form::Review { pr } => {
+                        ui.label(
+                            RichText::new(
+                                "fetched apart from the working tree, read and checked here, \
+                                 never run; nothing is sent",
+                            )
+                            .size(t.small)
+                            .color(t.muted),
+                        );
+                        field(
+                            ui,
+                            "pull request",
+                            "pr",
+                            pr,
+                            "a number, a branch or commit, or a clone's path",
+                        );
+                    }
                     Form::Measure { library, firmware } => {
                         ui.label(
                             RichText::new(
@@ -296,6 +327,9 @@ impl JobsView {
                 Ok(a) => a.message.clone(),
                 Err(r) => r.to_string(),
             });
+            if finished.is_ok() && matches!(run.last.job, Job::Review { .. }) {
+                self.reviewed = true;
+            }
             run.finished = Some(finished.map(|a| a.message).map_err(|r| r.to_string()));
         }
         if !run.last.state.ended() {

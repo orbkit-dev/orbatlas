@@ -113,10 +113,12 @@ pub enum Tab {
     Project,
     /// The library's headers as generated now (ATL-17).
     Header,
+    /// The pull request under review (ATL-51).
+    Review,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 11] = [
+    pub const ALL: [Tab; 12] = [
         Tab::Functions,
         Tab::Steps,
         Tab::Code,
@@ -128,6 +130,7 @@ impl Tab {
         Tab::Freebsd,
         Tab::Project,
         Tab::Header,
+        Tab::Review,
     ];
 
     /// The id the cache knows the view by while it is drawn (ATL-38).
@@ -148,6 +151,7 @@ impl Tab {
             Tab::Freebsd => "FreeBSD's page",
             Tab::Project => "Project",
             Tab::Header => "Header",
+            Tab::Review => "Review",
         }
     }
 
@@ -165,6 +169,7 @@ impl Tab {
             Tab::Freebsd => "view.freebsd",
             Tab::Project => "view.project",
             Tab::Header => "view.header-file",
+            Tab::Review => "view.review",
         }
     }
 }
@@ -253,6 +258,10 @@ pub struct AtlasUi {
     /// The long jobs' forms and progress (ATL-12).
     pub jobs: JobsView,
     pub header: views::header::HeaderView,
+    /// The pull request under review (ATL-51).
+    pub review: views::review::ReviewView,
+    /// A pull request the command line asked to review (`--review`): started on the first frame.
+    pub review_given: Option<String>,
     /// What opens the browser's preview, where the window has one (ATL-17).
     pub previewer: Option<Box<dyn Previewer>>,
     /// Where another thread asks the project, where it is asked on a worker.
@@ -374,6 +383,8 @@ impl AtlasUi {
             project: ProjectView::default(),
             jobs: JobsView::default(),
             header: views::header::HeaderView::default(),
+            review: views::review::ReviewView::default(),
+            review_given: None,
             previewer: None,
             asker,
             views,
@@ -501,6 +512,7 @@ impl AtlasUi {
             }
             "view.palette" => self.palette.show(),
             "file.quit" => self.quit.ask(quit::Leave::Quit),
+            "file.review" => self.jobs.ask(Form::review()),
             "store.add-firmware" => self.jobs.ask(Form::add_firmware()),
             "store.add-title" => self.jobs.ask(Form::add_title()),
             "library.measure" => {
@@ -824,7 +836,13 @@ impl AtlasUi {
                     });
                 });
             });
+        // ATL-51: `orbatlas --review <pr>` starts its review once the window is up.
+        if let Some(pr) = self.review_given.take() {
+            let job = atlas_api::Job::Review { pr };
+            self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
+        }
         let mut action = None;
+        let mut review_action = None;
         let mut viewer = Viewer {
             atlas: self.atlas.as_mut(),
             theme: &t,
@@ -840,6 +858,8 @@ impl AtlasUi {
             freebsd: &mut self.freebsd,
             project: &mut self.project,
             header: &mut self.header,
+            review: &mut self.review,
+            review_action: &mut review_action,
             recent: &self.recent,
             action: &mut action,
             status: &mut self.status,
@@ -885,6 +905,9 @@ impl AtlasUi {
         if let Some(library) = self.functions.open.take() {
             self.opening = Some(library);
         }
+        if review_action == Some(views::review::ReviewAction::Ask) {
+            self.jobs.ask(Form::review());
+        }
         // ATL-42: Edit structure on a type card, or Name it: the Structures view, at it.
         if std::mem::take(&mut self.sel.show_structures) {
             self.show_tab(Tab::Structures);
@@ -909,6 +932,11 @@ impl AtlasUi {
         }
         self.jobs
             .ui(&ctx, &t, self.atlas.as_mut(), &mut self.status);
+        // ATL-51: a review finished is shown.
+        if std::mem::take(&mut self.jobs.reviewed) {
+            self.show_tab(Tab::Review);
+            ctx.request_repaint();
+        }
         if let Some(v) = &self.views {
             v.drawn();
         }
@@ -1091,6 +1119,8 @@ struct Viewer<'a> {
     freebsd: &'a mut ManualView,
     project: &'a mut ProjectView,
     header: &'a mut views::header::HeaderView,
+    review: &'a mut views::review::ReviewView,
+    review_action: &'a mut Option<views::review::ReviewAction>,
     recent: &'a [String],
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
@@ -1157,6 +1187,9 @@ impl Viewer<'_> {
                 Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
                 Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
                 Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
+                Tab::Review => {
+                    *self.review_action = self.review.ui(ui, t, self.atlas, self.status);
+                }
                 Tab::Project => {
                     *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
                 }
@@ -1394,15 +1427,17 @@ pub fn icon() -> Result<egui::IconData, String> {
 
 /// The desktop window over `atlas`, its layout restored from the last run.
 pub fn run(atlas: Box<dyn Atlas>) -> eframe::Result {
-    run_with(atlas, None, None)
+    run_with(atlas, None, None, None)
 }
 
-/// As [`run`], with what opens the browser's preview (ATL-17) and the library the command line
-/// opened, which wins over the place the viewer left the project at (ATL-41).
+/// As [`run`], with what opens the browser's preview (ATL-17), the library the command line
+/// opened, which wins over the place the viewer left the project at (ATL-41), and the pull request
+/// it asked to review (ATL-51).
 pub fn run_with(
     atlas: Box<dyn Atlas>,
     previewer: Option<Box<dyn Previewer>>,
     library: Option<String>,
+    review: Option<String>,
 ) -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1440.0, 900.0])
@@ -1435,6 +1470,7 @@ pub fn run_with(
                 Err(e) => app.status = Some(format!("the key map was not read: {e}")),
             }
             app.library_given = library;
+            app.review_given = review;
             if let Some(storage) = cc.storage {
                 app.restore_from(storage);
             }

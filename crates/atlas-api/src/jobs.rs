@@ -36,11 +36,21 @@ pub enum Job {
     /// only when the whole run succeeds, and this orbatlas's measuring digest recorded in
     /// orbatlas.toml.
     Regenerate,
+    /// File > Review pull request… (ATL-51): an orbdata pull request (its number, a branch or a
+    /// commit of the project's repository, or another clone's path) fetched apart from the
+    /// working tree, read and checked here, never run. Nothing of the project changes.
+    Review { pr: String },
 }
 
 impl Job {
     /// Every kind of job, by [`Job::kind`]: what a recording answers one of each.
-    pub const KINDS: [&'static str; 4] = ["add_firmware", "add_title", "measure", "regenerate"];
+    pub const KINDS: [&'static str; 5] = [
+        "add_firmware",
+        "add_title",
+        "measure",
+        "regenerate",
+        "review",
+    ];
 
     pub fn kind(&self) -> &'static str {
         match self {
@@ -48,6 +58,7 @@ impl Job {
             Job::AddTitle { .. } => "add_title",
             Job::Measure { .. } => "measure",
             Job::Regenerate => "regenerate",
+            Job::Review { .. } => "review",
         }
     }
 
@@ -67,6 +78,7 @@ impl Job {
             } => format!("measuring {library} at firmware {fw}"),
             Job::Measure { library, .. } => format!("measuring {library}"),
             Job::Regenerate => "regenerating measured/".into(),
+            Job::Review { pr } => format!("reviewing the pull request {pr}"),
         }
     }
 }
@@ -168,6 +180,7 @@ mod tests {
                 firmware: None,
             },
             Job::Regenerate,
+            Job::Review { pr: "7".into() },
         ];
         for j in &jobs {
             let v = serde_json::to_value(j).expect("serialises");

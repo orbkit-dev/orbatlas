@@ -165,6 +165,7 @@ pub fn open(
         hints: hints.filter(|h| h.is_dir()),
         home: home.map(Path::to_path_buf),
         sweep_cache: Some(super::measure::sweep_cache(None, home)),
+        review_cache: home.map(|h| h.join(crate::commands::review::CACHE)),
         ..Inputs::new(root, store.root.join("ps4").join("firmware"), settings)
     };
     let shown = canonical.display().to_string();

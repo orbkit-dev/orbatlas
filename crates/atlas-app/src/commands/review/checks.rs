@@ -1,0 +1,694 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What a review checks (ATL-51), each over the two sides of the pull request by the code the
+//! commands run, never by anything of the pull request's:
+//!
+//! - `files`: what it changes, and nothing written that is not a plain file;
+//! - `check`: the check before and after, over every library it changes (each side's session, the
+//!   save's own check), annotations/ held to its image and sets/ resolved: a contradiction it adds;
+//! - `generated`: the headers and the manual pages generated from each side (the live preview's
+//!   path, `atlas-cli generate` and `manuals` byte for byte), compared;
+//! - `measured`: a measured/ it changes regenerated from the reviewer's store (`measure --all
+//!   --check` over the head), a firmware the store lacks cannot be verified;
+//! - `hardware`: a console run it adds: its klog and record, each its own mask of the user id
+//!   (decision-14), and measured/hardware what `ingest-klog` gives the runs.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use atlas_api::{ChangedFile, Outcome, ReviewCheck};
+
+use crate::api::App;
+use crate::commands::in_project::{self, Ran};
+use crate::commands::jobs::Place;
+use crate::commands::Io;
+
+fn check(name: &str, outcome: Outcome, said: impl Into<String>, lines: Vec<String>) -> ReviewCheck {
+    ReviewCheck {
+        check: name.to_string(),
+        outcome,
+        said: said.into(),
+        lines,
+    }
+}
+
+/// `files`: every file the pull request changes, as git says it; one git says is a symbolic link
+/// or a submodule, and one the review did not write, fail.
+pub(crate) fn files(files: &[ChangedFile], refused: &[String]) -> ReviewCheck {
+    let mut lines: Vec<String> = files
+        .iter()
+        .map(|f| format!("{} {}", f.status, f.path))
+        .collect();
+    let bad: Vec<&ChangedFile> = files.iter().filter(|f| f.status.contains('(')).collect();
+    lines.extend(refused.iter().cloned());
+    if !bad.is_empty() || !refused.is_empty() {
+        return check(
+            "files",
+            Outcome::Fail,
+            format!(
+                "{} file(s) changed, {} not a plain file: data is plain files",
+                files.len(),
+                bad.len() + refused.len()
+            ),
+            lines,
+        );
+    }
+    check(
+        "files",
+        Outcome::Pass,
+        format!("{} file(s) changed, each a plain file", files.len()),
+        lines,
+    )
+}
+
+/// What a side's check says of the libraries, annotations files and sets given, each fault as
+/// `<file>: <at>: <code>: <message>`, keyed without its `at` (an entry added above another moves
+/// it).
+fn faults(
+    side: &App,
+    root: &Path,
+    libraries: &BTreeSet<String>,
+    files: &[ChangedFile],
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut put = |file: &str, at: &str, code: &str, message: &str| {
+        out.push((
+            format!("{file}: {code}: {message}"),
+            format!("{file}: {at}: {code}: {message}"),
+        ));
+    };
+    for lib in libraries {
+        let file = format!("names/{lib}.yaml");
+        if !root.join(&file).is_file() {
+            continue;
+        }
+        if !root.join(format!("measured/{lib}.json")).is_file() {
+            put(
+                &file,
+                "library",
+                "unmeasured",
+                "no measured/ file is of this library",
+            );
+            continue;
+        }
+        match side.library_faults(lib) {
+            Ok(faults) => {
+                for f in faults {
+                    put(&file, &f.at, f.code, &f.message);
+                }
+            }
+            Err(e) => put(&file, "", "unchecked", &format!("check could not say: {e}")),
+        }
+    }
+    for f in files {
+        let path = root.join(&f.path);
+        if !path.is_file() {
+            continue;
+        }
+        if f.path.starts_with("annotations/") && f.path.ends_with(".yaml") {
+            let read = std::fs::read_to_string(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|t| atlas_choices::annotations::read(&t).map_err(|e| e.to_string()));
+            let doc = match read {
+                Ok(d) => d,
+                Err(e) => {
+                    put(&f.path, "", "unreadable", &e);
+                    continue;
+                }
+            };
+            let measured = crate::commands::check::measured_of_annotations(&path).and_then(|m| {
+                std::fs::read_to_string(&m)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            });
+            match measured {
+                Ok(m) => {
+                    for x in atlas_choices::annotations::check(&doc, Some(&m)).faults {
+                        put(&f.path, &x.at, x.code, &x.message);
+                    }
+                }
+                Err(e) => put(&f.path, "", "unmeasured", &e),
+            }
+        } else if let Some(name) = f
+            .path
+            .strip_prefix("sets/")
+            .and_then(|n| n.strip_suffix(".list"))
+        {
+            if let Err(e) = crate::launch::set(root, &root.join("sets"), name) {
+                for line in e.lines() {
+                    put(&f.path, "", "set", line);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `check`: each fault the head's check finds and the base's does not, over every library,
+/// annotations file and set the pull request changes; and every head file that does not read.
+pub(crate) fn contradictions(
+    base: (&App, &Path),
+    head: (&App, &Path),
+    libraries: &BTreeSet<String>,
+    files: &[ChangedFile],
+    unreadable: &[String],
+) -> ReviewCheck {
+    let before = faults(base.0, base.1, libraries, files);
+    let after = faults(head.0, head.1, libraries, files);
+    let mut was: BTreeMap<&str, usize> = BTreeMap::new();
+    for (k, _) in &before {
+        *was.entry(k.as_str()).or_default() += 1;
+    }
+    let mut new = Vec::new();
+    for (k, shown) in &after {
+        match was.get_mut(k.as_str()) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => new.push(shown.clone()),
+        }
+    }
+    let mut now: BTreeMap<&str, usize> = BTreeMap::new();
+    for (k, _) in &after {
+        *now.entry(k.as_str()).or_default() += 1;
+    }
+    let mut fixed = Vec::new();
+    for (k, shown) in &before {
+        match now.get_mut(k.as_str()) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => fixed.push(shown.clone()),
+        }
+    }
+    let mut lines: Vec<String> = unreadable
+        .iter()
+        .map(|u| format!("unreadable: {u}"))
+        .collect();
+    lines.extend(new.iter().map(|n| format!("new: {n}")));
+    lines.extend(fixed.iter().map(|n| format!("gone: {n}")));
+    let checked = if libraries.is_empty() {
+        "no library".to_string()
+    } else {
+        libraries.iter().cloned().collect::<Vec<_>>().join(", ")
+    };
+    lines.push(format!("checked: {checked}, the libraries it changes"));
+    if !new.is_empty() || !unreadable.is_empty() {
+        return check(
+            "check",
+            Outcome::Fail,
+            format!(
+                "{} new contradiction(s), {} file(s) that do not read",
+                new.len(),
+                unreadable.len()
+            ),
+            lines,
+        );
+    }
+    check(
+        "check",
+        Outcome::Pass,
+        format!(
+            "no new contradiction ({} before, {} after)",
+            before.len(),
+            after.len()
+        ),
+        lines,
+    )
+}
+
+/// What a side generates: every header file and manual page by its path, and what the generator
+/// refuses, by library.
+pub(crate) struct Outputs {
+    pub files: BTreeMap<String, String>,
+    pub refused: BTreeMap<String, String>,
+}
+
+/// Every library's headers and manual pages generated from `side`, as the live preview generates
+/// them (ATL-17), unsaved edits none.
+pub(crate) fn outputs(side: &App) -> Result<Outputs, String> {
+    let made = side
+        .with_preview(|p, g| -> Result<Outputs, String> {
+            let mut files = BTreeMap::new();
+            let mut refused = BTreeMap::new();
+            for lib in p.libraries(g)? {
+                match p.headers(g, &lib) {
+                    Ok(h) => {
+                        for (name, text) in h {
+                            files.insert(format!("include/orbis/{name}"), text);
+                        }
+                    }
+                    Err(e) => {
+                        refused.insert(lib.clone(), format!("headers: {e}"));
+                        continue;
+                    }
+                }
+                match p.manuals(g, &lib) {
+                    Ok(pages) => {
+                        for m in pages {
+                            files.insert(
+                                format!("{}/man3/{}.3", atlas_generate::manuals::DIR, m.name),
+                                m.text,
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        refused.insert(lib.clone(), format!("manual pages: {e}"));
+                    }
+                }
+            }
+            Ok(Outputs { files, refused })
+        })
+        .map_err(|r| r.to_string())?;
+    made
+}
+
+/// `generated`: include/ and man/ as each side generates them, file by file; the generator
+/// refusing the head where it took the base fails.
+pub(crate) fn generated(
+    base: &Result<Outputs, String>,
+    head: &Result<Outputs, String>,
+) -> ReviewCheck {
+    let (b, h) = match (base, head) {
+        (_, Err(e)) => {
+            return check(
+                "generated",
+                Outcome::Fail,
+                "the pull request's side generates nothing",
+                vec![e.clone()],
+            )
+        }
+        (Err(e), Ok(h)) => {
+            let lines = vec![format!("the base generates nothing: {e}")];
+            return check(
+                "generated",
+                if h.refused.is_empty() {
+                    Outcome::Pass
+                } else {
+                    Outcome::Fail
+                },
+                format!("{} file(s) generated from the pull request", h.files.len()),
+                lines,
+            );
+        }
+        (Ok(b), Ok(h)) => (b, h),
+    };
+    let mut lines = Vec::new();
+    let mut names: BTreeSet<&String> = b.files.keys().collect();
+    names.extend(h.files.keys());
+    let (mut added, mut removed, mut changed) = (0, 0, 0);
+    for n in names {
+        match (b.files.get(n), h.files.get(n)) {
+            (None, Some(t)) => {
+                added += 1;
+                lines.push(format!("{n}: new, {} line(s)", t.lines().count()));
+            }
+            (Some(_), None) => {
+                removed += 1;
+                lines.push(format!("{n}: no longer generated"));
+            }
+            (Some(x), Some(y)) if x != y => {
+                changed += 1;
+                let (plus, minus) = super::lines::counted(&super::lines::diff(x, y, 0));
+                lines.push(format!("{n}: {plus} line(s) added, {minus} removed"));
+            }
+            _ => {}
+        }
+    }
+    let mut refused = 0;
+    for (lib, why) in &h.refused {
+        if b.refused.get(lib) != Some(why) {
+            refused += 1;
+            lines.push(format!("refused: {lib}: {why}"));
+        }
+    }
+    let said = format!(
+        "{changed} file(s) of include/ and man/ changed, {added} new, {removed} no longer generated"
+    );
+    if refused > 0 {
+        return check(
+            "generated",
+            Outcome::Fail,
+            format!("the generator refuses {refused} library(ies) of the pull request; {said}"),
+            lines,
+        );
+    }
+    check("generated", Outcome::Pass, said, lines)
+}
+
+/// Whether `path` is measured/'s console part: `hardware/` and `firmware/<fw>/hardware/`, which
+/// `ingest-klog` gives and the `hardware` check holds.
+fn console_part(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("measured/") else {
+        return false;
+    };
+    rest.starts_with("hardware/")
+        || rest
+            .strip_prefix("firmware/")
+            .and_then(|r| r.split_once('/'))
+            .is_some_and(|(_, r)| r.starts_with("hardware/"))
+}
+
+/// A writer that keeps each line, and tells `also` it.
+struct Kept<'a> {
+    lines: Vec<String>,
+    buf: Vec<u8>,
+    also: &'a mut dyn FnMut(String),
+}
+
+impl Kept<'_> {
+    fn push(&mut self, raw: &[u8]) {
+        let line = String::from_utf8_lossy(raw).trim_end().to_string();
+        (self.also)(line.clone());
+        self.lines.push(line);
+    }
+}
+
+impl std::io::Write for Kept<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(bytes);
+        while let Some(i) = self.buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.buf.drain(..=i).collect();
+            self.push(&line);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `measured`: a static measured/ the pull request changes regenerated from the reviewer's store
+/// over the head (`measure --all --check`), byte for byte; what the store lacks cannot be
+/// verified here, and fails the verdict as a difference does.
+pub(crate) fn measured(
+    files: &[ChangedFile],
+    head: &Path,
+    place: &Place,
+    cancelled: &dyn Fn() -> bool,
+    line: &mut dyn FnMut(String),
+) -> ReviewCheck {
+    let changed: Vec<&ChangedFile> = files
+        .iter()
+        .filter(|f| f.path.starts_with("measured/") && !console_part(&f.path))
+        .collect();
+    if changed.is_empty() {
+        return check(
+            "measured",
+            Outcome::Pass,
+            "measured/ is not changed, but for what the console's runs give",
+            Vec::new(),
+        );
+    }
+    let mut lines: Vec<String> = changed
+        .iter()
+        .map(|f| format!("{} {}", f.status, f.path))
+        .collect();
+    let at = Place {
+        root: head.to_path_buf(),
+        store: place.store.clone(),
+        home: place.home.clone(),
+        sweep: place.sweep.clone(),
+    };
+    let mut ctx = match at.context() {
+        Ok(c) => c,
+        Err(e) => {
+            lines.push(e);
+            return check(
+                "measured",
+                Outcome::CannotVerify,
+                "measured/ cannot be made again here (fails by default)",
+                lines,
+            );
+        }
+    };
+    let digest = atlas_measure::ingest::MEASURING_DIGEST;
+    if ctx.project.file.orbatlas.measuring_digest != digest {
+        lines.push(format!(
+            "orbatlas.toml says measured/ was made with the measuring digest {}; this orbatlas \
+             measures with {digest}",
+            ctx.project.file.orbatlas.measuring_digest
+        ));
+        return check(
+            "measured",
+            Outcome::CannotVerify,
+            "measured/ was made by other measuring code: cannot verify here (fails by default)",
+            lines,
+        );
+    }
+    let measured = ctx.measured();
+    let mut out = Kept {
+        lines: Vec::new(),
+        buf: Vec::new(),
+        also: line,
+    };
+    let mut sink = Vec::new();
+    let ran = {
+        let mut io = Io {
+            out: &mut sink,
+            err: &mut out,
+        };
+        in_project::all_into(&mut ctx, &measured, &measured, true, cancelled, &mut io)
+    };
+    let shown = format!("{}/", head.display());
+    let said: Vec<String> = out
+        .lines
+        .iter()
+        .map(|l| l.replace(&shown, ""))
+        .filter(|l| !l.starts_with("note: ") && !l.ends_with("difference(s) or failure(s)"))
+        .collect();
+    match ran {
+        Ran::Cancelled => check("measured", Outcome::CannotVerify, "cancelled", lines),
+        Ran::Done(0) => check(
+            "measured",
+            Outcome::Pass,
+            format!(
+                "{} file(s) of measured/ changed, each what the reviewer's store gives",
+                changed.len()
+            ),
+            lines,
+        ),
+        Ran::Done(_) => {
+            let lacking = |l: &String| l.contains("holds no");
+            let cannot = !said.is_empty() && said.iter().all(lacking);
+            lines.extend(said);
+            if cannot {
+                check(
+                    "measured",
+                    Outcome::CannotVerify,
+                    "the reviewer's store lacks what measured/ is made from: cannot verify (fails \
+                     by default)",
+                    lines,
+                )
+            } else {
+                check(
+                    "measured",
+                    Outcome::Fail,
+                    "measured/ is not what the reviewer's store gives: it does not reproduce",
+                    lines,
+                )
+            }
+        }
+    }
+}
+
+/// `hardware`: each console run the pull request adds or changes under hardware/: its klog with
+/// its record, neither holding a user id unmasked (decision-14), and measured/hardware what
+/// `ingest-klog` gives the head's runs. The raw capture is the owner's and never published, so a
+/// klog is held to the cut's rule here, never to its capture.
+pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
+    let runs: BTreeSet<String> = files
+        .iter()
+        .filter_map(|f| f.path.strip_prefix("hardware/"))
+        .filter_map(|p| {
+            p.strip_suffix(".klog")
+                .or_else(|| p.strip_suffix(".json"))
+                .map(str::to_string)
+        })
+        .collect();
+    let derived = files.iter().any(|f| console_part(&f.path));
+    if runs.is_empty() && !derived {
+        return check(
+            "hardware",
+            Outcome::Pass,
+            "no console run is added or changed",
+            Vec::new(),
+        );
+    }
+    let mut lines = Vec::new();
+    let mut bad = 0;
+    for run in &runs {
+        let (klog, record) = (
+            head.join(format!("hardware/{run}.klog")),
+            head.join(format!("hardware/{run}.json")),
+        );
+        match (klog.is_file(), record.is_file()) {
+            (false, false) => {
+                lines.push(format!("{run}: removed"));
+                continue;
+            }
+            (true, false) => {
+                bad += 1;
+                lines.push(format!("{run}: a klog without its record ({run}.json)"));
+                continue;
+            }
+            (false, true) => {
+                bad += 1;
+                lines.push(format!("{run}: a record without its klog ({run}.klog)"));
+                continue;
+            }
+            (true, true) => {}
+        }
+        let record_text = std::fs::read_to_string(&record).unwrap_or_default();
+        let doc: serde_json::Value = match serde_json::from_str(&record_text) {
+            Ok(d) => d,
+            Err(e) => {
+                bad += 1;
+                lines.push(format!("{run}.json: not JSON: {e}"));
+                continue;
+            }
+        };
+        if atlas_format::hardware::holds_user_id(&record_text) {
+            bad += 1;
+            lines.push(format!(
+                "{run}.json holds a user id unmasked: the cut writes it as {} (decision-14)",
+                atlas_format::hardware::USER_TOKEN
+            ));
+        }
+        let text = std::fs::read_to_string(&klog).unwrap_or_default();
+        let masked = atlas_measure::hardware::mask_user_ids(
+            &text,
+            &atlas_measure::hardware::user_id_tags(&doc),
+        );
+        if masked != text {
+            bad += 1;
+            let first = text
+                .lines()
+                .zip(masked.lines())
+                .position(|(a, b)| a != b)
+                .map_or(0, |i| i + 1);
+            lines.push(format!(
+                "{run}.klog holds a user id unmasked (line {first}): the cut masks it as {} \
+                 (decision-14, docs/klog-cut.md)",
+                atlas_format::hardware::USER_TOKEN
+            ));
+        } else {
+            lines.push(format!("{run}.klog: no user id unmasked"));
+        }
+        let raw = doc["raw_capture"]["file"]
+            .as_str()
+            .unwrap_or("its raw capture");
+        lines.push(format!(
+            "{run}: {raw} is the owner's capture, not public and not in the pull request: the \
+             klog is held to the cut's rule, not to the capture"
+        ));
+    }
+    // measured/hardware is what ingest-klog gives the head's runs, byte for byte.
+    let given =
+        crate::commands::klog::given(&head.join("hardware"), &head.join("external/ps4libdoc"));
+    match given {
+        Err(e) => {
+            bad += 1;
+            lines.push(format!("ingest-klog refuses the runs: {e}"));
+        }
+        Ok(given) => {
+            let mut there = BTreeSet::new();
+            for (dir, under) in hardware_dirs(head) {
+                for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                    let name = f.file_name().to_string_lossy().into_owned();
+                    if name.ends_with(".json") {
+                        there.insert(format!("{under}/{name}"));
+                    }
+                }
+            }
+            for g in &given {
+                there.remove(&g.rel);
+                for f in &g.faults {
+                    bad += 1;
+                    lines.push(format!("measured/{}: {f}", g.rel));
+                }
+                let now = std::fs::read_to_string(head.join("measured").join(&g.rel)).ok();
+                match now {
+                    Some(t) if t == g.text => {}
+                    Some(_) => {
+                        bad += 1;
+                        lines.push(format!(
+                            "measured/{}: not what ingest-klog gives the runs",
+                            g.rel
+                        ));
+                    }
+                    None => {
+                        bad += 1;
+                        lines.push(format!("measured/{}: missing; ingest-klog gives it", g.rel));
+                    }
+                }
+            }
+            for stale in there {
+                bad += 1;
+                lines.push(format!("measured/{stale}: no run gives it"));
+            }
+        }
+    }
+    if bad > 0 {
+        return check(
+            "hardware",
+            Outcome::Fail,
+            format!("{bad} problem(s) with the console's runs"),
+            lines,
+        );
+    }
+    check(
+        "hardware",
+        Outcome::Pass,
+        format!(
+            "{} run(s) added or changed, masked, and measured/hardware what ingest-klog gives",
+            runs.len()
+        ),
+        lines,
+    )
+}
+
+/// measured/hardware and each measured/firmware/<fw>/hardware of a side, with its path below
+/// measured/.
+fn hardware_dirs(side: &Path) -> Vec<(std::path::PathBuf, String)> {
+    let measured = side.join("measured");
+    let mut out = vec![(measured.join("hardware"), "hardware".to_string())];
+    for fw in atlas_format::roots::firmware_dirs(&measured) {
+        out.push((
+            measured.join("firmware").join(&fw).join("hardware"),
+            format!("firmware/{fw}/hardware"),
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn measured_s_console_part_is_told_from_the_rest() {
+        assert!(console_part("measured/hardware/libX.json"));
+        assert!(console_part("measured/firmware/9.00/hardware/libX.json"));
+        // Control: a library's own file, and another firmware's, are measured/'s static part.
+        assert!(!console_part("measured/libX.json"));
+        assert!(!console_part("measured/firmware/9.00/libX.json"));
+        assert!(!console_part("hardware/run.klog"));
+    }
+
+    #[test]
+    fn a_link_or_a_submodule_fails_the_files_check() {
+        let f = |status: &str| ChangedFile {
+            status: status.into(),
+            path: "names/x.yaml".into(),
+        };
+        assert_eq!(files(&[f("M")], &[]).outcome, Outcome::Pass);
+        // Control: the same file as a symbolic link fails.
+        assert_eq!(
+            files(&[f("M (a symbolic link)")], &[]).outcome,
+            Outcome::Fail
+        );
+        assert_eq!(
+            files(&[f("M")], &["x: a submodule".into()]).outcome,
+            Outcome::Fail
+        );
+    }
+}
