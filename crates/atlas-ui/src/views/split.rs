@@ -1,7 +1,7 @@
-//! ATL-45, the split panel: under the C, a local's definitions with their uses (a register's), or a
-//! stack slot's ranges with their address spans and inferred types, all read from the
-//! instructions; the person names each (several may share a name: one variable), and Apply writes
-//! the split in one edit, one undo step.
+//! ATL-45, the split panel, a window since ATL-49 (the token menu's Split… opens it): a local's
+//! definitions with their uses (a register's), or a stack slot's ranges with their address spans
+//! and inferred types, all read from the instructions; the person names each (several may share a
+//! name: one variable), and Apply writes the split in one edit, one undo step.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use atlas_api::{
     Atlas, Command, Edit, FormFor, LocalId, Part, Refusal, Revision, SplitPanel, SplitPart, Storage,
 };
 
-use crate::components::SourceChoice;
+use crate::components::{window, SourceChoice};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -113,74 +113,75 @@ impl SplitView {
         }
     }
 
-    /// The panel drawn under the C: the local's answer at `rev`, its rows, the source, Apply.
+    /// The split window (ATL-49), opened by the token menu's Split…: the local's answer at `rev`,
+    /// its rows, the source, Apply. Esc, its ✕ and Apply close it.
     pub fn ui(
         &mut self,
-        ui: &mut Ui,
+        ctx: &egui::Context,
         t: &Theme,
         atlas: &mut dyn Atlas,
         rev: Revision,
         line: Option<&LineAt>,
     ) -> Done {
         let (answer, at) = crate::cache::answered(rev, || atlas.split_panel(rev, &self.local));
-        let mut done = Done::None;
-        ui.horizontal(|ui| {
-            let title = match &answer {
-                Ok(p) => format!("Split {}", p.variable),
-                Err(_) => "Split".into(),
-            };
-            ui.label(RichText::new(title).strong().color(t.bright));
-            ui.label(
-                RichText::new(format!(
-                    "{} · annotations/, this image only",
-                    words(&self.local.storage)
-                ))
-                .size(t.small)
-                .color(t.dim),
-            );
-            if ui
-                .button("✕")
-                .on_hover_text("Close the split panel")
-                .clicked()
-            {
-                done = Done::Closed;
-            }
-        });
-        if matches!(done, Done::Closed) {
-            return done;
-        }
-        let p = match answer {
-            Ok(p) => p,
-            Err(Refusal::Loading) => {
-                ui.label(RichText::new("Loading…").color(t.dim));
-                return done;
-            }
-            Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.red));
-                return done;
-            }
+        let title = match &answer {
+            Ok(p) => format!("Split {}", p.variable),
+            Err(_) => "Split".into(),
         };
-        self.fill(&p, at);
-        egui::ScrollArea::vertical()
-            .id_salt("split-rows")
-            .max_height((ui.available_height() - 90.0).max(60.0))
-            .show(ui, |ui| self.rows(ui, t, &p));
-        if let Some(source) = &mut self.source {
-            source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+        let about = format!(
+            "{} · annotations/, this image only",
+            words(&self.local.storage)
+        );
+        // The rows scroll within most of the screen; the source and Apply stay under them.
+        let rows = (ctx.content_rect().height() * 0.6 - 160.0).max(120.0);
+        let r = window(
+            ctx,
+            t,
+            egui::Id::new("split-window"),
+            &title,
+            &about,
+            640.0,
+            |ui| {
+                let p = match answer {
+                    Ok(p) => p,
+                    Err(Refusal::Loading) => {
+                        ui.label(RichText::new("Loading…").color(t.dim));
+                        return Done::None;
+                    }
+                    Err(r) => {
+                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        return Done::None;
+                    }
+                };
+                self.fill(&p, at);
+                egui::ScrollArea::vertical()
+                    .id_salt("split-rows")
+                    .max_height(rows)
+                    .show(ui, |ui| self.rows(ui, t, &p));
+                if let Some(source) = &mut self.source {
+                    source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+                }
+                if let Some(r) = &self.refusal {
+                    ui.label(RichText::new(format!("× {r}")).size(t.small).color(t.red));
+                }
+                let apply =
+                    egui::Button::new(RichText::new("Apply the split").color(t.bg).strong())
+                        .fill(t.green);
+                if ui
+                    .add(apply)
+                    .on_hover_text("every name and type of the window, in one edit")
+                    .clicked()
+                {
+                    return self.apply(atlas, &p, at);
+                }
+                Done::None
+            },
+        );
+        if r.should_close {
+            Done::Closed
+        } else {
+            r.inner
         }
-        if let Some(r) = &self.refusal {
-            ui.label(RichText::new(format!("× {r}")).size(t.small).color(t.red));
-        }
-        let apply =
-            egui::Button::new(RichText::new("Apply the split").color(t.bg).strong()).fill(t.green);
-        if ui
-            .add(apply)
-            .on_hover_text("every name and type of the panel, in one edit")
-            .clicked()
-        {
-            done = self.apply(atlas, &p, at);
-        }
-        done
     }
 
     fn rows(&mut self, ui: &mut Ui, t: &Theme, p: &SplitPanel) {

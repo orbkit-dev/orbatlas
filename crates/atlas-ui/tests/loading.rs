@@ -240,3 +240,50 @@ fn make_enabled_early_sends_an_edit_without_the_source_which_is_refused() {
         "the edit without a source was not refused"
     );
 }
+
+/// ATL-49: Split… clicked while the local's split answer is Loading is queued and the window opens
+/// once it answers. The control: without the queue the same click opens nothing.
+#[test]
+fn split_clicked_while_its_answer_is_loading_opens_once_it_answers() {
+    let fake = Fake::tiny();
+    let (local, p) = fake
+        .recording()
+        .code_views
+        .split_panels
+        .iter()
+        .find_map(|(l, p)| p.as_ref().ok().map(|p| (l.clone(), p.clone())))
+        .expect("a recorded split");
+    let c = fake
+        .function_c(fake.revision(), &local.function)
+        .expect("C");
+    let text = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find(
+            |t| matches!(&t.subject, Some(Subject::Local { storage }) if *storage == local.storage),
+        )
+        .map(|t| t.text.clone())
+        .expect("a token of the local");
+    let title = format!("Split {}", p.variable);
+    for queue in [true, false] {
+        let mut s = slow(Fake::tiny(), None, local.function.clone(), queue);
+        s.menu(&text);
+        s.button("Split…");
+        assert!(
+            s.h.state().code.split.is_none(),
+            "the answer was there at once"
+        );
+        if queue {
+            assert_eq!(s.h.state().code.queued(), 1);
+            s.quiet();
+            assert!(has(&s.h, &title), "the click was lost");
+            assert_eq!(s.h.state().code.queued(), 0);
+        } else {
+            // The control.
+            s.settle();
+            assert!(s.h.state().code.split.is_none());
+            assert!(!has(&s.h, &title));
+        }
+    }
+}

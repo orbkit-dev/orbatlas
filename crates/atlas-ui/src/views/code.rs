@@ -241,11 +241,8 @@ pub struct CodeView {
     view_menu: Option<ViewMenu>,
     customize: Option<Customize>,
     value: Option<ValueDialog>,
-    /// ATL-45: the split panel of the local selected, under the C.
+    /// ATL-45: a local's split window, opened by the token menu's Split… (ATL-49).
     pub split: Option<SplitView>,
-    /// The local whose split panel was closed: it stays closed until another local is selected
-    /// or Split… opens it.
-    split_closed: Option<LocalId>,
     global: Option<GlobalDialog>,
     label: Option<LabelDialog>,
     /// Find's text, while Find is open.
@@ -293,7 +290,6 @@ impl Default for CodeView {
             customize: None,
             value: None,
             split: None,
-            split_closed: None,
             global: None,
             label: None,
             find: None,
@@ -395,6 +391,7 @@ impl CodeView {
     pub fn customize_open(&self) -> bool {
         self.customize.is_some()
             || self.value.is_some()
+            || self.split.is_some()
             || self.global.is_some()
             || self.label.is_some()
     }
@@ -1012,30 +1009,12 @@ impl CodeView {
             self.summary_ui(ui, t, atlas.summary(rev, &function), sel);
         }
         ui.separator();
-        // ATL-45: the split panel of the local selected takes the bottom of the view.
-        // A dialog over the C hides it: its own source line is the one to act on.
-        let split =
-            self.view == View::C && self.split_open(atlas, sel, &c) && !self.customize_open();
-        let room = ui.available_height();
-        let panel = (room * 0.45).clamp(160.0, 520.0);
         let Drawn {
             area,
             clicked,
             secondary,
             hovered,
-        } = if split && room > panel + 80.0 {
-            let w = ui.available_width();
-            let drawn = ui
-                .allocate_ui(egui::vec2(w, room - panel), |ui| self.lines_ui(ui, t, sel))
-                .inner;
-            ui.separator();
-            ui.allocate_ui(egui::vec2(w, ui.available_height()), |ui| {
-                self.split_ui(ui, t, atlas, sel, status)
-            });
-            drawn
-        } else {
-            self.lines_ui(ui, t, sel)
-        };
+        } = self.lines_ui(ui, t, sel);
         let at = |line, token| TokenAt {
             function: function.clone(),
             line,
@@ -1525,67 +1504,6 @@ impl CodeView {
         }
     }
 
-    /// ATL-45: whether the split panel of the local the selected token names is shown: opened by
-    /// selecting it, closed by its ✕ until another local is selected, and drawn once answered (a
-    /// local the project reads no panel of takes no room).
-    fn split_open(&mut self, atlas: &mut dyn Atlas, sel: &Selection, c: &FunctionC) -> bool {
-        let local = sel.token.as_ref().and_then(|tok| {
-            if tok.function != c.function {
-                return None;
-            }
-            match &c.lines.get(tok.line)?.tokens.get(tok.token)?.subject {
-                Some(Subject::Local { storage }) => Some(LocalId {
-                    function: c.function.clone(),
-                    storage: storage.clone(),
-                }),
-                _ => None,
-            }
-        });
-        match &local {
-            Some(l) if self.split_closed.as_ref() == Some(l) => {
-                self.split = None;
-                return false;
-            }
-            Some(l) => {
-                self.split_closed = None;
-                if self.split.as_ref().is_none_or(|s| s.local != *l) {
-                    self.split = Some(SplitView::new(l.clone()));
-                }
-            }
-            None => {}
-        }
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|s| s.local.function != c.function)
-        {
-            self.split = None;
-        }
-        let rev = atlas.revision();
-        self.split
-            .as_ref()
-            .is_some_and(|s| atlas.split_panel(rev, &s.local).is_ok())
-    }
-
-    /// The split panel drawn in `ui`.
-    fn split_ui(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        sel: &Selection,
-        status: &mut Option<String>,
-    ) {
-        let rev = atlas.revision();
-        let line = self.line_at(sel);
-        let Some(split) = &mut self.split else { return };
-        match split.ui(ui, t, atlas, rev, line.as_ref()) {
-            Done::None => {}
-            Done::Closed => self.split_closed = self.split.take().map(|s| s.local),
-            Done::Applied(m) => *status = Some(m),
-        }
-    }
-
     /// The dialogs the token menu opens, over the line selected.
     fn dialogs(
         &mut self,
@@ -1614,6 +1532,25 @@ impl CodeView {
                 Outcome::Applied(message) => {
                     *status = Some(message);
                     self.value = None;
+                }
+            }
+        }
+        // ATL-49: the split window, of the function shown only.
+        if self
+            .split
+            .as_ref()
+            .is_some_and(|s| sel.function.as_ref() != Some(&s.local.function))
+        {
+            self.split = None;
+        }
+        let rev = atlas.revision();
+        if let Some(split) = &mut self.split {
+            match split.ui(ctx, t, atlas, rev, line) {
+                Done::None => {}
+                Done::Closed => self.split = None,
+                Done::Applied(m) => {
+                    *status = Some(m);
+                    self.split = None;
                 }
             }
         }
@@ -1861,28 +1798,28 @@ impl CodeView {
                     (Err(r), _) => refused(r, status),
                 }
             }
-            // ATL-45: the local's split panel, and the row of the value selected.
+            // ATL-45: the local's split window (ATL-49), and the row of the value selected; it
+            // opens once its answer is in, so a click while it loads is queued (ATL-21).
             (Action::Split | Action::SplitHere, Some(Subject::Local { storage })) => {
                 let local = local_of(storage);
-                self.split_closed = None;
-                sel.token = Some(token.clone());
-                let mut view = SplitView::new(local.clone());
-                if action == Action::SplitHere {
-                    view.here = Some((token.line, token.token));
-                    match atlas.split_panel(rev, &local) {
-                        Ok(p) => {
+                match crate::cache::answered(rev, || atlas.split_panel(rev, &local)) {
+                    (Ok(p), _) => {
+                        sel.token = Some(token.clone());
+                        let mut view = SplitView::new(local);
+                        if action == Action::SplitHere {
+                            view.here = Some((token.line, token.token));
                             *status = Some(match p.refused_here {
                                 Some(why) => why,
                                 None => format!(
-                                    "Split here: name the definition {} prints in the split panel",
+                                    "Split here: name the definition {} prints in the split window",
                                     tok.text
                                 ),
-                            })
+                            });
                         }
-                        Err(r) => refused(r, status),
+                        self.split = Some(view);
                     }
+                    (Err(r), _) => refused(r, status),
                 }
-                self.split = Some(view);
             }
             (Action::Global, Some(Subject::Global { .. })) => {
                 match crate::cache::answered(rev, || atlas.global_proposal(rev, &token)) {

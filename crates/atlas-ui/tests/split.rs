@@ -1,8 +1,9 @@
-//! ATL-45, the split panel, over atlas-fake's recording of atlas-app over tiny.c: selecting a
-//! local opens its panel under the C, a register's definitions each with its uses, a stack slot's
-//! ranges each with its span and inferred type; naming them and Apply is one edit, one undo step;
-//! Split here marks the value's row, and is refused for a slot whose address is taken, pointing to
-//! the union way. Every check is paired with a control.
+//! ATL-45, the split panel, over atlas-fake's recording of atlas-app over tiny.c, a window since
+//! ATL-49: a click on a local opens nothing, the token menu's Split… (and the palette's) opens the
+//! window, Esc and its ✕ close it; in it a register's definitions each with its uses, a stack
+//! slot's ranges each with its span and inferred type; naming them and Apply is one edit, one undo
+//! step; Split here marks the value's row, and is refused for a slot whose address is taken,
+//! pointing to the union way. Every check is paired with a control.
 
 mod support;
 
@@ -95,6 +96,29 @@ fn select(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     h.run_steps(3);
 }
 
+/// The token's menu, opened on the token selected by Enter, as a right click opens it.
+fn menu(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
+    select(h, at);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+}
+
+/// ATL-49: the split window of the local at `at`, opened by its menu's Split….
+fn split_window(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
+    menu(h, at);
+    button(h, "Split…");
+}
+
+/// The text of the token at `at`.
+fn text_of(at: &TokenAt) -> String {
+    let c = tiny()
+        .c
+        .into_iter()
+        .find(|c| c.function == at.function)
+        .expect("the C");
+    c.lines[at.line].tokens[at.token].text.clone()
+}
+
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_role_and_label(Role::Button, label)
         .next()
@@ -115,8 +139,8 @@ fn contains(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
-/// Criterion 4: selecting a local opens its panel under the C: each definition, what defines it
-/// and the register, each use with its address. The control: a token of no local opens none.
+/// Criterion 4: Split… opens the local's window: each definition, what defines it and the
+/// register, each use with its address. The control: a token of no local opens none.
 #[test]
 fn selecting_a_local_shows_its_definitions_and_their_uses() {
     let g = f("sceTinySplitsRegister");
@@ -147,8 +171,8 @@ fn selecting_a_local_shows_its_definitions_and_their_uses() {
     select(&mut h, call);
     assert!(!has(&h, &format!("Split {}", p.variable)));
 
-    select(&mut h, token_of(&g, &p.local.storage));
-    assert!(has(&h, &format!("Split {}", p.variable)), "the panel");
+    split_window(&mut h, token_of(&g, &p.local.storage));
+    assert!(has(&h, &format!("Split {}", p.variable)), "the window");
     for d in &p.definitions {
         assert!(
             contains(&h, &format!("{:#x} ← {}", d.at, d.what)),
@@ -176,7 +200,7 @@ fn naming_the_definitions_is_one_edit_and_one_undo_step() {
     let g = f("sceTinySplitsRegister");
     let p = panel(&g);
     let mut h = open(&g);
-    select(&mut h, token_of(&g, &p.local.storage));
+    split_window(&mut h, token_of(&g, &p.local.storage));
     let before = h.state().atlas.revision();
     let mut keys = Vec::new();
     for d in &p.definitions {
@@ -212,6 +236,7 @@ fn naming_the_definitions_is_one_edit_and_one_undo_step() {
             .as_ref()
             .and_then(|s| s.refusal.clone())
     );
+    assert!(h.state().code.split.is_none(), "Apply closes the window");
     let c = h.state().atlas.function_c(after, &g).expect("C");
     for (k, d) in p.definitions.iter().enumerate().take(1) {
         let (i, j) = d.tokens[0];
@@ -246,7 +271,7 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     assert_eq!(2, p.ranges.len(), "{p:#?}");
     let mut h = open(&g);
     let at = token_of(&g, &p.local.storage);
-    select(&mut h, at.clone());
+    split_window(&mut h, at.clone());
     for r in &p.ranges {
         let (ty, _) = r.inferred.clone().expect("a type inferred");
         assert!(contains(&h, &format!("{:#x} – {:#x} · {ty}", r.from, r.to)));
@@ -268,10 +293,7 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     // Split here, from the token's menu.
-    h.state_mut().sel.token = Some(at);
-    h.run_steps(2);
-    h.key_press(Key::Enter);
-    h.run_steps(3);
+    menu(&mut h, at);
     button(&mut h, "Split here");
     let said = h.state().status.clone().unwrap_or_default();
     assert!(
@@ -282,12 +304,134 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     let g = f("sceTinySplitsRegister");
     let p = panel(&g);
     let mut h = open(&g);
-    h.state_mut().sel.token = Some(token_of(&g, &p.local.storage));
-    h.run_steps(2);
-    h.key_press(Key::Enter);
-    h.run_steps(3);
+    menu(&mut h, token_of(&g, &p.local.storage));
     button(&mut h, "Split here");
     let said = h.state().status.clone().unwrap_or_default();
     assert!(!said.contains("not split here"), "{said}");
     assert!(said.starts_with("Split here"), "{said}");
+}
+
+/// ATL-49, criterion 1: a click on a local selects it and opens no split window; its menu's Split…
+/// opens the window, which holds the code view's keys while it is open. The control: the same
+/// local, through Split…, is shown.
+#[test]
+fn a_click_on_a_local_opens_no_split_window_and_split_opens_one() {
+    let g = f("sceTinySplitsRegister");
+    let p = panel(&g);
+    let at = token_of(&g, &p.local.storage);
+    let mut h = open(&g);
+    h.query_all_by_label(&text_of(&at))
+        .next()
+        .expect("the local drawn")
+        .click();
+    h.run_steps(3);
+    assert!(
+        matches!(&h.state().sel.token, Some(t) if t.line == at.line),
+        "the click selected the local: {:?}",
+        h.state().sel.token
+    );
+    let title = format!("Split {}", p.variable);
+    assert!(!has(&h, &title), "a click opened the split");
+    assert!(h.state().code.split.is_none());
+    assert!(!contains(&h, "Apply the split"));
+    // The control: its menu's Split….
+    split_window(&mut h, at);
+    assert!(has(&h, &title), "Split… opened no window");
+    assert!(h.state().code.customize_open(), "the window holds the keys");
+}
+
+/// ATL-49: Esc closes the window, and so does its ✕; nothing is written. The control: before
+/// either, it is open.
+#[test]
+fn esc_and_the_close_button_close_the_split_window() {
+    let g = f("sceTinySplitsRegister");
+    let p = panel(&g);
+    let at = token_of(&g, &p.local.storage);
+    let title = format!("Split {}", p.variable);
+    let mut h = open(&g);
+    let before = h.state().atlas.revision();
+    split_window(&mut h, at.clone());
+    assert!(has(&h, &title), "the control: it is open");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!has(&h, &title), "Esc left it open");
+    assert!(h.state().code.split.is_none());
+
+    split_window(&mut h, at);
+    assert!(has(&h, &title), "the control: it is open again");
+    button(&mut h, "✕");
+    assert!(!has(&h, &title), "its ✕ left it open");
+    assert_eq!(before, h.state().atlas.revision(), "closing wrote nothing");
+}
+
+/// ATL-49: the palette's Split… (the command token.split) opens the window on the local selected.
+/// The control: on a token of no local it opens none.
+#[test]
+fn the_palette_command_opens_the_split_window_on_the_local_selected() {
+    let g = f("sceTinySplitsRegister");
+    let p = panel(&g);
+    let title = format!("Split {}", p.variable);
+    let mut h = open(&g);
+    let ctx = h.ctx.clone();
+    // The control first: the function's name, no local.
+    select(
+        &mut h,
+        TokenAt {
+            function: g.clone(),
+            line: 0,
+            token: 0,
+        },
+    );
+    assert!(h.state().code.split.is_none());
+    h.state_mut().run("token.split", &ctx);
+    h.run_steps(3);
+    assert!(!has(&h, &title));
+    assert!(h.state().code.split.is_none());
+
+    select(&mut h, token_of(&g, &p.local.storage));
+    h.state_mut().run("token.split", &ctx);
+    h.run_steps(3);
+    assert!(has(&h, &title), "the palette's Split… opened no window");
+}
+
+/// ATL-49: the window is moved by its title row; the control: a press and release there without
+/// a move leaves it where it was.
+#[test]
+fn the_split_window_moves_by_its_title() {
+    let g = f("sceTinySplitsRegister");
+    let p = panel(&g);
+    let title = format!("Split {}", p.variable);
+    let mut h = open(&g);
+    split_window(&mut h, token_of(&g, &p.local.storage));
+    let at = |h: &Harness<'_, AtlasUi>| h.get_by_label(&title).rect().min;
+    let start = at(&h);
+    // A press and release at the title, no move between: the control.
+    let grab = start + egui::vec2(6.0, 4.0);
+    support::press_at(&mut h, grab);
+    assert_eq!(start, at(&h), "a press alone moved it");
+    h.hover_at(grab);
+    h.event(egui::Event::PointerButton {
+        pos: grab,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::default(),
+    });
+    h.run_steps(1);
+    for k in 1..=4 {
+        h.hover_at(grab + egui::vec2(30.0 * k as f32, 20.0 * k as f32));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton {
+        pos: grab + egui::vec2(120.0, 80.0),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::default(),
+    });
+    h.run_steps(3);
+    let moved = at(&h) - start;
+    assert!(
+        moved.x > 60.0 && moved.y > 40.0,
+        "the window did not follow its title: {moved:?}"
+    );
+    assert!(has(&h, &title), "dragging closed it");
 }

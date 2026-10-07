@@ -327,8 +327,8 @@ fn s_customize() -> H {
 }
 
 /// ATL-45: a stack slot used twice, its address passed to calls (tiny_split_slot, which
-/// sceTinySplitsSlot calls): selected, its split panel shows its two ranges, each with its span and
-/// inferred type.
+/// sceTinySplitsSlot calls): its menu's Split… opens its split window, its two ranges, each with
+/// its span and inferred type.
 fn s_split() -> H {
     let f = tiny()
         .recording()
@@ -363,13 +363,17 @@ fn s_split() -> H {
         .expect("a stack slot")
         .text
         .clone();
-    h.state_mut().sel.token = Some(token(&f, &slot, |s| matches!(s, Subject::Local { .. })));
-    h.run_steps(4);
+    // ATL-49: a selection opens nothing; its menu's Split… opens the window.
+    menu_of(
+        &mut h,
+        token(&f, &slot, |s| matches!(s, Subject::Local { .. })),
+    );
+    item(&mut h, "Split…");
     assert!(
         h.query_all_by_label(&format!("Split {slot}"))
             .next()
             .is_some(),
-        "no split panel"
+        "no split window"
     );
     h
 }

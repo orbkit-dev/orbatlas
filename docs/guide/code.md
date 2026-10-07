@@ -143,12 +143,13 @@ several values into one local, **Name this value only** names one of them and le
 
 ## Split a local
 
-![fn_da0's stack slot selected: its split panel under the C, two ranges, each its span and inferred type](img/split.png)
+![fn_da0's stack slot: its split window over the C, opened by Split…, two ranges, each its span and inferred type](img/split.png)
 
 Decomp often keeps two variables of the source in one local: a register reused for a second value,
-or a stack slot reused for a second purpose. **Selecting a local** (or **Split…** in its menu)
-opens its **split panel** under the C. Everything in it is read from the function's instructions,
-never from the C's text:
+or a stack slot reused for a second purpose. **Split…** in a local's menu (or in the command
+palette, on the local selected) opens its **split window**; selecting or clicking a local opens
+nothing. The window is moved by its title, and **Esc** or its **✕** closes it. Everything in it is
+read from the function's instructions, never from the C's text:
 
 - a local in a **register**: each **definition**, the address of the instruction writing it and
   what it writes (a global's field such as `g_trcmem_total.name`, a call's result such as
@@ -162,7 +163,7 @@ never from the C's text:
 
 Give each definition or range a **name** and a **type**. Definitions given one name are one
 variable; ranges given names are the boundaries you approve. **Apply the split** writes all of it
-into annotations/ in one edit, which one Undo takes back.
+into annotations/ in one edit, which one Undo takes back, and closes the window.
 
 How the C follows:
 
@@ -174,9 +175,9 @@ How the C follows:
   the slot's, `size_t mib_len; /* asStack_48 from … to …: display only */`; the token's menu says
   it is display only. Every line keeps its instructions.
 
-**Split here** on a value names the definition it prints, in the split panel. On a stack slot whose
-address is taken it is refused, and says why: its ranges are named in the split panel, or a union
-type serves it.
+**Split here** on a value opens the split window at the definition it prints, its name field
+ready. On a stack slot whose address is taken it is refused, and says why: its ranges are named in
+the split window, or a union type serves it.
 
 ## What the compiler inserted
 
