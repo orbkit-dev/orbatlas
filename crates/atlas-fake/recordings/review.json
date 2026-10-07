@@ -866,21 +866,39 @@
                         "text": ".El"
                       }
                     ],
-                    "c_before": [
-                      "int32_t sceTinyTakesPath(char *path)",
-                      "",
-                      "{",
-                      "                    /* prototype: ours, from names/ */",
-                      "  return *path + 5;",
-                      "}"
-                    ],
-                    "c_after": [
-                      "int32_t sceTinyTakesPath(char *src)",
-                      "",
-                      "{",
-                      "                    /* prototype: ours, from names/ */",
-                      "  return *src + 5;",
-                      "}"
+                    "c": [
+                      {
+                        "kind": "removed",
+                        "text": "int32_t sceTinyTakesPath(char *path)"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "int32_t sceTinyTakesPath(char *src)"
+                      },
+                      {
+                        "kind": "same",
+                        "text": ""
+                      },
+                      {
+                        "kind": "same",
+                        "text": "{"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "                    /* prototype: ours, from names/ */"
+                      },
+                      {
+                        "kind": "removed",
+                        "text": "  return *path + 5;"
+                      },
+                      {
+                        "kind": "added",
+                        "text": "  return *src + 5;"
+                      },
+                      {
+                        "kind": "same",
+                        "text": "}"
+                      }
                     ],
                     "notes": []
                   }
@@ -1072,8 +1090,7 @@
                     "change": 0,
                     "header": [],
                     "manual": [],
-                    "c_before": [],
-                    "c_after": [],
+                    "c": [],
                     "notes": [
                       "the pull request's headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
                       "no manual page is generated for it on either side",

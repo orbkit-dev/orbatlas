@@ -1,8 +1,8 @@
 //! ATL-51: the Review view. The pull request under review, as the Review job left it: the verdict
 //! for the whole of it, each check with what it found, and what it changes library by library,
 //! each part before and after with its sources. A change clicked opens below: its library's header
-//! and its function's manual page as the lines that differ, and its C before and after side by
-//! side. Copy summary puts the verdict and a note per change on the clipboard: nothing is sent
+//! and its function's manual page and C as the lines that differ, each scrolled sideways where a
+//! line is longer than the view. Copy summary puts the verdict and a note per change on the clipboard: nothing is sent
 //! anywhere.
 
 use egui::{RichText, Ui};
@@ -47,25 +47,40 @@ fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
 }
 
-/// Lines of a difference, coloured as a unified diff is read.
-fn diff_lines(ui: &mut Ui, t: &Theme, lines: &[DiffLine]) {
-    for l in lines {
-        let colour = match l.kind {
-            DiffKind::Added => t.green,
-            DiffKind::Removed => t.red,
-            DiffKind::Skipped => t.dim,
-            DiffKind::Same => t.soft,
-        };
-        ui.add(
-            egui::Label::new(
-                RichText::new(l.unified())
-                    .monospace()
-                    .size(t.small)
-                    .color(colour),
-            )
-            .extend(),
-        );
+/// Lines of a difference under their title, coloured as a unified diff is read. A line is never
+/// wrapped (a diff is read by its columns) nor drawn past the view: the lines scroll sideways.
+fn diff_lines(ui: &mut Ui, t: &Theme, title: &str, lines: &[DiffLine]) {
+    if lines.is_empty() {
+        return;
     }
+    ui.add_space(4.0);
+    ui.label(RichText::new(title).color(t.fg).strong());
+    egui::ScrollArea::horizontal()
+        .id_salt(("review-diff", title))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for l in lines {
+                diff_line(ui, t, l);
+            }
+        });
+}
+
+fn diff_line(ui: &mut Ui, t: &Theme, l: &DiffLine) {
+    let colour = match l.kind {
+        DiffKind::Added => t.green,
+        DiffKind::Removed => t.red,
+        DiffKind::Skipped => t.dim,
+        DiffKind::Same => t.soft,
+    };
+    ui.add(
+        egui::Label::new(
+            RichText::new(l.unified())
+                .monospace()
+                .size(t.small)
+                .color(colour),
+        )
+        .extend(),
+    );
 }
 
 impl ReviewView {
@@ -275,31 +290,8 @@ impl ReviewView {
         for n in &d.notes {
             ui.add(egui::Label::new(RichText::new(n).size(t.small).color(t.dim)).wrap());
         }
-        if !d.header.is_empty() {
-            ui.label(RichText::new("Header").color(t.fg).strong());
-            diff_lines(ui, t, &d.header);
-        }
-        if !d.manual.is_empty() {
-            ui.add_space(4.0);
-            ui.label(RichText::new("Manual").color(t.fg).strong());
-            diff_lines(ui, t, &d.manual);
-        }
-        if !d.c_before.is_empty() || !d.c_after.is_empty() {
-            ui.add_space(4.0);
-            ui.label(RichText::new("C").color(t.fg).strong());
-            ui.columns(2, |cols| {
-                for (col, (title, lines)) in cols
-                    .iter_mut()
-                    .zip([("base", &d.c_before), ("pull request", &d.c_after)])
-                {
-                    col.label(RichText::new(title).size(t.small).color(t.dim));
-                    for l in lines {
-                        col.add(
-                            egui::Label::new(RichText::new(l).monospace().size(t.small)).extend(),
-                        );
-                    }
-                }
-            });
-        }
+        diff_lines(ui, t, "Header", &d.header);
+        diff_lines(ui, t, "Manual", &d.manual);
+        diff_lines(ui, t, "C", &d.c);
     }
 }

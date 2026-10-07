@@ -191,9 +191,9 @@ pub struct ReviewDetail {
     pub header: Vec<DiffLine>,
     /// The function's manual page (mdoc), likewise.
     pub manual: Vec<DiffLine>,
-    /// The function's C, decompiled with each side's annotations.
-    pub c_before: Vec<String>,
-    pub c_after: Vec<String>,
+    /// The function's C, decompiled with each side's annotations, likewise: the lines that differ
+    /// with some around them, empty where it is the same.
+    pub c: Vec<DiffLine>,
     /// What could not be shown, and why.
     pub notes: Vec<String>,
 }

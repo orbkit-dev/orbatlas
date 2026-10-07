@@ -1,7 +1,7 @@
 //! ATL-51: the Review view over atlas-fake's review recording, by accessibility label: File >
 //! Review pull request… asks for one and runs its review with progress, and the Review view then
 //! shows its verdict, its checks and its changes; a change clicked opens its header, its manual
-//! page and its C before and after; Copy summary copies the text. A pull request named as an
+//! page and its C as the lines that differ; Copy summary copies the text. A pull request named as an
 //! option is refused at its field. Every check is paired with a control.
 
 mod support;
@@ -111,19 +111,28 @@ fn a_pull_request_reviewed_from_the_file_menu_shows_its_verdict_checks_and_chang
 }
 
 #[test]
-fn a_change_clicked_opens_its_header_manual_and_c_before_and_after() {
+fn a_change_clicked_opens_its_header_manual_and_c_as_what_changes() {
     let mut h = over();
     review(&mut h, "pr/name");
-    // Control: no change is open until one is clicked.
+    // Control: no change is open until one is clicked, and its C is not shown.
     assert!(!has(&h, "Manual"));
+    assert!(!any_contains(&h, "-int32_t sceTinyTakesPath(char *path)"));
     button(&mut h, "function sceTinyTakesPath (changed)");
     h.run_steps(4);
     assert!(has(&h, "Manual"), "no manual page");
     assert!(has(&h, "C"), "no C");
+    // The C is what changes, as a diff: the parameter's line removed and added, a line the same
+    // on both sides shown once, as the same.
     assert!(
-        has(&h, "base") && has(&h, "pull request"),
-        "no sides of the C"
+        any_contains(&h, "-int32_t sceTinyTakesPath(char *path)"),
+        "the C's old line is not shown"
     );
+    assert!(any_contains(&h, "+int32_t sceTinyTakesPath(char *src)"));
+    assert!(any_contains(&h, "+  return *src + 5;"));
+    assert!(has(&h, " {"), "a line the same is not shown as the same");
+    // Control: neither side is shown whole, unmarked.
+    assert!(!has(&h, "int32_t sceTinyTakesPath(char *src)"));
+    assert!(!has(&h, "  return *path + 5;"));
     assert!(
         any_contains(&h, "+.Fn sceTinyTakesPath \"const char *src\""),
         "the manual page's new name is not shown"

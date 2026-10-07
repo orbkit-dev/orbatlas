@@ -527,7 +527,7 @@ fn s_review() -> H {
 fn s_review_change() -> H {
     let mut h = reviewed("pr/name");
     click(&mut h, "function sceTinyTakesPath (changed)");
-    scroll(&mut h, Tab::Review, 320.0);
+    scroll(&mut h, Tab::Review, 700.0);
     h
 }
 

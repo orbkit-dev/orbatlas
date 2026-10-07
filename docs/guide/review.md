@@ -62,13 +62,18 @@ return, doc, see also, ready, …), structure, constant set, binding, object, in
 image structure, global and local, and each set of functions. Each row says whether the entry is
 added, removed or changed, and each part that changed, before → after.
 
-![A change opened: its header, its manual page and its C before and after](img/review-change.png)
+![A change opened: what it changes in its header, its manual page and its C](img/review-change.png)
 
-Click a change to open it. Its sources are listed under it, and below the list you see:
+Click a change to open it. Its sources are listed under it, and below the list you see what the
+change does to:
 
 - **Header**: the library's headers as each side generates them, the lines that differ;
 - **Manual**: the function's manual page (mdoc), the lines that differ;
-- **C**: the function's C as decomp gives it with each side's annotations, the base on the left
-  and the pull request on the right.
+- **C**: the function's C as decomp gives it with each side's annotations, the lines that differ.
+
+Each is shown as a unified diff: a line the pull request removes starts with `-`, one it adds with
+`+`, and the three lines around each change are shown as they are; a line starting with `@@`
+marks what is left out (in the header, it also names the file). When a part is the same on both sides, a note says so. A line longer than
+the view scrolls sideways.
 
 Click the change again to close it.

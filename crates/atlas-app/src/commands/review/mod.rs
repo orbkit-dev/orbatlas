@@ -351,7 +351,7 @@ impl Held {
             }
         }
         let mut manual = Vec::new();
-        let (mut c_before, mut c_after) = (Vec::new(), Vec::new());
+        let mut c = Vec::new();
         if let Some(f) = &change.function {
             let page = |side: &App| -> Option<String> {
                 side.with_preview(|p, g| p.manuals(g, library))
@@ -376,13 +376,24 @@ impl Held {
                 let d = format!("{}/", dir.display());
                 l.into_iter().map(|x| x.replace(&d, "")).collect()
             };
-            match c_of(base, f) {
-                Ok(l) => c_before = shown(&self.made.base_dir, l),
-                Err(e) => notes.push(format!("the base's C: {e}")),
-            }
-            match c_of(head, f) {
-                Ok(l) => c_after = shown(&self.made.head_dir, l),
-                Err(e) => notes.push(format!("the pull request's C: {e}")),
+            let mut c_side = |side: &App, dir: &Path, name: &str| match c_of(side, f) {
+                Ok(l) => Some(shown(dir, l).join("\n")),
+                Err(e) => {
+                    notes.push(format!("the {name}'s C: {e}"));
+                    None
+                }
+            };
+            let before = c_side(base, &self.made.base_dir, "base");
+            let after = c_side(head, &self.made.head_dir, "pull request");
+            if before.is_some() || after.is_some() {
+                c = lines::diff(
+                    before.as_deref().unwrap_or(""),
+                    after.as_deref().unwrap_or(""),
+                    3,
+                );
+                if c.is_empty() && before.is_some() && after.is_some() {
+                    notes.push("its C is the same on both sides".into());
+                }
             }
         } else {
             notes.push(format!(
@@ -394,8 +405,7 @@ impl Held {
             change: change.id,
             header,
             manual,
-            c_before,
-            c_after,
+            c,
             notes,
         }
     }

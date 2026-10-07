@@ -146,8 +146,7 @@ fn a_name_is_reviewed_as_one_change_every_check_passing_and_the_working_tree_unt
     assert!(!c.sources.is_empty(), "its sources are said");
     assert_eq!(r.changes.len(), 1, "nothing else changes: {:?}", r.changes);
     assert!(r.summary.contains("Verdict: accept"), "{}", r.summary);
-    // Opened, its header and its manual page say the name before and after, and its C is read on
-    // both sides.
+    // Opened, its header, its manual page and its C say the name before and after.
     let d = app
         .review_detail(app.revision(), c.id)
         .unwrap_or_else(|r| panic!("{r}"));
@@ -164,11 +163,26 @@ fn a_name_is_reviewed_as_one_change_every_check_passing_and_the_working_tree_unt
         said(&r, "generated")
     );
     assert!(added(&d.manual), "{:?} {:?}", d.manual, d.notes);
+    // Its C is what changes: the parameter's line removed and added, the lines between kept as
+    // the same, never shown as changed.
+    let c: Vec<String> = d.c.iter().map(atlas_api::DiffLine::unified).collect();
+    let param = tiny::REVIEW_PARAM;
     assert!(
-        !d.c_before.is_empty() && !d.c_after.is_empty(),
-        "{:?}",
+        c.contains(&"-int32_t sceTinyTakesPath(char *path)".to_string())
+            && c.contains(&format!("+int32_t sceTinyTakesPath(char *{param})")),
+        "{c:?} {:?}",
         d.notes
     );
+    assert!(c.contains(&" {".to_string()), "{c:?}");
+    // Control: only the lines that differ are counted as changed.
+    assert_eq!(
+        d.c.iter()
+            .filter(|l| l.kind != atlas_api::DiffKind::Same)
+            .count(),
+        4,
+        "{c:?}"
+    );
+    assert!(!d.notes.iter().any(|n| n.contains(" C")), "{:?}", d.notes);
     assert!(
         r.checks
             .iter()
