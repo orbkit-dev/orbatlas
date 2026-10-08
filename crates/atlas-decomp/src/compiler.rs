@@ -18,7 +18,11 @@
 //! Any deviation (another global, a return with no compare, the slot read or written elsewhere, the
 //! guard read for anything else, a frame without a frame pointer) folds nothing. The C's lines are
 //! then held to the instructions: a line folds only where every instruction it prints is the
-//! protector's, and every line printing one of them must fold, or nothing does.
+//! protector's, and every line printing one of them must fold, or nothing does. One line besides:
+//! where decomp can tell no pointer reaches the slot (no local's address escapes, or the one that
+//! does has a type that ends below it), it keeps the canary as a value of no storage, the slot's
+//! store and read printed nowhere, and prints `value = guard;` at the function's entry, which is no
+//! instruction's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -653,23 +657,54 @@ fn is_guard(tokens: &[&CToken]) -> bool {
     }
 }
 
-fn is_slot(t: &CToken, slot: &Storage) -> bool {
-    t.kind == TokenKind::Variable && t.local.as_ref() == Some(slot)
+/// The canary as the C prints it.
+#[derive(Debug, Clone, Copy)]
+enum Canary<'a> {
+    /// A local decomp keeps in the slot of the frame: what it prints while the slot may be aliased.
+    Slot(&'a Storage),
+    /// A value decomp keeps nowhere, by its name: what it makes of the slot once it can tell no
+    /// pointer reaches it (a person's local typed beside it, ATL-24's regression of 2026-10-08):
+    /// the store and the slot's read gone, the value read at the function's entry.
+    Value(&'a str),
+}
+
+/// Whether `t` is the canary.
+fn is_slot(t: &CToken, canary: Canary) -> bool {
+    t.kind == TokenKind::Variable
+        && match canary {
+            Canary::Slot(slot) => t.local.as_ref() == Some(slot),
+            Canary::Value(name) => t.local.is_none() && t.global.is_none() && t.text == name,
+        }
 }
 
 /// `slot = guard;`
-fn stores_guard(line: &CLine, slot: &Storage) -> bool {
+fn stores_guard(line: &CLine, canary: Canary) -> bool {
     let s = solid(line);
     match s.as_slice() {
         [l, eq, rest @ .., semi] => {
-            is_slot(l, slot) && eq.text.trim() == "=" && semi.text.trim() == ";" && is_guard(rest)
+            is_slot(l, canary) && eq.text.trim() == "=" && semi.text.trim() == ";" && is_guard(rest)
         }
         _ => false,
     }
 }
 
+/// The canary of `lines`, where decomp keeps it as a value of no storage: the one line
+/// `value = guard;` printed at the function's `entry` and no instruction else, `value` a variable
+/// decomp keeps nowhere. `None` where there is no such line, or more than one.
+fn kept_nowhere(lines: &[CLine], entry: u64) -> Option<(usize, &str)> {
+    let mut found = lines.iter().enumerate().filter_map(|(k, l)| {
+        let [v, ..] = solid(l)[..] else {
+            return None;
+        };
+        let canary = Canary::Value(v.text.as_str());
+        (l.addresses == [entry] && stores_guard(l, canary)).then_some((k, v.text.as_str()))
+    });
+    let one = found.next()?;
+    found.next().is_none().then_some(one)
+}
+
 /// `if (guard == slot) {`, `if (slot != guard) {` and the like: the compare and nothing else.
-fn compares_guard(line: &CLine, slot: &Storage) -> bool {
+fn compares_guard(line: &CLine, canary: Canary) -> bool {
     let s = solid(line);
     let [kw, open, inner @ .., close, brace] = s.as_slice() else {
         return false;
@@ -682,8 +717,8 @@ fn compares_guard(line: &CLine, slot: &Storage) -> bool {
     }
     let op = |t: &CToken| t.kind == TokenKind::Operator && matches!(t.text.trim(), "==" | "!=");
     match inner {
-        [l, o, rest @ ..] if is_slot(l, slot) && op(o) => is_guard(rest),
-        [rest @ .., o, l] if is_slot(l, slot) && op(o) => is_guard(rest),
+        [l, o, rest @ ..] if is_slot(l, canary) && op(o) => is_guard(rest),
+        [rest @ .., o, l] if is_slot(l, canary) && op(o) => is_guard(rest),
         _ => false,
     }
 }
@@ -730,14 +765,30 @@ fn declares(line: &CLine) -> Option<&str> {
 /// The fold of `p`'s stack protector `sp`, where the C prints it as the pattern says: the store,
 /// each compare's `if` and its closing brace (its body shown less indented where it is no part of
 /// the protector), the failing call and what decomp makes of `ud2`, the slot's declaration, and the
-/// declarations, comments and the head comment that are about them alone. `None` where any line
-/// prints an instruction of it beside one that is not, or the slot is used anywhere else.
+/// declarations, comments and the head comment that are about them alone. The canary is the
+/// slot's local, or the value decomp keeps nowhere ([`kept_nowhere`]). `None` where any line
+/// prints an instruction of it beside one that is not, or the canary is used anywhere else.
 pub fn fold(p: &Pseudo, sp: &StackProtector) -> Option<Fold> {
     let lines = &p.lines;
     let slot = Storage::Stack { offset: sp.offset };
     let set = &sp.instructions;
     let touches = |l: &CLine| l.addresses.iter().any(|a| set.contains(a));
     let ours = |l: &CLine| !l.addresses.is_empty() && l.addresses.iter().all(|a| set.contains(a));
+    // The canary is the slot's local, or, where no line stores the guard to that, a value decomp
+    // keeps nowhere: then the line storing it is the one line it prints at the entry, and the
+    // instructions of the slot's store and read are printed by no line (any that prints one is
+    // held to them below).
+    let in_slot = Canary::Slot(&slot);
+    let (canary, at_entry) = if lines.iter().any(|l| touches(l) && stores_guard(l, in_slot)) {
+        (in_slot, None)
+    } else {
+        match kept_nowhere(lines, p.address) {
+            Some((k, name)) => (Canary::Value(name), Some(k)),
+            None => (in_slot, None),
+        }
+    };
+    let touches = |k: usize| at_entry == Some(k) || touches(&lines[k]);
+    let ours = |k: usize| at_entry == Some(k) || ours(&lines[k]);
     let mut hidden: BTreeSet<usize> = BTreeSet::new();
     let mut dedent = Vec::new();
     let mut by = 0;
@@ -746,15 +797,15 @@ pub fn fold(p: &Pseudo, sp: &StackProtector) -> Option<Fold> {
     let mut i = 0;
     while i < lines.len() {
         let l = &lines[i];
-        if !touches(l) {
+        if !touches(i) {
             i += 1;
             continue;
         }
-        if !ours(l) {
+        if !ours(i) {
             return None;
         }
         if solid(l).last().is_some_and(|t| t.text.trim() == "{") {
-            if !compares_guard(l, &slot) {
+            if !compares_guard(l, canary) {
                 return None;
             }
             compares += 1;
@@ -765,10 +816,10 @@ pub fn fold(p: &Pseudo, sp: &StackProtector) -> Option<Fold> {
             let body = i + 1..close;
             let protector = body
                 .clone()
-                .all(|k| ours(&lines[k]) || comment_only(&lines[k]) || solid(&lines[k]).is_empty());
+                .all(|k| ours(k) || comment_only(&lines[k]) || solid(&lines[k]).is_empty());
             if protector {
                 hidden.extend(i..=close);
-            } else if body.clone().any(|k| touches(&lines[k])) {
+            } else if body.clone().any(touches) {
                 return None;
             } else {
                 hidden.extend([i, close]);
@@ -783,7 +834,7 @@ pub fn fold(p: &Pseudo, sp: &StackProtector) -> Option<Fold> {
             i = close + 1;
             continue;
         }
-        if stores_guard(l, &slot) {
+        if stores_guard(l, canary) {
             stores.push(i);
         }
         hidden.insert(i);
@@ -797,7 +848,7 @@ pub fn fold(p: &Pseudo, sp: &StackProtector) -> Option<Fold> {
     }
     // The slot's local is used nowhere else; its declaration goes with it.
     for (k, l) in lines.iter().enumerate() {
-        if hidden.contains(&k) || !l.tokens.iter().any(|t| is_slot(t, &slot)) {
+        if hidden.contains(&k) || !l.tokens.iter().any(|t| is_slot(t, canary)) {
             continue;
         }
         if declares(l).is_some() {

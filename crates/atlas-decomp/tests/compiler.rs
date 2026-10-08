@@ -9,9 +9,10 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+use atlas_choices::annotations::Storage;
 use atlas_decomp::c::{c_of, Given, Pseudo};
 use atlas_decomp::compiler::{self, Guard, StackProtector};
-use atlas_decomp::decomp::{Decomp, Decompiler};
+use atlas_decomp::decomp::{Annotated, Decomp, Decompiler, Rename};
 use atlas_decomp::ghidra_facts::{facts, Declarations, Declared, Library};
 use atlas_decomp::listing::Naming;
 use atlas_external::constants::{Families, Family};
@@ -83,6 +84,27 @@ impl Families for Nothing {
 
 /// `name`'s C read by the pinned decomp, with its fold where it has one.
 fn c(name: &str) -> Pseudo {
+    c_given(name, &[], false)
+}
+
+/// As [`c`], decomp told `more` besides what the facts tell it.
+/// As [`c`], decomp told clock_gettime's prototype over the structure it fills, and a person's
+/// name for that local at -0x28, as the application tells it a FreeBSD header's `timespec` and
+/// annotations/' `ts` (ATL-24's regression of 2026-10-08).
+fn c_named(name: &str) -> Pseudo {
+    c_given(
+        name,
+        &[
+            "parse line struct CanaryTime { int8 sec; int8 nsec; };",
+            "parse line extern int4 clock_gettime(int4 clock, CanaryTime *t);",
+        ],
+        true,
+    )
+}
+
+/// `name`'s C, decomp told `more` besides the facts, and, where `named`, a person's name for the
+/// local at -0x28.
+fn c_given(name: &str, more: &[&str], named: bool) -> Pseudo {
     let image = image();
     let naming = naming();
     let written = binary_image(&image, &naming);
@@ -98,8 +120,22 @@ fn c(name: &str) -> Pseudo {
         &atlas_testkit::pins::ghidra().unwrap_or_else(|e| panic!("{e}")),
     ));
     let sha = sha256(raw());
-    d.open(&sha, written, f.commands.clone());
+    let mut commands = f.commands.clone();
+    commands.extend(more.iter().map(|c| c.to_string()));
     let at = image.export_address(&nid(name)).expect("exported");
+    let mut annotated = Annotated::default();
+    if named {
+        annotated.renames.insert(
+            at,
+            vec![Rename {
+                storage: Storage::Stack { offset: -0x28 },
+                name: "ts".into(),
+                ty: None,
+                array: None,
+            }],
+        );
+    }
+    d.open_annotated(&sha, written, commands, Default::default(), annotated);
     let decompiled = d.decompile(&sha, at).unwrap_or_else(|e| panic!("{e}"));
     let mut p = c_of(&decompiled, &f, &measured, &Given::default(), |to| {
         destination(&image, extern_base, to)
@@ -234,4 +270,101 @@ fn the_canary_folds_into_one_line_of_the_c() {
     ] {
         assert!(c(name).folds.is_empty(), "{name}");
     }
+}
+
+/// ATL-24's regression of 2026-10-08: told the type of the structure whose address escapes and a
+/// person's name for it, decomp can tell no pointer reaches the canary's slot, and keeps the canary
+/// as a value of no storage: the store and the slot's read gone, `iVar2 = __stack_chk_guard;`
+/// printed at the function's entry and no instruction else. The protector still folds into its
+/// one line, every other line printing its instructions hidden, our prototype comment kept above
+/// it. The controls: the same C with that line printing an instruction of the body folds nothing,
+/// and so does the value used on a kept line; the C before the name keeps the canary in its slot.
+#[test]
+fn a_canary_decomp_keeps_nowhere_folds_too() {
+    let name = "sceCanaryTime";
+    let sp = protector(name).expect("a stack protector");
+    let entry = image().export_address(&nid(name)).expect("exported");
+    let p = c_named(name);
+    let shown = compiler::folded_text(&p).join("\n");
+    println!("{}\nfolded:\n{shown}", text(&p));
+    let store = p
+        .lines
+        .iter()
+        .position(|l| l.text().contains("= __stack_chk_guard"))
+        .expect("the canary's store");
+    let value = p.lines[store]
+        .tokens
+        .iter()
+        .find(|t| t.kind == atlas_decomp::decomp::TokenKind::Variable)
+        .expect("the canary")
+        .clone();
+    assert_eq!(None, value.local, "kept nowhere:\n{}", text(&p));
+    assert_eq!(vec![entry], p.lines[store].addresses);
+    let [fold] = p.folds.as_slice() else {
+        panic!("no fold of\n{}", text(&p));
+    };
+    assert_eq!(
+        "/* stack protector: canary at rbp-0x10 (compiler) */",
+        fold.line.text().trim()
+    );
+    for gone in ["__stack_chk_fail", "__stack_chk_guard", &value.text] {
+        assert!(!shown.contains(gone), "{gone} in\n{shown}");
+    }
+    let kept: Vec<&str> = shown.lines().map(str::trim).collect();
+    let at = kept
+        .iter()
+        .position(|l| l.starts_with("/* stack protector"))
+        .expect("the fold's line");
+    assert!(kept[at - 1].starts_with("/* prototype: "), "{shown}");
+    assert!(kept[at + 1].starts_with("clock_gettime("), "{shown}");
+    assert!(kept[at + 2].starts_with("return "), "{shown}");
+    // The line→address map: a hidden line prints the protector alone, or is the value's store at
+    // the entry; nothing kept prints any of it, and the fold's line carries them.
+    let hidden: BTreeSet<usize> = fold.hidden.iter().copied().collect();
+    assert!(hidden.contains(&store));
+    for (k, l) in p.lines.iter().enumerate() {
+        if hidden.contains(&k) {
+            assert!(
+                k == store || l.addresses.iter().all(|a| sp.instructions.contains(a)),
+                "{}",
+                l.text()
+            );
+        } else {
+            assert!(
+                !l.addresses.iter().any(|a| sp.instructions.contains(a)),
+                "kept, printing the protector: {}",
+                l.text()
+            );
+        }
+        if hidden.contains(&k) {
+            assert!(
+                l.addresses.iter().all(|a| fold.line.prints(*a)),
+                "{}",
+                l.text()
+            );
+        }
+    }
+
+    // The controls: the store printing an instruction of the body, the value used on a kept line,
+    // and the C before the person's name.
+    let mut moved = p.clone();
+    let call = p
+        .lines
+        .iter()
+        .find(|l| l.text().contains("clock_gettime("))
+        .expect("the call");
+    moved.lines[store].addresses = vec![call.addresses[0]];
+    assert_eq!(None, compiler::fold(&moved, &sp));
+    let mut used = p.clone();
+    let ret = (0..used.lines.len())
+        .find(|k| !hidden.contains(k) && used.lines[*k].text().contains("return"))
+        .expect("the return");
+    used.lines[ret].tokens.push(value);
+    assert_eq!(None, compiler::fold(&used, &sp));
+    let before = c_given(name, &[], false);
+    assert!(before
+        .lines
+        .iter()
+        .any(|l| l.text().contains("= __stack_chk_guard")
+            && l.tokens.iter().any(|t| t.local == Some(fold.slot))));
 }

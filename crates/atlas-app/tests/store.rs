@@ -69,6 +69,18 @@ impl Scratch {
         Scratch(dir)
     }
 
+    /// `annotations/ps4/11.00/<lib>.yaml` copied in from the data.
+    fn annotations(&self, lib: &str) {
+        let to = self.0.join("annotations/ps4/11.00");
+        std::fs::create_dir_all(&to).expect("mkdir");
+        let file = format!("{lib}.yaml");
+        std::fs::copy(
+            root().join("annotations/ps4/11.00").join(&file),
+            to.join(file),
+        )
+        .expect("copy");
+    }
+
     /// `names/<lib>.yaml` copied in from the data.
     fn names(&self, lib: &str) -> PathBuf {
         let to = self.0.join(format!("names/{lib}.yaml"));
@@ -1311,6 +1323,85 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
     assert_eq!(p.folds[0].hidden, renamed.folds[0].hidden);
     let other = select(&mut wb, &nid("scePthreadMutexDestroy"));
     assert!(wb.decompile(&other).expect("the C").folds.is_empty());
+}
+
+/// ATL-24's regression of 2026-10-08: sceKernelGetProcessTime as the application opens it, over
+/// the reference's names/ (`params: []`, its prototype ours), the pinned FreeBSD headers
+/// (`timespec`) and the reference's annotations/ (its local at -0x28 named `ts`). Told the local's
+/// type and a person's name for it, decomp can tell no pointer reaches the canary's slot and keeps
+/// the canary as a value of no storage, read at the function's entry; the protector still folds,
+/// our prototype comment kept above the fold's line, the call of clock_gettime and its return
+/// below. The control: without annotations/ the same C keeps the canary in its slot, so this test
+/// reads the case the application shows.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn process_times_stack_protector_folds_with_the_references_names_and_annotations() {
+    use atlas_decomp::compiler;
+    use atlas_decomp::decomp::TokenKind;
+    let canary = |p: &atlas_decomp::c::Pseudo| {
+        p.lines
+            .iter()
+            .find(|l| l.text().contains("= __stack_chk_guard"))
+            .and_then(|l| l.tokens.iter().find(|t| t.kind == TokenKind::Variable))
+            .cloned()
+            .expect("the canary's store")
+    };
+    let s = Scratch::new("canary-annotated");
+    s.annotations("libkernel");
+    let mut wb = libkernel_with(&s, ghidra(), true);
+    let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
+    let p = wb.decompile(&at).expect("the C");
+    let folded = compiler::folded_text(&p);
+    println!("{}", folded.join("\n"));
+    let text: String = p.lines.iter().map(|l| l.text() + "\n").collect();
+    assert!(
+        text.contains("int64_t sceKernelGetProcessTime(void)"),
+        "{text}"
+    );
+    assert!(text.contains("timespec ts;"), "{text}");
+    assert_eq!(None, canary(&p).local, "the canary kept nowhere:\n{text}");
+    let [fold] = p.folds.as_slice() else {
+        panic!("no fold of\n{text}");
+    };
+    assert_eq!(compiler::CANARY, fold.role);
+    let kept: Vec<&str> = folded
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let line = kept
+        .iter()
+        .position(|l| *l == "/* stack protector: canary at rbp-0x10 (compiler) */")
+        .unwrap_or_else(|| panic!("{kept:#?}"));
+    assert_eq!("/* prototype: ours, from names/ */", kept[line - 1]);
+    assert_eq!(
+        "clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&ts);",
+        kept[line + 1]
+    );
+    assert_eq!(
+        "return ts.tv_nsec / 1000 + ts.tv_sec * 1000000;",
+        kept[line + 2]
+    );
+    assert_eq!("}", kept[line + 3]);
+    for gone in [
+        "__stack_chk_fail",
+        "__stack_chk_guard",
+        "invalidInstructionException",
+        &canary(&p).text,
+    ] {
+        assert!(!folded.iter().any(|l| l.contains(gone)), "{gone}");
+    }
+
+    // The control: without annotations/, the canary is the slot's local.
+    let bare = Scratch::new("canary-unannotated");
+    let mut wb = libkernel_with(&bare, ghidra(), true);
+    let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
+    let p = wb.decompile(&at).expect("the C");
+    assert_eq!(
+        Some(atlas_choices::annotations::Storage::Stack { offset: -0x18 }),
+        canary(&p).local
+    );
+    assert_eq!(1, p.folds.len());
 }
 
 // --- ATL-25 -------------------------------------------------------------------------------------
