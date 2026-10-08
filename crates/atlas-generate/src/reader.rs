@@ -576,21 +576,20 @@ fn download(url: &str, bytes: &[u8]) -> Download {
     }
 }
 
-/// The text of every section a manual page carries from a FreeBSD page, each with the heading that
+/// The text of every section a manual page carries from a FreeBSD page, each with the origin that
 /// follows it on Sony's page, as the page reads on.
 fn carried(manuals: &[crate::manuals::Manual]) -> Vec<String> {
-    let next = |s: &str| match s {
-        "DESCRIPTION" => "RETURN VALUES",
-        "RETURN VALUES" => "ERRORS",
-        _ => "SEE ALSO",
-    };
     manuals
         .iter()
         .filter_map(|m| m.carried.as_ref())
         .flat_map(|c| {
-            c.sections
-                .iter()
-                .map(|(s, _)| format!(".Sh {s}\n{}\n.Sh {}\n", c.lines(s).join("\n"), next(s)))
+            c.sections.iter().map(|(s, _)| {
+                format!(
+                    ".Sh {s}\n{}\n.Pp\n{}\n",
+                    c.lines(s).join("\n"),
+                    c.origin(s).join("\n")
+                )
+            })
         })
         .collect()
 }

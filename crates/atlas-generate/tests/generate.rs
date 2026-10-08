@@ -2189,7 +2189,7 @@ fn kernel_names() -> Map<String, Value> {
 }
 
 /// sceKernelMunmap, an errno wrapper of munmap(2) whose page agrees with the measurement, carries
-/// FreeBSD's one line with its reference, the errno sentence and the licence once at the top. The
+/// FreeBSD's one line, the errno sentence, then the line's reference, and the licence once at the top. The
 /// controls: without FreeBSD's descriptions there is no block and no licence; a person's doc
 /// replaces FreeBSD's text and keeps the errno sentence.
 #[test]
@@ -2209,6 +2209,18 @@ fn freebsds_description_is_carried_with_its_reference_where_the_page_agrees() {
     );
     assert!(
         block.contains(atlas_external::freebsd_doc::ERRNO),
+        "{block}"
+    );
+    // The facts first, whose the brief is last (the control: the old order had it before ERRNO).
+    let errno = block
+        .find(atlas_external::freebsd_doc::ERRNO)
+        .expect("errno");
+    assert!(
+        errno < block.find("FreeBSD munmap(2)").expect("the reference"),
+        "{block}"
+    );
+    assert!(
+        block.ends_with("Sony's behaviour is not measured.\n */"),
         "{block}"
     );
     let top = &text[..text.find("*/").expect("the top comment")];

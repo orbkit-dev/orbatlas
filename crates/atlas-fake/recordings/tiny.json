@@ -72580,13 +72580,13 @@
                 ],
                 "preview": [
                   "DESCRIPTION",
-                  "     The rest of this section is FreeBSD's, from its page sceTinyTakesPath(2)",
+                  "     The sceTinyTakesPath() function of the synthetic test module reads the",
+                  "     first byte of path.",
+                  "",
+                  "     The paragraph above is FreeBSD's, from its page sceTinyTakesPath(2)",
                   "     (lib/libc/sys/sceTinyTakesPath.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD.",
-                  "",
-                  "     The sceTinyTakesPath() function of the synthetic test module reads the",
-                  "     first byte of path."
+                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
                 ],
                 "refused": []
               },
@@ -72610,12 +72610,12 @@
                   "RETURN VALUES",
                   "     The return value is 32 bits wide.",
                   "",
-                  "     The rest of this section is FreeBSD's, from its page sceTinyTakesPath(2)",
+                  "     It returns that byte plus five.",
+                  "",
+                  "     The paragraph above is FreeBSD's, from its page sceTinyTakesPath(2)",
                   "     (lib/libc/sys/sceTinyTakesPath.2) at 000000000000, matched to the",
                   "     function by measurement (its name). It describes FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD.",
-                  "",
-                  "     It returns that byte plus five."
+                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
                 ],
                 "refused": []
               },

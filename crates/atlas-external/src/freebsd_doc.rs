@@ -465,9 +465,10 @@ fn wrap(text: &str, first: &str, rest: &str) -> Vec<String> {
 }
 
 /// The `/** */` block clangd shows for a declaration (ps4-abi decision-24), or `None` when nothing
-/// describes it: a person's `doc` (which wins), else FreeBSD's description with its reference; a
-/// person's parameter docs as `@param`; the errno sentence where `errno` (the measurement shows SCE's
-/// error conversion). `params` are (name, doc) in order.
+/// describes it: a person's `doc` (which wins), else FreeBSD's description; the errno sentence where
+/// `errno` (the measurement shows SCE's error conversion); a person's parameter docs as `@param`;
+/// and last, below every fact, the FreeBSD description's reference. `params` are (name, doc) in
+/// order.
 pub fn block(
     doc: Option<&str>,
     freebsd: Option<&Freebsd>,
@@ -486,18 +487,6 @@ pub fn block(
     if let Some(brief) = brief {
         paragraphs.push(wrap(&in_comment(&brief), " * @brief ", " *        "));
     }
-    if let Some(f) = freebsd {
-        let d = &f.description;
-        let short = d.commit.get(..12).unwrap_or(&d.commit);
-        paragraphs.push(wrap(
-            &in_comment(&format!(
-                "FreeBSD {}({}) at {short} ({}), matched by {}. {NOT_MEASURED}",
-                d.name, d.section, d.page, f.how
-            )),
-            " * ",
-            " * ",
-        ));
-    }
     if errno {
         paragraphs.push(vec![format!(" * {ERRNO}")]);
     }
@@ -511,6 +500,19 @@ pub fn block(
     }
     if !lines.is_empty() {
         paragraphs.push(lines);
+    }
+    // Whose the brief is, last: the facts come first, the provenance below them.
+    if let Some(f) = freebsd {
+        let d = &f.description;
+        let short = d.commit.get(..12).unwrap_or(&d.commit);
+        paragraphs.push(wrap(
+            &in_comment(&format!(
+                "FreeBSD {}({}) at {short} ({}), matched by {}. {NOT_MEASURED}",
+                d.name, d.section, d.page, f.how
+            )),
+            " * ",
+            " * ",
+        ));
     }
     for (i, p) in paragraphs.into_iter().enumerate() {
         if i > 0 {
@@ -551,6 +553,30 @@ mod tests {
         assert!(theirs.contains("@brief remove a mapping"));
         assert!(theirs.contains("FreeBSD munmap(2) at 5ed7eb0d97ba"));
         assert!(theirs.contains(NOT_MEASURED));
+        // The facts first, the provenance last; the control is the old order, the provenance
+        // straight after the brief.
+        let params = [("addr".to_string(), "the mapping".to_string())];
+        let ordered = block(None, Some(&f), &params, true)
+            .expect("a block")
+            .join("\n");
+        let at = |s: &str| {
+            ordered
+                .find(s)
+                .unwrap_or_else(|| panic!("{s} in {ordered}"))
+        };
+        assert!(at("@brief") < at(ERRNO), "{ordered}");
+        assert!(at(ERRNO) < at("@param addr"), "{ordered}");
+        assert!(at("@param addr") < at("FreeBSD munmap(2)"), "{ordered}");
+        assert!(
+            ordered
+                .replace("\n * ", " ")
+                .ends_with(&format!("{NOT_MEASURED}\n */")),
+            "{ordered}"
+        );
+        assert!(
+            !ordered.contains("@brief remove a mapping\n *\n * FreeBSD"),
+            "{ordered}"
+        );
         let mine = block(Some("mine */ here"), Some(&f), &[], true)
             .expect("a block")
             .join("\n");

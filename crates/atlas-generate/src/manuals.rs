@@ -292,8 +292,10 @@ impl CarriedFrom {
         out
     }
 
-    /// Section `name` as Sony's page carries it: the origin line, then FreeBSD's lines with the
-    /// page's function name replaced by `sony`. `None` where it is not carried.
+    /// Section `name` as Sony's page carries it: FreeBSD's lines with the page's function name
+    /// replaced by `sony`, then the origin below them, naming as many paragraphs as are carried
+    /// (`after`: Sony's own text precedes them, and is not among them). `None` where it is not
+    /// carried.
     fn block(&self, name: &str, sony: &str, after: bool) -> Option<Vec<String>> {
         if !self.carries(name) {
             return None;
@@ -303,14 +305,20 @@ impl CarriedFrom {
         if after {
             out.push(".Pp".to_string());
         }
-        out.extend(text_lines(&self.page.origin(LICENCE_FILE)));
-        out.push(".Pp".into());
         out.extend(atlas_external::freebsd_carry::for_sony(
             &lines,
             &self.page.name,
             sony,
         ));
+        out.push(".Pp".into());
+        out.extend(self.origin(name));
         Some(out)
+    }
+
+    /// The origin below section `name`'s carried paragraphs, as the page's lines: whose they are,
+    /// counting them ([`Match::origin`]).
+    pub fn origin(&self, name: &str) -> Vec<String> {
+        text_lines(&self.page.origin(LICENCE_FILE, self.chosen(name).len()))
     }
 }
 

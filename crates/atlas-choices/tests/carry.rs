@@ -200,10 +200,10 @@ fn a_persons_match_overrides_the_measurement_and_none_removes_it() {
         )
     );
     assert!(
-        m.origin("LICENCE")
+        m.origin("LICENCE", 1)
             .contains("matched to the function by a person"),
         "{}",
-        m.origin("LICENCE")
+        m.origin("LICENCE", 1)
     );
     let none = names(json!({"freebsd_page": "none"}));
     assert_eq!(

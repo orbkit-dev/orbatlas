@@ -1669,6 +1669,35 @@ mod tests {
         assert_eq!(1, found(rest, &forbidden));
     }
 
+    /// The origin below a carried section is allowed with it: FreeBSD's page goes on with a
+    /// paragraph that opens as the origin does ("The"), and the words across the two are FreeBSD's
+    /// too. The control: allowed with the next heading after it, as when the origin came first,
+    /// those words leak.
+    #[test]
+    fn a_carried_section_is_allowed_with_the_origin_below_it() {
+        let carried = "one two three four five six seven eight nine ten";
+        let page = format!(".Sh ERRORS\n{carried}\n.Pp\nThe rest goes on past it\n");
+        let rendered = atlas_external::mdoc::render(&page).text(80).join("\n");
+        let published = format!("{carried}\nThe paragraph above is FreeBSD's, from its page.");
+        let found = |allowed: String| {
+            let mut forbidden = Forbidden::new(Vec::new(), std::slice::from_ref(&rendered));
+            forbidden.allow(&[allowed]);
+            let mut files = BTreeMap::new();
+            files.insert(
+                "libkernel/x.html".to_string(),
+                published.as_bytes().to_vec(),
+            );
+            leaks(&files, &forbidden).len()
+        };
+        let origin = "The paragraph above is FreeBSD's, from its page.";
+        assert_eq!(0, found(format!(".Sh ERRORS\n{carried}\n.Pp\n{origin}\n")));
+        assert_eq!(
+            1,
+            found(format!(".Sh ERRORS\n{carried}\n.Sh SEE ALSO\n")),
+            "control: the heading after it"
+        );
+    }
+
     #[test]
     fn visible_text_has_no_tags_and_reads_references() {
         assert_eq!(

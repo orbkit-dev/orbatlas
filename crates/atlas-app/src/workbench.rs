@@ -880,7 +880,7 @@ pub struct CarryPreview {
     pub slug: String,
     pub carried: bool,
     pub refused: Vec<crate::carry::CarryRefusal>,
-    /// The Sony page's section with the ticked paragraphs carried, its origin line first, as the
+    /// The Sony page's section with the ticked paragraphs carried, its origin line below them, as the
     /// pinned mandoc renders it; or why there is none.
     pub preview: Result<Vec<String>, String>,
     /// Each paragraph, with its render, to tick or untick.

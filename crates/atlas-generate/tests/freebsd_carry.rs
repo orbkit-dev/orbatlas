@@ -350,9 +350,16 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         let s = section(&text, name);
         let read = joined(s);
         assert!(
-            read.contains("The rest of this section is Free\\&BSD's, from its page unlink(2)"),
+            read.contains("The paragraph above is Free\\&BSD's, from its page unlink(2)"),
             "{s}"
         );
+        // FreeBSD's text first, its origin below it, last in the section.
+        let origin = s.find("The paragraph above").expect("the origin");
+        assert!(
+            s.find(".Fn sceKernelUnlink\n").expect("the text") < origin,
+            "{s}"
+        );
+        assert!(s.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{s}");
         assert!(read.contains("at c0ffee00c0ff"), "{s}");
         assert!(
             read.contains("matched to the function by measurement"),
@@ -405,7 +412,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
     let plain = names(json!({}));
     let lib = library(&i, &plain, &docs);
     let text = manuals::page(&lib, &nid()).expect("a page");
-    assert!(!text.contains("The rest of this section"), "{text}");
+    assert!(!text.contains("paragraph above"), "{text}");
     assert!(!text.contains("Copyright"), "{text}");
     assert!(joined(section(&text, "SEE ALSO")).contains("nothing of it is copied here"));
     let manual = manuals::Manual {
@@ -413,6 +420,51 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         ..manual
     };
     assert_eq!(None, manuals::licence(&[manual]));
+}
+
+/// A carried section's text comes first and its origin below it, naming as many paragraphs as are
+/// carried and none of Sony's own text before them: DESCRIPTION carries both of unlink's paragraphs
+/// under a person's doc, ERRORS one. The controls: the old order (the origin before FreeBSD's
+/// lines) is not what the page has, and the person's doc is above both paragraphs, outside the
+/// count.
+#[test]
+fn a_carried_sections_text_comes_first_and_its_origin_below_it_counting_its_paragraphs() {
+    let scratch = Scratch::new("order");
+    let mut docs = tree(&scratch, &page());
+    let i = inputs();
+    let doc = names(json!({
+        "doc": "Sony's own words of the test.",
+        "carry": carry_of(&page(), &[("DESCRIPTION", &[0, 1]), ("ERRORS", &[0])]),
+    }));
+    docs.carried = transpose_for(&docs, &doc, &i);
+    let lib = library(&i, &doc, &docs);
+    let text = manuals::page(&lib, &nid()).expect("a page");
+
+    let d = section(&text, "DESCRIPTION");
+    let ours = d.find("Sony's own words").expect("the person's doc");
+    let first = d.find("takes away the entry").expect("the first paragraph");
+    let second = d
+        .find("takes it away relative")
+        .expect("the second paragraph");
+    let origin = d
+        .find("The two paragraphs above are Free\\&BSD's")
+        .unwrap_or_else(|| panic!("the origin, counting two: {d}"));
+    assert!(ours < first && first < second && second < origin, "{d}");
+    assert!(
+        joined(d).contains("They describe Free\\&BSD's function"),
+        "{d}"
+    );
+    assert!(d.trim_end().ends_with("man/LICENSE-Free\\&BSD."), "{d}");
+    // Control: the old order, the origin first and FreeBSD's lines after it, is gone.
+    assert!(!d.contains("The rest of this section"), "{d}");
+    assert!(
+        !d.contains("The three paragraphs"),
+        "the person's doc is not counted: {d}"
+    );
+
+    let e = section(&text, "ERRORS");
+    let origin = e.find("The paragraph above is").expect("one paragraph");
+    assert!(e.find("call fails if").expect("the text") < origin, "{e}");
 }
 
 /// ps4-abi decision-40's amendment: a person's `freebsd_page` chooses the header's `.Nd` block, marked

@@ -110,11 +110,13 @@ impl Match {
         format!("{SUBDIR}/{}/{}", self.short(), self.page)
     }
 
-    /// The sentence before every carried section: whose text it is, from which page at which commit,
-    /// and how the page was matched (ps4-abi decision-40). `licence_file` is the manual pages' file of
-    /// FreeBSD's notices, under `man/`. A manual page states facts, not how they were learned: the
-    /// task a match's way names (`(ABI-43)`) is the evidence's, and left out here ([`without_tasks`]).
-    pub fn origin(&self, licence_file: &str) -> String {
+    /// The sentence after every carried section's text: whose the `paragraphs` paragraphs above it
+    /// are (those carried, not Sony's own text before them), from which page at which commit, and
+    /// how the page was matched (ps4-abi decision-40). The text comes first, its origin below it.
+    /// `licence_file` is the manual pages' file of FreeBSD's notices, under `man/`. A manual page
+    /// states facts, not how they were learned: the task a match's way names (`(ABI-43)`) is the
+    /// evidence's, and left out here ([`without_tasks`]).
+    pub fn origin(&self, licence_file: &str, paragraphs: usize) -> String {
         let how = if self.by_person {
             "matched to the function by a person in names/".to_string()
         } else {
@@ -123,16 +125,32 @@ impl Match {
                 without_tasks(&self.how)
             )
         };
+        let (whose, they) = match paragraphs {
+            1 => ("The paragraph above is".to_string(), "It describes"),
+            n => (
+                format!("The {} paragraphs above are", count(n)),
+                "They describe",
+            ),
+        };
         format!(
-            "The rest of this section is FreeBSD's, from its page {} ({}) at {}, {how}. It \
-             describes FreeBSD's function; Sony's behaviour is not measured. Its notice is in \
-             man/{}.",
+            "{whose} FreeBSD's, from its page {} ({}) at {}, {how}. {they} FreeBSD's function; \
+             Sony's behaviour is not measured. Its notice is in man/{}.",
             self.reference(),
             self.page,
             self.short(),
             licence_file
         )
     }
+}
+
+/// `n` in words to ten, in figures above.
+fn count(n: usize) -> String {
+    const WORDS: [&str; 11] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    WORDS
+        .get(n)
+        .map_or_else(|| n.to_string(), |w| (*w).to_string())
 }
 
 /// `how`, a match's way as [`crate::freebsd_man::freebsd_name`] gives it, without the ps4-abi tasks
@@ -929,7 +947,7 @@ mod tests {
             by_person: false,
             how: "the errno-wrapper template: every argument goes to _fstat (ABI-43)".into(),
         };
-        let origin = m.origin("LICENSE-FreeBSD");
+        let origin = m.origin("LICENSE-FreeBSD", 1);
         assert!(
             origin.contains(
                 "by measurement (the errno-wrapper template: every argument goes to _fstat). It"
