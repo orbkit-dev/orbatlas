@@ -405,3 +405,26 @@ states; these are the states that matter.
 | `Ranges` | unnamed memory, moving it to a header |
 | `ProjectDialogs` | open and new project, the store check, a firmware dump, a set from an application |
 | `States` | empty and broken states |
+
+## 11. Settled after checking the code (owner, 2026-10-08)
+
+ATL-55.1 checked section 9 against the code. The owner settled each open point:
+
+1. The header is exact only when the argument count and the float and stack bounds are settled
+   (orbatlas decision-15); typed arguments alone do not make it exact. The result panel shows the C
+   declaration; the C++ `f(...)` form is folded.
+2. Constants reach the headers (the person's names as `#define`, FreeBSD's by including its header),
+   but as a separate decision and task after stage 7. Until then the Constants board's result is for
+   reading only.
+3. An exported object is declared `extern <type> <name>;` where its size is measured: a decision and
+   a task of its own.
+4. `@return` and `@see` do not enter the header's comment. For the documentation steps the result
+   panel shows the manual page.
+5. A reading label never sits on an exported NID: an export's name must hash to it. The board
+   changes, not the rule.
+6. Undo is linear (the last edit first), with the list of unsaved edits; Redo stays.
+7. Another firmware opens for reading only; the project's firmware is fixed when the project is made.
+8. Skip, Park and Dismiss are the viewer's own state, kept beside the app's settings, not in orbdata.
+9. The blocks are modules inside atlas-ui; no new crate.
+10. Stage 1: atlas-api carries ids, and atlas-ui words them, so the vocabulary lives in one place.
+11. "Preview in browser" stays, in Project.
