@@ -5,9 +5,9 @@
 use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
     Declaration, Edit, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor,
-    FunctionId, Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused, Refusal, Reuse,
-    SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, StepTake, Steps, Suggested,
-    TextAsk, Typed,
+    FunctionId, InHeader, Level, LevelChoice, Mark, Open, Paragraph, Part, Pick, PickRefused,
+    Refusal, Reuse, SeeAlsoChoice, SourceForm, SourceKind, Step, StepAt, StepState, StepTake,
+    Steps, Suggested, TextAsk, Typed,
 };
 use atlas_choices::entries::Entry;
 use atlas_generate::libc_report::LibcDeclared;
@@ -160,6 +160,8 @@ pub fn take(function: &FunctionId, t: &crate::steps::Take) -> StepTake {
 /// What the header block and the status say of a function, and libc's declaration of it.
 pub struct Said {
     pub header: Vec<String>,
+    /// The declaration the header carries beside the names entry's as written (ATL-54).
+    pub carried: Option<atlas_generate::generate::Carried>,
     pub status: Vec<String>,
     pub libc: Option<LibcDeclared>,
 }
@@ -291,11 +293,28 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
             sources.push(cited(c));
         }
     }
+    // ATL-54: the header's own declaration, by the generator's code, and why it is not the
+    // entry's as written where it is not. libc declares a linked function, never a header here.
+    let in_header = d
+        .carried
+        .as_ref()
+        .filter(|_| d.libc.is_none())
+        .map(|c| InHeader {
+            c: c.header.text(),
+            cxx: c.header.cxx(),
+            differs: c.differs().then(|| {
+                c.unspecified.clone().map_or_else(
+                    || "the header declares otherwise".to_string(),
+                    |why| format!("the header claims nothing of its arguments: {why}"),
+                )
+            }),
+        });
     Ok(Declaration {
         function: f.clone(),
         parts,
         none,
         header: d.header.clone(),
+        in_header,
         status: d.status.clone(),
         sources,
     })

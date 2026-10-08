@@ -77,6 +77,45 @@ fn check_exits_zero_on_the_committed_pair_and_one_on_a_planted_contradiction() {
     );
 }
 
+/// ATL-54 AC7: an entry marked ready that the header declares with unspecified arguments is a
+/// fault, exit 1; what a ready entry still misses is listed, exit 0. The control is the committed
+/// libkernel, whose ready entries are declared and miss something still.
+#[test]
+fn check_fails_ready_on_an_unspecified_declaration_and_lists_what_ready_still_misses() {
+    let p = support::project();
+    let o = cli(
+        p,
+        &["check", "names/libkernel.yaml", "measured/libkernel.json"],
+    );
+    assert_eq!(Some(0), o.status.code(), "{}", err(&o));
+    assert!(
+        out(&o).contains(".ready: ready-but-missing: "),
+        "{}",
+        out(&o)
+    );
+    assert!(!err(&o).contains("ready-but-unspecified"), "{}", err(&o));
+
+    let s = support::Scratch::new("ready-unspecified");
+    std::fs::create_dir_all(&s.0).expect("a scratch directory");
+    let text = std::fs::read_to_string(p.join("names/libSceIme.yaml")).expect("the names file");
+    let close = "- function: \"sceImeClose\"\n";
+    assert!(text.contains(close));
+    let marked = s.join("ready.yaml");
+    std::fs::write(
+        &marked,
+        text.replace(close, &format!("{close}  ready: true\n")),
+    )
+    .expect("write");
+    let m = p.join("measured/libSceIme.json");
+    let done = cli(p, &["check", marked.to_str().unwrap(), m.to_str().unwrap()]);
+    assert_eq!(Some(1), done.status.code(), "{}", out(&done));
+    assert!(
+        err(&done).contains("functions.sceImeClose.ready: ready-but-unspecified: "),
+        "{}",
+        err(&done)
+    );
+}
+
 #[test]
 fn every_committed_names_and_annotations_file_is_consistent() {
     let p = support::project();

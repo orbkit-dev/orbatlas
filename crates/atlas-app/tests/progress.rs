@@ -146,17 +146,32 @@ fn a_planted_edit_moves_an_entry_as_check_and_the_generator_would() {
         .remove_param(&nid("sceImeGetPanelSize"), 2)
         .expect("removed");
     assert_eq!(Group::Contradicts, group_of(&wb, "sceImeGetPanelSize"));
-    // Marked ready; marked again, the mark is taken away.
+    // Marking ready a function the header declares with unspecified arguments is refused, with
+    // why (ATL-54); the mark planted all the same is check's ready-but-unspecified, and taking it
+    // away is never refused. arity.rs marks a declared one ready.
     let close = nid("sceImeClose");
-    wb.toggle_ready(&close).expect("toggled");
-    assert_eq!(Group::Ready, group_of(&wb, "sceImeClose"));
+    let refused = wb.toggle_ready(&close).expect_err("unspecified");
     assert!(
-        wb.progress_line().starts_with("ready 1 / "),
-        "{}",
-        wb.progress_line()
+        refused.contains("`int32_t sceImeClose();`")
+            && refused.contains("the names entry lists no parameter"),
+        "{refused}"
     );
-    wb.toggle_ready(&close).expect("toggled");
     assert_eq!(Group::InProgress, group_of(&wb, "sceImeClose"));
+    wb.session
+        .toggle_function_flag(&close, "ready")
+        .expect("planted");
+    assert!(wb
+        .session
+        .faults()
+        .iter()
+        .any(|f| f.code == "ready-but-unspecified" && f.at == "functions.sceImeClose.ready"));
+    wb.toggle_ready(&close).expect("taken away");
+    assert_eq!(Group::InProgress, group_of(&wb, "sceImeClose"));
+    assert!(!wb
+        .session
+        .faults()
+        .iter()
+        .any(|f| f.code == "ready-but-unspecified"));
     assert!(
         wb.progress_line().starts_with("ready 0 / "),
         "{}",

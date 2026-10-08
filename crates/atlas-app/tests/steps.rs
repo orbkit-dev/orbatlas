@@ -134,34 +134,72 @@ fn the_steps_are_the_progress_elements_in_order() {
     assert!(!s.steps.iter().any(|x| x.position == Some(2)));
 }
 
-/// AC3: a step only a measurement settles is waiting, says why and what would settle it, and has
-/// no form. The control is the same function with its arity a person may choose: a form.
-#[test]
-fn a_step_a_measurement_must_settle_is_waiting_with_no_form() {
-    let tree = Tree::new("waiting");
-    let mut measured: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(tree.0.join("measured/libSceIme.json")).expect("read"),
-    )
-    .expect("JSON");
-    // The integer arity exact (floor 2 = ceiling 2), the float ceiling taken away.
+/// The rename-like record of `tree` as `change` leaves it, the integer arity made exact first
+/// (floor 2 = ceiling 2).
+fn measured_as(tree: &Tree, change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
+    let path = tree.0.join("measured/libSceIme.json");
+    let mut measured: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
     let record = &mut measured["functions"][nid(RENAME)];
     record["arity"]["ceiling"]["value"] = serde_json::json!(2);
-    record
-        .as_object_mut()
-        .expect("record")
-        .remove("float_arity");
-    std::fs::write(tree.0.join("measured/libSceIme.json"), measured.to_string()).expect("write");
-    let wb = tree.wb();
-    let (s, _) = steps_of(&wb);
+    change(record.as_object_mut().expect("record"));
+    std::fs::write(&path, measured.to_string()).expect("write");
+}
+
+/// AC3, ATL-54 AC5: a step waits only on what a measurement can still give. The return width,
+/// which a console run or a new corpus can give (nothing calls the function here), and nothing of
+/// a person's open: waiting, with no form. The variadic verdict, which nothing known can give and
+/// nothing a person types settles: to do, saying so, never waiting. The control, a float ceiling
+/// the list a person chooses can settle (decision-15): to do, with a form and what to choose.
+#[test]
+fn a_step_waits_only_on_what_a_measurement_can_still_give() {
+    let tree = Tree::new("waiting");
+    measured_as(&tree, |r| {
+        r.remove("returns");
+        r.remove("return_use");
+    });
+    let (s, _) = steps_of(&tree.wb());
+    let returns = step(&s, Kind::Returns);
+    assert_eq!(State::Waiting, returns.state, "{}", returns.why);
+    assert!(returns.why.contains("return width"), "{}", returns.why);
+    assert!(returns.open.iter().all(|o| !o.person));
+    assert_eq!(State::Done, step(&s, Kind::Arity).state);
+
+    let none = Tree::new("waiting-none");
+    measured_as(&none, |r| {
+        r.remove("variadic");
+    });
+    let (s, _) = steps_of(&none.wb());
     let arity = step(&s, Kind::Arity);
-    assert_eq!(State::Waiting, arity.state);
+    assert_ne!(State::Waiting, arity.state, "{}", arity.why);
+    assert_eq!(Some(2), s.current);
     assert!(!arity.form);
-    assert!(arity.why.contains("float ceiling"), "{}", arity.why);
-    assert!(arity.open.iter().all(|o| !o.person));
+    assert!(
+        arity
+            .why
+            .starts_with("no method known can establish it: variadic verdict"),
+        "{}",
+        arity.why
+    );
+    assert!(
+        arity.why.contains("Nothing a person types settles it"),
+        "{}",
+        arity.why
+    );
 
     let control = Tree::new("waiting-control");
+    measured_as(&control, |r| {
+        r.remove("float_arity");
+    });
     let (s, _) = steps_of(&control.wb());
-    assert!(step(&s, Kind::Arity).form);
+    let arity = step(&s, Kind::Arity);
+    assert_ne!(State::Waiting, arity.state);
+    assert!(arity.form);
+    assert!(arity
+        .open
+        .iter()
+        .any(|o| o.person && o.what == "float ceiling"));
+    assert!(arity.why.contains("decision-15"), "{}", arity.why);
 }
 
 /// ps4-abi ABI-158 AC5, ps4-abi decision-40: a section carried from FreeBSD's page settles the doc or the errors

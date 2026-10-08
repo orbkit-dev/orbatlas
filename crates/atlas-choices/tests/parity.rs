@@ -24,6 +24,8 @@ const LIBRARIES: &[&str] = &["libSceIme", "libSceRandom", "libkernel"];
 
 /// What `ps4-abi check` (b2e04c4, measuring digest 559afa7d) printed pending for each file, as
 /// (at, code): the bounds a fixed parameter list waits for. Every file was consistent: no fault.
+/// ps4-abi also had libkernel's sceKernelRename wait for a float ceiling; since ATL-54 its arity chosen with
+/// two sourced pointer parameters settles it (orbatlas decision-15), and nothing of libkernel waits.
 const PENDING: &[(&str, &str, &str)] = &[
     (
         "libSceIme",
@@ -54,11 +56,6 @@ const PENDING: &[(&str, &str, &str)] = &[
         "libSceIme",
         "functions.sceImeGetPanelSize.params",
         "no-stack-ceiling",
-    ),
-    (
-        "libkernel",
-        "functions.sceKernelRename.params",
-        "no-float-ceiling",
     ),
 ];
 

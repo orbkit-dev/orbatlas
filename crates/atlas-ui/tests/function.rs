@@ -428,3 +428,46 @@ fn the_step_commands_are_in_the_menus_and_move_the_step() {
     button(&mut h, "Previous step");
     assert_eq!(h.state().sel.step, Some(5));
 }
+
+/// ATL-54 AC6: under the declaration as the names entry writes it, the declaration the header
+/// carries, the generator's own, marked `≠` with why where it differs: tiny's sceTinyTakesMode
+/// waits for exact arity, so its header claims nothing of its arguments, in C and in C++. The
+/// control, sceTinyTakesPath, whose header carries its list: `=` and no reason.
+#[test]
+fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
+    let of = |name: &str| {
+        let fake = atlas_fake::Fake::tiny();
+        let f = fake
+            .recording()
+            .functions
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(f, _)| f.clone())
+            .unwrap_or_else(|| panic!("tiny has no {name}"));
+        let mut app = AtlasUi::new(Box::new(fake));
+        app.dock = DockState::new(vec![Tab::Steps]);
+        app.sel.function = Some(f);
+        let mut h = harness_of(app);
+        h.run_steps(4);
+        h
+    };
+    let h = of("sceTinyTakesMode");
+    assert!(
+        has(
+            &h,
+            "≠ header: int32_t sceTinyTakesMode(); in C, int32_t sceTinyTakesMode(...); in C++"
+        ),
+        "the header's declaration, marked"
+    );
+    assert!(has(
+        &h,
+        "the header claims nothing of its arguments: waiting for exact arity: no integer \
+         ceiling; no float ceiling; no stack ceiling"
+    ));
+    let h = of("sceTinyTakesPath");
+    assert!(has(
+        &h,
+        "= header: int32_t sceTinyTakesPath(const char *path);"
+    ));
+    assert!(!h.query_all_by_label_contains("≠ header").any(|_| true));
+}

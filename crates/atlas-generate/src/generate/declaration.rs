@@ -13,11 +13,16 @@ use super::*;
 pub(super) fn unspecified(returns: &str, name: &str, declared: &Declaration) -> Vec<String> {
     vec![
         "#ifdef __cplusplus".into(),
-        format!("{returns} {name}(...);"),
+        unspecified_cxx(returns, name),
         "#else".into(),
         declared.text(),
         "#endif".into(),
     ]
+}
+
+/// C++'s spelling of unspecified arguments, `f(...)`, as [`unspecified`] writes it.
+fn unspecified_cxx(returns: &str, name: &str) -> String {
+    format!("{returns} {name}(...);")
 }
 
 // --- one declaration, part by part (ps4-abi doc-5 §3.2, ABI-63) -------------------------------------------
@@ -112,6 +117,16 @@ impl Declaration {
             .skip_while(|p| p.text != "(")
             .nth(1)
             .is_some_and(|p| p.text.is_empty() && p.shown.is_none())
+    }
+
+    /// As the header declares it in C++ where that differs from C: unspecified arguments, which
+    /// C++ spells `f(...)` ([`unspecified`]). `None` for a declaration both spell alike.
+    pub fn cxx(&self) -> Option<String> {
+        if !self.is_unspecified() {
+            return None;
+        }
+        let text = |i: usize| self.parts.get(i).map_or("", |p| p.text.as_str());
+        Some(unspecified_cxx(text(0), text(2)))
     }
 }
 
@@ -320,9 +335,6 @@ pub(super) fn measured_only_declaration(
     Ok(Declaration { parts })
 }
 
-/// The declaration of `nid` that the header for `measured`'s library carries now, from `names_doc`,
-/// or from the measurement alone under `known`, the export's name (ps4libdoc). The error says why
-/// the header carries none.
 /// The declaration of `nid` as a names entry writes it, and whether the header waits (option D):
 /// the list a person wrote reaches a display (the decompiler, ps4-abi decision-25) while the header still
 /// declares it unspecified. Without a names entry, [`function_declaration`]'s own.
@@ -332,9 +344,81 @@ pub fn function_declaration_as_written(
     nid: &str,
     known: Option<&str>,
 ) -> Result<(Declaration, bool), String> {
+    let carried = carried_declaration(measured, names_doc, nid, known)?;
+    let pending = carried.differs();
+    Ok((carried.written, pending))
+}
+
+/// The declaration the header carries for a function beside the list its names entry writes, and
+/// why the header's claims nothing of its arguments where it does (ATL-54): what the Workbench
+/// shows as the header's, and what check holds an entry marked ready to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    /// As the header declares it ([`function_declaration`]).
+    pub header: Declaration,
+    /// As the names entry writes it, the list it waits with included (option D): the header's
+    /// own where there is no names entry.
+    pub written: Declaration,
+    /// Why the header declares unspecified arguments, `sceFoo()`, where it does.
+    pub unspecified: Option<String>,
+}
+
+impl Carried {
+    /// Whether the header declares other than the names entry writes.
+    pub fn differs(&self) -> bool {
+        self.header.text() != self.written.text()
+    }
+}
+
+/// [`Carried`] for `nid`: the header's declaration by [`function_declaration`]'s code, the names
+/// entry's as written, and why the header's is unspecified. The error says why the header carries
+/// none.
+pub fn carried_declaration(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    nid: &str,
+    known: Option<&str>,
+) -> Result<Carried, String> {
     let record = record_of(measured, nid);
     let record = record.as_ref();
-    let entry = names_doc
+    let Some(entry) = function_entry_of(names_doc, nid) else {
+        let header = function_declaration(measured, names_doc, nid, known)?;
+        return Ok(Carried {
+            written: header.clone(),
+            header,
+            unspecified: None,
+        });
+    };
+    let sizes = names::structure_sizes(names_doc, measured);
+    let header = named_declaration(entry, record, &sizes).map_err(|r| r.0)?;
+    let written = named_declaration_as(entry, record, &sizes, true).map_err(|r| r.0)?;
+    let unspecified = header
+        .is_unspecified()
+        .then(|| match (record, entry["params"].as_array()) {
+            (None, _) => "nothing measured it".to_string(),
+            (Some(_), None) => "the names entry lists no parameter".to_string(),
+            (Some(record), Some(_)) => {
+                let waiting: Vec<String> = pending(entry, record, &sizes)
+                    .iter()
+                    .map(|(code, _)| names::pending_phrase(code, record))
+                    .collect();
+                if waiting.is_empty() {
+                    "nothing fixes the list".to_string()
+                } else {
+                    format!("waiting for exact arity: {}", waiting.join("; "))
+                }
+            }
+        });
+    Ok(Carried {
+        header,
+        written,
+        unspecified,
+    })
+}
+
+/// The names entry of `nid` in `names_doc`: the one whose name hashes to it.
+fn function_entry_of<'d>(names_doc: &'d Map<String, Value>, nid: &str) -> Option<&'d Value> {
+    names_doc
         .get("functions")
         .and_then(Value::as_array)
         .into_iter()
@@ -343,17 +427,12 @@ pub fn function_declaration_as_written(
             e["function"]
                 .as_str()
                 .is_some_and(|n| atlas_shared::nid(n) == nid)
-        });
-    if let Some(entry) = entry {
-        let sizes = names::structure_sizes(names_doc, measured);
-        let header = named_declaration(entry, record, &sizes).map_err(|r| r.0)?;
-        let written = named_declaration_as(entry, record, &sizes, true).map_err(|r| r.0)?;
-        let pending = header.text() != written.text();
-        return Ok((written, pending));
-    }
-    function_declaration(measured, names_doc, nid, known).map(|d| (d, false))
+        })
 }
 
+/// The declaration of `nid` that the header for `measured`'s library carries now, from `names_doc`,
+/// or from the measurement alone under `known`, the export's name (ps4libdoc). The error says why
+/// the header carries none.
 pub fn function_declaration(
     measured: &Value,
     names_doc: &Map<String, Value>,
@@ -362,17 +441,7 @@ pub fn function_declaration(
 ) -> Result<Declaration, String> {
     let record = record_of(measured, nid);
     let record = record.as_ref();
-    let entry = names_doc
-        .get("functions")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|e| {
-            e["function"]
-                .as_str()
-                .is_some_and(|n| atlas_shared::nid(n) == nid)
-        });
-    if let Some(entry) = entry {
+    if let Some(entry) = function_entry_of(names_doc, nid) {
         return named_declaration(entry, record, &names::structure_sizes(names_doc, measured))
             .map_err(|r| r.0);
     }
@@ -545,7 +614,12 @@ impl Provenance {
 
 /// The one-line note over a named declaration (ATL-34): what its prototype claims beyond the
 /// measurement. `fixed`: whether the list is declared, rather than unspecified.
-pub fn claim_note(entry: &Value, record: &Function, fixed: bool) -> Option<String> {
+pub fn claim_note(
+    entry: &Value,
+    record: &Function,
+    sizes: &BTreeMap<String, u64>,
+    fixed: bool,
+) -> Option<String> {
     let mut notes = Vec::new();
     if fixed && entry["variadic"] != true {
         let arity = record.arity.as_ref();
@@ -558,12 +632,50 @@ pub fn claim_note(entry: &Value, record: &Function, fixed: bool) -> Option<Strin
             )),
             _ => {}
         }
+        if let Some(what) = list_bounds(entry, record, sizes) {
+            notes.push(format!(
+                "no {what} argument: the chosen parameter list's, not measured"
+            ));
+        }
     }
     if measured_return(record).is_none() {
         let returns = entry["returns"].as_str().unwrap_or("");
         notes.push(format!("return type {returns}: no measurement supports it"));
     }
     (!notes.is_empty()).then(|| notes.join("; "))
+}
+
+/// The bounds `entry`'s chosen parameter list settles that the measurement of `record` leaves
+/// open (decision-15, [`names::list_settles`]), in words: `float or stack`, `float`, `stack`, or
+/// `None` where it settles none the measurement does not fix itself.
+pub fn list_bounds(
+    entry: &Value,
+    record: &Function,
+    sizes: &BTreeMap<String, u64>,
+) -> Option<&'static str> {
+    let params = entry["params"].as_array()?;
+    if entry["variadic"] == true {
+        return None;
+    }
+    let list = names::list_settles(params, names::chosen_arity(entry), sizes);
+    let open = |key: &str| {
+        let bounds = names::bounds_of(record, key);
+        let floor = bounds.and_then(|b| b.floor.as_ref()).map(|f| f.value);
+        match bounds.and_then(|b| b.ceiling.as_ref()).map(|c| c.value) {
+            None => true,
+            Some(0) => false,
+            Some(c) => floor != Some(c),
+        }
+    };
+    match (
+        list.float && open("float_arity"),
+        list.stack && open("stack_arity"),
+    ) {
+        (true, true) => Some("float or stack"),
+        (true, false) => Some("float"),
+        (false, true) => Some("stack"),
+        (false, false) => None,
+    }
 }
 
 pub(super) fn function_text(
@@ -635,7 +747,7 @@ pub(super) fn function_provenance(
                 name,
                 &named_declaration(entry, Some(record), sizes)?,
             ),
-            note: claim_note(entry, record, false),
+            note: claim_note(entry, record, sizes, false),
             measured: true,
         });
     };
@@ -686,6 +798,14 @@ pub(super) fn function_provenance(
         for s in names::describe_sources(&entry["arity"]) {
             lines.extend(w(format!("source of the {s}")));
         }
+        if let Some(what) = list_bounds(entry, record, sizes) {
+            // decision-15: the bounds the list settles are the person's, never a measurement's.
+            lines.extend(w(format!(
+                "No {what} argument: this follows from the parameter list chosen with the \
+                 arity, every parameter an integer or a pointer with a sourced type, not from a \
+                 measurement (orbatlas decision-15)."
+            )));
+        }
     }
     let waiting = pending(entry, record, sizes);
     if !waiting.is_empty() {
@@ -710,7 +830,7 @@ pub(super) fn function_provenance(
                 name,
                 &named_declaration(entry, Some(record), sizes)?,
             ),
-            note: claim_note(entry, record, false),
+            note: claim_note(entry, record, sizes, false),
             measured: true,
         });
     }
@@ -718,7 +838,7 @@ pub(super) fn function_provenance(
         head,
         sentences: lines,
         after: vec![named_declaration(entry, Some(record), sizes)?.text()],
-        note: claim_note(entry, record, true),
+        note: claim_note(entry, record, sizes, true),
         measured: true,
     })
 }

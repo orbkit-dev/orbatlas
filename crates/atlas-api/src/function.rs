@@ -128,10 +128,26 @@ pub struct Declaration {
     pub none: Option<String>,
     /// The header's comment block, as the generator writes it.
     pub header: Vec<String>,
+    /// The declaration the header carries, by the generator's own code (ATL-54); `None` where
+    /// libc declares the function or the header carries none.
+    pub in_header: Option<InHeader>,
     /// The status lines: the NID, the address, what it is a wrapper of.
     pub status: Vec<String>,
     /// Every source of the entry, as chips.
     pub sources: Vec<Cited>,
+}
+
+/// The declaration the header carries for a function (ATL-54), beside the one [`Declaration`]
+/// marks part by part, which is the names entry's as written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InHeader {
+    /// As the header declares it in C.
+    pub c: String,
+    /// As it declares it in C++, where that is spelled otherwise: unspecified arguments are
+    /// `(...)` there.
+    pub cxx: Option<String>,
+    /// Why it differs from the names entry's declaration as written, where it does.
+    pub differs: Option<String>,
 }
 
 /// A block of what bears on a step: a title, what it is, and its lines.

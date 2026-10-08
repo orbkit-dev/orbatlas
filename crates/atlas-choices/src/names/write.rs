@@ -208,6 +208,11 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
                         let keys: Vec<String> = list.iter().map(scalar).collect();
                         out.push_str(&format!("{lead}{key}: [{}]\n", keys.join(", ")));
                     }
+                    // An empty list as a person writes it, `params: []` for `(void)`: a bare
+                    // `params:` is null to any other YAML reader (ATL-54).
+                    Value::Array(list) if list.is_empty() => {
+                        out.push_str(&format!("{lead}{key}: []\n"));
+                    }
                     Value::Array(list) => {
                         out.push_str(&format!("{lead}{key}:\n"));
                         let nested = match key.as_str() {

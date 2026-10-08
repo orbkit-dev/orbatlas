@@ -1411,6 +1411,26 @@ fn a_written_document_reads_back_unchanged() {
     assert_eq!(doc, read(&written).expect("reads back"));
 }
 
+/// ATL-54: an empty parameter list, `(void)`, is written `params: []`, as a person writes it and as
+/// any YAML reader reads a list, and reads back empty. The control, a list of one, is written one
+/// parameter a line.
+#[test]
+fn an_empty_parameter_list_is_written_as_an_empty_list() {
+    let doc = synthetic_names(
+        json!([{"function": "sceFoo", "returns": "int32_t", "params": []},
+               {"function": "sceBar", "returns": "int32_t",
+                "params": [{"name": "a", "type": "int"}]}]),
+        json!([]),
+    );
+    let written = atlas_choices::names::write(&doc, "");
+    assert!(written.contains("\n  params: []\n"), "{written}");
+    assert!(
+        written.contains("\n  params:\n  - {\"name\": \"a\", \"type\": \"int\", "),
+        "{written}"
+    );
+    assert_eq!(doc, read(&written).expect("reads back"));
+}
+
 /// Every committed names file, not only libSceIme's, survives a rewrite unchanged.
 #[test]
 fn every_committed_names_file_rewrites_to_itself() {

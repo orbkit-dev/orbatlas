@@ -124,7 +124,13 @@ fn size_step(
         Some(b) => format!("{b} B (measured)"),
         None => "no extent measured".into(),
     };
-    let (state, _, why, _) = from_elements(&open, false, false, text.clone());
+    let (state, _, why, _) = from_elements(
+        &open,
+        false,
+        false,
+        text.clone(),
+        "Nothing a person types settles it: the structure is declared to what is measured",
+    );
     let mut size = step(Kind::Size, "size", text, state);
     size.why = why;
     size.form = false;

@@ -9,7 +9,7 @@ use egui::{RichText, Ui};
 
 use atlas_api::{
     Atlas, CarryView, Command, Declaration, Edit, EvidenceBlock, FieldOf, FillField, FillIn,
-    FormFor, FunctionId, Refusal, SeeAlsoChoice, StepAt, StepState, Steps,
+    FormFor, FunctionId, InHeader, Refusal, SeeAlsoChoice, StepAt, StepState, Steps,
 };
 
 use crate::components::source_form::{source_chip, SourceFormState};
@@ -300,6 +300,9 @@ impl FunctionView {
                     }
                 });
             }
+        }
+        if let Some(h) = &d.in_header {
+            in_header(ui, t, h);
         }
         ui.add(
             egui::Label::new(
@@ -1051,4 +1054,33 @@ pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
             .size(t.tiny)
             .color(t.faint),
     );
+}
+
+/// The words of the line under the declaration that says what the header carries (ATL-54):
+/// `= header: …` where it is the declaration above, `≠ header: …` where it is not, C's spelling
+/// and C++'s where they differ.
+pub fn in_header_text(h: &InHeader) -> String {
+    let mark = if h.differs.is_some() { '≠' } else { '=' };
+    match &h.cxx {
+        Some(cxx) => format!("{mark} header: {} in C, {cxx} in C++", h.c),
+        None => format!("{mark} header: {}", h.c),
+    }
+}
+
+/// The declaration the header carries, under the one marked part by part (ATL-54): by the
+/// generator's own code, marked and with why where it differs from the names entry's as written.
+fn in_header(ui: &mut Ui, t: &Theme, h: &InHeader) {
+    let colour = if h.differs.is_some() { t.amber } else { t.dim };
+    ui.add(
+        egui::Label::new(
+            RichText::new(in_header_text(h))
+                .font(t.mono(t.small))
+                .color(colour),
+        )
+        .wrap(),
+    )
+    .on_hover_text("as atlas-cli generate writes it now");
+    if let Some(why) = &h.differs {
+        ui.add(egui::Label::new(RichText::new(why).size(t.small).color(t.amber)).wrap());
+    }
 }

@@ -103,7 +103,9 @@ pub struct Report {
     /// one per missing bound. Not a failure: the generator declares such an entry `sceFoo()`.
     pub pending: Vec<Fault>,
     /// What an entry marked `ready: true` still misses (ps4-abi ABI-104), one per element, with the methods
-    /// that could still establish it. Not a failure: marking ready is the person's call.
+    /// that could still establish it. Not a failure: marking ready is the person's call, except
+    /// where the header declares the function with unspecified arguments, `ready-but-unspecified`,
+    /// a fault (ATL-54).
     pub missing: Vec<Fault>,
     /// What an older firmware or an older SDK arm contradicts of an unscoped entry, and the declared
     /// version does not: `differs-in-older-version`, pending (ps4-abi decision-29 §2, ABI-117).
@@ -338,6 +340,14 @@ pub struct ReadyFacts<'a> {
 /// this crate. Never a fault: marking ready is the person's call.
 pub trait Readiness {
     fn missing(&self, facts: &ReadyFacts, section: &str, entry: &Value) -> Vec<String>;
+
+    /// Why the header declares the function `entry` names with unspecified arguments, `sceFoo()`,
+    /// by the generator's own verdict, or `None` where it declares a list (ATL-54). An entry marked
+    /// ready that the header declares so is a fault: ready says the entry says what it can, and
+    /// the header says nothing of its arguments. `None` where nothing is assessed.
+    fn unspecified(&self, _facts: &ReadyFacts, _section: &str, _entry: &Value) -> Option<String> {
+        None
+    }
 }
 
 /// No checklist: nothing is reported missing. What [`check_all`] uses, whose faults do not depend
@@ -410,6 +420,17 @@ pub(super) fn check_ready(
                     ),
                 });
                 continue;
+            }
+            if let Some(why) = readiness.unspecified(&facts, section, entry) {
+                report.faults.push(Fault {
+                    at: format!("{at}.ready"),
+                    code: "ready-but-unspecified",
+                    message: format!(
+                        "marked ready, and the header declares {name} with unspecified arguments: \
+                         {why}. Ready says the entry says what it can; settle the list or leave \
+                         the mark out"
+                    ),
+                });
             }
             for message in readiness.missing(&facts, section, entry) {
                 report.missing.push(Fault {

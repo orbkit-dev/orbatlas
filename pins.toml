@@ -104,14 +104,15 @@ sha256 = "597dfb53ec3d5c4bf2ad319c4883f2e91a7f70a664215d0ee5eb8a3c07f423f0"
 # commit of 2026-10-07 (the owner's, after ATL-9.6's of 2026-10-01): measured/ at the measuring
 # digest below, every file in the orbatlas-* schemas, the user id masked (decision-14);
 # libkernel named further in orbatlas (sceKernelFstat ready with stat.2's sections carried,
-# sceKernelGetProcessTime, the clockid_t set) and its first annotations. `source` is where the clone comes from:
+# sceKernelGetProcessTime, the clockid_t set) and its first annotations; then sceKernelGetProcessTime
+# declared (void), a3975d9, so no entry marked ready is declared unspecified (ATL-54). `source` is where the clone comes from:
 # orbdata has no remote until ATL-9.8, so for now the clone at `path` is the owner's local
 # repository and nothing fetches `source`; once the remote exists, a clone of it at `path` is the same.
 [reference]
 repository = "orbdata"
 source = "https://github.com/orbkit-dev/orbdata"
 path = "src/orbkit-dev/orbdata"
-commit = "45e65056b70c52367862674f109be4ef164e45b8"
+commit = "a3975d9353439d65287b2332f6206f12f607e2c7"
 
 # The digest of the measuring code (crates/atlas-measure/build.rs) that measured/ regenerated from the
 # store is held to (atlas-cli's store test of `measure --all --check`, ATL-11), and the reference's

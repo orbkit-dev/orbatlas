@@ -313,20 +313,39 @@ fn ready_is_the_persons_mark_and_check_reports_what_it_still_misses() {
         .insert("ready".into(), json!(true));
     let lib = world.library();
     let e = row(&lib, &close);
-    assert_eq!(Group::Ready, e.group);
+    // ATL-54: marked, and declared sceImeClose() with unspecified arguments: a fault of the entry.
+    assert_eq!(Group::Contradicts, e.group);
     assert!(e.row.ready);
     let report = support::report(&world.names, Some(&world.measured), None, &world.corpora);
-    assert!(report.faults.is_empty(), "{:?}", report.faults);
     assert!(report
         .missing
         .iter()
         .any(|m| m.at == "functions.sceImeClose.ready"
             && m.code == "ready-but-missing"
             && m.message.starts_with("integer ceiling: ")));
-    // The control: without the mark, nothing is reported as missing.
+    // ATL-54: the header declares sceImeClose() with unspecified arguments, so the mark is a
+    // fault, the generator's verdict, and the only one.
+    let faults: Vec<(&str, &str)> = report
+        .faults
+        .iter()
+        .map(|f| (f.at.as_str(), f.code))
+        .collect();
+    assert_eq!(
+        vec![("functions.sceImeClose.ready", "ready-but-unspecified")],
+        faults
+    );
+    assert!(
+        report.faults[0]
+            .message
+            .contains("the names entry lists no parameter"),
+        "{}",
+        report.faults[0].message
+    );
+    // The control: without the mark, nothing is reported as missing, and nothing is a fault.
     world.function("sceImeClose").remove("ready");
     let report = support::report(&world.names, Some(&world.measured), None, &world.corpora);
     assert!(report.missing.is_empty(), "{:?}", report.missing);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
 }
 
 #[test]

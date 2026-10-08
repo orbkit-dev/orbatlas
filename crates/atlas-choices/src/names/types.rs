@@ -195,6 +195,59 @@ pub fn settled_arity(entry: &Value, record: &impl FunctionRecord) -> Option<u64>
         .then_some(n)
 }
 
+/// What a parameter list settles beside the arity a person chose (decision-15, extending ps4-abi
+/// decision-39): the float and the stack ceilings, each 0, as a person's part and never a
+/// measurement.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ListSettles {
+    /// No float argument: the float ceiling 0.
+    pub float: bool,
+    /// No stack argument: the stack ceiling 0.
+    pub stack: bool,
+}
+
+/// What `params`, a fixed list, settles with `chosen`, the arity a person chose (orbatlas decision-15): a
+/// list of `chosen` parameters, at least one, each typed with a source and each type of the
+/// integer class as [`passing`] classifies it (a pointer, or a scalar of atlas-shared's sizes that
+/// is not a float), says there is no float argument; with at most six of them, none on the stack
+/// either. A float, a `long double`, an aggregate, a type this tool cannot size or a type no
+/// source backs settles nothing, and neither does an empty list: `(void)` stays a measurement's
+/// claim (ps4-abi decision-14).
+pub fn list_settles(
+    params: &[Value],
+    chosen: Option<u64>,
+    structures: &BTreeMap<String, u64>,
+) -> ListSettles {
+    let Some(n) = chosen else {
+        return ListSettles::default();
+    };
+    let typed = n > 0
+        && params.len() as u64 == n
+        && params.iter().all(|p| {
+            passing(p["type"].as_str().unwrap_or(""), structures) == Some(Passing::Integer)
+                && backed_parts("param", p).contains("type")
+        });
+    ListSettles {
+        float: typed,
+        stack: typed && n <= MAX_INTEGER_ARITY,
+    }
+}
+
+/// What `entry`'s parameter list settles where its arity is settled ([`settled_arity`]) and it is
+/// not variadic: [`list_settles`] as progress counts it.
+pub fn settled_list(
+    entry: &Value,
+    record: &impl FunctionRecord,
+    structures: &BTreeMap<String, u64>,
+) -> ListSettles {
+    match entry["params"].as_array() {
+        Some(params) if entry["variadic"] != true => {
+            list_settles(params, settled_arity(entry, record), structures)
+        }
+        _ => ListSettles::default(),
+    }
+}
+
 /// `floor 2 .. ceiling 3`, `no floor .. ceiling 3`: the integer bounds `record` measures, as the
 /// header and a refusal say them.
 pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
@@ -237,7 +290,10 @@ pub fn integer_positions(params: &[Value], structures: &BTreeMap<String, u64>) -
 /// `chosen` is the integer arity a person chose within the measured bounds (ps4-abi decision-39,
 /// [`chosen_arity`]): it settles what the integer floor and ceiling leave open, and a list of
 /// another number of integer parameters contradicts it. The bounds still hold: a count outside them
-/// is refused as before, and [`check`] refuses a chosen value outside them.
+/// is refused as before, and [`check`] refuses a chosen value outside them. With it, a list of
+/// integer-class types, each sourced, settles the float ceiling, and the stack ceiling for six or
+/// fewer (decision-15, [`list_settles`]); a measured float or stack floor above 0 still
+/// contradicts it.
 pub fn not_exact(
     params: &[Value],
     chosen: Option<u64>,
@@ -285,6 +341,7 @@ pub fn not_exact(
             ),
         ));
     }
+    let list = list_settles(params, chosen, structures);
     let stack = ints.saturating_sub(6) + vectors.saturating_sub(8);
     let kinds = [
         ("arity", "integer", ints.min(6), true),
@@ -312,8 +369,13 @@ pub fn not_exact(
                 ),
             ));
         }
-        // ps4-abi decision-39: a chosen arity settles what the integer bounds leave open, never more.
-        let settled = integer && chosen.is_some();
+        // ps4-abi decision-39: a chosen arity settles what the integer bounds leave open; with a
+        // sourced list of integer-class types, the float and stack bounds too (orbatlas decision-15).
+        let settled = match key {
+            "arity" => chosen.is_some(),
+            "float_arity" => list.float,
+            _ => list.stack,
+        };
         let Some(ceiling) = ceiling_of(record, key) else {
             if settled {
                 continue;
@@ -327,7 +389,13 @@ pub fn not_exact(
                 format!(
                     "no {what} ceiling was measured, so nothing bounds how many {what} arguments \
                      this function takes, and a fixed parameter list would claim a number nothing measured. \
-                     Until it is measured the header declares sceFoo(), which claims nothing"
+                     Until it is measured the header declares sceFoo(), which claims nothing{}",
+                    if integer {
+                        ""
+                    } else {
+                        ", unless a person chooses the arity and types every parameter, with a \
+                         source, as an integer or a pointer (orbatlas decision-15)"
+                    }
                 ),
             ));
             continue;

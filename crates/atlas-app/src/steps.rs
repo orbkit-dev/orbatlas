@@ -77,7 +77,8 @@ pub enum State {
     Current,
     /// A person has something to do here.
     Todo,
-    /// Only a measurement is missing: nothing a person types settles it.
+    /// Only a measurement is missing, and a tool or a console run can still give it: nothing a
+    /// person types settles it (ATL-54: a step nothing known can settle is to do, not waiting).
     Waiting,
     /// A person wrote its text, and no source backs it: a save is refused until one does
     /// (ps4-abi ABI-136.19).
@@ -124,6 +125,14 @@ pub struct Open {
     pub what: String,
     pub person: bool,
     pub methods: String,
+    /// Whether a tool or a console run could still establish it
+    /// ([`atlas_generate::progress::Method::available`]): what makes its step wait (ATL-54).
+    #[serde(skip)]
+    pub available: bool,
+    /// Whether a person's sourced choice stands where no measurement does
+    /// ([`atlas_generate::progress::Method::Sourced`]): nothing left for a person to do.
+    #[serde(skip)]
+    pub sourced: bool,
 }
 
 /// One step.
@@ -338,6 +347,14 @@ fn open_of(e: &Element) -> Open {
         what: e.what.clone(),
         person: e.person,
         methods: e.methods_text(),
+        available: e
+            .methods
+            .iter()
+            .any(atlas_generate::progress::Method::available),
+        sourced: e
+            .methods
+            .iter()
+            .any(|m| matches!(m, atlas_generate::progress::Method::Sourced(_))),
     }
 }
 
@@ -590,13 +607,19 @@ impl FunctionSteps<'_> {
                         true,
                     )
                 } else {
-                    from_elements(open, person_open, has_person || !self.linked, text)
+                    from_elements(
+                        open,
+                        person_open,
+                        has_person || !self.linked,
+                        text,
+                        can(kind, has_person || !self.linked),
+                    )
                 }
             }
             Kind::Returns => {
                 let returns = self.names_entry.and_then(|e| e["returns"].as_str());
                 let text = returns.map_or_else(|| "not declared".to_string(), str::to_string);
-                from_elements(open, person_open, has_person, text)
+                from_elements(open, person_open, has_person, text, can(kind, has_person))
             }
             Kind::Arity => {
                 let choice = self.session.arity_choice(self.nid);
@@ -608,7 +631,7 @@ impl FunctionSteps<'_> {
                         (None, None) => format!("measured {}: choose it", c.bounds),
                     },
                 };
-                from_elements(open, person_open, has_person, text)
+                from_elements(open, person_open, has_person, text, can(kind, has_person))
             }
             Kind::Param => {
                 let param = position.and_then(|p| {
@@ -627,7 +650,7 @@ impl FunctionSteps<'_> {
                     },
                     None => "not declared".to_string(),
                 };
-                from_elements(open, person_open, has_person, text)
+                from_elements(open, person_open, has_person, text, can(kind, has_person))
             }
             // An API structure's or module state's kind never reaches a function's list.
             Kind::Doc
@@ -870,13 +893,34 @@ fn libc_step(session: &Session, nid: &str, progress: &atlas_generate::progress::
     s
 }
 
-/// A step's state from its elements: done with none open, to do with a person's part open, else
-/// waiting on a measurement. `form` where a person fills any of it in.
+/// What a person can do about a function's step of `kind` that nothing known can establish
+/// (ATL-54): `form` where a person fills any of it in.
+fn can(kind: Kind, form: bool) -> &'static str {
+    if !form {
+        return "Nothing a person types settles it: the entry is declared without it";
+    }
+    match kind {
+        Kind::Arity => {
+            "A person may choose the arity, with a source, and type every parameter as an integer \
+             or a pointer, with a source (decision-39, orbatlas decision-15)"
+        }
+        Kind::Returns => "A person writes the return type, with its source",
+        Kind::Param => "A person names and types it, with a source, from a reading of the code",
+        _ => "A person decides what the entry says without it",
+    }
+}
+
+/// A step's state from its elements: done with none open, to do with a person's part open,
+/// waiting on a measurement where a tool or a console run could still establish what is open,
+/// done where what is open is a person's sourced choice no measurement can check, and otherwise to
+/// do, with `can`, what a person can do about it (ATL-54): a step waits only on what can come.
+/// `form` where a person fills any of it in.
 fn from_elements(
     open: &[Open],
     person_open: bool,
     form: bool,
     text: String,
+    can: &str,
 ) -> (State, String, String, bool) {
     let why = open
         .iter()
@@ -887,11 +931,26 @@ fn from_elements(
         (State::Done, text, "established".to_string(), form)
     } else if person_open {
         (State::Todo, text, why, form)
-    } else {
+    } else if open.iter().any(|o| o.available) {
         (
             State::Waiting,
             text,
             format!("waiting on a measurement: {why}"),
+            form,
+        )
+    } else if open.iter().all(|o| o.sourced) {
+        // Nothing can come and a person's sourced choice stands: nothing is left to do.
+        (
+            State::Done,
+            text,
+            format!("a person's sourced choice, not measured: {why}"),
+            form,
+        )
+    } else {
+        (
+            State::Todo,
+            text,
+            format!("no method known can establish it: {why}. {can}"),
             form,
         )
     }

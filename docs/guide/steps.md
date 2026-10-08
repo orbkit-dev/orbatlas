@@ -7,8 +7,8 @@ what is known about the selected function, and what is still left to decide, one
 
 ## The declaration
 
-At the top is the function's declaration as the header would declare it now. A mark before each
-part says what that part rests on:
+At the top is the function's declaration as its names entry writes it. A mark before each part
+says what that part rests on:
 
 | mark | |
 |---|---|
@@ -16,6 +16,11 @@ part says what that part rests on:
 | ● sourced | a person chose it, with a source |
 | × unsourced | a person chose it, with no source |
 | ○ unknown | nothing gives it yet |
+
+Under it is the declaration the header carries, by the generator's own code: `= header: ...` where
+it is the one above, `≠ header: ...` where it is not, with why. A list that waits for exact arity is
+the usual reason: the header then claims nothing of the arguments, `f()` in C and `f(...)` in C++,
+until the list is settled.
 
 Under the declaration are its library, NID and address, what is known of its name, and its sources
 as chips. **Copy** copies the declaration (also **Edit > Copy the declaration**). **Header** opens
@@ -33,10 +38,11 @@ list, and **ready** last. Each row starts with a mark:
 | ✓ | done |
 | ▸ | the step shown below (the current one, or the one you clicked) |
 | ○ | to do |
-| ◐ | waiting for another step |
+| ◐ | waiting: a measurement can still settle it (a console run, a new corpus) |
 | × | done, but with no source |
 
-Under each row is what the step needs, and what settles it.
+Under each row is what the step needs, and what settles it. A step nothing known can settle
+is to do, not waiting, and says what a person can do about it.
 
 ## Take
 
@@ -61,9 +67,17 @@ Under the steps are two tabs for the step shown: **Fill in** and **Evidence for 
   read at an address, a FreeBSD page, a person's reasoning) and **change** picks another. A value
   the measurement refuses is refused at its field, with the reason, and nothing changes. For
   instance, a name that does not hash to the NID is refused. The arity step offers the choices the
-  measurement leaves open. The doc step can carry a FreeBSD page's sections, paragraph by paragraph.
+  measurement leaves open. An arity chosen with every parameter typed, with a source, as an
+  integer or a pointer also settles the float and the stack ceilings (orbatlas decision-15), so the header
+  declares the list. The doc step can carry a FreeBSD page's sections, paragraph by paragraph.
 - **Evidence for it** shows only what bears on this step. The rest opens with the step it bears on.
   The [Evidence](evidence.md) tab shows the same blocks for the step selected.
 
 **Go > Next step** and **Go > Previous step** move through the steps. **View > Fill in the step**
 and **View > Evidence for the step** switch the tabs.
+
+## Ready
+
+The ready step marks the entry as saying what it can. It is refused, with why, while the header
+declares the function with unspecified arguments; `atlas-cli check` reports such a mark as
+`ready-but-unspecified`, a fault. What a ready entry still misses is listed and does not fail.

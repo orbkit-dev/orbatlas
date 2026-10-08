@@ -865,16 +865,35 @@ fn function_elements(
             ],
         )
     });
-    out.push(Element::measured(
-        "float ceiling",
-        value("float_arity", "ceiling").is_some(),
-        vec![bound()],
-    ));
-    out.push(Element::measured(
-        "stack ceiling",
-        value("stack_arity", "ceiling").is_some(),
-        vec![bound()],
-    ));
+    // decision-15: where no ceiling is measured, the parameter list chosen with the arity settles
+    // the float and the stack ceilings as a person's part, its types the integer class, sourced.
+    let sizes = names::structure_sizes(facts.names, facts.measured);
+    let list = entry
+        .map(|e| names::settled_list(e, function, &sizes))
+        .unwrap_or_default();
+    for (what, key, settled, person) in [
+        (
+            "float ceiling",
+            "float_arity",
+            list.float,
+            "an arity chosen and every parameter typed, with a source, as an integer or a \
+             pointer: no float argument (orbatlas decision-15)",
+        ),
+        (
+            "stack ceiling",
+            "stack_arity",
+            list.stack,
+            "an arity of at most 6 chosen and every parameter typed, with a source, as an \
+             integer or a pointer: no stack argument (orbatlas decision-15)",
+        ),
+    ] {
+        let measured = value(key, "ceiling").is_some();
+        out.push(if measured || !ours {
+            Element::measured(what, measured, vec![bound()])
+        } else {
+            Element::chosen(what, settled, vec![bound(), Method::Person(person.into())])
+        });
+    }
     out.push(Element::measured(
         "variadic verdict",
         function.variadic.is_some(),
@@ -884,7 +903,6 @@ fn function_elements(
     ));
     // The parameters: as many as the arity fixes, else its ceiling or floor, and at least as many
     // integer ones as the names entry lists.
-    let sizes = names::structure_sizes(facts.names, facts.measured);
     let params: &[Value] = entry
         .and_then(|e| e["params"].as_array())
         .map_or(&[], Vec::as_slice);
@@ -1291,6 +1309,23 @@ impl names::Readiness for Checklist<'_> {
             }
         }
         out
+    }
+
+    /// The generator's own verdict ([`generate::carried_declaration`]), the one the header is
+    /// written by (ATL-54).
+    fn unspecified(
+        &self,
+        facts: &names::ReadyFacts,
+        section: &str,
+        entry: &Value,
+    ) -> Option<String> {
+        if section != "functions" {
+            return None;
+        }
+        let nid = atlas_shared::nid(entry["function"].as_str()?);
+        generate::carried_declaration(facts.measured, facts.names, &nid, None)
+            .ok()?
+            .unspecified
     }
 }
 

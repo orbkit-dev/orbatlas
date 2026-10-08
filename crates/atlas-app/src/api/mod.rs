@@ -636,6 +636,7 @@ impl App {
             declaration: self.on_function(lib, nid, |wb| {
                 Ok(function::Said {
                     header: wb.header_block(nid),
+                    carried: wb.session.carried(nid).ok(),
                     status: wb.status(nid),
                     libc: wb.session.libc_declaration(nid),
                 })

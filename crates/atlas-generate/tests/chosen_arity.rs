@@ -278,3 +278,267 @@ fn progress_counts_a_sourced_arity_as_a_persons() {
         open.methods_text()
     );
 }
+
+// --- decision-15: the parameter list chosen with the arity settles the float and stack bounds ---
+
+/// The rename-like measurement with no float and no stack ceiling, as orbdata's libkernel has
+/// sceKernelRename's (ATL-54), and `change` made to its record.
+fn unbounded(change: impl FnOnce(&mut Map<String, Value>)) -> Value {
+    let mut doc = measured();
+    let record = doc["functions"][nid(RENAME)]
+        .as_object_mut()
+        .expect("record");
+    record.remove("float_arity");
+    record.remove("stack_arity");
+    change(record);
+    doc
+}
+
+/// `rename(const char *from, const char *to)` from FreeBSD's rename.2 as names/libkernel.yaml
+/// spells it, with `arity` as given.
+fn const_entry(arity: Option<Value>) -> Value {
+    let mut e = entry(arity);
+    for p in e["params"].as_array_mut().expect("params") {
+        p["type"] = json!("const char *");
+    }
+    e
+}
+
+fn header_over(measured: &Value, names: &Map<String, Value>) -> String {
+    atlas_generate::generate::header_text(
+        "libSceIme",
+        measured,
+        names,
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+        &BTreeMap::new(),
+        support::pinned().headers(),
+    )
+    .expect("generates")
+    .replace("\n * ", " ")
+}
+
+fn evidence_over(measured: &Value, names: &Map<String, Value>) -> String {
+    let p = atlas_generate::generate::function_provenance_of(
+        measured,
+        names,
+        &nid(RENAME),
+        &BTreeMap::new(),
+        "names/libkernel.yaml",
+        "measured/libkernel.json",
+    )
+    .expect("provenance");
+    atlas_generate::ascii::plain(&p.sentences.join(" "))
+}
+
+/// ATL-54 AC1, AC3, AC4: with no float and no stack ceiling measured, the chosen arity 2 and two
+/// sourced `const char *` parameters settle both as a person's part: check is clean with nothing
+/// pending, the header declares `int sceKernelRename(const char *from, const char *to);`, its note
+/// and the evidence say the bounds follow the chosen list, not a measurement. The control is the
+/// same entry without the arity: pending on both ceilings, and `sceKernelRename()`.
+#[test]
+fn a_chosen_typed_list_settles_the_float_and_stack_ceilings() {
+    let measured = unbounded(|_| {});
+    let with = names_with(const_entry(Some(chosen(2))));
+    assert!(support::check(&with, &measured).is_empty());
+    let report = support::report(&with, Some(&measured), None, &[]);
+    assert!(report.pending.is_empty(), "{:?}", report.pending);
+    let text = header_over(&measured, &with);
+    assert!(
+        text.contains("int sceKernelRename(const char *from, const char *to);"),
+        "{text}"
+    );
+    assert!(
+        text.contains("no float or stack argument: the chosen parameter list's, not measured"),
+        "{text}"
+    );
+    let evidence = evidence_over(&measured, &with);
+    assert!(
+        evidence.contains(
+            "No float or stack argument: this follows from the parameter list chosen with the \
+             arity, every parameter an integer or a pointer with a sourced type, not from a \
+             measurement (orbatlas decision-15)."
+        ),
+        "{evidence}"
+    );
+    // The generator's own verdict, which the Workbench shows: the header's is the entry's.
+    let carried =
+        atlas_generate::generate::carried_declaration(&measured, &with, &nid(RENAME), None)
+            .expect("declared");
+    assert!(!carried.differs());
+    assert_eq!(None, carried.unspecified);
+
+    let without = names_with(const_entry(None));
+    let pending: Vec<&str> = support::report(&without, Some(&measured), None, &[])
+        .pending
+        .into_iter()
+        .map(|f| f.code)
+        .collect();
+    for code in ["arity-not-exact", "no-float-ceiling", "no-stack-ceiling"] {
+        assert!(pending.contains(&code), "{code} in {pending:?}");
+    }
+    let text = header_over(&measured, &without);
+    assert!(text.contains("int sceKernelRename();"), "{text}");
+    assert!(!evidence_over(&measured, &without).contains("No float"));
+    let carried =
+        atlas_generate::generate::carried_declaration(&measured, &without, &nid(RENAME), None)
+            .expect("declared");
+    assert!(carried.differs());
+    assert_eq!("int sceKernelRename();", carried.header.text());
+    assert_eq!(
+        Some("int sceKernelRename(...);".into()),
+        carried.header.cxx()
+    );
+    assert_eq!(
+        "int sceKernelRename(const char *from, const char *to);",
+        carried.written.text()
+    );
+    let why = carried.unspecified.expect("why");
+    assert!(why.contains("no float ceiling"), "{why}");
+}
+
+/// ATL-54 AC1: only a sourced list of integer-class types settles anything. A `double`, a
+/// `long double`, a structure by value, a type no source backs, an empty list and no chosen arity
+/// each settle nothing, and more than six integer arguments settle the float bound alone. The
+/// control is the sourced `const char *` list, which settles both.
+#[test]
+fn only_a_sourced_list_of_integers_and_pointers_settles_the_bounds() {
+    let sizes = BTreeMap::from([("SceImeParam".to_string(), 16u64)]);
+    let typed = |t: &str| json!({"type": t, "sources": [freebsd(&["type"])]});
+    let both = names::ListSettles {
+        float: true,
+        stack: true,
+    };
+    let none = names::ListSettles::default();
+    let list = [typed("const char *"), typed("int")];
+    assert_eq!(both, names::list_settles(&list, Some(2), &sizes));
+    assert_eq!(none, names::list_settles(&list, None, &sizes));
+    assert_eq!(none, names::list_settles(&[], Some(0), &sizes));
+    for spelling in [
+        "double",
+        "float",
+        "long double",
+        "SceImeParam",
+        "SceUnknown",
+    ] {
+        let list = [typed("const char *"), typed(spelling)];
+        assert_eq!(
+            none,
+            names::list_settles(&list, Some(2), &sizes),
+            "{spelling}"
+        );
+    }
+    let unsourced = [typed("const char *"), json!({"type": "int"})];
+    assert_eq!(none, names::list_settles(&unsourced, Some(2), &sizes));
+    let seven: Vec<Value> = (0..7).map(|_| typed("int")).collect();
+    assert_eq!(
+        names::ListSettles {
+            float: true,
+            stack: false
+        },
+        names::list_settles(&seven, Some(7), &sizes)
+    );
+}
+
+/// ATL-54 AC2: a measured float floor or stack floor above 0 still contradicts the chosen list,
+/// which declares none, and check refuses it. The control is the same entry over no floor, clean.
+#[test]
+fn a_measured_float_or_stack_floor_contradicts_a_chosen_typed_list() {
+    let with = names_with(const_entry(Some(chosen(2))));
+    assert!(support::check(&with, &unbounded(|_| {})).is_empty());
+    let floor = |value: u64| {
+        json!({"floor": {"value": value, "source": "a test", "assumes": "a test",
+                          "method": "a test", "task": "ABI-38"}})
+    };
+    for (key, code) in [
+        ("float_arity", "fewer-floats-than-the-floor"),
+        ("stack_arity", "fewer-stack-than-the-floor"),
+    ] {
+        let measured = unbounded(|r| {
+            r.insert(key.into(), floor(1));
+        });
+        let codes: Vec<&str> = support::check(&with, &measured)
+            .into_iter()
+            .map(|f| f.code)
+            .collect();
+        assert!(codes.contains(&code), "{key}: {codes:?}");
+    }
+}
+
+/// ATL-54 AC3: progress counts the float and stack ceilings the chosen list settles as a person's,
+/// and the exact declaration follows. The control, the same entry without the arity: both open, a
+/// person's, with what to choose.
+#[test]
+fn progress_counts_the_ceilings_a_chosen_list_settles_as_a_persons() {
+    let measured = unbounded(|_| {});
+    let elements = |names: &Map<String, Value>| {
+        progress::library(&Inputs {
+            measured: &measured,
+            corpora: &[],
+            hardware: None,
+            names,
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        })
+        .entries
+        .into_iter()
+        .find(|e| e.row.key == nid(RENAME))
+        .expect("the row")
+        .row
+        .progress
+        .elements
+    };
+    let find = |all: &[progress::Element], what: &str| {
+        all.iter()
+            .find(|e| e.what == what)
+            .cloned()
+            .expect("the element")
+    };
+    let settled = elements(&names_with(const_entry(Some(chosen(2)))));
+    for what in ["float ceiling", "stack ceiling"] {
+        let e = find(&settled, what);
+        assert!(e.person && e.established, "{e:?}");
+    }
+    assert!(find(&settled, "exact declaration").established);
+    let open = elements(&names_with(const_entry(None)));
+    for what in ["float ceiling", "stack ceiling"] {
+        let e = find(&open, what);
+        assert!(e.person && !e.established, "{e:?}");
+        assert!(
+            e.methods_text().contains("decision-15"),
+            "{}",
+            e.methods_text()
+        );
+    }
+    assert!(!find(&open, "exact declaration").established);
+}
+
+/// ATL-54 AC7: an entry marked ready that the header declares unspecified is check's fault
+/// `ready-but-unspecified`; the same entry with its list settled is not, and what it still misses
+/// stays listed, not failed.
+#[test]
+fn ready_on_an_unspecified_declaration_is_a_fault() {
+    let measured = unbounded(|_| {});
+    let ready = |arity: Option<Value>| {
+        let mut e = const_entry(arity);
+        e["ready"] = json!(true);
+        support::report(&names_with(e), Some(&measured), None, &[])
+    };
+    let report = ready(None);
+    let fault = report
+        .faults
+        .iter()
+        .find(|f| f.code == "ready-but-unspecified")
+        .expect("a fault");
+    assert_eq!("functions.sceKernelRename.ready", fault.at);
+    assert!(
+        fault.message.contains("waiting for exact arity"),
+        "{}",
+        fault.message
+    );
+    let report = ready(Some(chosen(2)));
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+    assert!(report.missing.iter().all(|m| m.code == "ready-but-missing"));
+}

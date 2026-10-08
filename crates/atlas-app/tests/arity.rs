@@ -104,3 +104,29 @@ fn the_arity_step_offers_the_bounds_and_declares_the_chosen_list() {
         wb.session.declaration(&n).expect("declared").text()
     );
 }
+
+/// ATL-54 AC7: marking ready is refused while the header declares the function with unspecified
+/// arguments, with why; once the chosen arity declares the list, the mark is taken and the row is
+/// ready. The control is the refusal before the choice.
+#[test]
+fn ready_is_refused_until_the_header_declares_the_list() {
+    let tree = Tree::new("ready");
+    let mut wb = tree.wb();
+    let n = nid(RENAME);
+    let refused = wb.toggle_ready(&n).expect_err("unspecified");
+    assert!(
+        refused.contains("`int sceKernelRename();`")
+            && refused.contains("waiting for exact arity: integer floor 2 ≠ ceiling 3"),
+        "{refused}"
+    );
+    let committed = wb
+        .commit(On::Function(&n), Target::Arity, "2")
+        .expect("within");
+    let (then, _) = committed.then.expect("its source is asked for");
+    wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
+    wb.toggle_ready(&n).expect("declared, so it may be marked");
+    let marks = wb.marks();
+    let row = marks.rows.iter().find(|r| r.nid == n).expect("the row");
+    assert_eq!(atlas_generate::progress::Group::Ready, row.group);
+    assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
+}

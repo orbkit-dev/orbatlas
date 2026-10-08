@@ -464,6 +464,18 @@ impl Session {
         )
     }
 
+    /// The declaration the header carries for `nid` beside the list its names entry writes, and
+    /// why the header's is unspecified where it is (ATL-54): the generator's own code, as
+    /// [`Self::declaration`].
+    pub fn carried(&self, nid: &str) -> Result<atlas_generate::generate::Carried, String> {
+        atlas_generate::generate::carried_declaration(
+            &self.lib.measured,
+            &self.lib.names,
+            nid,
+            self.lib.known.get(nid).map(|k| k.name.as_str()),
+        )
+    }
+
     /// libc's declaration of `nid`, an export a pinned tree's page makes libc's (ps4-abi decision-17): libc-
     /// report's own verdicts over this session's pages ([`atlas_generate::libc_report::libc_declaration`],
     /// ps4-abi ABI-159). `None` for a function in the naming queue. Never a header's: libc declares it.

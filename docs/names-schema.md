@@ -54,3 +54,29 @@ function pointer's parameters, and as a FreeBSD typedef whose chain reaches it (
 | code | when |
 |---|---|
 | `wide-char-type` | a type spells `wchar_t`, or a typedef whose chain reaches it |
+
+## A chosen arity's parameter list (ATL-54, decision-15)
+
+ps4-abi decision-39 lets a function entry carry `arity: {value: N, sources: [...]}`, the integer
+arity a person chose within the measured bounds. With it, the entry's `params` settle the float and
+the stack ceilings as well, each 0, where every one of the N parameters has a `type` a source backs
+and of the integer class: a pointer, or a scalar of the sizes table that is not a float (`int`,
+`size_t`, `uint32_t`, ...). The float ceiling is settled so; the stack ceiling only for N ≤ 6, which
+all fit in registers. A `float`, a `double`, a `long double`, a structure or array passed by value,
+a type the tool cannot size, a type no source backs, or an empty list settles neither. Nothing is
+added to the file: the bounds follow the list, and the header's note and the evidence say they are
+the chosen list's, not a measurement's.
+
+A measured float floor or stack floor above 0 still contradicts such a list:
+`fewer-floats-than-the-floor` or `fewer-stack-than-the-floor`, as before.
+
+## Ready on an unspecified declaration (ATL-54)
+
+`ready: true` says the entry says what it can. Where the header declares the function with
+unspecified arguments (`f()` in C, `f(...)` in C++: no `params`, nothing measured, or a list that
+waits for exact arity), the mark is a fault. The generator's own verdict decides it. The other
+elements a ready entry still misses (`ready-but-missing`) are listed and do not fail.
+
+| code | when |
+|---|---|
+| `ready-but-unspecified` | an entry marked ready that the header declares with unspecified arguments |

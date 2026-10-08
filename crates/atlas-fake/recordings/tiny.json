@@ -42806,7 +42806,7 @@
           "label": "arity",
           "text": "measured floor 1 .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -42823,13 +42823,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -42973,7 +42973,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -42990,13 +42990,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43091,7 +43091,7 @@
           "label": "arity",
           "text": "measured floor 1 .. no ceiling: choose it",
           "state": "current",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43108,13 +43108,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43248,7 +43248,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43265,13 +43265,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43383,7 +43383,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43400,13 +43400,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43513,7 +43513,7 @@
           "label": "arity",
           "text": "measured floor 2 .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 2..6 (floor 2 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 2..6 (floor 2 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43530,13 +43530,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43715,7 +43715,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43732,13 +43732,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -43858,7 +43858,7 @@
           "label": "arity",
           "text": "measured floor 1 .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -43875,13 +43875,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -44028,7 +44028,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -44045,13 +44045,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -44158,7 +44158,7 @@
           "label": "arity",
           "text": "measured floor 1 .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -44175,13 +44175,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -44310,7 +44310,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -44327,13 +44327,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -44440,7 +44440,7 @@
           "label": "arity",
           "text": "measured no floor .. no ceiling: choose it",
           "state": "todo",
-          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+          "why": "integer ceiling — no callers in any corpus: only from a console run or a new corpus; exact integer arity — follows from: integer ceiling; a person: an arity of 0..6 (no floor .. no ceiling), with its source (decision-39); float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15); stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
           "kind": "arity",
           "position": null,
           "form": true,
@@ -44457,13 +44457,13 @@
             },
             {
               "what": "float ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
+              "person": true
             },
             {
               "what": "stack ceiling",
-              "methods": "no callers in any corpus: only from a console run or a new corpus",
-              "person": false
+              "methods": "no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
+              "person": true
             }
           ],
           "notes": []
@@ -46307,7 +46307,12 @@
         "ready": true
       },
       {
-        "Ok": "ready toggled: a judgement in names/, saved with a save"
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "not marked ready: the header declares `int32_t sceTinyTakesMode();` with unspecified arguments, waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling. Ready says the entry says what it can; settle the list first (ready-but-unspecified)"
+          }
+        }
       }
     ],
     [
@@ -51253,27 +51258,6 @@
             "file": "names",
             "parts": [
               "functions Zvyo9tPRsR8 see_also"
-            ]
-          }
-        ]
-      }
-    ],
-    [
-      {
-        "edit": "ready",
-        "function": {
-          "library": "libSceTiny",
-          "function": "Zvyo9tPRsR8"
-        },
-        "ready": true
-      },
-      {
-        "files": [
-          {
-            "library": "libSceTiny",
-            "file": "names",
-            "parts": [
-              "functions Zvyo9tPRsR8 ready"
             ]
           }
         ]
@@ -62200,6 +62184,7 @@
             "header": [
               "○ the header carries no block for 1ZoQ5gVVHjk: not declared from measurement alone: no arity ceiling (decision-14)"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "1ZoQ5gVVHjk",
@@ -62274,6 +62259,11 @@
               " */",
               "int32_t sceTinyTakesPath(const char *path);"
             ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesPath(const char *path);",
+              "cxx": null,
+              "differs": null
+            },
             "status": [
               "libSceTiny",
               "MJ0kZzetO8g",
@@ -62342,6 +62332,7 @@
             "header": [
               "○ the header carries no block for pl1SObUN+Jg: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "pl1SObUN+Jg",
@@ -62391,6 +62382,7 @@
             "header": [
               "○ the header carries no block for VBbg0Nvry6I: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "VBbg0Nvry6I",
@@ -62463,6 +62455,11 @@
               "int32_t sceTinyTakesMode();",
               "#endif"
             ],
+            "in_header": {
+              "c": "int32_t sceTinyTakesMode();",
+              "cxx": "int32_t sceTinyTakesMode(...);",
+              "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
             "status": [
               "libSceTiny",
               "Zvyo9tPRsR8",
@@ -62523,6 +62520,7 @@
             "header": [
               "○ the header carries no block for -rgrC7sMLYM: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "-rgrC7sMLYM",
@@ -62572,6 +62570,7 @@
             "header": [
               "○ the header carries no block for PrU+N+Xx37k: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "PrU+N+Xx37k",
@@ -62639,6 +62638,7 @@
             "header": [
               "○ the header carries no block for 0s75ZeJXMU0: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "0s75ZeJXMU0",
@@ -62688,6 +62688,7 @@
             "header": [
               "○ the header carries no block for efz4QBEyqHc: not declared from measurement alone: no arity ceiling (decision-14)"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "efz4QBEyqHc",
@@ -62744,6 +62745,7 @@
             "header": [
               "○ the header carries no block for QL1emo7cbhc: not declared from measurement alone: no arity ceiling (decision-14)"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "QL1emo7cbhc",
@@ -62793,6 +62795,7 @@
             "header": [
               "○ the header carries no block for m9DUHFBdE5c: not declared from measurement alone: no arity ceiling (decision-14)"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "m9DUHFBdE5c",
@@ -62849,6 +62852,7 @@
             "header": [
               "○ the header carries no block for usD2xTR+XWw: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "usD2xTR+XWw",
@@ -62898,6 +62902,7 @@
             "header": [
               "○ the header carries no block for a3MmBF4kTMI: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "a3MmBF4kTMI",
@@ -62947,6 +62952,7 @@
             "header": [
               "○ the header carries no block for daSK3+x2RDQ: not declared: no names entry, and no known name"
             ],
+            "in_header": null,
             "status": [
               "libSceTiny",
               "daSK3+x2RDQ",
@@ -64254,13 +64260,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -64546,13 +64552,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -64911,13 +64917,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -65224,13 +65230,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -65491,13 +65497,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -65865,13 +65871,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -66178,13 +66184,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -66495,13 +66501,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -66793,13 +66799,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -67146,13 +67152,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -67423,13 +67429,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -67701,13 +67707,13 @@
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "float ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
-                  "label": "○",
-                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus",
+                  "label": "✎",
+                  "text": "stack ceiling — no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)",
                   "detail": ""
                 },
                 {
@@ -234367,7 +234373,7 @@
           "Ok": {
             "path": "libSceTiny/sceTinyTakesMode.html",
             "content_type": "text/html; charset=utf-8",
-            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 6027 bytes · sha256 a28dca5388d689448ded81002b195fdbac7dc3810524d149662999764855a8f6\">↓ Download the headers <span class=\"faint\">6027 bytes · sha256 a28dca5388d6…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x610.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 5</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span>float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
+            "body": "<!doctype html>\n<html lang=\"en\" data-root=\"../\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sceTinyTakesMode · orbatlas</title>\n<link rel=\"stylesheet\" href=\"../assets/style.css\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"../assets/orbkit-logo.svg\">\n<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"../assets/orbkit-32.png\">\n<script src=\"../assets/search.js\" defer></script>\n</head>\n<body>\n<header class=\"top\">\n<a class=\"brand\" href=\"../index.html\"><img src=\"../assets/orbkit-logo.svg\" width=\"18\" height=\"20\" alt=\"\"><span>orbatlas</span><span class=\"dim\">docs</span></a>\n<span class=\"grow\"></span>\n<label class=\"search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"4.2\"></circle><path d=\"M9.2 9.2L12.5 12.5\"></path></svg><input id=\"search\" type=\"search\" aria-label=\"Search the docs\" placeholder=\"Search functions, structures, NIDs\" autocomplete=\"off\"><kbd>/</kbd></label>\n<a class=\"button\" href=\"../orbis-headers.tar.gz\" download title=\"orbis-headers.tar.gz · 6027 bytes · sha256 a28dca5388d689448ded81002b195fdbac7dc3810524d149662999764855a8f6\">↓ Download the headers <span class=\"faint\">6027 bytes · sha256 a28dca5388d6…</span></a>\n<a class=\"button\" href=\"../include/orbis/libSceTiny.h\" download>↓ libSceTiny.h</a><a class=\"button\" href=\"../man/man3/sceTinyTakesMode.3\" download>↓ sceTinyTakesMode.3</a>\n</header>\n<div id=\"results\" class=\"results\" hidden></div>\n<div class=\"layout\">\n<nav class=\"side\" aria-label=\"Libraries and functions\">\n<div class=\"head\">Libraries</div>\n<ul>\n<li><a href=\"../libSceTiny/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTiny</span><span class=\"faint\">23%</span></a></li>\n<li><a href=\"../libSceTinyCaller/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyCaller</span><span class=\"faint\">14%</span></a></li>\n<li><a href=\"../libSceTinyOuter/index.html\"><i class=\"dot\"></i><span class=\"n\">libSceTinyOuter</span><span class=\"faint\">14%</span></a></li>\n</ul>\n<div class=\"head\">Types</div>\n<ul>\n<li><a href=\"../types/index.html\">every type<span class=\"n\"></span><span class=\"faint\">3</span></a></li>\n</ul>\n<div class=\"head\">libSceTiny · manual pages</div>\n<ul class=\"functions\">\n<li><a href=\"../libSceTiny/sceTinyTakesBuffer.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesBuffer</span></a></li>\n<li><a class=\"here\" href=\"../libSceTiny/sceTinyTakesMode.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesMode</span></a></li>\n<li><a href=\"../libSceTiny/sceTinyTakesPath.html\"><i class=\"dot g-in-progress\"></i><span class=\"n\">sceTinyTakesPath</span></a></li>\n</ul>\n\n</nav>\n<main>\n<div class=\"crumbs\"><a href=\"../index.html\">libraries</a><span class=\"sep\">/</span><a href=\"index.html\">libSceTiny</a><span class=\"sep\">/</span>manual<span class=\"sep\">/</span>sceTinyTakesMode(3)</div>\n<h1>sceTinyTakesMode<span class=\"section\">(3)</span></h1>\n<div class=\"chips\"><span class=\"chip g-in-progress\">43% established · in progress</span><span class=\"chip\">NID Zvyo9tPRsR8</span><a class=\"chip\" href=\"../include/orbis/libSceTiny.h\">#include &lt;orbis/libSceTiny.h&gt;</a><span class=\"chip\">measured since firmware 11.00</span></div>\n<div class=\"note\">Rendered from <code>man/man3/sceTinyTakesMode.3</code> by the pinned mandoc (<code>-T html</code>): the page <code>man sceTinyTakesMode</code> shows, less its EVIDENCE, which is below. Every fact on it is a measurement of the image or a person's choice from <code>names/</code>; Evidence says where each came from.</div>\n<div class=\"manual\">\n<table class=\"head\">\n  <tr>\n    <td class=\"head-ltitle\">SCETINYTAKESMODE(3)</td>\n    <td class=\"head-vol\">Library Functions Manual</td>\n    <td class=\"head-rtitle\">SCETINYTAKESMODE(3)</td>\n  </tr>\n</table>\n<div class=\"manual-text\">\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"NAME\"><a class=\"permalink\" href=\"#NAME\">NAME</a></h1>\n<p class=\"Pp\"><code class=\"Nm\">sceTinyTakesMode</code> &#x2014;\n    <span class=\"Nd\">not described</span></p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"LIBRARY\"><a class=\"permalink\" href=\"#LIBRARY\">LIBRARY</a></h1>\n<p class=\"Pp\">Library\n    <a class=\"permalink\" href=\"#libSceTiny\"><b class=\"Sy\" id=\"libSceTiny\">libSceTiny</b></a>,\n    module <span class=\"Pa\">/system/common/lib/libSceTiny.sprx</span>, NID\n    <a class=\"permalink\" href=\"#Zvyo9tPRsR8\"><b class=\"Sy\" id=\"Zvyo9tPRsR8\">Zvyo9tPRsR8</b></a>.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SYNOPSIS\"><a class=\"permalink\" href=\"#SYNOPSIS\">SYNOPSIS</a></h1>\n<p class=\"Pp\"><code class=\"In\">#include\n    &lt;<a class=\"In\" href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a>&gt;</code></p>\n<p class=\"Pp\"><var class=\"Ft\"><a class=\"type\" href=\"../types/int32_t.html\">int32_t</a></var>\n  <br/>\n  <code class=\"Fn\">sceTinyTakesMode</code>();</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"DESCRIPTION\"><a class=\"permalink\" href=\"#DESCRIPTION\">DESCRIPTION</a></h1>\n<p class=\"Pp\">Not described.</p>\n<p class=\"Pp\">The arguments are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"RETURN_VALUES\"><a class=\"permalink\" href=\"#RETURN_VALUES\">RETURN\n  VALUES</a></h1>\n<p class=\"Pp\">The return value is 32 bits wide.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"ERRORS\"><a class=\"permalink\" href=\"#ERRORS\">ERRORS</a></h1>\n<p class=\"Pp\">The errors are not known.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"SEE_ALSO\"><a class=\"permalink\" href=\"#SEE_ALSO\">SEE\n  ALSO</a></h1>\n<p class=\"Pp\">No page is referenced.</p>\n</section>\n<section class=\"Sh\">\n<h1 class=\"Sh\" id=\"HISTORY\"><a class=\"permalink\" href=\"#HISTORY\">HISTORY</a></h1>\n<p class=\"Pp\">ps4libdoc's firmware dumps do not list the export. This page\n    describes firmware 11.00, the image measured.</p>\n</section>\n</div>\n<table class=\"foot\">\n  <tr>\n    <td class=\"foot-date\">September 28, 2026</td>\n    <td class=\"foot-os\">PS4</td>\n  </tr>\n</table>\n\n</div>\n<details class=\"evidence\" id=\"evidence\">\n<summary>Evidence</summary>\n<p class=\"dim\">Where each fact on the page came from: the image, the firmware, the method and the task. The declaration in <code>orbis/libSceTiny.h</code> links here; the manual page's EVIDENCE lists the same.</p>\n<ul>\n<li>sceTinyTakesMode — NID Zvyo9tPRsR8.</li>\n<li>arity floor 1 — the callee itself at 0x610.</li>\n<li>floor method: sigprobe run of the callee: the highest integer argument register seen in use, plus one (see reproduce[])</li>\n<li>floor assumes: the run followed one path through the function, so a register it never reached is silence and not absence. Nothing about a kernel or a caller is assumed</li>\n<li>of that floor the other uses in registers give 0, and reads as an operand, a move alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).</li>\n<li>variadic: no.</li>\n<li>variadic method: prologue read with atlas-probe&#39;s disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 6 instruction(s) / 11 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule</li>\n<li>return width held to: no caller read rax, and every ret the run reached follows a 32-bit write by the function&#39;s own code (ABI-18).</li>\n<li>not established — ceiling: no call site in the caller corpus (test system): nothing bounds the arity from above</li>\n<li>image libSceTiny.sprx, firmware 11.00, sha256 5267c1723754…. ABI-1, ABI-130, ABI-6.</li>\n<li>⚠ Every parameter name and type below, and the return type, are choices from names/libSceTiny.yaml. Nothing here measures a name or a return type.</li>\n<li>source of the returns: measurement the synthetic module&#39;s own source</li>\n<li>param 0 (mode): source of the name and type: reading libSceTiny.sprx 0x0</li>\n<li>⚠ PENDING, waiting for exact arity: names/libSceTiny.yaml proposes sceTinyTakesMode(int32_t mode), and the declaration below has UNSPECIFIED arguments until the measurement fixes that list. Missing: no integer ceiling; no float ceiling; no stack ceiling. Once measured, it is declared exactly with no edit to names/libSceTiny.yaml.</li>\n</ul>\n</details>\n\n</main>\n<aside class=\"aside\">\n<div class=\"card\"><div class=\"head\">Established</div><div><span class=\"big\">43%</span> <span class=\"dim\">6 of 14</span></div><div class=\"bar\"><i style=\"width: 43%\"></i></div><div><i class=\"dot g-in-progress\"></i>in progress</div><div class=\"dim\">written by a person: 3 of 7</div><div class=\"dim\">✓ no contradiction</div></div>\n<div class=\"card\"><div class=\"head\">Still open</div><ul><li><span>integer ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus</span></li><li><span class=\"faint\">exact integer arity</span> <span class=\"dim\">— follows from: integer ceiling; a person: an arity of 1..6 (floor 1 .. no ceiling), with its source (decision-39)</span></li><li><span class=\"faint\">float ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity chosen and every parameter typed, with a source, as an integer or a pointer: no float argument (orbatlas decision-15)</span></li><li><span class=\"faint\">stack ceiling</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; a person: an arity of at most 6 chosen and every parameter typed, with a source, as an integer or a pointer: no stack argument (orbatlas decision-15)</span></li><li><span>arg 0 class</span> <span class=\"dim\">— no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured</span></li><li><span>arg 0 width</span> <span class=\"dim\">— sourced (reading), not measured</span></li><li><span class=\"faint\">arg 0 values</span> <span class=\"dim\">— a person: a name in the set clockid for the value(s) callers pass that it does not name: 99</span></li><li><span>exact declaration</span> <span class=\"dim\">— follows from: integer ceiling, exact integer arity, float ceiling, stack ceiling, arg 0 class, arg 0 width</span></li></ul></div>\n<div class=\"card\"><div class=\"head\">Availability</div><dl class=\"facts\"><dt>exists since</dt><dd>11.00</dd><dt>as declared since</dt><dd>11.00</dd><dt>minimum SDK</dt><dd>not known</dd><dt>SDK gates</dt><dd>0</dd><dt>ps4libdoc</dt><dd>not known</dd></dl></div>\n<div class=\"card\"><div class=\"head\">Types</div><ul class=\"plain\"><li><a href=\"../types/int32_t.html\">int32_t</a></li></ul></div>\n<div class=\"card\"><div class=\"head\">Download</div><ul class=\"plain\"><li><a href=\"../include/orbis/libSceTiny.h\">orbis/libSceTiny.h</a></li><li><a href=\"../man/man3/sceTinyTakesMode.3\">sceTinyTakesMode.3</a></li></ul></div>\n</aside>\n</div>\n<footer class=\"notice\">\n<p><strong>orbatlas is not affiliated with or endorsed by Sony Interactive Entertainment.</strong> It declares the system API of a console Sony makes, from measurements of the console's own binaries; no code of Sony's is on this site.</p>\n<p>Export names from <a href=\"https://github.com/idc/ps4libdoc\">ps4libdoc</a>, each kept only where it hashes to its NID. A reference to a FreeBSD manual page links to <a href=\"https://man.freebsd.org/\">man.freebsd.org</a>, and nothing of its text is copied here; the headers carry FreeBSD's one-line descriptions under the BSD licence, at the commits they name. Built by <code>atlas-cli site</code> (decision-34).</p>\n</footer>\n</body>\n</html>\n"
           }
         }
       ]
