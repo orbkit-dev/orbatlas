@@ -97,11 +97,26 @@ pub struct ListGroup {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FunctionList {
     pub library: String,
-    /// The progress line of the library.
+    /// The progress line of the library, in the backend's words (`atlas-cli`'s).
     pub progress: String,
+    /// The same progress by the groups' ids, for a front end to word (ATL-55.3).
+    #[serde(default)]
+    pub tally: Tally,
     /// The sets the list can be narrowed to.
     pub sets: Vec<String>,
     pub groups: Vec<ListGroup>,
+}
+
+/// How far a library is named, by its groups' ids (ATL-55.3): the numbers of its progress line,
+/// worded by the front end, never parsed out of the line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tally {
+    /// Each group's id with how many of the library's functions are in it, in the list's order.
+    pub groups: Vec<(String, usize)>,
+    /// How many are in the naming queue: every group but `linked` and `system`.
+    pub queued: usize,
+    /// The queue's mean progress, in thousandths.
+    pub permille: u32,
 }
 
 /// What a part of the declaration rests on, as the header marks it: `●` sourced, `◐` measured,

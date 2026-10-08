@@ -113,6 +113,36 @@ pub struct JobsView {
     running: Option<Running>,
     /// A review job finished (ATL-51): the window shows the Review view, once.
     pub reviewed: bool,
+    /// A job of no form refused (the digest note's Regenerate), and why: drawn beside the button
+    /// that started it (ATL-55.3).
+    pub refused: Option<(Job, String)>,
+}
+
+impl Form {
+    /// The form that asks for `job`, filled as it was asked; none for a job of no form.
+    pub fn of(job: &Job) -> Option<Form> {
+        Some(match job.clone() {
+            Job::AddFirmware {
+                dump,
+                platform,
+                firmware,
+            } => Form::AddFirmware {
+                dump,
+                platform,
+                firmware,
+            },
+            Job::AddTitle { dir, id } => Form::AddTitle {
+                dir,
+                id: id.unwrap_or_default(),
+            },
+            Job::Measure { library, firmware } => Form::Measure {
+                library,
+                firmware: firmware.unwrap_or_default(),
+            },
+            Job::Review { pr } => Form::Review { pr },
+            Job::Regenerate => return None,
+        })
+    }
 }
 
 impl JobsView {
@@ -134,8 +164,9 @@ impl JobsView {
         }
     }
 
-    /// `job` started now, against the revision the project is at; a refusal stays on the form, or
-    /// in the status where there is none.
+    /// `job` started now, against the revision the project is at; a refusal stays on the form,
+    /// which opens with it where none was open, or beside the button of a job of no form
+    /// (ATL-55.3: never in the status bar).
     pub fn start(&mut self, atlas: &mut dyn Atlas, job: Job, status: &mut Option<String>) {
         let against = atlas.revision();
         match atlas.start_job(StartJob {
@@ -146,6 +177,7 @@ impl JobsView {
                 let last = started.watch.progress();
                 self.form = None;
                 self.refusal = None;
+                self.refused = None;
                 *status = Some(format!("{}…", job.words()));
                 self.running = Some(Running {
                     started,
@@ -156,10 +188,13 @@ impl JobsView {
             Err(r) => {
                 let (field, why) = match r {
                     Refusal::Refused { field, why } => (field, why),
-                    other => (None, other.to_string()),
+                    other => (None, crate::words::refusal(&other)),
                 };
                 if self.form.is_none() {
-                    *status = Some(why.clone());
+                    self.form = Form::of(&job);
+                }
+                if self.form.is_none() {
+                    self.refused = Some((job, crate::words::plain(&why)));
                 }
                 self.refusal = Some((field, why));
             }
@@ -169,7 +204,11 @@ impl JobsView {
     fn refusal_of(&self, ui: &mut egui::Ui, t: &Theme, field: Option<&str>) {
         if let Some((f, why)) = &self.refusal {
             if f.as_deref() == field {
-                ui.add(egui::Label::new(RichText::new(why).color(t.red)).wrap());
+                let _ = t;
+                crate::blocks::Refused::new(&crate::words::plain(why))
+                    .precise(&crate::words::precise(why))
+                    .note(crate::words::NOTHING_CHANGED)
+                    .show(ui);
             }
         }
     }
@@ -323,14 +362,16 @@ impl JobsView {
         run.last = run.started.watch.progress();
         if run.last.state.ended() && run.finished.is_none() {
             let finished = atlas.finish_job(run.started.id);
-            *status = Some(match &finished {
-                Ok(a) => a.message.clone(),
-                Err(r) => r.to_string(),
-            });
+            // What it did, or why not, is the dialog's to say (ATL-55.3), never the status bar's.
+            let _ = &status;
             if finished.is_ok() && matches!(run.last.job, Job::Review { .. }) {
                 self.reviewed = true;
             }
-            run.finished = Some(finished.map(|a| a.message).map_err(|r| r.to_string()));
+            run.finished = Some(
+                finished
+                    .map(|a| a.message)
+                    .map_err(|r| crate::words::refusal(&r)),
+            );
         }
         if !run.last.state.ended() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -363,14 +404,21 @@ impl JobsView {
                 ui.add_space(4.0);
                 let (words, colour) = match &p.state {
                     JobState::Running => ("running".to_string(), t.dim),
-                    JobState::Succeeded { message } => (format!("done: {message}"), t.green),
-                    JobState::Failed { why } => (format!("failed: {why}; nothing changed"), t.red),
+                    JobState::Succeeded { message } => {
+                        (format!("done: {}", crate::words::plain(message)), t.green)
+                    }
+                    JobState::Failed { why } => (
+                        format!("failed: {}; nothing changed", crate::words::plain(why)),
+                        t.red,
+                    ),
                     JobState::Cancelled => ("cancelled: nothing changed".to_string(), t.amber),
                 };
                 ui.add(egui::Label::new(RichText::new(words).color(colour)).wrap());
                 if let Some(Err(why)) = &run.finished {
                     if matches!(p.state, JobState::Succeeded { .. }) {
-                        ui.add(egui::Label::new(RichText::new(why).color(t.red)).wrap());
+                        crate::blocks::Refused::new(why)
+                            .note(crate::words::NOTHING_CHANGED)
+                            .show(ui);
                     }
                 }
                 ui.horizontal(|ui| {

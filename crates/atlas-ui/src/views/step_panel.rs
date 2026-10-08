@@ -21,7 +21,13 @@ pub fn tone_of(kind: &str) -> Tone {
 /// Every source of what a step or a field holds, as chips with their whole text on hover.
 pub fn chips(ui: &mut Ui, t: &Theme, cited: &[Cited]) {
     for c in cited {
-        chip(ui, t, &c.label, tone_of(&c.kind), Some(&c.text));
+        chip(
+            ui,
+            t,
+            &crate::words::plain(&c.label),
+            tone_of(&c.kind),
+            Some(&crate::words::precise(&c.text)),
+        );
     }
 }
 
@@ -51,7 +57,7 @@ impl StepPanel {
         let shown = self.shown(list);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&list.name).color(t.bright).strong());
-            crate::components::badge(ui, t, &list.group.replace('_', " "));
+            crate::components::badge(ui, t, &crate::words::group(&list.group));
             ui.label(
                 RichText::new(format!("{} of {} steps", list.done, list.total))
                     .size(t.small)
@@ -62,7 +68,7 @@ impl StepPanel {
         ui.spacing_mut().item_spacing.y = 2.0;
         for (i, s) in list.steps.iter().enumerate() {
             let step = Step {
-                label: s.label.clone(),
+                label: crate::words::step_item(s.kind, &s.label),
                 text: s.text.clone(),
                 state: s.state,
                 why: String::new(),
@@ -95,9 +101,12 @@ impl StepPanel {
                 self.evidence = true;
             }
             ui.label(
-                RichText::new(format!("step: {}", step.label))
-                    .size(t.small)
-                    .color(t.dim),
+                RichText::new(format!(
+                    "step: {}",
+                    crate::words::step_item(step.kind, &step.label)
+                ))
+                .size(t.small)
+                .color(t.dim),
             );
         });
         !self.evidence
@@ -114,7 +123,8 @@ pub fn why(ui: &mut Ui, t: &Theme, step: &StepItem) {
     } else {
         t.soft
     };
-    ui.add(egui::Label::new(RichText::new(&step.why).color(colour)).wrap());
+    ui.add(egui::Label::new(RichText::new(crate::words::plain(&step.why)).color(colour)).wrap())
+        .on_hover_text(crate::words::precise(&step.why));
 }
 
 /// The Evidence tab: what bears on the step, and nothing else.
@@ -122,9 +132,10 @@ pub fn evidence(ui: &mut Ui, t: &Theme, step: &StepItem) {
     why(ui, t, step);
     for o in &step.open {
         let mark = if o.person { "✎" } else { "○" };
+        let line = format!("{mark} {} — {}", o.what, o.methods);
         ui.add(
             egui::Label::new(
-                RichText::new(format!("{mark} {} — {}", o.what, o.methods))
+                RichText::new(crate::words::plain(&line))
                     .size(t.small)
                     .color(t.soft),
             )
@@ -133,10 +144,10 @@ pub fn evidence(ui: &mut Ui, t: &Theme, step: &StepItem) {
     }
     for e in &step.evidence {
         let text = match e {
-            Evidence::Finding { text } => text.clone(),
-            Evidence::Access { index } => format!("measured access {index} (ABI-152)"),
+            Evidence::Finding { text } => crate::words::plain(text),
+            Evidence::Access { index } => format!("measured access {index}"),
             Evidence::Candidates => {
-                "the measured candidate ranges (ABI-152): a proposal, never a structure".into()
+                "the measured candidate ranges: a proposal, never a structure".into()
             }
         };
         ui.add(egui::Label::new(RichText::new(text).size(t.small).color(t.fg)).wrap());

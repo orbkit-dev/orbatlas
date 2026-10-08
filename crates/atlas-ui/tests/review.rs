@@ -92,7 +92,7 @@ fn a_pull_request_reviewed_from_the_file_menu_shows_its_verdict_checks_and_chang
     ));
     assert!(h.state().dock.find_tab(&Tab::Review).is_some());
     assert!(has(&h, "accept: every check passes"), "no verdict");
-    assert!(any_contains(&h, "[pass] check: no new contradiction"));
+    assert!(any_contains(&h, "[pass] check: no new conflict"));
     assert!(
         has(&h, "function sceTinyTakesPath (changed)"),
         "no change row"

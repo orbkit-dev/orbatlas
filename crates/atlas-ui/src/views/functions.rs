@@ -22,6 +22,8 @@ pub struct FunctionsView {
     /// A library picked in the list's own picker, for the shell to open (ATL-14), as the project
     /// view's Open does.
     pub open: Option<String>,
+    /// Why the library picked did not open: under the picker (ATL-55.3).
+    pub refused: Option<String>,
     list: Option<(Revision, ListQuery, Result<FunctionList, Refusal>)>,
 }
 
@@ -34,6 +36,7 @@ impl Default for FunctionsView {
             closed: BTreeSet::new(),
             names_whole: true,
             open: None,
+            refused: None,
             list: None,
         }
     }
@@ -101,6 +104,9 @@ impl FunctionsView {
                     }
                 });
         });
+        if let Some(why) = &self.refused {
+            crate::blocks::Refused::new(why).show(ui);
+        }
         if library != shown {
             // Another library picked: the shell opens it at its first function (ATL-14); until
             // it has, the list stays the one shown.
@@ -110,10 +116,10 @@ impl FunctionsView {
         ui.horizontal(|ui| {
             ui.spacing_mut().combo_width = 80.0;
             egui::ComboBox::from_label("view")
-                .selected_text(self.view.words())
+                .selected_text(crate::words::list_view(self.view))
                 .show_ui(ui, |ui| {
                     for v in ListView::ALL {
-                        ui.selectable_value(&mut self.view, v, v.words());
+                        ui.selectable_value(&mut self.view, v, crate::words::list_view(v));
                     }
                 });
             egui::ComboBox::from_label("set")
@@ -137,11 +143,16 @@ impl FunctionsView {
         let list = match self.list(atlas, &library) {
             Ok(l) => l.clone(),
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 return;
             }
         };
-        ui.label(RichText::new(&list.progress).size(t.small).color(t.dim));
+        ui.label(
+            RichText::new(crate::words::tally(&list.tally))
+                .size(t.small)
+                .color(t.dim),
+        )
+        .on_hover_text(crate::words::precise(&list.progress));
         if let Some(set) = self.set.clone() {
             let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
             ui.horizontal(|ui| {
@@ -170,14 +181,17 @@ impl FunctionsView {
                         "{} {} {} {}",
                         if open { "▾" } else { "▸" },
                         gi + 1,
-                        g.label,
+                        crate::words::group(&g.group),
                         g.rows.len()
                     );
-                    let b = ui.add(
+                    let mut b = ui.add(
                         egui::Button::new(RichText::new(head).color(t.muted))
                             .frame(false)
                             .wrap_mode(egui::TextWrapMode::Extend),
                     );
+                    if let Some(d) = crate::words::group_detail(&g.group) {
+                        b = b.on_hover_text(d);
+                    }
                     if b.clicked() {
                         fold = Some(g.group.clone());
                     }
@@ -201,8 +215,9 @@ impl FunctionsView {
                             } else {
                                 t.muted
                             };
+                            let entry = crate::words::entry(&row.name, &row.function, row.named);
                             let text =
-                                RichText::new(&row.name).color(if on { t.bright } else { colour });
+                                RichText::new(entry).color(if on { t.bright } else { colour });
                             let mut label = egui::Button::selectable(on, text);
                             label = if names_whole {
                                 label.wrap_mode(egui::TextWrapMode::Extend)
@@ -221,7 +236,11 @@ impl FunctionsView {
                                 sel.step = None;
                             }
                             if let Some(tag) = &row.tag {
-                                ui.label(RichText::new(tag).size(t.small).color(t.dim));
+                                ui.label(
+                                    RichText::new(crate::words::plain(tag))
+                                        .size(t.small)
+                                        .color(t.dim),
+                                );
                             }
                             // ATL-39: an unexported function has no progress: its callers.
                             let after = match row.callers {

@@ -172,7 +172,7 @@ fn the_canarys_local_is_labelled_in_customize_variable() {
     let mut h = open(canary());
     click(&mut h, &fold_label(&f, true));
     right_click(&mut h, &canary_local);
-    button(&mut h, "Customize variable…");
+    button(&mut h, "Rename or retype…");
     assert!(h.state().code.customize_open());
     assert!(has(&h, "canary (compiler)"), "the slot's label");
     shot(&mut h, "canary-customize");
@@ -182,7 +182,7 @@ fn the_canarys_local_is_labelled_in_customize_variable() {
     // The control.
     let mut h = open(canary());
     right_click(&mut h, &other);
-    button(&mut h, "Customize variable…");
+    button(&mut h, "Rename or retype…");
     assert!(h.state().code.customize_open());
     assert!(!has(&h, "canary (compiler)"), "{other} is no canary");
 }
@@ -195,7 +195,7 @@ fn a_measured_access_to_the_guard_is_labelled_stack_protector() {
     let mut h = open(canary());
     click(&mut h, &fold_label(&fold(), true));
     right_click(&mut h, "__stack_chk_guard");
-    button(&mut h, "Name it…");
+    button(&mut h, "Name…");
     // Before the accesses are unfolded, none is drawn: the control of the label below.
     assert!(!h
         .query_all_by_label_contains("· stack protector")

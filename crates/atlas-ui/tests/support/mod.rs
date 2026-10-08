@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod images;
+pub mod plain;
 pub mod probe;
 
 use atlas_fake::Fake;
@@ -137,4 +138,9 @@ pub fn visible_of(h: &Harness<'_, AtlasUi>, tab: Tab) -> egui::Rect {
         rect.min + egui::vec2(0.0, 8.0),
         rect.max - egui::vec2(0.0, 8.0 + band),
     )
+}
+
+/// What the confirmation strip says now (ATL-55.3): the last edit's words, where one was made.
+pub fn confirmed(h: &Harness<'_, AtlasUi>) -> Option<String> {
+    h.state().confirmation.as_ref().map(|c| c.text.clone())
 }

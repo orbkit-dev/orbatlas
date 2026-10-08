@@ -284,11 +284,11 @@ fn a_row_not_to_be_chosen_says_why_and_is_not_clicked() {
 
 // ---- what the redesign's modules may name.
 
-/// The redesign's modules: the atoms, the gallery and the theme's tokens.
+/// The redesign's modules: the atoms, the blocks (ATL-55.3), the gallery and the theme's tokens.
 fn redesign_sources() -> Vec<(PathBuf, String)> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![src.join("theme/tokens.rs")];
-    for dir in ["atoms", "gallery"] {
+    for dir in ["atoms", "blocks", "gallery"] {
         let mut more: Vec<PathBuf> = std::fs::read_dir(src.join(dir))
             .unwrap_or_else(|e| panic!("src/{dir}: {e}"))
             .filter_map(|e| e.ok().map(|e| e.path()))

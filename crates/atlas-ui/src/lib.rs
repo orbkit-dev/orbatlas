@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod atoms;
+pub mod blocks;
 pub mod cache;
 pub mod components;
 pub mod gallery;
@@ -11,6 +12,7 @@ pub mod reopen;
 pub mod shell;
 pub mod theme;
 pub mod views;
+pub mod words;
 
 use egui::{RichText, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
@@ -308,6 +310,27 @@ pub struct AtlasUi {
     /// Whether a frame was drawn yet ([`cache::LOG_VAR`] logs the first).
     drawn: bool,
     installed: bool,
+    /// What the last edit did, drawn above the view it was made from with Undo (ATL-55.3).
+    pub confirmation: Option<Confirmed>,
+    /// A command of the shell (a menu's item, the palette, a key) refused: drawn where the
+    /// confirmation is, never in the status bar (ATL-55.3).
+    pub refused: Option<Confirmed>,
+    /// What each edit Undo would take back did, in words, the last last; and what Redo would do.
+    done: Vec<String>,
+    undone: Vec<String>,
+    /// The strip's Undo pressed this frame.
+    undo_asked: bool,
+}
+
+/// The confirmation strip's content (ATL-55.3): the view it is drawn above, what it says, and
+/// whether it offers Undo; a refusal of the shell's is drawn in the same place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Confirmed {
+    pub tab: Tab,
+    pub text: String,
+    pub undo: bool,
+    /// An edit taken back, done again, saved or dropped: said, not celebrated.
+    pub neutral: bool,
 }
 
 /// Where [`AtlasUi`] asks its project (ATL-13).
@@ -399,6 +422,97 @@ impl AtlasUi {
             dot: None,
             version: None,
             installed: false,
+            confirmation: None,
+            refused: None,
+            done: Vec::new(),
+            undone: Vec::new(),
+            undo_asked: false,
+        }
+    }
+
+    /// Whether `tab` is drawn now: its node's active tab.
+    pub fn shown(&self, tab: Tab) -> bool {
+        self.dock
+            .iter_leaves()
+            .any(|(_, leaf)| leaf.tabs().get(leaf.active.0) == Some(&tab))
+    }
+
+    /// Where the strip goes for an edit of no view (a menu's item, a key, the palette): above the
+    /// steps where they are drawn (the step card's place), else the first view drawn of those
+    /// the person works in.
+    fn strip_tab(&self) -> Tab {
+        [Tab::Steps, Tab::Code, Tab::Functions]
+            .into_iter()
+            .chain(Tab::ALL)
+            .find(|t| self.shown(*t))
+            .unwrap_or(Tab::Steps)
+    }
+
+    /// The commands answered since the last frame, read into the confirmation strip (ATL-55.3):
+    /// an edit applied says what it did, above the view it was made from, with Undo; Undo says
+    /// what it took back there, Redo what it did again; a refusal of the shell's is drawn there
+    /// too, one of a view's beside its control by the view.
+    fn read_edits(&mut self) {
+        let Some(views) = &self.views else { return };
+        for e in views.edits() {
+            let from = e
+                .view
+                .and_then(|id| Tab::ALL.into_iter().find(|t| t.id() == id));
+            let kept = self.confirmation.as_ref().map(|c| c.tab);
+            let tab = match e.edit {
+                Edit::Undo | Edit::Redo => from.or(kept),
+                _ => from,
+            }
+            .filter(|t| self.shown(*t))
+            .unwrap_or_else(|| self.strip_tab());
+            let applied = match &e.answer {
+                Ok(a) => a,
+                Err(r) => {
+                    if from.is_none() {
+                        self.refused = Some(Confirmed {
+                            tab,
+                            text: format!("{} {}", words::refusal(r), words::NOTHING_CHANGED),
+                            undo: false,
+                            neutral: false,
+                        });
+                    }
+                    continue;
+                }
+            };
+            self.refused = None;
+            let said = words::applied(&e.edit, &applied.message);
+            let (text, undo, neutral) = match e.edit {
+                Edit::Undo => match self.done.pop() {
+                    Some(w) => {
+                        self.undone.push(w.clone());
+                        (format!("Undone: {w}"), false, true)
+                    }
+                    None => (said, false, true),
+                },
+                Edit::Redo => match self.undone.pop() {
+                    Some(w) => {
+                        self.done.push(w.clone());
+                        (format!("Done again: {w}"), true, false)
+                    }
+                    None => (said, true, false),
+                },
+                Edit::Save { .. } | Edit::Discard => {
+                    self.done.clear();
+                    self.undone.clear();
+                    (said, false, true)
+                }
+                _ => {
+                    self.done.push(said.clone());
+                    self.undone.clear();
+                    (said, true, false)
+                }
+            };
+            self.confirmation = Some(Confirmed {
+                tab,
+                text,
+                undo,
+                neutral,
+            });
         }
     }
 
@@ -470,12 +584,10 @@ impl AtlasUi {
         if !self.enabled(id) {
             return;
         }
+        // What it did, or why not, is read from the cache's log into the confirmation strip.
         let edit = |ui: &mut AtlasUi, edit: Edit| {
             let against = ui.atlas.revision();
-            ui.status = Some(match ui.atlas.command(Command { against, edit }) {
-                Ok(applied) => applied.message,
-                Err(r) => r.to_string(),
-            });
+            let _ = ui.atlas.command(Command { against, edit });
         };
         match id {
             "file.save" => edit(self, Edit::Save { confirmed: vec![] }),
@@ -579,10 +691,19 @@ impl AtlasUi {
             "view.preview" => {
                 let function = self.sel.function.clone();
                 if let Some(p) = self.previewer.as_mut() {
-                    self.status = Some(match p.open(self.asker.as_ref(), function.as_ref()) {
-                        Ok(said) => said,
-                        Err(why) => format!("the preview did not open: {why}"),
-                    });
+                    match p.open(self.asker.as_ref(), function.as_ref()) {
+                        Ok(said) => self.status = Some(said),
+                        // ATL-55.3: a command of the menu refused is said where the confirmation
+                        // strip is, never in the status bar.
+                        Err(why) => {
+                            self.refused = Some(Confirmed {
+                                tab: self.strip_tab(),
+                                text: format!("The preview did not open: {}", words::plain(&why)),
+                                undo: false,
+                                neutral: false,
+                            })
+                        }
+                    }
                 }
             }
             "go.left" => self.code.step(&mut self.sel, -1, 0),
@@ -656,7 +777,8 @@ impl AtlasUi {
         let versions = match self.atlas.versions(self.atlas.revision(), &f.library) {
             Ok(v) => v,
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
+                // Beside the picker it is about.
+                ui.label(RichText::new(words::refusal(&r)).size(t.small).color(t.red));
                 return;
             }
         };
@@ -828,10 +950,7 @@ impl AtlasUi {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let text = self
-                        .status
-                        .clone()
-                        .unwrap_or_else(|| "over atlas-fake: recorded answers".into());
+                    let text = self.status.clone().unwrap_or_default();
                     ui.label(RichText::new(text).size(t.small).color(t.dim));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.version_picker(ui, &t);
@@ -862,6 +981,9 @@ impl AtlasUi {
             header: &mut self.header,
             review: &mut self.review,
             review_action: &mut review_action,
+            confirmation: self.confirmation.as_ref(),
+            refused: self.refused.as_ref(),
+            undo_asked: &mut self.undo_asked,
             recent: &self.recent,
             action: &mut action,
             status: &mut self.status,
@@ -929,6 +1051,9 @@ impl AtlasUi {
             run.extend(palette.ui(&ctx, &t, &this.keys, &enabled));
         }
         self.palette = palette;
+        if std::mem::take(&mut self.undo_asked) {
+            run.push("edit.undo");
+        }
         for id in run {
             self.run(id, &ctx);
         }
@@ -939,6 +1064,7 @@ impl AtlasUi {
             self.show_tab(Tab::Review);
             ctx.request_repaint();
         }
+        self.read_edits();
         if let Some(v) = &self.views {
             v.drawn();
         }
@@ -970,6 +1096,8 @@ impl AtlasUi {
             }
             Ok(f) => {
                 self.opening = None;
+                self.functions.refused = None;
+                self.project.library_refused = None;
                 self.sel = Selection {
                     function: Some(f),
                     ..Selection::default()
@@ -978,7 +1106,10 @@ impl AtlasUi {
             }
             Err(r) => {
                 self.opening = None;
-                self.status = Some(format!("{library} did not open: {r}"));
+                // ATL-55.3: beside the library picker and the project's Open, which asked it.
+                let why = format!("{library} did not open: {}", words::refusal(&r));
+                self.functions.refused = Some(why.clone());
+                self.project.library_refused = Some((library, why));
             }
         }
     }
@@ -1017,17 +1148,26 @@ impl AtlasUi {
                         for (i, n) in notes.iter().enumerate() {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(
-                                    RichText::new(format!("note: {n}"))
+                                    RichText::new(format!("note: {}", words::plain(n)))
                                         .size(t.small)
                                         .color(t.amber),
                                 );
                                 // ATL-12: what sets the note right, as a button beside it.
                                 for a in actions.iter().filter(|a| a.note == i) {
-                                    if ui.button(&a.title).clicked() {
+                                    if ui.button(words::plain(&a.title)).clicked() {
                                         start = Some(a.job.clone());
                                     }
                                 }
                             });
+                            // ATL-55.3: its refusal, beside the button that asked it.
+                            let refused = self.jobs.refused.as_ref().filter(|(job, _)| {
+                                actions.iter().any(|a| a.note == i && a.job == *job)
+                            });
+                            if let Some((_, why)) = refused {
+                                blocks::Refused::new(why)
+                                    .note(words::NOTHING_CHANGED)
+                                    .show(ui);
+                            }
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -1055,7 +1195,12 @@ impl AtlasUi {
     /// the layout, the keys and the recent projects are kept. A refusal is shown in the launcher.
     pub fn open_project(&mut self, root: &str, create: bool) {
         let Some(projects) = self.projects.as_mut() else {
-            self.status = Some("no launcher: this window has one project".into());
+            // ATL-55.3: in the launcher, beside what asked it.
+            self.project.refused(Refusal::Refused {
+                field: None,
+                why: "this window has one project: it opens no other".into(),
+            });
+            self.show_tab(Tab::Project);
             return;
         };
         let answer = if create {
@@ -1123,6 +1268,9 @@ struct Viewer<'a> {
     header: &'a mut views::header::HeaderView,
     review: &'a mut views::review::ReviewView,
     review_action: &'a mut Option<views::review::ReviewAction>,
+    confirmation: Option<&'a Confirmed>,
+    refused: Option<&'a Confirmed>,
+    undo_asked: &'a mut bool,
     recent: &'a [String],
     action: &'a mut Option<ProjectAction>,
     status: &'a mut Option<String>,
@@ -1150,6 +1298,11 @@ impl TabViewer for Viewer<'_> {
         if let Some(v) = self.views {
             v.begin(id);
         }
+        // The dock draws a tab in a ui of unbounded width (its scroll bars are off): the strip
+        // and the view are held to the tab, so a wrapping line wraps at its edge.
+        let width = ui.clip_rect().right() - ui.max_rect().left();
+        ui.set_max_width(width.max(0.0));
+        self.strip(ui, *tab);
         self.draw(ui, tab);
         // ATL-38: a view shown an answer from before the last edit, while the new one is asked, says
         // so in its corner.
@@ -1168,6 +1321,40 @@ impl TabViewer for Viewer<'_> {
 pub const UPDATING: &str = "updating…";
 
 impl Viewer<'_> {
+    /// The confirmation strip, above the view the last edit was made from (ATL-55.3), and a
+    /// refusal of the shell's in its place.
+    fn strip(&mut self, ui: &mut Ui, tab: Tab) {
+        let refused = self.refused.filter(|r| r.tab == tab);
+        let confirmed = self.confirmation.filter(|c| c.tab == tab);
+        if refused.is_none() && confirmed.is_none() {
+            return;
+        }
+        egui::Frame::new()
+            .inner_margin(egui::Margin {
+                left: self.theme.pad,
+                right: self.theme.pad,
+                top: 8,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                if let Some(r) = refused {
+                    blocks::Refused::new(&r.text).show(ui);
+                } else if let Some(c) = confirmed {
+                    let tone = if c.neutral {
+                        blocks::ConfirmationTone::Neutral
+                    } else {
+                        blocks::ConfirmationTone::Good
+                    };
+                    if blocks::Confirmation::new(&c.text, tone)
+                        .undo(c.undo)
+                        .show(ui)
+                    {
+                        *self.undo_asked = true;
+                    }
+                }
+            });
+    }
+
     fn draw(&mut self, ui: &mut Ui, tab: &mut Tab) {
         let t = self.theme;
         // The dock draws a tab in a ui of unbounded width (its scroll bars are off): a view is

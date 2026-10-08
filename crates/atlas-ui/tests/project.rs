@@ -83,7 +83,7 @@ fn the_launcher_shows_the_project_its_store_firmware_libraries_and_sets() {
     r.project = None;
     let h = launcher(r, vec![]);
     assert!(!has(&h, "../store"));
-    assert!(has(&h, "not found: the project was not recorded"));
+    assert!(has(&h, "the project was not recorded"));
 }
 
 #[test]
@@ -202,10 +202,9 @@ fn control_without_a_launcher_opening_says_so() {
     type_into(&mut h, "project directory", "other");
     button(&mut h, "Open");
     assert_eq!(root(&h), "tiny");
-    assert_eq!(
-        h.state().status.as_deref(),
-        Some("no launcher: this window has one project")
-    );
+    // ATL-55.3: said in the launcher, beside what asked it, never in the status bar.
+    assert!(has(&h, "this window has one project: it opens no other"));
+    assert_eq!(h.state().status, None);
 }
 
 /// ATL-13: what opening the project noticed is shown under the menu bar until put away; a project
@@ -303,7 +302,10 @@ fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function
         Some("libSceTinyCaller")
     );
     assert!(
-        has(&h, &first.name),
+        has(
+            &h,
+            &atlas_ui::words::entry(&first.name, &first.function, first.named)
+        ),
         "the list shows the caller's functions"
     );
     shot(&mut h, "project-opened-library");
@@ -320,11 +322,16 @@ fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function
     let mut h = beside(r);
     button(&mut h, "Open libSceNowhere");
     assert_eq!(library_shown(&h).as_deref(), Some("libSceTiny"));
-    let status = h.state().status.clone().unwrap_or_default();
-    assert!(
-        status.starts_with("libSceNowhere did not open: "),
-        "{status}"
-    );
+    // ATL-55.3: under the table its Open is in, never in the status bar.
+    let (library, why) = h
+        .state()
+        .project
+        .library_refused
+        .clone()
+        .expect("the refusal kept beside the Open");
+    assert_eq!(library, "libSceNowhere");
+    assert!(why.starts_with("libSceNowhere did not open: "), "{why}");
+    assert!(has(&h, &why));
 }
 
 #[test]
@@ -346,11 +353,15 @@ fn the_functions_list_opens_a_library_by_its_own_picker() {
     h.get_by_label("libSceTinyOuter").click();
     h.run_steps(3);
     assert_eq!(h.state().sel.function, shown);
-    let status = h.state().status.clone().unwrap_or_default();
-    assert!(
-        status.starts_with("libSceTinyOuter did not open: "),
-        "{status}"
-    );
+    // ATL-55.3: under the picker that asked it.
+    let why = h
+        .state()
+        .functions
+        .refused
+        .clone()
+        .expect("the refusal under the picker");
+    assert!(why.starts_with("libSceTinyOuter did not open: "), "{why}");
+    assert!(has(&h, &why));
 }
 
 #[test]
@@ -406,6 +417,6 @@ fn the_progress_is_its_own_query_and_a_library_computing_says_so() {
     assert!(!has(&h, &text));
     assert!(has(
         &h,
-        "no progress is shown: not found: the progress was not recorded"
+        "no progress is shown: the progress was not recorded"
     ));
 }

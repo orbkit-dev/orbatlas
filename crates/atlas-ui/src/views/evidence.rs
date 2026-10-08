@@ -26,8 +26,11 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
             };
             ui.separator();
             ui.label(
-                RichText::new(format!("Evidence for the step {}", steps.steps[i].label))
-                    .color(t.muted),
+                RichText::new(format!(
+                    "Evidence for the step {}",
+                    crate::words::step(&steps.steps[i])
+                ))
+                .color(t.muted),
             );
             let at = StepAt {
                 function: f.clone(),
@@ -36,7 +39,7 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
             match atlas.step_evidence(atlas.revision(), &at) {
                 Ok(blocks) => evidence_blocks(ui, t, &blocks),
                 Err(r) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                 }
             }
         });
@@ -48,7 +51,7 @@ fn marks(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
     let c = match atlas.function_c(atlas.revision(), f) {
         Ok(c) => c,
         Err(r) => {
-            ui.label(RichText::new(r.to_string()).color(t.red));
+            ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
             return;
         }
     };
@@ -58,7 +61,8 @@ fn marks(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
             Some(s) => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(&s.mark).color(t.said(&s.kind)));
-                    ui.label(RichText::new(&s.words).color(t.soft));
+                    ui.label(RichText::new(crate::words::plain(&s.words)).color(t.soft))
+                        .on_hover_text(crate::words::precise(&s.words));
                 });
             }
             None => {

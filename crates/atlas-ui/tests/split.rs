@@ -295,19 +295,30 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     // Split here, from the token's menu.
     menu(&mut h, at);
     button(&mut h, "Split here");
-    let said = h.state().status.clone().unwrap_or_default();
+    // ATL-55.3: refused under the token, plain, its task id taken off; never in the status bar.
+    let said = h
+        .state()
+        .code
+        .refusal
+        .clone()
+        .map(|r| r.why)
+        .unwrap_or_default();
     assert!(
-        said.contains("not split here") && said.contains("union type (ATL-46)"),
+        said.contains("not split here") && said.contains("union type") && !said.contains("ATL-"),
         "{said}"
     );
+    assert!(support::has(&h, &atlas_ui::blocks::refused::label(&said)));
     // The control: a register's value.
     let g = f("sceTinySplitsRegister");
     let p = panel(&g);
     let mut h = open(&g);
     menu(&mut h, token_of(&g, &p.local.storage));
     button(&mut h, "Split here");
+    assert!(
+        h.state().code.refusal.is_none(),
+        "a register's value is refused"
+    );
     let said = h.state().status.clone().unwrap_or_default();
-    assert!(!said.contains("not split here"), "{said}");
     assert!(said.starts_with("Split here"), "{said}");
 }
 

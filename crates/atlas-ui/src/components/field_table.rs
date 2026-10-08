@@ -43,7 +43,7 @@ impl TableKind {
     pub fn badge(self) -> &'static str {
         match self {
             TableKind::Api => "measured",
-            TableKind::Image => "annotations · this image",
+            TableKind::Image => "for reading only",
         }
     }
 }
@@ -463,7 +463,7 @@ fn head(ui: &mut Ui, t: &Theme, table: &FieldTable, draft: &mut TableDraft) -> O
         }
     }
     for f in &table.faults {
-        chip(ui, t, f, Tone::Red, None);
+        chip(ui, t, &crate::words::plain(f), Tone::Red, None);
     }
     if let Some((None, why)) = &table.refusal {
         refused(ui, t, why);
@@ -471,8 +471,13 @@ fn head(ui: &mut Ui, t: &Theme, table: &FieldTable, draft: &mut TableDraft) -> O
     action
 }
 
-fn refused(ui: &mut Ui, t: &Theme, why: &str) {
-    ui.add(egui::Label::new(RichText::new(format!("× {why}")).color(t.red)).wrap());
+/// A refusal beside the row or the box it is about (ATL-55.3), in plain words, saying nothing
+/// changed.
+fn refused(ui: &mut Ui, _t: &Theme, why: &str) {
+    crate::blocks::Refused::new(&crate::words::plain(why))
+        .precise(&crate::words::precise(why))
+        .note(crate::words::NOTHING_CHANGED)
+        .show(ui);
 }
 
 /// The refusal about the row `key`, if the last one was.

@@ -118,14 +118,13 @@ impl Quit {
                     edit: Edit::Save { confirmed: vec![] },
                 });
                 match saved {
-                    Ok(applied) => {
-                        *status = Some(applied.message);
+                    Ok(_) => {
                         let leave = self.leave.take();
                         self.clear();
                         leave
                     }
                     Err(r) => {
-                        self.error = Some(r.to_string());
+                        self.error = Some(crate::words::refusal(&r));
                         None
                     }
                 }
@@ -160,9 +159,12 @@ impl Quit {
                     }
                     Err(r) => {
                         ui.label(
-                            RichText::new(format!("what is unsaved was not read: {r}"))
-                                .size(t.small)
-                                .color(t.amber),
+                            RichText::new(format!(
+                                "what is unsaved was not read: {}",
+                                crate::words::refusal(r)
+                            ))
+                            .size(t.small)
+                            .color(t.amber),
                         );
                     }
                 }
@@ -172,11 +174,9 @@ impl Quit {
                         .color(t.dim),
                 );
                 if let Some(e) = &error {
-                    ui.label(
-                        RichText::new(format!("not saved: {e}"))
-                            .size(t.small)
-                            .color(t.red),
-                    );
+                    crate::blocks::Refused::new(&format!("Not saved: {e}"))
+                        .note(crate::words::NOTHING_CHANGED)
+                        .show(ui);
                 }
                 let mut answer = None;
                 ui.horizontal(|ui| {

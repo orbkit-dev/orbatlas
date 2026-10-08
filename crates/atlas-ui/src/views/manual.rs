@@ -248,7 +248,12 @@ impl ManualView {
                 copy = ui.button("Copy the page").clicked();
                 // Truncated: a row wider than the tab would widen the page under it.
                 ui.add(
-                    egui::Label::new(RichText::new(&p.from).size(t.small).color(t.dim)).truncate(),
+                    egui::Label::new(
+                        RichText::new(crate::words::plain(&p.from))
+                            .size(t.small)
+                            .color(t.dim),
+                    )
+                    .truncate(),
                 );
             }
         });
@@ -267,7 +272,7 @@ impl ManualView {
         let markdown = match answer {
             Ok(p) => p.markdown.clone(),
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 return;
             }
         };

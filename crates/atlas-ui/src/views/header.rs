@@ -43,7 +43,7 @@ impl HeaderView {
         let h = match atlas.header(atlas.revision(), &f.library) {
             Ok(h) => h,
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.dim));
+                ui.label(RichText::new(crate::words::refusal(&r)).color(t.dim));
                 return;
             }
         };

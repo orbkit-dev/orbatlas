@@ -171,7 +171,7 @@ fn the_name_step_s_fill_in_takes_it_too_and_refuses_a_wrong_name_at_the_field() 
     button(&mut h, "Set name");
     assert_eq!(h.state().atlas.revision().0, before);
     let refused = h
-        .query_all_by_label_contains("× name: \"sceTinyPassesSecondWrong\" hashes to")
+        .query_all_by_label_contains("\"sceTinyPassesSecondWrong\" hashes to")
         .next()
         .is_some();
     assert!(refused, "the wrong name is not refused at the field");

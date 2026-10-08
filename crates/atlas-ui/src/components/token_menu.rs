@@ -45,7 +45,7 @@ pub fn token_menu(
                     let menu = match menu {
                         Ok(m) => m,
                         Err(r) => {
-                            ui.label(RichText::new(r.to_string()).color(t.red));
+                            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                             return;
                         }
                     };
@@ -57,7 +57,11 @@ pub fn token_menu(
                             bottom: 6,
                         })
                         .show(ui, |ui| {
-                            ui.label(RichText::new(&menu.head).size(t.small).color(t.muted));
+                            ui.label(
+                                RichText::new(crate::words::plain(&menu.head))
+                                    .size(t.small)
+                                    .color(t.muted),
+                            );
                         });
                     ui.separator();
                     if menu.items.is_empty() && extra.is_empty() {
@@ -72,13 +76,9 @@ pub fn token_menu(
                             });
                     }
                     for (k, item) in menu.items.iter().enumerate() {
-                        if menu_item(
-                            ui,
-                            t,
-                            &item.label,
-                            &item.detail,
-                            key(item.action).as_deref(),
-                        ) {
+                        let label = crate::words::menu_item(item.action, &item.label);
+                        let detail = crate::words::plain(&item.detail);
+                        if menu_item(ui, t, &label, &detail, key(item.action).as_deref()) {
                             picked = Some(item.action);
                             item_picked = Some(k);
                         }

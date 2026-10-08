@@ -985,10 +985,12 @@ impl App {
         let root = self.root_path();
         let sets_dir = crate::launch::under(&root, "sets");
         let sets = crate::launch::choices(&root, &sets_dir).sets;
-        let (rows, progress) = self.on(&q.library, |wb| {
+        let (rows, progress, tally) = self.on(&q.library, |wb| {
+            let marks = wb.marks();
             Ok((
                 wb.internal_rows().map_err(refused)?,
-                wb.marks().progress_line(),
+                marks.progress_line(),
+                function::tally(&marks.progress),
             ))
         })?;
         let search = q.search.to_lowercase();
@@ -1028,6 +1030,7 @@ impl App {
         Ok(FunctionList {
             library: q.library.clone(),
             progress,
+            tally,
             sets,
             groups: vec![group("named", named), group("unnamed", unnamed)],
         })

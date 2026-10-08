@@ -109,6 +109,16 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   type and write no colour of their own (tests/gallery.rs holds both). `gallery` draws each in
   every state from hand-written view models (`cargo run -p atlas-ui --example gallery`), and its
   snapshots (crates/atlas-ui/tests/snapshots/) are held pixel for pixel as the guide's images are.
+  Their first **blocks** (ATL-55.3, `blocks`): `Confirmation`, the strip above the view an edit was
+  made from with Undo, and `Refused`, a refusal beside the control that caused it; the status bar
+  says no refusal.
+- **Words** (ATL-55.3, `atlas_ui::words`): the vocabulary of docs/ui/redesign.md section 3 in one
+  place. atlas-api carries ids (a list group, a step's kind and position, what a declaration rests
+  on, a menu item's action, an edit, a library's tally) and atlas-ui words them; the backend's free
+  text, and what the data holds, is drawn through `words::plain`, which takes decision and task ids
+  off it and says the internal terms in plain words, the precise wording on hover. The material
+  (the C, a header, a manual page) is the tool's output and is drawn as it is; tests/plain.rs walks
+  every view and holds the rest to it.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

@@ -146,7 +146,7 @@ fn line_text(h: &Harness<'_, AtlasUi>, line: usize, from: usize, to: Option<usiz
 #[test]
 fn the_c_and_the_listing_are_two_tabs() {
     let mut h = harness();
-    assert!(has(&h, "Ghidra's C"));
+    assert!(has(&h, "the decompiler's C"));
     let mnemonic = {
         let app = h.state();
         let f = app.sel.function.clone().expect("a function");
@@ -163,15 +163,15 @@ fn the_c_and_the_listing_are_two_tabs() {
     };
     // Control: the C draws no instruction.
     assert!(!has(&h, &mnemonic));
-    click(&mut h, "the listing");
+    click(&mut h, "Assembly");
     assert_eq!(h.state().code.view, View::Listing);
     assert!(
-        has(&h, "Listing") && has(&h, &mnemonic),
+        has(&h, "Assembly") && has(&h, &mnemonic),
         "the listing is not drawn"
     );
     shot(&mut h, "listing");
     click(&mut h, "the C");
-    assert!(has(&h, "Ghidra's C") && !has(&h, &mnemonic));
+    assert!(has(&h, "the decompiler's C") && !has(&h, &mnemonic));
 }
 
 #[test]
@@ -236,7 +236,10 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
         .expect("memcpy's C")
         .banner
         .expect("a banner");
-    assert!(has(&h, &format!("read-only · {banner}")));
+    assert!(has(
+        &h,
+        &format!("read-only · {}", atlas_ui::words::plain(&banner))
+    ));
     // Nothing of it is named: a local the application offers Customize variable for is drawn
     // with no such item in its menu.
     let local = {
@@ -271,7 +274,7 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
     h.run_steps(3);
     assert!(h.state().code.menu_open());
     assert!(
-        !has(&h, "Customize variable…"),
+        !has(&h, "Rename or retype…"),
         "read-only code offers Customize variable"
     );
     shot(&mut h, "unmeasured");
@@ -343,7 +346,7 @@ fn customize_variable_types_a_local_as_a_new_structure_of_the_image() {
 fn open_customize_first(h: &mut Harness<'_, AtlasUi>) {
     let local = customize_first_text(h);
     right_click(h, &local);
-    button(h, "Customize variable…");
+    button(h, "Rename or retype…");
     assert!(h.state().code.customize_open(), "the dialog did not open");
 }
 
@@ -394,7 +397,7 @@ fn change_opens_the_source_form_in_the_dialog_and_the_c_after_is_shown() {
     // Control: a name no trial was recorded for says so, and shows no C.
     type_into(&mut h, "name", "atlas_untried");
     assert!(h
-        .query_all_by_label_contains("the C after: not found")
+        .query_all_by_label_contains("the C after: ")
         .next()
         .is_some());
 }
@@ -478,7 +481,7 @@ fn select_all_selects_the_whole_view() {
     let mut h = harness();
     // Control: nothing is selected before.
     assert!(h.state().code.selected_text().is_none());
-    let head = h.get_by_label("Ghidra's C").rect().center();
+    let head = h.get_by_label("the decompiler's C").rect().center();
     press_at(&mut h, head);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(2);
@@ -489,9 +492,14 @@ fn select_all_selects_the_whole_view() {
             .atlas
             .function_c(app.atlas.revision(), &f)
             .expect("the C");
+        // As shown: a comment orbatlas writes into the C in plain words (ATL-55.3).
         c.lines
             .iter()
-            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .map(|l| {
+                let mut l = l.clone();
+                atlas_ui::views::code::plain_line(&mut l);
+                l.tokens.iter().map(|t| t.text.as_str()).collect::<String>()
+            })
             .collect::<Vec<_>>()
             .join("\n")
     };

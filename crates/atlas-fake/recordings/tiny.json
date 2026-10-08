@@ -60853,6 +60853,40 @@
           "Ok": {
             "library": "libSceTiny",
             "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
             "sets": [
               "tiny"
             ],
@@ -61659,6 +61693,40 @@
           "Ok": {
             "library": "libSceTiny",
             "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
             "sets": [
               "tiny"
             ],
@@ -61748,6 +61816,40 @@
           "Ok": {
             "library": "libSceTiny",
             "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
             "sets": [
               "tiny"
             ],
@@ -61826,6 +61928,40 @@
           "Ok": {
             "library": "libSceTinyCaller",
             "progress": "ready 0 / exhausted 0 / 3 · mean 13.9%",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  0
+                ],
+                [
+                  "in_progress",
+                  0
+                ],
+                [
+                  "untouched",
+                  3
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  0
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 3,
+              "permille": 139
+            },
             "sets": [
               "tiny"
             ],
@@ -61914,6 +62050,40 @@
           "Ok": {
             "library": "libSceTiny",
             "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
             "sets": [
               "tiny"
             ],

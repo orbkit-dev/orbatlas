@@ -238,7 +238,7 @@ fn a_refused_save_keeps_the_window_open_with_why() {
     assert!(!closing(&h), "a refused save closed the window");
     assert!(asking(&h), "a refused save put the dialog away");
     assert!(
-        has(&h, &format!("not saved: {why}")),
+        has(&h, &format!("Not saved: {}", atlas_ui::words::plain(why))),
         "the refusal is not shown"
     );
     assert!(!unsaved(&h).is_empty());

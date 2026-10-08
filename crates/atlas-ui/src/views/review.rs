@@ -99,7 +99,9 @@ impl ReviewView {
                 return None;
             }
             Err(r) => {
-                ui.add(egui::Label::new(RichText::new(r.to_string()).color(t.dim)).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(crate::words::refusal(&r)).color(t.dim)).wrap(),
+                );
                 ui.add_space(6.0);
                 return ui
                     .button("Review pull request…")
@@ -156,7 +158,7 @@ impl ReviewView {
         });
         let (words, c) = match &r.verdict {
             Verdict::Accept => ("accept: every check passes".to_string(), t.green),
-            v @ Verdict::Reject { .. } => (v.words(), t.red),
+            v @ Verdict::Reject { .. } => (crate::words::plain(&v.words()), t.red),
         };
         ui.add(egui::Label::new(RichText::new(words).strong().color(c)).wrap());
         ui.label(
@@ -178,9 +180,13 @@ impl ReviewView {
         .default_open(true)
         .show(ui, |ui| {
             for c in &r.checks {
-                let head =
-                    RichText::new(format!("[{}] {}: {}", c.outcome.words(), c.check, c.said))
-                        .color(colour(t, c.outcome));
+                let head = RichText::new(format!(
+                    "[{}] {}: {}",
+                    c.outcome.words(),
+                    c.check,
+                    crate::words::plain(&c.said)
+                ))
+                .color(colour(t, c.outcome));
                 if c.lines.is_empty() {
                     ui.add(egui::Label::new(head).wrap());
                     continue;
@@ -192,7 +198,10 @@ impl ReviewView {
                         for l in &c.lines {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(l).size(t.small).monospace().color(t.soft),
+                                    RichText::new(crate::words::plain(l))
+                                        .size(t.small)
+                                        .monospace()
+                                        .color(t.soft),
                                 )
                                 .wrap(),
                             );
@@ -212,7 +221,10 @@ impl ReviewView {
         .show(ui, |ui| {
             if r.changes.is_empty() {
                 ui.label(
-                    RichText::new("nothing in names/, annotations/ or sets/ changes").color(t.dim),
+                    RichText::new(
+                        "nothing that goes to the header, nothing for reading only and no set changes",
+                    )
+                    .color(t.dim),
                 );
             }
             let mut libraries: Vec<&str> = Vec::new();
@@ -260,7 +272,7 @@ impl ReviewView {
                 for s in &c.sources {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(format!("source: {s}"))
+                            RichText::new(format!("source: {}", crate::words::plain(s)))
                                 .size(t.small)
                                 .color(t.dim),
                         )
@@ -283,12 +295,19 @@ impl ReviewView {
         let d = match atlas.review_detail(atlas.revision(), id) {
             Ok(d) => d,
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.dim));
+                ui.label(RichText::new(crate::words::refusal(&r)).color(t.dim));
                 return;
             }
         };
         for n in &d.notes {
-            ui.add(egui::Label::new(RichText::new(n).size(t.small).color(t.dim)).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(crate::words::plain(n))
+                        .size(t.small)
+                        .color(t.dim),
+                )
+                .wrap(),
+            );
         }
         diff_lines(ui, t, "Header", &d.header);
         diff_lines(ui, t, "Manual", &d.manual);

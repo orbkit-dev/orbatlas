@@ -7,8 +7,9 @@ conclusion without the measurement or the source behind it.
 
 From top to bottom:
 
-- **the function**: where its prototype comes from, marked as in the declaration (● ours, from
-  names/; ○ Ghidra's guess, and why nothing better is known);
+- **the function**: where its prototype comes from, marked as in the declaration (● yours: goes to
+  the header; ○ not named yet: the decompiler's guess, and why nothing better is known), the
+  precise words on its hover;
 - **the token** selected in the C: what its name or value rests on, or *select a token of the C*;
 - **Evidence for the step** shown in [Steps](steps.md):
   - **Findings**: what was measured and how, each with the firmware it was measured on (for

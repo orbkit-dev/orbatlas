@@ -282,7 +282,7 @@ fn s_code_summary() -> H {
 
 fn s_code_listing() -> H {
     let mut h = window(tiny(), Some(named("pl1SObUN+Jg")));
-    button(&mut h, "the listing");
+    button(&mut h, "Assembly");
     h
 }
 
@@ -333,7 +333,7 @@ fn s_customize() -> H {
         &mut h,
         token(&f, "iVar1", |s| matches!(s, Subject::Local { .. })),
     );
-    item(&mut h, "Customize variable…");
+    item(&mut h, "Rename or retype…");
     h
 }
 
@@ -470,13 +470,13 @@ fn s_module_state() -> H {
 fn s_constants() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
     show(&mut h, Tab::Constants);
-    button(&mut h, "clock_gettime · arg 0");
+    button(&mut h, "clock_gettime · argument 1");
     h
 }
 
 fn s_make_set() -> H {
     let mut h = s_constants();
-    button(&mut h, "Bind to set…");
+    button(&mut h, "Apply a family of names…");
     h
 }
 
@@ -489,7 +489,7 @@ fn s_name_it() -> H {
             matches!(s, Subject::Global { .. })
         }),
     );
-    button(&mut h, "Name it…");
+    button(&mut h, "Name…");
     h
 }
 
@@ -782,4 +782,21 @@ fn the_screenshots_are_made_over_tiny_alone() {
         other_recordings(concat!("let f = Fake::", "load", "_spike();")),
         vec![concat!("load", "_spike")]
     );
+}
+
+/// ATL-55.3: every window of the guide draws plain words: no decision or task id and no word
+/// section 3 retired, outside the material (the C, a header, a manual page). The control is
+/// tests/plain.rs's, a word planted where it is drawn verbatim found.
+#[test]
+fn every_window_of_the_guide_draws_plain_words() {
+    let material =
+        support::plain::Material::of(&[atlas_fake::TINY, atlas_fake::STALE, atlas_fake::REVIEW]);
+    let mut found = Vec::new();
+    for (name, make) in SHOTS {
+        let h = make();
+        for o in support::plain::offenders(&h, &material) {
+            found.push(format!("{name}: {o}"));
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }

@@ -55,7 +55,7 @@ pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> (Response
         rect.max.x = rect.max.x.min(b.rect.min.x - 4.0);
     }
     let r = ui.interact(rect, inner.response.id.with("step"), Sense::click());
-    let label = format!("step {}", step.label);
+    let label = format!("step {}", crate::words::step(step));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
     (r, take.is_some_and(|b| b.clicked()))
 }
@@ -64,15 +64,22 @@ pub fn step_row(ui: &mut Ui, t: &Theme, step: &Step, current: bool) -> (Response
 fn texts(ui: &mut Ui, t: &Theme, step: &Step) {
     ui.spacing_mut().item_spacing.y = 1.0;
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::Label::new(RichText::new(&step.label).color(t.bright)).selectable(false));
-        ui.add(egui::Label::new(RichText::new(&step.text).color(t.soft)).selectable(false));
+        let label = crate::words::step(step);
+        ui.add(egui::Label::new(RichText::new(label).color(t.bright)).selectable(false));
+        let text = crate::words::plain(&step.text);
+        ui.add(egui::Label::new(RichText::new(text).color(t.soft)).selectable(false));
     });
     if !step.why.is_empty() && step.state != StepState::Done {
         ui.add(
-            egui::Label::new(RichText::new(&step.why).size(t.small).color(t.dim))
-                .wrap()
-                .selectable(false),
-        );
+            egui::Label::new(
+                RichText::new(crate::words::plain(&step.why))
+                    .size(t.small)
+                    .color(t.dim),
+            )
+            .wrap()
+            .selectable(false),
+        )
+        .on_hover_text(crate::words::precise(&step.why));
     }
 }
 
@@ -81,8 +88,8 @@ fn take_button(ui: &mut Ui, t: &Theme, step: &Step, p: &StepTake) -> Response {
     let words = format!("Take {}", p.value);
     let r = ui
         .add(egui::Button::new(RichText::new(&words).size(t.small)))
-        .on_hover_text(p.from.join("\n"));
-    let label = format!("step {}: {words}", step.label);
+        .on_hover_text(crate::words::plain(&p.from.join("\n")));
+    let label = format!("step {}: {words}", crate::words::step(step));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
     r
 }

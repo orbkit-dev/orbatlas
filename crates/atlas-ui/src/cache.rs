@@ -158,6 +158,17 @@ struct Shared {
     /// How long the last answer of each query, by its name, took (ATL-38): a query of a kind that
     /// answers cheap is waited for and answered before those that take long.
     took: Mutex<HashMap<String, Duration>>,
+    /// The commands answered since the window last took them (ATL-55.3): what its confirmation
+    /// strip says, beside the view each was made from.
+    edits: Mutex<Vec<Edited>>,
+}
+
+/// A command answered: the view it was made from, the edit, and its answer.
+#[derive(Clone, Debug)]
+pub struct Edited {
+    pub view: Option<egui::Id>,
+    pub edit: atlas_api::Edit,
+    pub answer: Result<Applied, Refusal>,
 }
 
 impl Shared {
@@ -265,6 +276,11 @@ impl Views {
         let mut d = lock(&self.shared.drawn);
         d.view = None;
         d.older.get(&id).copied()
+    }
+
+    /// The commands answered since this was last asked, the first first (ATL-55.3).
+    pub fn edits(&self) -> Vec<Edited> {
+        std::mem::take(&mut *lock(&self.shared.edits))
     }
 
     /// Whether view `id` was shown an answer older than the revision now, this frame or the last.
@@ -1126,7 +1142,19 @@ impl Atlas for Cached {
         if let Some(shown) = view.and_then(|v| self.views().updating(v)) {
             command.against = older(command.against, shown);
         }
-        self.change(move |a| a.command(command))
+        let edit = command.edit.clone();
+        let answer = self.change(move |a| a.command(command));
+        let mut edits = lock(&self.shared.edits);
+        edits.push(Edited {
+            view,
+            edit,
+            answer: answer.clone(),
+        });
+        // A window that never takes them keeps only the last few.
+        let over = edits.len().saturating_sub(64);
+        edits.drain(..over);
+        drop(edits);
+        answer
     }
 
     /// Started on the worker, as a command is; its watch is then read without it (ATL-12).

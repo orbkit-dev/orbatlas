@@ -86,7 +86,19 @@ pub struct ConstantsView {
     pub dialog: MakeSet,
     opening: Option<Opening>,
     removing: bool,
+    /// Why the dialog asked for an argument did not open, beside that argument's button.
+    open_refused: Option<OpenRefused>,
 }
+
+/// An argument whose dialog did not open, and why.
+type OpenRefused = ((FunctionId, usize), String);
+
+/// The buttons that make a family of names, and that apply one to an argument (section 3: a set
+/// of constants is a family of names; a binding, where its names apply).
+pub const NEW_FAMILY: &str = "A new family of names…";
+pub const APPLY_FAMILY: &str = "Apply a family of names…";
+/// The button that makes a family for one argument, its dialog filled from it.
+pub const FAMILY_FOR_IT: &str = "A family of names for it…";
 
 /// Whether `row` passes the filter and the search (its function, parameter, type, set or
 /// proposal, ignoring case).
@@ -111,9 +123,13 @@ fn shown(row: &ArgumentRow, filter: Filter, search: &str) -> bool {
     pass && found
 }
 
-/// An argument's label in the list and its details: `clock_gettime · arg 0`.
+/// An argument's label in the list and its details: `clock_gettime · argument 1`.
 fn label(row: &ArgumentRow) -> String {
-    format!("{} · arg {}", row.function, row.argument.1)
+    format!(
+        "{} · {}",
+        row.function,
+        crate::words::argument(row.argument.1)
+    )
 }
 
 /// What the list and the details do, picked while they draw.
@@ -145,18 +161,21 @@ impl ConstantsView {
         sel: &mut Selection,
         library: &str,
         set: Option<&Result<ConstantSet, Refusal>>,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) {
         if let Some(Ok(s)) = set {
             let r = dialog(
                 ui.ctx(),
                 t,
                 egui::Id::new("remove-set"),
-                "Remove the set",
+                "Remove the family of names",
                 &s.name,
                 360.0,
                 |ui| {
-                    ui.label(format!("Remove {} and its bindings?", s.name));
+                    ui.label(format!(
+                        "Remove {} and every place its names apply to?",
+                        s.name
+                    ));
                     ui.horizontal(|ui| {
                         let yes = ui.button("Remove").clicked();
                         let no = ui.button("Cancel").clicked();
@@ -172,11 +191,8 @@ impl ConstantsView {
                     set: s.name.clone(),
                 };
                 match send(atlas, e) {
-                    Ok(a) => {
-                        *status = Some(a.message);
-                        sel.set = None;
-                    }
-                    Err(r) => self.draft.refusal = Some(r.to_string()),
+                    Ok(_) => sel.set = None,
+                    Err(r) => self.draft.refusal = Some(crate::words::refusal(&r)),
                 }
             }
             if yes || no || r.should_close {
@@ -259,6 +275,7 @@ impl ConstantsView {
         ) = (None, None, None);
         let (filter, search, argument) = (&mut self.filter, &mut self.search, &self.argument);
         let (steps_panel, draft, removing) = (&mut self.steps, &mut self.draft, &mut self.removing);
+        let open_refused = self.open_refused.as_ref();
         let shown_sel = &*sel;
         super::layouts::columns(
             ui,
@@ -268,18 +285,18 @@ impl ConstantsView {
                     ui,
                     t,
                     (&library, &list, shown_sel),
-                    argument.as_ref(),
+                    (argument.as_ref(), open_refused),
                     (filter, search),
                     &mut pick,
                 )
             },
             |ui| match (&set, &details) {
-                (_, Some(d)) => argument_steps(ui, t, d, &mut pick_steps),
+                (_, Some(d)) => argument_steps(ui, t, d, open_refused, &mut pick_steps),
                 (None, None) => {
-                    ui.label(RichText::new("select a set or an argument").color(t.dim));
+                    ui.label(RichText::new("select a family of names or an argument").color(t.dim));
                 }
                 (Some(Err(r)), None) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 (Some(Ok(s)), None) => {
                     if steps_panel.list(ui, t, &s.steps) {
@@ -305,12 +322,14 @@ impl ConstantsView {
                 (_, Some(d)) => argument_details(ui, t, d, &mut pick_middle),
                 (Some(Ok(s)), None) => middle(ui, t, s),
                 (Some(Err(r)), None) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 (None, None) => {
                     ui.label(
-                        RichText::new("select a set, or an argument callers pass constants to")
-                            .color(t.dim),
+                        RichText::new(
+                            "select a family of names, or an argument callers pass constants to",
+                        )
+                        .color(t.dim),
                     );
                 }
             },
@@ -325,7 +344,10 @@ impl ConstantsView {
                 self.chosen = true;
                 self.steps = StepPanel::default();
             }
-            Some(Pick::Dialog(o)) => self.opening = Some(o),
+            Some(Pick::Dialog(o)) => {
+                self.open_refused = None;
+                self.opening = Some(o);
+            }
             Some(Pick::NewSet) => self.dialog.open_new(&library),
             None => {}
         }
@@ -334,7 +356,9 @@ impl ConstantsView {
             match atlas.constant_argument(atlas.revision(), &o.argument) {
                 Err(Refusal::Loading) => {}
                 Err(r) => {
-                    *status = Some(r.to_string());
+                    // ATL-55.3: beside the argument's button that asked for it, not in the
+                    // status bar.
+                    self.open_refused = Some((o.argument.clone(), crate::words::refusal(&r)));
                     self.opening = None;
                 }
                 Ok(d) => {
@@ -360,7 +384,7 @@ fn list_ui(
     ui: &mut Ui,
     t: &Theme,
     (library, list, sel): (&str, &Result<ConstantList, Refusal>, &Selection),
-    argument: Option<&(FunctionId, usize)>,
+    (argument, refused): (Option<&(FunctionId, usize)>, Option<&OpenRefused>),
     (filter, search): (&mut Filter, &mut String),
     pick: &mut Option<Pick>,
 ) {
@@ -370,14 +394,14 @@ fn list_ui(
     });
     let l = match list {
         Err(r) => {
-            ui.label(RichText::new(r.to_string()).color(t.red));
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
             return;
         }
         Ok(l) => l,
     };
     ui.add(
         egui::TextEdit::singleline(search)
-            .hint_text("search: a function, a type, a set")
+            .hint_text("search: a function, a type, a family")
             .desired_width(f32::INFINITY)
             .id_salt("constants-search"),
     )
@@ -385,7 +409,7 @@ fn list_ui(
     ui.horizontal_wrapped(|ui| {
         for (f, words) in [
             (Filter::All, "all"),
-            (Filter::NoSet, "no set"),
+            (Filter::NoSet, "no names yet"),
             (Filter::Proposed, "with a proposal"),
         ] {
             if ui.selectable_label(*filter == f, words).clicked() {
@@ -419,16 +443,22 @@ fn list_ui(
                 }
                 match (&r.set, &r.proposal) {
                     (Some(s), _) => {
-                        chip(ui, t, s, Tone::Teal, Some("the set bound to it"));
+                        chip(
+                            ui,
+                            t,
+                            s,
+                            Tone::Teal,
+                            Some("the family whose names apply to it"),
+                        );
                     }
                     (None, Some(p)) => {
                         chip(ui, t, &format!("{p}?"), Tone::Neutral, Some("proposed"));
                     }
                     (None, None) => {
-                        chip(ui, t, "no set", Tone::Neutral, None);
+                        chip(ui, t, "no names yet", Tone::Neutral, None);
                     }
                 }
-                if r.set.is_none() && ui.small_button("Bind to set…").clicked() {
+                if r.set.is_none() && ui.small_button(APPLY_FAMILY).clicked() {
                     *pick = Some(Pick::Dialog(Opening {
                         argument: r.argument.clone(),
                         family: None,
@@ -436,6 +466,10 @@ fn list_ui(
                     }));
                 }
             });
+            // ATL-55.3: why its dialog did not open, under the row's button that asked it.
+            if let Some((_, why)) = refused.filter(|(a, _)| *a == r.argument) {
+                crate::blocks::Refused::new(why).show(ui);
+            }
             let param = [r.ty.as_deref(), r.param.as_deref()]
                 .into_iter()
                 .flatten()
@@ -447,15 +481,15 @@ fn list_ui(
         }
     });
     ui.add_space(8.0);
-    ui.label(RichText::new("SETS").color(t.muted));
-    if ui.button("A new set…").clicked() {
+    ui.label(RichText::new("FAMILIES OF NAMES").color(t.muted));
+    if ui.button(NEW_FAMILY).clicked() {
         *pick = Some(Pick::NewSet);
     }
     for g in l.groups.iter().filter(|g| g.id != "proposed") {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(g.label.to_uppercase())
+                RichText::new(crate::words::constant_group(&g.id, &g.label).to_uppercase())
                     .size(t.small)
                     .color(t.muted),
             );
@@ -471,14 +505,21 @@ fn list_ui(
         for r in &g.rows {
             let on = argument.is_none() && sel.set.as_deref() == Some(r.name.as_str());
             ui.horizontal_wrapped(|ui| {
+                let sub = crate::words::plain(&r.sub);
                 if ui
                     .selectable_label(on, &r.name)
-                    .on_hover_text(&r.sub)
+                    .on_hover_text(&sub)
                     .clicked()
                 {
                     *pick = Some(Pick::Set(r.name.clone()));
                 }
-                chip(ui, t, &r.badge, badge_tone(&r.badge), Some(&r.sub));
+                chip(
+                    ui,
+                    t,
+                    &crate::words::plain(&r.badge),
+                    badge_tone(&r.badge),
+                    Some(&sub),
+                );
             });
         }
     }
@@ -499,40 +540,52 @@ fn argument_steps(
     ui: &mut Ui,
     t: &Theme,
     d: &Result<ArgumentDetails, Refusal>,
+    refused: Option<&OpenRefused>,
     pick: &mut Option<Pick>,
 ) {
     let d = match d {
         Ok(d) => d,
         Err(r) => {
-            ui.label(RichText::new(r.to_string()).color(t.dim));
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.dim));
             return;
         }
     };
     if let Some(set) = &d.row.set {
-        ui.label(RichText::new(format!("bound to {set}: its steps are the set's")).color(t.soft));
-        if ui.button(format!("Open the set {set}")).clicked() {
+        ui.label(
+            RichText::new(format!(
+                "{set}'s names apply to it: its steps are the family's"
+            ))
+            .color(t.soft),
+        );
+        if ui.button(format!("Open the family {set}")).clicked() {
             *pick = Some(Pick::Set(set.clone()));
         }
         return;
     }
-    ui.label(RichText::new("next: a set that names these values").color(t.bright));
+    ui.label(RichText::new("next: a family of names for these values").color(t.bright));
     let m = &d.make;
     let mut words = match (&m.existing, &m.from) {
-        (Some(s), _) => format!("proposed: bind {s}, which names every value passed"),
+        (Some(s), _) => format!("proposed: apply {s}, which names every value passed"),
         (None, Some(f)) => format!(
-            "proposed: a new set {} of FreeBSD {} {} {}*",
+            "proposed: a new family {} of FreeBSD {} {} {}*",
             m.name, f.tree, f.header, f.prefix
         ),
-        (None, None) => format!("proposed: a new set {} of your own values", m.name),
+        (None, None) => format!("proposed: a new family {} of your own values", m.name),
     };
     if m.existing.is_none() {
-        if let Some((_, w)) = m.targets.first() {
-            words.push_str(&format!(", bound to {w}"));
+        if let Some((tg, w)) = m.targets.first() {
+            words.push_str(&format!(
+                ", its names applying to {}",
+                crate::words::target_said(tg, w)
+            ));
         }
     }
     ui.add(egui::Label::new(RichText::new(words).color(t.fg)).wrap());
-    if ui.button("Bind to set…").clicked() {
+    if ui.button(APPLY_FAMILY).clicked() {
         *pick = Some(Pick::Dialog(bind_to_set(d)));
+    }
+    if let Some((_, why)) = refused.filter(|(a, _)| *a == d.row.argument) {
+        crate::blocks::Refused::new(why).show(ui);
     }
 }
 
@@ -547,7 +600,7 @@ fn argument_details(
     let d = match d {
         Ok(d) => d,
         Err(r) => {
-            ui.label(RichText::new(r.to_string()).color(t.red));
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
             return;
         }
     };
@@ -583,8 +636,8 @@ fn argument_details(
         }
         None => {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("no set names them").color(t.dim));
-                if ui.button("Make a set…").clicked() {
+                ui.label(RichText::new("no family names them").color(t.dim));
+                if ui.button(FAMILY_FOR_IT).clicked() {
                     *pick = Some(Pick::Dialog(bind_to_set(d)));
                 }
             });
@@ -632,7 +685,11 @@ fn argument_details(
             );
             match &f.none {
                 Some(none) => {
-                    ui.label(RichText::new(none).size(t.small).color(t.red));
+                    ui.label(
+                        RichText::new(crate::words::plain(none))
+                            .size(t.small)
+                            .color(t.red),
+                    );
                 }
                 None => {
                     let mut words = format!("{} #defines", f.defines);
@@ -640,10 +697,10 @@ fn argument_details(
                         words.push_str(&format!(" · covers {}", f.covers.join(", ")));
                     }
                     if !f.misses.is_empty() {
-                        words.push_str(&format!(" · gaps {}", f.misses.join(", ")));
+                        words.push_str(&format!(" · no name for {}", f.misses.join(", ")));
                     }
                     ui.label(RichText::new(words).size(t.small).color(t.soft));
-                    if r.set.is_none() && ui.small_button("Make a set from it…").clicked() {
+                    if r.set.is_none() && ui.small_button("A new family from it…").clicked() {
                         *pick = Some(Pick::Dialog(Opening {
                             argument: r.argument.clone(),
                             family: Some(f.family.clone()),
@@ -654,7 +711,7 @@ fn argument_details(
             }
         });
         ui.label(
-            RichText::new(format!("from {}", f.why))
+            RichText::new(format!("from {}", crate::words::plain(&f.why)))
                 .size(t.tiny)
                 .color(t.faint),
         );
@@ -662,7 +719,7 @@ fn argument_details(
     let covering: Vec<_> = d.sets.iter().filter(|s| s.covers > 0).collect();
     if !covering.is_empty() {
         ui.add_space(6.0);
-        ui.label(RichText::new("sets that exist").color(t.bright));
+        ui.label(RichText::new("families that exist").color(t.bright));
         for s in covering {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -674,7 +731,7 @@ fn argument_details(
                     ))
                     .color(t.fg),
                 );
-                if r.set.is_none() && ui.small_button(format!("Bind {}…", s.set)).clicked() {
+                if r.set.is_none() && ui.small_button(format!("Apply {}…", s.set)).clicked() {
                     *pick = Some(Pick::Dialog(Opening {
                         argument: r.argument.clone(),
                         family: None,
@@ -704,23 +761,30 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
         } else {
             &s.source
         };
-        chip(ui, t, source, Tone::Neutral, Some(source));
+        let source = crate::words::plain(source);
+        chip(ui, t, &source, Tone::Neutral, Some(&source));
     });
     let bound = if s.bindings.is_empty() {
-        "bound to nothing yet".to_string()
+        "its names apply to nothing yet".to_string()
     } else {
         format!(
-            "bound: {}",
+            "names apply to: {}",
             s.used_by
                 .iter()
-                .map(|u| u.label.as_str())
+                .map(|u| crate::words::plain(&u.label))
                 .collect::<Vec<_>>()
                 .join(", ")
         )
     };
     ui.label(RichText::new(bound).size(t.small).color(t.dim));
     if let Some(u) = &s.unread {
-        ui.label(RichText::new(format!("its FreeBSD family was not read: {u}")).color(t.red));
+        ui.label(
+            RichText::new(format!(
+                "its FreeBSD family was not read: {}",
+                crate::words::plain(u)
+            ))
+            .color(t.red),
+        );
     }
     egui::Grid::new("set-values")
         .num_columns(4)
@@ -739,7 +803,8 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
                 } else {
                     Tone::Green
                 };
-                chip(ui, t, &v.from, tone, Some(&v.from));
+                let from = crate::words::plain(&v.from);
+                chip(ui, t, &from, tone, Some(&from));
                 let passed = if v.sites > 0 {
                     format!("{} site(s): {}", v.sites, v.passed_to.join(", "))
                 } else {
@@ -750,9 +815,9 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
             }
             for g in &s.gaps {
                 ui.label(RichText::new(&g.words).monospace().color(t.purple));
-                ui.label(RichText::new("no name").color(t.red));
+                ui.label(RichText::new("has no name").color(t.red));
                 ui.label(
-                    RichText::new("a gap: it stays a number in the C until you name it")
+                    RichText::new("it stays a number in the C until you name it")
                         .size(t.small)
                         .color(t.dim),
                 );
@@ -766,9 +831,9 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
         });
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("what Ghidra's C shows").color(t.bright));
+        ui.label(RichText::new("what the decompiler's C shows").color(t.bright));
         ui.label(
-            RichText::new("each call, with the set")
+            RichText::new("each call, with the family's names")
                 .size(t.small)
                 .color(t.dim),
         );
@@ -782,7 +847,7 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
     ui.add_space(8.0);
     ui.label(RichText::new("used by").color(t.bright));
     if s.used_by.is_empty() {
-        ui.label(RichText::new("nothing yet: bind it").color(t.dim));
+        ui.label(RichText::new("nothing yet: say what its names apply to").color(t.dim));
     }
     for u in &s.used_by {
         let via = if u.via == "type" {
@@ -790,7 +855,7 @@ fn middle(ui: &mut Ui, t: &Theme, s: &ConstantSet) {
         } else {
             "its own"
         };
-        ui.label(RichText::new(format!("{} ({via})", u.label)).color(t.fg));
+        ui.label(RichText::new(format!("{} ({via})", crate::words::plain(&u.label))).color(t.fg));
     }
 }
 
@@ -819,7 +884,7 @@ fn evidence(ui: &mut Ui, t: &Theme, s: &ConstantSet, kind: StepKind) {
         StepKind::Bind => {
             for u in &s.used_by {
                 ui.label(
-                    RichText::new(format!("{} ({})", u.label, u.via))
+                    RichText::new(format!("{} ({})", crate::words::plain(&u.label), u.via))
                         .size(t.small)
                         .color(t.fg),
                 );
@@ -857,7 +922,7 @@ impl Draft {
         match self.source.as_ref().map(|c| c.source()) {
             Some(Ok((s, _))) => Some(s),
             Some(Err(r)) => {
-                self.refusal = Some(r.to_string());
+                self.refusal = Some(crate::words::refusal(&r));
                 None
             }
             None => {
@@ -868,15 +933,14 @@ impl Draft {
     }
 }
 
-fn run(atlas: &mut dyn Atlas, e: Edit, d: &mut Draft, status: &mut Option<String>) -> bool {
+fn run(atlas: &mut dyn Atlas, e: Edit, d: &mut Draft, _status: &mut Option<String>) -> bool {
     match send(atlas, e) {
-        Ok(a) => {
-            *status = Some(a.message);
+        Ok(_) => {
             d.refusal = None;
             true
         }
         Err(r) => {
-            d.refusal = Some(r.to_string());
+            d.refusal = Some(crate::words::refusal(&r));
             false
         }
     }
@@ -900,11 +964,11 @@ fn fill(
         StepKind::SetName => {
             ui.label(
                 RichText::new(
-                    "the set's name is the decomp enum's; a type's binding names it after the type",
+                    "the family's name is the decompiler's enum's; one that applies to a type is named after the type",
                 )
                 .color(t.soft),
             );
-            if ui.button("Remove the set…").clicked() {
+            if ui.button("Remove the family…").clicked() {
                 *removing = true;
             }
         }
@@ -995,7 +1059,7 @@ fn values_form(
                     d.headers = Some(
                         atlas
                             .constant_headers(rev, &library, d.tree.trim(), at)
-                            .map_err(|r| r.to_string()),
+                            .map_err(|r| crate::words::refusal(&r)),
                     );
                 }
             }
@@ -1008,7 +1072,7 @@ fn values_form(
                 d.family = Some(
                     atlas
                         .constant_family(rev, &library, &family, at.as_ref())
-                        .map_err(|r| r.to_string()),
+                        .map_err(|r| crate::words::refusal(&r)),
                 );
             }
         });
@@ -1175,7 +1239,13 @@ fn bind_form(
         .wrap(),
     );
     for b in &s.bindings {
-        if ui.button(format!("Unbind {}", b.label)).clicked() {
+        if ui
+            .button(format!(
+                "No longer apply to {}",
+                crate::words::plain(&b.label)
+            ))
+            .clicked()
+        {
             let e = Edit::ConstantUnbind {
                 library: library.clone(),
                 set: set.clone(),
@@ -1219,7 +1289,7 @@ fn bind_form(
         set: set.clone(),
     };
     d.ask_source(ui, t, &*atlas, of, s.steps.sources.first().cloned());
-    if ui.button("Bind").clicked() {
+    if ui.button("Apply the names").clicked() {
         let target = if !d.ty.trim().is_empty() {
             Some(BindTarget::Type {
                 ty: d.ty.trim().into(),
@@ -1297,7 +1367,7 @@ impl ValuesRows {
             match atlas.constant_argument(atlas.revision(), &a) {
                 Err(Refusal::Loading) => {}
                 Err(r) => {
-                    self.refusal = Some(r.to_string());
+                    self.refusal = Some(crate::words::refusal(&r));
                     self.opening = None;
                 }
                 Ok(d) => {
@@ -1309,9 +1379,9 @@ impl ValuesRows {
         self.dialog.ui(ui.ctx(), t, atlas, status, line);
     }
 
-    /// The button that opens the dialog making a set for `v`'s argument.
+    /// The button that opens the dialog making a family for `v`'s argument.
     fn make_button(&mut self, ui: &mut Ui, v: &ArgValues) {
-        if ui.button("Make a set…").clicked() {
+        if ui.button(FAMILY_FOR_IT).clicked() {
             self.opening = Some((v.function.clone(), v.position));
             self.refusal = None;
         }
@@ -1323,7 +1393,7 @@ impl ValuesRows {
         t: &Theme,
         atlas: &mut dyn Atlas,
         v: &ArgValues,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
         line: Option<&LineAt>,
     ) {
         let passed = if v.passed.is_empty() {
@@ -1331,7 +1401,9 @@ impl ValuesRows {
         } else {
             format!(" · callers pass {}", v.passed.join(", "))
         };
-        ui.label(RichText::new(format!("arg {} values", v.position)).color(t.muted));
+        ui.label(
+            RichText::new(format!("{} values", crate::words::argument(v.position))).color(t.muted),
+        );
         if let Some(set) = &v.set {
             let via = if v.via.as_deref() == Some("type") {
                 "through its type"
@@ -1350,7 +1422,7 @@ impl ValuesRows {
                     .color(t.red),
                 );
             }
-            if ui.button(format!("Open the set {set}")).clicked() {
+            if ui.button(format!("Open the family {set}")).clicked() {
                 self.open = Some(set.clone());
             }
             return;
@@ -1358,24 +1430,24 @@ impl ValuesRows {
         ui.label(RichText::new(format!("none{passed}")).color(t.fg));
         if v.proposals.is_empty() {
             ui.label(
-                RichText::new("no set yet: make one for it")
+                RichText::new("no family of names yet: make one for it")
                     .size(t.small)
                     .color(t.faint),
             );
             self.make_button(ui, v);
             if let Some(r) = &self.refusal {
-                ui.label(RichText::new(r).color(t.red));
+                crate::blocks::Refused::new(r).show(ui);
             }
             return;
         }
         self.make_button(ui, v);
         ui.label(
-            RichText::new("bind a set… (those covering what callers pass first)")
+            RichText::new("apply a family… (those covering what callers pass first)")
                 .size(t.small)
                 .color(t.dim),
         );
         for (set, covers) in &v.proposals {
-            let label = format!("Bind {set} — covers {covers} of {}", v.passed.len());
+            let label = format!("Apply {set} — covers {covers} of {}", v.passed.len());
             if ui.button(label).clicked() {
                 self.binding = Some((v.position, set.clone()));
                 self.refusal = None;
@@ -1399,10 +1471,16 @@ impl ValuesRows {
             .get_or_insert_with(|| SourceChoice::new(of.clone(), offered.clone()));
         c.about(of, offered);
         c.ui(ui, t, &*atlas, None, line);
-        if ui.button(format!("Bind {set} to arg {position}")).clicked() {
+        if ui
+            .button(format!(
+                "Apply {set} to {}",
+                crate::words::argument(position)
+            ))
+            .clicked()
+        {
             let picked = self.source.as_ref().map(|c| c.source());
             if let Some(Err(r)) = &picked {
-                self.refusal = Some(r.to_string());
+                self.refusal = Some(crate::words::refusal(r));
             }
             if let Some(Ok((src, _))) = picked {
                 let e = Edit::ConstantBind {
@@ -1415,16 +1493,15 @@ impl ValuesRows {
                     source: src,
                 };
                 match send(atlas, e) {
-                    Ok(a) => {
-                        *status = Some(a.message);
-                        self.binding = None;
-                    }
-                    Err(r) => self.refusal = Some(r.to_string()),
+                    Ok(_) => self.binding = None,
+                    Err(r) => self.refusal = Some(crate::words::refusal(&r)),
                 }
             }
         }
         if let Some(r) = &self.refusal {
-            ui.label(RichText::new(r).color(t.red));
+            crate::blocks::Refused::new(r)
+                .note(crate::words::NOTHING_CHANGED)
+                .show(ui);
         }
     }
 }

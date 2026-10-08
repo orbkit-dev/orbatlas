@@ -84,7 +84,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.structures", "Structures", Menu::View),
     def("view.module_state", "Module state", Menu::View),
     def("code.c", "The C", Menu::View),
-    def("code.listing", "The listing", Menu::View),
+    def("code.listing", "The assembly", Menu::View),
     // ATL-24: what the compiler inserted, folded in the C unless this shows it.
     def("code.compiler", "Show compiler-inserted code", Menu::View),
     def("view.fill", "Fill in the step", Menu::View),
@@ -103,7 +103,7 @@ pub const COMMANDS: &[CommandDef] = &[
     def("go.back", "Back", Menu::Go),
     def("go.next-step", "Next step", Menu::Go),
     def("go.previous-step", "Previous step", Menu::Go),
-    def("token.customize", "Customize variable…", Menu::Token),
+    def("token.customize", "Rename or retype…", Menu::Token),
     def("token.card", "Show the declaration", Menu::Token),
     def("token.follow", "Follow it", Menu::Token),
     def("token.uses", "Show every use", Menu::Token),

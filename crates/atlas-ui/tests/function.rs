@@ -113,7 +113,12 @@ fn the_list_shows_the_library_in_groups_and_a_group_folds() {
             .enumerate()
             .find(|(_, g)| g.group == "exhausted")
             .expect("an exhausted group");
-        format!("▾ {} {} {}", i + 1, g.label, g.rows.len())
+        format!(
+            "▾ {} {} {}",
+            i + 1,
+            atlas_ui::words::group(&g.group),
+            g.rows.len()
+        )
     };
     shot(&mut h, "functions-list");
     click(&mut h, &exhausted);
@@ -229,11 +234,8 @@ fn the_declaration_marks_each_part_and_shows_its_sources_as_chips() {
 #[test]
 fn each_step_has_its_fill_in_and_its_evidence_and_only_its_own() {
     let mut h = harness();
-    step(&mut h, "arity");
-    assert!(
-        has(&h, "floor 2 .. ceiling 3"),
-        "the arity step's form is not drawn"
-    );
+    step(&mut h, "argument count");
+    assert!(has(&h, "2 to 3"), "the arity step's form is not drawn");
     button(&mut h, "Evidence for it");
     assert!(has(&h, "Findings") && has(&h, "Callers"));
     shot(&mut h, "step-evidence");
@@ -247,7 +249,7 @@ fn each_step_has_its_fill_in_and_its_evidence_and_only_its_own() {
 #[test]
 fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
     let mut h = harness();
-    step(&mut h, "doc");
+    step(&mut h, "description");
     button(&mut h, "change doc");
     assert!(has(&h, "How do you know?"));
     // The source already on the function is reused first, and what it cites is checked.
@@ -273,7 +275,7 @@ fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
 #[test]
 fn it_also_backs_another_part_and_the_check_says_so() {
     let mut h = harness();
-    step(&mut h, "doc");
+    step(&mut h, "description");
     button(&mut h, "change doc");
     let before =
         "doc: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
@@ -293,20 +295,20 @@ fn it_also_backs_another_part_and_the_check_says_so() {
 #[test]
 fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
     let mut h = harness();
-    step(&mut h, "doc");
+    step(&mut h, "description");
     button(&mut h, "change doc");
     type_into(&mut h, "What does it do?", typed::DOC);
     let rev = h.state().atlas.revision();
     button(&mut h, "Set the doc of sceKernelRename");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
     assert_eq!(
-        h.state().status.as_deref(),
-        Some("doc set, citing FreeBSD 11 syscalls.master:270")
+        support::confirmed(&h).as_deref(),
+        Some("Description written")
     );
     assert!(has(&h, typed::DOC), "the doc set is not shown");
     // Control: with an address that is none, nothing is set and the refusal stays.
     let mut h = harness();
-    step(&mut h, "doc");
+    step(&mut h, "description");
     button(&mut h, "change doc");
     type_into(&mut h, "What does it do?", typed::DOC);
     click(&mut h, "Code I read");
@@ -327,16 +329,16 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
 #[test]
 fn the_arity_is_chosen_within_the_measured_bounds() {
     let mut h = harness();
-    step(&mut h, "arity");
-    assert!(has(&h, "2 = floor · chosen"));
+    step(&mut h, "argument count");
+    assert!(has(&h, "2 = the least the code shows · chosen"));
     // Control: no value outside the bounds is offered.
     assert!(!has(&h, "4") && !has(&h, "1"));
-    click(&mut h, "3 = ceiling");
+    click(&mut h, "3 = the most the code allows");
     let rev = h.state().atlas.revision();
-    button(&mut h, "Set arity 3");
+    button(&mut h, "Set the argument count to 3");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
     assert!(
-        has(&h, "3 = ceiling · chosen"),
+        has(&h, "3 = the most the code allows · chosen"),
         "the arity chosen is not shown"
     );
     shot(&mut h, "arity");
@@ -345,7 +347,7 @@ fn the_arity_is_chosen_within_the_measured_bounds() {
 #[test]
 fn freebsd_s_sections_are_carried_by_paragraph_and_a_refusal_sits_beside_one() {
     let mut h = harness();
-    step(&mut h, "doc");
+    step(&mut h, "description");
     let lacking = "¶5 DESCRIPTION names fromfd, tofd";
     h.get_by_role_and_label(Role::CheckBox, lacking).click();
     h.run_steps(3);
@@ -357,9 +359,10 @@ fn freebsd_s_sections_are_carried_by_paragraph_and_a_refusal_sits_beside_one() {
         .get("DESCRIPTION/0d240f8b")
         .cloned()
         .expect("the paragraph's refusal kept beside it");
-    assert!(why.starts_with("carry-unknown-parameter"), "{why}");
-    assert!(has(&h, &format!("× {why}")));
-    let refusal = h.get_by_label(&format!("× {why}")).rect();
+    // ATL-55.3: in plain words, the check's code taken off, beside its paragraph.
+    assert!(!why.starts_with("carry-unknown-parameter"), "{why}");
+    assert!(has(&h, &why));
+    let refusal = h.get_by_label(&why).rect();
     let paragraph = h.get_by_role_and_label(Role::CheckBox, lacking).rect();
     assert!(
         refusal.top() >= paragraph.bottom() && refusal.top() - paragraph.bottom() < 40.0,
@@ -371,14 +374,14 @@ fn freebsd_s_sections_are_carried_by_paragraph_and_a_refusal_sits_beside_one() {
         .click();
     h.run_steps(3);
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
-    assert!(has(&h, "carried ✓"));
+    assert!(has(&h, "pulled ✓"));
 }
 
 #[test]
 fn every_part_asks_its_source_through_the_one_form() {
     let mut h = harness();
     let parts = [
-        ("arg 0", "change name"),
+        ("argument 1", "change name"),
         ("errors", "change + error"),
         ("returns", "change returns"),
     ];
@@ -459,11 +462,12 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
         ),
         "the header's declaration, marked"
     );
-    assert!(has(
-        &h,
+    let why = atlas_ui::words::plain(
         "the header claims nothing of its arguments: waiting for exact arity: no integer \
-         ceiling; no float ceiling; no stack ceiling"
-    ));
+         ceiling; no float ceiling; no stack ceiling",
+    );
+    assert!(!why.contains("ceiling") && !why.contains("arity"), "{why}");
+    assert!(has(&h, &why));
     let h = of("sceTinyTakesPath");
     assert!(has(
         &h,

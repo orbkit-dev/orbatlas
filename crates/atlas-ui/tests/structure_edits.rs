@@ -90,10 +90,7 @@ fn a_structure_is_judged_ready_in_its_ready_step_and_undone() {
     click(&mut h, READY);
     assert_eq!(revision(&h), before + 1, "ready was not set");
     assert!(layout(&h, BOUND).ready);
-    assert_eq!(
-        h.state().status.as_deref(),
-        Some("ready toggled: a judgement in names/, saved with a save")
-    );
+    assert_eq!(support::confirmed(&h).as_deref(), Some("Marked ready"));
     // Back the other way is recorded as refused, as it was asked of a structure not ready.
     click(&mut h, READY);
     assert_eq!(revision(&h), before + 1);
@@ -143,7 +140,7 @@ fn a_field_is_removed_from_its_step() {
     let before = revision(&h);
     button(&mut h, "Remove the field");
     assert_eq!(revision(&h), before + 1, "the field was not removed");
-    assert_eq!(h.state().status.as_deref(), Some("field 0 removed"));
+    assert_eq!(support::confirmed(&h).as_deref(), Some("Field 0 removed"));
     assert_eq!(layout(&h, BOUND).fields.len(), fields - 1);
     // Control: the size step is a measurement's, no field is at it, and nothing is offered.
     let mut h = open(tiny(), Tab::Structures);

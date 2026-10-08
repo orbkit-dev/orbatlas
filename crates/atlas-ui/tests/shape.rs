@@ -117,7 +117,7 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
             }
         }
     }
-    let mut h = step_of(r, takes_path(), "arg 0");
+    let mut h = step_of(r, takes_path(), "argument 1");
     assert!(has(&h, "suggested, best first"));
     // Control: nothing names the parameter yet, and no flow proposes one here.
     assert!(param_name(&h, &takes_path(), 3).is_empty());
@@ -126,9 +126,10 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
     button(&mut h, "Take path · const char *");
     assert_eq!(revision(&h), before + 1, "the command was not applied");
     assert_eq!(param_name(&h, &takes_path(), 3), vec!["path".to_string()]);
+    // ATL-55.3: the confirmation strip says it, plain: an argument counted from 1.
     assert_eq!(
-        h.state().status.as_deref(),
-        Some("arg 0 named path, with its origins' sources")
+        support::confirmed(&h).as_deref(),
+        Some("argument 1 named path, with its origins' sources")
     );
 }
 
@@ -137,7 +138,7 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
 #[test]
 fn a_conflicting_suggestion_names_the_other() {
     // Control: tiny's one suggestion conflicts with nothing.
-    let h = step_of(tiny(), takes_path(), "arg 0");
+    let h = step_of(tiny(), takes_path(), "argument 1");
     assert!(has_button(&h, "Take path · const char *"));
     assert!(!has(&h, "another names it otherwise: other"));
     let mut r = tiny();
@@ -154,7 +155,7 @@ fn a_conflicting_suggestion_names_the_other() {
             }
         }
     }
-    let h = step_of(r, takes_path(), "arg 0");
+    let h = step_of(r, takes_path(), "argument 1");
     assert!(has_button(&h, "Take other"));
     assert!(has(&h, "another names it otherwise: other"));
     assert!(has(&h, "another names it otherwise: path"));
@@ -165,7 +166,7 @@ fn a_conflicting_suggestion_names_the_other() {
 /// before (its flow put back here), the take is refused and nothing changes.
 #[test]
 fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
-    let h = step_of(tiny(), passes_second(), "arg 1");
+    let h = step_of(tiny(), passes_second(), "argument 2");
     assert!(!has_button(&h, "Take the flow's path"));
     assert!(has(
         &h,
@@ -180,7 +181,7 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
             fill.flow = Some("path".into());
         }
     }
-    let mut h = step_of(r, passes_second(), "arg 1");
+    let mut h = step_of(r, passes_second(), "argument 2");
     assert!(has_button(&h, "Take the flow's path"));
     let before = revision(&h);
     button(&mut h, "Take the flow's path");
@@ -192,10 +193,10 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
     );
     assert!(has(
         &h,
-        "× name the function first: every other choice hangs on its name"
+        "name the function first: every other choice hangs on its name"
     ));
     // Control: the step of a parameter no flow names offers no flow's name.
-    let h = step_of(tiny(), takes_path(), "arg 0");
+    let h = step_of(tiny(), takes_path(), "argument 1");
     assert!(!has_button(&h, "Take the flow's path"));
 }
 
@@ -205,7 +206,9 @@ fn layouts(r: Recording, row: &str) -> Harness<'static, AtlasUi> {
     app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
-    click(&mut h, row);
+    // ATL-55.3: a layout no name names is listed by what its key says, no name yet.
+    let shown = atlas_ui::words::layout_row(row).unwrap_or_else(|| row.to_string());
+    click(&mut h, &shown);
     h
 }
 
@@ -219,15 +222,15 @@ fn a_field_is_added_where_a_structure_is_bound_and_refused_where_none_is() {
     button(&mut h, "Add a field");
     assert_eq!(revision(&h), before + 1, "the field was not added");
     assert_eq!(
-        h.state().status.as_deref(),
-        Some("a field added after the last, named by its offset")
+        support::confirmed(&h).as_deref(),
+        Some("A field added after the last")
     );
     // Control: no structure is bound to this one, so nothing is added.
     let mut h = layouts(tiny(), UNBOUND);
     let before = revision(&h);
     button(&mut h, "Add a field");
     assert_eq!(revision(&h), before);
-    assert!(has(&h, "× name the structure first"));
+    assert!(has(&h, "name the structure first"));
 }
 
 #[test]
@@ -265,9 +268,9 @@ fn an_argument_is_bound_to_a_named_structure_by_its_candidate() {
     let mut h = layouts(r, UNBOUND);
     assert!(has(
         &h,
-        "one object with libSceTiny:pl1SObUN+Jg:arg0 at 1 call site(s)"
+        "one object with the structure of pl1SObUN+Jg's argument 1 at 1 call site(s)"
     ));
-    button(&mut h, "Bind to TinyObject");
+    button(&mut h, "Use TinyObject for this argument");
     let atlas = &h.state().atlas;
     let l = atlas.layout(atlas.revision(), UNBOUND).expect("the layout");
     assert_eq!(l.name.as_deref(), Some("TinyObject"));
@@ -277,5 +280,5 @@ fn an_argument_is_bound_to_a_named_structure_by_its_candidate() {
     );
     // Control: tiny's own recording offers no candidate, so nothing is offered to bind.
     let h = layouts(tiny(), UNBOUND);
-    assert!(!has_button(&h, "Bind to TinyObject"));
+    assert!(!has_button(&h, "Use TinyObject for this argument"));
 }

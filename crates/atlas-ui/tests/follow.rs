@@ -194,7 +194,7 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
         .split_left(NodeIndex::root(), 0.26, vec![Tab::Functions]);
     let fake = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
     let mut s = slow(fake, dock, rename(), false);
-    s.h.query_all_by_label("step doc")
+    s.h.query_all_by_label("step description")
         .next()
         .expect("the doc step")
         .click();

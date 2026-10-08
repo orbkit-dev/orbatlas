@@ -116,22 +116,22 @@ fn the_dialog_offers_a_name_from_what_the_code_does() {
     let (at, _) = global_on(&c, "return");
     let mut h = open(&c);
     menu_of(&mut h, at);
-    button(&mut h, "Name it…");
-    assert!(has(&h, "Name it"), "the dialog is open");
+    button(&mut h, "Name…");
+    assert!(has(&h, "Name…"), "the dialog is open");
     assert!(label_containing(&h, "Proposed from what the code does"));
     assert!(label_containing(&h, "sceTinyDeviceSize returns it"));
     shot(&mut h, "global-names-dialog");
     let before = h.state().atlas.revision();
     button(&mut h, "Take device_size");
-    assert!(!has(&h, "Name it"), "the dialog closed");
+    assert!(!has(&h, "Name…"), "the dialog closed");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     let c = init();
     let (mode, text) = global_on(&c, "= 7");
     let mut h = open(&c);
     menu_of(&mut h, mode);
-    button(&mut h, "Name it…");
-    assert!(has(&h, "Name it"), "{text}: the dialog is open");
+    button(&mut h, "Name…");
+    assert!(has(&h, "Name…"), "{text}: the dialog is open");
     assert!(
         !label_containing(&h, "Proposed from what the code does"),
         "{text} is offered a name"
@@ -162,5 +162,5 @@ fn the_token_menu_takes_a_name_in_one_click() {
         !h.query_all_by_label_contains("Take ").any(|_| true),
         "{text} offers a Take"
     );
-    assert!(has_button(&h, "Name it…"));
+    assert!(has_button(&h, "Name…"));
 }

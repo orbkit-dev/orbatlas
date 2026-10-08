@@ -197,7 +197,12 @@ fn a_call_to_an_unexported_start_is_named_from_its_menu() {
     let mut h = harness(recording());
     let before = h.state().atlas.revision();
     name_it(&mut h, "fn_1234", NAME);
-    assert_eq!(h.state().status.as_deref(), Some(MESSAGE));
+    // ATL-55.3: said in the confirmation strip, never in the status bar.
+    assert_eq!(
+        support::confirmed(&h).as_deref(),
+        Some("fn_1234 is named atlas_label")
+    );
+    assert_eq!(h.state().status, None);
     assert_eq!(h.state().atlas.revision().0, before.0 + 1);
     let history = h
         .state()
@@ -232,7 +237,7 @@ fn control_the_label_command_taken_away_is_refused() {
     let before = h.state().atlas.revision();
     name_it(&mut h, "fn_1234", NAME);
     assert_eq!(h.state().atlas.revision(), before);
-    assert_ne!(h.state().status.as_deref(), Some(MESSAGE));
+    assert_eq!(support::confirmed(&h), None);
 }
 
 #[test]
@@ -247,11 +252,11 @@ fn a_refusal_naming_the_name_is_shown_at_it() {
     )];
     let mut h = harness(r);
     name_it(&mut h, "fn_1234", "1bad");
-    assert!(has(&h, "× \"1bad\" is not a C identifier"));
+    assert!(has(&h, "\"1bad\" is not a C identifier"));
     // Control: the name accepted shows no refusal.
     let mut h = harness(recording());
     name_it(&mut h, "fn_1234", NAME);
-    assert!(!has(&h, "× \"1bad\" is not a C identifier"));
+    assert!(!has(&h, "\"1bad\" is not a C identifier"));
 }
 
 #[test]
@@ -260,11 +265,24 @@ fn control_a_call_to_an_export_opens_no_naming_dialog() {
     right_click(&mut h, "sceTinyExported");
     click(&mut h, "Name this function…");
     assert!(!h.state().code.customize_open(), "an export got the dialog");
-    assert!(h
+    // ATL-55.3: said under the token it was asked of, never in the status bar.
+    let refusal = h
         .state()
-        .status
-        .as_deref()
-        .is_some_and(|s| s.contains("named in the function view")));
+        .code
+        .refusal
+        .clone()
+        .expect("a refusal under the token");
+    assert!(
+        refusal.why.contains("named in its Steps"),
+        "{}",
+        refusal.why
+    );
+    assert_eq!(refusal.token, h.state().sel.token);
+    assert!(support::has(
+        &h,
+        &atlas_ui::blocks::refused::label(&refusal.why)
+    ));
+    assert_eq!(h.state().status, None);
     // And the unexported one does open it.
     right_click(&mut h, "fn_1234");
     click(&mut h, "Name this function…");
@@ -281,7 +299,7 @@ fn control_with_no_source_form_the_label_is_refused_on_its_source() {
     assert_eq!(h.state().atlas.revision(), before, "applied with no source");
     assert!(h.state().code.customize_open());
     assert!(
-        has(&h, "× source: no source is picked"),
+        has(&h, "no source is picked"),
         "the source's refusal is not shown"
     );
 }
@@ -313,7 +331,7 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
     };
     let name = |h: &mut Harness<'_, AtlasUi>, text: &str| {
         right_click(h, "fn_600");
-        click(h, "Name it");
+        click(h, "Name…");
         assert!(has(h, "Name this function"), "no dialog");
         h.get_by_role_and_label(Role::TextInput, "name").click();
         h.run_steps(1);
@@ -341,9 +359,10 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
     let before = h.state().atlas.revision();
     name(&mut h, atlas_fake::typed::LABEL);
     assert_eq!(
-        h.state().status.as_deref(),
-        answer.as_ref().ok().map(String::as_str)
+        support::confirmed(&h).as_deref(),
+        Some(format!("fn_600 is named {}", atlas_fake::typed::LABEL).as_str())
     );
+    let _ = answer;
     assert_eq!(h.state().atlas.revision().0, before.0 + 1);
     // Control: with the application's answer taken away, the same edit is refused and nothing
     // changes.

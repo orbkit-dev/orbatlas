@@ -110,7 +110,7 @@ fn its_own_name_offers_name_it_and_the_names_proposed() {
     h.key_press(Key::Enter);
     h.run_steps(3);
     assert!(h.state().code.menu_open(), "no menu");
-    assert!(has_button(&h, "Name it"));
+    assert!(has_button(&h, "Name…"));
     assert!(has_button(&h, "Take device_size_init"));
     assert!(label_containing(
         &h,
@@ -143,7 +143,7 @@ fn its_own_name_offers_name_it_and_the_names_proposed() {
     h.run_steps(3);
     assert!(h.state().code.menu_open(), "no menu");
     assert!(!has_button(&h, "Take device_size_init"));
-    assert!(!has_button(&h, "Name it"));
+    assert!(!has_button(&h, "Name…"));
 }
 
 /// F2 renames the function shown with no token selected, and the palette's Rename does too; the
@@ -156,13 +156,15 @@ fn f2_and_the_palette_rename_the_function_shown() {
     h.run_steps(3);
     assert!(dialog_open(&h), "F2 opened no dialog");
     assert!(has_button(&h, "Take device_size_init"));
-    assert!(label_containing(&h, "no ceiling of its parameters"));
+    assert!(label_containing(&h, "no upper bound of its parameters"));
 
     let mut h = open(tiny(), &init_id(), vec![Tab::Code]);
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(2);
     h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("Rename");
+        // ATL-55.3: Rename or retype… (a local's) matches `Rename` too; the function's is
+        // Rename… whole.
+        .type_text("Rename…");
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(3);
@@ -219,15 +221,12 @@ fn a_prototype_is_typed_with_the_name_in_one_edit() {
     let mut h = open(r.clone(), &init_id(), vec![Tab::Code]);
     let before = h.state().atlas.revision();
     fill(&mut h);
-    assert_eq!(
-        h.state().status.as_deref(),
-        answer.as_ref().ok().map(String::as_str)
-    );
-    assert!(h
-        .state()
-        .status
-        .as_deref()
+    // ATL-55.3: said in the confirmation strip, plain, never in the status bar.
+    let said = atlas_ui::words::applied(&edit, answer.as_ref().expect("applied"));
+    assert_eq!(support::confirmed(&h).as_deref(), Some(said.as_str()));
+    assert!(support::confirmed(&h)
         .is_some_and(|s| s.contains("int32_t atlas_label(int32_t atlas_param)")));
+    assert_eq!(h.state().status, None);
     assert_eq!(before.0 + 1, h.state().atlas.revision().0);
     assert!(!dialog_open(&h), "the dialog stayed open");
 
@@ -253,15 +252,16 @@ fn the_internal_view_lists_them_and_opens_one() {
     assert!(!has(&h, "fn_ba0"), "the view all lists fn_ba0");
     h.get_by_role_and_label(Role::ComboBox, "view").click();
     h.run_steps(2);
-    h.query_all_by_label("internal")
+    h.query_all_by_label("not exported")
         .next()
         .expect("the internal view")
         .click();
     h.run_steps(3);
-    assert!(label_containing(&h, "internal, unnamed"));
-    assert!(has(&h, "fn_ba0"), "fn_ba0 is not listed");
+    assert!(label_containing(&h, "not exported, no name yet"));
+    // ATL-55.3: an unnamed start is listed by its address, with no name yet.
+    assert!(has(&h, "fn_ba0 · no name yet"), "fn_ba0 is not listed");
     assert!(has(&h, "← 0"), "no callers drawn");
-    h.query_all_by_role_and_label(Role::Button, "fn_ba0")
+    h.query_all_by_role_and_label(Role::Button, "fn_ba0 · no name yet")
         .next()
         .expect("fn_ba0's row")
         .click();

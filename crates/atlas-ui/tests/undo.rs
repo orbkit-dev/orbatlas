@@ -91,11 +91,12 @@ fn an_edit_is_undone_and_redone_by_its_keys() {
     cmd(&mut h, Modifiers::COMMAND, Key::Z);
     assert!(has(&h, &old), "⌘Z did not bring {old:?} back");
     assert!(!has(&h, &new));
-    assert!(h
-        .state()
-        .status
-        .as_deref()
-        .is_some_and(|s| s.starts_with("undone: ")));
+    // ATL-55.3: the confirmation strip says what it took back, never the status bar.
+    assert!(
+        support::confirmed(&h).is_some_and(|s| s.starts_with("Undone: ")),
+        "{:?}",
+        support::confirmed(&h)
+    );
     cmd(&mut h, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
     assert!(has(&h, &new), "⇧⌘Z did not do it again");
     assert!(!has(&h, &old));

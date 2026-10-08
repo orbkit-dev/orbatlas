@@ -32,20 +32,25 @@ pub struct ProjectView {
     pub focus: Option<&'static str>,
     /// The progress last answered (ATL-31): shown dimmed while the next is computed.
     last_progress: Option<ProjectProgress>,
+    /// A library that did not open, and why: under the table its Open is in (ATL-55.3).
+    pub library_refused: Option<(String, String)>,
 }
 
 impl ProjectView {
     pub fn refused(&mut self, r: Refusal) {
         self.refusal = Some(match r {
             Refusal::Refused { field, why } => (field, why),
-            other => (None, other.to_string()),
+            other => (None, crate::words::refusal(&other)),
         });
     }
 
     fn refusal_of(&self, ui: &mut Ui, t: &Theme, field: &str) {
         if let Some((f, why)) = &self.refusal {
             if f.as_deref() == Some(field) || (f.is_none() && field == "directory") {
-                ui.add(egui::Label::new(RichText::new(why).color(t.red)).wrap());
+                let _ = t;
+                crate::blocks::Refused::new(&crate::words::plain(why))
+                    .precise(&crate::words::precise(why))
+                    .show(ui);
             }
         }
     }
@@ -91,7 +96,10 @@ impl ProjectView {
             ),
             Err(r) => (
                 Some(ProjectProgress {
-                    notes: vec![format!("no progress is shown: {r}")],
+                    notes: vec![format!(
+                        "no progress is shown: {}",
+                        crate::words::refusal(&r)
+                    )],
                     ..ProjectProgress::default()
                 }),
                 true,
@@ -113,7 +121,7 @@ impl ProjectView {
                         ui.label(RichText::new(format!("project {}", p.root)).color(t.fg));
                     }
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.dim));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.dim));
                     }
                 }
                 ui.add_space(6.0);
@@ -242,9 +250,17 @@ impl ProjectView {
                             ui.end_row();
                         }
                     });
+                if let Some((_, why)) = &self.library_refused {
+                    crate::blocks::Refused::new(why).show(ui);
+                }
                 for note in progress.iter().flat_map(|p| &p.notes) {
                     ui.add(
-                        egui::Label::new(RichText::new(note).size(t.small).color(t.amber)).wrap(),
+                        egui::Label::new(
+                            RichText::new(crate::words::plain(note))
+                                .size(t.small)
+                                .color(t.amber),
+                        )
+                        .wrap(),
                     );
                 }
                 if !p.sets.is_empty() {

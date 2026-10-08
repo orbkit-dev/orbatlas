@@ -98,9 +98,11 @@ pub fn type_card(
                         if let Some(kind) = editable(card) {
                             let words = match kind {
                                 crate::StructureKind::Image => {
-                                    "in Structures, this image's · annotations/"
+                                    "in Structures, this image's · for reading only"
                                 }
-                                crate::StructureKind::Api => "in Structures, API · names/",
+                                crate::StructureKind::Api => {
+                                    "in Structures, API · goes to the header"
+                                }
                             };
                             if ui.button(EDIT_STRUCTURE).on_hover_text(words).clicked() {
                                 edit = Some(kind);
@@ -108,7 +110,7 @@ pub fn type_card(
                         }
                     }
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
                 }
             });
@@ -264,7 +266,9 @@ fn body(
         }
         TypeShape::Opaque => {
             if let Some(why) = &card.why {
-                ui.add(egui::Label::new(RichText::new(why).color(t.amber)).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(crate::words::plain(why)).color(t.amber)).wrap(),
+                );
             }
         }
         TypeShape::Base | TypeShape::Unknown => {}
@@ -275,7 +279,10 @@ fn body(
         TypeShape::Base | TypeShape::Opaque => t.amber,
         _ => t.teal,
     };
-    ui.add(egui::Label::new(RichText::new(from_line(&card.from)).color(colour)).wrap());
+    ui.add(
+        egui::Label::new(RichText::new(crate::words::plain(&from_line(&card.from))).color(colour))
+            .wrap(),
+    );
     ui.separator();
     ui.label(
         RichText::new("click a type · its card · the pointer away · close")

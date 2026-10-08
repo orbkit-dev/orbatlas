@@ -37,7 +37,11 @@ pub fn summary_card(ui: &mut Ui, t: &Theme, s: &Summary) -> Option<Clicked> {
                     .max_height(400.0)
                     .show(ui, |ui| {
                         for section in &s.sections {
-                            ui.label(RichText::new(&section.title).size(t.small).color(t.dim));
+                            ui.label(
+                                RichText::new(crate::words::plain(&section.title))
+                                    .size(t.small)
+                                    .color(t.dim),
+                            );
                             for e in &section.entries {
                                 ui.horizontal_wrapped(|ui| {
                                     let go = e
@@ -64,7 +68,11 @@ pub fn summary_card(ui: &mut Ui, t: &Theme, s: &Summary) -> Option<Clicked> {
                                     if r.clicked() {
                                         clicked = go.clone();
                                     }
-                                    ui.label(RichText::new(&e.detail).size(t.small).color(t.soft));
+                                    ui.label(
+                                        RichText::new(crate::words::plain(&e.detail))
+                                            .size(t.small)
+                                            .color(t.soft),
+                                    );
                                 });
                             }
                         }

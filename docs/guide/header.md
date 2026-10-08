@@ -14,7 +14,7 @@ Nothing is written to disk.
   `libSceTiny.names.h`).
 - The header opens with its provenance block, and every declaration carries a link to its
   evidence ([What is generated](generated.md)).
-- When the generator refuses (a name that contradicts the measurement, for example), the refusal
+- When the generator refuses (a name that conflicts with the measurement, for example), the refusal
   is shown in place of the header.
 
 ## Preview in browser

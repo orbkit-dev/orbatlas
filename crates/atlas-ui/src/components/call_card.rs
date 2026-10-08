@@ -31,7 +31,7 @@ pub fn call_card(
                 match card {
                     Ok(card) => body(ui, t, card),
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
                 }
             });
@@ -105,7 +105,8 @@ fn body(ui: &mut egui::Ui, t: &Theme, card: &CallCard) {
         }
     });
     if let Some(doc) = &card.doc {
-        ui.label(RichText::new(doc).color(t.soft));
+        let doc = crate::words::plain(doc);
+        ui.label(RichText::new(&doc).color(t.soft));
     }
     ui.horizontal_wrapped(|ui| {
         if let Some(said) = &card.said {
@@ -113,15 +114,22 @@ fn body(ui: &mut egui::Ui, t: &Theme, card: &CallCard) {
             chip(
                 ui,
                 t,
-                &card.from,
+                &crate::words::plain(&card.from),
                 Tone::of_said(&said.kind),
-                Some(&said.words),
+                Some(&crate::words::precise(&said.words)),
             );
         } else {
-            chip(ui, t, &card.from, Tone::Neutral, None);
+            chip(ui, t, &crate::words::plain(&card.from), Tone::Neutral, None);
         }
     });
-    ui.add(egui::Label::new(RichText::new(&card.follow).size(t.small).color(t.dim)).wrap());
+    ui.add(
+        egui::Label::new(
+            RichText::new(crate::words::plain(&card.follow))
+                .size(t.small)
+                .color(t.dim),
+        )
+        .wrap(),
+    );
     ui.separator();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;

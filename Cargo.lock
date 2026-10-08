@@ -340,6 +340,7 @@ dependencies = [
  "png",
  "ron",
  "serde",
+ "serde_json",
  "winit",
 ]
 

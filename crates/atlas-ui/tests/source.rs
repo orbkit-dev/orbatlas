@@ -60,7 +60,7 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 
 /// The doc step's source form open on Code I read.
 fn doc_reading(h: &mut Harness<'_, AtlasUi>) {
-    click(h, "step doc");
+    click(h, "step description");
     button(h, "Fill in");
     button(h, "change doc");
     button(h, "Code I read");
@@ -101,7 +101,7 @@ fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
         "the button is enabled with no line selected"
     );
     assert!(has(&h, "no line is selected in the code view"));
-    click(&mut h, "the listing");
+    click(&mut h, "Assembly");
     assert_eq!(h.state().code.view, View::Listing);
     let (at, span) = listed_line(&h);
     click(&mut h, &span);
@@ -173,7 +173,10 @@ fn see_also_is_added_and_removed_in_its_step() {
     let before = revision(&h);
     button(&mut h, &format!("Add {page}"));
     assert_eq!(revision(&h), before + 1, "the page was not added");
-    assert_eq!(h.state().status.as_deref(), Some("see also added"));
+    assert_eq!(
+        support::confirmed(&h),
+        Some(format!("{page} added under SEE ALSO"))
+    );
     assert!(has_button(&h, &format!("Remove {page}")));
     shot(&mut h, "see-also");
     button(&mut h, &format!("Remove {page}"));
@@ -189,10 +192,15 @@ fn see_also_is_added_and_removed_in_its_step() {
     h.run_steps(2);
     button(&mut h, "Add the page");
     assert_eq!(revision(&h), before + 2);
+    // ATL-55.3: beside the step, in plain words, the check's code taken off.
+    assert!(h
+        .query_all_by_label_contains("is neither a function the headers declare")
+        .next()
+        .is_some());
     assert!(h
         .query_all_by_label_contains("bad-see-also")
         .next()
-        .is_some());
+        .is_none());
 }
 
 #[test]
@@ -204,10 +212,7 @@ fn ready_is_a_judgement_ticked_in_its_step() {
     let tick = "ready: the entry says what it can";
     click(&mut h, tick);
     assert_eq!(revision(&h), before + 1, "ready was not set");
-    assert_eq!(
-        h.state().status.as_deref(),
-        Some("ready toggled: a judgement in names/, saved with a save")
-    );
+    assert_eq!(support::confirmed(&h).as_deref(), Some("Marked ready"));
     shot(&mut h, "ready");
     // Control: back the other way has no recorded answer: refused, nothing changes.
     click(&mut h, tick);

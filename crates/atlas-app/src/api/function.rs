@@ -61,6 +61,19 @@ pub fn group_id(g: atlas_generate::progress::Group) -> &'static str {
     }
 }
 
+/// A library's progress by its groups' ids (ATL-55.3): the numbers of its progress line.
+pub fn tally(p: &atlas_generate::progress::Library) -> atlas_api::Tally {
+    use atlas_generate::progress::Group;
+    atlas_api::Tally {
+        groups: Group::ALL
+            .into_iter()
+            .map(|g| (group_id(g).to_string(), p.count(g)))
+            .collect(),
+        queued: p.queued(),
+        permille: (p.mean_percent() * 10.0).round() as u32,
+    }
+}
+
 /// A step's kind: its variant in snake case.
 pub fn kind_word(k: Kind) -> &'static str {
     match k {

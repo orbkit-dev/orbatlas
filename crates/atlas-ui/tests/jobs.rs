@@ -233,10 +233,9 @@ fn the_digest_note_s_regenerate_runs_and_the_note_goes_and_a_failed_run_keeps_it
     let at = h.state().atlas.revision();
     button(&mut h, "Regenerate");
     assert!(matches!(ended(&mut h), JobState::Failed { .. }));
-    assert!(has(
-        &h,
-        "failed: the run failed: measured/ and orbatlas.toml are kept as they were; nothing changed"
-    ));
+    let failed =
+        atlas_ui::words::plain("the run failed: measured/ and orbatlas.toml are kept as they were");
+    assert!(has(&h, &format!("failed: {failed}; nothing changed")));
     button(&mut h, "Close");
     assert_eq!(h.state().atlas.revision(), at);
     assert!(note(&h), "a failed run took the note away");

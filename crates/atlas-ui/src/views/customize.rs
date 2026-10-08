@@ -90,12 +90,12 @@ impl Customize {
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
-        let about = format!("{} · annotations/, this image only", self.form.name);
+        let about = format!("{} · for reading only", self.form.name);
         let r = dialog(
             ctx,
             t,
             Id::new("customize-variable"),
-            "Customize variable",
+            "Rename or retype",
             &about,
             560.0,
             |ui| {
@@ -124,13 +124,17 @@ impl Customize {
     }
 
     fn refused(&self, ui: &mut Ui, t: &Theme, field: Option<&str>) {
-        if let Some(Refusal::Refused { field: f, why }) = &self.refusal {
-            if f.as_deref() == field {
-                ui.label(RichText::new(why).size(t.small).color(t.red));
-            }
-        } else if let (Some(r), None) = (&self.refusal, field) {
-            ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
-        }
+        let _ = t;
+        let why = match &self.refusal {
+            Some(Refusal::Refused { field: f, why }) if f.as_deref() == field => why.clone(),
+            Some(Refusal::Refused { .. }) => return,
+            Some(r) if field.is_none() => crate::words::refusal(r),
+            _ => return,
+        };
+        crate::blocks::Refused::new(&crate::words::plain(&why))
+            .precise(&crate::words::precise(&why))
+            .note(crate::words::NOTHING_CHANGED)
+            .show(ui);
     }
 
     fn fields(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, line: Option<&LineAt>) {
@@ -437,7 +441,7 @@ impl Customize {
                     Err(r) => {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(format!("the C after: {r}"))
+                                RichText::new(format!("the C after: {}", crate::words::refusal(r)))
                                     .size(t.small)
                                     .color(t.amber),
                             )

@@ -97,7 +97,7 @@ fn customizable() -> (FunctionId, String) {
     (f, text)
 }
 
-const CUSTOMIZE: &str = "Customize variable…";
+const CUSTOMIZE: &str = "Rename or retype…";
 
 #[test]
 fn customize_variable_clicked_while_its_form_is_loading_opens_once_it_answers() {
@@ -164,22 +164,22 @@ const OBJECT: &str = "NssxzaJ25go";
 fn name_it_clicked_while_its_proposal_is_loading_opens_once_it_answers() {
     let mut s = slow(Fake::tiny(), None, bumps(), true);
     s.menu(OBJECT);
-    s.button("Name it…");
+    s.button("Name…");
     // Control: the proposal was Loading when it was clicked.
-    assert!(!has(&s.h, "Name it"), "the proposal answered at once");
+    assert!(!has(&s.h, "Name…"), "the proposal answered at once");
     s.quiet();
-    assert!(has(&s.h, "Name it"), "the click was lost");
+    assert!(has(&s.h, "Name…"), "the click was lost");
 
     // Control: without the queue nothing opens.
     let mut s = slow(Fake::tiny(), None, bumps(), false);
     s.menu(OBJECT);
-    s.button("Name it…");
+    s.button("Name…");
     s.settle();
-    assert!(!has(&s.h, "Name it"));
+    assert!(!has(&s.h, "Name…"));
 }
 
-const CLOCK: &str = "clock_gettime · arg 0";
-const MAKE_AND_BIND: &str = "Make and bind to the type clockid_t";
+const CLOCK: &str = "clock_gettime · argument 1";
+const MAKE_AND_BIND: &str = "Make, its names applying to the type clockid_t";
 
 /// The make-set dialog opened for clock_gettime's argument over a slow project, its family not
 /// answered yet; `early` for the control.
@@ -195,9 +195,9 @@ fn make_set(early: bool) -> Slow {
     s.h.state_mut().constants.dialog.early = early;
     s.button(CLOCK);
     s.quiet();
-    s.button("Bind to set…");
+    s.button("Apply a family of names…");
     s.h.run_steps(2);
-    assert!(has(&s.h, "A new set"), "no dialog");
+    assert!(has(&s.h, "A new family of names"), "no dialog");
     s
 }
 
@@ -214,13 +214,13 @@ fn make_waits_for_the_family_and_the_edit_carries_its_source() {
         before,
         "a disabled Make was sent"
     );
-    assert!(has(&s.h, "A new set"));
+    assert!(has(&s.h, "A new family of names"));
     assert!(!has(&s.h, READING));
     assert!(s.has_button(MAKE_AND_BIND));
     s.button(MAKE_AND_BIND);
     s.quiet();
     assert_eq!(s.h.state().atlas.revision().0, before.0 + 1, "not made");
-    assert!(!has(&s.h, "A new set"), "the dialog stays open");
+    assert!(!has(&s.h, "A new family of names"), "the dialog stays open");
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn make_enabled_early_sends_an_edit_without_the_source_which_is_refused() {
     s.quiet();
     // The edit went out with no source: no answer is recorded for it, so it is refused.
     assert_eq!(s.h.state().atlas.revision(), before);
-    assert!(has(&s.h, "A new set"));
+    assert!(has(&s.h, "A new family of names"));
     assert!(
         s.h.query_all_by_label_contains("was not recorded")
             .next()

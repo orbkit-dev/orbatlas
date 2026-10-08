@@ -81,7 +81,14 @@ pub fn chip(ui: &mut Ui, t: &Theme, text: &str, tone: Tone, hover: Option<&str>)
     }
 }
 
-/// Badge: a state (declared, not measured, Ghidra's guess).
+/// Badge: a state (declared, not measured, the decompiler's guess), its tone by the backend's word
+/// for it and its text in plain words (ATL-55.3).
 pub fn badge(ui: &mut Ui, t: &Theme, state: &str) -> Response {
-    pill(ui, t, state, Tone::of_state(state), t.tiny)
+    pill(
+        ui,
+        t,
+        &crate::words::plain(state),
+        Tone::of_state(state),
+        t.tiny,
+    )
 }

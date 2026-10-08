@@ -18,15 +18,15 @@ binaries. Your own project looks the same, with your libraries in it.
 2. [The project](project.md): what is open, the store, the libraries and their progress, the sets.
 3. [The functions list](functions.md): one library's functions, grouped by how far each is.
 4. [The steps](steps.md): what is left to decide for a function, Take and Fill in.
-5. [The code](code.md): the C and the listing, the token menu, the cards, Follow and Back, the
+5. [The code](code.md): the C and the assembly, the token menu, the cards, Follow and Back, the
    folds, the summary card.
 6. [The evidence](evidence.md): what a step, a token or a prototype rests on.
 7. [The manual and FreeBSD's page](manual.md).
 8. [The header and the live preview](header.md).
 9. [Structures and module state](structures.md): the API structures, this image's structures, and
    the module's own data.
-10. [Constants](constants.md): the values callers pass, sets, and binding them.
-11. [Globals](globals.md): Name it, and the names proposed from the code.
+10. [Constants](constants.md): the values callers pass, and the families of names that name them.
+11. [Globals](globals.md): Name…, and the names proposed from the code.
 12. [Jobs](jobs.md): adding to the store, measuring a library, regenerating measured/.
 13. [Saving and quitting](saving.md).
 14. [What is generated](generated.md): the headers, the manual pages and the site.
@@ -49,7 +49,7 @@ Header and Review tabs are not in the default layout. **View > Header** and **Vi
 them beside the C.
 
 The window also reopens each project where you left it: the same library and function, the C or
-the listing, the list's view and set, the steps' selected step and the way **Go > Back** goes.
+the assembly, the list's view and set, the steps' selected step and the way **Go > Back** goes.
 [Saving and quitting](saving.md#what-the-window-remembers) says how.
 
 **One selection is shared by every view.** When you choose a function in the Functions list, a
@@ -57,8 +57,14 @@ token in the C, a step, a structure or a set, it becomes the current subject. Ev
 its own side of that subject: the C shows the function's code, Steps shows what is left to decide
 for it, Evidence shows what it rests on, and Manual shows its page.
 
-The bar at the bottom shows what the last command did. At its right are the version pickers for the
-selected function's library: **platform**, **firmware**, **SDK** (every SDK, or one) and **compare**
+**What an edit did is said where you made it.** A strip above the view says what just changed,
+with **Undo** ([Saving](saving.md#what-just-changed-and-undo)); a refused edit is said next to the
+control that asked it, and changes nothing. The words are plain: what goes to the header and what
+is for reading only, the argument count, argument 1 and 2 counted from 1, your move and later; the
+precise term, where it matters, is on the hover.
+
+The bar at the bottom shows what a command that is no edit did (a copy, a library opening). At its
+right are the version pickers for the selected function's library: **platform**, **firmware**, **SDK** (every SDK, or one) and **compare**
 (another firmware to compare with).
 
 ## Menus, keys and the command palette

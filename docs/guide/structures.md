@@ -5,10 +5,11 @@
 The Structures tab, behind the C, holds every structure, in two sections that are never one:
 
 - **API structures — in the headers**: the structures functions take or return through their
-  arguments, named in names/ and declared in the headers. Their offsets and sizes are a
-  measurement's (◐): only names and types are typed.
+  arguments, named for the header (in names/) and declared in the headers. Their offsets and
+  sizes are a measurement's (◐): only names and types are typed.
 - **This image's structures — reading aid only**: the structures a person lays over the image's
-  own data, in annotations/, for this image only. They help read the C and never reach a header,
+  own data, for reading only (in annotations/, for this image). They help read the C and never
+  reach a header,
   so every part of them is a person's: fields added anywhere, split, merged, removed, the size.
 
 Click a section's head to fold it. Click a structure to show it. Whichever kind it is, its field
@@ -18,8 +19,9 @@ table says so at its head, and where it is saved.
 
 ![TinyObject: its definition, its steps, and the Fill in of its last filler](img/structures-api.png)
 
-- On the left, under its section, is every structure an argument or a return points at, keyed by
-  its function and argument until a structure is named for it, each with its progress.
+- On the left, under its section, is every structure an argument or a return points at, by its
+  function and argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it, each with
+  its progress.
 - Beside it is the structure's **definition** as the header declares it now, its
   `_Static_assert`s included, marked measured, sourced or unsourced, its **bytes**, and its field
   table, the same table as an image's structure's: each field at its measured offset and size
@@ -27,7 +29,7 @@ table says so at its head, and where it is saved.
   writes it with the structure's source), and in its **⋯** **Merge** with the field after it and
   **Remove**. Its sources and what the check says of it are the evidence of the row selected.
 - Below the table is what shapes it: **Add a field**, **Mark opaque**, FreeBSD's layout, and the
-  named structures it may be bound to.
+  named structures the argument may take (**Use TinyObject for this argument**).
 - Its **steps**: the structure's name, its **size** (from a measurement: nothing typed settles
   it), each run of bytes no access reaches (a **filler**), each **field**, and **ready**. **Fill
   in** for the step shown: a filler is split where an access begins or ends (**Split at +16**),
@@ -74,19 +76,19 @@ On the right is the evidence of the row selected (click its offset, or a gap):
 
 Every change is one edit and one undo step (⌘Z), and is checked as it is made: a field across a
 measured access, a type that does not fit its gap (`int [11]` is 44 bytes), a name twice, a field
-past the size, each is refused at its row, and nothing changes.
+past the size, each is refused under its row, in a red box that says nothing changed.
 
 Under the table are the structure's **instances**. A field is the structure's, so every instance
 has it, and decomp is told the structure once: one change, and the C of every instance follows.
 
 **Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
-Name it ([Globals](globals.md)), opens the Structures tab at the structure.
+Name… ([Globals](globals.md)), opens the Structures tab at the structure.
 
 ## Module state
 
 The Module state tab, behind Functions on the left, holds the module's own data: ranges of the
-image's writable memory that its functions read and write. They are named in annotations/, for
-this image only, and never reach a header.
+image's writable memory that its functions read and write. They are named for reading only (in
+annotations/, for this image), and never reach a header.
 
 ![The range 0x10024 .. 0x1002c: handed out by a function, so it is API too](img/module-state.png)
 
@@ -94,7 +96,7 @@ this image only, and never reach a header.
 
 - On the left is each range, with how many addresses and functions reach it, marked **API** or
   **internal**. A range that a function hands out through its arguments or its return is API too:
-  its **handed out** step binds it to the names/ structure, so one piece of memory has one name.
+  its **handed out** step makes it the header's structure, so one piece of memory has one name.
 - Next to it are the range's **accesses**, as measured from the instruction stream: each field's
   offset, size and which function reads or writes it.
 - Below are the range's steps (the range, handed out, a name for the structure, each field, done)

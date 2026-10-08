@@ -111,7 +111,12 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
     assert_eq!(inline.state().sel.function, h.state().sel.function);
     let rows = inline.state().atlas.functions();
     let row = &rows.first().expect("a function").1;
-    assert!(has(&inline, row) && has(&h, row), "the list shows {row}");
+    // ATL-55.3: an unnamed NID is listed as `<NID> · no name yet`.
+    let shows = |h: &Harness<'_, AtlasUi>| {
+        use egui_kittest::kittest::Queryable;
+        h.query_all_by_label_contains(row).next().is_some()
+    };
+    assert!(shows(&inline) && shows(&h), "the list shows {row}");
 
     // An edit through the worker: a new revision, asked again in the background, each view showing
     // what it showed before, marked updating, meanwhile (ATL-38).

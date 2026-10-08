@@ -115,7 +115,12 @@ fn a_field_is_named_with_its_source_and_shown_at_the_revision_after() {
     type_into(&mut h, "field's name", "handle");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before + 1, "the field was not named");
-    assert_eq!(h.state().status.as_deref(), Some("set"));
+    // ATL-55.3: what it did, in the confirmation strip.
+    assert!(
+        support::confirmed(&h).is_some_and(|s| s.ends_with("is named handle")),
+        "{:?}",
+        support::confirmed(&h)
+    );
     assert_eq!(
         Some("handle".to_string()),
         value_of(&h, "name +0x4"),
@@ -142,9 +147,10 @@ fn a_proposal_is_taken_with_its_own_source() {
     let before = revision(&h);
     button(&mut h, "Take the name mode");
     assert_eq!(revision(&h), before + 1);
-    assert_eq!(
-        h.state().status.as_deref(),
-        Some("named mode from flow to sceTinyTakesMode #0")
+    assert!(
+        support::confirmed(&h).is_some_and(|s| s.ends_with("is named mode")),
+        "{:?}",
+        support::confirmed(&h)
     );
     // Control: with nothing proposed, nothing is offered to take.
     let mut r = tiny();
@@ -162,17 +168,13 @@ fn a_filler_is_split_where_an_access_ends_and_merged_back() {
     button(&mut h, "Split at +16");
     assert_eq!(revision(&h), before + 1);
     assert_eq!(
-        h.state().status.as_deref(),
-        Some("split at +0x10: a field of filler begins here")
+        support::confirmed(&h).as_deref(),
+        Some("Split at +0x10: a field begins there")
     );
     click(&mut h, "bytes +0..+4");
     button(&mut h, "Merge into filler");
     assert_eq!(revision(&h), before + 2);
-    assert!(h
-        .state()
-        .status
-        .as_deref()
-        .is_some_and(|s| s.starts_with("merged into filler")));
+    assert!(support::confirmed(&h).is_some_and(|s| s.ends_with("merged into filler")));
     // Control: a filler no access divides offers no split.
     let mut h = open(tiny(), Tab::Structures);
     click(&mut h, "bytes +0..+4");
@@ -330,16 +332,18 @@ fn a_split_names_both_structures_and_a_merge_the_one_over_both() {
     type_into(&mut h, "the rest", "TinyEnd");
     button(&mut h, "Split the range");
     assert_eq!(revision(&h), before + 2, "a split is two structures");
-    assert_eq!(
-        h.state().status.as_deref(),
-        Some("planted by the test: before · planted by the test: after")
+    // ATL-55.3: the strip says the last edit of the two, which Undo takes back.
+    assert!(
+        support::confirmed(&h).is_some_and(|s| s.ends_with("is named TinyEnd")),
+        "{:?}",
+        support::confirmed(&h)
     );
     let merge = format!("Merge with {:#x} .. {:#x}", after.start, after.end);
     button(&mut h, &merge);
     assert_eq!(revision(&h), before + 3);
     assert_eq!(
-        h.state().status.as_deref(),
-        Some("planted by the test: merged")
+        support::confirmed(&h).as_deref(),
+        Some("The ranges merged into TinyStart")
     );
     // Control: a split with no name for the rest is refused before anything is sent, and a range
     // with no neighbour offers no merge.
@@ -416,7 +420,7 @@ fn a_field_s_source_is_the_one_source_form() {
     assert!(has(&h, "How do you know?"), "change opens no source form");
     assert!(has(
         &h,
-        "the name of field 1 of libSceTiny:pl1SObUN+Jg:arg0"
+        "the name of field 1 of the structure of pl1SObUN+Jg's argument 1"
     ));
     shot(&mut h, "layouts-field-source");
     button(&mut h, "Code I read");
@@ -442,7 +446,7 @@ fn a_field_s_source_is_the_one_source_form() {
     type_into(&mut h, "field's name", "handle");
     button(&mut h, "Name the field");
     assert_eq!(revision(&h), before);
-    assert!(h.query_all_by_label_contains("source: ").next().is_some());
+    assert!(h.query_all_by_label_contains("refused: ").next().is_some());
 }
 
 /// A range of module state asks its source through the one form of the structure over it.
@@ -472,5 +476,5 @@ fn a_range_s_source_is_the_one_source_form_of_the_structure_over_it() {
     type_into(&mut h, "scalar's name", "gTinyStateStart");
     button(&mut h, "Name the scalar");
     assert_eq!(revision(&h), before);
-    assert!(h.query_all_by_label_contains("source: ").next().is_some());
+    assert!(h.query_all_by_label_contains("refused: ").next().is_some());
 }

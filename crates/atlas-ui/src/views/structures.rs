@@ -147,7 +147,7 @@ impl StructuresView {
                         ui.label(RichText::new("select a structure").color(t.dim));
                     }
                     Some(Err(r)) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
                     Some(Ok(l)) => {
                         done = layouts::middle(ui, t, l, api_table, api_refused.as_ref());
@@ -179,7 +179,7 @@ impl StructuresView {
                         ui.label(RichText::new("select a structure").color(t.dim));
                     }
                     Some(Err(r)) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
                     Some(Ok(s)) => {
                         done = field_table(
@@ -197,11 +197,8 @@ impl StructuresView {
         }
         if let Some(e) = shaped {
             match send(atlas, e) {
-                Ok(a) => {
-                    self.api.shape_refused = None;
-                    *status = Some(a.message);
-                }
-                Err(r) => self.api.shape_refused = Some(r.to_string()),
+                Ok(_) => self.api.shape_refused = None,
+                Err(r) => self.api.shape_refused = Some(crate::words::refusal(&r)),
             }
         }
         if let Some(action) = done {
@@ -250,9 +247,9 @@ impl StructuresView {
             Ok(e) => e,
             Err(why) => return Some(why),
         };
+        let _ = status;
         match send(atlas, edit) {
-            Ok(a) => {
-                *status = Some(a.message);
+            Ok(_) => {
                 if api {
                     self.api_table.settled();
                 } else {
@@ -261,7 +258,7 @@ impl StructuresView {
                 None
             }
             Err(Refusal::Refused { field, why }) => Some((field, why)),
-            Err(r) => Some((None, r.to_string())),
+            Err(r) => Some((None, crate::words::refusal(&r))),
         }
     }
 }
@@ -283,20 +280,30 @@ fn lists(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 chip(ui, t, TableKind::Api.badge(), Tone::Neutral, None);
-                ui.label(RichText::new("names/ → headers").size(t.small).color(t.dim));
+                ui.label(
+                    RichText::new("goes to the header")
+                        .size(t.small)
+                        .color(t.dim),
+                );
             });
             match layouts {
                 Err(r) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 Ok(l) => {
-                    ui.label(RichText::new(&l.progress).size(t.small).color(t.dim));
+                    ui.label(
+                        RichText::new(crate::words::plain(&l.progress))
+                            .size(t.small)
+                            .color(t.dim),
+                    );
                     if l.rows.is_empty() {
                         ui.label(RichText::new("no measured structures").color(t.dim));
                     }
                     for row in &l.rows {
                         let on = kind == StructureKind::Api && key == Some(row.key.as_str());
-                        let text = row.name.clone().unwrap_or_else(|| row.key.clone());
+                        let text = row.name.clone().unwrap_or_else(|| {
+                            crate::words::layout_row(&row.key).unwrap_or_else(|| row.key.clone())
+                        });
                         let pct = row.percent.map_or("—".into(), |p| format!("{p:.0}%"));
                         ui.horizontal(|ui| {
                             let colour = if row.name.is_some() { t.fg } else { t.muted };
@@ -309,7 +316,7 @@ fn lists(
                             }
                             ui.label(RichText::new(pct).size(t.small).color(t.dim));
                             if row.contradiction {
-                                crate::components::badge(ui, t, "contradicts");
+                                crate::components::badge(ui, t, "conflicts");
                             }
                         });
                     }
@@ -325,7 +332,7 @@ fn lists(
             ui.horizontal_wrapped(|ui| {
                 chip(ui, t, TableKind::Image.badge(), Tone::Neutral, None);
                 ui.label(
-                    RichText::new("annotations/ · never in a header")
+                    RichText::new("for reading only · never in a header")
                         .size(t.small)
                         .color(t.dim),
                 );
@@ -335,12 +342,12 @@ fn lists(
                     ui.label(RichText::new("no image").color(t.dim));
                 }
                 Some(Err(r)) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 Some(Ok(l)) => {
                     if l.structures.is_empty() {
                         ui.label(
-                            RichText::new("none yet: Name it on a global lays one over its data")
+                            RichText::new("none yet: Name… on a global lays one over its data")
                                 .color(t.dim),
                         );
                     }
@@ -388,7 +395,7 @@ fn self_api_steps(
             ui.label(RichText::new("select a structure").color(t.dim));
         }
         Some(Err(r)) => {
-            ui.label(RichText::new(r.to_string()).color(t.red));
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
         }
         Some(Ok(list)) => {
             if view.steps.list(ui, t, list) {

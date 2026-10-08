@@ -52,7 +52,7 @@ fn recorded_local(
 /// Customize variable opened on the first token drawn as `local`.
 fn open_customize(h: &mut Harness<'_, AtlasUi>, local: &str) {
     right_click(h, local);
-    h.get_by_role_and_label(Role::Button, "Customize variable…")
+    h.get_by_role_and_label(Role::Button, "Rename or retype…")
         .click();
     h.run_steps(2);
     assert!(h.state().code.customize_open(), "the dialog did not open");
@@ -90,7 +90,10 @@ fn apply_in_customize_variable_writes_and_closes() {
     // The C is read again at the new revision: the local is drawn by its new name.
     assert!(has(&h, &edit.name), "the C does not show {:?}", edit.name);
     assert!(!has(&h, &local), "the C still shows {local:?}");
-    assert_eq!(h.state().status.as_deref(), answer.ok().as_deref());
+    // ATL-55.3: what it did is said in the confirmation strip, in plain words, never the status bar.
+    let said = atlas_ui::words::applied(&Edit::Local(edit.clone()), &answer.unwrap_or_default());
+    assert_eq!(support::confirmed(&h).as_deref(), Some(said.as_str()));
+    assert_eq!(h.state().status, None);
     shot(&mut h, "applied");
 }
 
@@ -113,6 +116,7 @@ fn control_a_refused_apply_stays_open_with_the_refusal_under_its_field() {
         h.state().code.customize_open(),
         "a refusal closed the dialog"
     );
+    let why = atlas_ui::words::plain(&why);
     assert!(has(&h, &why), "the refusal is not shown");
     // Under the name: below the name field and above the type's.
     let refusal = h.get_by_label(&why).rect();
@@ -155,7 +159,7 @@ fn an_apply_against_a_revision_gone_is_stale_and_the_form_is_read_again() {
         h.state().code.customize_open(),
         "a stale Apply closed the dialog"
     );
-    let stale = Refusal::Stale { now }.to_string();
+    let stale = atlas_ui::words::refusal(&Refusal::Stale { now });
     assert!(has(&h, &stale), "the dialog does not say it is stale");
     // Read again at the revision now: the same Apply goes through, with what was typed kept.
     assert_eq!(

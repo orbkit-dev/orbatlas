@@ -118,8 +118,9 @@ fn structure_name(h: &Harness<'_, AtlasUi>) -> Option<String> {
         .name
 }
 
+/// What the last edit did, as the confirmation strip says it (ATL-55.3).
 fn status(h: &Harness<'_, AtlasUi>) -> String {
-    h.state().status.clone().unwrap_or_default()
+    support::confirmed(h).unwrap_or_default()
 }
 
 /// The source form of what is being named opened, Code I read chosen, the address typed.
@@ -141,7 +142,7 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     let before = revision(h);
     button(h, "Set name");
     assert_eq!(revision(h), before + 1, "the function was not named");
-    click(h, "step arg 0");
+    click(h, "step argument 1");
     button(h, "change name");
     assert!(
         has(h, "reading libSceTiny.sprx 0x0 (path's name, path's type)"),
@@ -150,7 +151,7 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     type_into(h, "0.name", "atlas_from");
     button(h, "Set path's name of sceTinyTakesPath");
     assert_eq!(revision(h), before + 2, "the parameter was not named");
-    assert_eq!(status(h), "name set, citing reading libSceTiny.sprx 0x0");
+    assert_eq!(status(h), "Argument 1 is named atlas_from");
 }
 
 /// The local at RAX from 0x55b of sceTinyPassesSecond named in Customize variable, from its
@@ -170,7 +171,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
         .unwrap_or_else(|| panic!("no {token:?} drawn"))
         .click_secondary();
     h.run_steps(3);
-    button(h, "Customize variable…");
+    button(h, "Rename or retype…");
     assert!(h.state().code.customize_open(), "the dialog did not open");
     type_into(h, "name", "atlas_local_0");
     code_i_read(h, "0x55b");
@@ -186,10 +187,7 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
         "the C does not show the local's name"
     );
     assert!(!has(h, &token), "the C still shows {token:?}");
-    assert_eq!(
-        status(h),
-        "the name of the local at RAX from 0x55b of 0x550 set · source: reading libSceTiny.sprx 0x55b"
-    );
+    assert!(status(h).starts_with("atlas_local_0 is "), "{}", status(h));
 }
 
 /// The layouts opened from the View menu, TinyObject's structure step chosen, its name typed and
@@ -212,7 +210,7 @@ fn walk(h: &mut Harness<'_, AtlasUi>) {
     let before = revision(h);
     name_the_structure(h, "0x640");
     assert_eq!(revision(h), before + 1, "the structure was not named");
-    assert_eq!(status(h), "set");
+    assert_eq!(status(h), "The structure is named atlas_struct");
     assert!(has(h, "atlas_struct"), "the layouts do not show the name");
     assert_eq!(structure_name(h).as_deref(), Some("atlas_struct"));
 }

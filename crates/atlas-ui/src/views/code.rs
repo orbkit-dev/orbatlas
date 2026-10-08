@@ -50,6 +50,9 @@ fn finds(query: &str, text: &str) -> bool {
 /// The room a card needs under its call; with less, it opens over the call.
 const CARD_ROOM: f32 = 260.0;
 
+/// The listing's tab, as the redesign says it (section 3).
+pub const ASSEMBLY: &str = "Assembly";
+
 /// The front end's own items of the token menu, after the token's.
 pub const COPY_LINE: &str = "Copy line";
 pub const COPY_FUNCTION: &str = "Copy function";
@@ -131,6 +134,19 @@ struct ViewMenu {
     pos: Pos2,
     line: Option<usize>,
     rect: Option<Rect>,
+}
+
+/// Something done on a token refused (ATL-55.3): drawn under the token it was done on, never in
+/// the status bar, until a press anywhere, Esc, or another token or function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenRefusal {
+    /// The token it was done on; none for the function shown (F2 on an export).
+    pub token: Option<TokenAt>,
+    pub function: Option<FunctionId>,
+    pub why: String,
+    pub precise: String,
+    /// It was an edit: it says nothing changed.
+    pub edit: bool,
 }
 
 /// Where the code view was: what Back returns to.
@@ -223,6 +239,60 @@ fn dedented(line: &CodeLine, by: usize) -> CodeLine {
     line
 }
 
+/// The C with its comments in plain words (ATL-55.3): what orbatlas writes into the C it tells
+/// the decompiler (a prototype's reason, the callees recovered) is a message of its, not the
+/// decompiler's code, and is shown, copied and found as the vocabulary says it. A comment token
+/// alone changes: every token keeps its place, `(line, token)` still the C's.
+fn plain_comments(mut c: FunctionC) -> FunctionC {
+    c.lines.iter_mut().for_each(plain_line);
+    c.folds.iter_mut().for_each(|f| plain_line(&mut f.line));
+    c
+}
+
+/// A line's comments in plain words: each run of a comment's tokens (the decompiler splits one
+/// into its words, the spaces between them its syntax) worded whole, its words in its first token
+/// and the run's other tokens left empty, so a phrase is worded as one and no token moves.
+pub fn plain_line(line: &mut CodeLine) {
+    use atlas_api::TokenKind;
+    let comment = |t: &atlas_api::Token| t.kind == TokenKind::Comment;
+    let blank = |t: &atlas_api::Token| t.kind != TokenKind::Comment && t.text.trim().is_empty();
+    let mut i = 0;
+    while i < line.tokens.len() {
+        if !comment(&line.tokens[i]) {
+            i += 1;
+            continue;
+        }
+        let mut end = i + 1;
+        while end < line.tokens.len() && (comment(&line.tokens[end]) || blank(&line.tokens[end])) {
+            end += 1;
+        }
+        // A trailing space belongs to what follows, not to the comment.
+        while end > i + 1 && blank(&line.tokens[end - 1]) {
+            end -= 1;
+        }
+        let run: String = line.tokens[i..end]
+            .iter()
+            .map(|t| t.text.as_str())
+            .collect();
+        let worded = crate::words::plain(&run);
+        // The run's own spaces at its ends, which wording trims, kept.
+        let lead: String = run.chars().take_while(|c| c.is_whitespace()).collect();
+        let trail: String = run
+            .chars()
+            .rev()
+            .take_while(|c| c.is_whitespace())
+            .collect();
+        let worded = format!("{lead}{}{trail}", worded.trim());
+        if worded != run {
+            line.tokens[i].text = worded;
+            for t in &mut line.tokens[i + 1..end] {
+                t.text.clear();
+            }
+        }
+        i = end;
+    }
+}
+
 /// A row the C draws: a fold's line, folded or open, or a line of the C by its index.
 enum Row {
     Fold(Fold, bool),
@@ -274,6 +344,10 @@ pub struct CodeView {
     pub compiler: bool,
     /// The folds opened by a click on their line, by function and the line they stand at.
     opened: Vec<(FunctionId, usize)>,
+    /// What was last refused on a token, drawn under it (ATL-55.3).
+    pub refusal: Option<TokenRefusal>,
+    /// When it was drawn first: a press that came before does not close it.
+    refused_at: Option<f64>,
 }
 
 impl Default for CodeView {
@@ -308,6 +382,8 @@ impl Default for CodeView {
             queue: true,
             compiler: false,
             opened: Vec::new(),
+            refusal: None,
+            refused_at: None,
         }
     }
 }
@@ -661,10 +737,12 @@ impl CodeView {
                 true
             }
             None => {
-                *status = Some(format!(
-                    "{}: an export is named in the function view, by the name that hashes to its NID",
-                    f.function
-                ));
+                self.refuse(
+                    sel.token.clone(),
+                    Some(f),
+                    "An exported function is named in its Steps, by the name that hashes to its NID.",
+                    false,
+                );
                 false
             }
         }
@@ -747,7 +825,7 @@ impl CodeView {
         at: CallAt,
         atlas: &dyn Atlas,
         sel: &mut Selection,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) -> bool {
         let answer = atlas.follow(atlas.revision(), self.view, &at);
         let loading = crate::cache::loading(&answer);
@@ -763,7 +841,8 @@ impl CodeView {
                 sel.step = None;
                 self.range = None;
                 self.scroll_to = None;
-                *status = Some(message);
+                // Where it leads is the head's breadcrumb now; nothing to say in the status bar.
+                let _ = message;
             }
             Ok(Followed::Line { line }) => {
                 self.scroll_to = Some(line);
@@ -772,9 +851,12 @@ impl CodeView {
                     line,
                     token: 0,
                 });
-                *status = Some(format!("line {}", line + 1));
             }
-            Err(r) => *status = Some(r.to_string()),
+            Err(Refusal::Loading) => {}
+            Err(r) => {
+                let token = sel.token.clone().filter(|t| t.line == at.line);
+                self.refuse_with(token, Some(at.function.clone()), &r, false);
+            }
         }
         loading
     }
@@ -848,7 +930,7 @@ impl CodeView {
         };
         let kept = matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
         if let Some(answer) = answer.filter(|_| !kept) {
-            self.c = Some((at, function.clone(), answer));
+            self.c = Some((at, function.clone(), answer.map(plain_comments)));
             self.hover = None;
             self.card = None;
             self.menu = None;
@@ -973,7 +1055,7 @@ impl CodeView {
         let c = match &self.c {
             Some((_, _, Ok(c))) => c.clone(),
             Some((_, _, Err(r))) => {
-                let why = r.to_string();
+                let why = crate::words::refusal(r);
                 self.head(ui, t, sel, None);
                 ui.label(RichText::new(why).color(t.red));
                 return;
@@ -991,7 +1073,7 @@ impl CodeView {
         if let Some(b) = &banner {
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!("read-only · {b}"))
+                    RichText::new(format!("read-only · {}", crate::words::plain(b)))
                         .size(t.small)
                         .color(t.amber),
                 )
@@ -1000,7 +1082,7 @@ impl CodeView {
         }
         if self.view == View::Listing {
             if let Some((_, _, Err(r))) = &self.listing {
-                ui.label(RichText::new(r.to_string()).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 return;
             }
         }
@@ -1107,10 +1189,10 @@ impl CodeView {
                 .filter(|_| r.picked == Some(Action::Take));
             if let Some(edit) = take {
                 self.menu = None;
-                *status = Some(match atlas.command(Command { against: rev, edit }) {
-                    Ok(a) => a.message,
-                    Err(r) => r.to_string(),
-                });
+                // Applied, the confirmation strip says what it did; refused, it is said here.
+                if let Err(r) = atlas.command(Command { against: rev, edit }) {
+                    self.refuse_with(Some(token.clone()), Some(token.function.clone()), &r, true);
+                }
             } else if let Some(action) = r.picked {
                 self.menu = None;
                 self.act(action, token, rev, atlas, sel, &ctx, status);
@@ -1126,6 +1208,81 @@ impl CodeView {
 
         self.run_queued(atlas, sel, &ctx, status);
         self.dialogs(&ctx, t, atlas, sel, status);
+        self.refusal_ui(&ctx, sel, area);
+    }
+
+    /// `why` refused on `token` (or on the function shown), drawn under it.
+    pub fn refuse(
+        &mut self,
+        token: Option<TokenAt>,
+        function: Option<FunctionId>,
+        why: &str,
+        edit: bool,
+    ) {
+        self.refusal = Some(TokenRefusal {
+            token,
+            function,
+            why: why.to_string(),
+            precise: why.to_string(),
+            edit,
+        });
+        self.refused_at = None;
+    }
+
+    fn refuse_with(
+        &mut self,
+        token: Option<TokenAt>,
+        function: Option<FunctionId>,
+        r: &Refusal,
+        edit: bool,
+    ) {
+        self.refusal = Some(TokenRefusal {
+            token,
+            function,
+            why: crate::words::refusal(r),
+            precise: crate::words::refusal_precise(r),
+            edit,
+        });
+        self.refused_at = None;
+    }
+
+    /// The refusal under its token, or under the code's head for the function shown; gone after
+    /// a press anywhere, Esc, or another token or function.
+    fn refusal_ui(&mut self, ctx: &egui::Context, sel: &Selection, area: Rect) {
+        let Some(r) = self.refusal.clone() else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        let since = *self.refused_at.get_or_insert(now);
+        let moved = r.function.is_some() && r.function != sel.function
+            || r.token.is_some() && r.token != sel.token;
+        let pressed = now > since && ctx.input(|i| i.pointer.any_pressed());
+        if moved || pressed || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.refusal = None;
+            self.refused_at = None;
+            return;
+        }
+        let under = r
+            .token
+            .as_ref()
+            .and_then(|t| {
+                self.rects
+                    .iter()
+                    .find(|(p, _)| *p == (t.line, t.token))
+                    .map(|(_, rect)| rect.left_bottom() + egui::vec2(0.0, 4.0))
+            })
+            .unwrap_or(area.left_top() + egui::vec2(48.0, 4.0));
+        egui::Area::new(Id::new("token-refusal"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(under)
+            .show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                let mut block = crate::blocks::Refused::new(&r.why).precise(&r.precise);
+                if r.edit {
+                    block = block.note(crate::words::NOTHING_CHANGED);
+                }
+                block.show(ui);
+            });
     }
 
     /// Every line of the view drawn, each token as it looks, scrolled to the line asked for;
@@ -1330,7 +1487,7 @@ impl CodeView {
         ));
         let head = match self.view {
             View::C => "the C",
-            View::Listing => "the listing",
+            View::Listing => "the assembly",
         };
         let empty = Ok(TokenMenu {
             kind: MenuKind::None,
@@ -1511,7 +1668,7 @@ impl CodeView {
         t: &Theme,
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) {
         let line = self.line_at(sel);
         let line = line.as_ref();
@@ -1519,20 +1676,14 @@ impl CodeView {
             match customize.ui(ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.customize = None,
-                Outcome::Applied(message) => {
-                    *status = Some(message);
-                    self.customize = None;
-                }
+                Outcome::Applied(_) => self.customize = None,
             }
         }
         if let Some(value) = &mut self.value {
             match value.ui(ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.value = None,
-                Outcome::Applied(message) => {
-                    *status = Some(message);
-                    self.value = None;
-                }
+                Outcome::Applied(_) => self.value = None,
             }
         }
         // ATL-49: the split window, of the function shown only.
@@ -1548,10 +1699,7 @@ impl CodeView {
             match split.ui(ctx, t, atlas, rev, line) {
                 Done::None => {}
                 Done::Closed => self.split = None,
-                Done::Applied(m) => {
-                    *status = Some(m);
-                    self.split = None;
-                }
+                Done::Applied(_) => self.split = None,
             }
         }
         let mut edit_structure = None;
@@ -1562,10 +1710,7 @@ impl CodeView {
                     edit_structure = global.edit_structure.take();
                     self.global = None;
                 }
-                Outcome::Applied(message) => {
-                    *status = Some(message);
-                    self.global = None;
-                }
+                Outcome::Applied(_) => self.global = None,
             }
         }
         // ATL-42: the dialog's Edit the structure: the Structures view at it.
@@ -1576,10 +1721,7 @@ impl CodeView {
             match label.ui(ctx, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.label = None,
-                Outcome::Applied(message) => {
-                    *status = Some(message);
-                    self.label = None;
-                }
+                Outcome::Applied(_) => self.label = None,
             }
         }
     }
@@ -1587,7 +1729,7 @@ impl CodeView {
     /// The head: the two tabs, the way back, what the function rests on.
     fn head(&mut self, ui: &mut Ui, t: &Theme, sel: &mut Selection, c: Option<&FunctionC>) {
         ui.horizontal_wrapped(|ui| {
-            for (v, label) in [(View::C, "the C"), (View::Listing, "the listing")] {
+            for (v, label) in [(View::C, "the C"), (View::Listing, ASSEMBLY)] {
                 if ui.selectable_label(self.view == v, label).clicked() {
                     self.view = v;
                 }
@@ -1602,15 +1744,15 @@ impl CodeView {
                 self.go_back(sel);
             }
             let title = match self.view {
-                View::C => "Ghidra's C",
-                View::Listing => "Listing",
+                View::C => "the decompiler's C",
+                View::Listing => "Assembly",
             };
             ui.label(RichText::new(title).color(t.bright));
             if let (Some(c), Some(f)) = (c, &sel.function) {
                 ui.label(RichText::new(format!("{} · {}", f.library, c.name)).color(t.muted));
                 if let Some(said) = &c.said {
                     ui.label(RichText::new(&said.mark).color(t.said(&said.kind)))
-                        .on_hover_text(&said.words);
+                        .on_hover_text(crate::words::plain(&said.words));
                 }
             }
             if !self.back.is_empty() {
@@ -1757,11 +1899,17 @@ impl CodeView {
             function: token.function.clone(),
             storage: storage.clone(),
         };
-        // Whether the answer the action needs is still Loading: it is queued, not dropped.
+        // Whether the answer the action needs is still Loading: it is queued, not dropped, and
+        // says so in the status bar meanwhile; anything else refused is said under the token.
         let mut loading = false;
+        let mut said: Option<Refusal> = None;
         let mut refused = |r: Refusal, status: &mut Option<String>| {
             loading = matches!(r, Refusal::Loading);
-            *status = Some(r.to_string());
+            if loading {
+                *status = Some(r.to_string());
+            } else {
+                said = Some(r);
+            }
         };
         match (action, &tok.subject) {
             (Action::Customize, Some(Subject::Local { storage })) => {
@@ -1787,7 +1935,16 @@ impl CodeView {
                     Some((k, c.values.get(k)?.clone(), c.values.clone()))
                 });
                 let Some((k, v, all)) = value else {
-                    *status = Some(format!("{}: one value of no merged variable", tok.text));
+                    let why = format!(
+                        "{} prints one variable here, not one of several merged.",
+                        tok.text
+                    );
+                    self.refuse(
+                        Some(token.clone()),
+                        Some(token.function.clone()),
+                        &why,
+                        false,
+                    );
                     return;
                 };
                 match crate::cache::answered(rev, || atlas.customize_form(rev, &local_of(storage)))
@@ -1808,13 +1965,17 @@ impl CodeView {
                         let mut view = SplitView::new(local);
                         if action == Action::SplitHere {
                             view.here = Some((token.line, token.token));
-                            *status = Some(match p.refused_here {
-                                Some(why) => why,
-                                None => format!(
+                            match p.refused_here {
+                                Some(why) => {
+                                    said = Some(Refusal::Refused { field: None, why });
+                                }
+                                None => {
+                                    *status = Some(format!(
                                     "Split here: name the definition {} prints in the split window",
                                     tok.text
-                                ),
-                            });
+                                ))
+                                }
+                            }
                         }
                         self.split = Some(view);
                     }
@@ -1873,10 +2034,11 @@ impl CodeView {
                         self.label = Some(LabelDialog::new(token.function.clone(), address, rev))
                     }
                     None => {
-                        *status = Some(format!(
-                            "{}: an export is named in the function view, not here",
+                        let why = format!(
+                            "{} is exported: it is named in its Steps, by the name that hashes to its NID.",
                             tok.text
-                        ))
+                        );
+                        said = Some(Refusal::Refused { field: None, why });
                     }
                 }
             }
@@ -1884,7 +2046,15 @@ impl CodeView {
                 self.put(ctx, tok.text.clone());
                 *status = Some(format!("copied {:?}", tok.text));
             }
-            (other, _) => *status = Some(format!("{other:?}: not in atlas-ui yet")),
+            (_, _) => {
+                said = Some(Refusal::Refused {
+                    field: None,
+                    why: "this token offers nothing of the kind here".into(),
+                });
+            }
+        }
+        if let Some(r) = said {
+            self.refuse_with(Some(token.clone()), Some(token.function.clone()), &r, false);
         }
         if loading {
             self.enqueue(Again::Act(action, token), rev, sel);

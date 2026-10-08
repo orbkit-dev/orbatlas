@@ -4,10 +4,11 @@
 
 The Manual tab, at the top right, shows the selected function's manual page.
 
-![sceTinyTakesPath(3), generated from names/ as it is now](img/window.png)
+![sceTinyTakesPath(3), generated from what goes to the header as it is now](img/window.png)
 
 A page of section 3 that a generated header declares is generated as you look at it: it is the
-page `atlas-cli manuals` would write from names/ as it is now, your unsaved edits included,
+page `atlas-cli manuals` would write from what goes to the header (names/) as it is now, your
+unsaved edits included,
 rendered by the pinned mandoc. Its head says so. When you name something, the page changes with
 it. A function that no manual page is written for yet says so. Any other page is FreeBSD's.
 
@@ -18,7 +19,7 @@ it. A function that no manual page is written for yet says so. Any other page is
 ## FreeBSD's page
 
 The FreeBSD's page tab, behind Manual, shows the FreeBSD page matched for the function, from the
-pinned FreeBSD tree. The page is a reference: nothing on it reaches a header unless you carry it
+pinned FreeBSD tree. The page is a reference: nothing on it reaches a header unless you pull it
 there, section by section, through a step's Fill in ([Steps](steps.md)).
 
 ![FreeBSD's page matched for sceTinyTakesPath](img/freebsd.png)

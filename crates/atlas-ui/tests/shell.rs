@@ -135,7 +135,7 @@ fn the_palette_shows_a_key_only_where_the_key_map_gives_one() {
         "Save's row shows no {save:?}"
     );
     // Control: a command with no key is its title alone, and no row carries a single letter.
-    assert!(button(&h, "Customize variable…"));
+    assert!(button(&h, "Rename or retype…"));
     for c in COMMANDS {
         let label = row(&h, c.id);
         let key = label.strip_prefix(c.title).unwrap_or_default().trim();
@@ -230,7 +230,7 @@ fn no_single_letter_reaches_a_command() {
     // Control: the same command is reached by the palette.
     cmd(&mut h, Key::K);
     h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("customize");
+        .type_text("retype");
     h.run_steps(2);
     press(&mut h, Key::Enter);
     assert!(
@@ -361,7 +361,12 @@ fn save_from_the_file_menu_and_by_cmd_s() {
     click_button(&mut h, "File");
     let save = row(&h, "file.save");
     click_button(&mut h, &save);
-    assert_eq!(h.state().status.as_deref(), Some(recorded.as_str()));
+    // ATL-55.3: what it did in the confirmation strip, plain, never in the status bar.
+    assert_eq!(
+        support::confirmed(&h).as_deref(),
+        Some(atlas_ui::words::plain(&recorded).as_str())
+    );
+    assert_eq!(h.state().status, None);
     assert_eq!(h.state().atlas.revision().0, before.0 + 1);
     cmd(&mut h, Key::S);
     assert_eq!(
@@ -376,11 +381,21 @@ fn save_from_the_file_menu_and_by_cmd_s() {
     let before = h.state().atlas.revision();
     cmd(&mut h, Key::S);
     assert_eq!(h.state().atlas.revision(), before);
-    assert!(h
+    // The refusal where the confirmation strip is, saying nothing changed; the status bar says
+    // nothing.
+    let refused = h
         .state()
-        .status
-        .as_deref()
-        .is_some_and(|s| s.starts_with("not found")));
+        .refused
+        .clone()
+        .expect("the save's refusal is drawn");
+    assert!(
+        refused.text.contains("was not recorded"),
+        "{}",
+        refused.text
+    );
+    assert!(refused.text.ends_with(atlas_ui::words::NOTHING_CHANGED));
+    assert!(has(&h, &atlas_ui::blocks::refused::label(&refused.text)));
+    assert_eq!(h.state().status, None);
 }
 
 /// Where the tab is drawn.
@@ -413,7 +428,7 @@ fn the_default_layout_puts_functions_left_code_centre_manual_over_evidence_right
         "Evidence is not under Manual"
     );
     // The views are drawn in them: the C in the centre, the evidence on the right.
-    let c = h.get_by_label("Ghidra's C").rect();
+    let c = h.get_by_label("the decompiler's C").rect();
     assert!(code.contains_rect(c));
     let e = h.get_by_label("select a token of the C").rect();
     assert!(evidence.contains_rect(e));

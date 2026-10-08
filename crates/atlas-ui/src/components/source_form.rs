@@ -240,7 +240,7 @@ impl SourceFormState {
         let form = match &self.form {
             Some((_, Ok(f))) => f.clone(),
             Some((_, Err(r))) => {
-                ui.label(RichText::new(r.to_string()).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 return;
             }
             None => return,
@@ -253,7 +253,7 @@ impl SourceFormState {
         // A refusal beside the field it is about: the last command's, else the check's.
         let command_refused = refusal.map(|r| match r {
             Refusal::Refused { field, why } => (field.clone().unwrap_or_default(), why.clone()),
-            other => (String::new(), other.to_string()),
+            other => (String::new(), crate::words::refusal(other)),
         });
         let beside = |ui: &mut Ui, fields: &[&str]| {
             let check = check_refused
@@ -261,7 +261,11 @@ impl SourceFormState {
                 .filter(|r| fields.contains(&r.field.as_str()))
                 .map(|r| r.message.clone());
             if let Some(why) = check {
-                ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+                ui.label(
+                    RichText::new(format!("× {}", crate::words::plain(&why)))
+                        .size(t.small)
+                        .color(t.red),
+                );
             }
         };
         egui::Frame::new()
@@ -275,7 +279,11 @@ impl SourceFormState {
                     ui.label(RichText::new("How do you know?").color(t.bright).strong());
                     ui.label(RichText::new("required").size(t.small).color(t.amber));
                 });
-                ui.label(RichText::new(&form.title).size(t.small).color(t.soft));
+                ui.label(
+                    RichText::new(crate::words::plain(&form.title))
+                        .size(t.small)
+                        .color(t.soft),
+                );
                 if !form.reuse.is_empty() {
                     let already = match &self.of {
                         FormFor::Part { .. } => "reuse a source already on this function",
@@ -285,10 +293,14 @@ impl SourceFormState {
                     ui.horizontal_wrapped(|ui| {
                         for (i, r) in form.reuse.iter().enumerate() {
                             let on = self.reuse == Some(i);
-                            let text = format!("{} ({})", r.cited.label, r.backs.join(", "));
+                            let text = crate::words::plain(&format!(
+                                "{} ({})",
+                                r.cited.label,
+                                r.backs.join(", ")
+                            ));
                             let b = ui
                                 .selectable_label(on, RichText::new(text).size(t.small))
-                                .on_hover_text(&r.cited.text);
+                                .on_hover_text(crate::words::plain(&r.cited.text));
                             if b.clicked() {
                                 self.reuse = if on { None } else { Some(i) };
                             }
@@ -308,8 +320,11 @@ impl SourceFormState {
                     for (i, k) in form.kinds.iter().enumerate() {
                         let on = self.reuse.is_none() && self.kind == i;
                         let b = ui
-                            .selectable_label(on, RichText::new(&k.label).color(t.bright))
-                            .on_hover_text(&k.says);
+                            .selectable_label(
+                                on,
+                                RichText::new(crate::words::plain(&k.label)).color(t.bright),
+                            )
+                            .on_hover_text(crate::words::plain(&k.says));
                         if b.clicked() {
                             self.reuse = None;
                             self.kind = i;
@@ -319,7 +334,11 @@ impl SourceFormState {
                     }
                 });
                 if let Some(k) = form.kinds.get(self.kind).filter(|_| self.reuse.is_none()) {
-                    ui.label(RichText::new(&k.says).size(t.small).color(t.dim));
+                    ui.label(
+                        RichText::new(crate::words::plain(&k.says))
+                            .size(t.small)
+                            .color(t.dim),
+                    );
                 }
                 beside(ui, &["kind"]);
                 if self.reuse.is_none() {
@@ -334,7 +353,7 @@ impl SourceFormState {
                     Some(Ok(c)) => match (&c.refused, &c.cited) {
                         (Some(r), _) => {
                             ui.label(
-                                RichText::new(format!("× {}", r.message))
+                                RichText::new(format!("× {}", crate::words::plain(&r.message)))
                                     .size(t.small)
                                     .color(t.red),
                             );
@@ -342,15 +361,22 @@ impl SourceFormState {
                         (None, Some(cited)) => {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(
-                                    RichText::new(format!("✓ cites {}", cited.label))
-                                        .size(t.small)
-                                        .color(t.green),
+                                    RichText::new(format!(
+                                        "✓ cites {}",
+                                        crate::words::plain(&cited.label)
+                                    ))
+                                    .size(t.small)
+                                    .color(t.green),
                                 );
-                                ui.label(RichText::new(&cited.text).size(t.small).color(t.soft));
+                                ui.label(
+                                    RichText::new(crate::words::plain(&cited.text))
+                                        .size(t.small)
+                                        .color(t.soft),
+                                );
                             });
                             if let Some(line) = &c.line {
                                 ui.label(
-                                    RichText::new(format!("names/ line: {line}"))
+                                    RichText::new(format!("the line it writes: {line}"))
                                         .size(t.tiny)
                                         .color(t.dim),
                                 );
@@ -361,20 +387,27 @@ impl SourceFormState {
                     // Nothing recorded checks this pick: said, not refused.
                     Some(Err(Refusal::NotFound { why })) => {
                         ui.label(
-                            RichText::new(format!("not checked: {why}"))
+                            RichText::new(format!("not checked: {}", crate::words::plain(why)))
                                 .size(t.small)
                                 .color(t.dim),
                         );
                     }
                     Some(Err(r)) => {
-                        ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
+                        ui.label(
+                            RichText::new(crate::words::refusal(r))
+                                .size(t.small)
+                                .color(t.red),
+                        );
                     }
                     None => {}
                 }
                 if let Some((field, why)) = &command_refused {
                     // A source's field refused by the command sits here, under what it cites.
                     if field == "source" || field.is_empty() {
-                        ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+                        crate::blocks::Refused::new(&crate::words::plain(why))
+                            .precise(&crate::words::precise(why))
+                            .note(crate::words::NOTHING_CHANGED)
+                            .show(ui);
                     }
                 }
             });
@@ -402,12 +435,21 @@ impl SourceFormState {
             ui.horizontal_top(|ui| {
                 ui.add_sized(
                     [70.0, 18.0],
-                    egui::Label::new(RichText::new(&level.label).size(t.small).color(t.muted)),
+                    egui::Label::new(
+                        RichText::new(crate::words::plain(&level.label))
+                            .size(t.small)
+                            .color(t.muted),
+                    ),
                 );
                 ui.vertical(|ui| {
                     if let Some(none) = &level.none {
                         ui.add(
-                            egui::Label::new(RichText::new(none).size(t.small).color(t.dim)).wrap(),
+                            egui::Label::new(
+                                RichText::new(crate::words::plain(none))
+                                    .size(t.small)
+                                    .color(t.dim),
+                            )
+                            .wrap(),
                         );
                     }
                     let typed_now = level
@@ -420,7 +462,7 @@ impl SourceFormState {
                             let on = choice == Some(j) && !typed_now;
                             let mut b = ui.selectable_label(on, RichText::new(&c.label));
                             if let Some(d) = &c.detail {
-                                b = b.on_hover_text(d);
+                                b = b.on_hover_text(crate::words::plain(d));
                             }
                             if b.clicked() {
                                 self.picks.truncate(depth);
@@ -607,7 +649,7 @@ impl SourceChoice {
         if let Some(offered) = self.offered.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("source").color(t.muted));
-                ui.label(RichText::new(&offered.label).color(t.soft));
+                ui.label(RichText::new(crate::words::plain(&offered.label)).color(t.soft));
                 let open = self.form.is_some();
                 let link = if open { "keep this line" } else { "change" };
                 let r = ui.link(link);

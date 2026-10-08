@@ -106,7 +106,7 @@ fn the_two_kinds_are_two_sections_and_an_image_s_structure_is_its_field_table() 
     // An API structure shown first: its head says what kind it is and where it is saved.
     assert!(has(
         &h,
-        "API structure — in the headers · saved in names/ → the headers"
+        "API structure — in the headers · saved in names/libSceTiny.yaml"
     ));
     click(&mut h, PAIR);
     assert_eq!(StructureKind::Image, h.state().sel.structures);
@@ -124,7 +124,7 @@ fn the_two_kinds_are_two_sections_and_an_image_s_structure_is_its_field_table() 
     // Control: the API structure's table is not this one's.
     assert!(!has(
         &h,
-        "API structure — in the headers · saved in names/ → the headers"
+        "API structure — in the headers · saved in names/libSceTiny.yaml"
     ));
     shot(&mut h, "structures");
 }
@@ -167,7 +167,7 @@ fn a_name_typed_twice_is_refused_at_its_field_and_nothing_changes() {
     type_into(&mut h, "name +0x8", "first");
     assert_eq!(before, revision(&h), "nothing changed");
     assert!(
-        has(&h, "× duplicate: first names two fields"),
+        has(&h, "duplicate: first names two fields"),
         "refused at the field"
     );
     // Control: a name with a recorded answer is taken, one edit.
@@ -312,7 +312,7 @@ fn a_type_that_does_not_fit_is_refused_at_its_field() {
     type_into(&mut h, "type +0x8", "int [11]");
     assert_eq!(before, revision(&h), "nothing changed");
     assert!(
-        has(&h, "× outside: [8, 52) is past the structure's size"),
+        has(&h, "outside: [8, 52) is past the structure's size"),
         "refused at the field"
     );
     type_into(&mut h, "type +0x8", "int");

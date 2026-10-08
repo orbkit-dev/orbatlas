@@ -12,6 +12,7 @@ use atlas_api::{
     FormFor, FunctionId, InHeader, Refusal, SeeAlsoChoice, StepAt, StepState, Steps,
 };
 
+use crate::atoms::{Field, FieldAction, Refusal as FieldRefusal};
 use crate::components::source_form::{source_chip, SourceFormState};
 use crate::components::step_row;
 use crate::theme::Theme;
@@ -130,7 +131,7 @@ impl FunctionView {
                 match atlas.declaration(rev, &f) {
                     Ok(d) => self.declaration(ui, t, &d, status),
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                     }
                 }
                 ui.separator();
@@ -138,7 +139,7 @@ impl FunctionView {
                 let steps = match steps {
                     Ok(s) => s,
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                         return;
                     }
                 };
@@ -152,7 +153,8 @@ impl FunctionView {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&steps.name).color(t.bright).strong());
                     if !steps.group.is_empty() {
-                        crate::components::badge(ui, t, &steps.group.replace('_', " "));
+                        crate::components::badge(ui, t, &crate::words::group(&steps.group))
+                            .on_hover_text(crate::words::group_detail(&steps.group).unwrap_or(""));
                     }
                     ui.label(
                         RichText::new(format!("{} of {} steps", steps.done, steps.total))
@@ -178,7 +180,7 @@ impl FunctionView {
                     self.take(atlas, &f, i, edit, status);
                 }
                 if let Some(why) = self.carry_refused.get("take") {
-                    ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+                    refused(ui, why);
                 }
                 let Some(i) = shown else {
                     ui.label(RichText::new("no steps").color(t.dim));
@@ -199,7 +201,9 @@ impl FunctionView {
                     {
                         self.tab = StepTab::Evidence;
                     }
-                    ui.label(RichText::new(format!("step: {}", step.label)).color(t.dim));
+                    ui.label(
+                        RichText::new(format!("step: {}", crate::words::step(step))).color(t.dim),
+                    );
                 });
                 let at = StepAt {
                     function: f.clone(),
@@ -209,7 +213,7 @@ impl FunctionView {
                     StepTab::Evidence => match atlas.step_evidence(rev, &at) {
                         Ok(blocks) => evidence_blocks(ui, t, &blocks),
                         Err(r) => {
-                            ui.label(RichText::new(r.to_string()).color(t.red));
+                            ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                         }
                     },
                     StepTab::Fill => {
@@ -218,23 +222,34 @@ impl FunctionView {
                         } else {
                             t.soft
                         };
-                        ui.add(egui::Label::new(RichText::new(&step.why).color(colour)).wrap());
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(crate::words::plain(&step.why)).color(colour),
+                            )
+                            .wrap(),
+                        )
+                        .on_hover_text(crate::words::precise(&step.why));
                         for o in &step.open {
                             let m = if o.person { "✎" } else { "○" };
+                            let line = format!("{m} {} — {}", o.what, o.methods);
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(format!("{m} {} — {}", o.what, o.methods))
+                                    RichText::new(crate::words::plain(&line))
                                         .size(t.small)
                                         .color(t.muted),
                                 )
                                 .wrap(),
-                            );
+                            )
+                            .on_hover_text(crate::words::precise(&line));
                         }
                         for n in &step.notes {
                             ui.label(
-                                RichText::new(format!("– {n}: not applicable"))
-                                    .size(t.small)
-                                    .color(t.faint),
+                                RichText::new(format!(
+                                    "– {}: not applicable",
+                                    crate::words::plain(n)
+                                ))
+                                .size(t.small)
+                                .color(t.faint),
                             );
                         }
                         // An argument's values: the set bound to it, or those to bind.
@@ -244,7 +259,7 @@ impl FunctionView {
                         match atlas.fill_in(rev, &at) {
                             Ok(fill) => self.fill_in(ui, t, atlas, &fill, status, line.as_ref()),
                             Err(r) => {
-                                ui.label(RichText::new(r.to_string()).color(t.red));
+                                ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                             }
                         }
                     }
@@ -280,7 +295,9 @@ impl FunctionView {
         });
         match &d.none {
             Some(why) => {
-                ui.add(egui::Label::new(RichText::new(why).color(t.amber)).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(crate::words::plain(why)).color(t.amber)).wrap(),
+                );
             }
             None => {
                 ui.horizontal_wrapped(|ui| {
@@ -306,7 +323,7 @@ impl FunctionView {
         }
         ui.add(
             egui::Label::new(
-                RichText::new(d.status.join(" · "))
+                RichText::new(crate::words::plain(&d.status.join(" · ")))
                     .size(t.small)
                     .color(t.dim),
             )
@@ -358,14 +375,21 @@ impl FunctionView {
         }
         for l in &fill.locked {
             ui.label(
-                RichText::new(format!("◐ measured, locked: {l}"))
+                RichText::new(format!("◐ measured, locked: {}", crate::words::plain(l)))
                     .size(t.small)
                     .color(t.amber),
             )
             .on_hover_text("measured: nobody edits it");
         }
         for n in &fill.notes {
-            ui.add(egui::Label::new(RichText::new(n).size(t.small).color(t.muted)).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(crate::words::plain(n))
+                        .size(t.small)
+                        .color(t.muted),
+                )
+                .wrap(),
+            );
         }
         if !fill.suggestions.is_empty() || fill.flow.is_some() {
             self.suggestions(ui, t, atlas, fill, status);
@@ -375,17 +399,19 @@ impl FunctionView {
         if let (Some(p), Some(_)) = (&fill.take, name) {
             ui.horizontal_wrapped(|ui| {
                 let words = format!("Take {}", p.value);
-                if ui.button(&words).on_hover_text(p.from.join("\n")).clicked() {
+                let from = crate::words::plain(&p.from.join("; "));
+                if ui.button(&words).on_hover_text(&from).clicked() {
                     let f = fill.at.function.clone();
                     self.take(atlas, &f, fill.at.step, p.edit.clone(), status);
                 }
-                ui.label(RichText::new(p.from.join("; ")).size(t.small).color(t.dim));
+                ui.label(RichText::new(from).size(t.small).color(t.dim));
             });
         }
         if let Some(a) = &fill.arity {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("measured").size(t.small).color(t.dim));
-                ui.label(RichText::new(&a.bounds).color(t.soft));
+                ui.label(RichText::new(crate::words::plain(&a.bounds)).color(t.soft))
+                    .on_hover_text(&a.bounds);
                 match (a.exact, &a.open) {
                     (Some(n), _) => {
                         ui.label(
@@ -393,14 +419,17 @@ impl FunctionView {
                         );
                     }
                     (None, Some(open)) => {
-                        ui.label(RichText::new(format!("· open: {open}")).color(t.dim));
+                        ui.label(
+                            RichText::new(format!("· open: {}", crate::words::plain(open)))
+                                .color(t.dim),
+                        );
                     }
                     _ => {}
                 }
             });
             ui.label(
                 RichText::new(format!(
-                    "How many integer arguments does it take? Only {} is possible: outside the measured bounds check refuses it (decision-39).",
+                    "How many integer arguments does it take? Only {} is possible: a count outside what the code shows is refused.",
                     a.values
                         .iter()
                         .map(u32::to_string)
@@ -419,7 +448,7 @@ impl FunctionView {
                 for (k, v) in a.values.iter().enumerate() {
                     let mut label = v.to_string();
                     if let Some(says) = a.says.get(k).filter(|s| !s.is_empty()) {
-                        label = format!("{label} {says}");
+                        label = format!("{label} {}", crate::words::plain(says));
                     }
                     if a.chosen == Some(*v) {
                         label = format!("{label} · chosen");
@@ -457,7 +486,7 @@ impl FunctionView {
             match atlas.carry(atlas.revision(), &fill.at.function) {
                 Ok(c) => self.carry(ui, t, atlas, &c, fill, status),
                 Err(r) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                 }
             }
         }
@@ -494,7 +523,7 @@ impl FunctionView {
         ui.horizontal_wrapped(|ui| {
             ui.add_sized(
                 [90.0, 18.0],
-                egui::Label::new(RichText::new(&field.label).color(t.muted)),
+                egui::Label::new(RichText::new(crate::words::plain(&field.label)).color(t.muted)),
             );
             if field.value.is_empty() {
                 ui.label(RichText::new("—").color(t.faint));
@@ -520,7 +549,7 @@ impl FunctionView {
                 .as_ref()
                 .is_some_and(|e| e.at == fill.at && e.index == index);
             if !editing {
-                let label = format!("change {}", field.label);
+                let label = format!("change {}", crate::words::plain(&field.label));
                 let r = ui.add(egui::Button::new(RichText::new("change").size(t.small)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
                 if r.clicked() {
@@ -535,16 +564,17 @@ impl FunctionView {
         });
     }
 
-    /// One edit that takes no source, its refusal kept beside what it is about (`key`).
-    fn send(&mut self, atlas: &mut dyn Atlas, key: &str, edit: Edit, status: &mut Option<String>) {
+    /// One edit that takes no source, its refusal kept beside what it is about (`key`); applied,
+    /// the confirmation strip says what it did.
+    fn send(&mut self, atlas: &mut dyn Atlas, key: &str, edit: Edit, _status: &mut Option<String>) {
         let against = atlas.revision();
         match atlas.command(Command { against, edit }) {
-            Ok(a) => {
+            Ok(_) => {
                 self.carry_refused.remove(key);
-                *status = Some(a.message);
             }
             Err(r) => {
-                self.carry_refused.insert(key.into(), r.to_string());
+                self.carry_refused
+                    .insert(key.into(), crate::words::refusal(&r));
             }
         }
     }
@@ -574,7 +604,11 @@ impl FunctionView {
                     Some(ty) => format!("Take {} · {ty}", s.name),
                     None => format!("Take {}", s.name),
                 };
-                if ui.button(words).on_hover_text(s.from.join("\n")).clicked() {
+                if ui
+                    .button(words)
+                    .on_hover_text(crate::words::plain(&s.from.join("\n")))
+                    .clicked()
+                {
                     edit = Some(Edit::TakeSuggestion {
                         function: function.clone(),
                         index,
@@ -606,7 +640,7 @@ impl FunctionView {
             }
         }
         if let Some(why) = self.carry_refused.get("suggestion") {
-            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+            refused(ui, why);
         }
         if let Some(e) = edit {
             self.send(atlas, "suggestion", e, status);
@@ -640,7 +674,7 @@ impl FunctionView {
         if !s.proposed.is_empty() {
             ui.label(
                 RichText::new(
-                    "proposed: the functions it shares a structure, a set or a caller with",
+                    "proposed: the functions it shares a structure, a family of names or a caller with",
                 )
                 .size(t.small)
                 .color(t.dim),
@@ -668,7 +702,7 @@ impl FunctionView {
             }
         });
         if let Some(why) = self.carry_refused.get("see_also") {
-            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+            refused(ui, why);
         }
         if let Some((page, listed)) = edit {
             let e = Edit::SeeAlso {
@@ -683,7 +717,7 @@ impl FunctionView {
         }
     }
 
-    /// The ready step: a person's judgement in names/, no source.
+    /// The ready step: a person's judgement, for the header, no source.
     fn ready(
         &mut self,
         ui: &mut Ui,
@@ -705,12 +739,12 @@ impl FunctionView {
             self.send(atlas, "ready", e, status);
         }
         ui.label(
-            RichText::new("a judgement in names/, saved with a save")
+            RichText::new("your judgement, saved with a save")
                 .size(t.small)
                 .color(t.dim),
         );
         if let Some(why) = self.carry_refused.get("ready") {
-            ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+            refused(ui, why);
         }
     }
 
@@ -720,7 +754,7 @@ impl FunctionView {
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
         line: Option<&LineAt>,
     ) {
         let Some(e) = &mut self.editing else { return };
@@ -752,43 +786,45 @@ impl FunctionView {
                 while e.text.len() < labels.len() {
                     e.text.push(String::new());
                 }
+                // ATL-55.3: a refusal of the text is the field's own, under it (the Field atom);
+                // one of the source is the source form's.
+                let field_refused = match &e.refusal {
+                    Some(Refusal::Refused {
+                        field: Some(fd),
+                        why,
+                    }) if fd != "source" => Some(format!(
+                        "{} {}",
+                        crate::words::plain(why),
+                        crate::words::NOTHING_CHANGED
+                    )),
+                    _ => None,
+                };
                 if e.of != FieldOf::Arity {
                     for (k, label) in labels.iter().enumerate() {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(label).size(t.small).color(t.muted));
-                            let r = ui.add(
-                                egui::TextEdit::singleline(&mut e.text[k])
-                                    .desired_width(f32::INFINITY)
-                                    .id_salt(("fill-text", k)),
-                            );
-                            let l = label.clone();
-                            r.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &l)
-                            });
-                            if r.changed() {
-                                e.refusal = None;
-                            }
-                        });
+                        let id = egui::Id::new(("fill-text", &e.at, k));
+                        let refusal = field_refused
+                            .as_deref()
+                            .filter(|_| k == 0)
+                            .map(|text| FieldRefusal { text, fixes: &[] });
+                        let out = Field::new(id, label, &e.text[k])
+                            .label_width(150.0)
+                            .refusal(refusal)
+                            .show(ui);
+                        if let Some(FieldAction::Edited(text) | FieldAction::Submitted(text)) =
+                            out.action
+                        {
+                            e.text[k] = text;
+                            e.refusal = None;
+                        }
                     }
-                }
-                if let Some(Refusal::Refused {
-                    field: Some(fd),
-                    why,
-                }) = &e.refusal
-                {
-                    if fd != "source" {
-                        ui.label(
-                            RichText::new(format!("× {fd}: {why}"))
-                                .size(t.small)
-                                .color(t.red),
-                        );
-                    }
+                } else if let Some(why) = &field_refused {
+                    crate::blocks::Refused::new(why).show(ui);
                 }
                 if let Some(form) = &mut e.form {
                     form.ui(ui, t, atlas, e.refusal.as_ref(), line);
                 } else if let Some(r) = &e.refusal {
                     if !matches!(r, Refusal::Refused { field: Some(_), .. }) {
-                        ui.label(RichText::new(r.to_string()).size(t.small).color(t.red));
+                        refused(ui, &crate::words::refusal(r));
                     }
                 }
                 ui.horizontal(|ui| {
@@ -799,10 +835,11 @@ impl FunctionView {
                         .map(|f| f.title.clone())
                         .unwrap_or_else(|| e.of.part());
                     let label = match e.of {
-                        FieldOf::Arity => {
-                            format!("Set arity {}", e.text.first().cloned().unwrap_or_default())
-                        }
-                        _ => format!("Set {title}"),
+                        FieldOf::Arity => format!(
+                            "Set the argument count to {}",
+                            e.text.first().cloned().unwrap_or_default()
+                        ),
+                        _ => format!("Set {}", crate::words::plain(&title)),
                     };
                     let b =
                         egui::Button::new(RichText::new(&label).color(t.bg).strong()).fill(t.green);
@@ -819,7 +856,7 @@ impl FunctionView {
                     {
                         ui.label(
                             RichText::new(
-                                "text and source are one edit: nothing reaches names/ without both",
+                                "text and source are one edit: nothing reaches the header without both",
                             )
                             .size(t.small)
                             .color(t.dim),
@@ -853,10 +890,7 @@ impl FunctionView {
             match edit {
                 Err(r) => e.refusal = Some(r),
                 Ok(edit) => match run(atlas, edit) {
-                    Ok(message) => {
-                        *status = Some(message);
-                        close = true;
-                    }
+                    Ok(_) => close = true,
                     Err(r) => e.refusal = Some(r),
                 },
             }
@@ -873,29 +907,36 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
         c: &CarryView,
         fill: &FillIn,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("FreeBSD's page").color(t.bright));
             ui.label(
-                RichText::new(
-                    "decision-40 · a carried section is marked FreeBSD's, under its licence",
-                )
-                .size(t.small)
-                .color(t.dim),
+                RichText::new("a section pulled from it is marked FreeBSD's, under its licence")
+                    .size(t.small)
+                    .color(t.dim),
             );
         });
         ui.add(
             egui::Label::new(
-                RichText::new(c.matched.as_deref().unwrap_or("no page is matched"))
-                    .size(t.small)
-                    .color(t.soft),
+                RichText::new(
+                    c.matched
+                        .as_deref()
+                        .map(crate::words::plain)
+                        .unwrap_or_else(|| "no page is matched".into()),
+                )
+                .size(t.small)
+                .color(t.soft),
             )
             .wrap(),
         );
         if let Some(m) = &c.missing {
-            ui.label(RichText::new(m).size(t.small).color(t.red));
+            ui.label(
+                RichText::new(crate::words::plain(m))
+                    .size(t.small)
+                    .color(t.red),
+            );
         }
         let mut edits = Vec::new();
         for s in c
@@ -904,17 +945,17 @@ impl FunctionView {
             .filter(|s| fill.carry.contains(&s.section))
         {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("carry {}", s.title)).color(t.bright));
+                ui.label(RichText::new(format!("pull {}", s.title)).color(t.bright));
                 let (words, colour) = if s.carried {
-                    ("carried ✓", t.green)
+                    ("pulled ✓", t.green)
                 } else {
-                    ("not carried", t.muted)
+                    ("not pulled", t.muted)
                 };
                 ui.label(RichText::new(words).size(t.small).color(colour));
                 let label = if s.carried {
                     format!("Drop {}", s.title)
                 } else {
-                    format!("Carry {}", s.title)
+                    format!("Pull {}", s.title)
                 };
                 if ui.button(&label).clicked() {
                     edits.push((
@@ -929,15 +970,16 @@ impl FunctionView {
             });
             for r in &s.refused {
                 ui.add(
-                    egui::Label::new(RichText::new(format!("× {r}")).size(t.small).color(t.red))
-                        .wrap(),
+                    egui::Label::new(
+                        RichText::new(format!("× {}", crate::words::plain(r)))
+                            .size(t.small)
+                            .color(t.red),
+                    )
+                    .wrap(),
                 );
             }
             if let Some(r) = self.carry_refused.get(&s.title) {
-                ui.add(
-                    egui::Label::new(RichText::new(format!("× {r}")).size(t.small).color(t.red))
-                        .wrap(),
-                );
+                refused(ui, r);
             }
             for (k, p) in s.paragraphs.iter().enumerate() {
                 let key = format!("{}/{}", s.title, p.id);
@@ -961,15 +1003,14 @@ impl FunctionView {
                     }
                 });
                 if let Some(r) = &p.refused {
-                    ui.label(RichText::new(format!("× {r}")).size(t.small).color(t.red));
+                    ui.label(
+                        RichText::new(format!("× {}", crate::words::plain(r)))
+                            .size(t.small)
+                            .color(t.red),
+                    );
                 }
                 if let Some(r) = self.carry_refused.get(&key) {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("× {r}")).size(t.small).color(t.red),
-                        )
-                        .wrap(),
-                    );
+                    refused(ui, r);
                 }
                 egui::Frame::new()
                     .fill(t.bg)
@@ -1008,20 +1049,22 @@ impl FunctionView {
         }
         for (key, edit) in edits {
             match run(atlas, edit) {
-                Ok(message) => {
+                Ok(_) => {
                     self.carry_refused.remove(&key);
-                    *status = Some(message);
                 }
                 Err(r) => {
-                    let why = match r {
-                        Refusal::Refused { why, .. } => why,
-                        other => other.to_string(),
-                    };
-                    self.carry_refused.insert(key, why);
+                    self.carry_refused.insert(key, crate::words::refusal(&r));
                 }
             }
         }
     }
+}
+
+/// A refused edit's words beside the control that made it, saying nothing changed.
+fn refused(ui: &mut Ui, why: &str) {
+    crate::blocks::Refused::new(why)
+        .note(crate::words::NOTHING_CHANGED)
+        .show(ui);
 }
 
 /// One edit, made against the revision now.
@@ -1038,24 +1081,41 @@ pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
     }
     for b in blocks {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(&b.title).color(t.bright).strong());
+            ui.label(
+                RichText::new(crate::words::plain(&b.title))
+                    .color(t.bright)
+                    .strong(),
+            );
             if !b.about.is_empty() {
-                ui.label(RichText::new(&b.about).size(t.small).color(t.dim));
+                ui.label(
+                    RichText::new(crate::words::plain(&b.about))
+                        .size(t.small)
+                        .color(t.dim),
+                );
             }
         });
         for l in &b.lines {
             let r = ui
                 .horizontal_wrapped(|ui| {
                     if !l.label.is_empty() {
-                        ui.label(RichText::new(&l.label).size(t.small).color(t.teal));
+                        ui.label(
+                            RichText::new(crate::words::plain(&l.label))
+                                .size(t.small)
+                                .color(t.teal),
+                        );
                     }
                     ui.add(
-                        egui::Label::new(RichText::new(&l.text).size(t.small).color(t.soft)).wrap(),
+                        egui::Label::new(
+                            RichText::new(crate::words::plain(&l.text))
+                                .size(t.small)
+                                .color(t.soft),
+                        )
+                        .wrap(),
                     );
                 })
                 .response;
             if !l.detail.is_empty() {
-                r.on_hover_text(&l.detail);
+                r.on_hover_text(crate::words::precise(&l.detail));
             }
         }
         ui.add_space(4.0);
@@ -1092,6 +1152,13 @@ fn in_header(ui: &mut Ui, t: &Theme, h: &InHeader) {
     )
     .on_hover_text("as atlas-cli generate writes it now");
     if let Some(why) = &h.differs {
-        ui.add(egui::Label::new(RichText::new(why).size(t.small).color(t.amber)).wrap());
+        ui.add(
+            egui::Label::new(
+                RichText::new(crate::words::plain(why))
+                    .size(t.small)
+                    .color(t.amber),
+            )
+            .wrap(),
+        );
     }
 }

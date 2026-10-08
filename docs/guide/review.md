@@ -29,7 +29,7 @@ tab opens beside the C. **View > Review** opens it again later.
 
 ## The verdict and the checks
 
-![A pull request that adds a contradiction: rejected, its failing checks open](img/review.png)
+![A pull request that adds a conflict: rejected, its failing checks open](img/review.png)
 
 At the top is the **verdict**, for the whole pull request: **accept** when every check passes,
 **reject** with the checks that do not. **Copy summary** copies the verdict, each check and a note
@@ -40,9 +40,10 @@ The checks:
 - **files**: every file the pull request changes. A symbolic link or a submodule fails: data is
   plain files.
 - **check**: the check before and after, over every library whose names/, annotations/ or measured/
-  the pull request changes; annotations/ held to its image, sets/ resolved. A contradiction it adds
+  the pull request changes; annotations/ held to its image, sets/ resolved. A conflict it adds
   fails (a name that does not hash to a measured NID, a source outside the rules), and so does a
-  file that does not read. A contradiction it removes is listed as gone.
+  file that does not read. A conflict it removes is listed as gone. The window says the checks in
+  plain words (`no new conflict`); the files keep their names (names/, annotations/).
 - **generated**: include/ and man/ generated from each side, file by file. The generator refusing
   the pull request's names fails.
 - **measured**: when the pull request changes measured/ (beside what the console's runs give), every

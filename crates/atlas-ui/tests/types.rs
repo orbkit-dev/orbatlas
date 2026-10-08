@@ -88,7 +88,9 @@ fn a_rest_on_a_structure_shows_its_fields_their_types_and_its_source() {
     assert!(has(&h, "16 bytes"));
     assert!(has(
         &h,
-        &from_line("annotations/ps4/11.00/libSceTiny.yaml (decision-38)")
+        &atlas_ui::words::plain(&from_line(
+            "annotations/ps4/11.00/libSceTiny.yaml (decision-38)"
+        ))
     ));
     let (card, field) = h.state().code.type_card_shown().expect("a type card");
     assert_eq!(None, field);

@@ -281,6 +281,7 @@ impl Atlas for App {
         Ok(FunctionList {
             library: q.library.clone(),
             progress: marks.progress_line(),
+            tally: function::tally(&marks.progress),
             sets,
             groups,
         })

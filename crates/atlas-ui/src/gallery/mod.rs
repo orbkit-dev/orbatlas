@@ -11,6 +11,7 @@ use egui::{Id, RichText, ScrollArea, Ui};
 use crate::atoms::{
     Badge, Button, ButtonKind, DiffLine, Field, FieldAction, HintRow, KeyHint, Mark, Refusal, Tag,
 };
+use crate::blocks::{Confirmation, ConfirmationTone, Refused};
 use crate::theme::{Destination, Line, Look, SourceKind, Tokens, Tone};
 
 /// One section of the gallery: an atom in each of its states.
@@ -54,6 +55,17 @@ pub const SECTIONS: &[Section] = &[
         name: "field",
         width: 560.0,
         draw: fields,
+    },
+    // ATL-55.3: the first blocks.
+    Section {
+        name: "confirmation",
+        width: 560.0,
+        draw: confirmations,
+    },
+    Section {
+        name: "refused",
+        width: 560.0,
+        draw: refusals,
     },
 ];
 
@@ -327,6 +339,47 @@ fn buttons(ui: &mut Ui) -> Option<String> {
             }
         }
     });
+    did
+}
+
+/// Confirmation (board `Main`): an edit made, with Undo; one taken back, neutral, with none.
+fn confirmations(ui: &mut Ui) -> Option<String> {
+    let mut did = None;
+    caption(ui, "an edit made: what changed, and Undo");
+    if Confirmation::new(
+        "Argument 2 is const char *to. The header now carries both arguments.",
+        ConfirmationTone::Good,
+    )
+    .undo(true)
+    .show(ui)
+    {
+        did = Some("Undo".to_string());
+    }
+    caption(ui, "an edit taken back, or written: said, with no Undo");
+    Confirmation::new(
+        "Undone: Named sceTinyPassesSecond",
+        ConfirmationTone::Neutral,
+    )
+    .show(ui);
+    did
+}
+
+/// Refused (board `Refused`): beside the control that caused it, saying nothing changed, with
+/// the fixes as buttons.
+fn refusals(ui: &mut Ui) -> Option<String> {
+    let mut did = None;
+    caption(ui, "a refused edit: why, and that nothing changed");
+    Refused::new("name the function first: every other choice hangs on its name")
+        .note("Not applied: nothing changed, nothing saved.")
+        .show(ui);
+    caption(ui, "with its fixes");
+    if let Some(k) = Refused::new("1 argument cannot be right: the code reads 2.")
+        .note("Not applied: nothing changed, nothing saved.")
+        .fixes(&["Use 2", "Show the line"])
+        .show(ui)
+    {
+        did = Some(format!("fix {k}"));
+    }
     did
 }
 

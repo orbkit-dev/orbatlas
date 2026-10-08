@@ -31,12 +31,18 @@ fn refused(ui: &mut Ui, t: &Theme, r: &Option<Refusal>, of: Option<&str>) {
     let Some(r) = r else { return };
     let why = match r {
         Refusal::Refused { field, why } if field.as_deref() == of => why.clone(),
-        Refusal::Refused { field: Some(f), .. } if of.is_none() && f != "name" => r.to_string(),
+        Refusal::Refused { field: Some(f), .. } if of.is_none() && f != "name" => {
+            crate::words::refusal(r)
+        }
         Refusal::Refused { .. } => return,
-        other if of.is_none() => other.to_string(),
+        other if of.is_none() => crate::words::refusal(other),
         _ => return,
     };
-    ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+    let _ = t;
+    crate::blocks::Refused::new(&crate::words::plain(&why))
+        .precise(&crate::words::precise(&why))
+        .note(crate::words::NOTHING_CHANGED)
+        .show(ui);
 }
 
 fn run(atlas: &mut dyn Atlas, against: Revision, edit: Edit) -> Result<String, Refusal> {
@@ -100,7 +106,7 @@ impl ValueDialog {
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
-        let about = format!("{} · annotations/, this image only", self.value.variable);
+        let about = format!("{} · for reading only", self.value.variable);
         let r = dialog(
             ctx,
             t,
@@ -291,7 +297,7 @@ impl LabelDialog {
         if let Ok(i) = &internal {
             self.fill(i);
         }
-        let about = format!("fn_{:x} · annotations/, this image only", self.address);
+        let about = format!("fn_{:x} · for reading only", self.address);
         let r = dialog(
             ctx,
             t,
@@ -325,13 +331,17 @@ impl LabelDialog {
                             if ui.button(format!("Take {}", n.name)).clicked() {
                                 out = self.take(atlas, n.edit.clone());
                             }
-                            ui.label(RichText::new(&n.fact).size(t.small).color(t.dim));
+                            ui.label(
+                                RichText::new(crate::words::plain(&n.fact))
+                                    .size(t.small)
+                                    .color(t.dim),
+                            );
                         });
                     }
                 }
                 ui.separator();
                 ui.label(
-                    RichText::new("prototype · this image only, no header's")
+                    RichText::new("prototype · for reading only, never a header's")
                         .size(t.small)
                         .color(t.muted),
                 );
@@ -378,7 +388,11 @@ impl LabelDialog {
                     self.params.push((String::new(), String::new()));
                 }
                 if let Ok(i) = &internal {
-                    ui.label(RichText::new(&i.measured).size(t.small).color(t.dim));
+                    ui.label(
+                        RichText::new(crate::words::plain(&i.measured))
+                            .size(t.small)
+                            .color(t.dim),
+                    );
                 }
                 refused(ui, t, &self.refusal, Some("prototype"));
                 self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);

@@ -1,0 +1,371 @@
+//! ATL-55.3: plain words on the surface (docs/ui/redesign.md rule 10 and section 3). Every view
+//! of the window, over tiny's recordings (tiny.c: no code of Sony's), is walked: each function's
+//! steps with their Fill in and Evidence, its C, its assembly and a menu of each kind of token,
+//! its manual and FreeBSD's page, the header, every API structure and its steps, this image's
+//! structures, every range of module state, every family of names and every argument callers pass
+//! constants to, the project, the menus of the menu bar and the palette. No text drawn that is not
+//! material (the C, a header, a manual page: the tool's output or the decompiler's, which this
+//! stage leaves as it is) holds a decision or task id or a word section 3 retired. The controls: a
+//! word planted where the window draws it verbatim is found, and the matcher finds each retired
+//! word and passes the words that only look like one.
+
+mod support;
+
+use std::collections::BTreeMap;
+
+use atlas_api::{FunctionId, Subject, TokenAt};
+use atlas_fake::{Fake, Recording};
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui::Key;
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::Harness;
+use support::plain::{offenders, retired, Material};
+
+type H = Harness<'static, AtlasUi>;
+
+/// Tall, so a long view is drawn whole and every row of it is scanned.
+const SIZE: (f32, f32) = (1440.0, 2400.0);
+
+fn material() -> Material {
+    Material::of(&[atlas_fake::TINY, atlas_fake::STALE, atlas_fake::REVIEW])
+}
+
+/// What was found, by the text, with where it was drawn first.
+#[derive(Default)]
+struct Found(BTreeMap<String, String>);
+
+impl Found {
+    fn scan(&mut self, h: &H, m: &Material, at: &str) {
+        for o in offenders(h, m) {
+            self.0.entry(o).or_insert_with(|| at.to_string());
+        }
+    }
+
+    fn report(&self) -> String {
+        self.0
+            .iter()
+            .map(|(o, at)| format!("{at}: {o}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// The window over `r` showing `tabs` alone, `function` selected.
+fn window(r: &Recording, tabs: Vec<Tab>, function: Option<FunctionId>) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
+    app.dock = egui_dock::DockState::new(tabs);
+    if let Some(f) = function {
+        app.sel.function = Some(f);
+    }
+    let mut h = support::harness_sized(app, SIZE);
+    h.run_steps(4);
+    h
+}
+
+/// The labels of the buttons drawn that start with `prefix`, in order, once each.
+fn buttons(h: &H, prefix: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in h.query_all_by_role(Role::Button) {
+        if let Some(l) = n.accesskit_node().label() {
+            if l.starts_with(prefix) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+    }
+    out
+}
+
+fn press(h: &mut H, label: &str) -> bool {
+    let pressed = match h.query_all_by_role_and_label(Role::Button, label).next() {
+        Some(n) => {
+            n.click();
+            true
+        }
+        None => false,
+    };
+    if pressed {
+        h.run_steps(4);
+    }
+    pressed
+}
+
+/// Every step of the view shown, its Fill in and its Evidence, each scanned.
+fn steps(h: &mut H, m: &Material, found: &mut Found, at: &str) {
+    for step in buttons(h, "step ") {
+        if !press(h, &step) {
+            continue;
+        }
+        press(h, "Fill in");
+        found.scan(h, m, &format!("{at}, {step}, Fill in"));
+        if press(h, "Evidence for it") {
+            found.scan(h, m, &format!("{at}, {step}, Evidence for it"));
+            press(h, "Fill in");
+        }
+    }
+}
+
+/// The functions tiny records steps of, and those it records the C of.
+fn functions(r: &Recording) -> Vec<FunctionId> {
+    let mut out: Vec<FunctionId> = r.steps.iter().map(|s| s.function.clone()).collect();
+    for c in &r.c {
+        if !out.contains(&c.function) {
+            out.push(c.function.clone());
+        }
+    }
+    out
+}
+
+/// The walk over `r`: everything found, by where it was drawn.
+fn walk(r: &Recording) -> Found {
+    let m = material();
+    let mut found = Found::default();
+    // Each function: its steps, and the views of its side of the subject.
+    for f in functions(r) {
+        let name = &f.function;
+        let mut h = window(r, vec![Tab::Steps], Some(f.clone()));
+        found.scan(&h, &m, &format!("{name}: Steps"));
+        steps(&mut h, &m, &mut found, &format!("{name}: Steps"));
+        for tab in [
+            Tab::Evidence,
+            Tab::Manual,
+            Tab::Freebsd,
+            Tab::Header,
+            Tab::Functions,
+        ] {
+            let h = window(r, vec![tab], Some(f.clone()));
+            found.scan(&h, &m, &format!("{name}: {tab:?}"));
+        }
+        // The C, the assembly, and a menu of each kind of token the C has.
+        let mut h = window(r, vec![Tab::Code], Some(f.clone()));
+        found.scan(&h, &m, &format!("{name}: the C"));
+        let kinds: Vec<TokenAt> =
+            r.c.iter()
+                .filter(|c| c.function == f)
+                .flat_map(|c| {
+                    let mut seen: Vec<std::mem::Discriminant<Subject>> = Vec::new();
+                    let mut at = Vec::new();
+                    for (i, l) in c.lines.iter().enumerate() {
+                        for (j, t) in l.tokens.iter().enumerate() {
+                            let Some(s) = &t.subject else { continue };
+                            let d = std::mem::discriminant(s);
+                            if !seen.contains(&d) {
+                                seen.push(d);
+                                at.push(TokenAt {
+                                    function: f.clone(),
+                                    line: i,
+                                    token: j,
+                                });
+                            }
+                        }
+                    }
+                    at
+                })
+                .collect();
+        for token in kinds {
+            h.state_mut().sel.token = Some(token.clone());
+            h.run_steps(2);
+            h.key_press(Key::Enter);
+            h.run_steps(4);
+            found.scan(&h, &m, &format!("{name}: the menu of {token:?}"));
+            h.key_press(Key::Escape);
+            h.run_steps(2);
+        }
+        h.state_mut().sel.token = None;
+        if press(&mut h, atlas_ui::views::code::ASSEMBLY) {
+            found.scan(&h, &m, &format!("{name}: the assembly"));
+        }
+    }
+    let first = functions(r).into_iter().next();
+    // The functions list in each of its views.
+    for view in atlas_api::ListView::ALL {
+        let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
+        app.dock = egui_dock::DockState::new(vec![Tab::Functions]);
+        app.sel.function = first.clone();
+        app.functions.view = view;
+        let mut h = support::harness_sized(app, SIZE);
+        h.run_steps(4);
+        found.scan(&h, &m, &format!("the functions list, {view:?}"));
+    }
+    // Every API structure and its steps, and this image's structures.
+    for l in &r.layout {
+        let mut h = window(r, vec![Tab::Structures], first.clone());
+        h.state_mut().sel.edit_api_structure(&l.key);
+        h.run_steps(4);
+        found.scan(&h, &m, &format!("Structures, {}", l.key));
+        steps(&mut h, &m, &mut found, &format!("Structures, {}", l.key));
+    }
+    for s in &r.structures.lists {
+        let Ok(list) = &s.1 else { continue };
+        for st in &list.structures {
+            let mut h = window(r, vec![Tab::Structures], Some(s.0.clone()));
+            h.state_mut().sel.edit_image_structure(&st.name);
+            h.run_steps(4);
+            found.scan(&h, &m, &format!("Structures, this image's {}", st.name));
+        }
+    }
+    // Every range of module state and its steps.
+    for (library, ranges) in &r.module_state {
+        for range in ranges {
+            let f = r
+                .functions
+                .iter()
+                .map(|(f, _)| f.clone())
+                .find(|f| f.library == *library);
+            let mut h = window(r, vec![Tab::ModuleState], f);
+            h.state_mut().sel.range = Some((range.start, range.end));
+            h.run_steps(4);
+            let at = format!("Module state, {:#x}", range.start);
+            found.scan(&h, &m, &at);
+            steps(&mut h, &m, &mut found, &at);
+        }
+    }
+    // Every family of names and its steps, every argument callers pass constants to.
+    let constants_of = r
+        .arg_values
+        .first()
+        .map(|v| v.function.clone())
+        .or(first.clone());
+    let mut h = window(r, vec![Tab::Constants], constants_of.clone());
+    found.scan(&h, &m, "Constants");
+    let rows: Vec<String> = r
+        .constants
+        .iter()
+        .flat_map(|c| {
+            c.groups
+                .iter()
+                .flat_map(|g| g.rows.iter().map(|row| row.name.clone()))
+                .chain(c.arguments.iter().map(|a| {
+                    format!(
+                        "{} · {}",
+                        a.function,
+                        atlas_ui::words::argument(a.argument.1)
+                    )
+                }))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for row in rows {
+        let mut h2 = window(r, vec![Tab::Constants], constants_of.clone());
+        if press(&mut h2, &row) {
+            found.scan(&h2, &m, &format!("Constants, {row}"));
+            steps(&mut h2, &m, &mut found, &format!("Constants, {row}"));
+            for b in [
+                atlas_ui::views::constants::APPLY_FAMILY,
+                atlas_ui::views::constants::FAMILY_FOR_IT,
+            ] {
+                if press(&mut h2, b) {
+                    found.scan(&h2, &m, &format!("Constants, {row}, {b}"));
+                    h2.key_press(Key::Escape);
+                    h2.run_steps(3);
+                }
+            }
+        }
+    }
+    if press(&mut h, atlas_ui::views::constants::NEW_FAMILY) {
+        found.scan(&h, &m, "Constants, a new family");
+    }
+    // The project, the menus of the menu bar, the palette.
+    let mut h = window(r, vec![Tab::Project, Tab::Steps], first.clone());
+    found.scan(&h, &m, "Project");
+    for menu in atlas_ui::shell::Menu::ALL {
+        if press(&mut h, menu.title()) {
+            found.scan(&h, &m, &format!("the {} menu", menu.title()));
+            h.key_press(Key::Escape);
+            h.run_steps(2);
+        }
+    }
+    h.state_mut().palette.show();
+    h.run_steps(4);
+    found.scan(&h, &m, "the palette");
+    found
+}
+
+/// No view of the window over tiny's recordings draws a decision or task id or a retired word.
+#[test]
+fn every_view_draws_plain_words() {
+    let found = walk(Fake::tiny().recording());
+    assert!(
+        found.0.is_empty(),
+        "words section 3 retired, drawn:\n{}",
+        found.report()
+    );
+}
+
+/// The control: a function named with a task id and a retired word, which the list draws as it is
+/// given, is found; and so is a refusal whose words the window takes off only where it words them.
+#[test]
+fn control_a_word_planted_where_it_is_drawn_verbatim_is_found() {
+    let mut r = Fake::tiny().recording().clone();
+    let planted = "planted ATL-99 exhausted";
+    let (f, _) = r.functions[0].clone();
+    for (g, n) in &mut r.functions {
+        if *g == f {
+            *n = planted.into();
+        }
+    }
+    for (_, l) in &mut r.function_views.lists {
+        if let Ok(l) = l {
+            for g in &mut l.groups {
+                for row in &mut g.rows {
+                    if row.function == f {
+                        row.name = planted.into();
+                    }
+                }
+            }
+        }
+    }
+    let m = material();
+    let mut found = Found::default();
+    let h = window(&r, vec![Tab::Functions], Some(f.clone()));
+    found.scan(&h, &m, "the functions list, planted");
+    assert!(
+        found.0.keys().any(|o| o.contains(planted)),
+        "the planted name is not found:\n{}",
+        found.report()
+    );
+    // And the same recording unplanted draws none of it.
+    let mut found = Found::default();
+    let h = window(Fake::tiny().recording(), vec![Tab::Functions], Some(f));
+    found.scan(&h, &m, "the functions list");
+    assert!(found.0.is_empty(), "{}", found.report());
+}
+
+/// The matcher: each retired word is found as a word, the ids by their number; a word that only
+/// looks like one (a file's path, a word inside another, an id with no number) is not.
+#[test]
+fn the_matcher_finds_each_retired_word_and_only_it() {
+    for (text, words) in [
+        ("see decision-14", vec!["decision-#"]),
+        ("ABI-152's candidate", vec!["ABI-#"]),
+        ("(ATL-46)", vec!["ATL-#"]),
+        ("3 exhausted", vec!["exhausted"]),
+        ("arg 0 name", vec!["arg #"]),
+        ("floor 2 .. no ceiling", vec!["floor", "ceiling"]),
+        ("the arity", vec!["arity"]),
+        ("from names/", vec!["names/"]),
+        (
+            "iVar1 · annotations/, this image only",
+            vec!["annotations/", "this image only"],
+        ),
+        ("Ghidra's guess", vec!["Ghidra's guess"]),
+        ("Customize variable…", vec!["Customize variable"]),
+        ("Name it…", vec!["Name it"]),
+        ("the listing", vec!["the listing"]),
+        ("Bind to set…", vec!["Bind"]),
+    ] {
+        assert_eq!(retired(text), words, "{text:?}");
+    }
+    for text in [
+        "names/libSceTiny.yaml",
+        "saved in annotations/ps4/11.00/libSceTiny.yaml",
+        "argument 1",
+        "ABI-x",
+        "arguments",
+        "the floors of a house",
+        "ceilinged",
+        "argue 0",
+    ] {
+        assert_eq!(retired(text), Vec::<&str>::new(), "{text:?}");
+    }
+}

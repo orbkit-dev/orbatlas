@@ -173,7 +173,8 @@ fn a_click_selects_the_token_and_a_click_on_the_gutter_does_not() {
     // starts where the view's header does.
     let mut h = harness();
     let token = h.query_all_by_label(&p.local).next().expect("drawn").rect();
-    let view = h.get_by_label("Ghidra's C").rect();
+    // The head's first word: its tab "the C".
+    let view = h.get_by_label("the C").rect();
     press_at(&mut h, Pos2::new(view.left() + 20.0, token.center().y));
     assert_eq!(h.state().sel.token, None);
 }
@@ -245,11 +246,11 @@ fn customize_variable_is_a_modal_with_the_form() {
     let p = picks(&h);
     right_click(&mut h, &p.local);
     shot(&mut h, "menu");
-    h.get_by_role_and_label(Role::Button, "Customize variable…")
+    h.get_by_role_and_label(Role::Button, "Rename or retype…")
         .click();
     h.run_steps(2);
     assert!(h.state().code.customize_open());
-    assert!(has(&h, "Customize variable"));
+    assert!(has(&h, "Rename or retype"));
     assert_eq!(
         h.get_by_role_and_label(Role::TextInput, "name")
             .value()
@@ -271,7 +272,7 @@ fn control_a_menu_with_no_customize_opens_no_dialog() {
     assert!(into_view(&mut h, &p.call), "the call is never drawn whole");
     right_click(&mut h, &p.call);
     assert!(h
-        .query_by_role_and_label(Role::Button, "Customize variable…")
+        .query_by_role_and_label(Role::Button, "Rename or retype…")
         .is_none());
     assert!(!h.state().code.customize_open());
 }

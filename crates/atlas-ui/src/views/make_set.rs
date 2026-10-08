@@ -77,7 +77,11 @@ impl MakeSet {
             open: true,
             library: function.library.clone(),
             argument: Some(d.row.argument.clone()),
-            about: format!("for {} arg {position}", d.row.function),
+            about: format!(
+                "for {} {}",
+                d.row.function,
+                crate::words::argument(*position)
+            ),
             passed: d.passed.clone(),
             sets: d.sets.clone(),
             families: d.families.clone(),
@@ -144,10 +148,13 @@ impl MakeSet {
     }
 
     /// The refusal about `field`, drawn under it.
-    fn refused_at(&self, ui: &mut Ui, t: &Theme, field: &str) {
+    fn refused_at(&self, ui: &mut Ui, _t: &Theme, field: &str) {
         if let Some((Some(f), why)) = &self.refusal {
             if f == field {
-                ui.add(egui::Label::new(RichText::new(format!("{f}: {why}")).color(t.red)).wrap());
+                crate::blocks::Refused::new(&crate::words::plain(why))
+                    .precise(&crate::words::precise(why))
+                    .note(crate::words::NOTHING_CHANGED)
+                    .show(ui);
             }
         }
     }
@@ -165,9 +172,9 @@ impl MakeSet {
             return None;
         }
         let title = if self.existing.is_some() {
-            "Bind a set"
+            "Apply a family of names"
         } else {
-            "A new set"
+            "A new family of names"
         };
         let about = self.about.clone();
         let r = dialog(
@@ -211,7 +218,7 @@ impl MakeSet {
         if !covering.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .selectable_label(self.existing.is_none(), "Make a new set")
+                    .selectable_label(self.existing.is_none(), "Make a new family")
                     .clicked()
                 {
                     self.existing = None;
@@ -219,7 +226,7 @@ impl MakeSet {
                 }
                 for s in &covering {
                     let label = format!(
-                        "Bind {} — names {} of {}",
+                        "Apply {} — names {} of {}",
                         s.set,
                         s.covers,
                         self.passed.len()
@@ -239,7 +246,7 @@ impl MakeSet {
         }
         step_panel::field(
             ui,
-            "the set's name",
+            "the family's name",
             &mut self.name,
             "a C identifier: clockid_t",
         );
@@ -268,8 +275,9 @@ impl MakeSet {
         }
         if !self.targets.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("bind it to").color(t.soft));
-                for (i, (_, words)) in self.targets.iter().enumerate() {
+                ui.label(RichText::new("its names apply to").color(t.soft));
+                for (i, (target, w)) in self.targets.iter().enumerate() {
+                    let words = crate::words::target_said(target, w);
                     if ui.selectable_label(self.target == Some(i), words).clicked() {
                         self.target = Some(i);
                     }
@@ -284,12 +292,14 @@ impl MakeSet {
             self.refused_at(ui, t, "bind");
         }
         if let Some((None, why)) = &self.refusal {
-            ui.add(egui::Label::new(RichText::new(why).color(t.red)).wrap());
+            crate::blocks::Refused::new(&crate::words::plain(why))
+                .note(crate::words::NOTHING_CHANGED)
+                .show(ui);
         }
         let bind = self
             .target
             .and_then(|i| self.targets.get(i))
-            .map(|(_, w)| w.clone());
+            .map(|(t, w)| crate::words::target_said(t, w));
         let reading = !self.early && self.reading(atlas);
         if reading {
             ui.label(RichText::new(READING).color(t.dim));
@@ -297,7 +307,7 @@ impl MakeSet {
         ui.horizontal_wrapped(|ui| {
             let mut act = None;
             if let Some(words) = &bind {
-                let make = egui::Button::new(format!("Make and bind to {words}"));
+                let make = egui::Button::new(format!("Make, its names applying to {words}"));
                 if ui.add_enabled(!reading, make).clicked() {
                     act = Some(Act::Make { bind: true });
                 }
@@ -330,7 +340,7 @@ impl MakeSet {
             );
             if ui
                 .selectable_label(self.family() == f.family, label)
-                .on_hover_text(&f.why)
+                .on_hover_text(crate::words::plain(&f.why))
                 .clicked()
             {
                 take = Some(f.family.clone());
@@ -360,7 +370,7 @@ impl MakeSet {
                 ui.label(RichText::new("Loading…").color(t.dim));
             }
             Err(r) => {
-                ui.label(RichText::new(r.to_string()).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
             }
             Ok(y) => self.preview(ui, t, &y),
         }
@@ -369,7 +379,7 @@ impl MakeSet {
     /// Value to name, as the set would name what callers pass; each value no name covers a gap.
     fn preview(&self, ui: &mut Ui, t: &Theme, y: &FamilyYield) {
         if let Some(none) = &y.none {
-            ui.label(RichText::new(none).color(t.red));
+            ui.label(RichText::new(crate::words::plain(none)).color(t.red));
             return;
         }
         ui.label(
@@ -400,7 +410,7 @@ impl MakeSet {
                                     }
                                     None => {
                                         ui.label(
-                                            RichText::new(format!("{} is a gap", p.words))
+                                            RichText::new(format!("{} has no name", p.words))
                                                 .color(t.red),
                                         );
                                     }
@@ -414,14 +424,14 @@ impl MakeSet {
             Some(s) => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("the binding cites")
+                        RichText::new("where its names apply cites")
                             .size(t.small)
                             .color(t.dim),
                     );
                     chip(
                         ui,
                         t,
-                        &s.words(),
+                        &crate::words::plain(&s.words()),
                         Tone::Teal,
                         Some("the family's first #define"),
                     );
@@ -437,14 +447,19 @@ impl MakeSet {
     fn own_body(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, line: Option<&LineAt>) {
         if self.passed.is_empty() {
             ui.label(
-                RichText::new("no values yet: name them in the set's values step")
+                RichText::new("no values yet: name them in the family's values step")
                     .size(t.small)
                     .color(t.dim),
             );
         }
         for (i, p) in self.passed.iter().enumerate() {
             if let Some(n) = self.names.get_mut(i) {
-                step_panel::field(ui, &format!("name of {}", p.words), n, "left empty: a gap");
+                step_panel::field(
+                    ui,
+                    &format!("name of {}", p.words),
+                    n,
+                    "left empty: it has no name",
+                );
             }
         }
         self.refused_at(ui, t, "values");
@@ -463,12 +478,13 @@ impl MakeSet {
         self.refused_at(ui, t, "source");
     }
 
-    /// An existing set bound: what to bind it to.
+    /// An existing family applied: what its names apply to.
     fn bind_body(&mut self, ui: &mut Ui, t: &Theme) -> Option<Act> {
         let set = self.existing.clone().unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("bind it to").color(t.soft));
-            for (i, (_, words)) in self.targets.iter().enumerate() {
+            ui.label(RichText::new("its names apply to").color(t.soft));
+            for (i, (target, w)) in self.targets.iter().enumerate() {
+                let words = crate::words::target_said(target, w);
                 if ui.selectable_label(self.target == Some(i), words).clicked() {
                     self.target = Some(i);
                 }
@@ -482,24 +498,26 @@ impl MakeSet {
         {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new("the binding cites")
+                    RichText::new("where its names apply cites")
                         .size(t.small)
                         .color(t.dim),
                 );
-                chip(ui, t, &s.words(), Tone::Green, None);
+                chip(ui, t, &crate::words::plain(&s.words()), Tone::Green, None);
             });
         }
         if let Some((_, why)) = &self.refusal {
-            ui.add(egui::Label::new(RichText::new(why).color(t.red)).wrap());
+            crate::blocks::Refused::new(&crate::words::plain(why))
+                .note(crate::words::NOTHING_CHANGED)
+                .show(ui);
         }
         let words = self
             .target
             .and_then(|i| self.targets.get(i))
-            .map(|(_, w)| w.clone());
+            .map(|(t, w)| crate::words::target_said(t, w));
         ui.horizontal_wrapped(|ui| {
             let mut act = None;
             if let Some(w) = words {
-                if ui.button(format!("Bind {set} to {w}")).clicked() {
+                if ui.button(format!("Apply {set} to {w}")).clicked() {
                     act = Some(Act::Bind);
                 }
             }
@@ -514,7 +532,7 @@ impl MakeSet {
     fn refuse(&mut self, r: Refusal) {
         self.refusal = Some(match r {
             Refusal::Refused { field, why } => (field, why),
-            other => (None, other.to_string()),
+            other => (None, crate::words::refusal(&other)),
         });
     }
 
@@ -523,7 +541,7 @@ impl MakeSet {
         &mut self,
         atlas: &mut dyn Atlas,
         bind: bool,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) -> Option<Made> {
         let target = bind
             .then(|| {
@@ -590,13 +608,10 @@ impl MakeSet {
             source,
         };
         match send(atlas, e) {
-            Ok(a) => {
-                *status = Some(a.message);
-                Some(Made {
-                    set,
-                    bound: target.is_some(),
-                })
-            }
+            Ok(_) => Some(Made {
+                set,
+                bound: target.is_some(),
+            }),
             Err(r) => {
                 self.refuse(r);
                 None
@@ -605,7 +620,7 @@ impl MakeSet {
     }
 
     /// The set that exists bound to the target picked, citing the source its binding is offered.
-    fn bind(&mut self, atlas: &mut dyn Atlas, status: &mut Option<String>) -> Option<Made> {
+    fn bind(&mut self, atlas: &mut dyn Atlas, _status: &mut Option<String>) -> Option<Made> {
         let set = self.existing.clone()?;
         let target = self
             .target
@@ -620,7 +635,7 @@ impl MakeSet {
             self.refusal = Some((
                 Some("source".into()),
                 format!(
-                    "no source is offered for {set}'s binding: bind it from the set's bind step"
+                    "no source is offered for where {set}'s names apply: say it in the family's own step"
                 ),
             ));
             return None;
@@ -632,10 +647,7 @@ impl MakeSet {
             source,
         };
         match send(atlas, e) {
-            Ok(a) => {
-                *status = Some(a.message);
-                Some(Made { set, bound: true })
-            }
+            Ok(_) => Some(Made { set, bound: true }),
             Err(r) => {
                 self.refuse(r);
                 None

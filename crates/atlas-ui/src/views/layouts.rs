@@ -102,46 +102,48 @@ impl Draft {
         match answer {
             Ok(s) => Some(s),
             Err(r) => {
-                self.refusal = Some(r.to_string());
+                self.refusal = Some(crate::words::refusal(&r));
                 None
             }
         }
     }
 }
 
-fn refusal_line(ui: &mut Ui, t: &Theme, d: &Draft) {
+/// The draft's refusal, under the form that made it (ATL-55.3), saying nothing changed.
+fn refusal_line(ui: &mut Ui, _t: &Theme, d: &Draft) {
     if let Some(r) = &d.refusal {
-        ui.add(egui::Label::new(RichText::new(r).color(t.red)).wrap());
+        crate::blocks::Refused::new(r)
+            .note(crate::words::NOTHING_CHANGED)
+            .show(ui);
     }
 }
 
-/// The edits sent in order until one is refused: the status's message, or the refusal kept in
-/// the draft.
+/// The edits sent in order until one is refused: the confirmation strip says what the last did,
+/// or the refusal is kept in the draft.
 fn run(
     atlas: &mut dyn Atlas,
     edits: Vec<Edit>,
     d: &mut Draft,
-    status: &mut Option<String>,
+    _status: &mut Option<String>,
 ) -> bool {
-    let mut said = Vec::new();
     for e in edits {
-        match send(atlas, e) {
-            Ok(a) => said.push(a.message),
-            Err(r) => {
-                d.refusal = Some(r.to_string());
-                return false;
-            }
+        if let Err(r) = send(atlas, e) {
+            d.refusal = Some(crate::words::refusal(&r));
+            return false;
         }
     }
     d.refusal = None;
-    *status = Some(said.join(" · "));
     true
 }
 
 pub(crate) fn list_head(ui: &mut Ui, t: &Theme, title: &str, words: &str) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(title).color(t.bright).strong());
-        ui.label(RichText::new(words).size(t.small).color(t.dim));
+        ui.label(
+            RichText::new(crate::words::plain(words))
+                .size(t.small)
+                .color(t.dim),
+        );
     });
 }
 
@@ -359,7 +361,7 @@ impl LayoutsView {
             StepKind::Same => {
                 ui.label(
                     RichText::new(
-                        "The layouts one object reaches with it (decision-22): its Evidence lists them.",
+                        "The layouts one object reaches with it: its Evidence lists them.",
                     )
                     .color(t.dim),
                 );
@@ -371,9 +373,7 @@ impl LayoutsView {
                 }
             },
             _ => {
-                ui.label(
-                    RichText::new("A judgement in names/, when the rest is done.").color(t.dim),
-                );
+                ui.label(RichText::new("Your judgement, when the rest is done.").color(t.dim));
             }
         }
         if matches!(step.kind, StepKind::Field | StepKind::Filler) {
@@ -449,7 +449,11 @@ fn proposals_of(
                     },
                 });
             }
-            ui.label(RichText::new(&n.what).size(t.small).color(t.dim));
+            ui.label(
+                RichText::new(crate::words::plain(&n.what))
+                    .size(t.small)
+                    .color(t.dim),
+            );
         });
     }
     if let Some(index) = index {
@@ -466,7 +470,11 @@ fn proposals_of(
                         },
                     });
                 }
-                ui.label(RichText::new(&ty.why).size(t.small).color(t.dim));
+                ui.label(
+                    RichText::new(crate::words::plain(&ty.why))
+                        .size(t.small)
+                        .color(t.dim),
+                );
             });
         }
     }
@@ -506,7 +514,7 @@ fn judged(
         });
     }
     ui.label(
-        RichText::new("judgements in names/, saved with a save")
+        RichText::new("your judgements, saved with a save")
             .size(t.small)
             .color(t.dim),
     );
@@ -571,24 +579,29 @@ pub(crate) fn shape(ui: &mut Ui, t: &Theme, l: &Layout, refused: Option<&str>) -
     }
     for c in &l.candidates {
         ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("Bind to {}", c.structure)).clicked() {
+            if ui
+                .button(format!("Use {} for this argument", c.structure))
+                .clicked()
+            {
                 edit = Some(Edit::BindStructure {
                     layout: l.key.clone(),
                     rank: c.rank,
                 });
             }
             ui.label(
-                RichText::new(c.evidence.join(" · "))
+                RichText::new(crate::words::plain(&c.evidence.join(" · ")))
                     .size(t.small)
                     .color(t.dim),
             );
             for x in &c.contradictions {
-                chip(ui, t, x, Tone::Red, None);
+                chip(ui, t, &crate::words::plain(x), Tone::Red, None);
             }
         });
     }
     if let Some(why) = refused {
-        ui.add(egui::Label::new(RichText::new(format!("× {why}")).color(t.red)).wrap());
+        crate::blocks::Refused::new(why)
+            .note(crate::words::NOTHING_CHANGED)
+            .show(ui);
     }
     edit
 }
@@ -668,9 +681,12 @@ pub(crate) fn api_table(
         .collect();
     FieldTable {
         kind: TableKind::Api,
-        name: l.name.clone().unwrap_or_else(|| l.key.clone()),
+        name: l.name.clone().unwrap_or_else(|| {
+            let key = crate::words::layout_key(&l.key).unwrap_or_else(|| l.key.clone());
+            format!("{key} · no name yet")
+        }),
         size: total,
-        saved: "names/ → the headers".into(),
+        saved: format!("names/{}.yaml", l.key.split(':').next().unwrap_or_default()),
         rows,
         faults: Vec::new(),
         refusal,
@@ -716,13 +732,13 @@ impl RangesView {
             "ranges",
             |ui| {
                 list_head(ui, t, "MODULE STATE", "internal · not in headers");
-                chip(ui, t, "annotations/ · this image only", Tone::Neutral, None);
+                chip(ui, t, "for reading only", Tone::Neutral, None);
                 match &ranges {
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
                     Ok(list) if list.is_empty() => {
-                        ui.label(RichText::new("no candidate ranges (ABI-152)").color(t.dim));
+                        ui.label(RichText::new("no candidate ranges").color(t.dim));
                     }
                     Ok(list) => {
                         for r in list {
@@ -764,7 +780,7 @@ impl RangesView {
                             egui::Label::new(
                                 RichText::new(
                                     "⚠ a range a function hands out through its arguments is API too: \
-                                     its step binds it to the names/ structure, so one memory has one name",
+                                     its step makes it the header's structure, so one memory has one name",
                                 )
                                 .size(t.small)
                                 .color(t.faint),
@@ -779,7 +795,7 @@ impl RangesView {
                     ui.label(RichText::new("select a range").color(t.dim));
                 }
                 Some(Err(r)) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 Some(Ok(list)) => {
                     if self.steps.list(ui, t, list) {
@@ -816,7 +832,7 @@ impl RangesView {
             |ui| match &steps {
                 Some(Ok(list)) => accesses(ui, t, list),
                 Some(Err(r)) => {
-                    ui.label(RichText::new(r.to_string()).color(t.red));
+                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                 }
                 None => {
                     ui.label(RichText::new("select a range").color(t.dim));
@@ -943,7 +959,7 @@ fn range_form(
         }
     }
     ui.label(
-        RichText::new("or reshape the candidate range (it stays measured, untouched):")
+        RichText::new("or reshape the candidate range (what is measured stays as it is):")
             .size(t.small)
             .color(t.faint),
     );
@@ -1065,7 +1081,7 @@ fn field_form(
         }
     }
     if ui
-        .button("Name it as a scalar")
+        .button("Name as one value")
         .on_hover_text(format!(
             "{} alone, {size} byte(s): one value",
             hex(start + offset)
@@ -1130,12 +1146,7 @@ fn split(
 
 /// The accesses of the range by address, as its field steps hold them.
 fn accesses(ui: &mut Ui, t: &Theme, list: &StepList) {
-    list_head(
-        ui,
-        t,
-        "accesses",
-        "measured, from the instruction stream (ABI-152)",
-    );
+    list_head(ui, t, "accesses", "measured, from the instruction stream");
     let fields: Vec<&StepItem> = list
         .steps
         .iter()
@@ -1153,13 +1164,17 @@ fn accesses(ui: &mut Ui, t: &Theme, list: &StepList) {
                 ui.label(
                     RichText::new(s.size.map_or("—".into(), |n| format!("{n} B"))).color(t.dim),
                 );
-                ui.label(RichText::new(&s.why).size(t.small).color(t.soft));
+                ui.label(
+                    RichText::new(crate::words::plain(&s.why))
+                        .size(t.small)
+                        .color(t.soft),
+                );
                 ui.end_row();
             }
         });
     ui.add_space(6.0);
     ui.label(
-        RichText::new("named in annotations/ · this image only, never a header")
+        RichText::new("named for reading only, never in a header")
             .size(t.small)
             .color(t.faint),
     );

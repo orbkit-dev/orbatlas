@@ -126,7 +126,7 @@ fn a_passed_function_is_followed_and_back_returns() {
     );
     let mut h = open();
     menu_of(&mut h, at);
-    for item in ["Follow it", "Name it", "Copy"] {
+    for item in ["Follow it", "Name…", "Copy"] {
         assert!(
             h.query_all_by_role_and_label(Role::Button, item)
                 .next()

@@ -54,6 +54,9 @@ pub struct GlobalDialog {
     pub edit_structure: Option<String>,
 }
 
+/// The dialog's title (section 3: Name it is Name…).
+pub const NAME_TITLE: &str = "Name…";
+
 /// The words of the dialog's button that opens the Structures view at the structure laid there.
 pub const EDIT_THE_STRUCTURE: &str = "Edit the structure";
 
@@ -85,13 +88,17 @@ fn refused(ui: &mut Ui, t: &Theme, r: &Option<Refusal>, of: Option<&str>) {
                 ]
                 .contains(&f.as_str()) =>
         {
-            r.to_string()
+            crate::words::refusal(r)
         }
         Refusal::Refused { .. } => return,
-        other if of.is_none() => other.to_string(),
+        other if of.is_none() => crate::words::refusal(other),
         _ => return,
     };
-    ui.label(RichText::new(format!("× {why}")).size(t.small).color(t.red));
+    let _ = t;
+    crate::blocks::Refused::new(&crate::words::plain(&why))
+        .precise(&crate::words::precise(&why))
+        .note(crate::words::NOTHING_CHANGED)
+        .show(ui);
 }
 
 fn run(atlas: &mut dyn Atlas, against: Revision, edit: Edit) -> Result<String, Refusal> {
@@ -217,14 +224,14 @@ impl GlobalDialog {
     ) -> Outcome {
         let p = self.proposal.clone();
         let about = match &p.object {
-            Some(_) => format!("{:#x} · names/, by its NID", p.address),
-            None => format!("{:#x} · annotations/, this image only", p.address),
+            Some(_) => format!("{:#x} · goes to the header, by its NID", p.address),
+            None => format!("{:#x} · for reading only", p.address),
         };
         let r = dialog(
             ctx,
             t,
             Id::new("global-name-it"),
-            "Name it",
+            NAME_TITLE,
             &about,
             580.0,
             |ui| {
@@ -233,7 +240,7 @@ impl GlobalDialog {
                         .size
                         .map_or_else(|| "no size given".into(), |s| format!("{s} bytes"));
                     ui.label(
-                        RichText::new(format!("{} · {size}", o.from))
+                        RichText::new(format!("{} · {size}", crate::words::plain(&o.from)))
                             .size(t.small)
                             .color(t.soft),
                     );
@@ -312,7 +319,7 @@ impl GlobalDialog {
                                 RichText::new(if p.instance.is_some() {
                                     "one is laid here"
                                 } else {
-                                    "annotations/ has no structure yet"
+                                    "nothing for reading has a structure yet"
                                 })
                                 .size(t.small)
                                 .color(t.dim),
@@ -390,7 +397,12 @@ impl GlobalDialog {
                 }
                 ui.vertical(|ui| {
                     ui.add(
-                        egui::Label::new(RichText::new(&n.fact).size(t.small).color(t.soft)).wrap(),
+                        egui::Label::new(
+                            RichText::new(crate::words::plain(&n.fact))
+                                .size(t.small)
+                                .color(t.soft),
+                        )
+                        .wrap(),
                     );
                     ui.label(RichText::new(writes(&n.edit)).size(t.small).color(t.dim));
                 });
@@ -426,7 +438,7 @@ impl GlobalDialog {
         let p = &self.proposal;
         let said = match (&p.structure, p.candidate) {
             (Some(s), _) => format!("the structure {s} a person laid there"),
-            (None, Some(_)) => "inferred from the accesses around it (ABI-152's candidate range): \
+            (None, Some(_)) => "inferred from the accesses around it (the candidate range): \
                                 a proposal, change it as you read it"
                 .to_string(),
             (None, None) => "the address alone: no candidate range holds it".to_string(),
@@ -714,16 +726,16 @@ impl GlobalDialog {
 fn writes(edit: &Edit) -> String {
     match edit {
         Edit::GlobalScalar { at, size, .. } => {
-            format!("takes it as a single variable, {size} bytes at {at:#x}, in annotations/")
+            format!("takes it as a single variable, {size} bytes at {at:#x}, for reading only")
         }
         Edit::GlobalField { at, offset, .. } => {
             format!("takes it as the field +{offset} of the structure at {at:#x}")
         }
         Edit::Global { at, size, .. } => format!(
-            "takes it as a structure over [{at:#x}, {:#x}), in annotations/",
+            "takes it as a structure over [{at:#x}, {:#x}), for reading only",
             at + size
         ),
-        Edit::Object { nid, .. } => format!("takes it in names/, by its NID {nid}"),
+        Edit::Object { nid, .. } => format!("takes it for the header, by its NID {nid}"),
         Edit::GlobalInstance {
             at,
             structure,
@@ -735,7 +747,7 @@ fn writes(edit: &Edit) -> String {
             } else {
                 format!("an instance of {structure}")
             };
-            format!("takes it as {array} at {at:#x}, in annotations/")
+            format!("takes it as {array} at {at:#x}, for reading only")
         }
         _ => String::new(),
     }

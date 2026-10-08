@@ -128,10 +128,7 @@ impl SplitView {
             Ok(p) => format!("Split {}", p.variable),
             Err(_) => "Split".into(),
         };
-        let about = format!(
-            "{} · annotations/, this image only",
-            words(&self.local.storage)
-        );
+        let about = format!("{} · for reading only", words(&self.local.storage));
         // The rows scroll within most of the screen; the source and Apply stay under them.
         let rows = (ctx.content_rect().height() * 0.6 - 160.0).max(120.0);
         let r = window(
@@ -149,7 +146,7 @@ impl SplitView {
                         return Done::None;
                     }
                     Err(r) => {
-                        ui.label(RichText::new(r.to_string()).color(t.red));
+                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                         return Done::None;
                     }
                 };
@@ -162,7 +159,10 @@ impl SplitView {
                     source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 }
                 if let Some(r) = &self.refusal {
-                    ui.label(RichText::new(format!("× {r}")).size(t.small).color(t.red));
+                    crate::blocks::Refused::new(&crate::words::refusal(r))
+                        .precise(&crate::words::refusal_precise(r))
+                        .note(crate::words::NOTHING_CHANGED)
+                        .show(ui);
                 }
                 let apply =
                     egui::Button::new(RichText::new("Apply the split").color(t.bg).strong())
@@ -187,9 +187,13 @@ impl SplitView {
     fn rows(&mut self, ui: &mut Ui, t: &Theme, p: &SplitPanel) {
         let small = |s: String| RichText::new(s).size(t.small).color(t.soft);
         if let Some(why) = &p.why {
-            ui.label(RichText::new(why).size(t.small).color(t.amber));
+            ui.label(
+                RichText::new(crate::words::plain(why))
+                    .size(t.small)
+                    .color(t.amber),
+            );
         }
-        ui.add(egui::Label::new(small(p.follows.clone())).wrap());
+        ui.add(egui::Label::new(small(crate::words::plain(&p.follows))).wrap());
         // Definitions, grouped by their key: decomp joins those of one key.
         let mut keys: Vec<String> = Vec::new();
         for d in &p.definitions {
