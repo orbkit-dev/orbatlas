@@ -6,6 +6,20 @@
 
 use super::*;
 
+/// Why a spelling with `restrict` is not sized, and how to spell it, where it has one: empty
+/// otherwise. FreeBSD 11's pages spell `struct stat * restrict`; names/ never does
+/// ([`atlas_shared::types::without_restrict`]).
+pub fn restrict_hint(spelling: &str) -> String {
+    if !atlas_shared::types::spells_restrict(spelling) {
+        return String::new();
+    }
+    format!(
+        ". `restrict` is C99's and no C++ keyword, and the headers are included from C++ too: \
+         spell it {:?}, the pointer passed the same",
+        atlas_shared::types::without_restrict(spelling)
+    )
+}
+
 /// Type name → measured size, for the structures this file binds, so a parameter typed with a
 /// structure by value can be sized.
 pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> BTreeMap<String, u64> {
@@ -361,7 +375,8 @@ pub(super) fn check_params(
                 format!(
                     "{spelling:?} is not a type this tool can size, so it cannot be checked against \
                      the measured width. Spell it as a pointer, a standard type, or a structure \
-                     this file declares"
+                     this file declares{}",
+                    restrict_hint(spelling)
                 ),
             );
             continue;

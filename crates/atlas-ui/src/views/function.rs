@@ -582,7 +582,18 @@ impl FunctionView {
                     });
                 }
                 if s.conflict {
-                    ui.label(RichText::new("another names it otherwise").color(t.amber));
+                    // The other names, so the warning says what it is about.
+                    let others: Vec<&str> = fill
+                        .suggestions
+                        .iter()
+                        .filter(|o| o.name != s.name)
+                        .map(|o| o.name.as_str())
+                        .collect();
+                    let words = match others.is_empty() {
+                        true => "another names it otherwise".to_string(),
+                        false => format!("another names it otherwise: {}", others.join(", ")),
+                    };
+                    ui.label(RichText::new(words).color(t.amber));
                 }
             });
         }

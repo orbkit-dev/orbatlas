@@ -90,6 +90,51 @@ pub fn without_qualifiers(spelling: &str) -> String {
     out
 }
 
+/// The words that spell C99's `restrict`, and the compilers' spellings of it.
+const RESTRICT: &[&str] = &["restrict", "__restrict", "__restrict__"];
+
+/// Whether `spelling` says `restrict` as a whole word: `struct stat * restrict`, FreeBSD 11's pages'.
+pub fn spells_restrict(spelling: &str) -> bool {
+    words(spelling).any(|w| RESTRICT.contains(&w))
+}
+
+/// `spelling` with `restrict` left out, as a names file spells it: `struct stat * restrict` is
+/// `struct stat *`. ⚠ `restrict` qualifies the pointer and not what it points at, so the argument
+/// is passed the same; it is C99's and no C++ keyword, and the generated headers are included from
+/// C++ too, so names/ never spells it. Runs of whitespace are one space, none at either end.
+pub fn without_restrict(spelling: &str) -> String {
+    if !spells_restrict(spelling) {
+        return spelling.to_string();
+    }
+    let mut out = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        if RESTRICT.contains(&word.as_str()) {
+            out.push(' ');
+        } else {
+            out.push_str(word);
+        }
+        word.clear();
+    };
+    for c in spelling.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    collapse(&out)
+}
+
+/// The identifier words of a spelling, in order.
+fn words(spelling: &str) -> impl Iterator<Item = &str> {
+    spelling
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+}
+
 /// `base[count]`, when that is what `text` is: the base an identifier possibly with spaces.
 pub fn array(text: &str) -> Option<(&str, u64)> {
     let open = text.strip_suffix(']')?.rfind('[')?;
@@ -152,6 +197,25 @@ mod tests {
         structures.insert("struct timespec".to_string(), 16);
         assert_eq!(Some(32), type_size("struct timespec[2]", &structures));
         assert_eq!(None, size(&format!("uint16_t[{}]", u64::MAX)));
+    }
+
+    /// `restrict` is left out where it is a whole word, the pointer kept: what a take writes.
+    #[test]
+    fn restrict_is_left_out_of_a_spelling() {
+        assert_eq!("struct stat *", without_restrict("struct stat * restrict"));
+        assert_eq!("const char *", without_restrict("const char *restrict"));
+        assert_eq!("char *", without_restrict("char * __restrict"));
+        assert!(spells_restrict("struct stat * restrict"));
+    }
+
+    /// The control: a spelling with no `restrict`, or with it inside a longer word, is kept as it
+    /// is, and is not said to spell it.
+    #[test]
+    fn control_a_spelling_without_restrict_is_kept() {
+        assert_eq!("struct stat *", without_restrict("struct stat *"));
+        assert_eq!("restricted_t *", without_restrict("restricted_t *"));
+        assert!(!spells_restrict("restricted_t *"));
+        assert!(!spells_restrict("struct stat *"));
     }
 
     #[test]

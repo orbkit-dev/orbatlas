@@ -320,7 +320,10 @@ pub fn not_exact(
             )),
             None => out.push((
                 "unknown-type",
-                format!("parameter {i} is {spelling:?}, which this tool cannot size"),
+                format!(
+                    "parameter {i} is {spelling:?}, which this tool cannot size{}",
+                    restrict_hint(spelling)
+                ),
             )),
         }
     }

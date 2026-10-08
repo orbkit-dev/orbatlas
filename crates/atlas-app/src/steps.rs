@@ -433,6 +433,21 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     for p in positions.iter().flatten() {
         keys.insert((Kind::Param, Some(*p as usize)));
     }
+    // The first parameter whose type the check cannot size, and the integer register it would
+    // take: from it on, no parameter has a place (integer_positions).
+    let unsized_at = params
+        .iter()
+        .position(|p| names::passing(p["type"].as_str().unwrap_or(""), &sizes).is_none())
+        .map(|k| {
+            let before = params[..k]
+                .iter()
+                .filter(|p| {
+                    names::passing(p["type"].as_str().unwrap_or(""), &sizes)
+                        == Some(names::Passing::Integer)
+                })
+                .count();
+            (k, before)
+        });
     let of = FunctionSteps {
         session,
         nid,
@@ -440,6 +455,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
         names_entry,
         params,
         positions: &positions,
+        unsized_at,
         name: &name,
         known: known.as_deref(),
         linked,
@@ -470,6 +486,9 @@ struct FunctionSteps<'a> {
     params: &'a [Value],
     /// Each parameter's integer position, as [`names::integer_positions`] counts them.
     positions: &'a [Option<u64>],
+    /// The first parameter whose type the check cannot size, by its index in the list, and the
+    /// integer register it would take.
+    unsized_at: Option<(usize, usize)>,
     name: &'a str,
     known: Option<&'a str>,
     linked: bool,
@@ -648,7 +667,29 @@ impl FunctionSteps<'_> {
                         (Some(n), None) => format!("{n}: no type"),
                         (None, None) => "not declared".to_string(),
                     },
-                    None => "not declared".to_string(),
+                    // Declared, but after a type the check cannot size: not placed, and why,
+                    // never "not declared" of a parameter the list holds.
+                    None => match (self.unsized_at, position) {
+                        (Some((k, at)), Some(p)) if at <= p => {
+                            let q = &self.params[k];
+                            let ty = q["type"]
+                                .as_str()
+                                .filter(|t| !t.trim().is_empty())
+                                .unwrap_or("no type");
+                            match (at == p, q["name"].as_str()) {
+                                (true, Some(n)) => {
+                                    format!("{n}: {ty}, a type this tool cannot size: no place")
+                                }
+                                (true, None) => {
+                                    format!("unnamed: {ty}, a type this tool cannot size: no place")
+                                }
+                                (false, _) => format!(
+                                    "not placed: parameter {k}'s type {ty:?} cannot be sized"
+                                ),
+                            }
+                        }
+                        _ => "not declared".to_string(),
+                    },
                 };
                 from_elements(open, person_open, has_person, text, can(kind, has_person))
             }

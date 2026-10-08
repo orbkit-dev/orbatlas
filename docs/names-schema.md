@@ -55,6 +55,16 @@ function pointer's parameters, and as a FreeBSD typedef whose chain reaches it (
 |---|---|
 | `wide-char-type` | a type spells `wchar_t`, or a typedef whose chain reaches it |
 
+## No restrict
+
+C99's `restrict` qualifies a pointer, not what it points at, so the argument is passed the same
+with it or without it; it is no C++ keyword, and the headers are included from C++ too. names/
+never spells it. A parameter taken from a FreeBSD page that spells it (FreeBSD 11's stat(2),
+`struct stat * restrict sb`) is written without it (`struct stat *`), its note says so, and a take
+leaves out the `restrict` of a type it keeps. A type spelled with it by hand is `unknown-type`,
+the message saying how to spell it. A take whose type the check cannot size at all is refused,
+with why, rather than leave the argument with no place in the list.
+
 ## A chosen arity's parameter list (ATL-54, decision-15)
 
 ps4-abi decision-39 lets a function entry carry `arity: {value: N, sources: [...]}`, the integer

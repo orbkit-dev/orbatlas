@@ -594,6 +594,32 @@ fn test_a_type_this_tool_cannot_size_is_refused_rather_than_waved_through() {
     reject(&doc, "unknown-type", &measured(), None);
 }
 
+/// A type spelled with C99's `restrict` (FreeBSD 11's pages spell `struct stat * restrict`) is
+/// refused as the check cannot size it, with how names/ spells it instead.
+#[test]
+fn test_a_type_spelled_with_restrict_is_refused_with_its_spelling_without() {
+    let mut doc = real_names();
+    function(&mut doc, "sceImeParamInit")["params"][0]["type"] = json!("SceImeParam * restrict");
+    let faults = check(&doc, &measured());
+    let fault = faults
+        .iter()
+        .find(|f| f.code == "unknown-type")
+        .unwrap_or_else(|| panic!("{faults:#?}"));
+    assert!(
+        fault.message.contains("spell it \"SceImeParam *\""),
+        "{}",
+        fault.message
+    );
+    // Control: a type the check cannot size for another reason says nothing of `restrict`.
+    function(&mut doc, "sceImeParamInit")["params"][0]["type"] =
+        json!("SceImeParamNothingDeclares");
+    let faults = check(&doc, &measured());
+    assert!(faults
+        .iter()
+        .filter(|f| f.code == "unknown-type")
+        .all(|f| !f.message.contains("restrict")));
+}
+
 /// The control for the rule above: a type is not unknown merely because it is not standard.
 #[test]
 fn test_a_structure_declared_in_this_file_can_size_a_by_value_parameter() {

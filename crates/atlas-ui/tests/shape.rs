@@ -132,6 +132,34 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
     );
 }
 
+/// Two suggestions that name one argument differently each say which other name they conflict
+/// with, so the warning says what it is about (as sceKernelStat's sb and ub).
+#[test]
+fn a_conflicting_suggestion_names_the_other() {
+    // Control: tiny's one suggestion conflicts with nothing.
+    let h = step_of(tiny(), takes_path(), "arg 0");
+    assert!(has_button(&h, "Take path · const char *"));
+    assert!(!has(&h, "another names it otherwise: other"));
+    let mut r = tiny();
+    for (at, fill) in &mut r.function_views.fill_ins {
+        let Ok(fill) = fill else { continue };
+        if at.function == takes_path() && !fill.suggestions.is_empty() {
+            let mut other = fill.suggestions[0].clone();
+            other.rank = 2;
+            other.name = "other".into();
+            other.ty = None;
+            fill.suggestions.push(other);
+            for x in &mut fill.suggestions {
+                x.conflict = true;
+            }
+        }
+    }
+    let h = step_of(r, takes_path(), "arg 0");
+    assert!(has_button(&h, "Take other"));
+    assert!(has(&h, "another names it otherwise: other"));
+    assert!(has(&h, "another names it otherwise: path"));
+}
+
 /// ATL-37: sceTinyPassesSecond is not named, so its arg 1's Fill in offers no Take a refusal
 /// would answer, and says why. A refusal still stays beside the button: offered by an answer from
 /// before (its flow put back here), the take is refused and nothing changes.

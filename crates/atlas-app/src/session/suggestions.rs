@@ -42,12 +42,19 @@ impl Session {
             let commit = label.rsplit(' ').next().unwrap_or("");
             let page_source = json!({"for": ["name", "type"], "kind": "freebsd", "commit": commit,
                                      "at": format!("{}:{}", proto.page, proto.line)});
+            // names/ never spells `restrict` (atlas_shared::types::without_restrict): the page's
+            // type is taken without it, and the note says so.
+            let ty = atlas_shared::types::without_restrict(&p.ty);
+            let described = match ty == p.ty {
+                true => described,
+                false => format!("{described}, its `restrict` left out (no C++ keyword; the pointer is passed the same)"),
+            };
             add(
                 name,
                 Backing {
                     origin: Origin::FreeBsdPage,
                     what: label.clone(),
-                    ty: Some(p.ty.clone()),
+                    ty: Some(ty),
                     cited: crate::cite::cite(&page_source, trees),
                     source: page_source,
                     note: Some(described),
@@ -61,7 +68,7 @@ impl Session {
                 Backing {
                     origin,
                     what: origin.label().to_string(),
-                    ty: p.ty.clone(),
+                    ty: p.ty.as_deref().map(atlas_shared::types::without_restrict),
                     cited: crate::cite::cite(&p.source(), trees),
                     source: p.source(),
                     note: None,
@@ -182,6 +189,17 @@ impl Session {
         });
         self.set_param(nid, i, Part::Name, &s.name)?;
         if let (true, Some(ty)) = (typed, &s.ty) {
+            // A type the check cannot size leaves the argument with no place in the list, the
+            // list one integer argument short of the measurement: refused, with why, so the take
+            // is not applied in silence and refused at the save.
+            let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
+            if names::passing(ty, &sizes).is_none() {
+                return refuse(format!(
+                    "{} gives arg {i} the type {ty:?}, which this tool cannot size: taken, the \
+                     argument would have no place in the list. Set its type by hand",
+                    s.name
+                ));
+            }
             self.set_param(nid, i, Part::Type, ty)?;
         }
         let notes: Vec<String> = s.backing.iter().filter_map(|b| b.note.clone()).collect();
@@ -191,6 +209,14 @@ impl Session {
             .and_then(|p| p.get_mut(i))
             .and_then(Value::as_object_mut)
             .ok_or_else(|| Refusal("no such parameter".into()))?;
+        // A type kept from before, spelled with `restrict` (an earlier take's, a page's), is
+        // spelled as names/ spells it, its sources kept: the same type, passed the same.
+        if let Some(ty) = param.get("type").and_then(Value::as_str) {
+            let plain = atlas_shared::types::without_restrict(ty);
+            if plain != ty {
+                param.insert("type".into(), json!(plain));
+            }
+        }
         // set_param dropped the old name's and type's sources; every origin's is written beside
         // the others, not in place of them.
         if let Some(list) = param
@@ -363,10 +389,14 @@ impl Session {
         let whole = Whole {
             from,
             returns: ret,
+            // names/ never spells `restrict` (atlas_shared::types::without_restrict).
             params: proto
                 .params
                 .iter()
-                .map(|p| (p.name.clone(), p.ty.clone(), source.clone()))
+                .map(|p| {
+                    let ty = atlas_shared::types::without_restrict(&p.ty);
+                    (p.name.clone(), ty, source.clone())
+                })
                 .collect(),
         };
         Ok((whole, why))
