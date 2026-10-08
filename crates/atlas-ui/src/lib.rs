@@ -1,8 +1,10 @@
 //! The egui front end: components, views and the dockable layout. Talks to atlas-api only.
 #![forbid(unsafe_code)]
 
+pub mod atoms;
 pub mod cache;
 pub mod components;
+pub mod gallery;
 pub mod keys;
 pub mod quit;
 pub mod reopen;

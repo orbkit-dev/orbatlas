@@ -3,6 +3,7 @@
 //! ~/.cache/orbatlas-spike; a test that finds it missing fails and says how to make it.
 #![allow(dead_code)]
 
+pub mod images;
 pub mod probe;
 
 use atlas_fake::Fake;

@@ -102,6 +102,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `SourceForm`, `CodeLine` / `Token`, `CallCard`, `TokenMenu`, `Dialog`, `FieldTable` (ATL-42: a
   structure's fields and gaps, edited in place, by its kind's rules). They are drawn from a
   `Theme` of tokens (colours, radii, spacing, fonts), the canvas designs' tokens.
+- **The redesign's atoms** (docs/ui/redesign.md, ATL-55.2) replace them stage by stage: modules
+  of atlas-ui, `theme::tokens` (the boards' colours, spacing and text, the two destinations, the
+  three source kinds) and `atoms` (Tag, Badge, KeyHint and HintRow, DiffLine, Button, Field with
+  its inline refusal). They take plain data and return what the person did; they name no atlas-api
+  type and write no colour of their own (tests/gallery.rs holds both). `gallery` draws each in
+  every state from hand-written view models (`cargo run -p atlas-ui --example gallery`), and its
+  snapshots (crates/atlas-ui/tests/snapshots/) are held pixel for pixel as the guide's images are.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

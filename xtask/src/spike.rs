@@ -921,6 +921,23 @@ fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Ve
             });
         }
     }
+    // ATL-40, ATL-55.2: a datum placed as an instance of a structure the code proposes for it, as
+    // `cargo xtask record` places one of tiny's (the spike's are all objects: refused or not, the
+    // answer is recorded).
+    let instance = r.code_views.globals.iter().find_map(|(at, g)| {
+        let g = g.as_ref().ok()?;
+        Some((at, g, g.structures.first()?, g.source.as_ref()?))
+    });
+    if let Some((at, g, structure, src)) = instance {
+        plans.push(plan(Edit::GlobalInstance {
+            function: at.function.clone(),
+            at: g.address,
+            structure: structure.name.clone(),
+            name: typed::INSTANCE.into(),
+            count: 1,
+            source: src.pick.clone(),
+        }));
+    }
     Ok(plans)
 }
 

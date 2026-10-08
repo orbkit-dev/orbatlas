@@ -1,4 +1,11 @@
 //! The Theme: the canvas designs' tokens (colours, radii, spacing, fonts), and what installs them.
+//!
+//! [`tokens`] is the redesign's (docs/ui/redesign.md, ATL-55.2): the atoms and the blocks draw from
+//! it alone; the views drawn from [`Theme`] move to it stage by stage.
+
+pub mod tokens;
+
+pub use tokens::{Destination, Line, Look, SourceKind, Tokens, Tone};
 
 use std::sync::Arc;
 
@@ -134,32 +141,11 @@ impl Theme {
 
     /// JetBrains Mono for every family, and the visuals of the boards.
     pub fn install(&self, ctx: &egui::Context) {
-        let mut fonts = FontDefinitions::default();
-        fonts.font_data.insert(
-            "jetbrains-mono".into(),
-            Arc::new(FontData::from_static(JETBRAINS_MONO)),
-        );
-        fonts.font_data.insert(
-            "jetbrains-mono-bold".into(),
-            Arc::new(FontData::from_static(JETBRAINS_MONO_BOLD)),
-        );
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts
-                .families
-                .entry(family)
-                .or_default()
-                .insert(0, "jetbrains-mono".into());
-        }
-        let mut b = vec!["jetbrains-mono-bold".to_string()];
-        b.extend(
-            fonts.families[&FontFamily::Monospace]
-                .iter()
-                .skip(1)
-                .cloned(),
-        );
-        fonts.families.insert(bold(), b);
-        ctx.set_fonts(fonts);
+        install_fonts(ctx);
+        self.install_style(ctx);
+    }
 
+    fn install_style(&self, ctx: &egui::Context) {
         let mut style = (*ctx.global_style()).clone();
         for (text_style, size) in [
             (egui::TextStyle::Body, self.text),
@@ -208,4 +194,33 @@ impl Theme {
 
 fn hexa(s: u32) -> Color32 {
     Color32::from_rgb((s >> 16) as u8, (s >> 8) as u8, s as u8)
+}
+
+/// JetBrains Mono, regular and bold, for every family: the one face of the boards, old and new.
+pub(crate) fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        "jetbrains-mono".into(),
+        Arc::new(FontData::from_static(JETBRAINS_MONO)),
+    );
+    fonts.font_data.insert(
+        "jetbrains-mono-bold".into(),
+        Arc::new(FontData::from_static(JETBRAINS_MONO_BOLD)),
+    );
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .insert(0, "jetbrains-mono".into());
+    }
+    let mut b = vec!["jetbrains-mono-bold".to_string()];
+    b.extend(
+        fonts.families[&FontFamily::Monospace]
+            .iter()
+            .skip(1)
+            .cloned(),
+    );
+    fonts.families.insert(bold(), b);
+    ctx.set_fonts(fonts);
 }

@@ -1381,6 +1381,11 @@ mod tests {
     fn every_kind_of_command_without_an_answer_is_a_gap() {
         let gaps = Fake::new(one_local()).gaps();
         assert!(gaps.contains(&"no answer to a save command".to_string()));
+        // ATL-55.2: a global placed as an instance of a structure is a kind of its own.
+        assert!(gaps.contains(&"no answer to a global_instance command".to_string()));
+        assert!(!Fake::tiny()
+            .gaps()
+            .contains(&"no answer to a global_instance command".to_string()));
         // Control: the kinds it records are none.
         assert!(!gaps.contains(&"no answer to a local command".to_string()));
         assert!(!gaps.contains(&"no answer to a discard command".to_string()));

@@ -860,7 +860,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 48] = [
+    pub const FAMILIES: [&'static str; 49] = [
         "function_name",
         "param",
         "returns",
@@ -881,6 +881,7 @@ impl Edit {
         "label",
         "global",
         "global_scalar",
+        "global_instance",
         "global_field",
         "restructure",
         "object",
@@ -1196,5 +1197,40 @@ mod tests {
             serde_json::json!({"kind": "hearsay", "who": "a forum"})
         )
         .is_err());
+    }
+
+    /// The families `family` names, read from its arms in this file.
+    fn families_named(source: &str) -> Vec<String> {
+        let body = source
+            .split("pub fn family(&self) -> &'static str {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n    }\n").next())
+            .expect("family's body");
+        body.lines()
+            .filter_map(|l| l.split("=> \"").nth(1))
+            .filter_map(|rest| rest.split('"').next())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// FAMILIES lists every family `family` names, once, and nothing else (ATL-55.1 found
+    /// global_instance missing, so atlas-fake never asked a recording for its answer). The
+    /// control: the arms with one taken away differ from the list.
+    #[test]
+    fn families_lists_every_family_family_names() {
+        let named = families_named(include_str!("lib.rs"));
+        assert_eq!(named.len(), Edit::FAMILIES.len(), "{named:?}");
+        let mut sorted = named.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), named.len(), "a family named twice");
+        let mut listed: Vec<String> = Edit::FAMILIES.iter().map(|f| f.to_string()).collect();
+        listed.sort();
+        assert_eq!(sorted, listed);
+        assert!(listed.contains(&"global_instance".to_string()));
+
+        let mut fewer = sorted.clone();
+        fewer.retain(|f| f != "global_instance");
+        assert_ne!(fewer, listed, "a family left out passes");
     }
 }
