@@ -178,20 +178,24 @@ fn the_c_and_the_listing_are_two_tabs() {
 fn a_call_followed_leads_to_its_function_and_back_returns() {
     let mut h = harness();
     let from = h.state().sel.function.clone();
-    // Control: there is nowhere to go back to yet.
+    // The callee's C by its own signature line: its parameter, which the caller's C does not
+    // have (its canary, compiler-inserted, folds away, ATL-24).
+    const CALLEE_PARAMETER: &str = "param_1";
+    // Control: there is nowhere to go back to yet, and the caller's C draws no such parameter.
     assert!(h.state().code.back.is_empty());
+    assert!(!has(&h, CALLEE_PARAMETER));
     open_sdk_version_menu(&mut h);
     button(&mut h, "Follow it");
     assert_eq!(h.state().sel.function, Some(sdk_version()));
-    assert!(
-        // ATL-16: its canary reads libkernel's exported __stack_chk_guard, by its name.
-        has(&h, "__stack_chk_guard"),
-        "the callee's C is not drawn"
-    );
+    assert!(has(&h, CALLEE_PARAMETER), "the callee's C is not drawn");
     shot(&mut h, "followed");
     button(&mut h, "← back to PI7jIZj4pcE");
     assert_eq!(h.state().sel.function, from);
     assert!(h.state().code.back.is_empty());
+    assert!(
+        !has(&h, CALLEE_PARAMETER),
+        "the caller's C is not drawn again"
+    );
 }
 
 #[test]
