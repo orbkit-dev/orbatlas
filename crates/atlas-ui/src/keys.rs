@@ -19,6 +19,8 @@ pub const STANDARD: &[&str] = &[
     "Shift+Cmd+Z",
     "Cmd+F",
     "Cmd+K",
+    // ATL-55.5: the queue, as the board names it (Ctrl+L, the platform's Cmd).
+    "Cmd+L",
     "Cmd+C",
     "Cmd+A",
     "Cmd+OpenBracket",

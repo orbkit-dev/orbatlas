@@ -2,7 +2,8 @@
 
 ## Structures
 
-The Structures tab, behind the C, holds every structure, in two sections that are never one:
+The Structures workspace holds every structure. Its queue column lists them, in two sections
+that are never one:
 
 - **API structures — in the headers**: the structures functions take or return through their
   arguments, named for the header (in names/) and declared in the headers. Their offsets and
@@ -19,10 +20,10 @@ table says so at its head, and where it is saved.
 
 ![TinyObject: its definition, its steps, and the Fill in of its last filler](img/structures-api.png)
 
-- On the left, under its section, is every structure an argument or a return points at, by its
+- In the queue, under its section, is every structure an argument or a return points at, by its
   function and argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it, each with
   its progress.
-- Beside it is the structure's **definition** as the header declares it now, its
+- In the material column is the structure's **definition** as the header declares it now, its
   `_Static_assert`s included, marked measured, sourced or unsourced, its **bytes**, and its field
   table, the same table as an image's structure's: each field at its measured offset and size
   (◐, neither typed), its **name** and **type** typed in place (Enter, or a click elsewhere,
@@ -30,7 +31,7 @@ table says so at its head, and where it is saved.
   **Remove**. Its sources and what the check says of it are the evidence of the row selected.
 - Below the table is what shapes it: **Add a field**, **Mark opaque**, FreeBSD's layout, and the
   named structures the argument may take (**Use TinyObject for this argument**).
-- Its **steps**: the structure's name, its **size** (from a measurement: nothing typed settles
+- In the result column are its **steps**: the structure's name, its **size** (from a measurement: nothing typed settles
   it), each run of bytes no access reaches (a **filler**), each **field**, and **ready**. **Fill
   in** for the step shown: a filler is split where an access begins or ends (**Split at +16**),
   merged into the filler beside it (**Merge into filler**). Proposals have their own Take.
@@ -44,8 +45,8 @@ A structure of the image is a type: any number of globals are instances of it, e
 name ([Globals](globals.md)). Its head says its name, its size and where it is saved, and holds
 **size of the structure (bytes)**, typed in place (Enter, or a click elsewhere, sets it).
 
-Under it are two columns (one under the other where the tab is narrow). On the left is the field
-table, one row for each field and for each **gap**, a run of bytes no field names:
+Under it are two columns (one under the other where the column is narrow). On the left is the
+field table, one row for each field and for each **gap**, a run of bytes no field names:
 
 - a field: **offset** · **size** · **name** · **type** · **⋯**. The name and the type are typed in
   place; an array is its type with its count, `int [11]`. The size follows the type: any pointer
@@ -82,19 +83,17 @@ Under the table are the structure's **instances**. A field is the structure's, s
 has it, and decomp is told the structure once: one change, and the C of every instance follows.
 
 **Edit structure** on a type's card ([The code](code.md#the-cards)), or **Edit the structure** in
-Name… ([Globals](globals.md)), opens the Structures tab at the structure.
+Name… ([Globals](globals.md)), opens the Structures workspace at the structure.
 
 ## Module state
 
-The Module state tab, behind Functions on the left, holds the module's own data: ranges of the
+The Module state workspace holds the module's own data: ranges of the
 image's writable memory that its functions read and write. They are named for reading only (in
 annotations/, for this image), and never reach a header.
 
 ![The range 0x10024 .. 0x1002c: handed out by a function, so it is API too](img/module-state.png)
 
-(The left column is dragged wider here. The tab is narrow in the default layout.)
-
-- On the left is each range, with how many addresses and functions reach it, marked **API** or
+- In the queue column is each range, with how many addresses and functions reach it, marked **API** or
   **internal**. A range that a function hands out through its arguments or its return is API too:
   its **handed out** step makes it the header's structure, so one piece of memory has one name.
 - Next to it are the range's **accesses**, as measured from the instruction stream: each field's

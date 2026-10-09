@@ -14,6 +14,7 @@ use atlas_api::{Atlas, Command, Edit, FunctionId, ListQuery, Refusal, Revision, 
 use atlas_fake::Fake;
 use atlas_ui::cache::{answered, Cached, Views};
 use atlas_ui::{AtlasUi, Tab, UPDATING};
+use egui_kittest::kittest::Queryable;
 use support::probe::Probe;
 use support::{harness_of, has};
 
@@ -89,6 +90,16 @@ fn after_an_edit_every_view_shows_what_it_showed_marked_updating_never_loading()
     edit(&mut h);
     h.run_steps(1);
     assert!(has(&h, UPDATING), "no view says it is updating");
+    // ATL-55.5: in the corner of the column it is said of, inside it.
+    let inside = |h: &egui_kittest::Harness<'_, AtlasUi>| {
+        h.query_all_by_label(UPDATING).all(|n| {
+            Tab::ALL
+                .into_iter()
+                .filter_map(|t| h.state().tab_rect(t))
+                .any(|r| r.contains_rect(n.rect()))
+        })
+    };
+    assert!(inside(&h), "updating… is drawn outside its column");
     assert!(!has(&h, "Loading…"), "a view went blank after the edit");
     let start = Instant::now();
     while has(&h, UPDATING) && start.elapsed() < Duration::from_secs(60) {

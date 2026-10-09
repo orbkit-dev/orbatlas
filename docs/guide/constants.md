@@ -1,6 +1,6 @@
 # Constants
 
-The Constants tab, behind the C, lists the arguments that callers pass constants to, and the
+The Constants workspace lists, in its queue column, the arguments that callers pass constants to, and the
 **families of names** that name those values (a set of constants, as the data calls it). A family
 whose names apply to an argument makes the C read the constant by its name
 ([The code](code.md#how-constants-and-globals-read)), and makes the header declare the argument

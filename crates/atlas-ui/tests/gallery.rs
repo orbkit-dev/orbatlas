@@ -196,6 +196,23 @@ fn every_atom_is_found_by_its_words() {
                 "✓ Matches everything you entered",
             ][..],
         ),
+        (
+            "shell",
+            &[
+                "Functions",
+                "Module state",
+                "libSceTiny · PS4 11.00",
+                "all saved",
+                "1 unsaved edit",
+                "Save",
+                "Ctrl+K: anything else",
+                "Show the function list",
+                "Hide the function list",
+                "libSceTiny · 3 your move",
+                "evidence for this step",
+                "a panel that edits",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -549,10 +566,11 @@ fn a_refused_card_says_what_holds_and_offers_its_fixes() {
 
 // ---- what the redesign's modules may name.
 
-/// The redesign's modules: the atoms, the blocks (ATL-55.3), the gallery and the theme's tokens.
+/// The redesign's modules: the atoms, the blocks (ATL-55.3; the Shell, ATL-55.5), the gallery, the
+/// theme's tokens and the workspaces the shell lays out (ATL-55.5).
 fn redesign_sources() -> Vec<(PathBuf, String)> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = vec![src.join("theme/tokens.rs")];
+    let mut files = vec![src.join("theme/tokens.rs"), src.join("workspace.rs")];
     for dir in ["atoms", "blocks", "gallery"] {
         let mut more: Vec<PathBuf> = std::fs::read_dir(src.join(dir))
             .unwrap_or_else(|e| panic!("src/{dir}: {e}"))
@@ -601,6 +619,13 @@ fn forbidden(path: &Path, text: &str) -> Vec<String> {
 fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
     let sources = redesign_sources();
     assert!(sources.len() >= 8, "{} files", sources.len());
+    // ATL-55.5: the shell and its workspaces are held to it.
+    for held in ["blocks/shell.rs", "workspace.rs"] {
+        assert!(
+            sources.iter().any(|(p, _)| p.ends_with(held)),
+            "{held} is not held"
+        );
+    }
     let found: Vec<String> = sources
         .iter()
         .flat_map(|(p, text)| forbidden(p, text))
@@ -614,4 +639,14 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         1
     );
     assert!(forbidden(Path::new("src/theme/tokens.rs"), "bg: hex(0x10161d),").is_empty());
+    // The shell is held as the atoms are: a colour of its own, or an atlas-api type, is found.
+    let shell = Path::new("src/blocks/shell.rs");
+    assert_eq!(
+        forbidden(shell, "p.rect_filled(r, 0.0, Color32::from_rgb(9, 9, 9));").len(),
+        1
+    );
+    assert_eq!(
+        forbidden(shell, "pub fn show(self, f: &atlas_api::FunctionId)").len(),
+        1
+    );
 }

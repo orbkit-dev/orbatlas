@@ -27,7 +27,7 @@ fn tiny() -> Recording {
 
 fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![tab]);
+    app.show_tab(tab);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
     if tab == Tab::Structures {
@@ -121,7 +121,7 @@ fn a_structure_is_marked_unsure_and_a_layout_none_is_bound_to_is_refused() {
     assert!(layout(&h, BOUND).unsure);
     // Control: a layout no structure is bound to is refused, and nothing changes.
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
-    app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
+    app.show_tab(Tab::Structures);
     app.sel.layout = Some("libSceTiny:MJ0kZzetO8g:arg0".into());
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);

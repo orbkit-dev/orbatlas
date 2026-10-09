@@ -29,7 +29,7 @@ fn at(root: &str) -> Recording {
 
 fn window(r: Recording) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.show_tab(Tab::Project);
     app.projects = Some(Box::new(FakeProjects::new(vec![at("tiny"), at("other")])));
     let mut h = harness_of(app);
     h.run_steps(2);
@@ -87,9 +87,11 @@ fn close(h: &mut Harness<'_, AtlasUi>) -> Vec<ViewportCommand> {
     sent
 }
 
+/// The button `label` drawn last: the dialog's, over the page (ATL-55.5: the top bar has a Save
+/// of its own).
 fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_role_and_label(Role::Button, label)
-        .next()
+        .last()
         .unwrap_or_else(|| panic!("no button {label:?}"))
         .click();
     h.run_steps(3);
@@ -144,7 +146,9 @@ fn closing_with_an_edit_asks_and_cancel_keeps_the_window_and_the_edit() {
     assert!(has(&h, &format!("libSceTiny · {n} edit(s)")));
     for b in ["Don't Save", "Cancel", "Save"] {
         assert!(
-            h.query_by_role_and_label(Role::Button, b).is_some(),
+            h.query_all_by_role_and_label(Role::Button, b)
+                .next()
+                .is_some(),
             "no {b}"
         );
     }
@@ -195,7 +199,7 @@ fn save_saves_then_closes() {
     edit(&mut h);
     close(&mut h);
     h.query_all_by_role_and_label(Role::Button, "Save")
-        .next()
+        .last()
         .expect("Save")
         .click();
     h.step();
@@ -349,7 +353,7 @@ fn closing_right_after_an_edit_over_a_slow_project_asks() {
     use std::time::{Duration, Instant};
     let (probe, _) = support::probe::Probe::new(Fake::new(tiny()), Duration::from_millis(300));
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
-    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.show_tab(Tab::Project);
     let mut h = harness_of(app);
     let start = Instant::now();
     while !unsaved_now(&h).is_some_and(|u| u.is_empty()) {

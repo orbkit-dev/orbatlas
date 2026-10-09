@@ -61,13 +61,13 @@ pub const FENCES: &[(&str, &[&str])] = &[
         &["atlas-app", "atlas-decomp", "atlas-measure"],
     ),
     ("atlas-probe", &["atlas-image", "atlas-measure"]),
-    // decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted).
+    // decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted);
+    // decision-16: atlas-project's left out, no edge of the graph used it.
     (
         "atlas-testkit",
         &[
             "xtask",
             "atlas-app",
-            "atlas-project",
             "atlas-measure",
             "atlas-choices",
             "atlas-decomp",
@@ -117,24 +117,23 @@ pub const FENCES: &[(&str, &[&str])] = &[
             "atlas-image",
         ],
     ),
+    // egui and eframe outside atlas-ui and orbatlas, and the egui crates between them;
+    // decision-16: egui_dock left, and the allowances no edge of the graph used.
     (
         "egui",
         &[
             "atlas-ui",
             "orbatlas",
             "eframe",
-            "egui-wgpu",
             "egui-winit",
             "egui_commonmark",
             "egui_commonmark_backend",
-            "egui_dock",
             "egui_extras",
             "egui_glow",
             "egui_kittest",
         ],
     ),
-    ("eframe", &["atlas-ui", "orbatlas", "egui_kittest"]),
-    ("egui_dock", &["atlas-ui"]),
+    ("eframe", &["atlas-ui"]),
     ("egui_commonmark", &["atlas-ui"]),
     (
         "egui_extras",
@@ -143,7 +142,7 @@ pub const FENCES: &[(&str, &[&str])] = &[
     ("egui_kittest", &["atlas-ui"]),
     ("egui-winit", &["eframe"]),
     ("egui_glow", &["eframe"]),
-    ("egui-wgpu", &["eframe", "egui_kittest"]),
+    ("egui-wgpu", &["egui_kittest"]),
     ("egui_commonmark_backend", &["egui_commonmark"]),
 ];
 

@@ -180,10 +180,9 @@ fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str, name: &str) {
     assert!(h.state().code.menu_open(), "no menu on {token}");
     click(h, "Name this function…");
     assert!(has(h, "Name this function"), "no dialog");
-    h.get_by_role_and_label(Role::TextInput, "name").click();
+    support::input(h, "name").click();
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, "name")
-        .type_text(name);
+    support::input(h, "name").type_text(name);
     h.run_steps(3);
     h.query_all_by_role_and_label(Role::Button, "Apply")
         .next()
@@ -333,10 +332,9 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
         right_click(h, "fn_600");
         click(h, "Name…");
         assert!(has(h, "Name this function"), "no dialog");
-        h.get_by_role_and_label(Role::TextInput, "name").click();
+        support::input(h, "name").click();
         h.run_steps(1);
-        h.get_by_role_and_label(Role::TextInput, "name")
-            .type_text(text);
+        support::input(h, "name").type_text(text);
         h.run_steps(2);
         h.query_all_by_role_and_label(Role::Button, "Code I read")
             .next()
@@ -344,10 +342,9 @@ fn over_the_tiny_recording_fn_600_is_named_with_code_i_read() {
             .click();
         h.run_steps(2);
         // The address asked typed: the start named, as the form offers it.
-        h.get_by_role_and_label(Role::TextInput, "address").click();
+        support::input(h, "address").click();
         h.run_steps(1);
-        h.get_by_role_and_label(Role::TextInput, "address")
-            .type_text("0x600");
+        support::input(h, "address").type_text("0x600");
         h.run_steps(2);
         h.query_all_by_role_and_label(Role::Button, "Apply")
             .next()

@@ -1,7 +1,7 @@
 //! ATL-33: the user's guide's screenshots (docs/guide/img/), each made here by egui_kittest over
-//! atlas-fake's recordings of the synthetic project (tiny.c: no code of Sony's), in the default
-//! layout (ATL-32), at the window's default size. `cargo xtask screenshots` writes them; every
-//! other run holds the committed images to what the tests draw, pixel for pixel. A page that shows
+//! atlas-fake's recordings of the synthetic project (tiny.c: no code of Sony's), in the shell's
+//! fixed columns (ATL-55.5), at the window's default size. `cargo xtask screenshots` writes them;
+//! every other run holds the committed images to what the tests draw, pixel for pixel. A page that shows
 //! an image nobody makes, an image no page shows, and a guide whose text names a NID, an address
 //! or an sce function tiny's recordings do not hold all fail. Every check with its control.
 
@@ -103,7 +103,7 @@ fn token(function: &FunctionId, text: &str, pick: impl Fn(&Subject) -> bool) -> 
 
 // ---- the window and what a person does in it.
 
-/// The window over `fake` in the default layout, `function` selected.
+/// The window over `fake` in Functions, `function` selected.
 fn window(fake: Fake, function: Option<FunctionId>) -> H {
     let mut app = AtlasUi::new(Box::new(fake));
     if let Some(f) = function {
@@ -204,15 +204,6 @@ fn scroll(h: &mut H, tab: Tab, points: f32) {
     h.run_steps(4);
 }
 
-/// The left column dragged wider, as a person drags its separator: the layout stays the default.
-fn widen_left(h: &mut H, fraction: f32) {
-    let tree = h.state_mut().dock.main_surface_mut();
-    if let egui_dock::Node::Horizontal(split) = &mut tree[egui_dock::NodeIndex::root()] {
-        split.fraction = fraction;
-    }
-    h.run_steps(4);
-}
-
 /// The token selected and its menu opened, as Enter opens it.
 fn menu_of(h: &mut H, at: TokenAt) {
     h.state_mut().sel.token = Some(at);
@@ -237,6 +228,16 @@ fn type_into(h: &mut H, field: &str, text: &str) {
 
 fn s_window() -> H {
     window(tiny(), Some(named("sceTinyTakesPath")))
+}
+
+/// ATL-55.5: the function list opened by its round button, the evidence folded away for it.
+fn s_functions_queue() -> H {
+    let mut h = s_window();
+    button(
+        &mut h,
+        &atlas_ui::blocks::shell::show_label("function list"),
+    );
+    h
 }
 
 fn s_project() -> H {
@@ -492,20 +493,6 @@ fn s_structures_api() -> H {
     h
 }
 
-/// The centre given most of the window, as a person drags its edges: the left column narrower,
-/// the right one too.
-fn widen_centre(h: &mut H) {
-    let tree = h.state_mut().dock.main_surface_mut();
-    let mut first = true;
-    for node in tree.iter_mut() {
-        if let egui_dock::Node::Horizontal(split) = node {
-            split.fraction = if first { 0.14 } else { 0.86 };
-            first = false;
-        }
-    }
-    h.run_steps(4);
-}
-
 /// ATL-42, ATL-44: this image's TinyPair, its second field removed, the gap selected, and a field
 /// being added there typed `int`: its size from the type.
 fn s_structures_image() -> H {
@@ -513,7 +500,6 @@ fn s_structures_image() -> H {
     // As a type card's Edit structure opens it.
     h.state_mut().sel.edit_image_structure("TinyPair");
     h.run_steps(4);
-    widen_centre(&mut h);
     button(&mut h, "actions +0x8");
     button(&mut h, "Remove +0x8");
     button(&mut h, "Add a field at +0x8");
@@ -525,7 +511,6 @@ fn s_structures_image() -> H {
 fn s_module_state() -> H {
     let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
     show(&mut h, Tab::ModuleState);
-    widen_left(&mut h, 0.5);
     click(&mut h, "0x10024 .. 0x1002c");
     h
 }
@@ -600,6 +585,7 @@ type Make = fn() -> H;
 /// Every screenshot: its file's name under docs/guide/img/, and how it is made.
 const SHOTS: &[(&str, Make)] = &[
     ("window", s_window),
+    ("functions-queue", s_functions_queue),
     ("palette", s_palette),
     ("project", s_project),
     ("functions-set", s_functions_set),

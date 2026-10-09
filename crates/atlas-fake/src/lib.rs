@@ -477,6 +477,22 @@ impl Fake {
         }
         self.recording.function_views.apply(edit);
         self.recording.structures.apply(edit);
+        // ATL-55.5: a function judged ready is in the ready group of its steps' head, as the
+        // queue reads it; judged ready no longer, it is back among those in progress.
+        if let Edit::Ready { function, ready } = edit {
+            for s in self
+                .recording
+                .steps
+                .iter_mut()
+                .filter(|s| s.function == *function)
+            {
+                if *ready {
+                    s.group = "ready".into();
+                } else if s.group == "ready" {
+                    s.group = "in_progress".into();
+                }
+            }
+        }
         self.took(edit);
         self.result_after(edit);
     }

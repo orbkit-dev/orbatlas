@@ -60,12 +60,11 @@ fn open_customize(h: &mut Harness<'_, AtlasUi>, local: &str) {
 
 /// The name field emptied and `name` typed, as a person does it.
 fn type_name(h: &mut Harness<'_, AtlasUi>, name: &str) {
-    h.get_by_role_and_label(Role::TextInput, "name").click();
+    support::input(h, "name").click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, "name")
-        .type_text(name);
+    support::input(h, "name").type_text(name);
     h.run_steps(2);
 }
 
@@ -120,7 +119,7 @@ fn control_a_refused_apply_stays_open_with_the_refusal_under_its_field() {
     assert!(has(&h, &why), "the refusal is not shown");
     // Under the name: below the name field and above the type's.
     let refusal = h.get_by_label(&why).rect();
-    let name = h.get_by_role_and_label(Role::TextInput, "name").rect();
+    let name = support::input(&h, "name").rect();
     let array = h.get_by_label("array of").rect();
     assert!(
         refusal.top() >= name.bottom() && refusal.bottom() <= array.top(),
@@ -163,9 +162,7 @@ fn an_apply_against_a_revision_gone_is_stale_and_the_form_is_read_again() {
     assert!(has(&h, &stale), "the dialog does not say it is stale");
     // Read again at the revision now: the same Apply goes through, with what was typed kept.
     assert_eq!(
-        h.get_by_role_and_label(Role::TextInput, "name")
-            .value()
-            .as_deref(),
+        support::input(&h, "name").value().as_deref(),
         Some(edit.name.as_str())
     );
     apply(&mut h);

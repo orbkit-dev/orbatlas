@@ -61,7 +61,7 @@ disagreement does not stop the window opening. It shows as a **note** under the 
 digest's note offers Regenerate ([Jobs](jobs.md)). **hide the notes** puts the notes away.
 
 **File > Open a project…** and **File > New project…** open another project, or make one, from the
-[Project](project.md) tab. The project you leave asks about unsaved edits first
+[Project](project.md) workspace. The project you leave asks about unsaved edits first
 ([Saving and quitting](saving.md)).
 
 ## The store
@@ -80,7 +80,7 @@ cargo run --release -p atlas-cli -- store list | verify | path
 ```
 
 In the window, **Store > Add firmware…** and **Store > Add title…** do the same as `add-firmware`
-and `add-callers`, with their progress and Cancel ([Jobs](jobs.md)). The [Project](project.md) tab
+and `add-callers`, with their progress and Cancel ([Jobs](jobs.md)). [Project](project.md)
 shows the store's contents, and you can point the window at another store from there.
 [project-file.md](../project-file.md#the-store) gives the store's layout and the rules of each
 command.

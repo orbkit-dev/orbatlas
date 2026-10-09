@@ -16,7 +16,6 @@ use atlas_fake::Fake;
 use atlas_ui::views::make_set::READING;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
-use egui_dock::DockState;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::probe::Probe;
@@ -29,13 +28,13 @@ struct Slow {
     asked: Arc<AtomicUsize>,
 }
 
-/// `fake` behind the probe, asked on the worker, `dock` shown, `first` selected; `queue` off for
+/// `fake` behind the probe, asked on the worker, `tabs` shown, `first` selected; `queue` off for
 /// a control.
-fn slow(fake: Fake, dock: Option<DockState<Tab>>, first: FunctionId, queue: bool) -> Slow {
+fn slow(fake: Fake, tabs: Option<Vec<Tab>>, first: FunctionId, queue: bool) -> Slow {
     let (probe, asked) = Probe::new(fake, SLOW);
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
-    if let Some(dock) = dock {
-        app.dock = dock;
+    for t in tabs.iter().flatten().rev() {
+        app.show_tab(*t);
     }
     app.sel.function = Some(first);
     app.code.queue = queue;
@@ -186,12 +185,7 @@ const MAKE_AND_BIND: &str = "Make, its names applying to the type clockid_t";
 fn make_set(early: bool) -> Slow {
     let fake = Fake::tiny();
     let first = fake.recording().arg_values[0].function.clone();
-    let mut s = slow(
-        fake,
-        Some(DockState::new(vec![Tab::Constants])),
-        first,
-        true,
-    );
+    let mut s = slow(fake, Some(vec![Tab::Constants]), first, true);
     s.h.state_mut().constants.dialog.early = early;
     s.button(CLOCK);
     s.quiet();

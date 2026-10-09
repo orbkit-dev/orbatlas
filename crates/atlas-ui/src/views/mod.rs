@@ -1,4 +1,4 @@
-//! The views, each a dockable tab.
+//! The views, each drawn in a column of its workspace (ATL-55.5, [`crate::workspace`]).
 
 pub mod annotate;
 pub mod code;

@@ -11,7 +11,6 @@ use atlas_api::FunctionId;
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
-use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{harness_sized, has};
@@ -43,10 +42,8 @@ fn named(name: &str) -> FunctionId {
 /// The steps beside the evidence, `name` chosen, over tiny's recording.
 fn harness(name: &str) -> H {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    let mut dock = DockState::new(vec![Tab::Steps]);
-    dock.main_surface_mut()
-        .split_right(NodeIndex::root(), 0.62, vec![Tab::Evidence]);
-    app.dock = dock;
+    app.show_tab(Tab::Evidence);
+    app.show_tab(Tab::Steps);
     app.sel.function = Some(named(name));
     let mut h = harness_sized(app, TALL);
     h.run_steps(4);
@@ -56,10 +53,8 @@ fn harness(name: &str) -> H {
 /// The C beside the steps, `name` chosen.
 fn with_code(name: &str) -> H {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    let mut dock = DockState::new(vec![Tab::Code]);
-    dock.main_surface_mut()
-        .split_right(NodeIndex::root(), 0.5, vec![Tab::Steps]);
-    app.dock = dock;
+    app.show_tab(Tab::Steps);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(named(name));
     let mut h = harness_sized(app, TALL);
     h.run_steps(4);

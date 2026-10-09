@@ -88,10 +88,18 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 
 ## The front end (atlas-ui, egui)
 
-- **Views in containers.** Every view is a dockable tab of egui_dock: functions, code (listing /
-  C), steps, evidence, manual, FreeBSD's page, header (docs/preview.md), structures, module state,
-  constants, project. The user arranges them, and the arrangement is saved per viewer. orbatlas
-  ships a **default layout** (ATL-32, `atlas_ui::default_layout`): a suggestion, not a constraint.
+- **Views in fixed columns** (ATL-55.5, decision-16, docs/ui/redesign.md 4). The `Shell` block
+  draws one top bar (orbatlas, the workspaces, the context line of what is looked at, the unsaved
+  edits, Save, the palette's key) and, under it, the workspace's columns: the **queue** (folded
+  to a 52-point rail while an item is worked on, opened by its button, ⌘L, or by itself once the
+  item is ready), the **material**, the **result** and the **evidence** of the current step; the
+  queue and the evidence never show together, and a panel that edits (Rename or retype, Name it,
+  Split, Name this function, FreeBSD's page) is drawn in the evidence's place, never as a modal
+  window. `atlas_ui::workspace` says which view is which column of which workspace (Functions,
+  Structures, Constants, Module state, Project, Header, Review); a view is drawn in the rect its
+  column was laid out at, and the views whose own list, subject and steps were three panels
+  (Structures, Constants, Module state) draw them into the queue, the material and the result.
+  Nothing of the layout is saved. egui_dock, its saved layouts and Reset the layout are gone.
 - **Selection is shared.** Choosing a function, a structure or a set in any view makes it the
   current subject, and every view shows its side of that subject. No view reaches into another.
 - **No keyboard-only features.** Everything is reachable with the mouse: a menu bar, context
@@ -120,7 +128,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   code (`function_block`, `manuals::page`, with the preview's FreeBSD pages), and the after-preview
   is `Atlas::preview_edit`: the command's own requests run over the session and the session, its
   revision and the caches put back, so nothing of the trial is kept. The steps a viewer skips are
-  the viewer's, kept with the layout.
+  the viewer's, kept with the app's settings. ATL-55.5's: `Shell`, held to the same rules (no
+  atlas-api type, no colour of its own), with a gallery section of its states.
 - **Words** (ATL-55.3, `atlas_ui::words`): the vocabulary of docs/ui/redesign.md section 3 in one
   place. atlas-api carries ids (a list group, a step's kind and position, what a declaration rests
   on, a menu item's action, an edit, a library's tally) and atlas-ui words them; the backend's free
@@ -141,7 +150,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
 - **Front end:** egui_kittest drives atlas-ui over atlas-fake by accessibility labels (right click
   a token, Esc, the menu is gone). Every check has a control that fails when what it tests is
   taken away. atlas-ui's tests/guide.rs draws the user's guide's screenshots over tiny's
-  recordings in the default layout; `cargo xtask screenshots` writes them into docs/guide/img/,
+  recordings in the shell's columns; `cargo xtask screenshots` writes them into docs/guide/img/,
   and every other run holds the committed images to what it draws, pixel for pixel (ATL-33).
 - **orbdata's gate**, not orbatlas's: that the data reproduces from the store with the pinned
   orbatlas.

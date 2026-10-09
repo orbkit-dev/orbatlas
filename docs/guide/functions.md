@@ -1,14 +1,15 @@
 # The functions list
 
-The Functions tab, on the left, lists one library's functions. Click a row to select that function
-for every other view.
+The function list is Functions' queue, the left column. Click a row to select that function for
+every other view; the list then folds to its rail while you work on it. Its round button, or **⌘L**,
+opens it again, and it opens by itself once the function is ready.
 
-![The functions list beside the C](img/window.png)
+![The function list open beside the C and the result](img/functions-queue.png)
 
 At the top:
 
 - **library**: the library shown. Picking another library opens it, just as Open in the
-  [Project](project.md) tab does.
+  [Project](project.md) does. The list stays open over the library's first function.
 - **view**: `all`, `sce` (the functions with a known `sce` name), `named`, `no name yet`,
   `conflicts` (the functions whose names entry conflicts with the measurement), or `not exported`
   (the functions the image does not export, below).
@@ -37,7 +38,7 @@ in brackets shows where a FreeBSD page could give the whole prototype: `[F <page
 prototype can be copied as it is, `[F → <function>]` for a function that forwards to another, and
 `[FreeBSD]` when a page agrees but cannot be copied whole. Click a group's title to fold it.
 
-When a set is picked, from here or from the [Project](project.md) tab, the list shows only the set's
+When a set is picked, from here or from [Project](project.md), the list shows only the set's
 functions, and its header names the set:
 
 ![The list narrowed to the set tiny](img/functions-set.png)

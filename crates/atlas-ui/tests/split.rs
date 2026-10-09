@@ -1,6 +1,6 @@
-//! ATL-45, the split panel, over atlas-fake's recording of atlas-app over tiny.c, a window since
-//! ATL-49: a click on a local opens nothing, the token menu's Split… (and the palette's) opens the
-//! window, Esc and its ✕ close it; in it a register's definitions each with its uses, a stack
+//! ATL-45, the split panel, over atlas-fake's recording of atlas-app over tiny.c, in the evidence
+//! column's place since ATL-55.5: a click on a local opens nothing, the token menu's Split… (and
+//! the palette's) opens it, Esc and its ✕ close it; in it a register's definitions each with its uses, a stack
 //! slot's ranges each with its span and inferred type; naming them and Apply is one edit, one undo
 //! step; Split here marks the value's row, and is refused for a slot whose address is taken,
 //! pointing to the union way. Every check is paired with a control.
@@ -84,7 +84,7 @@ fn token_of(function: &FunctionId, storage: &Storage) -> TokenAt {
 
 fn open(function: &FunctionId) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(function.clone());
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);
@@ -128,10 +128,9 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
 }
 
 fn type_in(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
+    support::input(h, field).click();
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
+    support::input(h, field).type_text(text);
     h.run_steps(2);
 }
 
@@ -405,21 +404,32 @@ fn the_palette_command_opens_the_split_window_on_the_local_selected() {
     assert!(has(&h, &title), "the palette's Split… opened no window");
 }
 
-/// ATL-49: the window is moved by its title row; the control: a press and release there without
-/// a move leaves it where it was.
+/// ATL-55.5: the split is a panel in the evidence column's place, no window: its title is drawn
+/// there and a drag on it moves nothing; its ✕ puts it away. The control: before it opens, no
+/// panel is drawn and the evidence is.
 #[test]
-fn the_split_window_moves_by_its_title() {
+fn the_split_panel_stands_in_the_evidence_column() {
     let g = f("sceTinySplitsRegister");
     let p = panel(&g);
     let title = format!("Split {}", p.variable);
     let mut h = open(&g);
+    assert!(
+        h.state().panel_rect().is_none(),
+        "a panel before any opened"
+    );
     split_window(&mut h, token_of(&g, &p.local.storage));
+    let place = support::panel(&h);
     let at = |h: &Harness<'_, AtlasUi>| h.get_by_label(&title).rect().min;
     let start = at(&h);
-    // A press and release at the title, no move between: the control.
+    assert!(
+        place.contains(start),
+        "the title is not in the panel's place"
+    );
+    assert!(
+        !h.state().shown(atlas_ui::Tab::Evidence),
+        "the evidence beside the panel"
+    );
     let grab = start + egui::vec2(6.0, 4.0);
-    support::press_at(&mut h, grab);
-    assert_eq!(start, at(&h), "a press alone moved it");
     h.hover_at(grab);
     h.event(egui::Event::PointerButton {
         pos: grab,
@@ -439,10 +449,12 @@ fn the_split_window_moves_by_its_title() {
         modifiers: egui::Modifiers::default(),
     });
     h.run_steps(3);
-    let moved = at(&h) - start;
-    assert!(
-        moved.x > 60.0 && moved.y > 40.0,
-        "the window did not follow its title: {moved:?}"
-    );
-    assert!(has(&h, &title), "dragging closed it");
+    assert_eq!(start, at(&h), "the panel moved with its title");
+    h.query_all_by_role_and_label(Role::Button, "✕")
+        .last()
+        .expect("the panel's ✕")
+        .click();
+    h.run_steps(3);
+    assert!(!has(&h, &title), "✕ left the panel");
+    assert!(h.state().panel_rect().is_none());
 }

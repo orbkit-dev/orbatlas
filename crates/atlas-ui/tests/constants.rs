@@ -38,7 +38,7 @@ fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
 fn open_sized(r: Recording, tab: Tab, size: (f32, f32)) -> Harness<'static, AtlasUi> {
     let function = takes_mode(&r);
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![tab]);
+    app.show_tab(tab);
     app.sel.function = Some(function);
     let mut h = harness_sized(app, size);
     h.run_steps(2);
@@ -501,7 +501,7 @@ fn the_kind_is_chosen_and_a_set_removed_only_when_confirmed() {
 fn an_argument_s_values_row_shows_its_set_and_opens_it() {
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
     app.sel.function = Some(takes_mode(&tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Steps, Tab::Constants]);
+    app.show_tab(Tab::Steps);
     let mut h = harness_sized(app, (1440.0, 1900.0));
     // In the argument's own step, and not in another.
     click(&mut h, "step name");
@@ -522,7 +522,7 @@ fn an_argument_s_values_row_shows_its_set_and_opens_it() {
     assert!(has(&h, "CLOCK_REALTIME"), "the set did not open");
     // Control: a function with no argument values draws no row.
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
-    app.dock = egui_dock::DockState::new(vec![Tab::Steps]);
+    app.show_tab(Tab::Steps);
     let h = harness_of(app);
     assert!(!has(&h, "argument 1 values"));
 }
@@ -547,7 +547,7 @@ fn an_argument_with_no_set_binds_one_of_those_proposed() {
     );
     // Control: with none proposed, it says so and offers none.
     r.arg_values[0].proposals.clear();
-    let mut h = open(r, Tab::Steps);
+    let mut h = open_sized(r, Tab::Steps, (1440.0, 1900.0));
     click(&mut h, "step argument 1");
     assert!(has(&h, "no family of names yet: make one for it"));
     assert!(!has_button(&h, "Apply clockid — covers 1 of 2"));

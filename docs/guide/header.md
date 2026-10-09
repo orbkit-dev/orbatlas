@@ -1,8 +1,8 @@
 # The header and the live preview
 
-## The Header tab
+## Header
 
-**View > Header** opens the Header tab beside the C. It shows the headers of the selected
+**Header**, in the top bar (also **View > Header**), opens the Header workspace. It shows the headers of the selected
 function's library as `atlas-cli generate` would write them now, your unsaved edits included.
 Nothing is written to disk.
 

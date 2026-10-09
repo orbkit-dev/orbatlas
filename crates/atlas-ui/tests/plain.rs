@@ -54,7 +54,9 @@ impl Found {
 /// The window over `r` showing `tabs` alone, `function` selected.
 fn window(r: &Recording, tabs: Vec<Tab>, function: Option<FunctionId>) -> H {
     let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
-    app.dock = egui_dock::DockState::new(tabs);
+    for t in tabs.iter().rev() {
+        app.show_tab(*t);
+    }
     if let Some(f) = function {
         app.sel.function = Some(f);
     }
@@ -121,11 +123,8 @@ fn walk(r: &Recording) -> Found {
         let name = &f.function;
         // ATL-55.4: the steps beside their evidence, so each step's evidence is scanned with it.
         let mut h = window(r, vec![Tab::Steps], Some(f.clone()));
-        h.state_mut().dock.main_surface_mut().split_right(
-            egui_dock::NodeIndex::root(),
-            0.6,
-            vec![Tab::Evidence],
-        );
+        h.state_mut().show_tab(Tab::Evidence);
+        h.state_mut().show_tab(Tab::Steps);
         h.run_steps(4);
         found.scan(&h, &m, &format!("{name}: Steps"));
         steps(&mut h, &m, &mut found, &format!("{name}: Steps"));
@@ -183,7 +182,7 @@ fn walk(r: &Recording) -> Found {
     // The functions list in each of its views.
     for view in atlas_api::ListView::ALL {
         let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
-        app.dock = egui_dock::DockState::new(vec![Tab::Functions]);
+        app.show_tab(Tab::Functions);
         app.sel.function = first.clone();
         app.functions.view = view;
         let mut h = support::harness_sized(app, SIZE);

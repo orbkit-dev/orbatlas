@@ -341,10 +341,6 @@ fn arg(args: &[String], name: &str) -> Option<String> {
         .and_then(|i| args.get(i + 1).cloned())
 }
 
-/// A layout with every view a function's edits could show visible at once: the functions, the C,
-/// the structures, the header, the constants, the manual, the steps and the evidence.
-const EVERYTHING: &str = include_str!("edit_costs_all.ron");
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let project = PathBuf::from(arg(&args, "--project").expect("--project <a scratch copy>"));
@@ -467,9 +463,10 @@ fn main() {
     );
     let mut ui = ui;
     ui.library_given = Some("libkernel".into());
+    // ATL-55.5: the columns are fixed; `all` shows as much of Functions as they hold at once, the
+    // function list open beside the C and the steps (the evidence never shows beside the list).
     let size = if layout == "all" {
-        ui.restore_layout(EVERYTHING.trim())
-            .expect("the layout reads");
+        ui.show_tab(atlas_ui::Tab::Functions);
         (2560.0, 1600.0)
     } else {
         (1440.0, 900.0)

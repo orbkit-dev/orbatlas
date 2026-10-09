@@ -13,7 +13,7 @@ pub mod type_card;
 
 pub use call_card::call_card;
 pub use code_line::{code_line, token, LineEvents, TokenLook};
-pub use dialog::{dialog, window, DialogResponse};
+pub use dialog::{dialog, panel, window, DialogResponse};
 pub use field_table::{
     field_table, AccessWords, FieldTable, TableAction, TableDraft, TableKind, TableRow, TypeSize,
 };

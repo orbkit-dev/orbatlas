@@ -17,7 +17,7 @@ use support::{harness_of, has, shot};
 
 fn over(fake: Fake) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(fake));
-    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.show_tab(Tab::Project);
     let mut h = harness_of(app);
     h.run_steps(2);
     h

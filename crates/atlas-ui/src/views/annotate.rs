@@ -12,7 +12,7 @@ use atlas_api::{
 };
 
 use super::customize::Outcome;
-use crate::components::{dialog, SourceChoice};
+use crate::components::{panel, SourceChoice};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -101,19 +101,18 @@ impl ValueDialog {
 
     pub fn ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
         let about = format!("{} · for reading only", self.value.variable);
-        let r = dialog(
-            ctx,
+        let r = panel(
+            ui,
             t,
             Id::new("name-this-value"),
             "Name this value only",
             &about,
-            480.0,
             |ui| {
                 let writes = self.value.writes.join(", ");
                 ui.label(
@@ -126,7 +125,7 @@ impl ValueDialog {
                     .size(t.small)
                     .color(t.soft),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("name").color(t.muted));
                     field(ui, "name", &mut self.name, "value-name");
                 });
@@ -134,7 +133,7 @@ impl ValueDialog {
                 self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 refused(ui, t, &self.refusal, None);
                 let mut out = Outcome::Open;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
                         .fill(t.green);
                     if ui.add(apply).clicked() {
@@ -288,7 +287,7 @@ impl LabelDialog {
 
     pub fn ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
@@ -298,13 +297,12 @@ impl LabelDialog {
             self.fill(i);
         }
         let about = format!("fn_{:x} · for reading only", self.address);
-        let r = dialog(
-            ctx,
+        let r = panel(
+            ui,
             t,
             Id::new("name-this-function"),
             "Name this function",
             &about,
-            520.0,
             |ui| {
                 let callers = match &internal {
                     Ok(i) => format!(", {} site(s) of the image call it", i.callers),
@@ -318,7 +316,7 @@ impl LabelDialog {
                     .size(t.small)
                     .color(t.soft),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("name").color(t.muted));
                     field(ui, "name", &mut self.name, "label-name");
                 });
@@ -345,13 +343,13 @@ impl LabelDialog {
                         .size(t.small)
                         .color(t.muted),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("returns").color(t.muted));
                     field(ui, "returns", &mut self.returns, "label-returns");
                 });
                 let mut remove = None;
                 for (k, (ty, name)) in self.params.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(format!("{}", k + 1)).color(t.muted));
                         ui.scope(|ui| {
                             ui.set_max_width(200.0);
@@ -397,7 +395,7 @@ impl LabelDialog {
                 refused(ui, t, &self.refusal, Some("prototype"));
                 self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
                 refused(ui, t, &self.refusal, None);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
                         .fill(t.green);
                     if ui.add(apply).clicked() {

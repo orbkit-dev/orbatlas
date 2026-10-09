@@ -11,7 +11,7 @@ use atlas_api::{
     Atlas, Command, Edit, FormFor, LocalId, Part, Refusal, Revision, SplitPanel, SplitPart, Storage,
 };
 
-use crate::components::{window, SourceChoice};
+use crate::components::{panel, SourceChoice};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -117,7 +117,7 @@ impl SplitView {
     /// its rows, the source, Apply. Esc, its ✕ and Apply close it.
     pub fn ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         rev: Revision,
@@ -130,53 +130,44 @@ impl SplitView {
         };
         let about = format!("{} · for reading only", words(&self.local.storage));
         // The rows scroll within most of the screen; the source and Apply stay under them.
-        let rows = (ctx.content_rect().height() * 0.6 - 160.0).max(120.0);
-        let r = window(
-            ctx,
-            t,
-            egui::Id::new("split-window"),
-            &title,
-            &about,
-            640.0,
-            |ui| {
-                let p = match answer {
-                    Ok(p) => p,
-                    Err(Refusal::Loading) => {
-                        ui.label(RichText::new("Loading…").color(t.dim));
-                        return Done::None;
-                    }
-                    Err(r) => {
-                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
-                        return Done::None;
-                    }
-                };
-                self.fill(&p, at);
-                egui::ScrollArea::vertical()
-                    .id_salt("split-rows")
-                    .max_height(rows)
-                    .show(ui, |ui| self.rows(ui, t, &p));
-                if let Some(source) = &mut self.source {
-                    source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+        let rows = (ui.ctx().content_rect().height() * 0.6 - 160.0).max(120.0);
+        let r = panel(ui, t, egui::Id::new("split-window"), &title, &about, |ui| {
+            let p = match answer {
+                Ok(p) => p,
+                Err(Refusal::Loading) => {
+                    ui.label(RichText::new("Loading…").color(t.dim));
+                    return Done::None;
                 }
-                if let Some(r) = &self.refusal {
-                    crate::blocks::Refused::new(&crate::words::refusal(r))
-                        .precise(&crate::words::refusal_precise(r))
-                        .note(crate::words::NOTHING_CHANGED)
-                        .show(ui);
+                Err(r) => {
+                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                    return Done::None;
                 }
-                let apply =
-                    egui::Button::new(RichText::new("Apply the split").color(t.bg).strong())
-                        .fill(t.green);
-                if ui
-                    .add(apply)
-                    .on_hover_text("every name and type of the window, in one edit")
-                    .clicked()
-                {
-                    return self.apply(atlas, &p, at);
-                }
-                Done::None
-            },
-        );
+            };
+            self.fill(&p, at);
+            egui::ScrollArea::vertical()
+                .id_salt("split-rows")
+                .max_height(rows)
+                .show(ui, |ui| self.rows(ui, t, &p));
+            if let Some(source) = &mut self.source {
+                source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+            }
+            if let Some(r) = &self.refusal {
+                crate::blocks::Refused::new(&crate::words::refusal(r))
+                    .precise(&crate::words::refusal_precise(r))
+                    .note(crate::words::NOTHING_CHANGED)
+                    .show(ui);
+            }
+            let apply = egui::Button::new(RichText::new("Apply the split").color(t.bg).strong())
+                .fill(t.green);
+            if ui
+                .add(apply)
+                .on_hover_text("every name and type of the window, in one edit")
+                .clicked()
+            {
+                return self.apply(atlas, &p, at);
+            }
+            Done::None
+        });
         if r.should_close {
             Done::Closed
         } else {
@@ -246,7 +237,7 @@ impl SplitView {
                     return;
                 }
                 let row = Row::Key(k.clone());
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("name").color(t.muted));
                     let name = self.names.entry(row.clone()).or_default();
                     let r = field(
@@ -318,7 +309,7 @@ impl SplitView {
                     ui.label(small(format!("    {:#x} {}", u.at, u.what)));
                 }
                 let row = Row::Range(r.from, r.to);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("name").color(t.muted));
                     let name = self.names.entry(row.clone()).or_default();
                     field(

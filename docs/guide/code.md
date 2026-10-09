@@ -1,14 +1,14 @@
 # The code
 
-The C tab, in the centre, shows the selected function's code. Every token in it can be selected,
-and every token has a menu.
+Functions' material column shows the selected function's code. Every token in it can be
+selected, and every token has a menu.
 
 ## The C and the assembly
 
 ![fn_ba0's C, under its summary card](img/code-summary.png)
 
-The head of the tab has **the C** and **Assembly** (also **View > The C** and
-**View > The assembly**), then **back**, then what the code is: `the decompiler's C`, the library
+The head of the column has **C**, **Assembly** and **Manual page** (also **View > The C** and
+**View > The assembly**). Under it are **back**, then what the code is: `the decompiler's C`, the library
 and the function, and a mark saying how far the function is ([The steps](steps.md)); its hover
 says what the declaration rests on. The C is the decompiler's (Ghidra's), told everything you named
 about the image, for the header and for reading only: the prototypes, the locals, the structures,
@@ -90,14 +90,14 @@ reading only, or a FreeBSD header laid out by the pinned clang). Rest on a field
 and the card shows that field: its type, offset, size and structure. Each type on a card is a link
 to its own card. A type that nothing describes says so. A structure that goes to the header, or one
 of this image's for reading only, has **Edit structure**, which opens the
-[Structures](structures.md) tab at it.
+[Structures](structures.md) workspace at it.
 
 ## Follow and Back
 
 ![After Follow it: sceTinyTakesMode, with back to pl1SObUN+Jg](img/followed.png)
 
 **Follow it**, or a click on a call, opens the callee's C and selects it in every view. The head
-of the tab then shows **← back to** the function you came from, and the path you followed. **⌘[**
+of the code then shows **← back to** the function you came from, and the path you followed. **⌘[**
 (**Go > Back**) does the same.
 
 ## A function passed by its address
@@ -123,16 +123,16 @@ keyed by its address in this image, and nothing of it reaches a header or the si
   - it writes a global a person named: `set_<global>`.
 
   Take is one edit, sourced by a reading of the image where its fact is.
-- **Token > Rename…** (**F2**, or *Rename* in the palette) opens the same dialog for the function
+- **Token > Rename…** (**F2**, or *Rename* in the palette) opens the same panel for the function
   under the selection, or for the internal function shown when nothing that can be named is
   selected.
 
-The **Name this function** dialog has:
+The **Name this function** panel, in the evidence column's place, has:
 
 - the **name**, and the Takes;
 - the **prototype**: what it **returns**, and its parameters, each a type and a name (**+
   parameter** adds one, **remove** takes one away). The measurement measures exports, so it gives
-  no upper bound of an internal function's parameters: the dialog says so, with any flows from
+  no upper bound of an internal function's parameters: the panel says so, with any flows from
   exports that reach its arguments, which give a lower bound at most;
 - the **source** of the choice.
 
@@ -145,7 +145,8 @@ card's *reached by*, the call cards and the functions list.
 
 ![Rename or retype on iVar1: its storage, its name, its type and the source](img/customize.png)
 
-**Rename or retype…** on a local opens its form:
+**Rename or retype…** on a local opens its panel where the evidence was, beside the C and the
+result (the queue folds for it):
 
 - the **storage** decomp measured;
 - the **name**;
@@ -153,19 +154,20 @@ card's *reached by*, the call cards and the functions list.
 - the **source** of the choice, and **the C after** the change, tried before it is applied.
 
 **Apply** writes the change for reading only (into annotations/, for this image). A change refused
-is said under the field it is about, and the form stays open with what you typed. Where the
+is said under the field it is about, and the panel stays open with what you typed. **Cancel**,
+**Esc** or its **✕** closes it, and the evidence comes back. Where the
 decompiler merged
 several values into one local, **Name this value only** names one of them and leaves the others.
 **Show every use** marks every line of the function that uses the local.
 
 ## Split a local
 
-![fn_da0's stack slot: its split window over the C, opened by Split…, two ranges, each its span and inferred type](img/split.png)
+![fn_da0's stack slot: its split panel beside the C, opened by Split…, two ranges, each its span and inferred type](img/split.png)
 
 Decomp often keeps two variables of the source in one local: a register reused for a second value,
 or a stack slot reused for a second purpose. **Split…** in a local's menu (or in the command
-palette, on the local selected) opens its **split window**; selecting or clicking a local opens
-nothing. The window is moved by its title, and **Esc** or its **✕** closes it. Everything in it is
+palette, on the local selected) opens its **split panel** in the evidence column's place;
+selecting or clicking a local opens nothing. **Esc** or its **✕** closes it. Everything in it is
 read from the function's instructions, never from the C's text:
 
 - a local in a **register**: each **definition**, the address of the instruction writing it and
@@ -181,7 +183,7 @@ read from the function's instructions, never from the C's text:
 
 Give each definition or range a **name** and a **type**. Definitions given one name are one
 variable; ranges given names are the boundaries you approve. **Apply the split** writes all of it,
-for reading only, in one edit, which one Undo takes back, and closes the window.
+for reading only, in one edit, which one Undo takes back, and closes the panel.
 
 How the C follows:
 
@@ -193,9 +195,9 @@ How the C follows:
   the slot's, `size_t mib_len; /* asStack_48 from … to …: display only */`; the token's menu says
   it is display only. Every line keeps its instructions.
 
-**Split here** on a value opens the split window at the definition it prints, its name field
+**Split here** on a value opens the split panel at the definition it prints, its name field
 ready. On a stack slot whose address is taken it is refused, under the token, and says why: its
-ranges are named in the split window, or a union type serves it.
+ranges are named in the split panel, or a union type serves it.
 
 ## What the compiler inserted
 

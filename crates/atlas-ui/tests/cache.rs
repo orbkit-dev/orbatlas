@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use atlas_api::Command;
 use atlas_fake::Fake;
-use atlas_ui::AtlasUi;
+use atlas_ui::{AtlasUi, Tab};
 use egui_kittest::Harness;
 use support::probe::Probe;
 use support::{harness_of, has};
@@ -89,15 +89,21 @@ fn settle(h: &mut Harness<'_, AtlasUi>, limit: Duration) -> bool {
 fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
     // What a harness takes to draw its first frames over a fake that answers at once.
     let start = Instant::now();
-    let inline = harness_of(AtlasUi::new(Box::new(Fake::tiny())));
+    // ATL-55.5: the function list open, and the manual page as the material.
+    let shown = |mut app: AtlasUi| {
+        app.show_tab(Tab::Manual);
+        app.show_tab(Tab::Functions);
+        app
+    };
+    let inline = harness_of(shown(AtlasUi::new(Box::new(Fake::tiny()))));
     let at_once = start.elapsed();
     let (probe, asked) = Probe::new(Fake::tiny(), SLOW);
     let start = Instant::now();
-    let mut h = harness_of(AtlasUi::in_background(
+    let mut h = harness_of(shown(AtlasUi::in_background(
         Box::new(probe),
         None,
         atlas_ui::cache::BUDGET,
-    ));
+    )));
     let opened = start.elapsed();
     assert!(
         opened < at_once + SLOW / 2,
@@ -153,7 +159,7 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
 fn a_library_opened_over_a_slow_project_is_shown_once_its_list_answers() {
     let (probe, _) = Probe::new(Fake::tiny(), Duration::from_millis(50));
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
-    app.dock = egui_dock::DockState::new(vec![atlas_ui::Tab::Project]);
+    app.show_tab(atlas_ui::Tab::Project);
     let mut h = harness_of(app);
     assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
     let library =

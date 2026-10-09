@@ -1,7 +1,8 @@
 # Globals
 
 A global in the C (`xRam…`, `iRam…`, or an object the image exports or imports by its NID) is
-named with **Name…** from its token menu, or with **Token > Name the global…**.
+named with **Name…** from its token menu, or with **Token > Name the global…**. Its panel opens in
+the evidence column's place, beside the C; **Cancel**, **Esc** or its **✕** closes it.
 
 ![Name… on sceTinyDeviceSize's global: device_size proposed, and what the datum is](img/name-it.png)
 
@@ -17,10 +18,10 @@ number. Once named, decomp is told the symbol and prints `&fn_ba0_once`.
 
 ## Names proposed from the code
 
-At the top of the dialog are the names proposed from what the code does with the global, each with
+At the top of the panel are the names proposed from what the code does with the global, each with
 the fact it rests on and how it would be taken. For example, `sceTinyDeviceSize returns it: its read
 at 0xcc7 reaches its return at 0xccf unchanged` proposes `device_size`. **Take device_size** names it
-in one edit and closes the dialog. The token menu offers the same Take directly. A global whose
+in one edit and closes the panel. The token menu offers the same Take directly. A global whose
 code proposes nothing gets no proposal and no Take.
 
 A global whose accesses fit a structure this image's annotations already have is proposed as **an
@@ -40,7 +41,7 @@ and its size, and the C shows `pthread_once(&dmem_init_once,dmem_init)`.
 
 ## What is it?
 
-The dialog first asks what the datum is:
+The panel first asks what the datum is:
 
 - **a single variable**: a name and a type, at its own size;
 - **a field of a structure**: a structure laid over the range around it. The range is inferred
@@ -60,7 +61,7 @@ instance is held to its own measured accesses as it is placed: a structure that 
 refused ([annotations/](../annotations-schema.md)).
 
 A structure laid at the address has **Edit the structure**, which opens the
-[Structures](structures.md) tab at it: every field and gap of it, what the gaps' accesses propose,
+[Structures](structures.md) workspace at it: every field and gap of it, what the gaps' accesses propose,
 and its instances.
 
 The measured accesses are folded under their count. Click the count to list them.
@@ -68,10 +69,10 @@ The measured accesses are folded under their count. Click the count to list them
 Where the name goes depends on what the global is:
 
 - an object the image **exports** (or imports from another library) is named for the header (in
-  names/), by its NID, and the dialog says `goes to the header, by its NID`;
+  names/), by its NID, and the panel says `goes to the header, by its NID`;
 - any other datum, an address of the image's own data, is named for reading only (in annotations/,
-  for this image), and the dialog says `for reading only`.
+  for this image), and the panel says `for reading only`.
 
 **source** is what the name rests on (by default, the code you read at the address), and **change**
 picks another source. **Apply** is one edit. A name the measurement refuses is refused under the
-field it is about, saying nothing changed, and the dialog stays open.
+field it is about, saying nothing changed, and the panel stays open.

@@ -46,6 +46,7 @@ fn image_function(atlas: &dyn Atlas, sel: &Selection, library: &str) -> Option<F
 }
 
 impl StructuresView {
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -53,6 +54,7 @@ impl StructuresView {
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
+        cols: &crate::blocks::Columns,
     ) {
         let Some(library) = library(atlas, sel) else {
             ui.label(RichText::new("no library").color(t.dim));
@@ -128,6 +130,7 @@ impl StructuresView {
             StructureKind::Api => columns(
                 ui,
                 "structures",
+                cols,
                 &mut list,
                 |ui| {
                     self_api_steps(
@@ -174,7 +177,7 @@ impl StructuresView {
                         Ok(None) | Err(_) => TypeSize::Unknown,
                     }
                 };
-                layouts::columns_two(ui, "structures", &mut list, |ui| match &table {
+                layouts::columns_two(ui, "structures", cols, &mut list, |ui| match &table {
                     None => {
                         ui.label(RichText::new("select a structure").color(t.dim));
                     }

@@ -29,7 +29,7 @@ fn at(root: &str) -> Recording {
 
 fn launcher(r: Recording, projects: Vec<Recording>) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
+    app.show_tab(Tab::Project);
     app.projects = Some(Box::new(FakeProjects::new(projects)));
     let mut h = harness_of(app);
     h.run_steps(2);
@@ -173,7 +173,7 @@ fn the_store_is_pointed_at_and_a_firmware_picked() {
 #[test]
 fn the_file_menu_opens_the_launcher_at_its_field() {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Manual, Tab::Project]);
+    app.show_tab(Tab::Manual);
     let mut h = harness_of(app);
     assert!(h
         .query_by_role_and_label(Role::TextInput, "project directory")
@@ -224,13 +224,11 @@ fn the_notes_of_opening_are_shown_in_the_window() {
     assert!(!has(&h, "hide the notes"));
 }
 
-/// ATL-14: the project view beside the functions list, over the tiny recording.
+/// ATL-14: the project view, over the tiny recording (ATL-55.5: Project's workspace; the list is
+/// Functions').
 fn beside(r: Recording) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    let mut dock = egui_dock::DockState::new(vec![Tab::Project]);
-    dock.main_surface_mut()
-        .split_left(egui_dock::NodeIndex::root(), 0.3, vec![Tab::Functions]);
-    app.dock = dock;
+    app.show_tab(Tab::Project);
     let mut h = harness_of(app);
     h.run_steps(2);
     h
@@ -337,7 +335,7 @@ fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function
 #[test]
 fn the_functions_list_opens_a_library_by_its_own_picker() {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Functions]);
+    app.show_tab(Tab::Functions);
     let mut h = harness_of(app);
     h.get_by_role_and_label(Role::ComboBox, "library").click();
     h.run_steps(2);
@@ -367,13 +365,22 @@ fn the_functions_list_opens_a_library_by_its_own_picker() {
 #[test]
 fn a_set_picked_in_the_project_filters_the_list_and_is_cleared_there() {
     let mut h = beside(tiny());
+    // The list, as Functions shows it with its queue open (ATL-55.5: not beside the project).
+    h.state_mut().show_tab(Tab::Functions);
+    h.run_steps(3);
     let all = rows(&h);
     assert!(all > 2, "{all} rows");
     assert!(!has(&h, "set tiny · 2 here"));
     assert!(h
         .query_by_role_and_label(Role::Button, "clear the set")
         .is_none());
+    h.state_mut().show_tab(Tab::Project);
+    h.run_steps(3);
     button(&mut h, "tiny");
+    assert_eq!(
+        h.state().workspace,
+        atlas_ui::workspace::Workspace::Functions
+    );
     assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
     assert!(
         has(&h, "set tiny · 2 here"),

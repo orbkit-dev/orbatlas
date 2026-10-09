@@ -64,7 +64,7 @@ fn call(passed: bool) -> impl Fn(&FunctionC, usize, &Subject) -> bool {
 
 fn open() -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(passes().function);
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);

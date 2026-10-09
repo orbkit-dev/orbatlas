@@ -32,7 +32,9 @@ fn passes_second() -> FunctionId {
 
 fn window(tabs: Vec<Tab>) -> H {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(tabs);
+    for t in tabs.iter().rev() {
+        app.show_tab(*t);
+    }
     app.sel.function = Some(passes_second());
     // Tall, so the steps' every form is drawn whole.
     let mut h = support::harness_sized(app, (1440.0, 1800.0));
@@ -214,8 +216,16 @@ fn the_strip_is_drawn_above_the_view_the_edit_was_made_from() {
         .confirmation
         .as_ref()
         .is_some_and(|c| c.tab == Tab::Steps));
-    // The control: the confirmation is the view's it was made from; shown, the code view has none.
+    // The control: the confirmation is the view's it was made from; the code view, drawn beside
+    // the steps (ATL-55.5), has none.
     h.state_mut().show_tab(Tab::Code);
     h.run_steps(4);
-    assert_eq!(strip(&h), None, "the steps' strip is drawn above the C");
+    let (at, _) = strip(&h).expect("the steps' strip");
+    let code = h.state().tab_rect(Tab::Code).expect("the C");
+    let steps = h.state().tab_rect(Tab::Steps).expect("the steps");
+    assert!(
+        !code.intersects(at),
+        "the steps' strip is drawn above the C"
+    );
+    assert!(steps.contains_rect(at), "the strip is not the steps'");
 }

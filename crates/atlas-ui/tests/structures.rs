@@ -3,8 +3,8 @@
 //! headers) and this image's structures (annotations/, a reading aid). An image's structure is its
 //! field table, its head saying the kind and where it is saved: a field removed is a gap with Make
 //! a field here, one edit and one undo step; a name typed twice is refused at its field; a type
-//! card's Edit structure and Name it's Edit the structure open the view at it; a dock saved with the
-//! Layouts tab opens with Structures. Every check is paired with a control.
+//! card's Edit structure and Name it's Edit the structure open the view at it. Every check is
+//! paired with a control.
 
 mod support;
 
@@ -13,14 +13,14 @@ use atlas_fake::{typed, Fake, Recording};
 use atlas_ui::components::field_table::{hints, SPLIT_AT, STRUCTURE_SIZE};
 use atlas_ui::components::type_card::EDIT_STRUCTURE;
 use atlas_ui::views::structures::{API_SECTION, IMAGE_SECTION};
-use atlas_ui::{default_layout, AtlasUi, StructureKind, Tab};
+use atlas_ui::{AtlasUi, StructureKind, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{harness_sized, has, shot, value_of};
 
-const SIZE: (f32, f32) = (1440.0, 1100.0);
+const SIZE: (f32, f32) = (1440.0, 1400.0);
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
@@ -28,7 +28,7 @@ fn tiny() -> Recording {
 
 fn open(r: Recording) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
+    app.show_tab(Tab::Structures);
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);
     h
@@ -194,12 +194,12 @@ fn stores_pair() -> FunctionId {
 #[test]
 fn a_type_card_s_edit_structure_opens_the_structures_view_at_it() {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(stores_pair());
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);
-    // Control: no Structures tab yet.
-    assert!(h.state().dock.find_tab(&Tab::Structures).is_none());
+    // Control: Structures not shown yet.
+    assert!(!h.state().shown(Tab::Structures));
     h.query_all_by_label(PAIR)
         .next()
         .expect("TinyPair in the C")
@@ -207,7 +207,7 @@ fn a_type_card_s_edit_structure_opens_the_structures_view_at_it() {
     h.run_steps(31);
     button(&mut h, EDIT_STRUCTURE);
     h.run_steps(3);
-    assert!(h.state().dock.find_tab(&Tab::Structures).is_some());
+    assert!(h.state().shown(Tab::Structures));
     assert_eq!(StructureKind::Image, h.state().sel.structures);
     assert_eq!(Some(PAIR), h.state().sel.image_structure.as_deref());
 }
@@ -224,7 +224,7 @@ fn name_it_s_edit_the_structure_opens_the_structures_view_at_it() {
         .expect("a global recorded");
     let dialog = |structure: Option<&str>| {
         let mut app = AtlasUi::new(Box::new(Fake::new(r.clone())));
-        app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+        app.show_tab(Tab::Code);
         app.sel.function = Some(at.function.clone());
         let mut p = p.clone();
         p.structure = structure.map(String::from);
@@ -242,23 +242,8 @@ fn name_it_s_edit_the_structure_opens_the_structures_view_at_it() {
     let mut h = dialog(Some(PAIR));
     button(&mut h, EDIT_THE_STRUCTURE);
     h.run_steps(3);
-    assert!(h.state().dock.find_tab(&Tab::Structures).is_some());
+    assert!(h.state().shown(Tab::Structures));
     assert_eq!(Some(PAIR), h.state().sel.image_structure.as_deref());
-}
-
-#[test]
-fn a_dock_saved_with_the_layouts_tab_opens_with_structures() {
-    let saved = ron::to_string(&default_layout())
-        .expect("a layout")
-        .replace("Structures", "Layouts");
-    assert!(saved.contains("Layouts"));
-    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
-    app.restore_layout(&saved).expect("an old layout reads");
-    assert!(app.dock.find_tab(&Tab::Structures).is_some());
-    // Control: a tab of no name is refused, the layout left as it was.
-    let bad = saved.replace("Layouts", "Nonsense");
-    assert!(app.restore_layout(&bad).is_err());
 }
 
 /// ATL-44: a field's size follows its type, as the check sizes it: `int` 4, `const char *` 8, shown

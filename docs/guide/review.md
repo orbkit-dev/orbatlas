@@ -25,7 +25,7 @@ its `origin`): nothing in it changes. A symbolic link, a submodule or a path tha
 directory is never written, and the review says so.
 
 The review runs as a [job](jobs.md), with its progress and **Cancel**. When it ends, the **Review**
-tab opens beside the C. **View > Review** opens it again later.
+workspace opens. **Review** in the top bar (or **View > Review**) opens it again later.
 
 ## The verdict and the checks
 

@@ -2,9 +2,11 @@
 
 ## Manual
 
-The Manual tab, at the top right, shows the selected function's manual page.
+**Manual page**, in the head of Functions' material column (beside **C** and **Assembly**), shows
+the selected function's manual page in place of the code. The result column shows the page as
+orbsdk gets it, for a documentation step ([Steps](steps.md)).
 
-![sceTinyTakesPath(3), generated from what goes to the header as it is now](img/window.png)
+![sceTinyTakesPath(3) as orbsdk gets it, in the result, beside the C](img/window.png)
 
 A page of section 3 that a generated header declares is generated as you look at it: it is the
 page `atlas-cli manuals` would write from what goes to the header (names/) as it is now, your
@@ -18,12 +20,12 @@ it. A function that no manual page is written for yet says so. Any other page is
 
 ## FreeBSD's page
 
-The FreeBSD's page tab, behind Manual, shows the FreeBSD page matched for the function, from the
-pinned FreeBSD tree. The page is a reference: nothing on it reaches a header unless you pull it
+**View > FreeBSD's page** opens the FreeBSD page matched for the function in the evidence column's
+place, from the pinned FreeBSD tree; **Back to the evidence** puts the evidence back. The page is a reference: nothing on it reaches a header unless you pull it
 there, section by section, through a step's Fill in ([Steps](steps.md)).
 
 ![FreeBSD's page matched for sceTinyTakesPath](img/freebsd.png)
 
 The head names where the page comes from: the tree, its commit and the file. A function with no
-matched page says *no FreeBSD page is matched for this function*. The [Evidence](evidence.md) tab
+matched page says *no FreeBSD page is matched for this function*. The [evidence](evidence.md)
 says whether the page agrees with the measurement.

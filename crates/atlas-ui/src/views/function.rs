@@ -68,7 +68,7 @@ pub struct FunctionView {
     pub see_also: String,
     /// An edit made from the card: once the steps after it answer, the card moves to the next step.
     advance: Option<FunctionId>,
-    /// The steps skipped for now (the viewer's own, kept with the layout).
+    /// The steps skipped for now (the viewer's own, kept with the app's settings).
     pub skipped: Skipped,
     pub refused: Option<CardRefused>,
     /// The proposal picked of several, by the step it is of.

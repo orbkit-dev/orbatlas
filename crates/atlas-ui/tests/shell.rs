@@ -1,7 +1,7 @@
 //! ATL-2.2: the shell over atlas-fake, by accessibility label: the menu bar and the command
 //! palette list every command, the standard keys reach them and no single letter does, the key map
-//! is read from a file, the default layout is restored, rearranged, saved and reset, and the status
-//! bar picks the version. Every check is paired with a control.
+//! is read from a file, every view is shown in its workspace's column (ATL-55.5), and the context
+//! line picks the firmware. Every check is paired with a control.
 
 mod support;
 
@@ -9,10 +9,11 @@ use atlas_api::{Choice, Edit, Subject, TokenAt};
 use atlas_fake::Fake;
 use atlas_ui::keys::KeyMap;
 use atlas_ui::shell::{Menu, COMMANDS};
-use atlas_ui::{default_layout, AtlasUi, Tab};
+use atlas_ui::workspace::Workspace;
+use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{fake, harness, harness_of, has, right_click, shot};
 
@@ -146,47 +147,30 @@ fn the_palette_shows_a_key_only_where_the_key_map_gives_one() {
 #[test]
 fn the_palette_finds_a_command_and_enter_runs_it() {
     let mut h = harness();
-    h.state_mut().dock = default_layout();
-    h.state_mut().dock.main_surface_mut().split_below(
-        egui_dock::NodeIndex::root(),
-        0.7,
-        vec![Tab::Steps],
-    );
-    let arranged = h.state().layout();
+    let open = h.state().queue.open;
     cmd(&mut h, Key::K);
     h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("reset");
+        .type_text("hide the queue");
     h.run_steps(2);
-    assert!(button(&h, "Reset the layout"));
+    assert!(button(&h, &row(&h, "view.queue")));
     assert!(
         !button(&h, &row(&h, "file.save")),
         "the palette did not narrow to what it finds"
     );
     press(&mut h, Key::Enter);
+    h.run_steps(2);
     assert!(!h.state().palette.open);
-    assert_eq!(
-        AtlasUi::shape(&h.state().dock),
-        AtlasUi::shape(&default_layout())
-    );
+    assert_ne!(h.state().queue.open, open, "the queue was not turned");
     // Control: Esc instead of Enter runs nothing.
     let mut h = harness();
-    h.state_mut().dock.main_surface_mut().split_below(
-        egui_dock::NodeIndex::root(),
-        0.7,
-        vec![Tab::Steps],
-    );
-    h.run_steps(2);
-    let arranged2 = AtlasUi::shape(&h.state().dock);
+    let open = h.state().queue.open;
     cmd(&mut h, Key::K);
     h.get_by_role_and_label(Role::TextInput, "command")
-        .type_text("reset");
+        .type_text("hide the queue");
     h.run_steps(2);
     press(&mut h, Key::Escape);
-    assert_eq!(AtlasUi::shape(&h.state().dock), arranged2);
-    assert_ne!(
-        AtlasUi::shape(&ron::from_str(&arranged).expect("a layout")),
-        AtlasUi::shape(&default_layout())
-    );
+    h.run_steps(2);
+    assert_eq!(h.state().queue.open, open);
 }
 
 #[test]
@@ -406,180 +390,73 @@ fn tab(h: &Harness<'_, AtlasUi>, t: Tab) -> egui::Rect {
 }
 
 #[test]
-fn the_default_layout_puts_functions_left_code_centre_manual_over_evidence_right() {
-    let h = harness();
-    let (functions, module_state, code, manual, steps, evidence) = (
-        tab(&h, Tab::Functions),
-        tab(&h, Tab::ModuleState),
+fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() {
+    // The spike's function is ready, so its queue opens by itself: folded here by a person.
+    let mut app = support::app();
+    app.show_tab(Tab::Evidence);
+    let h = harness_of(app);
+    let (code, steps, evidence) = (
         tab(&h, Tab::Code),
-        tab(&h, Tab::Manual),
         tab(&h, Tab::Steps),
         tab(&h, Tab::Evidence),
     );
-    assert!(functions.right() < code.left());
-    assert_eq!(
-        functions, module_state,
-        "Module state is not behind Functions"
-    );
-    assert!(evidence.left() > code.right() && manual.left() > code.right());
-    assert_eq!(manual, steps, "Steps is not behind Manual");
+    // The queue is folded to its rail while the function is worked on.
+    assert!(h.state().tab_rect(Tab::Functions).is_none());
+    assert!(code.left() < 100.0, "the rail is wider than its 52 points");
+    assert!(code.right() <= steps.left() && steps.right() <= evidence.left());
+    // The C under its material's head (C, Assembly, Manual page), level with the steps.
     assert!(
-        manual.top() < evidence.top(),
-        "Evidence is not under Manual"
+        code.top() > steps.top() && code.top() - steps.top() < 60.0,
+        "the C is not under its head: {code:?}, the steps {steps:?}"
     );
-    // The views are drawn in them: the C in the centre, the evidence on the right.
+    // The views are drawn in them: the C in the material, the evidence on the right.
     let c = h.get_by_label("the decompiler's C").rect();
     assert!(code.contains_rect(c));
     let e = h.get_by_label("select a token of the C").rect();
     assert!(evidence.contains_rect(e));
-    // Control: a layout without the evidence draws none.
+    // Control: with the queue open the evidence is not drawn.
     let mut app = support::app();
-    app.dock = egui_dock::DockState::new(vec![Tab::Manual, Tab::Code]);
+    app.show_tab(Tab::Functions);
     let h = harness_of(app);
+    assert!(h.state().tab_rect(Tab::Functions).is_some());
     assert!(h.state().tab_rect(Tab::Evidence).is_none());
     assert!(h.query_by_label("select a token of the C").is_none());
 }
 
 #[test]
-fn the_layout_is_rearranged_saved_restored_and_reset() {
-    let mut h = harness();
-    let default = AtlasUi::shape(&h.state().dock);
-    h.state_mut().dock.main_surface_mut().split_below(
-        egui_dock::NodeIndex::root(),
-        0.7,
-        vec![Tab::Steps],
-    );
-    let arranged = h.state().layout();
-    assert_ne!(AtlasUi::shape(&h.state().dock), default);
-    let mut second = support::app();
-    second.restore_layout(&arranged).expect("the layout reads");
-    assert_eq!(
-        second.layout(),
-        arranged,
-        "the layout saved is not restored"
-    );
-    click_button(&mut h, "View");
-    click_button(&mut h, "Reset the layout");
-    assert_eq!(
-        AtlasUi::shape(&h.state().dock),
-        AtlasUi::shape(&default_layout()),
-        "Reset did not bring the default back"
-    );
-    // Control: a restored layout that does not read leaves the one there.
-    let mut third = support::app();
-    assert!(third.restore_layout("{not a layout").is_err());
-    assert_eq!(AtlasUi::shape(&third.dock), default);
-}
-
-/// A dock, node by node: each split's kind and exact fraction, each leaf's tabs in order and the
-/// one active, by the node's index.
-fn nodes(dock: &egui_dock::DockState<Tab>) -> Vec<String> {
-    dock.main_surface()
-        .iter()
-        .enumerate()
-        .filter_map(|(i, n)| match n {
-            egui_dock::Node::Empty => None,
-            egui_dock::Node::Leaf(l) => Some(format!("{i} {:?} active {}", l.tabs, l.active.0)),
-            egui_dock::Node::Vertical(s) => Some(format!("{i} V{}", s.fraction)),
-            egui_dock::Node::Horizontal(s) => Some(format!("{i} H{}", s.fraction)),
-        })
-        .collect()
-}
-
-/// The default layout before ATL-32, for the control.
-fn old_default() -> egui_dock::DockState<Tab> {
-    let mut dock = egui_dock::DockState::new(vec![
-        Tab::Code,
-        Tab::Structures,
-        Tab::ModuleState,
-        Tab::Constants,
-        Tab::Project,
-    ]);
-    let tree = dock.main_surface_mut();
-    let [code, left] = tree.split_left(egui_dock::NodeIndex::root(), 0.2, vec![Tab::Functions]);
-    tree.split_below(left, 0.45, vec![Tab::Steps]);
-    let [_, right] = tree.split_right(code, 0.58, vec![Tab::Evidence]);
-    tree.split_below(right, 0.3, vec![Tab::Manual, Tab::Header, Tab::Freebsd]);
-    dock
-}
-
-#[test]
-fn the_default_layout_is_the_owners() {
-    let owners = vec![
-        "0 H0.212",
-        "1 [Functions, ModuleState] active 0",
-        "2 H0.576",
-        "5 [Code, Project, Structures, Constants] active 0",
-        "6 V0.635",
-        "13 [Manual, Steps, Freebsd] active 0",
-        "14 [Evidence] active 0",
-    ];
-    assert_eq!(nodes(&default_layout()), owners);
-    let h = harness();
-    assert_eq!(
-        AtlasUi::shape(&h.state().dock),
-        AtlasUi::shape(&default_layout()),
-        "the window does not open on the default"
-    );
-    // Control: the old default is not the owner's, by its nodes or its shape.
-    assert_ne!(nodes(&old_default()), owners);
-    assert_ne!(
-        AtlasUi::shape(&old_default()),
-        AtlasUi::shape(&default_layout())
-    );
-}
-
-#[test]
-fn the_view_menu_reopens_every_tab_the_layout_lacks_in_a_sensible_node() {
-    // Every tab is in the View menu.
+fn the_view_menu_shows_every_view_in_its_workspace() {
+    // Every view is in the View menu.
     for tab in Tab::ALL {
         let c = atlas_ui::shell::command(tab.command()).expect("a command");
         assert_eq!(c.menu, Menu::View, "{tab:?}");
     }
     let mut h = harness();
-    let missing: Vec<Tab> = Tab::ALL
-        .into_iter()
-        .filter(|t| default_layout().find_tab(t).is_none())
-        .collect();
-    assert_eq!(missing, vec![Tab::Header, Tab::Review]);
-    // The focus on the functions' node: the header still opens beside the C, not there.
-    let functions = h.state().dock.find_tab(&Tab::Functions).expect("functions");
-    h.state_mut()
-        .dock
-        .set_focused_node_and_surface(functions.node_path());
-    click_button(&mut h, "View");
-    let item = row(&h, Tab::Header.command());
-    click_button(&mut h, &item);
-    let header = h
-        .state()
-        .dock
-        .find_tab(&Tab::Header)
-        .expect("the header opened");
-    let code = h.state().dock.find_tab(&Tab::Code).expect("the C");
-    assert_eq!(header.node_path(), code.node_path());
-    let leaf = h.state().dock.leaf(header.node_path()).expect("a leaf");
-    assert_eq!(leaf.active, header.tab, "the header is not the one shown");
-    // A tab of the default, closed, opens again beside the tabs it shared a node with.
-    let steps = h.state().dock.find_tab(&Tab::Steps).expect("steps");
-    h.state_mut().dock.remove_tab(steps);
-    assert!(h.state().dock.find_tab(&Tab::Steps).is_none());
-    h.run_steps(2);
-    click_button(&mut h, "View");
-    let item = row(&h, Tab::Steps.command());
-    click_button(&mut h, &item);
-    let steps = h.state().dock.find_tab(&Tab::Steps).expect("steps opened");
-    let manual = h.state().dock.find_tab(&Tab::Manual).expect("the manual");
-    assert_eq!(steps.node_path(), manual.node_path());
-    // Control: in a layout without the C or the tab's mates it opens in the focused node.
-    let mut app = support::app();
-    app.dock = egui_dock::DockState::new(vec![Tab::Project]);
-    app.show_tab(Tab::Header);
-    assert_eq!(app.dock.main_surface().num_tabs(), 2);
-    assert!(app.dock.find_tab(&Tab::Header).is_some());
+    for tab in Tab::ALL {
+        click_button(&mut h, "View");
+        // The menu's item, drawn over the top bar's workspace of the same name.
+        let item = row(&h, tab.command());
+        h.query_all_by_role_and_label(Role::Button, &item)
+            .last()
+            .unwrap_or_else(|| panic!("no item {item:?}"))
+            .click();
+        h.run_steps(2);
+        assert_eq!(
+            h.state().workspace,
+            Workspace::of(tab),
+            "{tab:?} is not in its workspace"
+        );
+        assert!(h.state().shown(tab), "{tab:?} is not shown");
+        assert!(h.state().tab_rect(tab).is_some(), "{tab:?} is not drawn");
+    }
+    // Control: a view of another workspace is not drawn.
+    assert!(!h.state().shown(Tab::Code));
+    assert!(h.state().tab_rect(Tab::Code).is_none());
+    // Reset the layout is gone with the layout.
+    assert!(atlas_ui::shell::command("view.reset").is_none());
 }
 
 #[test]
-fn the_status_bar_picks_the_version() {
+fn the_context_line_picks_the_firmware_and_project_the_platform() {
     let mut r = fake().recording().clone();
     let first = r.versions[0].firmwares[0].clone();
     r.versions[0].firmwares.push(Choice {
@@ -587,40 +464,84 @@ fn the_status_bar_picks_the_version() {
         text: "9.00 (planted by the test)".into(),
     });
     let mut h = harness_of(AtlasUi::new(Box::new(Fake::new(r))));
-    let picker = h.get_by_role_and_label(Role::ComboBox, "firmware");
-    assert_eq!(picker.value().as_deref(), Some(first.text.as_str()));
-    picker.click();
+    // No picker in the footer any more.
+    for label in ["platform", "SDK", "compare", "firmware"] {
+        assert!(
+            h.query_by_role_and_label(Role::ComboBox, label).is_none(),
+            "a {label} picker outside Project"
+        );
+    }
+    let context = h
+        .query_all_by_role(Role::Button)
+        .find(|n| {
+            n.accesskit_node()
+                .label()
+                .map(|l| l.to_string())
+                .is_some_and(|l| l.contains(&format!(" {}", first.id)))
+        })
+        .and_then(|n| n.accesskit_node().label().map(|l| l.to_string()))
+        .expect("the context line names the firmware");
+    h.get_by_role_and_label(Role::Button, &context).click();
     h.run_steps(2);
     shot(&mut h, "versions");
-    h.query_all_by_label("9.00 (planted by the test)")
+    assert!(has(&h, atlas_ui::VERSIONS_TITLE), "the popover is not open");
+    // The firmware's, above the comparison's of the same words.
+    h.query_all_by_role_and_label(Role::RadioButton, "9.00 (planted by the test)")
         .next()
-        .expect("the other firmware offered")
+        .expect("the firmware offered")
         .click();
     h.run_steps(2);
     let pick = h.state().version.clone().expect("a version picked");
     assert_eq!(pick.firmware, "9.00");
     assert_eq!(pick.platform, "ps4");
-    assert_eq!(
-        h.get_by_role_and_label(Role::ComboBox, "firmware")
-            .value()
-            .as_deref(),
-        Some("9.00 (planted by the test)")
+    assert!(
+        h.query_all_by_role(Role::Button).any(|n| n
+            .accesskit_node()
+            .label()
+            .map(|l| l.to_string())
+            .is_some_and(|l| l.ends_with(" 9.00"))),
+        "the context line does not say the firmware picked"
     );
-    for label in ["platform", "SDK", "compare"] {
+    // Control: compare offers the firmwares but the one looked at.
+    let compare: Vec<String> = h
+        .query_all_by_role(Role::RadioButton)
+        .filter_map(|n| n.accesskit_node().label().map(|l| l.to_string()))
+        .collect();
+    assert_eq!(
+        compare.iter().filter(|l| l.as_str() == first.text).count(),
+        2,
+        "compare lacks the other firmware: {compare:?}"
+    );
+    assert_eq!(
+        compare
+            .iter()
+            .filter(|l| l.as_str() == "9.00 (planted by the test)")
+            .count(),
+        1,
+        "compare offers the firmware looked at: {compare:?}"
+    );
+    // Esc closes it; Open Project there shows the platform and the SDK level.
+    press(&mut h, Key::Escape);
+    assert!(!has(&h, atlas_ui::VERSIONS_TITLE));
+    let context = h
+        .query_all_by_role(Role::Button)
+        .find(|n| {
+            n.accesskit_node()
+                .label()
+                .map(|l| l.to_string())
+                .is_some_and(|l| l.ends_with(" 9.00"))
+        })
+        .and_then(|n| n.accesskit_node().label().map(|l| l.to_string()))
+        .expect("the context line");
+    h.get_by_role_and_label(Role::Button, &context).click();
+    h.run_steps(2);
+    click_button(&mut h, "Open Project");
+    h.run_steps(2);
+    assert_eq!(h.state().workspace, Workspace::Project);
+    for label in ["platform", "SDK"] {
         assert!(
             h.query_by_role_and_label(Role::ComboBox, label).is_some(),
-            "no {label} picker"
+            "no {label} picker in Project"
         );
     }
-    // Control: compare offers the firmwares but the one shown.
-    h.get_by_role_and_label(Role::ComboBox, "compare").click();
-    h.run_steps(2);
-    assert!(
-        h.query_by_label(&first.text).is_some(),
-        "compare lacks the other firmware"
-    );
-    assert!(
-        h.query_by_label("9.00 (planted by the test)").is_none(),
-        "compare offers the firmware shown"
-    );
 }

@@ -12,6 +12,7 @@
     "go.back": "Cmd+OpenBracket",
     "edit.find": "Cmd+F",
     "view.palette": "Cmd+K",
+    "view.queue": "Cmd+L",
     "go.left": "ArrowLeft",
     "go.right": "ArrowRight",
     "go.up": "ArrowUp",

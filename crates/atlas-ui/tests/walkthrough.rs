@@ -12,7 +12,6 @@ use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::has;
@@ -20,14 +19,11 @@ use support::has;
 /// Wide and tall enough that the steps, the code view and the layouts are drawn whole.
 const WIDE: (f32, f32) = (2400.0, 2200.0);
 
-/// The steps, the functions list, and the code view with the layouts behind it.
+/// The functions list open, the code view and the steps, in Functions.
 fn harness() -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    let mut dock = DockState::new(vec![Tab::Code, Tab::Structures]);
-    let tree = dock.main_surface_mut();
-    let [right, _] = tree.split_left(NodeIndex::root(), 0.55, vec![Tab::Steps]);
-    tree.split_left(right, 0.35, vec![Tab::Functions]);
-    app.dock = dock;
+    app.show_tab(Tab::Functions);
+    app.show_tab(Tab::Code);
     support::harness_sized(app, WIDE)
 }
 
@@ -183,6 +179,10 @@ fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
 /// token's menu, citing the code read at 0x55b.
 fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
     let row = listed(h, "1ZoQ5gVVHjk");
+    // ATL-55.5: the list folded while sceTinyTakesPath was named; its button opens it again.
+    if !h.state().queue.open {
+        button(h, &atlas_ui::blocks::shell::show_label("function list"));
+    }
     click(h, &row);
     let token = local_token(
         h,
@@ -219,8 +219,13 @@ fn name_the_local(h: &mut Harness<'_, AtlasUi>) {
 /// `address` given as the code read; Name the structure pressed.
 fn name_the_structure(h: &mut Harness<'_, AtlasUi>, address: &str) {
     button(h, "View");
+    // The menu's item, drawn over the top bar's workspace of the same name (ATL-55.5).
     let layouts = row(h, "view.structures");
-    button(h, &layouts);
+    h.query_all_by_role_and_label(Role::Button, &layouts)
+        .last()
+        .unwrap_or_else(|| panic!("no item {layouts:?}"))
+        .click();
+    h.run_steps(3);
     click(h, "TinyObject");
     click(h, "structure");
     type_into(h, "structure's name", "atlas_struct");

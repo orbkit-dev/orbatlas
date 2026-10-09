@@ -14,7 +14,7 @@ use atlas_api::{
 };
 
 use super::customize::Outcome;
-use crate::components::{dialog, SourceChoice};
+use crate::components::{panel, SourceChoice};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -217,7 +217,7 @@ impl GlobalDialog {
 
     pub fn ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
@@ -227,154 +227,146 @@ impl GlobalDialog {
             Some(_) => format!("{:#x} · goes to the header, by its NID", p.address),
             None => format!("{:#x} · for reading only", p.address),
         };
-        let r = dialog(
-            ctx,
-            t,
-            Id::new("global-name-it"),
-            NAME_TITLE,
-            &about,
-            580.0,
-            |ui| {
-                if let Some(o) = &p.object {
-                    let size = o
-                        .size
-                        .map_or_else(|| "no size given".into(), |s| format!("{s} bytes"));
+        let r = panel(ui, t, Id::new("global-name-it"), NAME_TITLE, &about, |ui| {
+            if let Some(o) = &p.object {
+                let size = o
+                    .size
+                    .map_or_else(|| "no size given".into(), |s| format!("{s} bytes"));
+                ui.label(
+                    RichText::new(format!("{} · {size}", crate::words::plain(&o.from)))
+                        .size(t.small)
+                        .color(t.soft),
+                );
+                if !o.person {
                     ui.label(
-                        RichText::new(format!("{} · {size}", crate::words::plain(&o.from)))
-                            .size(t.small)
-                            .color(t.soft),
+                        RichText::new(format!(
+                            "named {} now; a name typed here wins over it",
+                            o.name
+                        ))
+                        .size(t.small)
+                        .color(t.dim),
                     );
-                    if !o.person {
-                        ui.label(
-                            RichText::new(format!(
-                                "named {} now; a name typed here wins over it",
-                                o.name
-                            ))
-                            .size(t.small)
-                            .color(t.dim),
-                        );
-                    }
                 }
-                // ATL-29: the names what the code does with it proposes, each taken in one edit.
-                if !p.names.is_empty() {
-                    if let Some(out) = self.names_ui(ui, t, atlas) {
-                        return out;
-                    }
-                    ui.separator();
+            }
+            // ATL-29: the names what the code does with it proposes, each taken in one edit.
+            if !p.names.is_empty() {
+                if let Some(out) = self.names_ui(ui, t, atlas) {
+                    return out;
                 }
-                // ATL-42: a structure laid here is edited whole in the Structures view.
-                if let Some(s) = &p.structure {
-                    let mut edit = false;
-                    ui.horizontal_wrapped(|ui| {
-                        edit = ui
-                            .button(EDIT_THE_STRUCTURE)
-                            .on_hover_text("its fields, its gaps and what they propose")
-                            .clicked();
-                        ui.label(
-                            RichText::new(format!(
-                                "{s}: every field, gap and instance, in Structures · this \
-                                 image's"
-                            ))
-                            .size(t.small)
-                            .color(t.dim),
-                        );
-                    });
-                    if edit {
-                        self.edit_structure = Some(s.clone());
-                        return Outcome::Close;
-                    }
-                }
-                ui.label(RichText::new("What is it?").color(t.muted));
-                let width = self.width();
-                ui.horizontal_wrapped(|ui| {
-                    let v = ui.radio(self.kind == Kind::Variable, "a single variable");
-                    if v.clicked() {
-                        self.kind = Kind::Variable;
-                    }
-                    ui.label(
-                        RichText::new(format!("{width} bytes at {:#x}", p.address))
-                            .size(t.small)
-                            .color(t.dim),
-                    );
-                });
-                ui.add_enabled_ui(self.may_be_field(), |ui| {
-                    let f = ui.radio(self.kind == Kind::Field, "a field of a structure");
-                    if f.clicked() {
-                        self.kind = Kind::Field;
-                    }
-                });
-                // ATL-40: an instance of a structure the file has, where it has one.
-                let any = !p.structures.is_empty() && p.instance.is_none();
-                ui.add_enabled_ui(self.may_be_field() && any, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let i = ui.radio(
-                            self.kind == Kind::Instance,
-                            "an instance of an existing structure",
-                        );
-                        if i.clicked() {
-                            self.kind = Kind::Instance;
-                        }
-                        if !any {
-                            ui.label(
-                                RichText::new(if p.instance.is_some() {
-                                    "one is laid here"
-                                } else {
-                                    "nothing for reading has a structure yet"
-                                })
-                                .size(t.small)
-                                .color(t.dim),
-                            );
-                        }
-                    });
-                });
                 ui.separator();
-                match self.kind {
-                    Kind::Variable => self.variable_ui(ui, t),
-                    Kind::Field => self.field_ui(ui, t),
-                    Kind::Instance => self.instance_ui(ui, t),
+            }
+            // ATL-42: a structure laid here is edited whole in the Structures view.
+            if let Some(s) = &p.structure {
+                let mut edit = false;
+                ui.horizontal_wrapped(|ui| {
+                    edit = ui
+                        .button(EDIT_THE_STRUCTURE)
+                        .on_hover_text("its fields, its gaps and what they propose")
+                        .clicked();
+                    ui.label(
+                        RichText::new(format!(
+                            "{s}: every field, gap and instance, in Structures · this \
+                                 image's"
+                        ))
+                        .size(t.small)
+                        .color(t.dim),
+                    );
+                });
+                if edit {
+                    self.edit_structure = Some(s.clone());
+                    return Outcome::Close;
                 }
-                let label = match p.access_count {
-                    1 => "1 measured access".to_string(),
-                    n => format!("{n} measured accesses"),
-                };
-                egui::CollapsingHeader::new(RichText::new(label).size(t.small).color(t.dim))
-                    .id_salt("global-accesses")
-                    .default_open(false)
-                    .show(ui, |ui| {
-                        for a in &p.accesses {
-                            ui.label(
-                                RichText::new(access_line(a))
-                                    .font(t.mono(t.small))
-                                    .color(t.muted),
-                            );
-                        }
-                        if p.access_count > p.accesses.len() {
-                            ui.label(
-                                RichText::new(format!(
-                                    "and {} more",
-                                    p.access_count - p.accesses.len()
-                                ))
-                                .size(t.small)
-                                .color(t.dim),
-                            );
-                        }
-                    });
-                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
-                refused(ui, t, &self.refusal, None);
-                let mut out = Outcome::Open;
-                ui.horizontal(|ui| {
-                    let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
-                        .fill(t.green);
-                    if ui.add(apply).clicked() {
-                        out = self.apply(atlas);
+            }
+            ui.label(RichText::new("What is it?").color(t.muted));
+            let width = self.width();
+            ui.horizontal_wrapped(|ui| {
+                let v = ui.radio(self.kind == Kind::Variable, "a single variable");
+                if v.clicked() {
+                    self.kind = Kind::Variable;
+                }
+                ui.label(
+                    RichText::new(format!("{width} bytes at {:#x}", p.address))
+                        .size(t.small)
+                        .color(t.dim),
+                );
+            });
+            ui.add_enabled_ui(self.may_be_field(), |ui| {
+                let f = ui.radio(self.kind == Kind::Field, "a field of a structure");
+                if f.clicked() {
+                    self.kind = Kind::Field;
+                }
+            });
+            // ATL-40: an instance of a structure the file has, where it has one.
+            let any = !p.structures.is_empty() && p.instance.is_none();
+            ui.add_enabled_ui(self.may_be_field() && any, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let i = ui.radio(
+                        self.kind == Kind::Instance,
+                        "an instance of an existing structure",
+                    );
+                    if i.clicked() {
+                        self.kind = Kind::Instance;
                     }
-                    if ui.button("Cancel").clicked() {
-                        out = Outcome::Close;
+                    if !any {
+                        ui.label(
+                            RichText::new(if p.instance.is_some() {
+                                "one is laid here"
+                            } else {
+                                "nothing for reading has a structure yet"
+                            })
+                            .size(t.small)
+                            .color(t.dim),
+                        );
                     }
                 });
-                out
-            },
-        );
+            });
+            ui.separator();
+            match self.kind {
+                Kind::Variable => self.variable_ui(ui, t),
+                Kind::Field => self.field_ui(ui, t),
+                Kind::Instance => self.instance_ui(ui, t),
+            }
+            let label = match p.access_count {
+                1 => "1 measured access".to_string(),
+                n => format!("{n} measured accesses"),
+            };
+            egui::CollapsingHeader::new(RichText::new(label).size(t.small).color(t.dim))
+                .id_salt("global-accesses")
+                .default_open(false)
+                .show(ui, |ui| {
+                    for a in &p.accesses {
+                        ui.label(
+                            RichText::new(access_line(a))
+                                .font(t.mono(t.small))
+                                .color(t.muted),
+                        );
+                    }
+                    if p.access_count > p.accesses.len() {
+                        ui.label(
+                            RichText::new(format!(
+                                "and {} more",
+                                p.access_count - p.accesses.len()
+                            ))
+                            .size(t.small)
+                            .color(t.dim),
+                        );
+                    }
+                });
+            self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+            refused(ui, t, &self.refusal, None);
+            let mut out = Outcome::Open;
+            ui.horizontal_wrapped(|ui| {
+                let apply =
+                    egui::Button::new(RichText::new("Apply").color(t.bg).strong()).fill(t.green);
+                if ui.add(apply).clicked() {
+                    out = self.apply(atlas);
+                }
+                if ui.button("Cancel").clicked() {
+                    out = Outcome::Close;
+                }
+            });
+            out
+        });
         if r.should_close {
             Outcome::Close
         } else {
@@ -422,12 +414,12 @@ impl GlobalDialog {
     }
 
     fn variable_ui(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("name").color(t.muted));
             field(ui, "name", &mut self.name, "global-variable-name");
         });
         refused(ui, t, &self.refusal, Some("name"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("type").color(t.muted));
             field(ui, "type", &mut self.ty, "global-variable-type");
         });
@@ -444,7 +436,7 @@ impl GlobalDialog {
             (None, None) => "the address alone: no candidate range holds it".to_string(),
         };
         ui.label(RichText::new(said).size(t.small).color(t.soft));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("range from").color(t.muted));
             ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut self.start))
                 .widget_info(|| {
@@ -457,7 +449,7 @@ impl GlobalDialog {
                 });
         });
         refused(ui, t, &self.refusal, Some("range"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("structure").color(t.muted));
             field(
                 ui,
@@ -468,7 +460,7 @@ impl GlobalDialog {
         });
         refused(ui, t, &self.refusal, Some("structure"));
         // ATL-40: the variable's own name; empty, it is named as its structure.
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("variable").color(t.muted));
             field(ui, "variable", &mut self.variable, "global-variable-of");
         });
@@ -486,7 +478,7 @@ impl GlobalDialog {
             ),
             Err(_) => format!("field at {:#x} ({} bytes)", p.address, self.width()),
         };
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(field_line).color(t.muted));
             field(ui, "field", &mut self.field, "global-field-name");
         });
@@ -520,7 +512,7 @@ impl GlobalDialog {
             }
         });
         refused(ui, t, &self.refusal, Some("structure"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("at").color(t.muted));
             ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut self.at))
                 .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "at"));
@@ -531,7 +523,7 @@ impl GlobalDialog {
                 });
         });
         refused(ui, t, &self.refusal, Some("at"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("name").color(t.muted));
             field(ui, "name", &mut self.name, "global-instance-name");
         });

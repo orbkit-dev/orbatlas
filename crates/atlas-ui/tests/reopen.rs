@@ -15,7 +15,7 @@ use atlas_api::{Atlas, FunctionId, ListQuery, ListView, View};
 use atlas_fake::{Fake, Recording};
 use atlas_ui::reopen::{Back, Left, Places, PLACES_KEY};
 use atlas_ui::views::code::Place;
-use atlas_ui::{AtlasUi, LAYOUT_KEY, RECENT_KEY};
+use atlas_ui::{AtlasUi, RECENT_KEY};
 use egui_kittest::Harness;
 use support::harness_of;
 use support::probe::Probe;
@@ -314,9 +314,9 @@ fn a_function_or_library_the_project_lacks_is_not_restored() {
     );
     assert_default(&reopened(at("tiny"), &lacking, None));
     // An app.ron from before ATL-41 (the layout and the recent projects, no places) reads, and
-    // opens at the default.
+    // opens at the default; its layout is read by nothing since ATL-55.5.
     let mut old = Mem::default();
-    old.0.insert(LAYOUT_KEY.into(), mem.0[LAYOUT_KEY].clone());
+    old.0.insert("atlas-layout".into(), "(surfaces: [])".into());
     old.0.insert(RECENT_KEY.into(), "[\"tiny\"]".into());
     let h = reopened(at("tiny"), &old, None);
     assert_default(&h);

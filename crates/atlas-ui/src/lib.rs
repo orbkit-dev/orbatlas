@@ -1,4 +1,5 @@
-//! The egui front end: components, views and the dockable layout. Talks to atlas-api only.
+//! The egui front end: components, views and the shell's fixed columns (ATL-55.5). Talks to
+//! atlas-api only.
 #![forbid(unsafe_code)]
 
 pub mod atoms;
@@ -13,10 +14,9 @@ pub mod shell;
 pub mod theme;
 pub mod views;
 pub mod words;
+pub mod workspace;
 
-use egui::{RichText, Ui, WidgetText};
-use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
-use serde::{Deserialize, Serialize};
+use egui::{Rect, RichText, Ui};
 
 use atlas_api::{Atlas, Command, Edit, FunctionId, PageId, Projects, Refusal, TokenAt, Versions};
 
@@ -32,15 +32,14 @@ use views::layouts::RangesView;
 use views::manual::ManualView;
 use views::project::{ProjectAction, ProjectView};
 use views::structures::StructuresView;
+use workspace::{Aside, Material, QueueState, Workspace};
 
-/// The key the layout is saved under, per viewer, by eframe's storage.
-pub const LAYOUT_KEY: &str = "atlas-layout";
-/// The key the recent projects are saved under, as the layout is.
+/// The key the recent projects are saved under, per viewer, by eframe's storage.
 pub const RECENT_KEY: &str = "atlas-recent";
 /// How many recent projects are remembered.
 pub const RECENT: usize = 8;
 /// The key the steps skipped for now are saved under (ATL-55.4): the viewer's own, beside the
-/// layout, never in orbdata (docs/ui/redesign.md 11.8).
+/// app's settings, never in orbdata (docs/ui/redesign.md 11.8).
 pub const SKIPPED_KEY: &str = "atlas-skipped";
 
 /// The current subject: every view shows its side of it, and no view reaches into another.
@@ -106,17 +105,15 @@ pub struct LineAt {
     pub address: Option<u64>,
 }
 
-/// A view, as a dockable tab.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// A view, drawn in a column of its workspace (ATL-55.5, [`workspace`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     Functions,
     Code,
     Steps,
     Evidence,
     Manual,
-    /// The structures (ATL-42): the API structures and this image's, in two sections. A dock saved
-    /// before it named this tab `Layouts`.
-    #[serde(alias = "Layouts")]
+    /// The structures (ATL-42): the API structures and this image's, in two sections.
     Structures,
     ModuleState,
     Constants,
@@ -185,30 +182,8 @@ impl Tab {
     }
 }
 
-/// The default layout, a suggestion and not a constraint, the one the owner works in (ATL-32):
-/// the functions with the module state behind them in a column on the left (0.212 of the width);
-/// the C in the centre (0.576 of the rest) with the project, the structures and the constants behind
-/// it; on the right the manual with the steps and FreeBSD's page behind it, over the evidence
-/// (0.635 of the column's height). The header is not in it; the View menu opens it beside the C.
-pub fn default_layout() -> DockState<Tab> {
-    let mut dock = DockState::new(vec![
-        Tab::Code,
-        Tab::Project,
-        Tab::Structures,
-        Tab::Constants,
-    ]);
-    let tree = dock.main_surface_mut();
-    let [centre, _] = tree.split_left(
-        NodeIndex::root(),
-        0.212,
-        vec![Tab::Functions, Tab::ModuleState],
-    );
-    let [_, right] = tree.split_right(centre, 0.576, vec![Tab::Manual, Tab::Steps, Tab::Freebsd]);
-    tree.split_below(right, 0.635, vec![Tab::Evidence]);
-    dock
-}
-
-/// The version a viewer looks at, from the status bar's picker: the viewer's, never the
+/// The version a viewer looks at (board `Firmware`): the firmware and the comparison from the
+/// context line's popover, the platform and the SDK level in Project. The viewer's, never the
 /// project's.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct VersionPick {
@@ -254,7 +229,26 @@ pub struct AtlasUi {
     /// The project, reached through [`cache::Cached`] (ATL-13): every view asks it each frame.
     pub atlas: Box<dyn Atlas>,
     pub theme: Theme,
-    pub dock: DockState<Tab>,
+    /// The workspace of the top bar shown (ATL-55.5).
+    pub workspace: Workspace,
+    /// What Functions' material column shows.
+    pub material: Material,
+    /// What its evidence column shows, where no panel edits in its place.
+    pub aside: Aside,
+    /// Whether the queue is open or folded to its rail.
+    pub queue: QueueState,
+    /// Where each view was drawn last frame.
+    drawn_at: Vec<(Tab, Rect)>,
+    /// Where a panel that edits was drawn last frame, in the evidence column's place.
+    panel_at: Option<Rect>,
+    /// What the top bar and the rail say, as read after the views last frame.
+    shell_read: ShellRead,
+    /// The context line's popover (board `Firmware`) open.
+    pub versions_open: bool,
+    /// A library opened from the queue's own picker: the queue stays open over its first function.
+    reopen_queue: bool,
+    /// A library opened from Project: Functions is shown once it has opened.
+    show_opened: bool,
     pub sel: Selection,
     pub code: CodeView,
     pub functions: FunctionsView,
@@ -281,7 +275,7 @@ pub struct AtlasUi {
     views: Option<cache::Views>,
     /// What opens and makes projects, where the launcher may (ATL-2.7).
     pub projects: Option<Box<dyn Projects>>,
-    /// The projects opened last, the latest first: the viewer's, saved with the layout.
+    /// The projects opened last, the latest first: the viewer's, saved with the app's settings.
     pub recent: Vec<String>,
     pub status: Option<String>,
     pub keys: KeyMap,
@@ -303,7 +297,7 @@ pub struct AtlasUi {
     /// What the notes offer (ATL-12): the digest note's Regenerate.
     note_actions: Vec<atlas_api::NoteAction>,
     pub notes_hidden: bool,
-    /// Where the viewer left each project, by root, saved with the layout (ATL-41).
+    /// Where the viewer left each project, by root, saved with the app's settings (ATL-41).
     pub places: reopen::Places,
     /// How far the place saved for this project is restored.
     pub reopen: reopen::Reopen,
@@ -327,6 +321,15 @@ pub struct AtlasUi {
     undone: Vec<String>,
     /// The strip's Undo pressed this frame.
     undo_asked: bool,
+}
+
+/// What the shell says, read after the views (ATL-55.5): the rail's words, the context line and
+/// how many edits are unsaved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ShellRead {
+    rail: String,
+    context: String,
+    unsaved: usize,
 }
 
 /// The confirmation strip's content (ATL-55.3): the view it is drawn above, what it says, and
@@ -389,7 +392,16 @@ impl AtlasUi {
             drawn: false,
             atlas,
             theme: Theme::default(),
-            dock: default_layout(),
+            workspace: Workspace::default(),
+            material: Material::default(),
+            aside: Aside::default(),
+            queue: QueueState::default(),
+            drawn_at: Vec::new(),
+            panel_at: None,
+            shell_read: ShellRead::default(),
+            versions_open: false,
+            reopen_queue: false,
+            show_opened: false,
             sel: Selection {
                 function,
                 ..Selection::default()
@@ -437,11 +449,20 @@ impl AtlasUi {
         }
     }
 
-    /// Whether `tab` is drawn now: its node's active tab.
+    /// Whether `tab` is drawn now: its workspace is shown, and its column with it (ATL-55.5).
     pub fn shown(&self, tab: Tab) -> bool {
-        self.dock
-            .iter_leaves()
-            .any(|(_, leaf)| leaf.tabs().get(leaf.active.0) == Some(&tab))
+        if Workspace::of(tab) != self.workspace {
+            return false;
+        }
+        let evidence = !self.queue.open && !self.code.editing();
+        match tab {
+            Tab::Functions => self.queue.open,
+            Tab::Code => self.material == Material::Code,
+            Tab::Manual => self.material == Material::Manual,
+            Tab::Evidence => evidence && self.aside == Aside::Evidence,
+            Tab::Freebsd => evidence && self.aside == Aside::Freebsd,
+            _ => true,
+        }
     }
 
     /// Where the strip goes for an edit of no view (a menu's item, a key, the palette): above the
@@ -543,6 +564,7 @@ impl AtlasUi {
             }),
             "edit.copy" => self.code.range.is_some(),
             "view.preview" => self.previewer.is_some(),
+            "view.queue" => self.workspace.queue().is_some(),
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
             // ATL-39: the token's function, else the unexported function shown.
@@ -693,7 +715,8 @@ impl AtlasUi {
                     self.function.editing = None;
                 }
             }
-            "view.reset" => self.dock = default_layout(),
+            // ATL-55.5: the queue opened, or folded to its rail.
+            "view.queue" => self.queue.toggle(),
             "view.preview" => {
                 let function = self.sel.function.clone();
                 if let Some(p) = self.previewer.as_mut() {
@@ -777,129 +800,235 @@ impl AtlasUi {
         run
     }
 
-    /// The status bar's version picker over the library of the function selected.
-    fn version_picker(&mut self, ui: &mut Ui, t: &Theme) {
-        let Some(f) = &self.sel.function else { return };
-        let versions = match self.atlas.versions(self.atlas.revision(), &f.library) {
-            Ok(v) => v,
-            Err(r) => {
-                // Beside the picker it is about.
-                ui.label(RichText::new(words::refusal(&r)).size(t.small).color(t.red));
-                return;
-            }
-        };
-        let pick = match &mut self.version {
-            Some(p) if p.library == versions.library => p,
-            slot => slot.insert(VersionPick::first(&versions)),
-        };
-        let text = |choices: &[atlas_api::Choice], id: &str| {
-            choices
-                .iter()
-                .find(|c| c.id == id)
-                .map_or_else(|| id.to_string(), |c| c.text.clone())
-        };
-        ui.spacing_mut().combo_width = 90.0;
-        let compare = pick
-            .compare
-            .as_deref()
-            .map_or_else(|| "none".to_string(), |c| text(&versions.firmwares, c));
-        egui::ComboBox::from_label("compare")
-            .selected_text(compare)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick.compare, None, "none");
-                for fw in versions.firmwares.iter().filter(|c| c.id != pick.firmware) {
-                    ui.selectable_value(&mut pick.compare, Some(fw.id.clone()), &fw.text);
-                }
-            });
-        let arm = pick
-            .arm
-            .as_deref()
-            .map_or_else(|| "every".to_string(), |a| text(&versions.arms, a));
-        egui::ComboBox::from_label("SDK")
-            .selected_text(arm)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick.arm, None, "every");
-                for a in &versions.arms {
-                    ui.selectable_value(&mut pick.arm, Some(a.id.clone()), &a.text);
-                }
-            });
-        egui::ComboBox::from_label("firmware")
-            .selected_text(text(&versions.firmwares, &pick.firmware))
-            .show_ui(ui, |ui| {
-                for fw in &versions.firmwares {
-                    ui.selectable_value(&mut pick.firmware, fw.id.clone(), &fw.text);
-                }
-            });
-        if pick.compare.as_deref() == Some(pick.firmware.as_str()) {
-            pick.compare = None;
+    /// The library looked at: the function selected's, else the project's first.
+    fn library(&self) -> Option<String> {
+        if let Some(f) = &self.sel.function {
+            return Some(f.library.clone());
         }
-        egui::ComboBox::from_label("platform")
-            .selected_text(text(&versions.platforms, &pick.platform))
-            .show_ui(ui, |ui| {
-                for p in &versions.platforms {
-                    ui.selectable_value(&mut pick.platform, p.id.clone(), &p.text);
+        self.atlas
+            .project(self.atlas.revision())
+            .ok()
+            .and_then(|p| p.libraries.first().map(|l| l.library.clone()))
+    }
+
+    /// The versions of the library looked at, and the viewer's pick of them, first of each until
+    /// one is picked.
+    fn versions(&mut self) -> Option<Result<(Versions, &mut VersionPick), Refusal>> {
+        let library = self.library()?;
+        let versions = match self.atlas.versions(self.atlas.revision(), &library) {
+            Ok(v) => v,
+            Err(r) => return Some(Err(r)),
+        };
+        if self
+            .version
+            .as_ref()
+            .is_none_or(|p| p.library != versions.library)
+        {
+            self.version = Some(VersionPick::first(&versions));
+        }
+        let pick = self.version.as_mut()?;
+        Some(Ok((versions, pick)))
+    }
+
+    /// The top bar's context line (board `Main`): the set the list is narrowed to, the library and
+    /// what is looked at, `libSceTiny · PS4 11.00`.
+    fn context_line(&mut self) -> String {
+        let set = self.functions.set.clone();
+        let Some(library) = self.library() else {
+            return String::new();
+        };
+        let scope = match set {
+            Some(s) => format!("set {s} › {library}"),
+            None => library,
+        };
+        let looked = match self.versions() {
+            Some(Ok((v, pick))) => {
+                let text = |choices: &[atlas_api::Choice], id: &str| {
+                    choices
+                        .iter()
+                        .find(|c| c.id == id)
+                        .map_or_else(|| id.to_string(), |c| c.text.clone())
+                };
+                let mut out = format!("{} {}", text(&v.platforms, &pick.platform), pick.firmware);
+                if let Some(c) = &pick.compare {
+                    out.push_str(&format!(" · compared with {c}"));
                 }
-            });
+                out
+            }
+            _ => String::new(),
+        };
+        if looked.is_empty() {
+            scope
+        } else {
+            format!("{scope} · {looked}")
+        }
     }
 
-    /// The layout as saved: RON, as eframe keeps its own state (a dock's rects hold infinities,
-    /// which JSON cannot).
-    pub fn layout(&self) -> String {
-        ron::to_string(&self.dock).unwrap_or_default()
-    }
-
-    /// The layout's shape: its nodes, their fractions and their tabs, without where they were
-    /// last drawn.
-    pub fn shape(dock: &DockState<Tab>) -> String {
-        dock.main_surface()
-            .iter()
-            .map(|n| match n {
-                egui_dock::Node::Empty => "·".to_string(),
-                egui_dock::Node::Leaf(leaf) => format!("{:?}", leaf.tabs),
-                egui_dock::Node::Vertical(s) => format!("V{:.2}", s.fraction),
-                egui_dock::Node::Horizontal(s) => format!("H{:.2}", s.fraction),
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    /// Where the tab is drawn, from the layout.
-    pub fn tab_rect(&self, tab: Tab) -> Option<egui::Rect> {
-        let path = self.dock.find_tab(&tab)?;
-        self.dock[path.surface][path.node].rect()
-    }
-
-    /// A saved layout restored; one that does not read leaves the layout as it is.
-    pub fn restore_layout(&mut self, saved: &str) -> Result<(), String> {
-        self.dock = ron::from_str(saved).map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
-    /// Show `tab` where it is; a closed one opens beside the tabs it shares a node with in the
-    /// default layout, else beside the C (the header, which the default leaves out), else in the
-    /// focused node.
-    pub fn show_tab(&mut self, tab: Tab) {
-        if let Some(found) = self.dock.find_tab(&tab) {
-            let _ = self.dock.set_active_tab(found);
+    /// What the context line opens (board `Firmware`): the firmware looked at and the one it is
+    /// compared with, the viewer's; the platform and the SDK level are in Project. Closed by Esc or
+    /// a press elsewhere.
+    fn versions_popover(&mut self, ctx: &egui::Context, t: &Theme, under: Rect) {
+        if !self.versions_open {
             return;
         }
-        let default = default_layout();
-        let mates = default
-            .find_tab(&tab)
-            .and_then(|p| default.leaf(p.node_path()).ok().map(|l| l.tabs().to_vec()))
-            .unwrap_or_default();
-        let near = mates
+        let mut open_project = false;
+        let r = egui::Area::new(egui::Id::new("versions-popover"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(under.left_bottom() + egui::vec2(0.0, 6.0))
+            .show(ctx, |ui| {
+                t.popup_frame()
+                    .inner_margin(egui::Margin::symmetric(14, 12))
+                    .show(ui, |ui| {
+                        ui.set_width(320.0);
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        let (versions, pick) = match self.versions() {
+                            Some(Ok(v)) => v,
+                            Some(Err(r)) => {
+                                blocks::Refused::new(&words::refusal(&r)).show(ui);
+                                return;
+                            }
+                            None => {
+                                ui.label(RichText::new("no library").color(t.dim));
+                                return;
+                            }
+                        };
+                        ui.label(RichText::new(VERSIONS_TITLE).color(t.bright).strong());
+                        ui.label(RichText::new("Firmware").color(t.muted).size(t.small));
+                        for fw in &versions.firmwares {
+                            ui.radio_value(&mut pick.firmware, fw.id.clone(), &fw.text);
+                        }
+                        ui.label(RichText::new("Compare with").color(t.muted).size(t.small));
+                        ui.radio_value(&mut pick.compare, None, "nothing");
+                        for fw in versions.firmwares.iter().filter(|c| c.id != pick.firmware) {
+                            ui.radio_value(&mut pick.compare, Some(fw.id.clone()), &fw.text);
+                        }
+                        if pick.compare.as_deref() == Some(pick.firmware.as_str()) {
+                            pick.compare = None;
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new("Platform and SDK level are in Project.")
+                                    .size(t.small)
+                                    .color(t.soft),
+                            );
+                            open_project = ui.button("Open Project").clicked();
+                        });
+                    });
+            });
+        let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let elsewhere = r.response.clicked_elsewhere()
+            && !ctx
+                .pointer_interact_pos()
+                .is_some_and(|p| under.contains(p));
+        if open_project {
+            self.show_tab(Tab::Project);
+        }
+        if escape || elsewhere || open_project {
+            self.versions_open = false;
+        }
+    }
+
+    /// What the shell shows next frame, read after the views asked theirs: whether the queue is
+    /// open, the rail's words, the context line, the unsaved edits. A change repaints.
+    fn read_shell(&mut self, ctx: &egui::Context) {
+        let (subject, ready) = self.subject();
+        let open = self.queue.open;
+        self.queue.settle(self.workspace, subject, ready);
+        let read = ShellRead {
+            rail: self.rail_text(),
+            context: self.context_line(),
+            unsaved: self
+                .atlas
+                .unsaved(self.atlas.revision())
+                .map(|u| u.edits())
+                .unwrap_or(self.shell_read.unsaved),
+        };
+        if read != self.shell_read || open != self.queue.open {
+            self.shell_read = read;
+            ctx.request_repaint();
+        }
+    }
+
+    /// The item the workspace works on, by a key of its own, and whether it is ready (`None` while
+    /// that is not answered yet): what folds the queue and opens it again (ATL-55.5). Structures,
+    /// Constants and Module state choose their first item themselves and have no queue of their own
+    /// yet (stage 7): their list is the queue, open until the person folds it.
+    fn subject(&self) -> (Option<String>, Option<bool>) {
+        let rev = self.atlas.revision();
+        match self.workspace {
+            Workspace::Functions => match &self.sel.function {
+                None => (None, Some(false)),
+                Some(f) => (
+                    Some(format!("{}/{}", f.library, f.function)),
+                    self.atlas.steps(rev, f).ok().map(|s| s.group == "ready"),
+                ),
+            },
+            _ => (None, Some(false)),
+        }
+    }
+
+    /// What the queue's rail says while it is folded: the scope listed and how many are the
+    /// person's move (board `Main`), or the workspace's name.
+    fn rail_text(&self) -> String {
+        if self.workspace != Workspace::Functions {
+            return self.workspace.title().to_string();
+        }
+        let Some(library) = self.library() else {
+            return self.workspace.title().to_string();
+        };
+        let scope = match &self.functions.set {
+            Some(s) => format!("set {s}"),
+            None => library.clone(),
+        };
+        let query = self.functions.query(&library);
+        let moves = self
+            .atlas
+            .function_list(self.atlas.revision(), &query)
+            .ok()
+            .and_then(|l| {
+                l.tally
+                    .groups
+                    .iter()
+                    .find(|(g, _)| g == "exhausted")
+                    .map(|(_, n)| *n)
+            });
+        match moves {
+            Some(n) => format!("{scope} · {n} {}", words::group("exhausted")),
+            None => scope,
+        }
+    }
+
+    /// Where `tab` was drawn last frame, if it was.
+    pub fn tab_rect(&self, tab: Tab) -> Option<egui::Rect> {
+        self.drawn_at
             .iter()
-            .chain([&Tab::Code])
-            .find_map(|t| self.dock.find_tab(t));
-        match near.map(|p| p.node_path()) {
-            Some(node) => {
-                if let Ok(leaf) = self.dock.leaf_mut(node) {
-                    leaf.append_tab(tab);
-                }
-                self.dock.set_focused_node_and_surface(node);
+            .find(|(t, _)| *t == tab)
+            .map(|(_, r)| *r)
+    }
+
+    /// Where a panel that edits (Rename or retype, Name it, Split…) was drawn last frame, in the
+    /// evidence column's place, if one was.
+    pub fn panel_rect(&self) -> Option<egui::Rect> {
+        self.panel_at
+    }
+
+    /// Show `tab`: its workspace, and its column (ATL-55.5). The function list opens the queue;
+    /// the evidence, or FreeBSD's page, folds it, since the two never show together.
+    pub fn show_tab(&mut self, tab: Tab) {
+        self.workspace = Workspace::of(tab);
+        match tab {
+            Tab::Functions => self.queue.turn(true),
+            Tab::Code => self.material = Material::Code,
+            Tab::Manual => self.material = Material::Manual,
+            Tab::Evidence | Tab::Freebsd => {
+                self.aside = if tab == Tab::Evidence {
+                    Aside::Evidence
+                } else {
+                    Aside::Freebsd
+                };
+                self.queue.turn(false);
             }
-            None => self.dock.push_to_focused_leaf(tab),
+            _ => {}
         }
     }
 
@@ -948,6 +1077,8 @@ impl AtlasUi {
                 run.extend(shell::menu_bar(ui, &t, &this.keys, &enabled, &checked));
             });
         self.notes_bar(ui, &t);
+        // ATL-55.5: the status bar says what a command of the menu did; the version it showed is
+        // the top bar's context line now, its settings Project's.
         egui::Panel::bottom("status")
             .frame(
                 egui::Frame::new()
@@ -955,21 +1086,59 @@ impl AtlasUi {
                     .inner_margin(egui::Margin::symmetric(8, 3)),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let text = self.status.clone().unwrap_or_default();
-                    ui.label(RichText::new(text).size(t.small).color(t.dim));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.version_picker(ui, &t);
-                    });
-                });
+                let text = self.status.clone().unwrap_or_default();
+                ui.label(RichText::new(text).size(t.small).color(t.dim));
             });
         // ATL-51: `orbatlas --review <pr>` starts its review once the window is up.
         if let Some(pr) = self.review_given.take() {
             let job = atlas_api::Job::Review { pr };
             self.jobs.start(self.atlas.as_mut(), job, &mut self.status);
         }
+        // ATL-55.5: the shell, its top bar and the workspace's fixed columns. What the bar says
+        // and whether the queue is open are read after the views (`read_shell`), so the views ask
+        // first, the edited view's queries before every other (ATL-38).
+        let ws = self.workspace;
+        // A panel that edits is drawn where the evidence is: the queue folds for it.
+        if ws == Workspace::Functions && self.code.editing() && self.queue.open {
+            self.queue.turn(false);
+        }
+        let ShellRead {
+            rail,
+            context,
+            unsaved,
+        } = self.shell_read.clone();
+        let palette = self.keys.words(&ctx, "view.palette");
+        let queue = ws.queue().map(|(title, name)| blocks::Queue {
+            title,
+            name,
+            rail: &rail,
+            open: self.queue.open,
+        });
+        let shell = blocks::Shell::new(&Workspace::TITLES, ws.index())
+            .apart(Workspace::APART)
+            .context(&context)
+            .unsaved(unsaved)
+            .palette(palette.as_deref())
+            .queue(queue)
+            // An image's structure has no steps: its table spans the material and the result.
+            .result(
+                ws.result()
+                    && !(ws == Workspace::Structures
+                        && self.sel.structures == StructureKind::Image),
+            )
+            .evidence(ws.evidence())
+            .editing(ws == Workspace::Functions && self.code.editing())
+            .show(ui);
+        let cols = shell.columns;
+        // Project's platform and SDK: asked only where Project is drawn.
+        let looked = (ws == Workspace::Project)
+            .then(|| self.library())
+            .flatten()
+            .and_then(|l| self.atlas.versions(self.atlas.revision(), &l).ok());
         let mut action = None;
         let mut review_action = None;
+        let mut drawn = Vec::new();
+        self.panel_at = None;
         let mut viewer = Viewer {
             atlas: self.atlas.as_mut(),
             theme: &t,
@@ -995,19 +1164,29 @@ impl AtlasUi {
             status: &mut self.status,
             keys: &self.keys,
             views: self.views.as_ref(),
+            cols,
+            material: &mut self.material,
+            aside: &mut self.aside,
+            looked: looked.as_ref(),
+            version: &mut self.version,
+            panel_at: &mut self.panel_at,
         };
-        let mut style = egui_dock::Style::from_egui(ui.style());
-        style.tab_bar.bg_fill = t.panel;
-        style.tab_bar.hline_color = t.line;
-        style.main_surface_border_stroke = egui::Stroke::new(1.0, t.line);
-        style.separator.color_idle = t.line;
-        style.separator.color_hovered = t.teal;
-        DockArea::new(&mut self.dock)
-            .style(style)
-            .show_close_buttons(false)
-            .show_leaf_collapse_buttons(false)
-            .show_leaf_close_all_buttons(false)
-            .show_inside(ui, &mut viewer);
+        viewer.workspace(ui, ws, &mut drawn);
+        self.drawn_at = drawn;
+        match shell.action {
+            Some(blocks::ShellAction::Workspace(i)) => {
+                self.workspace = Workspace::ALL[i];
+                ctx.request_repaint();
+            }
+            Some(blocks::ShellAction::Save) => run.push("file.save"),
+            Some(blocks::ShellAction::ToggleQueue) => run.push("view.queue"),
+            Some(blocks::ShellAction::Context) => self.versions_open = !self.versions_open,
+            Some(blocks::ShellAction::Palette) => run.push("view.palette"),
+            None => {}
+        }
+        if ws != self.workspace {
+            self.versions_open = false;
+        }
         self.read_notes(&ctx);
         match action {
             Some(ProjectAction::Open(root)) => self.quit.ask(quit::Leave::Open {
@@ -1019,7 +1198,8 @@ impl AtlasUi {
             }
             Some(ProjectAction::Library(library)) => {
                 self.opening = Some(library);
-                self.show_tab(Tab::Steps);
+                // ATL-55.5: Functions is shown once it opened; a refusal stays beside the Open.
+                self.show_opened = true;
             }
             Some(ProjectAction::Set(set)) => {
                 self.functions.set = Some(set);
@@ -1034,6 +1214,8 @@ impl AtlasUi {
         }
         if let Some(library) = self.functions.open.take() {
             self.opening = Some(library);
+            // ATL-55.5: the queue's own scope changed, not the item worked on: it stays open.
+            self.reopen_queue = self.queue.open;
         }
         if review_action == Some(views::review::ReviewAction::Ask) {
             self.jobs.ask(Form::review());
@@ -1054,6 +1236,8 @@ impl AtlasUi {
             self.constants.open(&mut self.sel, &set);
             self.show_tab(Tab::Constants);
         }
+        self.versions_popover(&ctx, &t, cols.context);
+        self.read_shell(&ctx);
         let mut palette = std::mem::take(&mut self.palette);
         {
             let this = &*self;
@@ -1112,10 +1296,18 @@ impl AtlasUi {
                     function: Some(f),
                     ..Selection::default()
                 };
+                if std::mem::take(&mut self.reopen_queue) {
+                    self.queue.turn(true);
+                }
+                if std::mem::take(&mut self.show_opened) {
+                    self.show_tab(Tab::Steps);
+                }
                 self.status = Some(format!("{library} opened"));
             }
             Err(r) => {
                 self.opening = None;
+                self.reopen_queue = false;
+                self.show_opened = false;
                 // ATL-55.3: beside the library picker and the project's Open, which asked it.
                 let why = format!("{library} did not open: {}", words::refusal(&r));
                 self.functions.refused = Some(why.clone());
@@ -1201,8 +1393,8 @@ fn text_selected(ctx: &egui::Context) -> bool {
 }
 
 impl AtlasUi {
-    /// The project at `root` opened, or a new one made there: the views start again over it,
-    /// the layout, the keys and the recent projects are kept. A refusal is shown in the launcher.
+    /// The project at `root` opened, or a new one made there: the views start again over it, the
+    /// keys and the recent projects are kept, Project is shown. A refusal is shown in the launcher.
     pub fn open_project(&mut self, root: &str, create: bool) {
         let Some(projects) = self.projects.as_mut() else {
             // ATL-55.3: in the launcher, beside what asked it.
@@ -1229,7 +1421,6 @@ impl AtlasUi {
         self.remember();
         let mut next = AtlasUi::asking(atlas, self.asking.clone());
         next.places = std::mem::take(&mut self.places);
-        next.dock = std::mem::replace(&mut self.dock, DockState::new(vec![]));
         next.keys = self.keys.clone();
         next.theme = self.theme.clone();
         next.installed = self.installed;
@@ -1247,7 +1438,7 @@ impl AtlasUi {
         self.show_tab(Tab::Project);
     }
 
-    /// The recent projects as saved: RON, as the layout is.
+    /// The recent projects as saved: RON, as eframe keeps its own state.
     pub fn recent_text(&self) -> String {
         ron::to_string(&self.recent).unwrap_or_default()
     }
@@ -1286,51 +1477,186 @@ struct Viewer<'a> {
     status: &'a mut Option<String>,
     keys: &'a KeyMap,
     views: Option<&'a cache::Views>,
+    /// Where the shell laid the workspace's columns out this frame.
+    cols: blocks::Columns,
+    material: &'a mut Material,
+    aside: &'a mut Aside,
+    /// The versions of the library looked at, and the viewer's pick: Project's platform and SDK.
+    looked: Option<&'a Versions>,
+    version: &'a mut Option<VersionPick>,
+    panel_at: &'a mut Option<Rect>,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
+/// What a view shown an answer from before the last edit says, while the new one is asked (ATL-38).
+pub const UPDATING: &str = "updating…";
 
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::new(("tab", *tab))
+/// The heading of the context line's popover (board `Firmware`).
+pub const VERSIONS_TITLE: &str = "What you are looking at";
+
+/// FreeBSD's page in the evidence column: its way back to the step's evidence.
+pub const BACK_TO_EVIDENCE: &str = "Back to the evidence";
+
+impl Viewer<'_> {
+    /// The workspace's views, each in its column (ATL-55.5, docs/ui/redesign.md 4's table).
+    fn workspace(&mut self, ui: &mut Ui, ws: Workspace, drawn: &mut Vec<(Tab, Rect)>) {
+        let cols = self.cols;
+        match ws {
+            Workspace::Functions => {
+                if let Some(q) = cols.queue {
+                    self.pane(ui, Tab::Functions, q, drawn);
+                }
+                self.material(ui, cols.material, drawn);
+                if let Some(r) = cols.result {
+                    self.pane(ui, Tab::Steps, r, drawn);
+                }
+                if let Some(e) = cols.evidence {
+                    self.evidence(ui, e, drawn);
+                }
+            }
+            Workspace::Structures => self.spanning(ui, Tab::Structures, drawn),
+            Workspace::Constants => self.spanning(ui, Tab::Constants, drawn),
+            Workspace::ModuleState => self.spanning(ui, Tab::ModuleState, drawn),
+            Workspace::Project => self.pane(ui, Tab::Project, cols.material, drawn),
+            Workspace::Header => self.pane(ui, Tab::Header, cols.material, drawn),
+            Workspace::Review => self.pane(ui, Tab::Review, cols.material, drawn),
+        }
     }
 
-    fn title(&mut self, tab: &mut Tab) -> WidgetText {
-        tab.title().into()
+    /// Functions' material (board `Main`): the C, the assembly or the manual page, chosen in its
+    /// head.
+    fn material(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
+        let t = self.theme;
+        let head = blocks::shell::column(ui, rect, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let code = *self.material == Material::Code;
+                for (view, label) in [
+                    (atlas_api::View::C, MATERIAL_C),
+                    (atlas_api::View::Listing, views::code::ASSEMBLY),
+                ] {
+                    if blocks::shell::switch(ui, label, code && self.code.view == view).clicked() {
+                        *self.material = Material::Code;
+                        self.code.view = view;
+                    }
+                }
+                let manual = *self.material == Material::Manual;
+                if blocks::shell::switch(ui, MATERIAL_MANUAL, manual).clicked() {
+                    *self.material = Material::Manual;
+                }
+            })
+            .response
+            .rect
+        });
+        let mut rest = rect;
+        rest.min.y = head.bottom() + f32::from(t.pad).max(8.0);
+        let tab = match self.material {
+            Material::Code => Tab::Code,
+            Material::Manual => Tab::Manual,
+        };
+        self.pane(ui, tab, rest, drawn);
     }
 
-    fn scroll_bars(&self, _tab: &Tab) -> [bool; 2] {
-        [false, false]
+    /// The evidence column: a panel that edits in its place, else FreeBSD's page asked for, else
+    /// the current step's evidence.
+    fn evidence(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
+        let t = self.theme;
+        if self.code.editing() {
+            *self.panel_at = Some(rect);
+            blocks::shell::column(ui, rect, |ui| {
+                self.code.panel(ui, t, self.atlas, self.sel);
+            });
+            return;
+        }
+        match self.aside {
+            Aside::Evidence => self.pane(ui, Tab::Evidence, rect, drawn),
+            Aside::Freebsd => {
+                let head = blocks::shell::column(ui, rect, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(Tab::Freebsd.title()).color(t.bright).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(BACK_TO_EVIDENCE).clicked() {
+                                *self.aside = Aside::Evidence;
+                            }
+                        });
+                    })
+                    .response
+                    .rect
+                });
+                let mut rest = rect;
+                rest.min.y = head.bottom() + 8.0;
+                self.pane(ui, Tab::Freebsd, rest, drawn);
+            }
+        }
     }
 
-    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
+    /// A view drawn in `rect`, its column, under the confirmation strip where the last edit was
+    /// made from it.
+    fn pane(&mut self, ui: &mut Ui, tab: Tab, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
+        drawn.push((tab, rect));
         let id = tab.id();
         if let Some(v) = self.views {
             v.begin(id);
         }
-        // The dock draws a tab in a ui of unbounded width (its scroll bars are off): the strip
-        // and the view are held to the tab, so a wrapping line wraps at its edge.
-        let width = ui.clip_rect().right() - ui.max_rect().left();
-        ui.set_max_width(width.max(0.0));
-        self.strip(ui, *tab);
-        self.draw(ui, tab);
-        // ATL-38: a view shown an answer from before the last edit, while the new one is asked, says
-        // so in its corner.
+        blocks::shell::column(ui, rect, |ui| {
+            ui.push_id(id, |ui| {
+                self.strip(ui, tab);
+                self.draw(ui, tab);
+            });
+        });
+        self.updating(ui, id, rect);
+    }
+
+    /// A view whose own list, subject and steps are the queue, the material and the result
+    /// (Structures, Constants, Module state): its strip above its steps.
+    fn spanning(&mut self, ui: &mut Ui, tab: Tab, drawn: &mut Vec<(Tab, Rect)>) {
+        let mut cols = self.cols;
+        let all = [cols.queue, Some(cols.material), cols.result]
+            .into_iter()
+            .flatten()
+            .reduce(|a, b| a.union(b))
+            .unwrap_or(cols.material);
+        drawn.push((tab, all));
+        let id = tab.id();
+        if let Some(v) = self.views {
+            v.begin(id);
+        }
+        let target = cols.result.unwrap_or(cols.material);
+        let strip = blocks::shell::column(ui, target, |ui| {
+            let top = ui.cursor().top();
+            self.strip(ui, tab);
+            ui.cursor().top() - top
+        });
+        if strip > 0.0 {
+            let mut r = target;
+            r.min.y += strip;
+            if cols.result.is_some() {
+                cols.result = Some(r);
+            } else {
+                cols.material = r;
+            }
+        }
+        ui.push_id(id, |ui| {
+            self.cols = cols;
+            self.draw(ui, tab);
+            self.cols = cols;
+        });
+        self.updating(ui, id, all);
+    }
+
+    /// ATL-38: a view shown an answer from before the last edit, while the new one is asked, says
+    /// so in its corner.
+    fn updating(&self, ui: &mut Ui, id: egui::Id, rect: Rect) {
         if self.views.and_then(|v| v.end(id)).is_some() {
             let t = self.theme;
-            let corner = ui.clip_rect().right_top() + egui::vec2(-90.0, 2.0);
+            // In its corner, inside the column: what the view is drawn in holds it.
+            let corner = rect.right_top() + egui::vec2(-86.0, 0.0);
             ui.put(
                 egui::Rect::from_min_size(corner, egui::vec2(86.0, 16.0)),
                 egui::Label::new(RichText::new(UPDATING).size(t.small).color(t.dim)),
             );
         }
     }
-}
 
-/// What a view shown an answer from before the last edit says, while the new one is asked (ATL-38).
-pub const UPDATING: &str = "updating…";
-
-impl Viewer<'_> {
     /// The confirmation strip, above the view the last edit was made from (ATL-55.3), and a
     /// refusal of the shell's in its place.
     fn strip(&mut self, ui: &mut Ui, tab: Tab) {
@@ -1342,77 +1668,108 @@ impl Viewer<'_> {
         }
         egui::Frame::new()
             .inner_margin(egui::Margin {
-                left: self.theme.pad,
-                right: self.theme.pad,
-                top: 8,
-                bottom: 0,
+                left: 0,
+                right: 0,
+                top: 0,
+                bottom: 8,
             })
-            .show(ui, |ui| {
-                if let Some(r) = refused {
-                    blocks::Refused::new(&r.text).show(ui);
-                } else if let Some(c) = confirmed {
-                    let tone = if c.neutral {
-                        blocks::ConfirmationTone::Neutral
-                    } else {
-                        blocks::ConfirmationTone::Good
-                    };
-                    if blocks::Confirmation::new(&c.text, tone)
-                        .undo(c.undo)
-                        .show(ui)
-                    {
-                        *self.undo_asked = true;
-                    }
-                }
-            });
+            .show(ui, |ui| strip_of(ui, refused, confirmed, self.undo_asked));
     }
 
-    fn draw(&mut self, ui: &mut Ui, tab: &mut Tab) {
+    fn draw(&mut self, ui: &mut Ui, tab: Tab) {
         let t = self.theme;
-        // The dock draws a tab in a ui of unbounded width (its scroll bars are off): a view is
-        // held to the tab, so a wrapping line wraps at its edge.
-        let width = ui.clip_rect().right() - ui.max_rect().left();
-        ui.set_max_width(width.max(0.0));
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(t.pad, 8))
-            .show(ui, |ui| match tab {
-                Tab::Functions => self.functions.ui(ui, t, self.atlas, self.sel),
-                Tab::Code => self
-                    .code
-                    .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
-                Tab::Steps => {
-                    // ATL-55.4: the strip between the result and the step card (board Main).
-                    let refused = self.refused.filter(|r| r.tab == Tab::Steps);
-                    let confirmed = self.confirmation.filter(|c| c.tab == Tab::Steps);
-                    let undo_asked = &mut *self.undo_asked;
-                    let mut strip = |ui: &mut Ui| {
-                        strip_of(ui, refused, confirmed, undo_asked);
-                    };
-                    self.function.ui(
-                        ui,
-                        t,
-                        self.atlas,
-                        self.sel,
-                        self.status,
-                        self.values,
-                        &mut strip,
-                    )
-                }
-                Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
-                Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
-                Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
-                Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
-                Tab::Review => {
-                    *self.review_action = self.review.ui(ui, t, self.atlas, self.status);
-                }
-                Tab::Project => {
-                    *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
-                }
-                Tab::Structures => self.structures.ui(ui, t, self.atlas, self.sel, self.status),
-                Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
-                Tab::Constants => self.constants.ui(ui, t, self.atlas, self.sel, self.status),
-            });
+        let cols = self.cols;
+        match tab {
+            Tab::Functions => self.functions.ui(ui, t, self.atlas, self.sel),
+            Tab::Code => self
+                .code
+                .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
+            Tab::Steps => {
+                // ATL-55.4: the strip between the result and the step card (board Main).
+                let refused = self.refused.filter(|r| r.tab == Tab::Steps);
+                let confirmed = self.confirmation.filter(|c| c.tab == Tab::Steps);
+                let undo_asked = &mut *self.undo_asked;
+                let mut strip = |ui: &mut Ui| {
+                    strip_of(ui, refused, confirmed, undo_asked);
+                };
+                self.function.ui(
+                    ui,
+                    t,
+                    self.atlas,
+                    self.sel,
+                    self.status,
+                    self.values,
+                    &mut strip,
+                )
+            }
+            Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
+            Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
+            Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
+            Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
+            Tab::Review => {
+                *self.review_action = self.review.ui(ui, t, self.atlas, self.status);
+            }
+            Tab::Project => {
+                self.looking(ui);
+                *self.action = self.project.ui(ui, t, self.atlas, self.recent, self.status);
+            }
+            Tab::Structures => self
+                .structures
+                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
+            Tab::ModuleState => self
+                .ranges
+                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
+            Tab::Constants => self
+                .constants
+                .ui(ui, t, self.atlas, self.sel, self.status, &cols),
+        }
+    }
+
+    /// Project's platform and SDK level looked at (board `Firmware`: they change rarely), the
+    /// viewer's, as the context line's popover picks the firmware.
+    fn looking(&mut self, ui: &mut Ui) {
+        let t = self.theme;
+        let Some(versions) = self.looked else { return };
+        let pick = match &mut *self.version {
+            Some(p) if p.library == versions.library => p,
+            slot => slot.insert(VersionPick::first(versions)),
+        };
+        let text = |choices: &[atlas_api::Choice], id: &str| {
+            choices
+                .iter()
+                .find(|c| c.id == id)
+                .map_or_else(|| id.to_string(), |c| c.text.clone())
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(VERSIONS_TITLE).color(t.muted).size(t.small));
+            ui.spacing_mut().combo_width = 90.0;
+            egui::ComboBox::from_label("platform")
+                .selected_text(text(&versions.platforms, &pick.platform))
+                .show_ui(ui, |ui| {
+                    for p in &versions.platforms {
+                        ui.selectable_value(&mut pick.platform, p.id.clone(), &p.text);
+                    }
+                });
+            let arm = pick
+                .arm
+                .as_deref()
+                .map_or_else(|| "every".to_string(), |a| text(&versions.arms, a));
+            egui::ComboBox::from_label("SDK")
+                .selected_text(arm)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut pick.arm, None, "every");
+                    for a in &versions.arms {
+                        ui.selectable_value(&mut pick.arm, Some(a.id.clone()), &a.text);
+                    }
+                });
+        });
+        ui.add_space(8.0);
     }
 }
+
+/// Functions' material head (board `Main`): the C, beside the assembly and the manual page.
+pub const MATERIAL_C: &str = "C";
+pub const MATERIAL_MANUAL: &str = "Manual page";
 
 /// The confirmation strip of the steps (ATL-55.3, ATL-55.4), or a refusal of the shell's in its
 /// place, where either is the steps'.
@@ -1451,11 +1808,10 @@ impl eframe::App for AtlasUi {
 }
 
 impl AtlasUi {
-    /// What the viewer keeps saved: the layout, the recent projects and where each project was
-    /// left (ATL-41), in eframe's storage, never in the project.
+    /// What the viewer keeps saved: the recent projects, the steps skipped and where each project
+    /// was left (ATL-41), in eframe's storage, never in the project.
     pub fn save_to(&mut self, storage: &mut dyn eframe::Storage) {
         self.remember();
-        storage.set_string(LAYOUT_KEY, self.layout());
         storage.set_string(RECENT_KEY, self.recent_text());
         storage.set_string(reopen::PLACES_KEY, self.places.text());
         storage.set_string(SKIPPED_KEY, self.function.skipped_text());
@@ -1463,9 +1819,6 @@ impl AtlasUi {
 
     /// What [`AtlasUi::save_to`] kept, read back; a text that does not read is left as it is.
     pub fn restore_from(&mut self, storage: &dyn eframe::Storage) {
-        if let Some(saved) = storage.get_string(LAYOUT_KEY) {
-            let _ = self.restore_layout(&saved);
-        }
         if let Some(saved) = storage.get_string(RECENT_KEY) {
             let _ = self.restore_recent(&saved);
         }

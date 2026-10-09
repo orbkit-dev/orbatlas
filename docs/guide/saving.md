@@ -3,8 +3,9 @@
 Every edit you make (a Take, a field filled in, a family of names applied, a global named) is
 kept in the session
 in memory until you save. Every view shows the session with your unsaved edits: the C, the steps,
-the progress, the header, the manual and the preview. On macOS, the window's close button shows a
-dot while anything is unsaved.
+the progress, the header, the manual and the preview. The top bar counts them (`all saved`,
+`1 unsaved edit`, `3 unsaved edits`), and its **Save** saves, as **File > Save** (⌘S) does. On macOS,
+the window's close button shows a dot while anything is unsaved.
 
 ## What just changed, and Undo
 
@@ -47,7 +48,7 @@ With nothing unsaved, the window closes, or the other project opens, at once.
 When the window closes, it keeps a few things for the next run. They belong to you, the viewer,
 and are never written into the project:
 
-- the layout of the tabs;
+- the steps you skipped for now;
 - the projects you opened recently;
 - for each project, by its directory, where you left it: the function shown (and so its library),
   the C or the assembly, the functions list's view and set, the selected step, and the last few

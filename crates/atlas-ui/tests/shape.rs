@@ -67,7 +67,7 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 /// The steps of `function` alone in the window, step `label`'s card shown.
 fn step_of(r: Recording, function: FunctionId, label: &str) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Steps]);
+    app.show_tab(Tab::Steps);
     app.sel.function = Some(function);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
@@ -218,7 +218,7 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
 /// The layouts view alone in the window, layout `row` chosen.
 fn layouts(r: Recording, row: &str) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Structures]);
+    app.show_tab(Tab::Structures);
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
     // ATL-55.3: a layout no name names is listed by what its key says, no name yet.

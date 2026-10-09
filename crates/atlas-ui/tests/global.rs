@@ -65,14 +65,13 @@ fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
 }
 
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
+    support::input(h, field).click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(1);
     h.key_press(Key::Backspace);
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
+    support::input(h, field).type_text(text);
     h.run_steps(3);
 }
 

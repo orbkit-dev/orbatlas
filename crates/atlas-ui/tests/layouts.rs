@@ -27,7 +27,7 @@ fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
 /// A taller window draws a step's source form whole.
 fn open_sized(r: Recording, tab: Tab, size: (f32, f32)) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![tab]);
+    app.show_tab(tab);
     let mut h = harness_sized(app, size);
     h.run_steps(2);
     if tab == Tab::Structures {

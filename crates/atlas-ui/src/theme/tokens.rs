@@ -153,6 +153,18 @@ pub struct Space {
     pub label: f32,
     /// A button's least height.
     pub control: f32,
+    /// The shell's columns (board `Main`, ATL-55.5): the queue folded to its rail, the queue open,
+    /// the material's and the result's widths before they share what is left, and the evidence's.
+    pub rail: f32,
+    pub queue: f32,
+    pub material: f32,
+    pub result: f32,
+    pub evidence: f32,
+    /// The evidence column while a panel edits in its place: today's forms are wider than the
+    /// evidence until stage 5 makes them the boards' EditPanel.
+    pub panel: f32,
+    /// The queue's round button.
+    pub round: f32,
 }
 
 impl Default for Space {
@@ -172,6 +184,13 @@ impl Default for Space {
             line: Vec2::new(12.0, 1.0),
             label: 44.0,
             control: 36.0,
+            rail: 52.0,
+            queue: 300.0,
+            material: 400.0,
+            result: 440.0,
+            evidence: 300.0,
+            panel: 460.0,
+            round: 30.0,
         }
     }
 }

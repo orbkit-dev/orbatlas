@@ -173,8 +173,8 @@ fn a_click_selects_the_token_and_a_click_on_the_gutter_does_not() {
     // starts where the view's header does.
     let mut h = harness();
     let token = h.query_all_by_label(&p.local).next().expect("drawn").rect();
-    // The head's first word: its tab "the C".
-    let view = h.get_by_label("the C").rect();
+    // The C's column: its gutter starts at its left edge.
+    let view = h.state().tab_rect(atlas_ui::Tab::Code).expect("the C");
     press_at(&mut h, Pos2::new(view.left() + 20.0, token.center().y));
     assert_eq!(h.state().sel.token, None);
 }
@@ -277,10 +277,12 @@ fn control_a_menu_with_no_customize_opens_no_dialog() {
     assert!(!h.state().code.customize_open());
 }
 
-/// The manual view on unlink(2), a FreeBSD page with links in its paragraphs and quotes: the
-/// view follows the function selected to its own page first (ATL-2.7).
+/// The manual view on unlink(2), shown as Functions' material, a FreeBSD page with links in its
+/// paragraphs and quotes: the view follows the function selected to its own page first (ATL-2.7).
 fn unlink() -> Harness<'static, AtlasUi> {
     let mut h = harness();
+    h.state_mut().show_tab(atlas_ui::Tab::Manual);
+    h.run_steps(3);
     h.state_mut().manual.go(PageId {
         name: "unlink".into(),
         section: "2".into(),
@@ -343,61 +345,28 @@ impl eframe::Storage for Memory {
     fn flush(&mut self) {}
 }
 
+/// ATL-55.5 (decision-16): the columns are fixed, so no layout is saved, and one an older build
+/// saved is read by nothing. The control: what the viewer does keep, the recent projects, is saved.
 #[test]
-fn the_layout_is_remembered() {
+fn no_layout_is_saved_and_an_old_one_is_ignored() {
     let mut first = app();
-    let before = first.layout();
-    first.dock.main_surface_mut().split_below(
-        egui_dock::NodeIndex::root(),
-        0.7,
-        vec![atlas_ui::Tab::Steps],
-    );
-    let arranged = first.layout();
-    assert_ne!(arranged, before);
+    first.recent = vec!["/a/project".into()];
     let mut storage = Memory::default();
     eframe::App::save(&mut first, &mut storage);
+    assert!(
+        storage.get_string("atlas-layout").is_none(),
+        "a layout saved"
+    );
+    assert!(
+        storage.get_string(atlas_ui::RECENT_KEY).is_some(),
+        "nothing saved"
+    );
 
+    storage.set_string("atlas-layout", "(surfaces: [], not: a layout)".into());
     let mut second = app();
-    let saved = storage
-        .get_string(atlas_ui::LAYOUT_KEY)
-        .expect("the layout is saved");
-    second.restore_layout(&saved).expect("the layout reads");
-    assert_eq!(second.layout(), arranged);
-    // Control: a layout that does not read is refused and the default stays.
-    let mut third = app();
-    assert!(third.restore_layout("{not a layout").is_err());
-    assert_eq!(third.layout(), before);
+    second.restore_from(&storage);
+    assert_eq!(second.workspace, atlas_ui::workspace::Workspace::Functions);
+    assert_eq!(second.recent, vec!["/a/project".to_string()]);
 }
 
 use eframe::Storage as _;
-
-/// The layout after a drag from `from` to `to`.
-fn layout_after_drag(from: Pos2, to: Pos2) -> (String, String) {
-    let mut h = harness();
-    let before = h.state().layout();
-    h.drag_at(from);
-    h.run_steps(1);
-    for k in 1..=4 {
-        h.hover_at(from + (to - from) * (k as f32 / 4.0));
-        h.run_steps(1);
-    }
-    h.drop_at(to);
-    h.run_steps(2);
-    (before, h.state().layout())
-}
-
-#[test]
-fn the_panels_resize_by_dragging_the_line_between_them() {
-    // The line between the C and the manual, as the default layout places it.
-    let (before, after) = layout_after_drag(Pos2::new(953.0, 450.0), Pos2::new(800.0, 450.0));
-    assert_ne!(
-        before, after,
-        "dragging the line between two panels changed nothing"
-    );
-}
-
-#[test]
-fn control_a_drag_inside_a_panel_resizes_nothing() {
-    let (before, after) = layout_after_drag(Pos2::new(150.0, 600.0), Pos2::new(60.0, 600.0));
-    assert_eq!(before, after);
-}

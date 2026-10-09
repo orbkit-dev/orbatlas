@@ -1266,7 +1266,6 @@ impl CodeView {
         self.card_ui(ui, &ctx, t, hovered, (now, rev), atlas, sel, status);
 
         self.run_queued(atlas, sel, &ctx, status);
-        self.dialogs(&ctx, t, atlas, sel, status);
         self.refusal_ui(&ctx, sel, area);
     }
 
@@ -1720,26 +1719,27 @@ impl CodeView {
         }
     }
 
-    /// The dialogs the token menu opens, over the line selected.
-    fn dialogs(
-        &mut self,
-        ctx: &egui::Context,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        sel: &mut Selection,
-        _status: &mut Option<String>,
-    ) {
+    /// Whether a panel the token menu opened edits now (ATL-55.5): the shell draws it in place of
+    /// the evidence column.
+    pub fn editing(&self) -> bool {
+        self.customize_open()
+    }
+
+    /// The panels the token menu opens (Rename or retype, Name this value only, Split, Name it,
+    /// Name this function), drawn in `ui`, the evidence column's place (ATL-55.5): none is a modal
+    /// window. The line selected in the code is what their source forms take.
+    pub fn panel(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
         let line = self.line_at(sel);
         let line = line.as_ref();
         if let Some(customize) = &mut self.customize {
-            match customize.ui(ctx, t, atlas, line) {
+            match customize.ui(ui, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.customize = None,
                 Outcome::Applied(_) => self.customize = None,
             }
         }
         if let Some(value) = &mut self.value {
-            match value.ui(ctx, t, atlas, line) {
+            match value.ui(ui, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.value = None,
                 Outcome::Applied(_) => self.value = None,
@@ -1755,7 +1755,7 @@ impl CodeView {
         }
         let rev = atlas.revision();
         if let Some(split) = &mut self.split {
-            match split.ui(ctx, t, atlas, rev, line) {
+            match split.ui(ui, t, atlas, rev, line) {
                 Done::None => {}
                 Done::Closed => self.split = None,
                 Done::Applied(_) => self.split = None,
@@ -1763,7 +1763,7 @@ impl CodeView {
         }
         let mut edit_structure = None;
         if let Some(global) = &mut self.global {
-            match global.ui(ctx, t, atlas, line) {
+            match global.ui(ui, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => {
                     edit_structure = global.edit_structure.take();
@@ -1777,7 +1777,7 @@ impl CodeView {
             sel.edit_image_structure(&name);
         }
         if let Some(label) = &mut self.label {
-            match label.ui(ctx, t, atlas, line) {
+            match label.ui(ui, t, atlas, line) {
                 Outcome::Open => {}
                 Outcome::Close => self.label = None,
                 Outcome::Applied(_) => self.label = None,
@@ -1785,15 +1785,10 @@ impl CodeView {
         }
     }
 
-    /// The head: the two tabs, the way back, what the function rests on.
+    /// The head: the way back, what the function rests on.
     fn head(&mut self, ui: &mut Ui, t: &Theme, sel: &mut Selection, c: Option<&FunctionC>) {
+        // ATL-55.5: the C and the assembly are chosen in the material column's head.
         ui.horizontal_wrapped(|ui| {
-            for (v, label) in [(View::C, "the C"), (View::Listing, ASSEMBLY)] {
-                if ui.selectable_label(self.view == v, label).clicked() {
-                    self.view = v;
-                }
-            }
-            ui.separator();
             let back = !self.back.is_empty();
             let label = match self.back.last() {
                 Some(p) => format!("← back to {}", p.function.function),

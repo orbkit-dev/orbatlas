@@ -40,7 +40,7 @@ const SIZE: (f32, f32) = (1440.0, 1200.0);
 
 fn open(app: AtlasUi) -> Harness<'static, AtlasUi> {
     let mut app = app;
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(stores_pair());
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);

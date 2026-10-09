@@ -59,12 +59,11 @@ fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
 }
 
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
+    support::input(h, field).click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
+    support::input(h, field).type_text(text);
     h.run_steps(3);
 }
 
@@ -170,7 +169,7 @@ fn the_c_and_the_listing_are_two_tabs() {
         "the listing is not drawn"
     );
     shot(&mut h, "listing");
-    click(&mut h, "the C");
+    button(&mut h, atlas_ui::MATERIAL_C);
     assert!(has(&h, "the decompiler's C") && !has(&h, &mnemonic));
 }
 
@@ -374,12 +373,17 @@ fn customize_first_text(h: &Harness<'_, AtlasUi>) -> String {
 fn change_opens_the_source_form_in_the_dialog_and_the_c_after_is_shown() {
     let mut h = harness();
     open_customize_first(&mut h);
-    // Control: the source is one line until change is clicked.
-    assert!(!has(&h, "How do you know?"));
+    // Control: the source is one line until change is clicked (the step card's own form, in the
+    // result column, is not the panel's).
+    let panel = support::panel(&h);
+    assert!(!support::has_in(&h, panel, "How do you know?"));
     h.get_by_role_and_label(Role::Button, "change: the source")
         .click();
     h.run_steps(3);
-    assert!(has(&h, "How do you know?"), "change opens no source form");
+    assert!(
+        support::has_in(&h, panel, "How do you know?"),
+        "change opens no source form"
+    );
     assert!(
         h.query_all_by_label_contains("✓ cites reading libSceRandom.sprx")
             .next()

@@ -59,7 +59,9 @@ fn own_name(c: &FunctionC) -> TokenAt {
 
 fn open(r: Recording, f: &FunctionId, tabs: Vec<Tab>) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(tabs);
+    for t in tabs.iter().rev() {
+        app.show_tab(*t);
+    }
     app.sel.function = Some(f.clone());
     let mut h = harness_sized(app, SIZE);
     h.run_steps(3);
@@ -85,10 +87,9 @@ fn label_containing(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
 }
 
 fn type_in(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
+    support::input(h, field).click();
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
+    support::input(h, field).type_text(text);
     h.run_steps(2);
 }
 
@@ -249,7 +250,12 @@ fn the_internal_view_lists_them_and_opens_one() {
         .map(|c| c.function.clone())
         .expect("sceTinyDeviceSize");
     let mut h = open(tiny(), &size, vec![Tab::Functions]);
-    assert!(!has(&h, "fn_ba0"), "the view all lists fn_ba0");
+    // The list, not the C beside it (ATL-55.5), which may call it.
+    let list = h.state().tab_rect(Tab::Functions).expect("the list");
+    assert!(
+        !support::has_in(&h, list, "fn_ba0 · no name yet"),
+        "the view all lists fn_ba0"
+    );
     h.get_by_role_and_label(Role::ComboBox, "view").click();
     h.run_steps(2);
     h.query_all_by_label("not exported")

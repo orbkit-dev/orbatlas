@@ -94,7 +94,8 @@ pub const COMMANDS: &[CommandDef] = &[
     def("view.freebsd", "FreeBSD's page", Menu::View),
     def("view.project", "Project", Menu::View),
     def("view.preview", "Preview in browser", Menu::View),
-    def("view.reset", "Reset the layout", Menu::View),
+    // ATL-55.5: the queue opened, or folded to its rail.
+    def("view.queue", "Show or hide the queue", Menu::View),
     def("go.left", "Previous token", Menu::Go),
     def("go.right", "Next token", Menu::Go),
     def("go.up", "Line above", Menu::Go),
@@ -177,11 +178,12 @@ pub fn menu_bar(
 ) -> Option<&'static str> {
     let mut run = None;
     egui::MenuBar::new().ui(ui, |ui| {
-        ui.label(RichText::new("orbatlas").color(t.green));
+        // ATL-55.5: the name is the top bar's, under the menus until stage 9 removes them.
+        let _ = t;
         for menu in Menu::ALL {
             ui.menu_button(menu.title(), |ui| {
                 for c in COMMANDS.iter().filter(|c| c.menu == menu) {
-                    if ["view.reset", "view.functions", "file.quit"].contains(&c.id) {
+                    if ["view.queue", "view.functions", "file.quit"].contains(&c.id) {
                         ui.separator();
                     }
                     let mut b = egui::Button::new(c.title).selected(checked(c.id));
@@ -330,11 +332,11 @@ mod tests {
     #[test]
     fn the_palette_finds_by_title() {
         let mut p = Palette {
-            query: "reset".into(),
+            query: "hide the queue".into(),
             ..Palette::default()
         };
         let found: Vec<&str> = p.found().iter().map(|c| c.id).collect();
-        assert_eq!(found, vec!["view.reset"]);
+        assert_eq!(found, vec!["view.queue"]);
         // Control: an empty query finds every command.
         p.query.clear();
         assert_eq!(p.found().len(), COMMANDS.len());

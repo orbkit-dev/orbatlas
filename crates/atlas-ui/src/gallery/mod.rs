@@ -11,7 +11,7 @@ use egui::{Id, RichText, ScrollArea, Ui};
 use crate::atoms::{
     Badge, Button, ButtonKind, DiffLine, Field, FieldAction, HintRow, KeyHint, Mark, Refusal, Tag,
 };
-use crate::blocks::{Confirmation, ConfirmationTone, Refused};
+use crate::blocks::{Confirmation, ConfirmationTone, Queue, Refused, Shell, ShellAction};
 use crate::theme::{Destination, Line, Look, SourceKind, Tokens, Tone};
 
 /// One section of the gallery: an atom in each of its states.
@@ -112,6 +112,12 @@ pub const SECTIONS: &[Section] = &[
         name: "result-panel",
         width: 600.0,
         draw: steps::result,
+    },
+    // ATL-55.5: the shell, its queue folded to its rail and open.
+    Section {
+        name: "shell",
+        width: 1400.0,
+        draw: shell,
     },
 ];
 
@@ -469,5 +475,94 @@ fn fields(ui: &mut Ui) -> Option<String> {
         }))
         .show(ui);
     say("bad-type", out.action);
+    did
+}
+
+/// Shell (board `Main`, ATL-55.5): the top bar and the four columns, with the queue folded to its
+/// rail beside the evidence, then open with the evidence not drawn; and a panel that edits, wider,
+/// in the evidence's place. Each column says what it is.
+fn shell(ui: &mut Ui) -> Option<String> {
+    let t = Tokens::of(ui.ctx());
+    let mut did = None;
+    let workspaces = [
+        "Functions",
+        "Structures",
+        "Constants",
+        "Module state",
+        "Project",
+        "Header",
+        "Review",
+    ];
+    for (i, (caption_text, open, editing)) in [
+        (
+            "a function worked on: the queue folded to its rail",
+            false,
+            false,
+        ),
+        ("the queue open: the evidence is not drawn", true, false),
+        ("a panel that edits, in the evidence's place", false, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        caption(ui, caption_text);
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), 230.0),
+            egui::Sense::hover(),
+        );
+        let out = ui
+            .scope_builder(
+                egui::UiBuilder::new().max_rect(rect).id_salt(("shell", i)),
+                |ui| {
+                    let out = Shell::new(&workspaces, 0)
+                        .apart(5)
+                        .context("libSceTiny · PS4 11.00")
+                        .unsaved(i)
+                        .palette(Some("Ctrl+K"))
+                        .queue(Some(Queue {
+                            title: "Functions",
+                            name: "function list",
+                            rail: "libSceTiny · 3 your move",
+                            open,
+                        }))
+                        .editing(editing)
+                        .show(ui);
+                    // Each column says what it is, drawn where the shell laid it out.
+                    let c = out.columns;
+                    let evidence = if editing {
+                        "a panel that edits"
+                    } else {
+                        "evidence for this step"
+                    };
+                    for (r, words) in [
+                        (c.queue, "the queue: what is left to name"),
+                        (Some(c.material), "material: the code, the manual page"),
+                        (c.result, "result: what orbsdk gets, the next step"),
+                        (c.evidence, evidence),
+                    ] {
+                        if let Some(r) = r {
+                            crate::blocks::shell::column(ui, r, |ui| {
+                                ui.label(
+                                    RichText::new(words)
+                                        .font(t.font(t.text.small))
+                                        .color(t.colour.muted),
+                                );
+                            });
+                        }
+                    }
+                    out
+                },
+            )
+            .inner;
+        if let Some(a) = out.action {
+            did = Some(match a {
+                ShellAction::Workspace(w) => workspaces[w].to_string(),
+                ShellAction::Save => "Save".into(),
+                ShellAction::ToggleQueue => "the queue turned".into(),
+                ShellAction::Context => "what is looked at".into(),
+                ShellAction::Palette => "the palette".into(),
+            });
+        }
+    }
     did
 }

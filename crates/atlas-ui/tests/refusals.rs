@@ -26,7 +26,9 @@ fn tiny() -> Recording {
 
 fn window(r: Recording, tabs: Vec<Tab>, function: Option<FunctionId>) -> H {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(tabs);
+    for t in tabs.iter().rev() {
+        app.show_tab(*t);
+    }
     if let Some(f) = function {
         app.sel.function = Some(f);
     }

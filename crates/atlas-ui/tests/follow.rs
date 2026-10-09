@@ -15,7 +15,6 @@ use atlas_api::{FunctionId, PageId};
 use atlas_fake::{Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
-use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::probe::Probe;
@@ -61,11 +60,13 @@ struct Slow {
     asked: Arc<AtomicUsize>,
 }
 
-/// `fake` behind the probe, asked on the worker, `dock` shown, `first` selected.
-fn slow(fake: Fake, dock: DockState<Tab>, first: FunctionId, record_first: bool) -> Slow {
+/// `fake` behind the probe, asked on the worker, `tabs` shown (the first last), `first` selected.
+fn slow(fake: Fake, tabs: Vec<Tab>, first: FunctionId, record_first: bool) -> Slow {
     let (probe, asked) = Probe::new(fake, SLOW);
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
-    app.dock = dock;
+    for t in tabs.iter().rev() {
+        app.show_tab(*t);
+    }
     app.sel.function = Some(first);
     app.manual.record_first = record_first;
     app.freebsd.record_first = record_first;
@@ -99,8 +100,8 @@ impl Slow {
     }
 }
 
-fn one(tab: Tab) -> DockState<Tab> {
-    DockState::new(vec![tab])
+fn one(tab: Tab) -> Vec<Tab> {
+    vec![tab]
 }
 
 #[test]
@@ -164,7 +165,7 @@ fn the_constants_view_s_draft_is_made_from_the_set_picked_once_it_answers() {
     assert_eq!(prefix(&s.h).as_deref(), Some("CLOCK_"));
     // Control: over a project that answers at once the same draft is made: the check reads it.
     let mut app = AtlasUi::new(Box::new(Fake::new(tiny())));
-    app.dock = one(Tab::Constants);
+    app.show_tab(Tab::Constants);
     app.sel.function = Some(takes_mode());
     let mut h = harness_sized(app, (1440.0, 2200.0));
     h.query_all_by_role_and_label(Role::Button, "clockid")
@@ -189,9 +190,7 @@ fn rename() -> FunctionId {
 
 #[test]
 fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project() {
-    let mut dock = DockState::new(vec![Tab::Steps]);
-    dock.main_surface_mut()
-        .split_left(NodeIndex::root(), 0.26, vec![Tab::Functions]);
+    let dock = vec![Tab::Steps, Tab::Functions];
     let fake = Fake::load_spike().unwrap_or_else(|e| panic!("{e}"));
     let mut s = slow(fake, dock, rename(), false);
     s.h.query_all_by_label("step description")

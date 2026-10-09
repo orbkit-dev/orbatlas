@@ -1,12 +1,15 @@
 # The project
 
-The Project tab sits behind the C in the default layout. **View > Project** brings it to the front.
-It shows what is open and what else you can open.
+**Project**, in the top bar (also **View > Project**), shows what is open and what else you can
+open. It lists nothing in a queue: its one view spans the window.
 
-![The Project tab: the project, its store, its libraries and its sets](img/project.png)
+![Project: the project, its store, its libraries and its sets](img/project.png)
 
 From top to bottom:
 
+- **What you are looking at.** The **platform** and the **SDK** level (every SDK, or one) shown
+  for the selected function's library: the viewer's, never the project's settings. The firmware
+  and another to compare with are picked from the top bar's context line.
 - **What there is to open.** The open project's name, a field to open another project by its
   directory (**Open**), and one to make a new project in a directory (**Create**). Creating a
   project writes an `orbatlas.toml` and the usual data directories, and keeps whatever is already

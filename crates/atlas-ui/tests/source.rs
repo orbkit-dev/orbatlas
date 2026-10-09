@@ -9,7 +9,6 @@ use atlas_ui::components::TAKE_LINE;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{fake, harness_sized, has, shot};
@@ -24,10 +23,8 @@ fn rename() -> FunctionId {
 /// The steps beside the code view, sceKernelRename chosen.
 fn harness() -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(fake()));
-    let mut dock = DockState::new(vec![Tab::Steps]);
-    dock.main_surface_mut()
-        .split_right(NodeIndex::root(), 0.5, vec![Tab::Code]);
-    app.dock = dock;
+    app.show_tab(Tab::Code);
+    app.show_tab(Tab::Steps);
     app.sel.function = Some(rename());
     harness_sized(app, (1600.0, 2000.0))
 }

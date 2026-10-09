@@ -15,8 +15,9 @@ use egui_kittest::Harness;
 
 pub const SIZE: (f32, f32) = (1440.0, 900.0);
 
-/// Somewhere on the page that is neither a popup nor a token: the functions list, below its row.
-pub const OUTSIDE: Pos2 = Pos2::new(150.0, 600.0);
+/// Somewhere on the page that is neither a popup nor a token: the queue's rail, below its words
+/// (ATL-55.5: the queue is folded while a function is worked on).
+pub const OUTSIDE: Pos2 = Pos2::new(26.0, 820.0);
 
 pub fn fake() -> Fake {
     Fake::load_spike().unwrap_or_else(|e| panic!("{e}"))
@@ -118,9 +119,9 @@ pub fn into_view_of(h: &mut Harness<'_, AtlasUi>, tab: Tab, label: &str) -> bool
     false
 }
 
-/// The part of the code view a token is drawn whole and under the pointer in: the C's tab, inside
-/// its frame and clear of the scroll bar's band along its bottom edge, which takes the pointer
-/// there. Asked of the layout drawn, so a bar over the views (the opening notes) moves it.
+/// The part of the code view a token is drawn whole and under the pointer in: the C's column,
+/// inside its padding and clear of the scroll bar's band along its bottom edge, which takes the
+/// pointer there. Asked of the columns drawn, so a bar over them (the opening notes) moves it.
 pub fn visible(h: &Harness<'_, AtlasUi>) -> egui::Rect {
     visible_of(h, Tab::Code)
 }
@@ -130,10 +131,10 @@ pub fn visible_of(h: &Harness<'_, AtlasUi>, tab: Tab) -> egui::Rect {
     let rect = h
         .state()
         .tab_rect(tab)
-        .unwrap_or_else(|| panic!("{tab:?} is in the layout"));
+        .unwrap_or_else(|| panic!("{tab:?} is not drawn"));
     let s = h.ctx.global_style().spacing.scroll;
     let band = s.bar_width + s.bar_inner_margin + s.bar_outer_margin;
-    // The tab's frame: 8 points above and below (Viewer's inner margin).
+    // 8 points in above and below, clear of a focus ring at the column's edge.
     egui::Rect::from_min_max(
         rect.min + egui::vec2(0.0, 8.0),
         rect.max - egui::vec2(0.0, 8.0 + band),
@@ -143,4 +144,28 @@ pub fn visible_of(h: &Harness<'_, AtlasUi>, tab: Tab) -> egui::Rect {
 /// What the confirmation strip says now (ATL-55.3): the last edit's words, where one was made.
 pub fn confirmed(h: &Harness<'_, AtlasUi>) -> Option<String> {
     h.state().confirmation.as_ref().map(|c| c.text.clone())
+}
+
+/// Whether a node labelled `label` is drawn in the column `rect` is the top of: between its left
+/// and right edges, scrolled into view or not.
+pub fn has_in(h: &Harness<'_, AtlasUi>, rect: egui::Rect, label: &str) -> bool {
+    h.query_all_by_label(label)
+        .any(|n| rect.x_range().contains(n.rect().center().x))
+}
+
+/// Where the panel that edits is drawn (ATL-55.5: in the evidence column's place).
+pub fn panel(h: &Harness<'_, AtlasUi>) -> egui::Rect {
+    h.state().panel_rect().expect("no panel drawn")
+}
+
+/// The text box labelled `label` a person types into: the panel's where a panel edits (the step
+/// card beside it may have a box of the same name), else the one drawn.
+pub fn input<'h>(h: &'h Harness<'_, AtlasUi>, label: &'h str) -> egui_kittest::Node<'h> {
+    match h.state().panel_rect() {
+        Some(panel) => h
+            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, label)
+            .find(|n| panel.x_range().contains(n.rect().center().x))
+            .unwrap_or_else(|| panic!("no box {label:?} in the panel")),
+        None => h.get_by_role_and_label(egui::accesskit::Role::TextInput, label),
+    }
 }

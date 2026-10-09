@@ -30,7 +30,7 @@ fn takes_path() -> FunctionId {
 
 fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
-    app.dock = egui_dock::DockState::new(vec![tab]);
+    app.show_tab(tab);
     app.sel.function = Some(takes_path());
     let mut h = harness_of(app);
     h.run_steps(3);

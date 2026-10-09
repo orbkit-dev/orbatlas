@@ -1,7 +1,8 @@
 # The steps
 
-The Steps tab is behind Manual on the right. **View > Steps** brings it to the front. It shows the
-result of the work on the selected function, the one step that moves it forward, and every step.
+The steps are Functions' result column, between the material and the evidence (**View > Steps**
+shows them). They show the result of the work on the selected function, the one step that moves it
+forward, and every step.
 
 ![sceTinyPassesSecond: its result, and the next step, its name proposed by ps4libdoc](img/steps-take.png)
 
@@ -87,11 +88,11 @@ Under the card is **All steps**: the name, the return type, the argument count, 
 | × | written, but with no source: a save refuses it |
 
 A click on a row shows its step in the card. **Go > Next step** and **Go > Previous step** move
-through them. Under the list is what the card cannot hold yet: the source form, FreeBSD's
-paragraphs to pull for the description and the errors, the pages under SEE ALSO, and the values
-callers pass an argument.
+through them. Under the card is what it cannot hold yet: the source form, FreeBSD's paragraphs to
+pull for the description and the errors, the pages under SEE ALSO, and the values callers pass an
+argument.
 
-The steps you skip are yours: they are kept with the layout, never in the project.
+The steps you skip are yours: they are kept with the app's settings, never in the project.
 
 ## Naming an argument from the code
 

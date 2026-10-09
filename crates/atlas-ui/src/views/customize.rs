@@ -10,7 +10,7 @@ use atlas_api::{
     Revision, Source, TrialAsk,
 };
 
-use crate::components::{dialog, source_kind, SourceFormState};
+use crate::components::{panel, source_kind, SourceFormState};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -85,25 +85,24 @@ impl Customize {
 
     pub fn ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
     ) -> Outcome {
         let about = format!("{} · for reading only", self.form.name);
-        let r = dialog(
-            ctx,
+        let r = panel(
+            ui,
             t,
             Id::new("customize-variable"),
             "Rename or retype",
             &about,
-            560.0,
             |ui| {
                 egui::ScrollArea::vertical()
-                    .max_height(ctx.content_rect().height() * 0.6)
+                    .max_height(ui.ctx().content_rect().height() * 0.6)
                     .show(ui, |ui| self.fields(ui, t, atlas, line));
                 let mut out = Outcome::Open;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
                         .fill(t.green);
                     if ui.add(apply).clicked() {
@@ -138,13 +137,16 @@ impl Customize {
     }
 
     fn fields(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, line: Option<&LineAt>) {
+        // ATL-55.5: held to the panel's width, so a row wraps there.
+        let room = (ui.available_width() - 90.0).max(160.0);
         egui::Grid::new("customize-fields")
             .num_columns(2)
             .spacing([10.0, 8.0])
             .min_col_width(80.0)
+            .max_col_width(room)
             .show(ui, |ui| {
                 ui.label(RichText::new("storage").color(t.muted));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(self.form.local.storage.words()).color(t.soft));
                     // ATL-24: the frame's slot the compiler made a canary.
                     if let Some(role) = &self.form.role {
@@ -174,7 +176,7 @@ impl Customize {
 
                 ui.label(RichText::new("type").color(t.muted));
                 ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.ty)
                                 .desired_width(200.0)
@@ -230,11 +232,15 @@ impl Customize {
 
                 ui.label(RichText::new("source").color(t.muted));
                 ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
+                    // ATL-55.5: the line, and "change" under it, in the panel's width.
+                    ui.add(
+                        egui::Label::new(
                             RichText::new(format!("code I read, {}", self.form.source.label))
                                 .color(t.soft),
-                        );
+                        )
+                        .wrap(),
+                    );
+                    ui.horizontal(|ui| {
                         let open = self.source_form.is_some();
                         let link = if open { "keep this line" } else { "change" };
                         let r = ui.link(link);
@@ -303,7 +309,7 @@ impl Customize {
                         .size(t.small)
                         .color(t.dim),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("structure").color(t.muted));
                     ui.add(
                         egui::TextEdit::singleline(name)

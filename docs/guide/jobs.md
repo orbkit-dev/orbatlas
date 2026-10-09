@@ -26,7 +26,7 @@ Cancel stops before the next file, removes what was copied, and puts the manifes
 **Library > Measure…** (`atlas-cli measure --library`) measures a library of the store into
 measured/. It finds the library's image and its other inputs in `orbatlas.toml` and the store. A
 library the store exports that the project has not measured shows **Measure** in the
-[Project](project.md) tab's table, and that button starts the same job.
+[Project](project.md) table, and that button starts the same job.
 
 ![Measuring libSceTinyCaller: its inputs, its result, done](img/measure.png)
 

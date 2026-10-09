@@ -11,7 +11,6 @@ use atlas_fake::typed;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{fake, harness_sized, has, shot};
@@ -37,20 +36,25 @@ fn rename() -> FunctionId {
     }
 }
 
-/// The functions list, the function view and the evidence side by side, sceKernelRename chosen.
+/// The function view and the evidence side by side (the queue folded to its rail), sceKernelRename
+/// chosen.
 fn app() -> AtlasUi {
     let mut app = AtlasUi::new(Box::new(fake()));
-    let mut dock = DockState::new(vec![Tab::Steps]);
-    let tree = dock.main_surface_mut();
-    let [steps, _] = tree.split_left(NodeIndex::root(), 0.26, vec![Tab::Functions]);
-    tree.split_right(steps, 0.62, vec![Tab::Evidence]);
-    app.dock = dock;
+    app.show_tab(Tab::Evidence);
+    app.show_tab(Tab::Steps);
     app.sel.function = Some(rename());
     app
 }
 
 fn harness() -> Harness<'static, AtlasUi> {
     harness_of(app())
+}
+
+/// The function list open (ATL-55.5: its button, as a person opens it), the evidence folded.
+fn listing() -> Harness<'static, AtlasUi> {
+    let mut app = app();
+    app.show_tab(Tab::Functions);
+    harness_of(app)
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
@@ -96,7 +100,7 @@ fn step(h: &mut Harness<'_, AtlasUi>, label: &str) {
 
 #[test]
 fn the_list_shows_the_library_in_groups_and_a_group_folds() {
-    let mut h = harness();
+    let mut h = listing();
     assert!(
         listed(&h, "sceKernelRename"),
         "the list lacks sceKernelRename"
@@ -134,7 +138,7 @@ fn the_list_shows_the_library_in_groups_and_a_group_folds() {
 
 #[test]
 fn a_set_narrows_the_list_and_a_search_finds_by_name() {
-    let mut h = harness();
+    let mut h = listing();
     let all = rows(&h);
     h.get_by_role_and_label(Role::ComboBox, "set").click();
     h.run_steps(2);
@@ -164,7 +168,7 @@ fn a_set_narrows_the_list_and_a_search_finds_by_name() {
 
 #[test]
 fn a_long_name_is_kept_whole() {
-    let h = harness();
+    let h = listing();
     let longest = {
         let app = h.state();
         let q = app.functions.query("libkernel");
@@ -198,6 +202,7 @@ fn a_long_name_is_kept_whole() {
     );
     // Control: a list that truncates names draws it narrower than its text.
     let mut app = app();
+    app.show_tab(Tab::Functions);
     app.functions.names_whole = false;
     let h = harness_of(app);
     assert!(
@@ -482,7 +487,7 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
             .map(|(f, _)| f.clone())
             .unwrap_or_else(|| panic!("tiny has no {name}"));
         let mut app = AtlasUi::new(Box::new(fake));
-        app.dock = DockState::new(vec![Tab::Steps]);
+        app.show_tab(Tab::Steps);
         app.sel.function = Some(f);
         let mut h = harness_of(app);
         h.run_steps(4);

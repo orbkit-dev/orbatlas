@@ -42,7 +42,7 @@ fn unknown() -> FunctionId {
 
 fn window(app: AtlasUi, function: FunctionId) -> AtlasUi {
     let mut app = app;
-    app.dock = egui_dock::DockState::new(vec![Tab::Steps]);
+    app.show_tab(Tab::Steps);
     app.sel.function = Some(function);
     app
 }

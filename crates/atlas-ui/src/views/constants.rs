@@ -77,7 +77,7 @@ pub struct ConstantsView {
     steps: StepPanel,
     draft: Draft,
     /// The argument selected, where one is rather than a set.
-    argument: Option<(FunctionId, usize)>,
+    pub argument: Option<(FunctionId, usize)>,
     /// Whether anything was selected yet: the first argument is, when the view first draws.
     chosen: bool,
     pub filter: Filter,
@@ -203,6 +203,7 @@ impl ConstantsView {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -210,6 +211,7 @@ impl ConstantsView {
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
+        cols: &crate::blocks::Columns,
     ) {
         let Some(library) = library(atlas, sel) else {
             ui.label(RichText::new("no library").color(t.dim));
@@ -280,6 +282,7 @@ impl ConstantsView {
         super::layouts::columns(
             ui,
             "constants",
+            cols,
             |ui| {
                 list_ui(
                     ui,

@@ -23,7 +23,7 @@ fn of(r: &Recording, name: &str) -> FunctionId {
 fn open(fake: Fake, name: &str, size: (f32, f32)) -> Harness<'static, AtlasUi> {
     let f = of(fake.recording(), name);
     let mut app = AtlasUi::new(Box::new(fake));
-    app.dock = egui_dock::DockState::new(vec![Tab::Code]);
+    app.show_tab(Tab::Code);
     app.sel.function = Some(f);
     let mut h = harness_sized(app, size);
     h.run_steps(3);

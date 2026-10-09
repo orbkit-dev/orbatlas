@@ -12,6 +12,8 @@ use atlas_api::{
 };
 
 use super::step_panel::{self, StepPanel};
+use crate::blocks::shell::column;
+use crate::blocks::Columns;
 use crate::components::{chip, SourceChoice, Tone};
 use crate::theme::Theme;
 use crate::{LineAt, Selection};
@@ -153,68 +155,65 @@ fn no_form(ui: &mut Ui, t: &Theme) {
     );
 }
 
-/// The list on the left, the subject in the middle and its steps: on the right where the tab is
-/// wide, else under the subject.
+/// The list in the shell's queue column (while it is open), the subject in the material column and
+/// its steps in the result column (ATL-55.5): each drawn where the shell laid its column out.
 pub(crate) fn columns(
     ui: &mut Ui,
     id: &str,
+    cols: &Columns,
     left: impl FnOnce(&mut Ui),
     right: impl FnOnce(&mut Ui),
     middle: impl FnOnce(&mut Ui),
 ) {
-    egui::Panel::left(format!("{id}-list"))
-        .resizable(true)
-        .default_size(230.0)
-        .show(ui, |ui| {
+    if let Some(q) = cols.queue {
+        column(ui, q, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(format!("{id}-list-scroll"))
                 .auto_shrink([false, false])
                 .show(ui, left);
         });
-    let steps = |ui: &mut Ui| {
+    }
+    // The steps before the subject, as the list, the steps and the subject were always drawn.
+    column(ui, cols.result.unwrap_or(cols.material), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(format!("{id}-steps-scroll"))
             .auto_shrink([false, false])
             .show(ui, right);
-    };
-    if ui.available_width() >= 900.0 {
-        egui::Panel::right(format!("{id}-steps"))
-            .resizable(true)
-            .default_size(380.0)
-            .show(ui, steps);
-    } else {
-        let h = ui.available_height() * 0.6;
-        egui::Panel::bottom(format!("{id}-steps-below"))
-            .resizable(true)
-            .default_size(h)
-            .show(ui, steps);
-    }
-    egui::ScrollArea::both()
-        .id_salt(format!("{id}-middle"))
-        .auto_shrink([false, false])
-        .show(ui, middle);
+    });
+    column(ui, cols.material, |ui| {
+        egui::ScrollArea::both()
+            .id_salt(format!("{id}-middle"))
+            .auto_shrink([false, false])
+            .show(ui, middle);
+    });
 }
 
-/// The list on the left and the subject beside it, for a subject with no steps.
+/// The list in the queue column and the subject across the material and the result columns, for a
+/// subject with no steps.
 pub(crate) fn columns_two(
     ui: &mut Ui,
     id: &str,
+    cols: &Columns,
     left: impl FnOnce(&mut Ui),
     middle: impl FnOnce(&mut Ui),
 ) {
-    egui::Panel::left(format!("{id}-list"))
-        .resizable(true)
-        .default_size(230.0)
-        .show(ui, |ui| {
+    if let Some(q) = cols.queue {
+        column(ui, q, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(format!("{id}-list-scroll"))
                 .auto_shrink([false, false])
                 .show(ui, left);
         });
-    egui::ScrollArea::both()
-        .id_salt(format!("{id}-middle"))
-        .auto_shrink([false, false])
-        .show(ui, middle);
+    }
+    let wide = cols
+        .result
+        .map_or(cols.material, |r| cols.material.union(r));
+    column(ui, wide, |ui| {
+        egui::ScrollArea::both()
+            .id_salt(format!("{id}-middle"))
+            .auto_shrink([false, false])
+            .show(ui, middle);
+    });
 }
 
 // ---------------------------------------------------------------- API structures
@@ -702,6 +701,7 @@ pub struct RangesView {
 }
 
 impl RangesView {
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -709,6 +709,7 @@ impl RangesView {
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
         status: &mut Option<String>,
+        cols: &Columns,
     ) {
         let Some(library) = library(atlas, sel) else {
             ui.label(RichText::new("no library").color(t.dim));
@@ -730,6 +731,7 @@ impl RangesView {
         columns(
             ui,
             "ranges",
+            cols,
             |ui| {
                 list_head(ui, t, "MODULE STATE", "internal · not in headers");
                 chip(ui, t, "for reading only", Tone::Neutral, None);

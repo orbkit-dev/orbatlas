@@ -34,19 +34,33 @@ binaries. Your own project looks the same, with your libraries in it.
 
 ## The window
 
-![The window in its default layout, sceTinyTakesPath selected](img/window.png)
+![Functions, sceTinyTakesPath worked on: the queue folded to its rail, the C, the result and the next step, the evidence](img/window.png)
 
-The window is a set of dockable tabs. The default layout puts these tabs on screen:
+The window has one top bar and, under it, fixed columns. The bar holds **orbatlas**, the
+**workspaces** (Functions, Structures, Constants, Module state, Project, then Header and Review),
+the **context line** (what you are looking at: the library, the platform and the firmware, as
+`libSceTiny · PS4 11.00`), how many edits are unsaved, **Save**, and the palette's key.
 
-- **left**: Functions, with Module state behind it;
-- **centre**: the C, with Project, Structures and Constants behind it;
-- **right, top**: Manual, with Steps and FreeBSD's page behind it;
-- **right, bottom**: Evidence.
+Every working workspace has the same columns, left to right:
 
-Drag a tab by its title to move it, or drag a separator to resize two columns. The window keeps
-your arrangement for the next run. **View > Reset the layout** brings the default back. The
-Header and Review tabs are not in the default layout. **View > Header** and **View > Review** open
-them beside the C.
+- **the queue**: what is left to do, the function list in Functions. While you work on a function
+  it is folded to a narrow **rail**, which says what is listed and how many are your move. Its
+  round button, or **⌘L** (Ctrl+L elsewhere), opens it; it opens by itself once the function is
+  ready. While it is open the evidence column is not drawn: the two never show together.
+- **the material**: what you read. In Functions it is the C, the assembly or the manual page,
+  chosen in the column's head.
+- **the result**: what orbsdk gets, the confirmation strip, the next step and all the steps
+  ([Steps](steps.md)).
+- **the evidence**: what the current step rests on ([Evidence](evidence.md)). A panel that edits
+  (Rename or retype, Name it, Split, Name this function) opens in its place, never over the page,
+  and so does FreeBSD's page.
+
+![The function list opened by its round button: the evidence is not drawn while it is open](img/functions-queue.png)
+
+The columns are fixed: nothing is dragged, and nothing of the layout is saved. Project, Header and
+Review show one view across the material and the result; Structures, Constants and Module state put
+their list in the queue, the subject in the material and its steps in the result. The **View**
+menu shows any view in its workspace and column.
 
 The window also reopens each project where you left it: the same library and function, the C or
 the assembly, the list's view and set, the steps' selected step and the way **Go > Back** goes.
@@ -63,9 +77,10 @@ control that asked it, and changes nothing. The words are plain: what goes to th
 is for reading only, the argument count, argument 1 and 2 counted from 1, your move and later; the
 precise term, where it matters, is on the hover.
 
-The bar at the bottom shows what a command that is no edit did (a copy, a library opening). At its
-right are the version pickers for the selected function's library: **platform**, **firmware**, **SDK** (every SDK, or one) and **compare**
-(another firmware to compare with).
+The bar at the bottom shows what a command that is no edit did (a copy, a library opening). The
+context line opens **What you are looking at**: the **firmware** and another to **compare with**,
+for the selected function's library; the **platform** and the **SDK** level (every SDK, or one) are
+at the top of [Project](project.md). They are what you look at, never the project's settings.
 
 ## Menus, keys and the command palette
 
@@ -81,11 +96,12 @@ on a right click. The keys are the platform's standard ones:
 | ⌘C, ⌘A | Edit > Copy, Select all (in the C) |
 | ⌘F | Edit > Find… (in the C) |
 | ⌘K | View > Command palette… |
+| ⌘L | View > Show or hide the queue |
 | ⌘[ | Go > Back |
 | arrows | Go > the previous or next token, the line above or below |
 | Enter | Go > Open the token's menu |
 | F2 | Token > Rename… (an internal function, [The code](code.md#an-internal-function)) |
-| Esc | closes a menu, a card or a dialog |
+| Esc | closes a menu, a card, a panel that edits or a dialog |
 
 ![The command palette, finding the commands that hold "the"](img/palette.png)
 

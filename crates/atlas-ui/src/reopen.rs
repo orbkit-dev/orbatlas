@@ -1,12 +1,12 @@
-//! ATL-41: where the viewer left each project, kept with the layout in eframe's storage and keyed
-//! by the project's root: the function shown, C or listing, the list's view and set, the way back
-//! and the step. Per viewer: nothing of it is written into the project.
+//! ATL-41: where the viewer left each project, kept with the app's settings in eframe's storage
+//! and keyed by the project's root: the function shown, C or listing, the list's view and set, the
+//! way back and the step. Per viewer: nothing of it is written into the project.
 
 use serde::{Deserialize, Serialize};
 
 use atlas_api::{FunctionId, ListView, View};
 
-/// The key the places are saved under, as the layout is.
+/// The key the places are saved under, beside the recent projects.
 pub const PLACES_KEY: &str = "atlas-places";
 /// How many projects' places are remembered, as many as the recent projects.
 pub const PLACES: usize = crate::RECENT;
@@ -57,7 +57,7 @@ impl Places {
         self.0.truncate(PLACES);
     }
 
-    /// As saved: RON, as the layout is.
+    /// As saved: RON, as eframe keeps its own state.
     pub fn text(&self) -> String {
         ron::to_string(self).unwrap_or_default()
     }

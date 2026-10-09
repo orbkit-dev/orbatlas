@@ -473,6 +473,8 @@ fn an_edit_of_libkernel_answers_its_view_at_once() {
     let mut ui = AtlasUi::in_background(Box::new(app), None, atlas_ui::cache::BUDGET);
     ui.sel.function = Some(f.clone());
     ui.show_tab(Tab::Steps);
+    // ATL-55.5: the function list open beside them, so its row is drawn as the edit changes it.
+    ui.show_tab(Tab::Functions);
     let mut w = Window {
         ctx: egui::Context::default(),
         app: ui,

@@ -1,6 +1,7 @@
 # The evidence
 
-The Evidence tab, at the bottom right, shows what the current subject rests on. It never shows a
+The evidence is Functions' right-hand column. It shows what the current subject rests on, and is
+not drawn while the queue is open, nor while a panel that edits stands in its place. It never shows a
 conclusion without the measurement or the source behind it.
 
 ![sceTinyTakesPath's name step selected: its declaration's source, and the evidence for the step](img/evidence.png)

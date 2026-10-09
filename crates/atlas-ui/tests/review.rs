@@ -23,7 +23,7 @@ fn over() -> Harness<'static, AtlasUi> {
     r.project = v.project;
     r.jobs = v.jobs;
     let mut app = AtlasUi::new(Box::new(Fake::new(r).paced(4)));
-    app.dock = egui_dock::DockState::new(vec![Tab::Project, Tab::Review]);
+    app.show_tab(Tab::Project);
     let mut h = harness_of(app);
     h.run_steps(2);
     h
@@ -51,7 +51,12 @@ fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
 /// `pr` reviewed from File > Review pull request…, its progress closed once it ended.
 fn review(h: &mut Harness<'_, AtlasUi>, pr: &str) -> JobState {
     button(h, "File");
-    button(h, "Review pull request…");
+    // The menu's item, drawn over the view's own button of the same words (ATL-55.5).
+    h.query_all_by_role_and_label(Role::Button, "Review pull request…")
+        .last()
+        .expect("the File menu's item")
+        .click();
+    h.run_steps(2);
     assert!(has(h, "Review a pull request"), "no form");
     type_into(h, "pull request", pr);
     button(h, "Start");
@@ -90,7 +95,7 @@ fn a_pull_request_reviewed_from_the_file_menu_shows_its_verdict_checks_and_chang
         review(&mut h, "pr/name"),
         JobState::Succeeded { .. }
     ));
-    assert!(h.state().dock.find_tab(&Tab::Review).is_some());
+    assert!(h.state().shown(Tab::Review));
     assert!(has(&h, "accept: every check passes"), "no verdict");
     assert!(any_contains(&h, "[pass] check: no new conflict"));
     assert!(
