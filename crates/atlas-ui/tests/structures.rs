@@ -3,7 +3,7 @@
 //! headers) and this image's structures (annotations/, a reading aid). An image's structure is its
 //! field table, its head saying the kind and where it is saved: a field removed is a gap with Make
 //! a field here, one edit and one undo step; a name typed twice is refused at its field; a type
-//! card's Edit structure and Name it's Edit the structure open the view at it. Every check is
+//! card's click and Name it's Edit the structure open the view at it. Every check is
 //! paired with a control.
 
 mod support;
@@ -11,7 +11,6 @@ mod support;
 use atlas_api::{Edit, FunctionId};
 use atlas_fake::{typed, Fake, Recording};
 use atlas_ui::components::field_table::{hints, SPLIT_AT, STRUCTURE_SIZE};
-use atlas_ui::components::type_card::EDIT_STRUCTURE;
 use atlas_ui::views::structures::{IMAGE_SECTION, SCOPE};
 use atlas_ui::{AtlasUi, StructureKind, Tab};
 use egui::accesskit::Role;
@@ -72,7 +71,7 @@ fn type_only(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
     type_only(h, field, text);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
 }
 
 /// The ⋯ menu of the field at `key` opened and its item `item` clicked.
@@ -208,7 +207,8 @@ fn a_type_card_s_edit_structure_opens_the_structures_view_at_it() {
         .expect("TinyPair in the C")
         .hover();
     h.run_steps(31);
-    button(&mut h, EDIT_STRUCTURE);
+    // ATL-55.7: a click on the card opens it in Structures (board `Menus`).
+    button(&mut h, &format!("struct {PAIR}"));
     h.run_steps(3);
     assert!(h.state().shown(Tab::Structures));
     assert_eq!(StructureKind::Image, h.state().sel.structures);

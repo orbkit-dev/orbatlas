@@ -63,11 +63,31 @@ pub struct Selection {
     pub step: Option<usize>,
     /// The step the step card shows now, of its function (ATL-55.4): what the evidence is of.
     pub shown_step: Option<(FunctionId, usize)>,
+    /// What that step is (ATL-55.7): its kind, its position and its words, as the step card last
+    /// showed it, so the code marks its places without asking the steps itself.
+    pub shown_kind: Option<ShownStep>,
     /// A constant set, by its name (ATL-2.6).
     pub set: Option<String>,
     /// The line of the code view the selected token is on (ATL-2.9): what a source form's "the
     /// line selected in the code view" takes its address from.
     pub line: Option<LineAt>,
+    /// A line cited for the current step (ATL-55.7): the step card's source form takes it.
+    pub cite: Option<LineAt>,
+    /// A line of the code asked to be scrolled into view (ATL-55.7: a fact of the evidence).
+    pub scroll: Option<usize>,
+    /// A function a fact of the evidence names, asked to be read in the code as a call followed
+    /// is (ATL-55.7): the step stays.
+    pub follow: Option<FunctionId>,
+}
+
+/// The step the step card shows, as the code view marks its places (ATL-55.7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownStep {
+    pub function: FunctionId,
+    pub kind: String,
+    pub position: Option<usize>,
+    /// Its words: "argument 2".
+    pub words: String,
 }
 
 /// The two kinds of structure the Structures view shows, never one (ATL-42): an API structure of
@@ -96,7 +116,8 @@ impl Selection {
 }
 
 /// A line of the code view: the function, the reading it is a line of, the line, and its
-/// address where it has one. The listing's lines carry theirs; the C's carry none in atlas-api.
+/// address where it has one: the listing's line's, a line of the C its first instruction's
+/// (ATL-55.7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineAt {
     pub function: FunctionId,
@@ -568,15 +589,21 @@ impl AtlasUi {
             "edit.select-all" | "code.c" | "code.listing" => self.sel.function.is_some(),
             "go.back" => !self.code.back.is_empty(),
             // ATL-39: the token's function, else the unexported function shown.
+            // ATL-55.7: F2 names what the token is (a local, a global, an argument's step, an
+            // unexported function), else the unexported function shown.
             "token.name" => {
-                self.code
-                    .offers(self.atlas.as_ref(), &self.sel)
-                    .contains(&atlas_api::Action::Name)
+                let offers = self.code.offers(self.atlas.as_ref(), &self.sel);
+                [
+                    atlas_api::Action::Name,
+                    atlas_api::Action::Customize,
+                    atlas_api::Action::Global,
+                ]
+                .iter()
+                .any(|a| offers.contains(a))
                     || self
-                        .sel
-                        .function
-                        .as_ref()
-                        .is_some_and(|f| views::annotate::unexported(f).is_some())
+                        .code
+                        .displayed(&self.sel)
+                        .is_some_and(|f| views::annotate::unexported(&f).is_some())
             }
             "edit.find" | "go.left" | "go.right" | "go.up" | "go.down" => {
                 self.sel.function.is_some()
@@ -1131,7 +1158,6 @@ impl AtlasUi {
                         && self.sel.structures == StructureKind::Image),
             )
             .evidence(ws.evidence())
-            .editing(ws == Workspace::Functions && self.code.editing())
             .show(ui);
         let cols = shell.columns;
         // Project's platform and SDK: asked only where Project is drawn.
@@ -1238,6 +1264,12 @@ impl AtlasUi {
         self.open_library();
         if let Some(set) = self.values.open.take() {
             self.constants.open(&mut self.sel, &set);
+            self.show_tab(Tab::Constants);
+        }
+        // ATL-55.7: a number's Open this argument in Constants.
+        if let Some(argument) = self.code.open_constant.take() {
+            self.sel.set = None;
+            self.constants.open_argument(argument);
             self.show_tab(Tab::Constants);
         }
         self.versions_popover(&ctx, &t, cols.context);
@@ -2032,6 +2064,9 @@ impl AtlasUi {
                         line: b.line,
                     })
                     .collect();
+                if let Some(f) = &self.sel.function {
+                    self.code.restored(f);
+                }
                 self.functions.view = left.list;
                 self.functions.set = left.set.filter(|s| list.sets.contains(s));
             }

@@ -25,7 +25,7 @@ struct Picks {
     /// The first local declared as an array, as Customize variable is drawn on (LineMenu).
     local: String,
     local_at: TokenAt,
-    /// Its menu's head.
+    /// What its menu's head says on its right (ATL-55.7: where a name given there goes).
     head: String,
     /// The first call drawn whole whose card has a one-line doc, and that doc.
     call: String,
@@ -63,8 +63,9 @@ fn picks(h: &Harness<'_, AtlasUi>) -> Picks {
                     };
                     let form = a.customize_form(rev, &id).expect("a local's form");
                     if form.array.is_some() {
-                        let menu = a.token_menu(rev, &at(i, j)).expect("a local's menu");
-                        local = Some((t.text.clone(), at(i, j), menu.head));
+                        a.token_menu(rev, &at(i, j)).expect("a local's menu");
+                        let head = "a name here is for reading only".to_string();
+                        local = Some((t.text.clone(), at(i, j), head));
                     }
                 }
                 Some(Subject::Call { call: k }) if call.is_none() && first => {
@@ -195,7 +196,12 @@ fn the_card_opens_after_a_rest_on_a_call_and_closes_on_leave() {
     h.run_steps(2);
     shot(&mut h, "card");
     // Control of the leave: the pointer moved onto the card keeps it.
-    let card = h.get_by_label(&p.doc).rect().center();
+    let card = h
+        .query_all_by_label(&p.doc)
+        .next()
+        .expect("the card")
+        .rect()
+        .center();
     h.hover_at(card);
     h.run_steps(2);
     assert!(has(&h, &p.doc), "the card closed with the pointer on it");
@@ -250,15 +256,16 @@ fn customize_variable_is_a_modal_with_the_form() {
         .click();
     h.run_steps(2);
     assert!(h.state().code.customize_open());
-    assert!(has(&h, "Rename or retype"));
+    assert!(has(&h, &format!("Rename or retype {}", p.local)));
     assert_eq!(
-        h.get_by_role_and_label(Role::TextInput, "name")
-            .value()
-            .as_deref(),
+        support::input(&h, "name").value().as_deref(),
         Some(p.local.as_str())
     );
-    assert!(has(&h, "array of"));
-    assert!(has(&h, "change: the source"));
+    // ATL-55.7: an array's count is typed with its type, `T [n]`.
+    assert!(support::input(&h, "type")
+        .value()
+        .is_some_and(|t| t.trim_end().ends_with(']')));
+    assert!(has(&h, atlas_ui::blocks::edit_panel::CHANGE));
     shot(&mut h, "dialog");
     h.key_press(Key::Escape);
     h.run_steps(2);

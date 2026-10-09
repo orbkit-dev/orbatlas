@@ -12,7 +12,7 @@ use atlas_api::{
 };
 
 use super::customize::Outcome;
-use crate::components::{panel, SourceChoice};
+use crate::components::{panel, source_words, SourceChoice};
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -99,57 +99,95 @@ impl ValueDialog {
         })
     }
 
+    /// The panel (board `Split`, its third part): the one value named, the others keeping the
+    /// variable's name; "name all at once" opens the split.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
+        changes: Option<&str>,
     ) -> Outcome {
-        let about = format!("{} · for reading only", self.value.variable);
-        let r = panel(
-            ui,
-            t,
-            Id::new("name-this-value"),
-            "Name this value only",
-            &about,
-            |ui| {
-                let writes = self.value.writes.join(", ");
-                ui.label(
-                    RichText::new(format!(
-                        "one of the {} values decomp merged into {}: written at {writes}, first printed on line {}",
-                        self.of,
-                        self.value.variable,
-                        self.value.line + 1
-                    ))
-                    .size(t.small)
-                    .color(t.soft),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("name").color(t.muted));
-                    field(ui, "name", &mut self.name, "value-name");
-                });
-                refused(ui, t, &self.refusal, Some("name"));
-                self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
-                refused(ui, t, &self.refusal, None);
-                let mut out = Outcome::Open;
-                ui.horizontal_wrapped(|ui| {
-                    let apply = egui::Button::new(RichText::new("Apply").color(t.bg).strong())
-                        .fill(t.green);
-                    if ui.add(apply).clicked() {
-                        out = self.apply(atlas);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        out = Outcome::Close;
-                    }
-                });
-                out
-            },
+        use crate::atoms::Refusal as FieldRefusal;
+        use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+        let title = format!("Name one value of {}", self.value.variable);
+        let writes = self.value.writes.join(", ");
+        let others = match self.of.saturating_sub(1) {
+            0 => String::new(),
+            1 => format!(" The other one keeps the name {}.", self.value.variable),
+            n => format!(" The other {n} keep the name {}.", self.value.variable),
+        };
+        let about = format!(
+            "{} holds {} values in turn. This names the one written at {writes} and first used on line {}.{others}",
+            self.value.variable,
+            self.of,
+            self.value.line + 1
         );
-        if r.should_close {
-            Outcome::Close
-        } else {
-            r.inner
+        let name_refused = match &self.refusal {
+            Some(Refusal::Refused {
+                field: Some(f),
+                why,
+            }) if f == "name" => Some(crate::words::plain(why)),
+            _ => None,
+        };
+        let general = match &self.refusal {
+            Some(Refusal::Refused { field: Some(f), .. }) if f == "name" => None,
+            Some(r) => Some(crate::words::refusal(r)),
+            None => None,
+        };
+        let mut parts = vec![PanelPart::Field(
+            PanelField::new("name", "name", &self.name)
+                .current(true)
+                .refusal(
+                    name_refused
+                        .as_deref()
+                        .map(|text| FieldRefusal { text, fixes: &[] }),
+                ),
+        )];
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let (kind, text, open) = source_words(&self.source);
+        let side = format!("name all {} at once", self.of);
+        let refusal = self.refusal.clone();
+        let mut panel = EditPanel::new(
+            Id::new(("name-this-value", &self.function, self.index)),
+            &title,
+            crate::theme::Destination::Reading,
+        )
+        .about(Some(&about))
+        .parts(parts)
+        .source(Some(SourceRow {
+            kind,
+            text: &text,
+            required: false,
+            open,
+        }))
+        .changed(changes.filter(|_| !self.name.trim().is_empty()));
+        if self.of > 1 {
+            panel = panel.side("all", &side);
+        }
+        let source = &mut self.source;
+        let action = panel.show_with(ui, |ui| {
+            if let Some(f) = &mut source.form {
+                f.ui(ui, t, atlas, refusal.as_ref(), line);
+            }
+        });
+        match action {
+            Some(PanelAction::Edited(_, text)) => {
+                self.name = text;
+                self.refusal = None;
+                Outcome::Open
+            }
+            Some(PanelAction::ChangeSource) => {
+                self.source.toggle();
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "all" => Outcome::SplitAll,
+            Some(PanelAction::Apply) => self.apply(atlas),
+            Some(PanelAction::Cancel) => Outcome::Close,
+            _ => Outcome::Open,
         }
     }
 
@@ -348,31 +386,26 @@ impl LabelDialog {
                     field(ui, "returns", &mut self.returns, "label-returns");
                 });
                 let mut remove = None;
+                // ATL-55.7: one under the other, in the evidence column's width.
                 for (k, (ty, name)) in self.params.iter_mut().enumerate() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(format!("{}", k + 1)).color(t.muted));
-                        ui.scope(|ui| {
-                            ui.set_max_width(200.0);
-                            field(
-                                ui,
-                                &format!("parameter {} type", k + 1),
-                                ty,
-                                &format!("label-param-type-{k}"),
-                            );
-                        });
-                        ui.scope(|ui| {
-                            ui.set_max_width(160.0);
-                            field(
-                                ui,
-                                &format!("parameter {} name", k + 1),
-                                name,
-                                &format!("label-param-name-{k}"),
-                            );
-                        });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("parameter {}", k + 1)).color(t.muted));
                         if ui.small_button("remove").clicked() {
                             remove = Some(k);
                         }
                     });
+                    field(
+                        ui,
+                        &format!("parameter {} type", k + 1),
+                        ty,
+                        &format!("label-param-type-{k}"),
+                    );
+                    field(
+                        ui,
+                        &format!("parameter {} name", k + 1),
+                        name,
+                        &format!("label-param-name-{k}"),
+                    );
                 }
                 if let Some(k) = remove {
                     self.params.remove(k);

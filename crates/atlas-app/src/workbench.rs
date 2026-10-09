@@ -499,6 +499,14 @@ pub struct Card {
 /// A trial's key: the revision, the local's function and storage, and the parts tried.
 type Trial = (u64, u64, String, String);
 
+/// A trial refused (ATL-55.7): why, and the part of the local it was refused on, where it was
+/// one, so the refusal is drawn under that part's field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrialRefused {
+    pub part: Option<crate::Part>,
+    pub why: String,
+}
+
 /// Which view of the code a token is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodeView {
@@ -522,6 +530,15 @@ pub struct TokenMenu {
     /// its `take` items take, in their order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub named: Vec<(u64, internal::InternalName)>,
+    /// What the menu is of, as its head names it (ATL-55.7): the token's text, a global's address.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Where a name given here goes (ATL-55.7): `header` or `reading`, for what can be named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<&'static str>,
+    /// What it is, in a sentence (ATL-55.7).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
 }
 
 /// One thing a token offers: what the page does for it (`customize`, `value`, `uses`, `copy`,
@@ -532,6 +549,12 @@ pub struct MenuItem {
     pub label: String,
     pub detail: String,
     pub key: String,
+    /// Why it cannot be chosen here, where it cannot (ATL-55.7): listed, not offered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<String>,
+    /// How many of what it shows there are (ATL-55.7): the lines of every use, a local's values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
 }
 
 /// A local as Customize variable shows it: its storage (decomp's, not edited), its name and type
@@ -804,7 +827,7 @@ pub struct Workbench {
     structure_named: Option<String>,
     /// Customize variable's C after, per pending value and the revision it was tried over
     /// (ps4-abi ABI-136.24).
-    trials: RefCell<BTreeMap<Trial, Result<Arc<Pseudo>, String>>>,
+    trials: RefCell<BTreeMap<Trial, Result<Arc<Pseudo>, TrialRefused>>>,
     /// The code (ps4-abi ABI-46), when an image was looked for.
     pub code: Option<Code>,
     /// The cross-references (ps4-abi ABI-65), when an index can be built.

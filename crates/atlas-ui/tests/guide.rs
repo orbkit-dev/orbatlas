@@ -210,7 +210,7 @@ fn menu_of(h: &mut H, at: TokenAt) {
     h.state_mut().sel.token = Some(at);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(4);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
 }
 
@@ -376,6 +376,105 @@ fn s_code_summary() -> H {
 fn s_code_listing() -> H {
     let mut h = window(tiny(), Some(named("pl1SObUN+Jg")));
     button(&mut h, "Assembly");
+    h
+}
+
+/// Board `Main` (ATL-55.7): sceTinyPassesSecond on its argument 2's step, every place it is used
+/// marked in the C.
+fn s_code_argument() -> H {
+    let f = named("sceTinyPassesSecond");
+    let mut h = window(tiny(), Some(f.clone()));
+    let k = h
+        .state()
+        .atlas
+        .steps(h.state().atlas.revision(), &f)
+        .expect("its steps")
+        .steps
+        .iter()
+        .position(|s| s.kind == "param" && s.position == Some(1))
+        .expect("argument 2");
+    h.state_mut().sel.step = Some(k);
+    h.run_steps(4);
+    h
+}
+
+/// Board `Menus`: the menu of an argument of the function worked on: its step, never a write.
+fn s_argument_menu() -> H {
+    let f = named("sceTinyPassesSecond");
+    let mut h = s_code_argument();
+    let fake = tiny();
+    let c = fake
+        .recording()
+        .c
+        .iter()
+        .find(|c| c.function == f)
+        .expect("its C")
+        .clone();
+    let at = c
+        .lines
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find_map(|(i, l)| {
+            l.tokens
+                .iter()
+                .position(|t| t.text == "param_2")
+                .map(|j| TokenAt {
+                    function: f.clone(),
+                    line: i,
+                    token: j,
+                })
+        })
+        .expect("param_2 used");
+    menu_of(&mut h, at);
+    h
+}
+
+/// Board `Local`: a name typed for iVar1, tried on the decompiler, the code its preview.
+fn s_local_preview() -> H {
+    let mut h = s_customize();
+    // The panel's name, not the step card's beside it.
+    support::input(&h, "name").click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    support::input(&h, "name").type_text(&atlas_fake::typed::local(0));
+    h.run_steps(6);
+    h
+}
+
+/// Board `CodePanel`: Find on its first match.
+fn s_find() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyPassesSecond")));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::F);
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, "find")
+        .type_text("param_2");
+    h.run_steps(4);
+    h
+}
+
+/// Board `Menus`: a line's menu, opened right of its last token.
+fn s_line_menu() -> H {
+    let f = named("sceTinyTakesPath");
+    let mut h = window(tiny(), Some(f.clone()));
+    let code = h.state().tab_rect(Tab::Code).expect("the C");
+    let at = h
+        .query_all_by_label("return")
+        .map(|n| n.rect())
+        .find(|r| code.contains_rect(*r))
+        .expect("the return's line");
+    let pos = egui::pos2(at.right() + 160.0, at.center().y);
+    h.hover_at(pos);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    h.run_steps(6);
     h
 }
 
@@ -629,13 +728,18 @@ const SHOTS: &[(&str, Make)] = &[
     ("evidence", s_evidence),
     ("code-summary", s_code_summary),
     ("code-listing", s_code_listing),
+    ("code-argument", s_code_argument),
+    ("argument-menu", s_argument_menu),
     ("token-menu", s_token_menu),
     ("call-card", s_call_card),
     ("followed", s_followed),
     ("type-card", s_type_card),
     ("passed", s_passed),
     ("customize", s_customize),
+    ("local-preview", s_local_preview),
     ("split", s_split),
+    ("find", s_find),
+    ("line-menu", s_line_menu),
     ("canary-folded", s_canary_folded),
     ("canary-compiler", s_canary_compiler),
     ("freebsd", s_freebsd),

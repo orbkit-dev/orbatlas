@@ -137,7 +137,11 @@ fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, Str
             value: t.value,
         });
     }
-    Ok(CodeLine { tokens, calls })
+    Ok(CodeLine {
+        tokens,
+        calls,
+        addresses: l.addresses.clone(),
+    })
 }
 
 /// `function`'s C as decomp read it, with what the compiler inserted folded (ATL-24).
@@ -253,7 +257,12 @@ pub fn listing(
                 .collect();
             ListingLine {
                 address: l.address,
-                line: CodeLine { tokens, calls },
+                // The listing's line carries its address itself.
+                line: CodeLine {
+                    tokens,
+                    calls,
+                    addresses: Vec::new(),
+                },
             }
         })
         .collect();
@@ -385,6 +394,9 @@ pub fn menu(
                 label: i.label.clone(),
                 detail: i.detail.clone(),
                 edit,
+                group: atlas_api::MenuGroup::of(action),
+                disabled: i.disabled.clone(),
+                count: i.count,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -419,6 +431,12 @@ pub fn menu(
             kind,
             head: m.head.clone(),
             items,
+            title: m.title.clone(),
+            destination: m.destination.map(|d| match d {
+                "header" => atlas_api::Destination::Header,
+                _ => atlas_api::Destination::Reading,
+            }),
+            about: m.about.clone(),
         },
         form,
     ))

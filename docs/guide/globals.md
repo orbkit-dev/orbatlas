@@ -1,8 +1,11 @@
 # Globals
 
 A global in the C (`xRam…`, `iRam…`, or an object the image exports or imports by its NID) is
-named with **Name…** from its token menu, or with **Token > Name the global…**. Its panel opens in
-the evidence column's place, beside the C; **Cancel**, **Esc** or its **✕** closes it.
+named with **Name…** (F2) from its token menu, or with **Token > Name the global…**. Its panel
+opens in the evidence column's place, beside the C, titled *Name the global at* its address (*Name
+the object at* for one the image exports or imports), with where a name goes: *for reading only*, or
+*goes to the header* for an object named by its NID. The lines of the C that print it are marked
+green as what Apply would change. **Cancel** or **Esc** closes it.
 
 ![Name… on sceTinyDeviceSize's global: device_size proposed, and what the datum is](img/name-it.png)
 
@@ -18,11 +21,11 @@ number. Once named, decomp is told the symbol and prints `&fn_ba0_once`.
 
 ## Names proposed from the code
 
-At the top of the panel are the names proposed from what the code does with the global, each with
-the fact it rests on and how it would be taken. For example, `sceTinyDeviceSize returns it: its read
-at 0xcc7 reaches its return at 0xccf unchanged` proposes `device_size`. **Take device_size** names it
-in one edit and closes the panel. The token menu offers the same Take directly. A global whose
-code proposes nothing gets no proposal and no Take.
+Under the question are the names proposed from what the code does with the global, the first on
+green with the fact it rests on. For example, `sceTinyDeviceSize returns it: its read at 0xcc7
+reaches its return at 0xccf unchanged` proposes `device_size`. **Take device_size** names it in one
+edit and closes the panel. The token menu offers the same as its first item, **Accept
+device_size**, *proposed · Enter*. A global whose code proposes nothing gets no proposal.
 
 A global whose accesses fit a structure this image's annotations already have is proposed as **an
 instance of**
@@ -43,16 +46,19 @@ and its size, and the C shows `pthread_once(&dmem_init_once,dmem_init)`.
 
 The panel first asks what the datum is:
 
-- **a single variable**: a name and a type, at its own size;
-- **a field of a structure**: a structure laid over the range around it. The range is inferred
-  from the accesses around it (a proposal: change it as you read it), **range from** and
-  **bytes**. Name the **structure**, the **variable** (left empty, it is named as the structure),
-  and the field, given as its offset in the structure and its address;
-- **an instance of an existing structure**: pick one of the structures this image has for reading
-  (each with
-  its size and how many fields it names). Its size and fields are the structure's. Give where it
-  begins (**at**), how many lie one after the other (**count**, an array where it is more than 1),
-  and the variable's own **name**.
+- **A variable of its own**: a name and a type, at its own size;
+- **A field of a structure**: a structure laid over the range around it. The range is inferred
+  from the accesses around it, proposed on green; **change where the structure starts or ends**
+  shows where it **starts** and its **bytes**. Name the **structure**, the **variable** (left
+  empty, it is named as the structure), and **this field**, whose offset and size the panel says;
+- **One of several alike**: it is one of the structures this image has for reading, picked from
+  them (each with its size and how many fields it names). Its size and fields are the structure's.
+  Give how many lie one after the other (**count**, an array where it is more than 1) and the
+  variable's own **name**.
+
+An object the image exports or imports is a variable named by its NID: the panel asks nothing of
+what it is, and its source is required before Apply, since its name goes to the header. Under the
+form, *measured* says the accesses the measurement found; **every measured access** lists them.
 
 A structure is a type: it is defined once, and any number of globals are instances of it, each with
 its own name. The C shows each by its name, with the structure's fields: `trcmem_total.name` and
@@ -64,15 +70,13 @@ A structure laid at the address has **Edit the structure**, which opens the
 [Structures](structures.md) workspace at it: every field and gap of it, what the gaps' accesses propose,
 and its instances.
 
-The measured accesses are folded under their count. Click the count to list them.
-
 Where the name goes depends on what the global is:
 
 - an object the image **exports** (or imports from another library) is named for the header (in
-  names/), by its NID, and the panel says `goes to the header, by its NID`;
+  names/), by its NID, and the panel says `goes to the header`;
 - any other datum, an address of the image's own data, is named for reading only (in annotations/,
   for this image), and the panel says `for reading only`.
 
-**source** is what the name rests on (by default, the code you read at the address), and **change**
-picks another source. **Apply** is one edit. A name the measurement refuses is refused under the
+**Source** is what the name rests on (by default, *you: code you read* at the address), and
+**change** picks another source. **Apply** (Enter) is one edit. A name the measurement refuses is refused under the
 field it is about, saying nothing changed, and the panel stays open.

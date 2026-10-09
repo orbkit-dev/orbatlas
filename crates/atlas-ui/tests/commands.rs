@@ -120,9 +120,9 @@ fn control_a_refused_apply_stays_open_with_the_refusal_under_its_field() {
     // Under the name: below the name field and above the type's.
     let refusal = h.get_by_label(&why).rect();
     let name = support::input(&h, "name").rect();
-    let array = h.get_by_label("array of").rect();
+    let ty = support::input(&h, "type").rect();
     assert!(
-        refusal.top() >= name.bottom() && refusal.bottom() <= array.top(),
+        refusal.top() >= name.bottom() && refusal.bottom() <= ty.top(),
         "the refusal is not under the name field"
     );
     assert_eq!(h.state().atlas.revision(), before);

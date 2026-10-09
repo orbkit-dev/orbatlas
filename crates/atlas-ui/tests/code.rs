@@ -96,7 +96,11 @@ fn two_lines(h: &Harness<'_, AtlasUi>) -> ((usize, usize, String), (usize, usize
             .tokens
             .iter()
             .enumerate()
-            .find(|(_, t)| t.text.trim().len() > 2 && count(&t.text) == 1)
+            .find(|(_, t)| {
+                t.kind != atlas_api::TokenKind::Comment
+                    && t.text.trim().len() > 2
+                    && count(&t.text) == 1
+            })
             .map(|(j, t)| (i, j, t.text.clone()))
     };
     for i in 0..20 {
@@ -145,7 +149,7 @@ fn line_text(h: &Harness<'_, AtlasUi>, line: usize, from: usize, to: Option<usiz
 #[test]
 fn the_c_and_the_listing_are_two_tabs() {
     let mut h = harness();
-    assert!(has(&h, "the decompiler's C"));
+    assert_eq!(h.state().code.view, View::C);
     let mnemonic = {
         let app = h.state();
         let f = app.sel.function.clone().expect("a function");
@@ -170,7 +174,7 @@ fn the_c_and_the_listing_are_two_tabs() {
     );
     shot(&mut h, "listing");
     button(&mut h, atlas_ui::MATERIAL_C);
-    assert!(has(&h, "the decompiler's C") && !has(&h, &mnemonic));
+    assert!(h.state().code.view == View::C && !has(&h, &mnemonic));
 }
 
 #[test]
@@ -185,10 +189,14 @@ fn a_call_followed_leads_to_its_function_and_back_returns() {
     assert!(!has(&h, CALLEE_PARAMETER));
     open_sdk_version_menu(&mut h);
     button(&mut h, "Follow it");
-    assert_eq!(h.state().sel.function, Some(sdk_version()));
+    // ATL-55.7: the code shows the callee; the step stays on the function worked on.
+    assert_eq!(h.state().code.followed, Some(sdk_version()));
+    assert_eq!(h.state().sel.function, from);
     assert!(has(&h, CALLEE_PARAMETER), "the callee's C is not drawn");
+    assert!(has(&h, atlas_ui::views::code::BACK_TO_STEP));
     shot(&mut h, "followed");
-    button(&mut h, "← back to PI7jIZj4pcE");
+    button(&mut h, atlas_ui::views::code::BACK);
+    assert_eq!(h.state().code.followed, None);
     assert_eq!(h.state().sel.function, from);
     assert!(h.state().code.back.is_empty());
     assert!(
@@ -225,9 +233,9 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
     h.state_mut().sel.token = Some(call);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     button(&mut h, "Follow it");
-    assert_eq!(h.state().sel.function, Some(memcpy()));
+    assert_eq!(h.state().code.followed, Some(memcpy()));
     let banner = h
         .state()
         .atlas
@@ -235,10 +243,8 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
         .expect("memcpy's C")
         .banner
         .expect("a banner");
-    assert!(has(
-        &h,
-        &format!("read-only · {}", atlas_ui::words::plain(&banner))
-    ));
+    assert!(has(&h, "Read only · libSceLibcInternal"));
+    assert!(has(&h, &atlas_ui::words::plain(&banner)));
     // Nothing of it is named: a local the application offers Customize variable for is drawn
     // with no such item in its menu.
     let local = {
@@ -270,16 +276,19 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
     h.state_mut().sel.token = Some(local);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(h.state().code.menu_open());
     assert!(
         !has(&h, "Rename or retype…"),
         "read-only code offers Customize variable"
     );
+    assert!(has(&h, atlas_ui::views::code::NAMING_OFF));
     shot(&mut h, "unmeasured");
     // Control: the function followed from has no banner.
-    button(&mut h, "← back to PI7jIZj4pcE");
-    assert!(!has(&h, &format!("read-only · {banner}")));
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    button(&mut h, atlas_ui::views::code::BACK);
+    assert!(!has(&h, "Read only · libSceLibcInternal"));
 }
 
 fn menu_after_scroll(closing: MenuClosing) -> bool {
@@ -316,16 +325,16 @@ fn customize_variable_types_a_local_as_a_new_structure_of_the_image() {
     let before = h.state().atlas.revision();
     open_customize_first(&mut h);
     type_into(&mut h, "name", &typed::local(0));
-    button(&mut h, "a new structure…");
+    button(&mut h, atlas_ui::views::customize::NEW_STRUCTURE);
     shot(&mut h, "customize-new");
     type_into(&mut h, "structure", typed::IMAGE_STRUCTURE);
     // Control: a size that is none is refused beside the type, and nothing is written.
-    type_into(&mut h, "bytes", "many");
-    button(&mut h, "Make the structure");
+    type_into(&mut h, "size", "many");
+    button(&mut h, atlas_ui::views::customize::MAKE_IT);
     assert!(has(&h, "\"many\" is not a size in bytes"));
     assert_eq!(h.state().atlas.revision(), before);
-    type_into(&mut h, "bytes", &typed::IMAGE_STRUCTURE_SIZE.to_string());
-    button(&mut h, "Make the structure");
+    type_into(&mut h, "size", &typed::IMAGE_STRUCTURE_SIZE.to_string());
+    button(&mut h, atlas_ui::views::customize::MAKE_IT);
     assert_eq!(
         h.state().atlas.revision().0,
         before.0 + 1,
@@ -377,7 +386,9 @@ fn change_opens_the_source_form_in_the_dialog_and_the_c_after_is_shown() {
     // result column, is not the panel's).
     let panel = support::panel(&h);
     assert!(!support::has_in(&h, panel, "How do you know?"));
-    h.get_by_role_and_label(Role::Button, "change: the source")
+    h.query_all_by_role_and_label(Role::Button, atlas_ui::blocks::edit_panel::CHANGE)
+        .find(|n| panel.x_range().contains(n.rect().center().x))
+        .expect("the panel's change")
         .click();
     h.run_steps(3);
     assert!(
@@ -391,19 +402,18 @@ fn change_opens_the_source_form_in_the_dialog_and_the_c_after_is_shown() {
         "the reading the line offered is not what the form picks first"
     );
     shot(&mut h, "customize-source");
-    // The C after: decomp's, with the pending name tried.
+    // The code is the preview (ATL-55.7): decomp's C with the pending name tried, its lines
+    // marked as what Apply would change.
     type_into(&mut h, "name", &typed::local(0));
     shot(&mut h, "customize-after");
     assert!(
         h.query_all_by_label_contains(&typed::local(0)).count() >= 2,
-        "the C after does not show the name tried"
+        "the code does not show the name tried"
     );
-    // Control: a name no trial was recorded for says so, and shows no C.
+    assert!(has(&h, atlas_ui::views::code::PREVIEW_HINT));
+    // Control: a name no trial was recorded for is in its field alone, not in the code.
     type_into(&mut h, "name", "atlas_untried");
-    assert!(h
-        .query_all_by_label_contains("the C after: ")
-        .next()
-        .is_some());
+    assert_eq!(h.query_all_by_label_contains("atlas_untried").count(), 1);
 }
 
 #[test]
@@ -434,8 +444,8 @@ fn one_value_of_a_merged_variable_is_named_alone() {
     h.state_mut().sel.token = Some(at);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
-    button(&mut h, "Name this value only");
+    h.run_steps(5);
+    button(&mut h, "Name only the value used here…");
     type_into(&mut h, "name", &typed::value(1));
     shot(&mut h, "value");
     button(&mut h, "Apply");
@@ -485,7 +495,7 @@ fn select_all_selects_the_whole_view() {
     let mut h = harness();
     // Control: nothing is selected before.
     assert!(h.state().code.selected_text().is_none());
-    let head = h.get_by_label("the decompiler's C").rect().center();
+    let head = h.get_by_label(atlas_ui::views::code::HINT).rect().center();
     press_at(&mut h, head);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(2);
@@ -536,7 +546,7 @@ fn copy_line_and_copy_function_are_in_the_token_menu_and_the_view_s_menu() {
     }
     h.run_steps(3);
     assert!(h.state().code.view_menu_open(), "no menu of the view");
-    assert!(has(&h, "Select all"));
+    assert!(has(&h, atlas_ui::views::code::SELECT_ALL));
     shot(&mut h, "view-menu");
     button(&mut h, COPY_FUNCTION);
     let status = h.state().status.clone().unwrap_or_default();

@@ -1329,10 +1329,12 @@ mod tests {
                 tok(";", TokenKind::Syntax, false),
             ],
             calls: vec![],
+            addresses: vec![],
         };
         let used = CodeLine {
             tokens: vec![tok("x", TokenKind::Variable, true)],
             calls: vec![],
+            addresses: vec![],
         };
         let menus = [(0, 1), (0, 3), (0, 4), (1, 0)]
             .into_iter()
@@ -1347,6 +1349,9 @@ mod tests {
                         kind: atlas_api::MenuKind::Local,
                         head: "x".into(),
                         items: vec![],
+                        title: "x".into(),
+                        destination: None,
+                        about: String::new(),
                     }),
                 )
             })

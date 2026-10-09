@@ -11,7 +11,7 @@ use atlas_api::{
     Atlas, Command, Edit, FormFor, LocalId, Part, Refusal, Revision, SplitPanel, SplitPart, Storage,
 };
 
-use crate::components::{panel, SourceChoice};
+use crate::components::SourceChoice;
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -36,6 +36,21 @@ pub struct SplitView {
     pub here: Option<(usize, usize)>,
 }
 
+/// A group of the panel as drawn: its title, a tag, what it is, its fields, and the row it names.
+struct SplitRow {
+    title: String,
+    tag: Option<&'static str>,
+    text: String,
+    name: String,
+    ty: String,
+    name_key: String,
+    type_key: String,
+    name_label: String,
+    type_label: String,
+    here: bool,
+    row: Row,
+}
+
 /// What the panel did this frame.
 pub enum Done {
     None,
@@ -45,18 +60,6 @@ pub enum Done {
 
 fn words(s: &Storage) -> String {
     s.words()
-}
-
-fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str) -> egui::Response {
-    let r = ui.add(
-        egui::TextEdit::singleline(text)
-            .desired_width(150.0)
-            .hint_text(hint)
-            .id_salt(label),
-    );
-    let l = label.to_string();
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &l));
-    r.on_hover_text(label)
 }
 
 impl SplitView {
@@ -113,8 +116,9 @@ impl SplitView {
         }
     }
 
-    /// The split window (ATL-49), opened by the token menu's Split…: the local's answer at `rev`,
-    /// its rows, the source, Apply. Esc, its ✕ and Apply close it.
+    /// The split panel (board `Split`, ATL-55.7), opened by the token menu's Split…: the local's
+    /// answer at `rev`, each value or stretch of stack a group with its name and type, the
+    /// source, Apply the split. Esc and Cancel close it.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -122,70 +126,109 @@ impl SplitView {
         atlas: &mut dyn Atlas,
         rev: Revision,
         line: Option<&LineAt>,
+        changes: Option<&str>,
     ) -> Done {
+        use crate::blocks::{EditPanel, PanelAction, PanelPart, SourceRow};
         let (answer, at) = crate::cache::answered(rev, || atlas.split_panel(rev, &self.local));
-        let title = match &answer {
-            Ok(p) => format!("Split {}", p.variable),
-            Err(_) => "Split".into(),
-        };
-        let about = format!("{} · for reading only", words(&self.local.storage));
-        // The rows scroll within most of the screen; the source and Apply stay under them.
-        let rows = (ui.ctx().content_rect().height() * 0.6 - 160.0).max(120.0);
-        let r = panel(ui, t, egui::Id::new("split-window"), &title, &about, |ui| {
-            let p = match answer {
-                Ok(p) => p,
-                Err(Refusal::Loading) => {
-                    ui.label(RichText::new("Loading…").color(t.dim));
-                    return Done::None;
-                }
-                Err(r) => {
-                    ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
-                    return Done::None;
-                }
-            };
-            self.fill(&p, at);
-            egui::ScrollArea::vertical()
-                .id_salt("split-rows")
-                .max_height(rows)
-                .show(ui, |ui| self.rows(ui, t, &p));
-            if let Some(source) = &mut self.source {
-                source.ui(ui, t, atlas, self.refusal.as_ref(), line);
+        let p = match answer {
+            Ok(p) => p,
+            Err(Refusal::Loading) => {
+                ui.label(RichText::new("Loading…").color(t.dim));
+                return Done::None;
             }
-            if let Some(r) = &self.refusal {
-                crate::blocks::Refused::new(&crate::words::refusal(r))
-                    .precise(&crate::words::refusal_precise(r))
-                    .note(crate::words::NOTHING_CHANGED)
+            Err(r) => {
+                crate::blocks::Refused::new(&crate::words::refusal(&r))
+                    .precise(&crate::words::refusal_precise(&r))
                     .show(ui);
+                if ui.button("Close").clicked() {
+                    return Done::Closed;
+                }
+                return Done::None;
             }
-            let apply = egui::Button::new(RichText::new("Apply the split").color(t.bg).strong())
-                .fill(t.green);
-            if ui
-                .add(apply)
-                .on_hover_text("every name and type of the window, in one edit")
-                .clicked()
-            {
-                return self.apply(atlas, &p, at);
+        };
+        self.fill(&p, at);
+        let title = format!("Split {}", p.variable);
+        let rows = self.rows(&p);
+        let mut parts: Vec<PanelPart<'_>> = Vec::new();
+        for r in &rows {
+            parts.push(PanelPart::Group {
+                title: &r.title,
+                tag: r.tag,
+                text: &r.text,
+                fields: vec![
+                    crate::blocks::PanelField::new(&r.name_key, "name", &r.name)
+                        .accessible(&r.name_label),
+                    crate::blocks::PanelField::new(&r.type_key, "type", &r.ty)
+                        .accessible(&r.type_label),
+                ],
+                marked: r.here,
+            });
+        }
+        let notes = self.notes(&p);
+        for n in &notes {
+            parts.push(PanelPart::Text(n));
+        }
+        let general = self.refusal.as_ref().map(crate::words::refusal);
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let about = match &p.why {
+            Some(why) => crate::words::plain(why),
+            None => crate::words::plain(&p.follows),
+        };
+        let (kind, text, open) = self
+            .source
+            .as_ref()
+            .map(crate::components::source_words)
+            .unwrap_or((None, String::new(), true));
+        let refusal = self.refusal.clone();
+        let source = &mut self.source;
+        let action = EditPanel::new(
+            egui::Id::new(("split", &self.local)),
+            &title,
+            crate::theme::Destination::Reading,
+        )
+        .about(Some(&about))
+        .parts(parts)
+        .source(Some(SourceRow {
+            kind,
+            text: &text,
+            required: false,
+            open,
+        }))
+        .apply("Apply the split", None)
+        .changed(changes)
+        .show_with(ui, |ui| {
+            if let Some(f) = source.as_mut().and_then(|s| s.form.as_mut()) {
+                f.ui(ui, t, atlas, refusal.as_ref(), line);
             }
-            Done::None
         });
-        if r.should_close {
-            Done::Closed
-        } else {
-            r.inner
+        match action {
+            Some(PanelAction::Edited(k, text)) => {
+                if let Some(r) = rows.iter().find(|r| r.name_key == k) {
+                    self.names.insert(r.row.clone(), text);
+                } else if let Some(r) = rows.iter().find(|r| r.type_key == k) {
+                    self.types.insert(r.row.clone(), text);
+                }
+                self.refusal = None;
+                Done::None
+            }
+            Some(PanelAction::ChangeSource) => {
+                if let Some(s) = &mut self.source {
+                    s.toggle();
+                }
+                Done::None
+            }
+            Some(PanelAction::Apply) => self.apply(atlas, &p, at),
+            Some(PanelAction::Cancel) => Done::Closed,
+            _ => Done::None,
         }
     }
 
-    fn rows(&mut self, ui: &mut Ui, t: &Theme, p: &SplitPanel) {
-        let small = |s: String| RichText::new(s).size(t.small).color(t.soft);
-        if let Some(why) = &p.why {
-            ui.label(
-                RichText::new(crate::words::plain(why))
-                    .size(t.small)
-                    .color(t.amber),
-            );
-        }
-        ui.add(egui::Label::new(small(crate::words::plain(&p.follows))).wrap());
-        // Definitions, grouped by their key: decomp joins those of one key.
+    /// The groups of the panel: each definition's key (definitions decomp joins share one), each
+    /// range of the slot, with what it is and its fields.
+    fn rows(&self, p: &SplitPanel) -> Vec<SplitRow> {
+        let mut out = Vec::new();
         let mut keys: Vec<String> = Vec::new();
         for d in &p.definitions {
             let k = d.key.as_ref().map(words).unwrap_or_default();
@@ -199,81 +242,104 @@ impl SplitView {
                 .iter()
                 .filter(|d| d.key.as_ref().map(words).unwrap_or_default() == *k)
                 .collect();
+            let first = defs[0];
+            if first.key.is_none() {
+                continue;
+            }
             let here = self
                 .here
                 .is_some_and(|h| defs.iter().any(|d| d.tokens.contains(&h)));
-            let frame = egui::Frame::new()
-                .inner_margin(egui::Margin::same(4))
-                .stroke(if here {
-                    egui::Stroke::new(1.0, t.amber)
-                } else {
-                    egui::Stroke::new(1.0, t.line)
-                });
-            frame.show(ui, |ui| {
-                for d in &defs {
-                    ui.label(
-                        RichText::new(format!("{:#x} ← {}  ({})", d.at, d.what, d.register))
-                            .color(t.fg),
-                    );
-                    for u in &d.uses {
-                        ui.label(small(format!("    → {:#x} {}", u.at, u.what)));
+            let mut text = defs
+                .iter()
+                .map(|d| {
+                    let uses: Vec<String> = d
+                        .uses
+                        .iter()
+                        .map(|u| format!("{} at {:#x}", u.what, u.at))
+                        .collect();
+                    let mut s =
+                        format!("written at {:#x} by {}", d.at, crate::words::plain(&d.what));
+                    if !uses.is_empty() {
+                        s.push_str(&format!(", then {}", uses.join(", ")));
                     }
-                }
-                let first = defs[0];
-                let how = if first.decomp {
-                    "decomp splits it"
-                } else {
-                    "display only: decomp keeps it in no register"
-                };
-                let mut info = format!("definition {} · {how}", n + 1);
-                if defs.len() > 1 {
-                    info.push_str(" · decomp joins these at a merge point: one name");
-                }
-                if let Some((ty, why)) = &first.inferred {
-                    info.push_str(&format!(" · inferred {ty} ({why})"));
-                }
-                ui.label(small(info));
-                if first.key.is_none() {
-                    return;
-                }
-                let row = Row::Key(k.clone());
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("name").color(t.muted));
-                    let name = self.names.entry(row.clone()).or_default();
-                    let r = field(
-                        ui,
-                        &format!("name of the definition at {:#x}", first.at),
-                        name,
-                        "a C name",
-                    );
-                    if here && !r.has_focus() && self.refusal.is_none() {
-                        r.request_focus();
-                    }
-                    ui.label(RichText::new("type").color(t.muted));
-                    let hint = first
-                        .inferred
-                        .as_ref()
-                        .map_or("a C type".to_string(), |(ty, _)| ty.clone());
-                    let ty = self.types.entry(row).or_default();
-                    field(
-                        ui,
-                        &format!("type of the definition at {:#x}", first.at),
-                        ty,
-                        &hint,
-                    );
-                });
+                    s
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            if defs.len() > 1 {
+                text.push_str(". The decompiler joins these: one name.");
+            }
+            if !first.decomp {
+                text.push_str(" Shown only: the decompiler keeps it in no register.");
+            }
+            let row = Row::Key(k.clone());
+            out.push(SplitRow {
+                title: format!("Value {}", n + 1),
+                tag: first.inferred.as_ref().map(|_| "type proposed"),
+                text,
+                name: self.names.get(&row).cloned().unwrap_or_default(),
+                ty: self.types.get(&row).cloned().unwrap_or_default(),
+                name_key: format!("name:{k}"),
+                type_key: format!("type:{k}"),
+                name_label: format!("name of the definition at {:#x}", first.at),
+                type_label: format!("type of the definition at {:#x}", first.at),
+                here,
+                row,
             });
         }
+        for (n, r) in p.ranges.iter().enumerate() {
+            let row = Row::Range(r.from, r.to);
+            let order = ["First", "Second", "Third", "Fourth", "Fifth"];
+            let title = match order.get(n) {
+                Some(o) => format!("{o} use, {:#x} to {:#x}", r.from, r.to),
+                None => format!("Use {}, {:#x} to {:#x}", n + 1, r.from, r.to),
+            };
+            let mut text = r
+                .uses
+                .iter()
+                .map(|u| format!("{} at {:#x}", u.what, u.at))
+                .collect::<Vec<_>>()
+                .join(", ");
+            if let Some((ty, why)) = &r.inferred {
+                if !text.is_empty() {
+                    text.push_str(". ");
+                }
+                text.push_str(&format!("{ty}: {}", crate::words::plain(why)));
+            }
+            if r.saved {
+                text.push_str(" (approved)");
+            }
+            out.push(SplitRow {
+                title,
+                tag: r.inferred.as_ref().map(|_| "type proposed"),
+                text,
+                name: self.names.get(&row).cloned().unwrap_or_default(),
+                ty: self.types.get(&row).cloned().unwrap_or_default(),
+                name_key: format!("name:{:x}-{:x}", r.from, r.to),
+                type_key: format!("type:{:x}-{:x}", r.from, r.to),
+                name_label: format!("name of the range from {:#x}", r.from),
+                type_label: format!("type of the range from {:#x}", r.from),
+                here: false,
+                row,
+            });
+        }
+        out
+    }
+
+    /// What the panel says under its groups: lines no definition holds, calls the slot's address
+    /// is passed to.
+    fn notes(&self, p: &SplitPanel) -> Vec<String> {
+        let mut out = Vec::new();
         if !p.unplaced.is_empty() {
             let lines: Vec<String> = p
                 .unplaced
                 .iter()
                 .map(|(l, _)| format!("{}", l + 1))
                 .collect();
-            ui.label(small(format!(
-                "also printed on line(s) {}, which no definition the instructions give holds",
+            out.push(format!(
+                "It is also printed on line(s) {}, which no definition the instructions give holds.",
                 lines.join(", ")
-            )));
+            ));
         }
         if !p.taken.is_empty() {
             let taken: Vec<String> = p
@@ -281,54 +347,12 @@ impl SplitView {
                 .iter()
                 .map(|u| format!("{} at {:#x}", u.what, u.at))
                 .collect();
-            ui.label(small(format!(
-                "its address is passed to {}",
+            out.push(format!(
+                "Its address is passed to {}. To change the declaration too, give the variable a union type in Rename or retype.",
                 taken.join(", ")
-            )));
+            ));
         }
-        for r in &p.ranges {
-            let frame = egui::Frame::new()
-                .inner_margin(egui::Margin::same(4))
-                .stroke(egui::Stroke::new(1.0, t.line));
-            frame.show(ui, |ui| {
-                let state = if r.saved { "approved" } else { "proposed" };
-                let inferred = r
-                    .inferred
-                    .as_ref()
-                    .map_or("no type inferred".to_string(), |(ty, why)| {
-                        format!("{ty} ({why})")
-                    });
-                ui.label(
-                    RichText::new(format!(
-                        "{:#x} – {:#x} · {inferred} · {state}",
-                        r.from, r.to
-                    ))
-                    .color(t.fg),
-                );
-                for u in &r.uses {
-                    ui.label(small(format!("    {:#x} {}", u.at, u.what)));
-                }
-                let row = Row::Range(r.from, r.to);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("name").color(t.muted));
-                    let name = self.names.entry(row.clone()).or_default();
-                    field(
-                        ui,
-                        &format!("name of the range from {:#x}", r.from),
-                        name,
-                        "a C name",
-                    );
-                    ui.label(RichText::new("type").color(t.muted));
-                    let ty = self.types.entry(row).or_default();
-                    field(
-                        ui,
-                        &format!("type of the range from {:#x}", r.from),
-                        ty,
-                        "a C type",
-                    );
-                });
-            });
-        }
+        out
     }
 
     /// The parts the fields make: each row named, or named before and emptied (taken back).

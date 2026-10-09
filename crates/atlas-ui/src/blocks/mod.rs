@@ -4,22 +4,33 @@
 //! [`StepCard`] (the one next step), [`StepList`] (every step, a click jumps to it) and
 //! [`ResultPanel`] (what the generator writes now, changed lines marked); ATL-55.5's [`Shell`]
 //! (the top bar and the four fixed columns, the queue folding to its rail); ATL-55.6's [`Queue`]
-//! (the groups of a workspace's queue, each row with what is left of it, its scope and search). Like the atoms they
+//! (the groups of a workspace's queue, each row with what is left of it, its scope and search);
+//! ATL-55.7's [`CodeView`] (the code, its lines marked, returning what the pointer did),
+//! [`TokenMenu`] (a token's menu in fixed groups), [`HoverCard`] and [`EditPanel`] (the panel that
+//! names or types something of the code, in the evidence column's place). Like the atoms they
 //! take plain data, draw from [`crate::theme::Tokens`] alone and return what the person did; none
 //! applies anything, and none names a type of atlas-api.
 
+pub mod code_view;
 pub mod confirmation;
+pub mod edit_panel;
+pub mod hover_card;
 pub mod queue;
 pub mod refused;
 pub mod result_panel;
 pub mod shell;
 pub mod step_card;
 pub mod step_list;
+pub mod token_menu;
 
+pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, RowKind};
 pub use confirmation::{Confirmation, ConfirmationTone};
+pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
 pub use queue::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 pub use refused::Refused;
 pub use result_panel::{ResultPanel, Status};
 pub use shell::{Columns, QueueColumn, Shell, ShellAction, ShellOutput};
 pub use step_card::{StepCard, StepCardAction};
 pub use step_list::{RowState, StepList, StepRow};
+pub use token_menu::{Chosen, MenuAside, MenuGroup, TokenMenu};

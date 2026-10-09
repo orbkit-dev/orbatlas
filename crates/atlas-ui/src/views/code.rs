@@ -1,26 +1,35 @@
-//! The code view: Ghidra's C of the function selected and its listing, as two tabs; its tokens,
-//! the call card on hover, the token menu on a right click; a call followed and the way back;
-//! a library nothing measures read-only under its banner; text selected by a drag across tokens
-//! and lines and copied as shown; Customize variable, one value of a merged variable, and a
-//! global's structure and field, from the menu.
+//! The code view (ATL-55.7, boards `Main`, `CodePanel`, `Menus`): the decompiler's C of the function
+//! worked on, or of one a call was followed to, and its assembly; drawn by the
+//! [`CodeView`](crate::blocks::CodeView) block, which returns what the pointer did. This view turns
+//! that into [`CodeAction`]s and applies them: a token selected, its menu opened (the
+//! [`TokenMenu`](crate::blocks::TokenMenu) block, in fixed groups), a call's or a type's card (the
+//! [`HoverCard`](crate::blocks::HoverCard) block), a call followed with the step staying on the
+//! function worked on, a line cited for the step, found in the assembly. It marks the current
+//! step's places, the lines the last edit changed and the lines a pending edit will change (the
+//! code is the edit's preview); a fold says how many lines it folds; Find counts and moves between
+//! its matches. The panels the menu opens (Rename or retype, Name only this value, Split, Name it,
+//! Name this function) are drawn in the evidence column's place.
 
 use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
-    Action, Atlas, CallAt, CallCard, CodeLine, Command, Fold, Followed, FunctionC, FunctionId,
-    Listing, LocalId, MenuItem, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt,
-    TypeCard, View,
+    Action, Atlas, CallAt, CallCard, CodeLine, Command, Destination, Fold, Followed, FunctionC,
+    FunctionId, Listing, LocalId, MenuGroup as Group, MenuKind, Refusal, Revision, StepState,
+    Subject, TokenAt, TokenKind, TokenMenu, TypeAt, TypeCard, TypeShape, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
 use super::customize::{Customize, Outcome};
 use super::global::GlobalDialog;
 use super::split::{Done, SplitView};
+use crate::blocks::code_view::{self as cv, CodeToken, Ink, Look, Mark, Row as CodeRow, RowKind};
+use crate::blocks::hover_card::{CardRow, CardState, HoverAction, HoverCard, Ink as CardInk};
+use crate::blocks::token_menu::{MenuAside, MenuGroup, MenuItem as Item, TokenMenu as MenuBlock};
+use crate::blocks::{FindAction, FindBar};
 use crate::components::braces::{self, Matched};
-use crate::components::{call_card, code_line, token_menu, type_card, TokenLook};
 use crate::keys::KeyMap;
 use crate::shell::action_command;
-use crate::theme::Theme;
+use crate::theme::{self, SourceKind, Theme, Tokens, Tone};
 use crate::{LineAt, Selection};
 
 /// What closes the token menu. All are on; a test turns one off as its control.
@@ -48,14 +57,35 @@ fn finds(query: &str, text: &str) -> bool {
 }
 
 /// The room a card needs under its call; with less, it opens over the call.
-const CARD_ROOM: f32 = 260.0;
+const CARD_ROOM: f32 = 300.0;
 
 /// The listing's tab, as the redesign says it (section 3).
 pub const ASSEMBLY: &str = "Assembly";
 
-/// The front end's own items of the token menu, after the token's.
-pub const COPY_LINE: &str = "Copy line";
-pub const COPY_FUNCTION: &str = "Copy function";
+/// The front end's own items of the token menu (board `Menus`).
+pub const COPY_LINE: &str = "Copy the line";
+pub const COPY_FUNCTION: &str = "Copy the function";
+pub const SELECT_ALL: &str = "Select everything";
+pub const COPY_SELECTION: &str = "Copy";
+pub const CITE_LINE: &str = "Cite this line for the current step";
+pub const CITE_CALL: &str = "Cite this call for the current step";
+pub const CITE_SELECTION: &str = "Cite for the current step";
+pub const IN_ASSEMBLY: &str = "Show it in the assembly";
+pub const IN_ASSEMBLY_BAR: &str = "Show in the assembly";
+pub const EVERY_CALL: &str = "Show every call to it";
+pub const IN_CONSTANTS: &str = "Open this argument in Constants";
+/// What a read-only library's menu says (board `CodePanel`).
+pub const NAMING_OFF: &str = "Naming is off in a read-only library.";
+/// The way back after a call followed (board `CodePanel`).
+pub use crate::blocks::code_view::{BACK, BACK_TO_STEP, WORK_HERE};
+/// What a function passed by its address says on its card (ATL-25, board `Menus`).
+pub const PASSED: &str = "Passed here by its address, not called.";
+/// The hint under the code (board `Main`).
+pub const HINT: &str =
+    "Right click a name in the code to rename it for reading only. That never reaches the header.";
+/// What the code says while a pending edit is its preview (board `Local`).
+pub const PREVIEW_HINT: &str =
+    "The code itself is the preview: green lines show what Apply would change. Nothing is saved before Apply.";
 
 /// What a rest of the pointer opens a card of: a call, or a type the C names (ATL-23), a field's
 /// being its structure's with the field (its name and offset) marked.
@@ -110,6 +140,8 @@ struct Menu {
     pos: Pos2,
     answer: Result<TokenMenu, Refusal>,
     rect: Option<Rect>,
+    /// Drawn a frame already: a key pressed now is meant for it, not for what opened it.
+    drawn: bool,
 }
 
 /// What a queued action runs again: a token action, or a call card's click that follows it.
@@ -129,7 +161,7 @@ struct Queued {
     token: Option<TokenAt>,
 }
 
-/// The view's own menu, on a right click away from a token.
+/// The menu of a line, or of the text selected, on a right click away from a token.
 struct ViewMenu {
     pos: Pos2,
     line: Option<usize>,
@@ -179,6 +211,59 @@ impl TextRange {
     fn holds(&self, p: TokenPos) -> bool {
         self.from <= p && p <= self.to
     }
+
+    /// How many lines it spans.
+    pub fn lines(&self) -> usize {
+        self.to.0 - self.from.0 + 1
+    }
+}
+
+/// What the view does, as the code's pointer and keys, its menus, cards and banners ask it
+/// (docs/ui/redesign.md 5.1: blocks return actions, the app applies them).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CodeAction {
+    /// A token selected by a click.
+    Select(TokenAt),
+    /// A token's menu opened, where it was right clicked.
+    OpenMenu(TokenAt, Pos2),
+    /// The menu of a line (or of the text selected) opened.
+    LineMenu(Option<usize>, Pos2),
+    /// A fold opened or folded, by the line it stands at.
+    ToggleFold(usize),
+    /// A token's action, from its menu or a key.
+    Act(Action, TokenAt),
+    /// A proposal taken from a menu: its one edit.
+    Take(Box<atlas_api::Edit>, TokenAt),
+    /// A call followed.
+    Follow(CallAt),
+    /// Back to the place before the last call followed.
+    Back,
+    /// The code back on the function worked on, the way back dropped.
+    BackToStep,
+    /// The function followed to made the one worked on.
+    WorkHere,
+    /// A line, or the lines selected, cited for the current step.
+    Cite(LineAt),
+    /// A line found in the assembly, by its address.
+    InAssembly(u64),
+    /// The lines of every call of the call on a line, marked.
+    EveryCall(usize, usize),
+    /// The lines of every use of an argument of the function worked on, by its name, marked.
+    EveryUse(String),
+    /// A token's text copied.
+    CopyText(String),
+    /// An argument opened in Constants.
+    InConstants(FunctionId, usize),
+    /// Copy the line, the function, the text selected; select everything.
+    CopyLine(Option<usize>),
+    CopyFunction,
+    CopySelection,
+    SelectAll,
+    /// The step of an argument of the function worked on shown.
+    GoToStep(usize),
+    Find(FindAction),
+    /// A brace's other end scrolled to.
+    ScrollTo(usize),
 }
 
 /// The text of `range` of `lines`, as shown: the lines joined by a newline.
@@ -218,13 +303,24 @@ fn line_text(line: &CodeLine) -> String {
     line.tokens.iter().map(|t| t.text.as_str()).collect()
 }
 
-/// The label of a fold's line (ATL-24): `▸ /* stack protector: … */` while folded, `▾ …` open.
-pub fn fold_label(f: &Fold, folded: bool) -> String {
+/// What a fold's line says (ATL-24, board `CodePanel`): what the compiler inserted, and how many
+/// lines it folds, all of them in the code (docs/ui/redesign.md 6, folded text is honest).
+pub fn fold_words(f: &Fold) -> String {
+    let n = f.hidden.len();
+    let lines = if n == 1 {
+        "1 line".to_string()
+    } else {
+        format!("{n} lines")
+    };
     format!(
-        "{} {}",
-        if folded { '▸' } else { '▾' },
-        line_text(&f.line).trim()
+        "the compiler's {} · {lines} folded",
+        crate::words::plain(&f.what)
     )
+}
+
+/// The label of a fold's line (ATL-24): `▸ …` while folded, `▾ …` open.
+pub fn fold_label(f: &Fold, folded: bool) -> String {
+    format!("{} {}", if folded { '▸' } else { '▾' }, fold_words(f))
 }
 
 /// `line` shown `by` characters less indented: what a fold's guarded body is drawn as.
@@ -253,7 +349,6 @@ fn plain_comments(mut c: FunctionC) -> FunctionC {
 /// into its words, the spaces between them its syntax) worded whole, its words in its first token
 /// and the run's other tokens left empty, so a phrase is worded as one and no token moves.
 pub fn plain_line(line: &mut CodeLine) {
-    use atlas_api::TokenKind;
     let comment = |t: &atlas_api::Token| t.kind == TokenKind::Comment;
     let blank = |t: &atlas_api::Token| t.kind != TokenKind::Comment && t.text.trim().is_empty();
     let mut i = 0;
@@ -293,10 +388,20 @@ pub fn plain_line(line: &mut CodeLine) {
     }
 }
 
-/// A row the C draws: a fold's line, folded or open, or a line of the C by its index.
-enum Row {
-    Fold(Fold, bool),
-    Line(usize, CodeLine),
+/// A row the C draws: a fold's line, folded or open, or a line of the C by its index (less
+/// indented by a fold's guard where one is folded).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowAt {
+    Fold(usize, bool),
+    Line(usize, Option<usize>),
+}
+
+/// The lines changed by the last edit of a function: the C it had before, at its revision.
+#[derive(Clone, Debug, Default)]
+struct Changed {
+    function: Option<FunctionId>,
+    at: Option<Revision>,
+    lines: Vec<usize>,
 }
 
 pub struct CodeView {
@@ -311,12 +416,13 @@ pub struct CodeView {
     view_menu: Option<ViewMenu>,
     customize: Option<Customize>,
     value: Option<ValueDialog>,
-    /// ATL-45: a local's split window, opened by the token menu's Split… (ATL-49).
+    /// ATL-45: a local's split panel, opened by the token menu's Split… (ATL-49).
     pub split: Option<SplitView>,
     global: Option<GlobalDialog>,
     label: Option<LabelDialog>,
-    /// Find's text, while Find is open.
+    /// Find's text, while Find is open, and the match it is on.
     pub find: Option<String>,
+    find_at: Option<usize>,
     find_focus: bool,
     /// Where the selected token was drawn last: Enter opens its menu there.
     selected_rect: Option<Rect>,
@@ -325,12 +431,17 @@ pub struct CodeView {
     pub closing: MenuClosing,
     /// The places left by following a call, the last one last.
     pub back: Vec<Place>,
+    /// The function a call was followed to, where the code shows one other than the function
+    /// worked on (docs/ui/redesign.md 6: following a call does not move your step).
+    pub followed: Option<FunctionId>,
     /// A line to scroll to on the next frame.
     scroll_to: Option<usize>,
     /// The lines Show every use marks.
     uses: Vec<usize>,
     /// The text selected by a drag, or by Select all.
     pub range: Option<TextRange>,
+    /// The drag is over: the bar under the selection is drawn.
+    range_done: bool,
     anchor: Option<TokenPos>,
     /// Where each token was drawn last frame.
     rects: Vec<(TokenPos, Rect)>,
@@ -351,6 +462,14 @@ pub struct CodeView {
     /// The function being named (the selection's), whose arguments are named in their steps alone
     /// (ATL-55.4, docs/ui/redesign.md 6).
     named: Option<FunctionId>,
+    /// The lines the last edit changed.
+    changed: Changed,
+    /// A line of the assembly to show, by its address, once the assembly has answered.
+    in_assembly: Option<u64>,
+    /// An argument asked to be opened in Constants: the app opens it (ATL-55.7).
+    pub open_constant: Option<(FunctionId, usize)>,
+    /// The actions of the frame, as the pointer and the menus asked them.
+    actions: Vec<CodeAction>,
 }
 
 impl Default for CodeView {
@@ -370,14 +489,17 @@ impl Default for CodeView {
             global: None,
             label: None,
             find: None,
+            find_at: None,
             find_focus: false,
             selected_rect: None,
             hover_delay: 0.4,
             closing: MenuClosing::default(),
             back: Vec::new(),
+            followed: None,
             scroll_to: None,
             uses: Vec::new(),
             range: None,
+            range_done: false,
             anchor: None,
             rects: Vec::new(),
             copied: None,
@@ -388,27 +510,12 @@ impl Default for CodeView {
             opened: Vec::new(),
             refusal: None,
             refused_at: None,
+            changed: Changed::default(),
+            in_assembly: None,
+            open_constant: None,
+            actions: Vec::new(),
         }
     }
-}
-
-/// The extra items of a menu: Copy line, where there is a `line`, and Copy function, `name`.
-fn extras(line: Option<usize>, name: &str) -> Vec<(String, String, Option<String>)> {
-    let mut out = Vec::new();
-    if let Some(l) = line {
-        out.push((COPY_LINE.to_string(), format!("line {}", l + 1), None));
-    }
-    out.push((COPY_FUNCTION.to_string(), name.to_string(), None));
-    out
-}
-
-/// What the pointer did on the lines drawn: the token clicked and right-clicked (with where), and
-/// what it rests on that has a card (a call, a type, a field); and the area they were drawn in.
-struct Drawn {
-    area: Rect,
-    clicked: Option<TokenPos>,
-    secondary: Option<(usize, usize, Pos2)>,
-    hovered: Option<(Rest, Rect)>,
 }
 
 /// What resting on a token of `subject`, text `text`, on line `line` of `function`'s C opens a
@@ -436,14 +543,119 @@ fn rest_of(function: &FunctionId, line: usize, text: &str, subject: &Subject) ->
     }
 }
 
-impl CodeView {
-    /// Name it's dialog opened over the C, as its menu item opens it (ATL-42's tests).
-    pub fn open_global(&mut self, dialog: GlobalDialog) {
-        self.global = Some(dialog);
+/// A token's colour, by its kind and what it is about.
+fn ink(t: &atlas_api::Token, read_only: bool) -> Ink {
+    if matches!(t.subject, Some(Subject::Call { .. })) {
+        return Ink::Call;
+    }
+    if read_only && !matches!(t.kind, TokenKind::Function) {
+        return Ink::Muted;
+    }
+    match t.kind {
+        TokenKind::Type => Ink::Type,
+        TokenKind::Function => Ink::Call,
+        TokenKind::Keyword => Ink::Keyword,
+        TokenKind::Constant => Ink::Constant,
+        TokenKind::Comment => Ink::Comment,
+        TokenKind::Global => Ink::Global,
+        TokenKind::Variable | TokenKind::Parameter | TokenKind::Operator | TokenKind::Syntax => {
+            Ink::Plain
+        }
     }
 }
 
+/// The call a token of a line is an argument of, and its position: the nearest `(` that holds the
+/// token and follows a call's name, and the commas before it at that depth.
+pub fn argument_at(line: &CodeLine, token: usize) -> Option<(usize, usize)> {
+    // Walk left from the token: count the commas at depth 0, find the `(` that opens it.
+    let mut depth = 0i32;
+    let mut commas = 0usize;
+    for j in (0..token).rev() {
+        let tok = &line.tokens[j];
+        if matches!(tok.kind, TokenKind::Constant | TokenKind::Comment) && j != token {
+            continue;
+        }
+        for ch in tok.text.chars().rev() {
+            match ch {
+                ')' => depth += 1,
+                '(' if depth > 0 => depth -= 1,
+                '(' => {
+                    // The call's name before the `(`.
+                    let call = line.tokens[..j]
+                        .iter()
+                        .rev()
+                        .find(|t| !t.text.trim().is_empty())
+                        .and_then(|t| match t.subject {
+                            Some(Subject::Call { call }) => Some(call),
+                            _ => None,
+                        })?;
+                    return Some((call, commas));
+                }
+                ',' if depth == 0 => commas += 1,
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// The arguments a call of a line passes, as the line prints them: the text between its `(` and
+/// its `)`, split at its commas.
+pub fn call_arguments(line: &CodeLine, call: usize) -> Vec<String> {
+    let Some(start) = line
+        .tokens
+        .iter()
+        .position(|t| t.subject == Some(Subject::Call { call }))
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut now = String::new();
+    let mut depth = 0i32;
+    let mut started = false;
+    for tok in &line.tokens[start + 1..] {
+        for ch in tok.text.chars() {
+            match ch {
+                '(' => {
+                    depth += 1;
+                    if depth == 1 && !started {
+                        started = true;
+                        continue;
+                    }
+                }
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        if !now.trim().is_empty() {
+                            out.push(now.trim().to_string());
+                        }
+                        return out;
+                    }
+                }
+                ',' if depth == 1 => {
+                    out.push(now.trim().to_string());
+                    now.clear();
+                    continue;
+                }
+                _ => {}
+            }
+            if started {
+                now.push(ch);
+            }
+        }
+        if !started && !tok.text.trim().is_empty() {
+            return out;
+        }
+    }
+    out
+}
+
 impl CodeView {
+    /// Name it's panel opened over the C, as its menu item opens it (ATL-42's tests).
+    pub fn open_global(&mut self, dialog: GlobalDialog) {
+        self.global = Some(dialog);
+    }
+
     pub fn menu_open(&self) -> bool {
         self.menu.is_some()
     }
@@ -476,7 +688,7 @@ impl CodeView {
             || self.label.is_some()
     }
 
-    /// A popup or a dialog of the view is open: the plain keys are theirs.
+    /// A popup or a panel of the view is open: the plain keys are theirs.
     pub fn popup_open(&self) -> bool {
         self.menu.is_some()
             || self.view_menu.is_some()
@@ -490,14 +702,31 @@ impl CodeView {
         self.find_focus = true;
     }
 
-    /// How many tokens of the view Find finds, on the lines drawn.
-    pub fn found(&self) -> usize {
-        let Some(q) = &self.find else { return 0 };
+    /// The matches Find finds on the lines drawn, in order: each token's line and index.
+    pub fn matches(&self) -> Vec<TokenPos> {
+        let Some(q) = &self.find else {
+            return Vec::new();
+        };
         self.shown_lines()
             .iter()
-            .flat_map(|(_, l)| &l.tokens)
-            .filter(|t| finds(q, &t.text))
-            .count()
+            .flat_map(|(i, l)| {
+                l.tokens
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| finds(q, &t.text))
+                    .map(move |(j, _)| (*i, j))
+            })
+            .collect()
+    }
+
+    /// How many tokens of the view Find finds, on the lines drawn.
+    pub fn found(&self) -> usize {
+        self.matches().len()
+    }
+
+    /// The match Find is on, of [`CodeView::matches`].
+    pub fn find_current(&self) -> Option<usize> {
+        self.find_at
     }
 
     /// The folds of the C shown, each with whether it is folded now (ATL-24): none in the
@@ -533,22 +762,33 @@ impl CodeView {
         }
     }
 
-    /// The rows the view draws: a fold's line where it stands, the lines a folded fold hides left
-    /// out, a guarded body less indented.
-    fn rows(&self) -> Vec<Row> {
+    /// The rows the view draws, by index: a fold's line where it stands, the lines a folded fold
+    /// hides left out, a guarded body less indented.
+    fn row_ats(&self) -> Vec<RowAt> {
         let folds = self.folds();
-        let mut out = Vec::new();
-        for (i, line) in self.lines().into_iter().enumerate() {
-            for (f, folded) in folds.iter().filter(|(f, _)| f.at == i) {
-                out.push(Row::Fold(f.clone(), *folded));
+        let n = self.line_count();
+        let mut out = Vec::with_capacity(n + folds.len());
+        for i in 0..n {
+            for (k, (f, folded)) in folds.iter().enumerate() {
+                if f.at == i {
+                    out.push(RowAt::Fold(k, *folded));
+                }
             }
-            let folded: Vec<&Fold> = folds.iter().filter(|(_, x)| *x).map(|(f, _)| f).collect();
-            if folded.iter().any(|f| f.hides(i)) {
-                continue;
+            let mut hidden = false;
+            let mut by = None;
+            for (f, folded) in &folds {
+                if !*folded {
+                    continue;
+                }
+                if f.hides(i) {
+                    hidden = true;
+                }
+                if by.is_none() && f.dedent.contains(&i) {
+                    by = Some(f.by);
+                }
             }
-            match folded.iter().find(|f| f.dedent.contains(&i)) {
-                Some(f) => out.push(Row::Line(i, dedented(&line, f.by))),
-                None => out.push(Row::Line(i, line)),
+            if !hidden {
+                out.push(RowAt::Line(i, by));
             }
         }
         out
@@ -556,22 +796,39 @@ impl CodeView {
 
     /// The lines of the view as drawn, each with its index in the C (ATL-24).
     pub fn shown_lines(&self) -> Vec<(usize, CodeLine)> {
-        self.rows()
+        let lines = self.lines();
+        self.row_ats()
             .into_iter()
             .filter_map(|r| match r {
-                Row::Line(i, l) => Some((i, l)),
-                Row::Fold(..) => None,
+                RowAt::Line(i, by) => lines.get(i).map(|l| {
+                    (
+                        i,
+                        match by {
+                            Some(by) => dedented(l, by),
+                            None => l.clone(),
+                        },
+                    )
+                }),
+                RowAt::Fold(..) => None,
             })
             .collect()
     }
 
     /// The view's text as drawn, a fold's line among it.
     pub fn shown_text(&self) -> Vec<String> {
-        self.rows()
+        let lines = self.lines();
+        let folds = self.folds();
+        self.row_ats()
             .iter()
             .map(|r| match r {
-                Row::Fold(f, _) => line_text(&f.line),
-                Row::Line(_, l) => line_text(l),
+                RowAt::Fold(k, folded) => fold_label(&folds[*k].0, *folded),
+                RowAt::Line(i, by) => {
+                    let l = &lines[*i];
+                    match by {
+                        Some(by) => line_text(&dedented(l, *by)),
+                        None => line_text(l),
+                    }
+                }
             })
             .collect()
     }
@@ -584,6 +841,26 @@ impl CodeView {
         }
     }
 
+    fn line_count(&self) -> usize {
+        match self.view {
+            View::C => self.shown().map_or(0, |c| c.lines.len()),
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.lines.len(),
+                _ => 0,
+            },
+        }
+    }
+
+    fn line(&self, i: usize) -> Option<&CodeLine> {
+        match self.view {
+            View::C => self.shown()?.lines.get(i),
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.lines.get(i).map(|l| &l.line),
+                _ => None,
+            },
+        }
+    }
+
     /// The lines of the tab shown, as last read.
     pub fn lines(&self) -> Vec<CodeLine> {
         match self.view {
@@ -593,6 +870,11 @@ impl CodeView {
                 _ => Vec::new(),
             },
         }
+    }
+
+    /// The function the code shows: the one a call was followed to, else the one worked on.
+    pub fn displayed(&self, sel: &Selection) -> Option<FunctionId> {
+        self.followed.clone().or_else(|| sel.function.clone())
     }
 
     /// `text` put on the clipboard, and kept as the text copied last.
@@ -612,6 +894,7 @@ impl CodeView {
             from: (*first, 0),
             to: (*last, end),
         });
+        self.range_done = true;
     }
 
     /// The text selected, as shown, where there is one.
@@ -623,7 +906,7 @@ impl CodeView {
     /// is text.
     pub fn step(&mut self, sel: &mut Selection, dx: i32, dy: i32) {
         let lines = self.lines();
-        let Some(function) = sel.function.clone() else {
+        let Some(function) = self.displayed(sel) else {
             return;
         };
         let text = |i: usize, j: usize| !lines[i].tokens[j].text.trim().is_empty();
@@ -672,6 +955,14 @@ impl CodeView {
         });
     }
 
+    /// Whether the code shown is read only: a library nothing measures (ATL-2.4).
+    fn read_only(&self) -> bool {
+        match self.view {
+            View::C => self.shown().is_some_and(|c| c.banner.is_some()),
+            View::Listing => matches!(&self.listing, Some((_, _, Ok(l))) if l.banner.is_some()),
+        }
+    }
+
     /// What the token offers; in code read-only (a library nothing measures), nothing that
     /// edits.
     fn menu_of(&self, atlas: &dyn Atlas, token: &TokenAt) -> Result<TokenMenu, Refusal> {
@@ -686,32 +977,46 @@ impl CodeView {
                 .retain(|i| matches!(i.action, Action::Uses | Action::Copy));
             let mut items = Vec::new();
             if let Some(p) = &s.take {
-                items.push(MenuItem {
+                items.push(atlas_api::MenuItem {
                     action: Action::Take,
                     label: format!("Accept {}", p.value),
-                    detail: format!("proposed · {}", crate::words::plain(&p.from.join("; "))),
+                    detail: crate::words::plain(&p.from.join("; ")),
                     edit: Some(p.edit.clone()),
+                    group: Group::Name,
+                    disabled: None,
+                    count: None,
                 });
             }
-            items.push(MenuItem {
+            items.push(atlas_api::MenuItem {
                 action: Action::Name,
                 label: GO_TO_STEP.into(),
-                detail: "its name and type are set in one place: its step".into(),
+                detail: String::new(),
                 edit: None,
+                group: Group::Name,
+                disabled: None,
+                count: None,
             });
             items.append(&mut menu.items);
             menu.items = items;
+            let title = self
+                .lines()
+                .get(token.line)
+                .and_then(|l| l.tokens.get(token.token))
+                .map_or(String::new(), |t| t.text.clone());
+            let k = s.position.unwrap_or(step);
+            let of = self.shown().map_or("", |c| c.name.as_str());
             menu.head = format!(
-                "{} · {} of {}: a name here goes to the header",
-                self.lines()
-                    .get(token.line)
-                    .and_then(|l| l.tokens.get(token.token))
-                    .map_or("", |t| t.text.as_str()),
-                crate::words::argument(s.position.unwrap_or(step)),
-                self.shown().map_or("", |c| c.name.as_str()),
+                "{title} · {} of {of}: a name here goes to the header",
+                crate::words::argument(k),
+            );
+            menu.title = title;
+            menu.destination = Some(Destination::Header);
+            menu.about = format!(
+                "{} of {of}. Its name and type are set in one place: its step.",
+                capital(&crate::words::argument(k))
             );
         }
-        if self.shown().is_some_and(|c| c.banner.is_some()) {
+        if self.read_only() {
             menu.items.retain(|i| {
                 matches!(
                     i.action,
@@ -719,6 +1024,8 @@ impl CodeView {
                 )
             });
         }
+        // Redesign 7: Split here is gone, the one Split… picks the right kind.
+        menu.items.retain(|i| i.action != Action::SplitHere);
         Ok(menu)
     }
 
@@ -759,6 +1066,7 @@ impl CodeView {
             at: token,
             pos: pos + egui::vec2(2.0, 4.0),
             rect: None,
+            drawn: false,
         });
     }
 
@@ -768,13 +1076,20 @@ impl CodeView {
             return Vec::new();
         };
         match self.menu_of(atlas, token) {
-            Ok(m) => m.items.iter().map(|i| i.action).collect(),
+            Ok(m) => m
+                .items
+                .iter()
+                .filter(|i| i.disabled.is_none())
+                .map(|i| i.action)
+                .collect(),
             Err(_) => Vec::new(),
         }
     }
 
-    /// Rename (ATL-39): the selected token's function where its menu offers Name it, else the
-    /// function shown where it is unexported; whether a dialog opened.
+    /// F2 (docs/ui/redesign.md 5.3: F2 always names): the selected token's own naming, as its
+    /// menu offers it (Rename or retype a local, Name it a global, Go to its step an argument,
+    /// Name it an unexported function), else the function shown where it is unexported; whether
+    /// a panel opened or a step was gone to.
     pub fn rename(
         &mut self,
         atlas: &mut dyn Atlas,
@@ -782,11 +1097,15 @@ impl CodeView {
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) -> bool {
-        if self.offers(atlas, sel).contains(&Action::Name) {
-            self.run_action(Action::Name, atlas, sel, ctx, status);
-            return self.label.is_some();
+        let offers = self.offers(atlas, sel);
+        for action in [Action::Customize, Action::Global, Action::Name] {
+            if offers.contains(&action) {
+                let step = sel.step;
+                self.run_action(action, atlas, sel, ctx, status);
+                return self.customize_open() || sel.step != step || sel.show_steps;
+            }
         }
-        let Some(f) = sel.function.clone() else {
+        let Some(f) = self.displayed(sel) else {
             return false;
         };
         match unexported(&f) {
@@ -798,7 +1117,7 @@ impl CodeView {
                 self.refuse(
                     sel.token.clone(),
                     Some(f),
-                    "An exported function is named in its Steps, by the name that hashes to its NID.",
+                    "An exported function is named in its steps, by the name that hashes to its NID.",
                     false,
                 );
                 false
@@ -822,48 +1141,12 @@ impl CodeView {
         self.act(action, token, rev, atlas, sel, ctx, status);
     }
 
-    /// The summary card above the C (ATL-30): an entry clicked goes to its line, or follows to
-    /// the function it names, the way back kept.
-    fn summary_ui(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        summary: Result<atlas_api::Summary, Refusal>,
-        sel: &mut Selection,
-    ) {
-        use super::summary::{summary_card, Clicked};
-        let Ok(s) = summary else { return };
-        match summary_card(ui, t, &s) {
-            Some(Clicked::Line(line)) => {
-                self.scroll_to = Some(line);
-                sel.token = Some(TokenAt {
-                    function: s.function.clone(),
-                    line,
-                    token: 0,
-                });
-            }
-            Some(Clicked::Function(f)) => {
-                self.back.push(Place {
-                    function: s.function.clone(),
-                    view: self.view,
-                    line: None,
-                });
-                sel.function = Some(f);
-                sel.token = None;
-                sel.step = None;
-                self.range = None;
-                self.scroll_to = None;
-            }
-            None => {}
-        }
-    }
-
-    /// Back to the place left by the last call followed.
+    /// Back to the place left by the last call followed: the code shows it, the step stays.
     pub fn go_back(&mut self, sel: &mut Selection) {
         let Some(place) = self.back.pop() else { return };
-        sel.function = Some(place.function.clone());
+        self.followed =
+            (Some(&place.function) != sel.function.as_ref()).then(|| place.function.clone());
         sel.token = None;
-        sel.step = None;
         self.view = place.view;
         self.scroll_to = place.line;
         self.range = None;
@@ -876,31 +1159,42 @@ impl CodeView {
         }
     }
 
-    /// Where a call leads, gone to: another function, the way back kept; or a line of this one.
-    /// Whether its answer is still Loading.
-    fn follow(
-        &mut self,
-        at: CallAt,
-        atlas: &dyn Atlas,
-        sel: &mut Selection,
-        _status: &mut Option<String>,
-    ) -> bool {
+    /// The code back on the function worked on, the way back dropped (board `CodePanel`).
+    pub fn back_to_step(&mut self, sel: &mut Selection) {
+        self.followed = None;
+        self.back.clear();
+        self.range = None;
+        sel.token = None;
+    }
+
+    /// The function followed to made the one worked on (board `CodePanel`).
+    pub fn work_here(&mut self, sel: &mut Selection) {
+        if let Some(f) = self.followed.take() {
+            sel.function = Some(f.clone());
+            self.named = Some(f);
+            sel.step = None;
+            sel.token = None;
+            self.back.clear();
+            self.range = None;
+        }
+    }
+
+    /// Where a call leads, gone to: another function, the step staying on the function worked
+    /// on and the way back kept; or a line of this one. Whether its answer is still Loading.
+    fn follow(&mut self, at: CallAt, atlas: &dyn Atlas, sel: &mut Selection) -> bool {
         let answer = atlas.follow(atlas.revision(), self.view, &at);
         let loading = crate::cache::loading(&answer);
         match answer {
-            Ok(Followed::Place { function, message }) => {
+            Ok(Followed::Place { function, .. }) => {
                 self.back.push(Place {
                     function: at.function.clone(),
                     view: self.view,
                     line: Some(at.line),
                 });
-                sel.function = Some(function);
+                self.followed = (Some(&function) != sel.function.as_ref()).then_some(function);
                 sel.token = None;
-                sel.step = None;
                 self.range = None;
                 self.scroll_to = None;
-                // Where it leads is the head's breadcrumb now; nothing to say in the status bar.
-                let _ = message;
             }
             Ok(Followed::Line { line }) => {
                 self.scroll_to = Some(line);
@@ -933,7 +1227,7 @@ impl CodeView {
         self.queued.push(Queued {
             again,
             rev,
-            function: sel.function.clone(),
+            function: self.displayed(sel),
             token: sel.token.clone(),
         });
     }
@@ -958,13 +1252,13 @@ impl CodeView {
             if status.as_deref() == Some(&Refusal::Loading.to_string()) {
                 *status = None;
             }
-            if q.rev != rev || q.function != sel.function || q.token != sel.token {
+            if q.rev != rev || q.function != self.displayed(sel) || q.token != sel.token {
                 continue;
             }
             match q.again {
                 Again::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
                 Again::Follow(at) => {
-                    if self.follow(at.clone(), atlas, sel, status) {
+                    if self.follow(at.clone(), atlas, sel) {
                         self.enqueue(Again::Follow(at), rev, sel);
                     }
                 }
@@ -973,7 +1267,8 @@ impl CodeView {
     }
 
     /// The C and the listing, read again when the revision or the function changed: a view
-    /// never shows state from before an edit.
+    /// never shows state from before an edit. The C before an edit is kept, to mark the lines
+    /// the edit changed.
     fn read(&mut self, atlas: &dyn Atlas, function: &FunctionId) {
         let rev = atlas.revision();
         let fresh = matches!(&self.c, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
@@ -988,7 +1283,28 @@ impl CodeView {
         };
         let kept = matches!(&self.c, Some((r, f, a)) if *r == at && f == function && !crate::cache::loading(a));
         if let Some(answer) = answer.filter(|_| !kept) {
-            self.c = Some((at, function.clone(), answer.map(plain_comments)));
+            let answer = answer.map(plain_comments);
+            // ATL-55.7: the lines the edit changed, against the C of the same function before.
+            match (&self.c, &answer) {
+                (Some((r, f, Ok(old))), Ok(new)) if f == function && *r != at => {
+                    let before: Vec<String> = old.lines.iter().map(line_text).collect();
+                    let lines: Vec<usize> = new
+                        .lines
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, l)| !before.contains(&line_text(l)))
+                        .map(|(i, _)| i)
+                        .collect();
+                    self.changed = Changed {
+                        function: Some(function.clone()),
+                        at: Some(at),
+                        lines,
+                    };
+                }
+                _ if moved => self.changed = Changed::default(),
+                _ => {}
+            }
+            self.c = Some((at, function.clone(), answer));
             self.hover = None;
             self.card = None;
             self.menu = None;
@@ -996,6 +1312,7 @@ impl CodeView {
             if moved {
                 self.range = None;
                 self.uses.clear();
+                self.find_at = None;
             }
         }
         if self.view == View::Listing {
@@ -1012,6 +1329,7 @@ impl CodeView {
             self.menu = None;
             self.view_menu = None;
             self.range = None;
+            self.find_at = None;
         }
         // A card or a menu opened while its answer was loading is asked again (ATL-13).
         if let Some(card) = self.card.as_mut().filter(|c| c.answer.loading()) {
@@ -1046,6 +1364,13 @@ impl CodeView {
         near(&mut on_line.into_iter()).or_else(|| near(&mut self.rects.iter()))
     }
 
+    /// The view restored to a place saved (ATL-41): the function worked on and the way back,
+    /// kept as they are when it first draws.
+    pub fn restored(&mut self, function: &FunctionId) {
+        self.named = Some(function.clone());
+        self.followed = None;
+    }
+
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -1055,7 +1380,27 @@ impl CodeView {
         status: &mut Option<String>,
         keys: &KeyMap,
     ) {
-        self.named = sel.function.clone();
+        // Another function worked on, chosen elsewhere: the code is on it; the way back stays.
+        if sel.function != self.named {
+            self.followed = None;
+            self.named = sel.function.clone();
+        }
+        if let Some(line) = sel.scroll.take() {
+            self.scroll_to = Some(line);
+        }
+        // A function a fact names, read as a call followed is.
+        if let Some(f) = sel.follow.take() {
+            if let Some(here) = self.displayed(sel) {
+                self.back.push(Place {
+                    function: here,
+                    view: self.view,
+                    line: None,
+                });
+            }
+            self.followed = (Some(&f) != sel.function.as_ref()).then_some(f);
+            sel.token = None;
+            self.range = None;
+        }
         self.draw(ui, t, atlas, sel, status, keys);
         sel.line = self.line_at(sel);
     }
@@ -1067,10 +1412,39 @@ impl CodeView {
             return None;
         }
         let token = sel.token.as_ref()?;
-        if token.function != self.shown()?.function {
+        let c = self.shown()?;
+        if token.function != c.function {
+            return None;
+        }
+        // The lines drawn are read only where the selected line holds a brace.
+        let brace = c
+            .lines
+            .get(token.line)?
+            .tokens
+            .iter()
+            .any(|t| t.text.contains(['{', '}']));
+        if !brace {
             return None;
         }
         braces::matched(&self.shown_lines(), token.line, Some(token.token))
+    }
+
+    /// The line `line` of the reading shown, with its address where it has one (a line of the C
+    /// its first instruction's, ATL-55.7).
+    fn line_of(&self, function: &FunctionId, line: usize) -> Option<LineAt> {
+        let address = match self.view {
+            View::C => self.shown()?.lines.get(line)?.addresses.first().copied(),
+            View::Listing => match &self.listing {
+                Some((_, _, Ok(l))) => l.lines.get(line)?.address,
+                _ => None,
+            },
+        };
+        Some(LineAt {
+            function: function.clone(),
+            view: self.view,
+            line,
+            address,
+        })
     }
 
     /// The line the selected token is on, in the reading shown, with its address where the line
@@ -1081,19 +1455,38 @@ impl CodeView {
         if token.function != shown.function {
             return None;
         }
-        let address = match self.view {
-            View::C => None,
-            View::Listing => match &self.listing {
-                Some((_, _, Ok(l))) => l.lines.get(token.line)?.address,
-                _ => None,
-            },
+        self.line_of(&token.function, token.line)
+    }
+
+    /// Whether a panel the token menu opened edits now (ATL-55.5): the shell draws it in place of
+    /// the evidence column.
+    pub fn editing(&self) -> bool {
+        self.customize_open()
+    }
+
+    /// The step the step card shows, of the function worked on: its kind and position.
+    fn step_shown(atlas: &dyn Atlas, sel: &Selection) -> Option<(String, Option<usize>, String)> {
+        // As the step card last showed it: the code asks nothing of the steps itself, so an edit's
+        // steps are answered for the view it was made from first (ATL-38).
+        let _ = atlas;
+        let f = sel.function.as_ref()?;
+        let s = sel.shown_kind.as_ref().filter(|s| &s.function == f)?;
+        Some((s.kind.clone(), s.position, s.words.clone()))
+    }
+
+    /// The lines of the C that are the current step's places, and what the hint says of them
+    /// (board `Main`): every use of the argument the step names, every return, the declaration.
+    fn step_places(&self, atlas: &dyn Atlas, sel: &Selection) -> (Vec<usize>, Option<String>) {
+        if self.followed.is_some() || self.view != View::C {
+            return (Vec::new(), None);
+        }
+        let Some((kind, position, _)) = Self::step_shown(atlas, sel) else {
+            return (Vec::new(), None);
         };
-        Some(LineAt {
-            function: token.function.clone(),
-            view: self.view,
-            line: token.line,
-            address,
-        })
+        let Some(c) = self.shown() else {
+            return (Vec::new(), None);
+        };
+        step_lines(&c.lines, &c.name, &kind, position)
     }
 
     fn draw(
@@ -1105,18 +1498,25 @@ impl CodeView {
         status: &mut Option<String>,
         keys: &KeyMap,
     ) {
-        let Some(function) = sel.function.clone() else {
+        let tk = Tokens::of(ui.ctx());
+        let Some(function) = self.displayed(sel) else {
             ui.label(RichText::new("choose a function").color(t.dim));
             return;
         };
         self.read(atlas, &function);
         let rev = atlas.revision();
+        ui.spacing_mut().item_spacing.y = tk.space.card_gap;
+        if self.followed.is_some() || !self.back.is_empty() {
+            self.head(ui, keys, &function);
+        }
+        if self.followed.is_some() {
+            self.banner(ui, atlas, sel, &function);
+        }
         let c = match &self.c {
             Some((_, _, Ok(c))) => c.clone(),
             Some((_, _, Err(r))) => {
                 let why = crate::words::refusal(r);
-                self.head(ui, t, sel, None);
-                ui.label(RichText::new(why).color(t.red));
+                ui.label(RichText::new(why).color(tk.colour.red_soft));
                 return;
             }
             None => return,
@@ -1128,51 +1528,102 @@ impl CodeView {
                 _ => None,
             },
         };
-        self.head(ui, t, sel, Some(&c));
         if let Some(b) = &banner {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(format!("read-only · {}", crate::words::plain(b)))
-                        .size(t.small)
-                        .color(t.amber),
-                )
-                .wrap(),
-            );
+            cv::read_only_banner(ui, &function.library, &crate::words::plain(b));
         }
         if self.view == View::Listing {
             if let Some((_, _, Err(r))) = &self.listing {
-                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+                ui.label(RichText::new(crate::words::refusal(r)).color(tk.colour.red_soft));
                 return;
             }
         }
-        self.find_bar(ui, t);
-        if self.view == View::C {
-            self.summary_ui(ui, t, atlas.summary(rev, &function), sel);
+        // What the hint over the code says: the pending edit's preview, the last edit's lines,
+        // the step's places.
+        let preview = self.preview(atlas);
+        let (places, place_hint) = self.step_places(atlas, sel);
+        let changed = self.changed_lines(&function);
+        // One kind of mark at a time, as the hint says one thing (board `Main`): the pending
+        // edit's, else the last edit's, else the step's places.
+        let places = if preview.is_some() || !changed.is_empty() {
+            Vec::new()
+        } else {
+            places
+        };
+        let (hint, tone) = if preview.is_some() {
+            (Some(PREVIEW_HINT.to_string()), tk.colour.green)
+        } else if !changed.is_empty() {
+            let n = changed.len();
+            let words = if n == 1 {
+                "Changed by your last edit: 1 line.".to_string()
+            } else {
+                format!("Changed by your last edit: {n} lines.")
+            };
+            (Some(words), tk.colour.green)
+        } else {
+            (place_hint, tk.colour.amber)
+        };
+        if let Some(h) = &hint {
+            ui.add(
+                egui::Label::new(RichText::new(h).font(tk.font(tk.text.small)).color(tone)).wrap(),
+            );
         }
-        ui.separator();
-        let Drawn {
-            area,
-            clicked,
-            secondary,
-            hovered,
-        } = self.lines_ui(ui, t, sel);
+        if self.view == View::C {
+            if let Ok(s) = atlas.summary(rev, &function) {
+                // One line (docs/ui/redesign.md 7); all of it on hover, every fact in the
+                // evidence column.
+                if let Some(facts) = facts(&s) {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&facts)
+                                .font(tk.font(tk.text.small))
+                                .color(tk.colour.soft),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(format!(
+                        "{facts}\nEvery fact is in the evidence column, each leading to its line."
+                    ));
+                }
+            }
+        }
+        self.find_bar(ui);
+        // The code, its hint under it: room is kept for the hint.
+        let hint_room = 3.0 * tk.text.small * 1.5
+            + tk.space.card_gap
+            + if self.find.is_some() { 48.0 } else { 0.0 };
+        let room = (ui.available_height() - hint_room).max(120.0);
+        let out = self.code_box(
+            ui,
+            atlas,
+            sel,
+            &function,
+            &places,
+            &changed,
+            preview.as_ref(),
+            room,
+        );
+        ui.add(
+            egui::Label::new(
+                RichText::new(HINT)
+                    .font(tk.font(tk.text.small))
+                    .color(tk.colour.muted),
+            )
+            .wrap(),
+        );
+        let area = out.area;
+        let ctx = ui.ctx().clone();
+        let now = ui.input(|i| i.time);
+        let popup = self.menu.is_some() || self.view_menu.is_some() || self.customize_open();
         let at = |line, token| TokenAt {
             function: function.clone(),
             line,
             token,
         };
-        let ctx = ui.ctx().clone();
-        let now = ui.input(|i| i.time);
-        let popup = self.menu.is_some() || self.view_menu.is_some() || self.customize_open();
-
         // A drag across tokens and lines selects text; a click on a token selects the token.
         let pos = self.drag(ui, area, popup);
-        if let Some((i, j)) = clicked {
-            sel.token = Some(at(i, j));
-            self.range = None;
+        if let Some((i, j)) = out.clicked {
+            self.actions.push(CodeAction::Select(at(i, j)));
         }
-
-        // The token menu: opened by a right click, closed by Esc, a press outside it and a scroll.
         let scrolling = ui.input(|i| {
             i.smooth_scroll_delta != egui::Vec2::ZERO
                 || i.raw
@@ -1180,411 +1631,1218 @@ impl CodeView {
                     .iter()
                     .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
         });
-        let away_right = ui.input(|i| i.pointer.secondary_clicked())
-            && secondary.is_none()
-            && pos.is_some_and(|p| area.contains(p));
-        if let Some((i, j, pos)) = secondary {
-            let token = at(i, j);
-            sel.token = Some(token.clone());
-            self.card = None;
-            self.hover = None;
-            self.view_menu = None;
-            self.menu = Some(Menu {
-                answer: self.menu_of(atlas, &token),
-                at: token,
-                pos: pos + egui::vec2(2.0, 4.0),
-                rect: None,
-            });
-        } else if away_right && self.menu.is_none() {
-            let line = pos.and_then(|p| {
-                self.rects
-                    .iter()
-                    .find(|(_, r)| r.y_range().contains(p.y))
-                    .map(|((i, _), _)| *i)
-            });
-            self.card = None;
-            self.view_menu = pos.map(|pos| ViewMenu {
-                pos: pos + egui::vec2(2.0, 4.0),
-                line,
-                rect: None,
-            });
-        } else {
-            let closes = |rect: Option<Rect>| {
-                let escape =
-                    self.closing.on_escape && ui.input(|i| i.key_pressed(egui::Key::Escape));
-                let outside = self.closing.on_press_outside
-                    && ui.input(|i| {
-                        i.pointer.any_pressed()
-                            && i.pointer
-                                .press_origin()
-                                .is_some_and(|p| rect.is_some_and(|r| !r.contains(p)))
-                    });
-                let scroll = self.closing.on_scroll && scrolling;
-                escape || outside || scroll
-            };
-            if self.menu.as_ref().is_some_and(|m| closes(m.rect)) {
-                self.menu = None;
+        match out.secondary {
+            Some((i, Some(j), pos)) => self.actions.push(CodeAction::OpenMenu(at(i, j), pos)),
+            Some((i, None, pos)) if self.menu.is_none() => {
+                self.actions.push(CodeAction::LineMenu(Some(i), pos))
             }
-            if self.view_menu.as_ref().is_some_and(|m| closes(m.rect)) {
-                self.view_menu = None;
-            }
-        }
-        if let Some(menu) = &mut self.menu {
-            let r = token_menu(
-                &ctx,
-                t,
-                Id::new("token-menu"),
-                menu.pos,
-                &menu.answer,
-                |a| keys.words(&ctx, action_command(a)),
-                &extras(Some(menu.at.line), &c.name),
-            );
-            menu.rect = Some(r.rect);
-            let token = menu.at.clone();
-            // ATL-29: a Take makes its item's own edit, one click one edit.
-            let take = r
-                .item
-                .and_then(|k| menu.answer.as_ref().ok()?.items.get(k)?.edit.clone())
-                .filter(|_| r.picked == Some(Action::Take));
-            if let Some(edit) = take {
-                self.menu = None;
-                // Applied, the confirmation strip says what it did; refused, it is said here.
-                if let Err(r) = atlas.command(Command { against: rev, edit }) {
-                    self.refuse_with(Some(token.clone()), Some(token.function.clone()), &r, true);
+            _ => {
+                let away_right = ui.input(|i| i.pointer.secondary_clicked())
+                    && out.secondary.is_none()
+                    && pos.is_some_and(|p| area.contains(p));
+                if away_right && self.menu.is_none() {
+                    if let Some(p) = pos {
+                        self.actions.push(CodeAction::LineMenu(None, p));
+                    }
+                } else {
+                    let closes = |rect: Option<Rect>| {
+                        let escape = self.closing.on_escape
+                            && ui.input(|i| i.key_pressed(egui::Key::Escape));
+                        let outside = self.closing.on_press_outside
+                            && ui.input(|i| {
+                                i.pointer.any_pressed()
+                                    && i.pointer
+                                        .press_origin()
+                                        .is_some_and(|p| rect.is_some_and(|r| !r.contains(p)))
+                            });
+                        let scroll = self.closing.on_scroll && scrolling;
+                        escape || outside || scroll
+                    };
+                    if self.menu.as_ref().is_some_and(|m| closes(m.rect)) {
+                        self.menu = None;
+                    }
+                    if self.view_menu.as_ref().is_some_and(|m| closes(m.rect)) {
+                        self.view_menu = None;
+                    }
                 }
-            } else if let Some(action) = r.picked {
-                self.menu = None;
-                self.act(action, token, rev, atlas, sel, &ctx, status);
-            } else if let Some(k) = r.extra {
-                self.menu = None;
-                self.copy_extra(k == 0, Some(token.line), &c.name, &ctx, status);
             }
         }
-        self.view_menu_ui(&ctx, t, keys, &c.name, status);
-
+        self.menu_ui(&ctx, keys, atlas, sel, &c);
+        self.view_menu_ui(&ctx, keys, atlas, sel, &function);
         // The card: after the pointer rests on a call or a type, until it leaves it and the card.
-        self.card_ui(ui, &ctx, t, hovered, (now, rev), atlas, sel, status);
-
+        let hovered = out.hovered.and_then(|(i, j, rect)| {
+            let tok = self.line(i)?.tokens.get(j)?;
+            let rest = rest_of(&function, i, &tok.text, tok.subject.as_ref()?)?;
+            Some((rest, rect))
+        });
+        self.card_ui(ui, &ctx, hovered, (now, rev), atlas, sel, &function);
+        // The actions of the frame, applied in the order they were asked.
+        for a in std::mem::take(&mut self.actions) {
+            self.apply(a, atlas, sel, &ctx, status);
+        }
         self.run_queued(atlas, sel, &ctx, status);
         self.refusal_ui(&ctx, sel, area);
     }
 
-    /// `why` refused on `token` (or on the function shown), drawn under it.
-    pub fn refuse(
-        &mut self,
-        token: Option<TokenAt>,
-        function: Option<FunctionId>,
-        why: &str,
-        edit: bool,
-    ) {
-        self.refusal = Some(TokenRefusal {
-            token,
-            function,
-            why: why.to_string(),
-            precise: why.to_string(),
-            edit,
-        });
-        self.refused_at = None;
-    }
-
-    fn refuse_with(
-        &mut self,
-        token: Option<TokenAt>,
-        function: Option<FunctionId>,
-        r: &Refusal,
-        edit: bool,
-    ) {
-        self.refusal = Some(TokenRefusal {
-            token,
-            function,
-            why: crate::words::refusal(r),
-            precise: crate::words::refusal_precise(r),
-            edit,
-        });
-        self.refused_at = None;
-    }
-
-    /// The refusal under its token, or under the code's head for the function shown; gone after
-    /// a press anywhere, Esc, or another token or function.
-    fn refusal_ui(&mut self, ctx: &egui::Context, sel: &Selection, area: Rect) {
-        let Some(r) = self.refusal.clone() else {
-            return;
-        };
-        let now = ctx.input(|i| i.time);
-        let since = *self.refused_at.get_or_insert(now);
-        let moved = r.function.is_some() && r.function != sel.function
-            || r.token.is_some() && r.token != sel.token;
-        let pressed = now > since && ctx.input(|i| i.pointer.any_pressed());
-        if moved || pressed || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.refusal = None;
-            self.refused_at = None;
-            return;
+    /// The lines the last edit changed, while the C shown is the one that edit made.
+    fn changed_lines(&self, function: &FunctionId) -> Vec<usize> {
+        let current = self.c.as_ref().map(|(r, _, _)| *r);
+        if self.changed.function.as_ref() == Some(function)
+            && self.changed.at == current
+            && self.view == View::C
+            && self.customize.is_none()
+        {
+            self.changed.lines.clone()
+        } else {
+            Vec::new()
         }
-        let under = r
-            .token
-            .as_ref()
-            .and_then(|t| {
-                self.rects
-                    .iter()
-                    .find(|(p, _)| *p == (t.line, t.token))
-                    .map(|(_, rect)| rect.left_bottom() + egui::vec2(0.0, 4.0))
-            })
-            .unwrap_or(area.left_top() + egui::vec2(48.0, 4.0));
-        egui::Area::new(Id::new("token-refusal"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(under)
-            .show(ctx, |ui| {
-                ui.set_max_width(420.0);
-                let mut block = crate::blocks::Refused::new(&r.why).precise(&r.precise);
-                if r.edit {
-                    block = block.note(crate::words::NOTHING_CHANGED);
-                }
-                block.show(ui);
-            });
     }
 
-    /// Every line of the view drawn, each token as it looks, scrolled to the line asked for;
-    /// where they were drawn and what the pointer did on them.
-    fn lines_ui(&mut self, ui: &mut Ui, t: &Theme, sel: &Selection) -> Drawn {
-        let rows = self.rows();
-        let mut toggled = None;
-        let mut clicked = None;
-        let mut secondary = None;
-        let mut hovered = None;
-        let function = self.shown().map(|c| c.function.clone());
+    /// The pending edit of a panel open as the code's preview (docs/ui/redesign.md 5.5): the
+    /// lines it will change, and the C it would read, where the decompiler tried it (a local's
+    /// name and type); else the lines that print what it names.
+    fn preview(&self, atlas: &dyn Atlas) -> Option<Preview> {
+        if self.view != View::C {
+            return None;
+        }
+        let c = self.shown()?;
+        if let Some(cz) = &self.customize {
+            if let Some(Ok(lines)) = cz.tried() {
+                let tried: Vec<CodeLine> = lines
+                    .iter()
+                    .cloned()
+                    .map(|mut l| {
+                        plain_line(&mut l);
+                        l
+                    })
+                    .collect();
+                let now: Vec<String> = c
+                    .lines
+                    .iter()
+                    .map(|l| {
+                        let mut l = l.clone();
+                        plain_line(&mut l);
+                        line_text(&l)
+                    })
+                    .collect();
+                // Line by line where the trial keeps the lines; else each line the C does not
+                // already print.
+                let same = tried.len() == now.len();
+                let will: Vec<usize> = tried
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, l)| {
+                        let text = line_text(l);
+                        if same {
+                            now[*i] != text
+                        } else {
+                            !now.contains(&text)
+                        }
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                return Some(Preview {
+                    lines: will,
+                    tried: Some(tried),
+                });
+            }
+            let uses = cz.form.uses.clone();
+            return cz.pending().then_some(Preview {
+                lines: uses,
+                tried: None,
+            });
+        }
+        let uses_of = |pred: &dyn Fn(&atlas_api::Token) -> bool| -> Vec<usize> {
+            c.lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.tokens.iter().any(pred))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        if let Some(g) = &self.global {
+            let address = g.proposal.address;
+            let lines = uses_of(&|t| t.subject == Some(Subject::Global { address }));
+            return Some(Preview { lines, tried: None });
+        }
+        if let Some(s) = &self.split {
+            let storage = s.local.storage.clone();
+            let lines = uses_of(&|t| {
+                t.subject
+                    == Some(Subject::Local {
+                        storage: storage.clone(),
+                    })
+            });
+            return Some(Preview { lines, tried: None });
+        }
+        if let Some(v) = &self.value {
+            let index = v.index;
+            let lines = uses_of(&|t| t.value == Some(index));
+            return Some(Preview { lines, tried: None });
+        }
+        let _ = atlas;
+        None
+    }
+
+    /// The lines of the code shown marked now, by what (ATL-55.7): the current step's places,
+    /// the lines the last edit changed, the lines the pending edit will change.
+    pub fn marks(&self, atlas: &dyn Atlas, sel: &Selection) -> Marks {
+        let (places, hint) = self.step_places(atlas, sel);
+        let changed = self
+            .displayed(sel)
+            .map(|f| self.changed_lines(&f))
+            .unwrap_or_default();
+        let will = self.preview(atlas).map(|p| p.lines).unwrap_or_default();
+        Marks {
+            places,
+            changed,
+            will,
+            hint,
+        }
+    }
+
+    /// How many lines of the code the pending edit changes, in words (board `Local`).
+    pub fn changes(&self, atlas: &dyn Atlas) -> Option<String> {
+        let n = self.preview(atlas)?.lines.len();
+        Some(if n == 1 {
+            "1 line changes".to_string()
+        } else {
+            format!("{n} lines change")
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn code_box(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &dyn Atlas,
+        sel: &Selection,
+        function: &FunctionId,
+        places: &[usize],
+        changed: &[usize],
+        preview: Option<&Preview>,
+        room: f32,
+    ) -> cv::CodeOutput {
+        // A trial that moved the lines is drawn whole, without folds: its lines are not the C's.
+        let moved = preview
+            .and_then(|p| p.tried.as_ref())
+            .is_some_and(|t| t.len() != self.line_count());
+        let ats: Vec<RowAt> = if moved {
+            let n = preview
+                .and_then(|p| p.tried.as_ref())
+                .map_or(0, |t| t.len());
+            (0..n).map(|i| RowAt::Line(i, None)).collect()
+        } else {
+            self.row_ats()
+        };
+        let folds = if moved { Vec::new() } else { self.folds() };
+        let read_only = self.read_only();
         let menu_at = self.menu.as_ref().map(|m| m.at.clone());
+        // The line whose menu is open is marked as selected (board `Menus`).
+        let line_menu = self.view_menu.as_ref().and_then(|m| m.line);
         let query = self.find.clone().filter(|q| !q.trim().is_empty());
-        let mut selected_rect = None;
+        let matches = self.matches();
+        let current = self.find_at.and_then(|k| matches.get(k)).copied();
         let range = self.range;
         let uses = self.uses.clone();
-        let scroll_to = self.scroll_to.take();
-        let mut rects = Vec::new();
         let brace = self.brace(sel);
-        let mut guide = BraceGuide::default();
-        // The code in its box (board `Main`): set into the material, bordered, rounded.
-        let scrolled = egui::Frame::new()
-            .fill(t.bg)
-            .stroke(egui::Stroke::new(1.0, t.line))
-            .corner_radius(t.radius)
-            .inner_margin(egui::Margin::symmetric(0, 8))
-            .show(ui, |ui| {
-                // As tall as the code, up to the column (board `Main`).
-                egui::ScrollArea::both()
-                    .auto_shrink([false, true])
-                    .scroll_source(egui::containers::scroll_area::ScrollSource {
-                        drag: egui::containers::scroll_area::DragScroll::Never,
-                        ..Default::default()
-                    })
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        for row in &rows {
-                            let (i, line) = match row {
-                                Row::Fold(f, folded) => {
-                                    if fold_row(ui, t, f, *folded).clicked() {
-                                        toggled = Some(f.at);
-                                    }
-                                    continue;
-                                }
-                                Row::Line(i, line) => (*i, line),
-                            };
-                            let highlight = sel.token.as_ref().is_some_and(|s| s.line == i)
-                                || uses.contains(&i)
-                                || brace.is_some_and(|m| m.there.line == i);
-                            let look = |j: usize| {
-                                let here = |a: &Option<TokenAt>| {
-                                    a.as_ref().is_some_and(|a| a.line == i && a.token == j)
-                                };
-                                if here(&menu_at) {
-                                    TokenLook::Menu
-                                } else if range.is_some_and(|r| r.holds((i, j))) {
-                                    TokenLook::Range
-                                } else if here(&sel.token) {
-                                    TokenLook::Selected
-                                } else if brace.is_some_and(|m| {
-                                    [m.here, m.there]
-                                        .iter()
-                                        .any(|b| b.line == i && b.token == j)
-                                }) {
-                                    TokenLook::Brace
-                                } else if query
-                                    .as_deref()
-                                    .is_some_and(|q| finds(q, &line.tokens[j].text))
-                                {
-                                    TokenLook::Found
-                                } else {
-                                    TokenLook::Plain
-                                }
-                            };
-                            let ev = code_line(ui, t, i, line, highlight, look);
-                            if let Some(m) = brace {
-                                guide.saw(&m, i, line, &ev.rects);
-                            }
-                            for (j, r) in ev.rects.iter().enumerate() {
-                                rects.push(((i, j), *r));
-                            }
-                            if scroll_to == Some(i) {
-                                if let Some(r) = ev.rects.first() {
-                                    ui.scroll_to_rect(*r, Some(egui::Align::Center));
-                                }
-                            }
-                            if ev.selected.is_some() {
-                                selected_rect = ev.selected;
-                            }
-                            if let Some(j) = ev.clicked {
-                                clicked = Some((i, j));
-                            }
-                            if let Some((j, pos)) = ev.secondary {
-                                secondary = Some((i, j, pos));
-                            }
-                            if let Some((j, rect)) = ev.hovered {
-                                let tok = &line.tokens[j];
-                                let rest = tok
-                                    .subject
-                                    .as_ref()
-                                    .zip(function.as_ref())
-                                    .and_then(|(s, f)| rest_of(f, i, &tok.text, s));
-                                if let Some(rest) = rest {
-                                    hovered = Some((rest, rect));
-                                }
-                            }
-                        }
-                        guide.paint(ui, t)
-                    })
+        let token = sel.token.clone().filter(|t| &t.function == function);
+        // The rows: the code's, and the bar under a selection once the drag is over.
+        let mut kinds: Vec<RowKind> = ats
+            .iter()
+            .map(|r| match r {
+                RowAt::Fold(..) => RowKind::Fold,
+                RowAt::Line(..) => RowKind::Line,
             })
-            .inner;
-        if let (Some(m), Some(up)) = (brace, scrolled.inner) {
-            if self.brace_hint(ui, t, scrolled.inner_rect, m.there.line, up) {
-                self.scroll_to = Some(m.there.line);
-            }
-        }
-        self.rects = rects;
-        self.selected_rect = selected_rect;
-        if let Some(at) = toggled {
-            self.toggle_fold(at);
-        }
-        Drawn {
-            area: scrolled.inner_rect,
-            clicked,
-            secondary,
-            hovered,
-        }
-    }
-
-    /// Where a brace's match scrolled away is (ATL-47): its line number at the top of the C's
-    /// gutter (`up`) or at its bottom, over the lines; whether it was clicked.
-    fn brace_hint(&self, ui: &mut Ui, t: &Theme, area: Rect, line: usize, up: bool) -> bool {
-        let text = format!("{} line {}", if up { '▴' } else { '▾' }, line + 1);
-        let size = egui::vec2(96.0, t.code_line + 4.0);
-        let at = if up {
-            area.left_top() + egui::vec2(2.0, 2.0)
-        } else {
-            area.left_bottom() + egui::vec2(2.0, -size.y - 2.0)
-        };
-        let words = self
-            .shown_lines()
-            .into_iter()
-            .find(|(i, _)| *i == line)
-            .map(|(_, l)| line_text(&l).trim().to_string())
-            .unwrap_or_default();
-        let mut child =
-            ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, size)));
-        child
-            .add(
-                egui::Button::new(RichText::new(text).font(t.mono(t.small)).color(t.amber))
-                    .fill(t.raised),
-            )
-            .on_hover_text(words)
-            .clicked()
-    }
-
-    /// A drag across tokens and lines selects text, unless a `popup` is open; where the pointer is.
-    fn drag(&mut self, ui: &Ui, area: Rect, popup: bool) -> Option<Pos2> {
-        let (pressed, down, dragging, pos, origin) = ui.input(|i| {
-            (
-                i.pointer.primary_pressed(),
-                i.pointer.primary_down(),
-                i.pointer.is_decidedly_dragging(),
-                i.pointer.interact_pos(),
-                i.pointer.press_origin(),
-            )
+            .collect();
+        let bar_after = range.filter(|_| self.range_done).and_then(|r| {
+            ats.iter()
+                .rposition(|a| matches!(a, RowAt::Line(i, _) if *i <= r.to.0))
         });
-        if !popup {
-            if pressed && origin.is_some_and(|o| area.contains(o)) {
-                self.anchor = origin.and_then(|o| self.token_near(o));
+        let mut rows = ats.clone();
+        if let Some(k) = bar_after {
+            kinds.insert(k + 1, RowKind::Bar);
+            rows.insert(k + 1, RowAt::Fold(usize::MAX, false));
+        }
+        let scroll_row = self.scroll_to.take().and_then(|line| {
+            rows.iter()
+                .position(|r| matches!(r, RowAt::Line(i, _) if *i == line))
+        });
+        // The lines drawn: the trial's, else the C's as read, borrowed (the listing's are made
+        // once a frame from its own).
+        let listing: Vec<CodeLine>;
+        let lines: &[CodeLine] = match (preview.and_then(|p| p.tried.as_ref()), self.view) {
+            (Some(tried), _) => tried,
+            (None, View::C) => self.shown().map_or(&[][..], |c| c.lines.as_slice()),
+            (None, View::Listing) => {
+                listing = self.lines();
+                &listing
             }
-            if down && dragging {
-                if let (Some(a), Some(p)) = (self.anchor, pos) {
-                    if let Some(b) = self.token_near(p) {
-                        self.range = Some(TextRange::of(a, b));
+        };
+        let columns = lines
+            .iter()
+            .map(|l| {
+                l.tokens
+                    .iter()
+                    .map(|t| t.text.chars().count())
+                    .sum::<usize>()
+            })
+            .max()
+            .unwrap_or(0);
+        let will: &[usize] = preview.map_or(&[], |p| &p.lines);
+        let selected_lines = range.map(|r| r.lines()).unwrap_or(0);
+        let id = Id::new(("code", function, self.view == View::C));
+        let mut dedented: Vec<(usize, CodeLine)> = Vec::new();
+        for r in &rows {
+            if let RowAt::Line(i, Some(by)) = r {
+                if let Some(l) = lines.get(*i) {
+                    dedented.push((*i, dedented_line(l, *by)));
+                }
+            }
+        }
+        let fold_labels: Vec<String> = folds.iter().map(|(f, _)| fold_words(f)).collect();
+        let bar_text = format!(
+            "{} selected",
+            if selected_lines == 1 {
+                "1 line".to_string()
+            } else {
+                format!("{selected_lines} lines")
+            }
+        );
+        // Find's keys, under the code while it is open (board `CodePanel`).
+        let footer = self.find.is_some().then_some(cv::FIND_NOTE);
+        let out = cv::CodeView::new(id, &kinds, columns)
+            .scroll_to(scroll_row)
+            .max_height(Some(room))
+            .footer(footer)
+            .show(ui, |k| match rows[k] {
+                RowAt::Fold(usize::MAX, _) => CodeRow::Bar {
+                    text: bar_text.clone(),
+                    buttons: vec![COPY_SELECTION, CITE_SELECTION, IN_ASSEMBLY_BAR],
+                },
+                RowAt::Fold(f, folded) => CodeRow::Fold {
+                    label: fold_labels[f].clone(),
+                    folded,
+                },
+                RowAt::Line(i, by) => {
+                    let line: &CodeLine = match by {
+                        Some(_) => dedented
+                            .iter()
+                            .find(|(x, _)| *x == i)
+                            .map(|(_, l)| l)
+                            .unwrap_or(&lines[i]),
+                        None => &lines[i],
+                    };
+                    let tokens = line
+                        .tokens
+                        .iter()
+                        .enumerate()
+                        .map(|(j, tok)| {
+                            let here = |a: &Option<TokenAt>| {
+                                a.as_ref().is_some_and(|a| a.line == i && a.token == j)
+                            };
+                            let look = if here(&menu_at) {
+                                Look::Menu
+                            } else if range.is_some_and(|r| r.holds((i, j))) {
+                                Look::Range
+                            } else if here(&token) {
+                                Look::Selected
+                            } else if brace.is_some_and(|m| {
+                                [m.here, m.there]
+                                    .iter()
+                                    .any(|b| b.line == i && b.token == j)
+                            }) {
+                                Look::Brace
+                            } else if current == Some((i, j)) {
+                                Look::FoundCurrent
+                            } else if query.as_deref().is_some_and(|q| finds(q, &tok.text)) {
+                                Look::Found
+                            } else {
+                                Look::Plain
+                            };
+                            CodeToken {
+                                text: tok.text.as_str(),
+                                ink: ink(tok, read_only),
+                                look,
+                                link: matches!(
+                                    tok.subject,
+                                    Some(
+                                        Subject::Call { .. }
+                                            | Subject::Type { .. }
+                                            | Subject::Field { .. }
+                                    )
+                                ),
+                            }
+                        })
+                        .collect();
+                    let mark = if line_menu == Some(i)
+                        || range.is_some_and(|r| r.from.0 <= i && i <= r.to.0)
+                            && range.is_some_and(|r| r.lines() > 1 || self.range_done)
+                    {
+                        Mark::Selected
+                    } else if will.contains(&i) {
+                        Mark::WillChange
+                    } else if changed.contains(&i) {
+                        Mark::Changed
+                    } else if current.is_some_and(|c| c.0 == i) {
+                        // The line Find is on (board `CodePanel`).
+                        Mark::Current
+                    } else if places.contains(&i) {
+                        Mark::Step
+                    } else if uses.contains(&i) {
+                        Mark::Uses
+                    } else if token.as_ref().is_some_and(|t| t.line == i) {
+                        Mark::Current
+                    } else {
+                        Mark::None
+                    };
+                    // Where the selected brace's other end is (board `CodePanel`).
+                    let tag = brace
+                        .filter(|m| m.here.line == i && m.there.line != i)
+                        .map(|m| {
+                            if m.there.line > i {
+                                format!("closes on line {}", m.there.line + 1)
+                            } else {
+                                format!("opens on line {}", m.there.line + 1)
+                            }
+                        });
+                    CodeRow::Line {
+                        number: i + 1,
+                        tokens,
+                        mark,
+                        tag,
+                    }
+                }
+            });
+        let _ = atlas;
+        // The pointer's tokens, by the line of the C and the index.
+        self.rects = out
+            .rects
+            .iter()
+            .filter_map(|((k, j), r)| match rows.get(*k) {
+                Some(RowAt::Line(i, _)) => Some(((*i, *j), *r)),
+                _ => None,
+            })
+            .collect();
+        self.selected_rect = token.as_ref().and_then(|t| {
+            self.rects
+                .iter()
+                .find(|(p, _)| *p == (t.line, t.token))
+                .map(|(_, r)| *r)
+        });
+        let line_of = |k: usize| match rows.get(k) {
+            Some(RowAt::Line(i, _)) => Some(*i),
+            _ => None,
+        };
+        if let Some(k) = out.toggled {
+            if let Some(RowAt::Fold(f, _)) = rows.get(k) {
+                if let Some((fold, _)) = folds.get(*f) {
+                    self.actions.push(CodeAction::ToggleFold(fold.at));
+                }
+            }
+        }
+        if let Some(k) = out.tag {
+            if let (Some(m), Some(_)) = (brace, line_of(k)) {
+                self.actions.push(CodeAction::ScrollTo(m.there.line));
+            }
+        }
+        if let Some(b) = out.bar {
+            let first = range.map(|r| r.from.0);
+            let action = match b {
+                0 => CodeAction::CopySelection,
+                1 => match first.and_then(|l| self.line_of(function, l)) {
+                    Some(l) => CodeAction::Cite(l),
+                    None => CodeAction::CopySelection,
+                },
+                _ => match first.and_then(|l| self.line_of(function, l)?.address) {
+                    Some(a) => CodeAction::InAssembly(a),
+                    None => CodeAction::ScrollTo(first.unwrap_or(0)),
+                },
+            };
+            self.actions.push(action);
+        }
+        // Map the rows' clicks back to the lines of the C; none while a trial that moved the
+        // lines is drawn, whose lines are not the C's.
+        if moved {
+            return cv::CodeOutput {
+                area: out.area,
+                drawn: out.drawn.clone(),
+                ..Default::default()
+            };
+        }
+        let mut mapped = cv::CodeOutput {
+            area: out.area,
+            drawn: out.drawn.clone(),
+            ..Default::default()
+        };
+        mapped.clicked = out.clicked.and_then(|(k, j)| Some((line_of(k)?, j)));
+        mapped.secondary = out
+            .secondary
+            .and_then(|(k, j, p)| Some((line_of(k)?, j, p)));
+        mapped.hovered = out.hovered.and_then(|(k, j, r)| Some((line_of(k)?, j, r)));
+        mapped
+    }
+
+    /// The head after a call followed (board `CodePanel`): Back, its key, and the way here.
+    fn head(&mut self, ui: &mut Ui, keys: &KeyMap, function: &FunctionId) {
+        let crumbs: Vec<String> = self
+            .back
+            .iter()
+            .map(|p| p.function.function.clone())
+            .collect();
+        let crumbs: Vec<&str> = crumbs.iter().map(String::as_str).collect();
+        let here = match self.shown() {
+            Some(s) if &s.function == function => s.name.clone(),
+            _ => function.function.clone(),
+        };
+        // The key as it is pressed: egui names `[` OpenBracket where it is not ⌘'s.
+        let key = keys
+            .words(ui.ctx(), "go.back")
+            .unwrap_or_default()
+            .replace("OpenBracket", "[");
+        if cv::CodeHead::new(&crumbs, &here)
+            .key(&key)
+            .back(!self.back.is_empty())
+            .show(ui)
+        {
+            self.actions.push(CodeAction::Back);
+        }
+    }
+
+    /// The banner after a call followed (board `CodePanel`): the step stays on the function worked
+    /// on, the way back to it, and what is left of the function read.
+    fn banner(&mut self, ui: &mut Ui, atlas: &dyn Atlas, sel: &Selection, function: &FunctionId) {
+        let step = Self::step_shown(atlas, sel).map(|(_, _, words)| words);
+        let named = sel.function.as_ref().map(|f| {
+            atlas
+                .steps(atlas.revision(), f)
+                .ok()
+                .map(|s| s.name)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| f.function.clone())
+        });
+        let what = match (&step, &named) {
+            (Some(s), Some(n)) => format!("{s} of {n}"),
+            (None, Some(n)) => n.clone(),
+            _ => "where you left it".into(),
+        };
+        // What the function read is: its library, its group, what is left of it.
+        let this = atlas.steps(atlas.revision(), function).ok().map(|steps| {
+            let left: Vec<atlas_api::Left> = steps
+                .steps
+                .iter()
+                .filter(|s| s.state != StepState::Done)
+                .map(|s| atlas_api::Left {
+                    kind: s.kind.clone(),
+                    position: s.position,
+                    state: s.state,
+                    console: false,
+                })
+                .collect();
+            let mut words = format!("This function: {}", function.library);
+            if !steps.group.is_empty() {
+                words.push_str(&format!(" · {}", crate::words::group(&steps.group)));
+            }
+            words.push_str(&format!(" · {}", crate::words::left(&left)));
+            words
+        });
+        match cv::FollowBanner::new(&what).this(this.as_deref()).show(ui) {
+            Some(cv::FollowAction::BackToStep) => self.actions.push(CodeAction::BackToStep),
+            Some(cv::FollowAction::WorkHere) => self.actions.push(CodeAction::WorkHere),
+            None => {}
+        }
+    }
+
+    fn find_bar(&mut self, ui: &mut Ui) {
+        let matches = self.matches();
+        let Some(q) = self.find.clone() else { return };
+        let r = FindBar::new(Id::new("find-bar"), matches.len(), self.find_at)
+            .focus(std::mem::take(&mut self.find_focus))
+            .library(Some(
+                "Finding across the library is not there yet: Ctrl+K finds a function by name.",
+            ))
+            .show(ui, &q);
+        if let Some(a) = r {
+            self.actions.push(CodeAction::Find(a));
+        }
+    }
+
+    /// A Find's action applied: the query typed, the next or the previous match, closed.
+    fn find(&mut self, a: FindAction, sel: &mut Selection) {
+        match a {
+            FindAction::Typed(q) => {
+                self.find = Some(q);
+                self.find_at = None;
+                let m = self.matches();
+                if !m.is_empty() {
+                    self.find_at = Some(0);
+                    self.scroll_to = Some(m[0].0);
+                }
+            }
+            FindAction::Next | FindAction::Previous => {
+                let m = self.matches();
+                if m.is_empty() {
+                    return;
+                }
+                let n = m.len();
+                let k = match (self.find_at, a == FindAction::Next) {
+                    (None, true) => 0,
+                    (None, false) => n - 1,
+                    (Some(k), true) => (k + 1) % n,
+                    (Some(k), false) => (k + n - 1) % n,
+                };
+                self.find_at = Some(k);
+                self.scroll_to = Some(m[k].0);
+                let _ = sel;
+            }
+            FindAction::Close => {
+                self.find = None;
+                self.find_at = None;
+            }
+        }
+    }
+
+    /// An action applied: what the view's pointer, menus, cards and banners asked.
+    fn apply(
+        &mut self,
+        a: CodeAction,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        ctx: &egui::Context,
+        status: &mut Option<String>,
+    ) {
+        let rev = atlas.revision();
+        match a {
+            CodeAction::Select(at) => {
+                sel.token = Some(at);
+                self.range = None;
+            }
+            CodeAction::OpenMenu(token, pos) => {
+                sel.token = Some(token.clone());
+                self.card = None;
+                self.hover = None;
+                self.view_menu = None;
+                self.menu = Some(Menu {
+                    answer: self.menu_of(atlas, &token),
+                    at: token,
+                    pos: pos + egui::vec2(2.0, 4.0),
+                    rect: None,
+                    drawn: false,
+                });
+            }
+            CodeAction::LineMenu(line, pos) => {
+                let line = line.or_else(|| {
+                    self.rects
+                        .iter()
+                        .find(|(_, r)| r.y_range().contains(pos.y))
+                        .map(|((i, _), _)| *i)
+                });
+                self.card = None;
+                self.view_menu = Some(ViewMenu {
+                    pos: pos + egui::vec2(2.0, 4.0),
+                    line,
+                    rect: None,
+                });
+            }
+            CodeAction::ToggleFold(at) => self.toggle_fold(at),
+            CodeAction::Act(action, token) => self.act(action, token, rev, atlas, sel, ctx, status),
+            CodeAction::Take(edit, token) => {
+                // Applied, the confirmation strip says what it did; refused, it is said here.
+                if let Err(r) = atlas.command(Command {
+                    against: rev,
+                    edit: *edit,
+                }) {
+                    self.refuse_with(Some(token.clone()), Some(token.function.clone()), &r, true);
+                }
+            }
+            CodeAction::Follow(at) => {
+                if self.follow(at.clone(), atlas, sel) {
+                    self.enqueue(Again::Follow(at), rev, sel);
+                }
+            }
+            CodeAction::Back => self.go_back(sel),
+            CodeAction::BackToStep => self.back_to_step(sel),
+            CodeAction::WorkHere => self.work_here(sel),
+            CodeAction::Cite(line) => {
+                if line.address.is_none() {
+                    self.refuse(
+                        sel.token.clone(),
+                        Some(line.function.clone()),
+                        "This line prints no instruction: cite a line that does, or its line in the assembly.",
+                        false,
+                    );
+                } else {
+                    sel.line = Some(line.clone());
+                    sel.cite = Some(line);
+                    sel.show_steps = true;
+                }
+            }
+            CodeAction::InAssembly(address) => {
+                self.view = View::Listing;
+                self.in_assembly = Some(address);
+            }
+            CodeAction::EveryCall(line, call) => {
+                let name = self
+                    .line(line)
+                    .and_then(|l| l.calls.get(call))
+                    .map(|c| c.name.clone());
+                if let Some(name) = name {
+                    let lines: Vec<usize> = self
+                        .lines()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, l)| l.calls.iter().any(|c| c.name == name))
+                        .map(|(i, _)| i)
+                        .collect();
+                    *status = Some(format!("{name}: {} line(s)", lines.len()));
+                    self.uses = lines;
+                }
+            }
+            CodeAction::EveryUse(name) => {
+                let lines: Vec<usize> = self
+                    .lines()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| {
+                        l.tokens
+                            .iter()
+                            .any(|t| t.kind == TokenKind::Parameter && t.text.trim() == name)
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                *status = Some(format!("{name}: {} line(s)", lines.len()));
+                self.uses = lines;
+            }
+            CodeAction::CopyText(text) => {
+                self.put(ctx, text.clone());
+                *status = Some(format!("copied {text:?}"));
+            }
+            CodeAction::InConstants(f, k) => self.open_constant = Some((f, k)),
+            CodeAction::CopyLine(line) => {
+                let line = line.or(sel.token.as_ref().map(|t| t.line));
+                self.copy_extra(true, line, ctx, status);
+            }
+            CodeAction::CopyFunction => self.copy_extra(false, None, ctx, status),
+            CodeAction::CopySelection => {
+                if let Some(text) = self.selected_text() {
+                    self.put(ctx, text.clone());
+                    *status = Some(format!("copied {} characters", text.chars().count()));
+                }
+            }
+            CodeAction::SelectAll => self.select_all(),
+            CodeAction::GoToStep(i) => {
+                sel.step = Some(i);
+                sel.show_steps = true;
+            }
+            CodeAction::Find(f) => self.find(f, sel),
+            CodeAction::ScrollTo(line) => self.scroll_to = Some(line),
+        }
+        // The assembly's line of an address, once it has answered.
+        if let (Some(address), View::Listing) = (self.in_assembly, self.view) {
+            if let Some((_, f, Ok(l))) = &self.listing {
+                if let Some(i) = l.lines.iter().position(|x| x.address == Some(address)) {
+                    self.scroll_to = Some(i);
+                    sel.token = Some(TokenAt {
+                        function: f.clone(),
+                        line: i,
+                        token: 0,
+                    });
+                    self.in_assembly = None;
+                }
+            }
+        }
+    }
+
+    /// The token menu, drawn by the TokenMenu block: atlas-api's items in their groups, and the
+    /// view's own (cite, every call, the line's and the function's copy).
+    fn menu_ui(
+        &mut self,
+        ctx: &egui::Context,
+        keys: &KeyMap,
+        atlas: &dyn Atlas,
+        sel: &Selection,
+        c: &FunctionC,
+    ) {
+        let Some(menu) = &self.menu else { return };
+        let token = menu.at.clone();
+        let was_drawn = menu.drawn;
+        let tok = self
+            .c
+            .as_ref()
+            .and_then(|(_, _, a)| a.as_ref().ok())
+            .filter(|_| self.view == View::C)
+            .and_then(|c| c.lines.get(token.line)?.tokens.get(token.token).cloned())
+            .or_else(|| {
+                // The listing's.
+                match &self.listing {
+                    Some((_, _, Ok(l))) if self.view == View::Listing => l
+                        .lines
+                        .get(token.line)?
+                        .line
+                        .tokens
+                        .get(token.token)
+                        .cloned(),
+                    _ => None,
+                }
+            });
+        let line = match self.view {
+            View::C => c.lines.get(token.line).cloned(),
+            View::Listing => None,
+        };
+        let read_only = c.banner.is_some();
+        let words_of = |k: Option<String>| k;
+        // Each item of each group, and what it does.
+        let mut picks: Vec<Vec<Pick>> = vec![Vec::new(); 4];
+        let mut labels: Vec<Vec<Words>> = vec![Vec::new(); 4];
+        let slot = |g: Group| Group::ORDER.iter().position(|x| *x == g).unwrap_or(1);
+        let mut push = |g: Group,
+                        pick: Pick,
+                        label: String,
+                        detail: String,
+                        hint: Option<String>,
+                        proposal: bool,
+                        disabled: Option<String>| {
+            let k = slot(g);
+            picks[k].push(pick);
+            labels[k].push((label, detail, hint, proposal, disabled));
+        };
+        let answer = self
+            .menu
+            .as_ref()
+            .map(|m| m.answer.clone())
+            .unwrap_or(Err(Refusal::Loading));
+        let (title, aside_badge, aside_words, about, empty) = match &answer {
+            Ok(m) => {
+                let first_take = m.items.iter().position(|i| i.action == Action::Take);
+                for (k, item) in m.items.iter().enumerate() {
+                    let (label, hint) = menu_words(item, tok.as_ref(), m.kind);
+                    let hint = hint
+                        .or_else(|| words_of(keys.words(ctx, action_command(item.action))))
+                        .filter(|_| item.action != Action::Take);
+                    let proposal = Some(k) == first_take;
+                    let hint = if proposal {
+                        Some("proposed · Enter".to_string())
+                    } else {
+                        hint
+                    };
+                    push(
+                        item.group,
+                        Pick::Item(k),
+                        label,
+                        crate::words::plain(&menu_detail(item)),
+                        hint,
+                        proposal,
+                        item.disabled.as_ref().map(|d| crate::words::plain(d)),
+                    );
+                }
+                let title = if m.title.is_empty() {
+                    m.head.split(" · ").next().unwrap_or_default().to_string()
+                } else {
+                    m.title.clone()
+                };
+                let what = m
+                    .head
+                    .split_once(" · ")
+                    .map(|(_, w)| crate::words::plain(w))
+                    .unwrap_or_default();
+                (title, m.destination, what, m.about.clone(), None)
+            }
+            Err(r) => (
+                tok.as_ref()
+                    .map_or(String::new(), |t| t.text.trim().to_string()),
+                None,
+                String::new(),
+                String::new(),
+                Some(crate::words::refusal(r)),
+            ),
+        };
+        // The view's own items (board `Menus`).
+        // An argument of the function worked on: every use of it, its name copied.
+        let argument = self.view == View::C
+            && tok
+                .as_ref()
+                .is_some_and(|t| t.kind == TokenKind::Parameter && t.subject.is_none())
+            && self.named.as_ref() == Some(&token.function);
+        if let (true, Some(tok)) = (argument, &tok) {
+            let name = tok.text.trim().to_string();
+            let n = self
+                .lines()
+                .iter()
+                .filter(|l| {
+                    l.tokens
+                        .iter()
+                        .any(|t| t.kind == TokenKind::Parameter && t.text.trim() == name)
+                })
+                .count();
+            let lines = if n == 1 {
+                "1 line".to_string()
+            } else {
+                format!("{n} lines")
+            };
+            push(
+                Group::Go,
+                Pick::Do(Box::new(CodeAction::EveryUse(name.clone()))),
+                "Show every use".into(),
+                String::new(),
+                Some(lines),
+                false,
+                None,
+            );
+            push(
+                Group::Copy,
+                Pick::Do(Box::new(CodeAction::CopyText(name))),
+                "Copy the name".into(),
+                String::new(),
+                keys.words(ctx, "edit.copy"),
+                false,
+                None,
+            );
+        }
+        if let (Some(tok), Some(line)) = (&tok, &line) {
+            if let Some(Subject::Call { call }) = tok.subject {
+                push(
+                    Group::Go,
+                    Pick::Do(Box::new(CodeAction::EveryCall(token.line, call))),
+                    EVERY_CALL.into(),
+                    String::new(),
+                    Some("in this function".into()),
+                    false,
+                    None,
+                );
+                if !read_only {
+                    if let Some(l) = self.line_of(&token.function, token.line) {
+                        let why = l
+                            .address
+                            .is_none()
+                            .then(|| "this line prints no instruction".to_string());
+                        push(
+                            Group::Use,
+                            Pick::Do(Box::new(CodeAction::Cite(l))),
+                            CITE_CALL.into(),
+                            "recorded as a call site you read".into(),
+                            None,
+                            false,
+                            why,
+                        );
                     }
                 }
             }
-            if !down {
-                self.anchor = None;
+            if tok.kind == TokenKind::Constant {
+                if let Some((call, k)) = argument_at(line, token.token) {
+                    if let Some(target) = line.calls.get(call).and_then(|x| x.target.clone()) {
+                        if target.library == token.function.library {
+                            push(
+                                Group::Go,
+                                Pick::Do(Box::new(CodeAction::InConstants(target, k))),
+                                IN_CONSTANTS.into(),
+                                String::new(),
+                                None,
+                                false,
+                                None,
+                            );
+                        }
+                    }
+                }
             }
         }
-        pos
+        push(
+            Group::Copy,
+            Pick::Do(Box::new(CodeAction::CopyLine(Some(token.line)))),
+            COPY_LINE.into(),
+            String::new(),
+            None,
+            false,
+            None,
+        );
+        if !argument
+            && !matches!(
+                tok.as_ref().and_then(|t| t.subject.as_ref()),
+                Some(Subject::Global { .. })
+            )
+        {
+            push(
+                Group::Copy,
+                Pick::Do(Box::new(CodeAction::CopyFunction)),
+                COPY_FUNCTION.into(),
+                String::new(),
+                None,
+                false,
+                None,
+            );
+        }
+        // Each group in the boards' order: the proposal first, Follow before its card.
+        let rank = |p: &Pick| -> u8 {
+            match p {
+                Pick::Item(k) => match answer
+                    .as_ref()
+                    .ok()
+                    .and_then(|m| m.items.get(*k))
+                    .map(|i| i.action)
+                {
+                    Some(Action::Take) => 0,
+                    Some(Action::Customize | Action::Global) => 1,
+                    Some(Action::Name) => 2,
+                    Some(Action::Value) => 3,
+                    Some(Action::Split | Action::SplitHere) => 4,
+                    Some(Action::Follow) => 0,
+                    Some(Action::Card) => 1,
+                    Some(Action::Uses) => 3,
+                    Some(Action::Copy) => 0,
+                    None => 9,
+                },
+                Pick::Do(a) => match **a {
+                    CodeAction::EveryCall(..) => 2,
+                    CodeAction::InConstants(..) => 4,
+                    CodeAction::EveryUse(_) => 3,
+                    CodeAction::CopyText(_) => 0,
+                    CodeAction::CopyLine(_) => 1,
+                    CodeAction::CopyFunction => 2,
+                    _ => 5,
+                },
+            }
+        };
+        for g in 0..4 {
+            let mut both: Vec<(Pick, _)> = picks[g].drain(..).zip(labels[g].drain(..)).collect();
+            both.sort_by_key(|(p, _)| rank(p));
+            for (p, l) in both {
+                picks[g].push(p);
+                labels[g].push(l);
+            }
+        }
+        // A number: its value in decimal beside it (board `Menus`).
+        let value = tok
+            .as_ref()
+            .filter(|t| t.kind == TokenKind::Constant)
+            .and_then(|t| decimal(&t.text));
+        let note = read_only.then_some(NAMING_OFF);
+        let aside = match (aside_badge, read_only) {
+            (Some(d), false) => {
+                let words = match d {
+                    Destination::Header => "a name here goes to the header",
+                    Destination::Reading => "a name here is for reading only",
+                };
+                MenuAside::Badge(destination(d), words)
+            }
+            _ if !aside_words.is_empty() && !read_only => MenuAside::Words(&aside_words),
+            _ => MenuAside::None,
+        };
+        let groups: Vec<MenuGroup<'_>> = Group::ORDER
+            .iter()
+            .enumerate()
+            .map(|(k, g)| MenuGroup {
+                title: group_title(*g),
+                items: labels[k]
+                    .iter()
+                    .map(|(l, d, h, p, why)| {
+                        Item::new(l)
+                            .detail(d)
+                            .hint(h.as_deref())
+                            .proposal(*p)
+                            .disabled(why.as_deref())
+                    })
+                    .collect(),
+            })
+            .collect();
+        let value_words = value.map(|v| format!("= {v}"));
+        let pos = self.menu.as_ref().map_or(Pos2::ZERO, |m| m.pos);
+        let last = self.menu.as_ref().and_then(|m| m.rect);
+        let pos = placed(ctx, pos, last);
+        let mut chosen = None;
+        let r = egui::Area::new(Id::new("token-menu"))
+            .order(egui::Order::Foreground)
+            .constrain(false)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                let mut block = MenuBlock::new(&title)
+                    .value(value_words.as_deref())
+                    .aside(aside)
+                    .about(Some(about.as_str()).filter(|_| !read_only))
+                    .note(note)
+                    .groups(groups);
+                if let Some(e) = &empty {
+                    block = block.empty(e);
+                } else {
+                    block = block.empty("nothing to do here");
+                }
+                chosen = block.show(ui);
+            });
+        if let Some(menu) = &mut self.menu {
+            menu.rect = Some(r.response.rect);
+            menu.drawn = true;
+        }
+        let _ = sel;
+        // Enter accepts the proposal, where the menu has one (board `Menus`); not the Enter that
+        // opened it.
+        let enter = was_drawn && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        if chosen.is_none() && enter {
+            let drawn: Vec<usize> = (0..4).filter(|k| !picks[*k].is_empty()).collect();
+            let take = |p: &Pick| match (p, &answer) {
+                (Pick::Item(k), Ok(m)) => m.items.get(*k).is_some_and(|i| i.action == Action::Take),
+                _ => false,
+            };
+            chosen = drawn.iter().enumerate().find_map(|(g, k)| {
+                picks[*k]
+                    .iter()
+                    .position(take)
+                    .map(|item| crate::blocks::Chosen { group: g, item })
+            });
+        }
+        let Some(ch) = chosen else { return };
+        // The groups the block drew are those with items, in order.
+        let drawn: Vec<usize> = (0..4).filter(|k| !picks[*k].is_empty()).collect();
+        let Some(pick) = drawn
+            .get(ch.group)
+            .and_then(|k| picks[*k].get(ch.item))
+            .cloned()
+        else {
+            return;
+        };
+        self.menu = None;
+        match pick {
+            Pick::Item(k) => {
+                let Ok(m) = &answer else { return };
+                let Some(item) = m.items.get(k) else { return };
+                match (item.action, &item.edit) {
+                    // ATL-29: a Take makes its item's own edit, one click one edit.
+                    (Action::Take, Some(edit)) => self
+                        .actions
+                        .push(CodeAction::Take(Box::new(edit.clone()), token)),
+                    (action, _) => self.actions.push(CodeAction::Act(action, token)),
+                }
+            }
+            Pick::Do(a) => self.actions.push(*a),
+        }
+        let _ = atlas;
     }
 
-    /// The menu of the view, opened by a right click outside a token: copy, the line's and the
-    /// function's (`name`) text, select all.
+    /// The menu of a line, or of the text selected, opened by a right click away from a token
+    /// (board `Menus`): cite it for the current step, find it in the assembly, copy it.
     fn view_menu_ui(
         &mut self,
         ctx: &egui::Context,
-        t: &Theme,
         keys: &KeyMap,
-        name: &str,
-        status: &mut Option<String>,
+        atlas: &dyn Atlas,
+        sel: &Selection,
+        function: &FunctionId,
     ) {
-        let Some(vm) = &mut self.view_menu else {
+        let Some(vm) = &self.view_menu else {
             return;
         };
-        let mut items = Vec::new();
+        let line = vm.line;
+        let pos = vm.pos;
+        let read_only = self.read_only();
+        let at = line.and_then(|l| self.line_of(function, l));
+        let mut picks: Vec<Vec<CodeAction>> = vec![Vec::new(); 4];
+        let mut labels: Vec<Vec<LineWords>> = vec![Vec::new(); 4];
+        // What it is cited for: the step the card shows (board `Menus`).
+        let cited = match Self::step_shown(atlas, sel) {
+            Some((_, _, words)) => format!("{words} · recorded as code you read"),
+            None => "recorded as code you read".to_string(),
+        };
+        if let Some(l) = &at {
+            if !read_only && self.view == View::C {
+                let why = l
+                    .address
+                    .is_none()
+                    .then(|| "this line prints no instruction".to_string());
+                picks[2].push(CodeAction::Cite(l.clone()));
+                labels[2].push((CITE_LINE.into(), cited.clone(), None, why));
+            }
+            if self.view == View::C {
+                let why = l
+                    .address
+                    .is_none()
+                    .then(|| "this line prints no instruction".to_string());
+                picks[1].push(CodeAction::InAssembly(l.address.unwrap_or(0)));
+                labels[1].push((IN_ASSEMBLY.into(), String::new(), None, why));
+            }
+        }
         if self.range.is_some() {
-            items.push((
-                "Copy".to_string(),
-                "the text selected".to_string(),
+            picks[3].push(CodeAction::CopySelection);
+            labels[3].push((
+                COPY_SELECTION.into(),
+                "the text selected".into(),
                 keys.words(ctx, "edit.copy"),
+                None,
             ));
         }
-        items.extend(extras(vm.line, name));
-        items.push((
-            "Select all".to_string(),
-            "the whole view".to_string(),
+        if line.is_some() {
+            picks[3].push(CodeAction::CopyLine(line));
+            labels[3].push((
+                COPY_LINE.into(),
+                String::new(),
+                self.range
+                    .is_none()
+                    .then(|| keys.words(ctx, "edit.copy"))
+                    .flatten(),
+                None,
+            ));
+        }
+        picks[3].push(CodeAction::CopyFunction);
+        labels[3].push((COPY_FUNCTION.into(), String::new(), None, None));
+        picks[3].push(CodeAction::SelectAll);
+        labels[3].push((
+            SELECT_ALL.into(),
+            String::new(),
             keys.words(ctx, "edit.select-all"),
+            None,
         ));
-        let head = match self.view {
-            View::C => "the C",
-            View::Listing => "the assembly",
+        let title = match (line, self.view) {
+            (Some(l), _) => format!("line {}", l + 1),
+            (None, View::C) => "the C".to_string(),
+            (None, View::Listing) => "the assembly".to_string(),
         };
-        let empty = Ok(TokenMenu {
-            kind: MenuKind::None,
-            head: head.into(),
-            items: vec![],
-        });
-        let r = token_menu(
-            ctx,
-            t,
-            Id::new("view-menu"),
-            vm.pos,
-            &empty,
-            |_| None,
-            &items,
-        );
-        vm.rect = Some(r.rect);
-        let line = vm.line;
-        if let Some(k) = r.extra {
+        let place = at
+            .as_ref()
+            .and_then(|l| l.address.map(|a| format!("{} {a:#x}", function.library)));
+        // A line's menu leads with what it is used for (board `Menus`): Use, Go, Copy.
+        let order = [2usize, 1, 3, 0];
+        let groups: Vec<MenuGroup<'_>> = order
+            .iter()
+            .map(|&k| MenuGroup {
+                title: group_title(Group::ORDER[k]),
+                items: labels[k]
+                    .iter()
+                    .map(|(l, d, h, why)| {
+                        Item::new(l)
+                            .detail(d)
+                            .hint(h.as_deref())
+                            .disabled(why.as_deref())
+                    })
+                    .collect(),
+            })
+            .collect();
+        let last = self.view_menu.as_ref().and_then(|m| m.rect);
+        let pos = placed(ctx, pos, last);
+        let mut chosen = None;
+        let r = egui::Area::new(Id::new("view-menu"))
+            .order(egui::Order::Foreground)
+            .constrain(false)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                chosen = MenuBlock::new(&title)
+                    .aside(match &place {
+                        Some(p) => MenuAside::Words(p),
+                        None => MenuAside::None,
+                    })
+                    .groups(groups)
+                    .show(ui);
+            });
+        if let Some(vm) = &mut self.view_menu {
+            vm.rect = Some(r.response.rect);
+        }
+        let Some(ch) = chosen else { return };
+        let drawn: Vec<usize> = order
+            .into_iter()
+            .filter(|k| !picks[*k].is_empty())
+            .collect();
+        if let Some(a) = drawn
+            .get(ch.group)
+            .and_then(|k| picks[*k].get(ch.item))
+            .cloned()
+        {
             self.view_menu = None;
-            match items[k].0.as_str() {
-                "Copy" => {
-                    if let Some(text) = self.selected_text() {
-                        self.put(ctx, text.clone());
-                        *status = Some(format!("copied {} characters", text.chars().count()));
-                    }
-                }
-                "Select all" => self.select_all(),
-                label => self.copy_extra(label == COPY_LINE, line, name, ctx, status),
-            }
+            self.actions.push(a);
         }
     }
 
@@ -1595,12 +2853,11 @@ impl CodeView {
         &mut self,
         ui: &Ui,
         ctx: &egui::Context,
-        t: &Theme,
         hovered: Option<(Rest, Rect)>,
         (now, rev): (f64, Revision),
         atlas: &mut dyn Atlas,
         sel: &mut Selection,
-        status: &mut Option<String>,
+        function: &FunctionId,
     ) {
         if self.menu.is_none() && self.view_menu.is_none() && !self.customize_open() {
             match hovered {
@@ -1665,39 +2922,52 @@ impl CodeView {
         let mut follow_card = None;
         let mut linked = None;
         let mut edited = false;
+        let call_args = match self.card.as_ref().map(|c| &c.at) {
+            Some(Rest::Call(at)) => self
+                .line(at.line)
+                .map(|l| call_arguments(l, at.call))
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         if let Some(card) = &mut self.card {
-            if card.pivot == Align2::LEFT_BOTTOM {
-                // Over the call: its bottom 6 points above the call's top, by its last height.
-                let height = card.rect.map_or(CARD_ROOM, |r| r.height());
-                card.shown = card.pos - egui::vec2(0.0, height);
-            }
-            match (&card.answer, &card.at) {
-                (Answer::Call(answer), Rest::Call(at)) => {
-                    let r = call_card(ctx, t, Id::new("call-card"), card.shown, answer);
-                    card.rect = Some(r.rect);
-                    if r.clicked() && answer.as_ref().is_ok_and(|c| c.followable) {
-                        follow_card = Some(at.clone());
-                    }
+            card.shown = card.pos;
+            let mut action = None;
+            // Over the call, its bottom 6 points above the call's top: the area's own pivot, so
+            // it is placed by its size from its first frame on and never covers the call.
+            let r = egui::Area::new(Id::new(match card.answer {
+                Answer::Call(_) => "call-card",
+                Answer::Type(_) => "type-card",
+            }))
+            .order(egui::Order::Foreground)
+            .pivot(card.pivot)
+            .fixed_pos(card.shown)
+            .interactable(true)
+            .show(ctx, |ui| match (&card.answer, &card.at) {
+                (Answer::Call(answer), Rest::Call(_)) => {
+                    action = call_card(ui, answer, &call_args, function);
                 }
-                (Answer::Type(answer), Rest::Type { at, field }) => {
-                    let r = type_card(
-                        ctx,
-                        t,
-                        Id::new("type-card"),
-                        card.shown,
-                        answer,
-                        field.as_ref(),
-                    );
-                    card.rect = Some(r.rect);
-                    // ATL-42: Edit structure, the Structures view at it.
-                    if let (Some(kind), Ok(c)) = (r.edit, answer) {
+                (Answer::Type(answer), Rest::Type { field, .. }) => {
+                    action = type_card(ui, answer, field.as_ref(), &function.library);
+                }
+                _ => {}
+            });
+            card.rect = Some(r.response.rect);
+            match (&card.answer, &card.at, action) {
+                (Answer::Call(Ok(c)), Rest::Call(at), Some(HoverAction::Click)) if c.followable => {
+                    follow_card = Some(at.clone());
+                }
+                (Answer::Type(Ok(c)), Rest::Type { .. }, Some(HoverAction::Click)) => {
+                    // ATL-42: a structure the Structures view edits, opened there.
+                    if let Some(kind) = crate::components::type_card::editable(c) {
                         match kind {
                             crate::StructureKind::Image => sel.edit_image_structure(&c.name),
                             crate::StructureKind::Api => sel.edit_api_structure(&c.name),
                         }
                         edited = true;
                     }
-                    if let Some(name) = r.link {
+                }
+                (Answer::Type(Ok(c)), Rest::Type { at, .. }, Some(HoverAction::Row(k))) => {
+                    if let Some(name) = type_link_of(c, k) {
                         linked = Some(TypeAt {
                             function: at.function.clone(),
                             name,
@@ -1723,49 +2993,72 @@ impl CodeView {
         if let Some(at) = follow_card {
             self.card = None;
             self.hover = None;
-            if self.follow(at.clone(), atlas, sel, status) {
-                self.enqueue(Again::Follow(at), rev, sel);
-            }
+            self.actions.push(CodeAction::Follow(at));
         }
     }
 
-    /// Whether a panel the token menu opened edits now (ATL-55.5): the shell draws it in place of
-    /// the evidence column.
-    pub fn editing(&self) -> bool {
-        self.customize_open()
-    }
-
-    /// The panels the token menu opens (Rename or retype, Name this value only, Split, Name it,
+    /// The panels the token menu opens (Rename or retype, Name only this value, Split, Name it,
     /// Name this function), drawn in `ui`, the evidence column's place (ATL-55.5): none is a modal
     /// window. The line selected in the code is what their source forms take.
     pub fn panel(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
+        // Name this function scrolls in its own panel; an EditPanel longer than the column
+        // scrolls in it.
+        if self.label.is_some() {
+            let line = self.line_at(sel);
+            if let Some(label) = &mut self.label {
+                match label.ui(ui, t, atlas, line.as_ref()) {
+                    Outcome::Open | Outcome::SplitAll => {}
+                    Outcome::Close | Outcome::Applied(_) => self.label = None,
+                }
+            }
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("edit-panel")
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.panels(ui, t, atlas, sel));
+    }
+
+    fn panels(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas, sel: &mut Selection) {
         let line = self.line_at(sel);
         let line = line.as_ref();
+        let changes = self.changes(atlas);
+        let changes = changes.as_deref();
         if let Some(customize) = &mut self.customize {
-            match customize.ui(ui, t, atlas, line) {
-                Outcome::Open => {}
+            match customize.ui(ui, t, atlas, line, changes) {
+                Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => self.customize = None,
                 Outcome::Applied(_) => self.customize = None,
             }
         }
         if let Some(value) = &mut self.value {
-            match value.ui(ui, t, atlas, line) {
+            match value.ui(ui, t, atlas, line, changes) {
                 Outcome::Open => {}
                 Outcome::Close => self.value = None,
                 Outcome::Applied(_) => self.value = None,
+                // The split of its variable, in its place.
+                Outcome::SplitAll => {
+                    let local = LocalId {
+                        function: value.function.clone(),
+                        storage: value.form.local.storage.clone(),
+                    };
+                    self.value = None;
+                    self.split = Some(SplitView::new(local));
+                }
             }
         }
-        // ATL-49: the split window, of the function shown only.
+        // ATL-49: the split panel, of the function shown only.
+        let shown = self.displayed(sel);
         if self
             .split
             .as_ref()
-            .is_some_and(|s| sel.function.as_ref() != Some(&s.local.function))
+            .is_some_and(|s| shown.as_ref() != Some(&s.local.function))
         {
             self.split = None;
         }
         let rev = atlas.revision();
         if let Some(split) = &mut self.split {
-            match split.ui(ui, t, atlas, rev, line) {
+            match split.ui(ui, t, atlas, rev, line, changes) {
                 Done::None => {}
                 Done::Closed => self.split = None,
                 Done::Applied(_) => self.split = None,
@@ -1773,8 +3066,8 @@ impl CodeView {
         }
         let mut edit_structure = None;
         if let Some(global) = &mut self.global {
-            match global.ui(ui, t, atlas, line) {
-                Outcome::Open => {}
+            match global.ui(ui, t, atlas, line, changes) {
+                Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => {
                     edit_structure = global.edit_structure.take();
                     self.global = None;
@@ -1782,104 +3075,132 @@ impl CodeView {
                 Outcome::Applied(_) => self.global = None,
             }
         }
-        // ATL-42: the dialog's Edit the structure: the Structures view at it.
+        // ATL-42: the panel's Edit the structure: the Structures view at it.
         if let Some(name) = edit_structure {
             sel.edit_image_structure(&name);
         }
         if let Some(label) = &mut self.label {
             match label.ui(ui, t, atlas, line) {
-                Outcome::Open => {}
+                Outcome::Open | Outcome::SplitAll => {}
                 Outcome::Close => self.label = None,
                 Outcome::Applied(_) => self.label = None,
             }
         }
     }
 
-    /// The head: the way back, what the function rests on.
-    fn head(&mut self, ui: &mut Ui, t: &Theme, sel: &mut Selection, c: Option<&FunctionC>) {
-        // ATL-55.5: the C and the assembly are chosen in the material column's head.
-        ui.horizontal_wrapped(|ui| {
-            let back = !self.back.is_empty();
-            let label = match self.back.last() {
-                Some(p) => format!("← back to {}", p.function.function),
-                None => "← back".to_string(),
-            };
-            if ui.add_enabled(back, egui::Button::new(label)).clicked() {
-                self.go_back(sel);
+    /// `why` refused on `token` (or on the function shown), drawn under it.
+    pub fn refuse(
+        &mut self,
+        token: Option<TokenAt>,
+        function: Option<FunctionId>,
+        why: &str,
+        edit: bool,
+    ) {
+        self.refusal = Some(TokenRefusal {
+            token,
+            function,
+            why: why.to_string(),
+            precise: why.to_string(),
+            edit,
+        });
+        self.refused_at = None;
+    }
+
+    fn refuse_with(
+        &mut self,
+        token: Option<TokenAt>,
+        function: Option<FunctionId>,
+        r: &Refusal,
+        edit: bool,
+    ) {
+        self.refusal = Some(TokenRefusal {
+            token,
+            function,
+            why: crate::words::refusal(r),
+            precise: crate::words::refusal_precise(r),
+            edit,
+        });
+        self.refused_at = None;
+    }
+
+    /// The refusal under its token, or under the code's head for the function shown; gone after
+    /// a press anywhere, Esc, or another token or function.
+    fn refusal_ui(&mut self, ctx: &egui::Context, sel: &Selection, area: Rect) {
+        let Some(r) = self.refusal.clone() else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        let since = *self.refused_at.get_or_insert(now);
+        let shown = self.displayed(sel);
+        let moved = r.function.is_some() && r.function != shown
+            || r.token.is_some() && r.token != sel.token;
+        let pressed = now > since && ctx.input(|i| i.pointer.any_pressed());
+        if moved || pressed || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.refusal = None;
+            self.refused_at = None;
+            return;
+        }
+        let under = r
+            .token
+            .as_ref()
+            .and_then(|t| {
+                self.rects
+                    .iter()
+                    .find(|(p, _)| *p == (t.line, t.token))
+                    .map(|(_, rect)| rect.left_bottom() + egui::vec2(0.0, 4.0))
+            })
+            .unwrap_or(area.left_top() + egui::vec2(48.0, 4.0));
+        egui::Area::new(Id::new("token-refusal"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(under)
+            .show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                let mut block = crate::blocks::Refused::new(&r.why).precise(&r.precise);
+                if r.edit {
+                    block = block.note(crate::words::NOTHING_CHANGED);
+                }
+                block.show(ui);
+            });
+    }
+
+    /// A drag across tokens and lines selects text, unless a `popup` is open; where the pointer is.
+    fn drag(&mut self, ui: &Ui, area: Rect, popup: bool) -> Option<Pos2> {
+        let (pressed, down, dragging, pos, origin) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_down(),
+                i.pointer.is_decidedly_dragging(),
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+            )
+        });
+        if !popup {
+            if pressed && origin.is_some_and(|o| area.contains(o)) {
+                self.anchor = origin.and_then(|o| self.token_near(o));
             }
-            let title = match self.view {
-                View::C => "the decompiler's C",
-                View::Listing => "Assembly",
-            };
-            ui.label(RichText::new(title).color(t.bright));
-            if let (Some(c), Some(f)) = (c, &sel.function) {
-                ui.label(RichText::new(format!("{} · {}", f.library, c.name)).color(t.muted));
-                if let Some(said) = &c.said {
-                    ui.label(RichText::new(&said.mark).color(t.said(&said.kind)))
-                        .on_hover_text(crate::words::plain(&said.words));
+            if down && dragging {
+                if let (Some(a), Some(p)) = (self.anchor, pos) {
+                    if let Some(b) = self.token_near(p) {
+                        self.range = Some(TextRange::of(a, b));
+                        self.range_done = false;
+                    }
                 }
             }
-            if !self.back.is_empty() {
-                let crumbs: Vec<&str> = self
-                    .back
-                    .iter()
-                    .map(|p| p.function.function.as_str())
-                    .collect();
-                ui.label(
-                    RichText::new(format!("{} ›", crumbs.join(" › ")))
-                        .size(t.small)
-                        .color(t.dim),
-                );
+            if !down {
+                if self.anchor.is_some() && self.range.is_some() {
+                    self.range_done = true;
+                }
+                self.anchor = None;
             }
-            ui.label(
-                RichText::new("hover a call or a type · right click a token · drag to select")
-                    .size(t.small)
-                    .color(t.dim),
-            );
-        });
-    }
-
-    fn find_bar(&mut self, ui: &mut Ui, t: &Theme) {
-        let found = self.found();
-        let Some(q) = &mut self.find else { return };
-        let mut close = false;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Find").color(t.muted));
-            let r = ui.add(
-                egui::TextEdit::singleline(q)
-                    .desired_width(220.0)
-                    .id_salt("find-query"),
-            );
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "find"));
-            if self.find_focus {
-                r.request_focus();
-                self.find_focus = false;
-            }
-            if (r.has_focus() || r.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                close = true;
-            }
-            if !q.is_empty() {
-                ui.label(
-                    RichText::new(format!("{found} found"))
-                        .size(t.small)
-                        .color(t.muted),
-                );
-            }
-            if ui.small_button("close").clicked() {
-                close = true;
-            }
-        });
-        if close {
-            self.find = None;
         }
+        pos
     }
 
-    /// Copy line (`line`, or the selected one) or Copy function: the text as shown.
+    /// Copy the line (`line`, or the selected one) or the function: the text as shown.
     fn copy_extra(
         &mut self,
         is_line: bool,
         line: Option<usize>,
-        name: &str,
         ctx: &egui::Context,
         status: &mut Option<String>,
     ) {
@@ -1894,6 +3215,7 @@ impl CodeView {
             shown.join("\n")
         };
         self.put(ctx, text.clone());
+        let name = self.shown().map_or(String::new(), |c| c.name.clone());
         *status = Some(if is_line {
             format!("copied line {}", line.unwrap_or(0) + 1)
         } else {
@@ -1975,12 +3297,22 @@ impl CodeView {
                 said = Some(r);
             }
         };
+        let close_panels = |v: &mut CodeView| {
+            v.customize = None;
+            v.value = None;
+            v.split = None;
+            v.global = None;
+            v.label = None;
+        };
         match (action, &tok.subject) {
             (Action::Customize, Some(Subject::Local { storage })) => {
                 // ATL-38: the form is made against the revision its answer is of.
                 match crate::cache::answered(rev, || atlas.customize_form(rev, &local_of(storage)))
                 {
-                    (Ok(form), at) => self.customize = Some(Customize::new(form, at)),
+                    (Ok(form), at) => {
+                        close_panels(self);
+                        self.customize = Some(Customize::new(form, at));
+                    }
                     (Err(r), _) => refused(r, status),
                 }
             }
@@ -2014,12 +3346,13 @@ impl CodeView {
                 match crate::cache::answered(rev, || atlas.customize_form(rev, &local_of(storage)))
                 {
                     (Ok(form), at) => {
+                        close_panels(self);
                         self.value = ValueDialog::new(token.function.clone(), k, v, &all, form, at)
                     }
                     (Err(r), _) => refused(r, status),
                 }
             }
-            // ATL-45: the local's split window (ATL-49), and the row of the value selected; it
+            // ATL-45: the local's split panel (ATL-49), and the row of the value selected; it
             // opens once its answer is in, so a click while it loads is queued (ATL-21).
             (Action::Split | Action::SplitHere, Some(Subject::Local { storage })) => {
                 let local = local_of(storage);
@@ -2035,12 +3368,13 @@ impl CodeView {
                                 }
                                 None => {
                                     *status = Some(format!(
-                                    "Split here: name the definition {} prints in the split window",
+                                    "Split here: name the definition {} prints in the split panel",
                                     tok.text
                                 ))
                                 }
                             }
                         }
+                        close_panels(self);
                         self.split = Some(view);
                     }
                     (Err(r), _) => refused(r, status),
@@ -2049,6 +3383,7 @@ impl CodeView {
             (Action::Global, Some(Subject::Global { .. })) => {
                 match crate::cache::answered(rev, || atlas.global_proposal(rev, &token)) {
                     (Ok(p), at) => {
+                        close_panels(self);
                         self.global = Some(GlobalDialog::new(token.function.clone(), p, at))
                     }
                     (Err(r), _) => refused(r, status),
@@ -2081,7 +3416,7 @@ impl CodeView {
                     line: token.line,
                     call,
                 };
-                loading = self.follow(at, atlas, sel, status);
+                loading = self.follow(at, atlas, sel);
             }
             // ATL-39: a call's or a passing's callee, else the function shown, its own name.
             // ATL-55.4: an argument of the function being named goes to its step.
@@ -2102,11 +3437,12 @@ impl CodeView {
                 };
                 match address {
                     Some(address) => {
+                        close_panels(self);
                         self.label = Some(LabelDialog::new(token.function.clone(), address, rev))
                     }
                     None => {
                         let why = format!(
-                            "{} is exported: it is named in its Steps, by the name that hashes to its NID.",
+                            "{} is exported: it is named in its steps, by the name that hashes to its NID.",
                             tok.text
                         );
                         said = Some(Refusal::Refused { field: None, why });
@@ -2133,93 +3469,573 @@ impl CodeView {
     }
 }
 
-/// Where the braces of a match were drawn this frame (ATL-47): the left of the first word of the
-/// `{`'s line, and both braces' lines.
-#[derive(Default)]
-struct BraceGuide {
-    indent: Option<f32>,
-    open: Option<Rect>,
-    close: Option<Rect>,
-    there: Option<Rect>,
+/// Where a menu asked at `pos` is drawn: moved up and left by as much as its size drawn last
+/// frame (`last`) would leave the window, and never moved again while it stays that size, so a
+/// press on an item meets the item it was aimed at.
+fn placed(ctx: &egui::Context, pos: Pos2, last: Option<Rect>) -> Pos2 {
+    let screen = ctx.content_rect();
+    let size = last.map_or(egui::vec2(400.0, 380.0), |r| r.size());
+    egui::pos2(
+        pos.x.min(screen.right() - size.x - 4.0).max(screen.left()),
+        pos.y.min(screen.bottom() - size.y - 4.0).max(screen.top()),
+    )
 }
 
-impl BraceGuide {
-    /// Line `i`, drawn as `rects`, noted where it holds a brace of `m`.
-    fn saw(&mut self, m: &Matched, i: usize, line: &CodeLine, rects: &[Rect]) {
-        let at = |j: usize| rects.get(j).copied();
-        if i == m.pair.open.line {
-            self.open = at(m.pair.open.token);
-            self.indent = line
-                .tokens
-                .iter()
-                .position(|t| !t.text.trim().is_empty())
-                .and_then(at)
-                .map(|r| r.left());
-        }
-        if i == m.pair.close.line {
-            self.close = at(m.pair.close.token);
-        }
-        if i == m.there.line {
-            self.there = at(m.there.token);
-        }
-    }
+/// The lines of the code marked, by what (ATL-55.7).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// The current step's places, and what the hint over the code says of them.
+    pub places: Vec<usize>,
+    pub hint: Option<String>,
+    /// Changed by the last edit.
+    pub changed: Vec<usize>,
+    /// Will change if the pending edit is applied.
+    pub will: Vec<usize>,
+}
 
-    /// A faint line down the block, from the `{`'s line to the `}`'s, at the indent of the
-    /// smaller; and where the match is out of view, whether above it.
-    fn paint(&self, ui: &Ui, t: &Theme) -> Option<bool> {
-        if let (Some(o), Some(c)) = (self.open, self.close) {
-            let x = self.indent.unwrap_or(o.left()).min(c.left()) + 1.0;
-            if c.top() > o.bottom() {
-                ui.painter().line_segment(
-                    [egui::pos2(x, o.bottom()), egui::pos2(x, c.top())],
-                    egui::Stroke::new(1.0, t.faint),
-                );
+/// A pending edit as the code's preview: the lines it changes, and the C it would read where the
+/// decompiler tried it.
+#[derive(Clone, Debug)]
+struct Preview {
+    lines: Vec<usize>,
+    tried: Option<Vec<CodeLine>>,
+}
+
+/// An item's words in a menu: its label, detail, hint, whether it is the proposal, and why it
+/// cannot be chosen.
+type Words = (String, String, Option<String>, bool, Option<String>);
+/// An item's words in a line's menu: its label, detail, hint and why it cannot be chosen.
+type LineWords = (String, String, Option<String>, Option<String>);
+
+/// What a menu's item does: an item of atlas-api's menu, by its index, or an action of the view.
+#[derive(Clone, Debug)]
+enum Pick {
+    Item(usize),
+    Do(Box<CodeAction>),
+}
+
+fn dedented_line(line: &CodeLine, by: usize) -> CodeLine {
+    dedented(line, by)
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// A number's value in decimal, where its text is a hexadecimal one: `0xf` is 15.
+fn decimal(text: &str) -> Option<String> {
+    let t = text.trim();
+    let (neg, t) = match t.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, t),
+    };
+    let hex = t.strip_prefix("0x")?;
+    let hex = hex.trim_end_matches(['U', 'L', 'u', 'l']);
+    let v = u64::from_str_radix(hex, 16).ok()?;
+    Some(if neg { format!("-{v}") } else { v.to_string() })
+}
+
+fn destination(d: Destination) -> theme::Destination {
+    match d {
+        Destination::Header => theme::Destination::Header,
+        Destination::Reading => theme::Destination::Reading,
+    }
+}
+
+/// A group's heading (board `Menus`).
+fn group_title(g: Group) -> &'static str {
+    match g {
+        Group::Name => "Name",
+        Group::Go => "Go",
+        Group::Use => "Use",
+        Group::Copy => "Copy",
+    }
+}
+
+/// An item of atlas-api's menu in the redesign's words (board `Menus`), and its count on the
+/// right where it has one.
+fn menu_words(
+    item: &atlas_api::MenuItem,
+    tok: Option<&atlas_api::Token>,
+    kind: MenuKind,
+) -> (String, Option<String>) {
+    let lines = |n: usize| {
+        if n == 1 {
+            "1 line".to_string()
+        } else {
+            format!("{n} lines")
+        }
+    };
+    match item.action {
+        Action::Customize => ("Rename or retype…".into(), None),
+        Action::Value => ("Name only the value used here…".into(), None),
+        Action::Split => match item.count {
+            Some(n) if n > 1 => (format!("Split it into its {n} values…"), None),
+            _ => ("Split…".into(), None),
+        },
+        Action::Uses => ("Show every use".into(), item.count.map(lines)),
+        Action::Card => ("Keep its card open".into(), None),
+        Action::Follow => ("Follow it".into(), None),
+        // Section 3: "Name it" is retired, Name… (F2) names; a proposal is accepted.
+        Action::Global => ("Name…".into(), None),
+        Action::Name if item.label == GO_TO_STEP => (GO_TO_STEP.into(), None),
+        Action::Name => ("Name…".into(), None),
+        Action::Take => (crate::words::menu_item(item.action, &item.label), None),
+        Action::Copy => {
+            let what = match (kind, tok.map(|t| t.kind)) {
+                (MenuKind::Global, _) => "Copy the address",
+                (MenuKind::Constant, _) | (_, Some(TokenKind::Constant)) => "Copy the value",
+                _ => "Copy the name",
+            };
+            (what.into(), None)
+        }
+        Action::SplitHere => ("Split here".into(), None),
+    }
+}
+
+/// What an item's line under its label says (board `Menus`): the redesign's words where it has
+/// them, else the backend's detail.
+fn menu_detail(item: &atlas_api::MenuItem) -> String {
+    match item.action {
+        Action::Customize | Action::Uses | Action::Card | Action::Copy => String::new(),
+        Action::Value => "the one written just before this line".into(),
+        Action::Split => "each becomes a variable of its own".into(),
+        Action::Global => "a variable, a field of a structure, or one of several alike".into(),
+        Action::Follow if item.disabled.is_some() => String::new(),
+        Action::Follow => String::new(),
+        Action::Name if item.label == GO_TO_STEP => String::new(),
+        _ => item.detail.clone(),
+    }
+}
+
+/// The facts of a function's code in one line (board `Main`, docs/ui/redesign.md 7): each section
+/// of its summary as its first fact and how many more; every fact is in the evidence column.
+pub fn facts(s: &atlas_api::Summary) -> Option<String> {
+    let parts: Vec<String> = s
+        .sections
+        .iter()
+        .filter_map(|sec| {
+            let first = sec.entries.first()?;
+            let more = sec.entries.len() - 1;
+            let mut words = format!("{} {}", crate::words::plain(&sec.title), first.text.trim());
+            if more > 0 {
+                words.push_str(&format!(" and {more} more"));
+            }
+            Some(words)
+        })
+        .collect();
+    (!parts.is_empty()).then(|| format!("{}.", capital(&parts.join(" · "))))
+}
+
+/// The lines of a C that bear on a step (board `Main`): an argument's every use, every return,
+/// the declaration of its name; and what the hint over the code says of them.
+pub fn step_lines(
+    lines: &[CodeLine],
+    name: &str,
+    kind: &str,
+    position: Option<usize>,
+) -> (Vec<usize>, Option<String>) {
+    match (kind, position) {
+        ("param", Some(k)) => {
+            // The parameter's key on the declaration's line: its local, else its name.
+            let key = |t: &atlas_api::Token| match &t.subject {
+                Some(Subject::Local { storage }) => format!("{storage:?}"),
+                _ => t.text.clone(),
+            };
+            let declared = lines
+                .iter()
+                .find(|l| l.tokens.iter().any(|x| x.kind == TokenKind::Parameter));
+            let mut seen: Vec<String> = Vec::new();
+            if let Some(d) = declared {
+                for x in &d.tokens {
+                    if x.kind == TokenKind::Parameter && !seen.contains(&key(x)) {
+                        seen.push(key(x));
+                    }
+                }
+            }
+            let Some(want) = seen.get(k).cloned() else {
+                return (Vec::new(), None);
+            };
+            let at: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| {
+                    l.tokens
+                        .iter()
+                        .any(|x| x.kind == TokenKind::Parameter && key(x) == want)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let hint = format!(
+                "Highlighted: every place {} is used.",
+                crate::words::argument(k)
+            );
+            (at, Some(hint))
+        }
+        ("returns", _) | ("errors", _) => {
+            let at: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| {
+                    l.tokens
+                        .iter()
+                        .any(|x| x.kind == TokenKind::Keyword && x.text.trim() == "return")
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let hint = if kind == "returns" {
+                "Highlighted: every place it returns."
+            } else {
+                "Highlighted: every value it returns."
+            };
+            let some = !at.is_empty();
+            (at, some.then(|| hint.to_string()))
+        }
+        ("name", _) | ("arity", _) => {
+            let at: Vec<usize> = lines
+                .iter()
+                .position(|l| {
+                    l.tokens
+                        .iter()
+                        .any(|x| x.kind == TokenKind::Function && x.text.trim() == name)
+                })
+                .into_iter()
+                .collect();
+            let hint = if kind == "name" {
+                "Highlighted: where it is declared."
+            } else {
+                "Highlighted: its declaration, where its arguments are."
+            };
+            (at.clone(), (!at.is_empty()).then(|| hint.to_string()))
+        }
+        _ => (Vec::new(), None),
+    }
+}
+
+/// A call's card (board `Menus`): where the callee lives and its state, its declaration, what it
+/// does, the arguments at this call, who says so; or a function with no name yet.
+fn call_card(
+    ui: &mut Ui,
+    answer: &Result<CallCard, Refusal>,
+    args: &[String],
+    function: &FunctionId,
+) -> Option<HoverAction> {
+    let card = match answer {
+        Ok(c) => c,
+        Err(r) => {
+            let words = crate::words::refusal(r);
+            return HoverCard::new("").loading(Some(&words)).show(ui).0;
+        }
+    };
+    // A function nothing names: its address, "no name yet", what is known.
+    if let Some(address) = unexported(&card.callee).filter(|_| card.signature.is_none()) {
+        let place = format!("{} · {address:#x}", card.callee.library);
+        let title = format!("{}(…)", card.name);
+        let mut known: Vec<String> = Vec::new();
+        if card.passed {
+            known.push(PASSED.into());
+        }
+        known.push("Not exported: no other library can call it.".into());
+        let rows: Vec<CardRow<'_>> = known
+            .iter()
+            .map(|k| CardRow {
+                key: "",
+                value: k,
+                dim: false,
+                link: None,
+            })
+            .collect();
+        let footer = if card.followable {
+            "click: follow it · F2: name it · move away: close"
+        } else {
+            "F2: name it · move away: close"
+        };
+        let _ = function;
+        return HoverCard::new(&place)
+            .state(CardState::Words("no name yet", Tone::Amber))
+            .title(vec![(title.as_str(), CardInk::Name)])
+            .about(Some(
+                "Nothing declares it. What you see in its code is the decompiler's guess.",
+            ))
+            .rows(Some("what is known"), rows, 0.0)
+            .badge(Some((
+                theme::Destination::Reading,
+                "a name here is for reading only",
+            )))
+            .footer(footer)
+            .show(ui)
+            .0;
+    }
+    let place = format!("{} · {}", card.callee.library, card.callee.function);
+    let state = crate::words::plain(&card.state);
+    let tone = match card.said.as_ref().map(|s| s.kind.as_str()) {
+        Some("names") | Some("libc") | Some("wrapper") => Tone::Green,
+        Some("measured") | Some("libc_unchecked") | Some("guess") => Tone::Amber,
+        _ => Tone::Neutral,
+    };
+    let mut runs: Vec<(String, CardInk)> = Vec::new();
+    match &card.signature {
+        Some(sig) => {
+            runs.push((format!("{} ", sig.returns), CardInk::Type));
+            runs.push((card.name.clone(), CardInk::Name));
+            runs.push(("(".into(), CardInk::Plain));
+            for (i, p) in sig.params.iter().enumerate() {
+                let (ty, star) = split_pointer(&p.ty);
+                runs.push((ty, CardInk::Type));
+                runs.push((format!(" {star}{}", p.name), CardInk::Plain));
+                if i + 1 < sig.params.len() || sig.variadic {
+                    runs.push((", ".into(), CardInk::Plain));
+                }
+            }
+            if sig.variadic {
+                runs.push(("...".into(), CardInk::Plain));
+            }
+            runs.push((")".into(), CardInk::Plain));
+        }
+        None => runs.push((format!("{}(…)", card.name), CardInk::Name)),
+    }
+    let doc = card.doc.as_deref().map(crate::words::plain);
+    let names: Vec<String> = match &card.signature {
+        Some(sig) => sig.params.iter().map(|p| p.name.clone()).collect(),
+        None => Vec::new(),
+    };
+    let rows: Vec<CardRow<'_>> = args
+        .iter()
+        .enumerate()
+        .map(|(i, a)| CardRow {
+            key: names.get(i).map_or("", |n| n.as_str()),
+            value: a,
+            dim: false,
+            link: None,
+        })
+        .collect();
+    let kind = card.said.as_ref().map(|s| match s.kind.as_str() {
+        "libc" | "libc_unchecked" => SourceKind::Freebsd,
+        "names" => SourceKind::You,
+        _ => SourceKind::Measured,
+    });
+    let from = crate::words::plain(&card.from);
+    let footer = if card.followable {
+        "click: follow it · right click: more · move away: close"
+    } else {
+        "right click: more · move away: close"
+    };
+    let state = if card.passed {
+        format!("{state} · passed, not called here")
+    } else {
+        state
+    };
+    let heading = (!rows.is_empty()).then_some("at this call");
+    HoverCard::new(&place)
+        .state(CardState::Words(&state, tone))
+        .title(runs.iter().map(|(t, i)| (t.as_str(), *i)).collect())
+        .about(doc.as_deref())
+        .rows(heading, rows, 64.0)
+        .source(kind.map(|k| (k, from.as_str())))
+        .footer(footer)
+        .show(ui)
+        .0
+}
+
+/// `const char *` as `const char` and `*`: a type's base and its pointer, as the card sets them.
+fn split_pointer(ty: &str) -> (String, String) {
+    let t = ty.trim();
+    let stars = t
+        .chars()
+        .rev()
+        .take_while(|c| *c == '*' || *c == ' ')
+        .collect::<String>();
+    let base = t[..t.len() - stars.len()].trim().to_string();
+    let stars: String = stars.chars().filter(|c| *c == '*').collect();
+    (base, stars)
+}
+
+/// The words of a field's row on a type card: its type and its name.
+pub fn field_words(f: &atlas_api::TypeField) -> String {
+    format!("{} {}", f.ty, f.name)
+}
+
+/// A type's card (board `Menus`): its size and where it goes, `struct Name`, its fields at their
+/// offsets (or a typedef's chain, an enum's values), where it comes from.
+fn type_card(
+    ui: &mut Ui,
+    answer: &Result<TypeCard, Refusal>,
+    field: Option<&(String, u64)>,
+    library: &str,
+) -> Option<HoverAction> {
+    let card = match answer {
+        Ok(c) => c,
+        Err(r) => {
+            let words = crate::words::refusal(r);
+            return HoverCard::new("").loading(Some(&words)).show(ui).0;
+        }
+    };
+    let size = card.size.map(|s| {
+        if s == 1 {
+            "1 byte".to_string()
+        } else {
+            format!("{s} bytes")
+        }
+    });
+    let place = match &size {
+        Some(s) => format!("{library} · {s}"),
+        None => library.to_string(),
+    };
+    let editable = crate::components::type_card::editable(card);
+    let state = match editable {
+        Some(crate::StructureKind::Api) => {
+            CardState::Badge(theme::Destination::Header, "in the header")
+        }
+        Some(crate::StructureKind::Image) => {
+            CardState::Badge(theme::Destination::Reading, "for reading only")
+        }
+        None => CardState::None,
+    };
+    let keyword = match card.shape {
+        TypeShape::Structure => "struct ",
+        TypeShape::Typedef => "typedef ",
+        TypeShape::Enum => "enum ",
+        _ => "",
+    };
+    let mut rows_text: Vec<(String, String, bool, Option<String>)> = Vec::new();
+    match card.shape {
+        TypeShape::Structure => {
+            let mut at = 0u64;
+            for f in &card.fields {
+                if f.offset > at {
+                    rows_text.push((
+                        format!("+{at:#04x}"),
+                        format!("{} bytes no field names", f.offset - at),
+                        true,
+                        None,
+                    ));
+                }
+                let marked = field.is_some_and(|(n, o)| *n == f.name && *o == f.offset);
+                rows_text.push((
+                    format!("+{:#04x}", f.offset),
+                    field_words(f),
+                    !marked && field.is_some(),
+                    f.link.clone(),
+                ));
+                at = at.max(f.offset + f.size);
+            }
+            if let Some(s) = card.size.filter(|s| *s > at) {
+                rows_text.push((
+                    format!("+{at:#04x}"),
+                    format!("{} bytes without a name", s - at),
+                    true,
+                    None,
+                ));
             }
         }
-        let clip = ui.clip_rect();
-        let there = self.there?;
-        if there.bottom() <= clip.top() {
-            Some(true)
-        } else if there.top() >= clip.bottom() {
-            Some(false)
-        } else {
-            None
+        TypeShape::Typedef => {
+            for s in &card.chain {
+                rows_text.push((
+                    s.name.clone(),
+                    format!("→ {}", s.to),
+                    false,
+                    atlas_api::type_link(&s.to),
+                ));
+            }
         }
+        TypeShape::Enum => {
+            for v in &card.values {
+                rows_text.push((v.name.clone(), v.value.to_string(), false, None));
+            }
+        }
+        _ => {}
     }
+    let key_width = if card.shape == TypeShape::Structure {
+        48.0
+    } else {
+        120.0
+    };
+    let rows: Vec<CardRow<'_>> = rows_text
+        .iter()
+        .map(|(k, v, dim, link)| CardRow {
+            key: k,
+            value: v,
+            dim: *dim,
+            link: link.as_deref(),
+        })
+        .collect();
+    let from = crate::words::plain(&crate::components::type_card::from_line(&card.from));
+    let about = match field {
+        Some((name, offset)) => Some(match card.field(*offset, name) {
+            Some(f) => format!(
+                "{}: {} at +{:#x}, {} bytes.",
+                crate::components::type_card::field_head(name, &card.name),
+                f.ty,
+                f.offset,
+                f.size
+            ),
+            None => format!("{} describes no field {name} at +{offset:#x}.", card.name),
+        }),
+        None => match (&card.base, &card.why) {
+            (Some(b), _) if card.shape == TypeShape::Typedef => {
+                Some(format!("base type {b} · {from}"))
+            }
+            (_, Some(why)) => Some(format!("{} · {from}", crate::words::plain(why))),
+            _ => Some(from.clone()),
+        },
+    };
+    let source = match card.shape {
+        TypeShape::Structure => Some((SourceKind::Measured, "size and offsets come from the code")),
+        _ => None,
+    };
+    let state = match (state, card.shape) {
+        (CardState::None, TypeShape::Unknown) => CardState::Words("not described", Tone::Amber),
+        (CardState::None, TypeShape::Base) => {
+            CardState::Words("the decompiler's own", Tone::Neutral)
+        }
+        (CardState::None, TypeShape::Opaque) => CardState::Words("opaque", Tone::Neutral),
+        (s, _) => s,
+    };
+    let footer = match editable {
+        Some(_) => "click: open it in Structures · move away: close",
+        None => "click a type: its card · move away: close",
+    };
+    let name_runs = vec![
+        (keyword, CardInk::Keyword),
+        (card.name.as_str(), CardInk::Strong),
+    ];
+    HoverCard::new(&place)
+        .state(state)
+        .title(name_runs)
+        .about(about.as_deref())
+        .rows(None, rows, key_width)
+        .source(source)
+        .footer(footer)
+        .show(ui)
+        .0
 }
 
-/// A fold's line (ATL-24): the comment that stands for what it hides, in the gutter's place a
-/// marker, folded `▸` or open `▾`; a click folds or opens it.
-fn fold_row(ui: &mut Ui, t: &Theme, f: &Fold, folded: bool) -> egui::Response {
-    let indent: String = f
-        .line
-        .tokens
-        .first()
-        .filter(|x| x.text.trim().is_empty())
-        .map(|x| x.text.clone())
-        .unwrap_or_default();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.set_min_height(t.code_line);
-        ui.allocate_exact_size(egui::vec2(44.0, t.code_line), egui::Sense::hover());
-        ui.label(RichText::new(indent).font(t.mono(t.text)));
-        let label = fold_label(f, folded);
-        let r = ui.add(
-            egui::Button::new(
-                RichText::new(&label)
-                    .font(t.mono(t.text))
-                    .color(t.token(atlas_api::TokenKind::Comment)),
-            )
-            .frame(false),
-        );
-        let what = if folded {
-            format!("compiler-inserted code, {}: click to show it", f.what)
-        } else {
-            format!("compiler-inserted code, {}: click to fold it", f.what)
-        };
-        r.on_hover_text(what)
-    })
-    .inner
+/// The type a type card's row `k` links to.
+fn type_link_of(card: &TypeCard, k: usize) -> Option<String> {
+    match card.shape {
+        TypeShape::Structure => {
+            // Rows are the fields with the gaps between them.
+            let mut at = 0u64;
+            let mut row = 0usize;
+            for f in &card.fields {
+                if f.offset > at {
+                    row += 1;
+                }
+                if row == k {
+                    return f.link.clone();
+                }
+                row += 1;
+                at = at.max(f.offset + f.size);
+            }
+            None
+        }
+        TypeShape::Typedef => card.chain.get(k).and_then(|s| atlas_api::type_link(&s.to)),
+        _ => None,
+    }
 }
 
 /// The label of the item that goes to an argument's step (ATL-55.4).
@@ -2234,17 +4050,15 @@ pub fn argument_of(lines: &[atlas_api::CodeLine], token: &TokenAt) -> Option<usi
         _ => t.text.clone(),
     };
     let t = lines.get(token.line)?.tokens.get(token.token)?;
-    if t.kind != atlas_api::TokenKind::Parameter {
+    if t.kind != TokenKind::Parameter {
         return None;
     }
-    let declared = lines.iter().find(|l| {
-        l.tokens
-            .iter()
-            .any(|x| x.kind == atlas_api::TokenKind::Parameter)
-    })?;
+    let declared = lines
+        .iter()
+        .find(|l| l.tokens.iter().any(|x| x.kind == TokenKind::Parameter))?;
     let mut seen: Vec<String> = Vec::new();
     for x in &declared.tokens {
-        if x.kind == atlas_api::TokenKind::Parameter && !seen.contains(&key(x)) {
+        if x.kind == TokenKind::Parameter && !seen.contains(&key(x)) {
             seen.push(key(x));
         }
     }

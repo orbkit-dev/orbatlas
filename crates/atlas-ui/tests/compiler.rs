@@ -174,7 +174,12 @@ fn the_canarys_local_is_labelled_in_customize_variable() {
     right_click(&mut h, &canary_local);
     button(&mut h, "Rename or retype…");
     assert!(h.state().code.customize_open());
-    assert!(has(&h, "canary (compiler)"), "the slot's label");
+    assert!(
+        h.query_all_by_label_contains("canary (compiler)")
+            .next()
+            .is_some(),
+        "the slot's label"
+    );
     shot(&mut h, "canary-customize");
     h.key_press(Key::Escape);
     h.run_steps(3);
@@ -184,7 +189,12 @@ fn the_canarys_local_is_labelled_in_customize_variable() {
     right_click(&mut h, &other);
     button(&mut h, "Rename or retype…");
     assert!(h.state().code.customize_open());
-    assert!(!has(&h, "canary (compiler)"), "{other} is no canary");
+    assert!(
+        h.query_all_by_label_contains("canary (compiler)")
+            .next()
+            .is_none(),
+        "{other} is no canary"
+    );
 }
 
 /// A measured access to the guard is labelled `stack protector` where the global is named. The

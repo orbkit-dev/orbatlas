@@ -196,6 +196,12 @@ impl FunctionView {
                 }
                 let shown = self.step_shown(&steps, sel);
                 sel.shown_step = shown.map(|i| (f.clone(), i));
+                sel.shown_kind = shown.map(|i| crate::ShownStep {
+                    function: f.clone(),
+                    kind: steps.steps[i].kind.clone(),
+                    position: steps.steps[i].position,
+                    words: crate::words::step(&steps.steps[i]),
+                });
                 let at = shown.map(|i| StepAt {
                     function: f.clone(),
                     step: i,
@@ -204,6 +210,36 @@ impl FunctionView {
                 let fill = fill.and_then(Result::ok);
                 if let Some(at) = &at {
                     self.typed_for(at, atlas);
+                }
+                // ATL-55.7: a line cited from the code for this step: its source form open under
+                // the card, the line's address taken as code read.
+                if let (Some(line), Some(at), Some(s), Some(fill)) =
+                    (sel.cite.take(), &at, shown.map(|i| &steps.steps[i]), &fill)
+                {
+                    let key = StepKey::of(&f, s);
+                    let e = self.edit_of(at, s, fill);
+                    let mut again = None;
+                    let why = match &mut e.form {
+                        Some(form) => {
+                            form.prefer("reading");
+                            e.open = true;
+                            form.read(atlas);
+                            if form.loading() {
+                                // Taken once the form has answered.
+                                again = Some(line);
+                                None
+                            } else {
+                                form.take_line(Some(&line)).err()
+                            }
+                        }
+                        None => {
+                            Some("This step takes no source: a measurement settles it.".to_string())
+                        }
+                    };
+                    sel.cite = again;
+                    if let Some(why) = why {
+                        self.refused = Some(CardRefused { at: key, why });
+                    }
                 }
                 // Board NoMeasurement: the count the code shows at least, offered to settle as the
                 // person's own reading.

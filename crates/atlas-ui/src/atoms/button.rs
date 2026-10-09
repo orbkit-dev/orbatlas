@@ -40,6 +40,53 @@ impl<'a> Button<'a> {
         self.enabled = enabled;
         self
     }
+
+    /// The room it takes, as drawn in `ui`: what a row beside it leaves for the rest.
+    pub fn size(&self, ui: &Ui) -> egui::Vec2 {
+        let t = Tokens::of(ui.ctx());
+        let font = if self.kind == ButtonKind::Primary && !self.small {
+            t.bold_in(ui.ctx(), t.text.body)
+        } else {
+            t.font(t.text.body)
+        };
+        let width = ui.ctx().fonts_mut(|f| {
+            f.layout_no_wrap(self.label.to_string(), font, t.colour.fg)
+                .size()
+        });
+        let pad = match (self.small, self.kind) {
+            (true, _) => t.space.button_small,
+            (false, ButtonKind::Primary) => t.space.button,
+            (false, _) => egui::vec2(t.space.item.x, t.space.button.y),
+        };
+        let mut size = width + 2.0 * pad;
+        if !self.small {
+            size.y = size.y.max(t.space.control);
+        }
+        size
+    }
+}
+
+/// Words that wrap beside a button on their right (docs/ui/redesign.md 5.5: the pattern egui's
+/// single pass resists, laid out here once): the words get what the button leaves; whether the
+/// button was clicked.
+pub fn beside(ui: &mut Ui, words: impl Into<egui::WidgetText>, button: Button<'_>) -> bool {
+    let t = Tokens::of(ui.ctx());
+    let size = button.size(ui);
+    let gap = t.space.card_gap;
+    let room = (ui.available_width() - size.x - gap).max(80.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.allocate_ui_with_layout(
+            egui::vec2(room, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(room);
+                ui.add(egui::Label::new(words).wrap());
+            },
+        );
+        ui.add(button).clicked()
+    })
+    .inner
 }
 
 impl Widget for Button<'_> {

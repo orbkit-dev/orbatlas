@@ -85,11 +85,21 @@ fn label_containing(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
-/// Name it, from the token's menu.
+/// Name it…, from the token's menu (ATL-55.7: the EditPanel in the evidence column's place).
 fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str) {
     right_click(h, token);
     button(h, "Name…");
-    assert!(has(h, "Name…"), "the dialog is open");
+    assert!(open(h), "the panel is open");
+}
+
+/// Whether the panel is open.
+fn open(h: &Harness<'_, AtlasUi>) -> bool {
+    h.state().code.customize_open()
+}
+
+/// The structure's start and size, shown by their link.
+fn range_fields(h: &mut Harness<'_, AtlasUi>) {
+    button(h, "change where the structure starts or ends");
 }
 
 /// AC #5, #6: an exported object asks first, a single variable by default (its size given by the
@@ -100,10 +110,10 @@ fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str) {
 fn an_exported_object_is_named_by_its_nid_as_a_single_variable() {
     let mut h = harness(bumps());
     name_it(&mut h, OBJECT);
-    assert!(label_containing(&h, "goes to the header, by its NID"));
-    assert!(label_containing(&h, &format!("NID {OBJECT}")));
+    assert!(label_containing(&h, "goes to the header"));
+    assert!(label_containing(&h, &format!("Its NID is {OBJECT}")));
     assert!(
-        label_containing(&h, "4 bytes at 0x10018"),
+        label_containing(&h, "4 bytes that this library exports"),
         "the export's size"
     );
     assert!(field_drawn(&h, "name") && field_drawn(&h, "type"));
@@ -116,7 +126,7 @@ fn an_exported_object_is_named_by_its_nid_as_a_single_variable() {
     shot(&mut h, "global-object");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(!has(&h, "Name…"), "the dialog closed");
+    assert!(!open(&h), "the panel closed");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     // The control: a name nothing records an answer to is refused, the dialog kept.
@@ -125,7 +135,7 @@ fn an_exported_object_is_named_by_its_nid_as_a_single_variable() {
     type_into(&mut h, "name", "atlas_other");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(has(&h, "Name…"), "a refusal closed the dialog");
+    assert!(open(&h), "a refusal closed the panel");
     assert_eq!(before, h.state().atlas.revision());
 }
 
@@ -139,22 +149,31 @@ fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
     assert!(label_containing(&h, "for reading only"));
-    assert!(label_containing(&h, "inferred from the accesses around it"));
+    assert!(label_containing(
+        &h,
+        "the accesses around it look like one structure"
+    ));
+    // Where the structure starts and ends, behind its link (board `Global`).
+    assert!(
+        !field_drawn(&h, "start"),
+        "the range is shown before it is asked"
+    );
+    range_fields(&mut h);
     assert!(field_drawn(&h, "start") && field_drawn(&h, "size"));
-    assert!(label_containing(&h, "field +0 = 0x10030 (4 bytes)"));
-    assert!(label_containing(&h, "4 measured accesses"));
-    assert!(!label_containing(&h, "write +0"), "folded");
-    click(&mut h, "4 measured accesses");
-    assert!(label_containing(&h, "write +0"), "unfolded");
+    assert!(label_containing(
+        &h,
+        "This field is at +0x0 and is 4 bytes."
+    ));
+    assert!(label_containing(&h, "4 accesses of 4 bytes"));
     // A single variable: a name and a type, no structure.
-    click(&mut h, "a single variable");
+    click(&mut h, "A variable of its own");
     assert!(field_drawn(&h, "name") && !field_drawn(&h, "structure"));
-    click(&mut h, "a field of a structure");
+    click(&mut h, "A field of a structure");
     type_into(&mut h, "structure", typed::GLOBAL);
     shot(&mut h, "global-field");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(!has(&h, "Name…"));
+    assert!(!open(&h));
     // The recording asks each command of a fresh project, so the field a structure would hold is
     // left to atlas-app's test; the structure over the range is written.
     assert_eq!(before.0 + 1, h.state().atlas.revision().0);
@@ -165,7 +184,7 @@ fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
     type_into(&mut h, "structure", "atlas_other");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(has(&h, "Name…"));
+    assert!(open(&h));
     assert_eq!(before, h.state().atlas.revision());
 }
 
@@ -175,15 +194,16 @@ fn a_datum_asks_what_it_is_and_is_laid_as_a_field() {
 fn an_unexported_datum_is_named_a_single_variable() {
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
-    click(&mut h, "a single variable");
+    click(&mut h, "A variable of its own");
     type_into(&mut h, "name", typed::VARIABLE);
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(!has(&h, "Name…"));
+    assert!(!open(&h));
     assert_eq!(before.0 + 1, h.state().atlas.revision().0);
 
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
+    range_fields(&mut h);
     type_into(&mut h, "start", "0x20000");
     type_into(&mut h, "structure", typed::GLOBAL);
     let before = h.state().atlas.revision();
@@ -198,9 +218,13 @@ fn an_unexported_datum_is_named_a_single_variable() {
 fn an_imported_datum_is_no_field_of_this_images_structure() {
     let mut h = harness(reads_external());
     name_it(&mut h, "gTinyExternal");
-    assert!(label_containing(&h, "an imported object"));
+    assert!(label_containing(&h, "takes from another"));
     assert!(field_drawn(&h, "name"));
-    click(&mut h, "a field of a structure");
+    // An object is named by its NID: no other answer to what it is.
+    assert!(
+        !has(&h, "A field of a structure"),
+        "an import may be a field"
+    );
     assert!(
         !field_drawn(&h, "structure"),
         "an import was laid as a field"
@@ -215,9 +239,9 @@ fn an_imported_datum_is_no_field_of_this_images_structure() {
 fn a_datum_is_placed_as_an_instance_of_an_existing_structure() {
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
-    click(&mut h, "an instance of an existing structure");
-    assert!(label_containing(&h, "TinyPair · 16 bytes, 2 field(s)"));
-    assert!(field_drawn(&h, "at") && field_drawn(&h, "count") && field_drawn(&h, "name"));
+    click(&mut h, "One of several alike");
+    assert!(has(&h, "TinyPair") && label_containing(&h, "16 bytes, 2 fields"));
+    assert!(field_drawn(&h, "count") && field_drawn(&h, "name"));
     assert!(
         !field_drawn(&h, "structure"),
         "an instance's structure is picked, not typed"
@@ -226,16 +250,16 @@ fn a_datum_is_placed_as_an_instance_of_an_existing_structure() {
     shot(&mut h, "global-instance");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(!has(&h, "Name…"), "the dialog closed");
+    assert!(!open(&h), "the panel closed");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     // The control: a name nothing records an answer to is refused, the dialog kept.
     let mut h = harness(state_set());
     name_it(&mut h, STATE);
-    click(&mut h, "an instance of an existing structure");
+    click(&mut h, "One of several alike");
     type_into(&mut h, "name", "atlas_other");
     let before = h.state().atlas.revision();
     button(&mut h, "Apply");
-    assert!(has(&h, "Name…"));
+    assert!(open(&h));
     assert_eq!(before, h.state().atlas.revision());
 }

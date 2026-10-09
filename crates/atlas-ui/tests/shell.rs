@@ -321,10 +321,8 @@ fn cmd_f_finds_in_the_c() {
     h.get_by_role_and_label(Role::TextInput, "find")
         .type_text(&local);
     h.run_steps(2);
-    assert!(
-        has(&h, &format!("{n} found")),
-        "Find does not say {n} found"
-    );
+    // ATL-55.7: Find is on its first match, "1 of n" (board `CodePanel`).
+    assert!(has(&h, &format!("1 of {n}")), "Find does not say 1 of {n}");
     shot(&mut h, "find");
     // Control: Esc in the field closes Find.
     press(&mut h, Key::Escape);
@@ -410,7 +408,7 @@ fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() 
         "the C is not under its head: {code:?}, the steps {steps:?}"
     );
     // The views are drawn in them: the C in the material, the evidence on the right.
-    let c = h.get_by_label("the decompiler's C").rect();
+    let c = h.get_by_label(atlas_ui::views::code::HINT).rect();
     assert!(code.contains_rect(c));
     let e = h.get_by_label("select a token of the C").rect();
     assert!(evidence.contains_rect(e));

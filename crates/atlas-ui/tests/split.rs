@@ -1,6 +1,6 @@
 //! ATL-45, the split panel, over atlas-fake's recording of atlas-app over tiny.c, in the evidence
 //! column's place since ATL-55.5: a click on a local opens nothing, the token menu's Split… (and
-//! the palette's) opens it, Esc and its ✕ close it; in it a register's definitions each with its uses, a stack
+//! the palette's) opens it, Esc and its Cancel close it; in it a register's definitions each with its uses, a stack
 //! slot's ranges each with its span and inferred type; naming them and Apply is one edit, one undo
 //! step; Split here marks the value's row, and is refused for a slot whose address is taken,
 //! pointing to the union way. Every check is paired with a control.
@@ -12,7 +12,7 @@ use atlas_fake::{typed, Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::Key;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{harness_sized, has, value_of};
 
@@ -96,17 +96,24 @@ fn select(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     h.run_steps(3);
 }
 
-/// The token's menu, opened on the token selected by Enter, as a right click opens it.
+/// The token's menu, opened on the token selected by Enter, as a right click opens it, and the
+/// frames it takes to settle.
 fn menu(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     select(h, at);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
 }
 
-/// ATL-49: the split window of the local at `at`, opened by its menu's Split….
+/// ATL-49: the split panel of the local at `at`, opened by its menu's Split… (ATL-55.7: "Split it
+/// into its N values…" where the decompiler merged several).
 fn split_window(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     menu(h, at);
-    button(h, "Split…");
+    let label = h
+        .query_all_by_role(Role::Button)
+        .filter_map(|n| n.accesskit_node().label())
+        .find(|l| l.starts_with("Split it into") || l == "Split…")
+        .expect("the menu's Split…");
+    button(h, &label);
 }
 
 /// The text of the token at `at`.
@@ -174,12 +181,19 @@ fn selecting_a_local_shows_its_definitions_and_their_uses() {
     assert!(has(&h, &format!("Split {}", p.variable)), "the window");
     for d in &p.definitions {
         assert!(
-            contains(&h, &format!("{:#x} ← {}", d.at, d.what)),
+            contains(
+                &h,
+                &format!(
+                    "written at {:#x} by {}",
+                    d.at,
+                    atlas_ui::words::plain(&d.what)
+                )
+            ),
             "definition at {:#x}",
             d.at
         );
         for u in &d.uses {
-            assert!(contains(&h, &format!("→ {:#x} {}", u.at, u.what)), "{u:?}");
+            assert!(contains(&h, &format!("{} at {:#x}", u.what, u.at)), "{u:?}");
         }
         assert!(h
             .query_all_by_role_and_label(
@@ -273,13 +287,14 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     split_window(&mut h, at.clone());
     for r in &p.ranges {
         let (ty, _) = r.inferred.clone().expect("a type inferred");
-        assert!(contains(&h, &format!("{:#x} – {:#x} · {ty}", r.from, r.to)));
+        assert!(contains(&h, &format!("{:#x} to {:#x}", r.from, r.to)));
+        assert!(contains(&h, &format!("{ty}: ")));
         assert_eq!(
             Some(ty),
             value_of(&h, &format!("type of the range from {:#x}", r.from))
         );
     }
-    assert!(contains(&h, "its address is passed to ioctl arg2"));
+    assert!(contains(&h, "Its address is passed to ioctl arg2"));
     let before = h.state().atlas.revision();
     for (k, r) in p.ranges.iter().enumerate() {
         type_in(
@@ -291,34 +306,19 @@ fn a_slots_ranges_are_named_and_split_here_refused() {
     button(&mut h, "Apply the split");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
-    // Split here, from the token's menu.
-    menu(&mut h, at);
-    button(&mut h, "Split here");
-    // ATL-55.3: refused under the token, plain, its task id taken off; never in the status bar.
-    let said = h
+    // Redesign 7 (ATL-55.7): Split here is gone from the menu, the one Split… picks the right
+    // kind; the slot's panel says the union way. The control: atlas-api's menu still has it.
+    menu(&mut h, at.clone());
+    assert!(!has(&h, "Split here"), "the menu offers Split here");
+    let rev = h.state().atlas.revision();
+    assert!(h
         .state()
-        .code
-        .refusal
-        .clone()
-        .map(|r| r.why)
-        .unwrap_or_default();
-    assert!(
-        said.contains("not split here") && said.contains("union type") && !said.contains("ATL-"),
-        "{said}"
-    );
-    assert!(support::has(&h, &atlas_ui::blocks::refused::label(&said)));
-    // The control: a register's value.
-    let g = f("sceTinySplitsRegister");
-    let p = panel(&g);
-    let mut h = open(&g);
-    menu(&mut h, token_of(&g, &p.local.storage));
-    button(&mut h, "Split here");
-    assert!(
-        h.state().code.refusal.is_none(),
-        "a register's value is refused"
-    );
-    let said = h.state().status.clone().unwrap_or_default();
-    assert!(said.starts_with("Split here"), "{said}");
+        .atlas
+        .token_menu(rev, &at)
+        .expect("its menu")
+        .items
+        .iter()
+        .any(|i| i.action == atlas_api::Action::SplitHere));
 }
 
 /// ATL-49, criterion 1: a click on a local selects it and opens no split window; its menu's Split…
@@ -350,7 +350,7 @@ fn a_click_on_a_local_opens_no_split_window_and_split_opens_one() {
     assert!(h.state().code.customize_open(), "the window holds the keys");
 }
 
-/// ATL-49: Esc closes the window, and so does its ✕; nothing is written. The control: before
+/// ATL-49: Esc closes the panel, and so does its Cancel; nothing is written. The control: before
 /// either, it is open.
 #[test]
 fn esc_and_the_close_button_close_the_split_window() {
@@ -369,8 +369,8 @@ fn esc_and_the_close_button_close_the_split_window() {
 
     split_window(&mut h, at);
     assert!(has(&h, &title), "the control: it is open again");
-    button(&mut h, "✕");
-    assert!(!has(&h, &title), "its ✕ left it open");
+    button(&mut h, "Cancel");
+    assert!(!has(&h, &title), "its Cancel left it open");
     assert_eq!(before, h.state().atlas.revision(), "closing wrote nothing");
 }
 
@@ -450,11 +450,11 @@ fn the_split_panel_stands_in_the_evidence_column() {
     });
     h.run_steps(3);
     assert_eq!(start, at(&h), "the panel moved with its title");
-    h.query_all_by_role_and_label(Role::Button, "✕")
+    h.query_all_by_role_and_label(Role::Button, "Cancel")
         .last()
-        .expect("the panel's ✕")
+        .expect("the panel's Cancel")
         .click();
     h.run_steps(3);
-    assert!(!has(&h, &title), "✕ left the panel");
+    assert!(!has(&h, &title), "Cancel left the panel");
     assert!(h.state().panel_rect().is_none());
 }

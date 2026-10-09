@@ -263,6 +263,11 @@ pub fn menu_item(action: Action, label: &str) -> String {
     match action {
         Action::Customize => "Rename or retype…".into(),
         Action::Name | Action::Global if label.starts_with("Name it") => "Name…".into(),
+        // ATL-55.7: a name proposed is accepted, as a step's proposal is (board `Menus`).
+        Action::Take => match plain(label).strip_prefix("Take ") {
+            Some(name) => format!("Accept {name}"),
+            None => plain(label),
+        },
         _ => plain(label),
     }
 }

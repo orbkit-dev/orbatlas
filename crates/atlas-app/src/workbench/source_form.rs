@@ -271,11 +271,14 @@ impl Workbench {
         shown: &Shown,
         (line, token): (usize, usize),
         parts: &[(Part, String)],
-    ) -> Result<Arc<Pseudo>, String> {
+    ) -> Result<Arc<Pseudo>, TrialRefused> {
+        let plain = |why: String| TrialRefused { part: None, why };
         if let Shown::Unmeasured(_) = shown {
-            return Err("a library nothing measures is read-only: no trial".into());
+            return Err(plain(
+                "a library nothing measures is read-only: no trial".into(),
+            ));
         }
-        let (function, storage) = self.local_target(shown, line, token)?;
+        let (function, storage) = self.local_target(shown, line, token).map_err(plain)?;
         let parts: Vec<(Part, String)> = parts
             .iter()
             .map(|(p, t)| (*p, t.trim().to_string()))
@@ -289,8 +292,10 @@ impl Workbench {
         if let Some(done) = self.trials.borrow().get(&key) {
             return done.clone();
         }
-        let at = self.shown_address(shown)?;
-        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let at = self.shown_address(shown).map_err(plain)?;
+        let code = self.code.as_ref().ok_or(plain(Self::NO_CODE.into()))?;
+        // ATL-55.7: the part the session refused, so the refusal is drawn under its field.
+        let failed = std::cell::Cell::new(None);
         let result = self
             .session
             .trial(
@@ -299,8 +304,10 @@ impl Workbench {
                     let mut ordered = parts.clone();
                     ordered.sort_by_key(|(p, _)| *p != Part::Name);
                     for (p, t) in &ordered {
+                        failed.set(Some(*p));
                         s.set_local(function, storage, *p, t)?;
                     }
+                    failed.set(None);
                     Ok(())
                 },
                 |s| {
@@ -308,8 +315,11 @@ impl Workbench {
                     code.decompile_of(s, &measured, at)
                 },
             )
-            .map_err(|r| r.0)
-            .and_then(|r| r);
+            .map_err(|r| TrialRefused {
+                part: failed.get(),
+                why: r.0,
+            })
+            .and_then(|r| r.map_err(plain));
         self.trials.borrow_mut().insert(key, result.clone());
         result
     }

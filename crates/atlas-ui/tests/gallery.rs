@@ -638,8 +638,18 @@ fn forbidden(path: &Path, text: &str) -> Vec<String> {
 fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
     let sources = redesign_sources();
     assert!(sources.len() >= 8, "{} files", sources.len());
-    // ATL-55.5: the shell and its workspaces are held to it; ATL-55.6: the queue.
-    for held in ["blocks/shell.rs", "blocks/queue.rs", "workspace.rs"] {
+    // ATL-55.5: the shell and its workspaces are held to it; ATL-55.6: the queue; ATL-55.7: the
+    // code view, its menus, cards and panels, and their gallery.
+    for held in [
+        "blocks/shell.rs",
+        "blocks/queue.rs",
+        "workspace.rs",
+        "blocks/code_view.rs",
+        "blocks/token_menu.rs",
+        "blocks/hover_card.rs",
+        "blocks/edit_panel.rs",
+        "gallery/code.rs",
+    ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),
             "{held} is not held"

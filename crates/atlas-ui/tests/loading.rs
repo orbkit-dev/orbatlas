@@ -165,16 +165,19 @@ fn name_it_clicked_while_its_proposal_is_loading_opens_once_it_answers() {
     s.menu(OBJECT);
     s.button("Name…");
     // Control: the proposal was Loading when it was clicked.
-    assert!(!has(&s.h, "Name…"), "the proposal answered at once");
+    assert!(
+        !s.h.state().code.customize_open(),
+        "the proposal answered at once"
+    );
     s.quiet();
-    assert!(has(&s.h, "Name…"), "the click was lost");
+    assert!(s.h.state().code.customize_open(), "the click was lost");
 
     // Control: without the queue nothing opens.
     let mut s = slow(Fake::tiny(), None, bumps(), false);
     s.menu(OBJECT);
     s.button("Name…");
     s.settle();
-    assert!(!has(&s.h, "Name…"));
+    assert!(!s.h.state().code.customize_open());
 }
 
 const CLOCK: &str = "clock_gettime · argument 1";

@@ -530,6 +530,8 @@ impl Workbench {
             label: label.into(),
             detail,
             key: key.into(),
+            disabled: None,
+            count: None,
         };
         let copy = |text: &str| item("copy", "Copy", text.to_string(), "c");
         // ATL-39: Name it, and a Take for each name proposed, of the unexported function at
@@ -570,7 +572,11 @@ impl Workbench {
                 Some(Ok(Followed::Place { message, .. })) => {
                     items.push(item("follow", "Follow it", message.clone(), "Enter"))
                 }
-                Some(Err(why)) => items.push(item("follow", "Follow it", why.clone(), "Enter")),
+                // ATL-55.7: listed with why it cannot be followed, not offered.
+                Some(Err(why)) => items.push(MenuItem {
+                    disabled: Some(why.clone()),
+                    ..item("follow", "Follow it", why.clone(), "Enter")
+                }),
                 _ => {}
             }
             let mut named = Vec::new();
@@ -590,16 +596,25 @@ impl Workbench {
         let menu =
             |kind: &str, head: String, items: Vec<MenuItem>, local: Option<LocalInfo>| TokenMenu {
                 kind: kind.into(),
+                // ATL-55.7: the head's first part, before ` · `, is what the menu is of.
+                title: head.split(" · ").next().unwrap_or_default().to_string(),
                 head,
                 items,
                 local,
                 takes: Vec::new(),
                 named: Vec::new(),
+                destination: None,
+                about: String::new(),
             };
         let call_menu =
             |(head, items, named): (String, Vec<MenuItem>, Vec<(u64, InternalName)>)| {
+                let name = items.iter().any(|i| i.action == "name");
                 let mut m = menu("call", head, items, None);
                 m.named = named;
+                // ATL-55.7: an unexported function is named for reading only.
+                if name {
+                    m.destination = Some("reading");
+                }
                 m
             };
         match view {
@@ -639,6 +654,8 @@ impl Workbench {
                     return Ok(call_menu(call_items(&t.text, call.jump.as_ref(), true)));
                 }
                 if let Some(storage) = t.local {
+                    // ATL-55.7: how many values the decompiler merged into it, where it did.
+                    let values = c.values.iter().filter(|v| v.variable == t.text).count();
                     let mut items = vec![item(
                         "customize",
                         "Customize variable…",
@@ -655,12 +672,15 @@ impl Workbench {
                     }
                     // ATL-45: its split panel, and a split at this value; a stack slot's address
                     // is taken, so it is split by its ranges, by the display.
-                    items.push(item(
-                        "split",
-                        "Split…",
-                        "its definitions and uses, or its ranges, from the instructions".into(),
-                        "",
-                    ));
+                    items.push(MenuItem {
+                        count: (values > 1).then_some(values),
+                        ..item(
+                            "split",
+                            "Split…",
+                            "its definitions and uses, or its ranges, from the instructions".into(),
+                            "",
+                        )
+                    });
                     let here = match storage {
                         Storage::Register { .. } => {
                             "this value a variable of its own from here on: \
@@ -681,20 +701,23 @@ impl Workbench {
                         }
                     };
                     items.push(item("split_here", "Split here", here, ""));
-                    items.push(item(
-                        "uses",
-                        "Show every use",
-                        "its lines in this function".into(),
-                        "u",
-                    ));
-                    items.push(copy(&t.text));
-                    let uses = c
+                    let uses: Vec<usize> = c
                         .lines
                         .iter()
                         .enumerate()
                         .filter(|(_, l)| l.tokens.iter().any(|x| x.local == Some(storage)))
                         .map(|(i, _)| i)
                         .collect();
+                    items.push(MenuItem {
+                        count: Some(uses.len()),
+                        ..item(
+                            "uses",
+                            "Show every use",
+                            "its lines in this function".into(),
+                            "u",
+                        )
+                    });
+                    items.push(copy(&t.text));
                     let ty = declared_type(&c, &t.text);
                     let target = Target::LocalSource {
                         function: c.address,
@@ -725,7 +748,17 @@ impl Workbench {
                         Some(words) => format!("{} · a local, {storage} · {words}", t.text),
                         None => format!("{} · a local, {storage}", t.text),
                     };
-                    return Ok(menu("local", head, items, Some(local)));
+                    let mut about = match storage {
+                        Storage::Register { .. } => "A local variable in a register.".to_string(),
+                        Storage::Stack { .. } => "A local variable on the stack.".to_string(),
+                    };
+                    if values > 1 {
+                        about.push_str(&format!(" It holds {values} different values in turn."));
+                    }
+                    let mut m = menu("local", head, items, Some(local));
+                    m.destination = Some("reading");
+                    m.about = about;
+                    return Ok(m);
                 }
                 if t.global.is_some() {
                     // ATL-16: an object exported or imported is named by its NID in names/; any
@@ -761,8 +794,22 @@ impl Workbench {
                             .map(|n| item("take", &n.label(), n.fact.clone(), "")),
                     );
                     items.push(copy(&t.text));
+                    let object = matches!(&t.said, Some(atlas_decomp::c::Said::Object { .. }));
                     let mut m = menu("global", head, items, None);
                     m.takes = takes;
+                    // ATL-55.7: a global by its address; an object exported or imported goes to the
+                    // header by its NID, any other datum is read only.
+                    if let Some(address) = t.global {
+                        m.title = format!("{address:#x}");
+                    }
+                    m.destination = Some(if object { "header" } else { "reading" });
+                    m.about = match (&t.reading, object) {
+                        (Some(r), _) => format!("{}.", r.words),
+                        (None, true) => {
+                            "An object other libraries see, named by its NID.".to_string()
+                        }
+                        (None, false) => "A global of this library.".to_string(),
+                    };
                     return Ok(m);
                 }
                 Ok(match t.kind {
@@ -784,6 +831,9 @@ impl Workbench {
                             None,
                         );
                         m.named = named;
+                        m.destination = Some("reading");
+                        m.about =
+                            "This function is not exported: a name here is a reading label.".into();
                         m
                     }
                     TokenKind::Function => {

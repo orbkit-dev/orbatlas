@@ -12,10 +12,10 @@ use std::time::Duration;
 
 use atlas_api::{FunctionId, TypeShape};
 use atlas_fake::Fake;
-use atlas_ui::components::type_card::{field_head, field_row, from_line};
+use atlas_ui::components::type_card::{field_head, from_line};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::probe::Probe;
 use support::{harness_sized, has};
@@ -51,6 +51,15 @@ fn tiny() -> Harness<'static, AtlasUi> {
     open(AtlasUi::new(Box::new(Fake::tiny())))
 }
 
+/// A field's row on a type card (ATL-55.7, board `Menus`): its type and its name.
+fn field_row(name: &str) -> String {
+    format!("uint64_t {name}")
+}
+
+fn contains(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
 /// The pointer rested on the first token labelled `label`, past the delay.
 fn rest_on(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_label(label)
@@ -82,11 +91,17 @@ fn a_rest_on_a_structure_shows_its_fields_their_types_and_its_source() {
         assert!(has(&h, &field_row(row)), "no row {row}");
     }
     assert!(
-        h.query_all_by_label("uint64_t").count() >= 2,
-        "the fields' types are not drawn"
+        h.query_all_by_role(Role::Button)
+            .filter(|n| n
+                .accesskit_node()
+                .label()
+                .is_some_and(|l| l.starts_with("uint64_t ")))
+            .count()
+            >= 2,
+        "the fields' types are not links"
     );
-    assert!(has(&h, "16 bytes"));
-    assert!(has(
+    assert!(contains(&h, "16 bytes"));
+    assert!(contains(
         &h,
         &atlas_ui::words::plain(&from_line(
             "annotations/ps4/11.00/libSceTiny.yaml (decision-38)"
@@ -110,16 +125,16 @@ fn a_rest_on_a_field_shows_its_type_offset_size_and_structure() {
     let mut h = tiny();
     rest_on_last(&mut h, "second");
     assert!(
-        has(&h, &field_head("second", "TinyPair")),
+        contains(&h, &field_head("second", "TinyPair")),
         "no field's line"
     );
-    assert!(has(&h, "at +0x8 · 8 bytes"));
+    assert!(contains(&h, "uint64_t at +0x8, 8 bytes"));
     let (card, field) = h.state().code.type_card_shown().expect("a type card");
     assert_eq!(Some(&("second".to_string(), 8)), field);
     let card = card.as_ref().expect("answered");
     assert_eq!("uint64_t", card.field(8, "second").expect("the field").ty);
     // Control: the other field's line is not drawn.
-    assert!(!has(&h, &field_head("first", "TinyPair")));
+    assert!(!contains(&h, &field_head("first", "TinyPair")));
 }
 
 #[test]
@@ -127,7 +142,7 @@ fn a_type_of_the_card_is_a_link_to_its_own_card() {
     let mut h = tiny();
     rest_on(&mut h, "TinyPair");
     let link = h
-        .query_all_by_role_and_label(Role::Button, "uint64_t")
+        .query_all_by_role_and_label(Role::Button, "uint64_t first")
         .next()
         .expect("a link to uint64_t")
         .rect()
@@ -135,7 +150,7 @@ fn a_type_of_the_card_is_a_link_to_its_own_card() {
     // The pointer onto the card first, as a person moves it: the card stays.
     h.hover_at(link);
     h.run_steps(2);
-    h.query_all_by_role_and_label(Role::Button, "uint64_t")
+    h.query_all_by_role_and_label(Role::Button, "uint64_t first")
         .next()
         .expect("the link")
         .click();
@@ -145,7 +160,7 @@ fn a_type_of_the_card_is_a_link_to_its_own_card() {
     assert_eq!("uint64_t", card.name);
     assert_eq!(TypeShape::Typedef, card.shape);
     assert_eq!(Some("uint8"), card.base.as_deref());
-    assert!(has(&h, "base type uint8"));
+    assert!(contains(&h, "base type uint8"));
     // Control: the structure's rows are gone with its card.
     assert!(!has(&h, &field_row("first")));
 }
@@ -160,7 +175,7 @@ fn a_type_of_the_decompilers_own_is_said_to_be_its_own() {
     // unkbyte7 is decomp's own: sized by its name, and never laid out.
     assert_eq!(Some(7), card.size);
     assert!(card.fields.is_empty());
-    assert!(has(&h, &from_line(&card.from)));
+    assert!(contains(&h, &from_line(&card.from)));
 }
 
 /// What atlas-app answers for a name nothing describes (ATL-23), planted for the one type of the
@@ -186,12 +201,12 @@ fn a_type_nothing_describes_says_so() {
     }
     let mut h = open(AtlasUi::new(Box::new(Fake::new(r))));
     rest_on(&mut h, "unkbyte7");
-    assert!(has(&h, &from_line(says)), "the card does not say so");
+    assert!(contains(&h, &from_line(says)), "the card does not say so");
     assert!(has(&h, "not described"));
     // Control: the recording's own answer for it says something else.
     let mut h = tiny();
     rest_on(&mut h, "unkbyte7");
-    assert!(!has(&h, &from_line(says)));
+    assert!(!contains(&h, &from_line(says)));
 }
 
 #[test]

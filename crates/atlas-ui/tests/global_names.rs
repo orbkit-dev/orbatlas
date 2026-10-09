@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 use egui::Key;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::{harness_sized, has, shot};
+use support::{harness_sized, shot};
 
 const SIZE: (f32, f32) = (1440.0, 1200.0);
 
@@ -86,7 +86,7 @@ fn menu_of(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     h.state_mut().sel.token = Some(at);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
 }
 
@@ -117,13 +117,14 @@ fn the_dialog_offers_a_name_from_what_the_code_does() {
     let mut h = open(&c);
     menu_of(&mut h, at);
     button(&mut h, "Name…");
-    assert!(has(&h, "Name…"), "the dialog is open");
-    assert!(label_containing(&h, "Proposed from what the code does"));
+    assert!(h.state().code.customize_open(), "the panel is open");
+    // ATL-55.7: the proposal on green, with what it rests on (board `Global`).
+    assert!(label_containing(&h, "device_size proposed"));
     assert!(label_containing(&h, "sceTinyDeviceSize returns it"));
     shot(&mut h, "global-names-dialog");
     let before = h.state().atlas.revision();
     button(&mut h, "Take device_size");
-    assert!(!has(&h, "Name…"), "the dialog closed");
+    assert!(!h.state().code.customize_open(), "the panel closed");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     let c = init();
@@ -131,11 +132,8 @@ fn the_dialog_offers_a_name_from_what_the_code_does() {
     let mut h = open(&c);
     menu_of(&mut h, mode);
     button(&mut h, "Name…");
-    assert!(has(&h, "Name…"), "{text}: the dialog is open");
-    assert!(
-        !label_containing(&h, "Proposed from what the code does"),
-        "{text} is offered a name"
-    );
+    assert!(h.state().code.customize_open(), "{text}: the panel is open");
+    assert!(!label_containing(&h, "Take "), "{text} is offered a name");
 }
 
 /// The token's menu offers Take device_size, its detail the fact; one click is one edit. The
@@ -146,11 +144,12 @@ fn the_token_menu_takes_a_name_in_one_click() {
     let (at, _) = global_on(&c, "return");
     let mut h = open(&c);
     menu_of(&mut h, at);
-    assert!(has_button(&h, "Take device_size"));
-    assert!(label_containing(&h, "sceTinyDeviceSize returns it"));
+    // ATL-55.7: the proposal first, on green, "proposed · Enter" (board `Menus`).
+    assert!(has_button(&h, "Accept device_size"));
+    assert!(support::described(&h, "sceTinyDeviceSize returns it"));
     shot(&mut h, "global-names-menu");
     let before = h.state().atlas.revision();
-    button(&mut h, "Take device_size");
+    button(&mut h, "Accept device_size");
     assert!(!h.state().code.menu_open(), "the menu closed");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
@@ -159,8 +158,8 @@ fn the_token_menu_takes_a_name_in_one_click() {
     let mut h = open(&c);
     menu_of(&mut h, mode);
     assert!(
-        !h.query_all_by_label_contains("Take ").any(|_| true),
-        "{text} offers a Take"
+        !h.query_all_by_label_contains("Accept ").any(|_| true),
+        "{text} offers a name"
     );
     assert!(has_button(&h, "Name…"));
 }

@@ -11,7 +11,7 @@ mod support;
 
 use atlas_api::{FunctionC, FunctionId, Subject, TokenAt};
 use atlas_fake::Fake;
-use atlas_ui::components::call_card::PASSED;
+use atlas_ui::views::code::PASSED;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::Key;
@@ -76,7 +76,7 @@ fn menu_of(h: &mut Harness<'_, AtlasUi>, at: TokenAt) {
     h.state_mut().sel.token = Some(at);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
 }
 
@@ -126,7 +126,7 @@ fn a_passed_function_is_followed_and_back_returns() {
     );
     let mut h = open();
     menu_of(&mut h, at);
-    for item in ["Follow it", "Name…", "Copy"] {
+    for item in ["Follow it", "Name…", "Copy the name"] {
         assert!(
             h.query_all_by_role_and_label(Role::Button, item)
                 .next()
@@ -136,14 +136,16 @@ fn a_passed_function_is_followed_and_back_returns() {
     }
     shot(&mut h, "passed-menu");
     button(&mut h, "Follow it");
-    assert_eq!(Some(target.clone()), h.state().sel.function);
+    // ATL-55.7: the code shows it; the step stays on the function worked on.
+    assert_eq!(Some(target.clone()), h.state().code.followed);
+    assert_eq!(Some(c.function.clone()), h.state().sel.function);
     assert!(
         has(&h, &target.function),
         "{} is not drawn",
         target.function
     );
-    button(&mut h, &format!("← back to {}", c.function.function));
-    assert_eq!(Some(c.function.clone()), h.state().sel.function);
+    button(&mut h, atlas_ui::views::code::BACK);
+    assert_eq!(None, h.state().code.followed);
     assert!(h.state().code.back.is_empty());
 
     // The control: a local of the same C, whose menu has no Follow.

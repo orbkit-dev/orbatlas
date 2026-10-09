@@ -16,7 +16,8 @@ use egui_kittest::Harness;
 use support::{harness_sized, has, shot};
 
 const SIZE: (f32, f32) = (1440.0, 1200.0);
-const CARD: &str = "summary · facts of its code";
+/// ATL-55.7: the card above the C became one line; its every fact is in the evidence column.
+const CARD: &str = atlas_ui::views::evidence::FACTS;
 
 fn c_named(pick: impl Fn(&FunctionC) -> bool) -> FunctionC {
     Fake::tiny()
@@ -77,7 +78,7 @@ fn the_card_lists_facts_and_each_entry_leads_somewhere() {
         .cloned()
         .expect("a string");
     let mut h = open(&c);
-    assert!(has(&h, CARD), "no card above the C");
+    assert!(has(&h, CARD), "no facts in the evidence");
     for label in [
         "summary: \"/dev/tiny%d\"",
         "summary: exit",
@@ -102,9 +103,11 @@ fn the_card_lists_facts_and_each_entry_leads_somewhere() {
         &mut h,
         "summary: sceTinyDeviceSize passes it to pthread_once",
     );
-    assert_eq!(Some(device_size().function), h.state().sel.function);
-    button(&mut h, &format!("← back to {}", c.function.function));
+    // ATL-55.7: read as a call followed is; the step stays on the function worked on.
+    assert_eq!(Some(device_size().function), h.state().code.followed);
     assert_eq!(Some(c.function.clone()), h.state().sel.function);
+    button(&mut h, atlas_ui::views::code::BACK);
+    assert_eq!(None, h.state().code.followed);
 }
 
 /// The controls: sceTinyDeviceSize's card names nothing that may not return, and the listing
@@ -119,7 +122,16 @@ fn a_card_lists_only_what_its_code_does() {
             .is_none(),
         "sceTinyDeviceSize may not return?"
     );
+    // The facts' one line over the C (board `Main`); the listing draws none.
+    let fake = Fake::tiny();
+    let line = atlas_ui::views::code::facts(
+        &fake
+            .summary(fake.revision(), &device_size().function)
+            .expect("its facts"),
+    )
+    .expect("a line of facts");
+    assert!(has(&h, &line), "no facts over the C");
     h.state_mut().code.view = View::Listing;
     h.run_steps(3);
-    assert!(!has(&h, CARD), "the listing draws a card");
+    assert!(!has(&h, &line), "the listing draws the facts");
 }

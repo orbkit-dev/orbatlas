@@ -112,6 +112,7 @@ mod tests {
         CodeLine {
             tokens,
             calls: Vec::new(),
+            addresses: Vec::new(),
         }
     }
 

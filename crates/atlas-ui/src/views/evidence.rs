@@ -20,12 +20,17 @@ pub const ONLY: &str = "Only what bears on this step: the rest opens with the st
 /// What it says where nothing bears on the step.
 pub const NOTHING: &str = "nothing bears on this step";
 
-pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
+/// The heading of the facts of the function's code, under the step's entries (ATL-55.7: the
+/// summary card above the C became one line; its every fact is here).
+pub const FACTS: &str = "Facts of its code";
+
+pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
     let tk = Tokens::of(ui.ctx());
-    let Some(f) = &sel.function else {
+    let Some(f) = sel.function.clone() else {
         ui.label(RichText::new("choose a function").color(t.dim));
         return;
     };
+    let f = &f;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -76,9 +81,77 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
                 )
                 .wrap(),
             );
+            facts(ui, atlas, sel);
             ui.separator();
             marks(ui, t, atlas, sel);
         });
+}
+
+/// Every fact of the function's code (the summary, ATL-30), each going to the line it is seen
+/// on.
+fn facts(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
+    let tk = Tokens::of(ui.ctx());
+    let c = &tk.colour;
+    let Some(f) = sel.function.clone() else {
+        return;
+    };
+    let Ok(s) = atlas.summary(atlas.revision(), &f) else {
+        return;
+    };
+    if s.sections.iter().all(|x| x.entries.is_empty()) {
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = tk.space.tight;
+        ui.label(
+            RichText::new(FACTS)
+                .font(tk.font(tk.text.small))
+                .color(c.muted),
+        );
+        for section in &s.sections {
+            for e in &section.entries {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = tk.space.small;
+                    ui.label(
+                        RichText::new(crate::words::plain(&section.title))
+                            .font(tk.font(tk.text.small))
+                            .color(c.muted),
+                    );
+                    let text = RichText::new(&e.text).font(tk.font(tk.text.small));
+                    let r = match e.line.or(e.function.as_ref().map(|_| 0)) {
+                        Some(_) => {
+                            ui.add(egui::Label::new(text.color(c.teal)).sense(egui::Sense::click()))
+                        }
+                        None => ui.label(text.color(c.bright)),
+                    };
+                    // Labelled apart from the C's tokens of the same text.
+                    let label = format!("summary: {}", e.text);
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label)
+                    });
+                    if r.clicked() {
+                        if let Some(g) = &e.function {
+                            sel.follow = Some(g.clone());
+                        } else if let Some(line) = e.line {
+                            sel.scroll = Some(line);
+                            sel.token = Some(atlas_api::TokenAt {
+                                function: f.clone(),
+                                line,
+                                token: 0,
+                            });
+                        }
+                    }
+                    if !e.detail.is_empty() {
+                        ui.label(
+                            RichText::new(crate::words::plain(&e.detail))
+                                .font(tk.font(tk.text.small))
+                                .color(c.soft),
+                        );
+                    }
+                });
+            }
+        }
+    });
 }
 
 /// The evidence of a step, one entry per line (board `Main`): who says so, coloured as its kind,

@@ -42,7 +42,7 @@ fn menu_of(h: &mut H, at: &TokenAt) {
     h.state_mut().sel.token = Some(at.clone());
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(4);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
 }
 

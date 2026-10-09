@@ -674,7 +674,17 @@ impl Atlas for App {
             (crate::Part::Type, ask.ty.clone()),
         ];
         let p = self.on_shown(&f.library, &f.function, |wb, shown| {
-            wb.trial_local(shown, (i, j), &parts).map_err(refused)
+            wb.trial_local(shown, (i, j), &parts)
+                .map_err(|r| Refusal::Refused {
+                    field: r.part.map(|p| {
+                        match p {
+                            crate::Part::Type => "type",
+                            _ => "name",
+                        }
+                        .to_string()
+                    }),
+                    why: r.why,
+                })
         })?;
         code::function_c(f, &p).map(|c| c.lines).map_err(unread)
     }

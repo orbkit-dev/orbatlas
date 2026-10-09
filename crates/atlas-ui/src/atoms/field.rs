@@ -49,6 +49,7 @@ pub struct Field<'a> {
     width: Option<f32>,
     label_width: Option<f32>,
     current: bool,
+    accessible: Option<&'a str>,
 }
 
 impl<'a> Field<'a> {
@@ -64,7 +65,15 @@ impl<'a> Field<'a> {
             width: None,
             label_width: None,
             current: false,
+            accessible: None,
         }
+    }
+
+    /// The name the input is found by, where it says more than its label ("name of the
+    /// definition at 0xd59" for a label "name").
+    pub fn accessible(mut self, name: Option<&'a str>) -> Field<'a> {
+        self.accessible = name;
+        self
     }
 
     pub fn refusal(mut self, refusal: Option<Refusal<'a>>) -> Field<'a> {
@@ -177,7 +186,7 @@ impl<'a> Field<'a> {
                             .color(c.soft),
                     );
                 }
-                let label = self.label.to_string();
+                let label = self.accessible.unwrap_or(self.label).to_string();
                 let value = typed.text.clone();
                 r.widget_info(|| {
                     let mut info = WidgetInfo::labeled(WidgetType::TextEdit, true, &label);

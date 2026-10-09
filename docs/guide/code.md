@@ -5,14 +5,27 @@ selected, and every token has a menu.
 
 ## The C and the assembly
 
-![fn_ba0's C, under its summary card](img/code-summary.png)
+![sceTinyPassesSecond on its argument 2's step: every line using it marked, the hint over the code](img/code-argument.png)
 
 The head of the column has **C**, **Assembly** and **Manual page** (also **View > The C** and
-**View > The assembly**). Under it are **back**, then what the code is: `the decompiler's C`, the library
-and the function, and a mark saying how far the function is ([The steps](steps.md)); its hover
-says what the declaration rests on. The C is the decompiler's (Ghidra's), told everything you named
-about the image, for the header and for reading only: the prototypes, the locals, the structures,
-the families of names. When you name something, the C changes with it.
+**View > The assembly**). The C is the decompiler's (Ghidra's), told everything you named about the
+image, for the header and for reading only: the prototypes, the locals, the structures, the
+families of names. When you name something, the C changes with it.
+
+The code shows what the step you are on bears on. On an argument's step every line using that
+argument is marked amber, and the line over the code says so: *Highlighted: every place argument 2
+is used.* On the name's step the declaration is marked, on the return type's every `return`. After
+an edit the lines it changed are marked green instead (*Changed by your last edit: 2 lines.*), and
+while a panel's edit is pending the code is its preview (see [Rename or retype](#rename-or-retype)).
+Under the code a hint says what a right click does there.
+
+![fn_ba0's C, the facts of its code on one line over it](img/code-summary.png)
+
+Over the C is one line of **facts** of its code: the globals it writes, the strings it loads, the
+calls after which it may not return, who reaches it (above, sceTinyDeviceSize passes fn_ba0 to
+`pthread_once`). Its hover holds all of it. Every fact is in the evidence column too, under **Facts
+of its code**: clicking one goes to the line it is seen on, or reads the function it names as a
+call followed is.
 
 ![pl1SObUN+Jg's assembly: addresses, instructions, the strings they load](img/code-listing.png)
 
@@ -23,82 +36,97 @@ To work with the code:
 
 - **Click** a token to select it. The arrows move the selection (to the previous or next token, or
   the line above or below).
-- **Drag** to select text. **⌘C** copies it as it is shown, and **⌘A** selects the whole function.
-- **⌘F** (**Edit > Find…**) opens a find bar over the code, which counts what it finds. Esc closes it.
-- Select a line with a `{` or `}` and its match is marked: both braces, the matching line, and a
-  faint guide down the block. A brace in a comment or a string is not counted. Where the match is
-  scrolled away, the gutter names its line (`▾ line 43`); a click scrolls to it.
+- **Drag** across lines to select them. A bar under them says how many and offers **Copy**, **Cite
+  for the current step** and **Show in the assembly**. **⌘C** copies the text as it is shown, and
+  **⌘A** selects the whole function.
+- Select a line with a `{` or `}` and its match is marked: both braces, and beside the one
+  selected a tag saying where the other is, *closes on line 13*; a click on the tag scrolls to it.
+  A brace in a comment or a string is not counted.
 
-## The summary card
+![Find on its first match of param_2, 1 of 2](img/find.png)
 
-Above the C is the function's **summary**: facts read from its code, each a link. Click the
-summary's title to fold it.
-
-- **globals written** (from measured/), each with the addresses that write it;
-- **strings** the function loads, each with where it is loaded;
-- **may not return**: a call after which the compiler put no return (`exit` above);
-- **reached by**: the functions of this image that call it, or that pass it to another function
-  (above, sceTinyDeviceSize passes fn_ba0 to `pthread_once`).
-
-Clicking a string or a global selects its line. Clicking a function follows to it, and **back**
-returns.
+**⌘F** (**Edit > Find…**) opens **Find** over the code. It says which match it is on, *1 of 2*,
+marks that one amber and the others dim; **Enter** goes to the next, **Enter** with **Shift** and **↑** to
+the previous. It finds in this function; finding in the whole library is not there yet, and to find
+a function by name use the palette. **Esc** closes it.
 
 ## The token menu
 
-![A call's menu: Show the declaration, Follow it, Copy](img/token-menu.png)
+![A call's menu: Follow it, Keep its card open, Show every call to it, Cite this call, Copy](img/token-menu.png)
 
-Right-click a token, or select it and press Enter, to open its menu. The menu offers what can be
-done with that kind of token, each item with what it would do in small type:
+Right-click a token, or select it and press Enter, to open its menu. Its head says what it is of
+and, for what can be named, where a name given there goes: *a name here goes to the header*, or
+*a name here is for reading only*. A sentence says more of it. Its items are in fixed groups,
+**Name**, **Go**, **Use** and **Copy**, each with its key or a count on the right and what it does
+under it. A name proposed is the first item, on green, *proposed · Enter*: Enter takes it.
 
-- a **call**: Show the declaration (the call card), Follow it, Copy; a call of an internal
-  function also has Name… and its Takes ([An internal function](#an-internal-function));
-- an internal function's own name: Name… and its Takes;
-- a **local**: Rename or retype…, Name this value only (where the local merges several values),
-  Split… and Split here ([Split a local](#split-a-local)), Show every use, Copy;
-- an **argument of the function you are naming**: Accept its step's proposal, **Go to its step**
-  (F2), Show every use, Copy: its name and type are set in one place, [its step](steps.md);
-- a **global**: Name…, a **Take** for each name proposed for it ([Globals](globals.md)), Copy;
-- every token: **Copy line**, **Copy function**.
+- a **call**: Follow it, Keep its card open, Show every call to it (in this function), Cite this
+  call for the current step, Copy; a call of an internal function also has Name… and the names
+  proposed ([An internal function](#an-internal-function));
+- an internal function's own name: Name… and the names proposed;
+- a **local**: Rename or retype… (F2), Name only the value used here… (where the local merges
+  several values), Split… (Split it into its values…, [Split a local](#split-a-local)), Show every
+  use, Copy;
+- a **global**: Accept a name proposed for it, Name… (F2) ([Globals](globals.md)), Copy;
+- a **number** passed to a function of this library: Open this argument in
+  [Constants](constants.md), Copy the value; its head says its value in decimal;
+- every token: **Copy the line**, **Copy the function**.
 
-What an item would do is said in plain words: *for reading only* where its name stays in this
-image's annotations/ and never reaches a header, *goes to the header* where it does.
+![The menu of param_2, an argument of the function worked on: its step, never a write](img/argument-menu.png)
 
-The **Token** menu in the menu bar holds the same commands for the selected token. Esc, or a click
-anywhere outside, closes the menu.
+An **argument of the function you are naming** is named in one place, [its step](steps.md): its
+menu accepts its step's proposal, where it has one, or goes to its step (**Go to its step**, F2),
+and never writes on its own.
 
-Something a token's menu cannot do there, or an edit of it that is refused (a Take, Follow it on a
-call nothing leads to, **F2** on an exported function, which is named in its Steps), is said in
-a red box under the token, in plain words, with *nothing changed, nothing saved* where it was an
-edit. A click anywhere or Esc puts it away. An edit made is said in a strip above the C, with
+![The menu of a line: cite it for the current step, find it in the assembly, copy it](img/line-menu.png)
+
+Right-click a line away from its tokens, or a selection, for the **line's menu**: **Cite this line
+for the current step** opens the step's source form with the line taken as code you read (the
+address of the first instruction it prints), **Show it in the assembly**, and Copy. A line that
+prints no instruction (a declaration, a brace) cannot be cited and says so.
+
+An item the token cannot offer there is listed with why (Follow it on a call nothing leads to). In
+a library nothing measures the menu says *Naming is off in a read-only library* and offers reading
+only. The **Token** menu in the menu bar holds the same commands for the selected token. Esc, or a
+click anywhere outside, closes the menu.
+
+An edit of a token that is refused (a name accepted, **F2** on an exported function, which is named
+in its steps) is said in a red box under the token, in plain words, with *nothing changed, nothing
+saved*. A click anywhere or Esc puts it away. An edit made is said in a strip above the C, with
 **Undo** ([Saving](saving.md)).
 
 ## The cards
 
 ![The call card of sceTinyTakesBuffer, after a rest on the call](img/call-card.png)
 
-Rest the pointer on a call and its **call card** opens: the callee's library and NID, its
-declaration as it is named for the header, where that comes from (its hover holds the precise
-words), and a badge for how far it is: *declared*, *measured*, *not named yet: the decompiler's
-guess*, …. A click on
-the call follows it. Moving the pointer away closes the card.
+Rest the pointer on a call and its **card** opens: the callee's library and NID, its state on the
+right (*declared*, *declared by libc*, …), its declaration as it is named for the header, what it
+does, the arguments it is given **at this call**, and who says so. A click on the card follows the
+call. A function nothing names yet (`fn_ac0`) has a card of its own: *no name yet*, what is known
+of it (passed by its address, not exported), and that a name there is for reading only. Moving the
+pointer away closes the card.
 
-![TinyPair's type card: its fields, their offsets, types and sizes, and where the layout comes from](img/type-card.png)
+![TinyPair's type card: its fields at their offsets, and where the layout comes from](img/type-card.png)
 
-Rest the pointer on a type and its **type card** opens: a structure's fields in order, with offset,
-type and size, its size, and where its layout comes from (names/ for the header, annotations/ for
-reading only, or a FreeBSD header laid out by the pinned clang). Rest on a field after `.` or `->`
-and the card shows that field: its type, offset, size and structure. Each type on a card is a link
-to its own card. A type that nothing describes says so. A structure that goes to the header, or one
-of this image's for reading only, has **Edit structure**, which opens the
-[Structures](structures.md) workspace at it.
+Rest the pointer on a type and its **type card** opens: its library and size, whether it goes to
+the header or is for reading only, its fields at their offsets with the bytes no field names, and
+where its layout comes from (names/ for the header, annotations/ for reading only, or a FreeBSD
+header laid out by the pinned clang). Rest on a field after `.` or `->` and the card says that
+field: its type, offset and size. A field's type is a link to its own card. A type that nothing
+describes says so. A click on a structure's card opens the [Structures](structures.md) workspace at
+it.
 
 ## Follow and Back
 
-![After Follow it: sceTinyTakesMode, with back to pl1SObUN+Jg](img/followed.png)
+![After Follow it: sceTinyTakesMode's C, the banner, and the way back to pl1SObUN+Jg's step](img/followed.png)
 
-**Follow it**, or a click on a call, opens the callee's C and selects it in every view. The head
-of the code then shows **← back to** the function you came from, and the path you followed. **⌘[**
-(**Go > Back**) does the same.
+**Follow it**, or a click on a call's card, shows the callee's C. **Your step does not move**: the
+step card and the evidence stay on the function you are naming, and a banner says so, *You followed
+a call. Your open step is still name of pl1SObUN+Jg*, with **Back to my step**. Under it the
+function read is said, its library, its group and what is left of it, with **Work on this one
+instead**, which makes it the function you name. The head of the code shows **← Back** (**Go >
+Back**, ⌘[) and the way you followed. A call that lands in a library nothing measures shows a
+neutral dashed banner, *Read only*, and why: reading there is a normal thing to do.
 
 ## A function passed by its address
 
@@ -143,21 +171,30 @@ card's *reached by*, the call cards and the functions list.
 
 ## Rename or retype
 
-![Rename or retype on iVar1: its storage, its name, its type and the source](img/customize.png)
+![Rename or retype on iVar1: its name, its type and quick picks, the source](img/customize.png)
 
-**Rename or retype…** on a local opens its panel where the evidence was, beside the C and the
-result (the queue folds for it):
+**Rename or retype…** (F2) on a local opens its panel where the evidence was, beside the C and the
+result (the queue folds for it). It says what the local is (a register written at an address, a
+stack slot, how many lines use it), then:
 
-- the **storage** decomp measured;
 - the **name**;
-- the **type**, picked from the types the image knows, or **a new structure…** laid over the local;
-- the **source** of the choice, and **the C after** the change, tried before it is applied.
+- the **type**, typed (an array as `char [32]`) or one of the **quick picks**, or **a structure…**,
+  which makes a new structure of the image in place: its name and size, **Make it and use it**;
+- the **source** of the choice, *you: code you read, …*; **change** opens the one source form under
+  it.
 
-**Apply** writes the change for reading only (into annotations/, for this image). A change refused
-is said under the field it is about, and the panel stays open with what you typed. **Cancel**,
-**Esc** or its **✕** closes it, and the evidence comes back. Where the
-decompiler merged
-several values into one local, **Name this value only** names one of them and leaves the others.
+![A name typed: the code is the preview, the lines Apply would change marked green](img/local-preview.png)
+
+What you type is tried on the decompiler as you type, and **the code itself is the preview**: it
+shows the C as Apply would make it, the lines that would change marked green, and the panel counts
+them (*3 lines change*). Nothing is saved before Apply. A name or type refused is said under the
+field that caused it as you type, Apply waits and says why (*fix the name first*), and what you
+typed is kept, the code unchanged.
+
+**Apply** (Enter) writes the change for reading only (into annotations/, for this image), and the
+lines it changed stay marked. **Cancel** or **Esc** closes the panel, and the evidence comes back.
+Where the decompiler merged several values into one local, **Name only the value used here…** names
+one of them and leaves the others (its panel offers to name all of them at once in the split).
 **Show every use** marks every line of the function that uses the local.
 
 ## Split a local
@@ -167,7 +204,7 @@ several values into one local, **Name this value only** names one of them and le
 Decomp often keeps two variables of the source in one local: a register reused for a second value,
 or a stack slot reused for a second purpose. **Split…** in a local's menu (or in the command
 palette, on the local selected) opens its **split panel** in the evidence column's place;
-selecting or clicking a local opens nothing. **Esc** or its **✕** closes it. Everything in it is
+selecting or clicking a local opens nothing. **Cancel** or **Esc** closes it. Everything in it is
 read from the function's instructions, never from the C's text:
 
 - a local in a **register**: each **definition**, the address of the instruction writing it and
@@ -181,8 +218,10 @@ read from the function's instructions, never from the C's text:
   `sysctlnametomib`, as a buffer of 32 bytes to `snprintf`, written by `ioctl`'s `_IOR` size. The
   calls its address is passed to are listed.
 
-Give each definition or range a **name** and a **type**. Definitions given one name are one
-variable; ranges given names are the boundaries you approve. **Apply the split** writes all of it,
+Each definition is a group of its own, *Value 1*, *Value 2*, each range *First use*, *Second use*
+with its span, *type proposed* where its uses give one. Give each a **name** and a **type**.
+Definitions given one name are one variable; ranges given names are the boundaries you approve.
+The lines that print the local are marked green as what the split changes. **Apply the split** writes all of it,
 for reading only, in one edit, which one Undo takes back, and closes the panel.
 
 How the C follows:
@@ -195,17 +234,18 @@ How the C follows:
   the slot's, `size_t mib_len; /* asStack_48 from … to …: display only */`; the token's menu says
   it is display only. Every line keeps its instructions.
 
-**Split here** on a value opens the split panel at the definition it prints, its name field
-ready. On a stack slot whose address is taken it is refused, under the token, and says why: its
-ranges are named in the split panel, or a union type serves it.
+There is one **Split…**: it picks the right kind of split, a register's values or a slot's
+ranges. A stack slot whose address is taken says so in its panel: its ranges are named by the
+display, or a union type serves it.
 
 ## What the compiler inserted
 
 ![sceTinyCanary: the stack protector folded into one line](img/canary-folded.png)
 
-Code the compiler inserted, and that nobody wrote, is folded into one line. For example, a stack
-protector's canary: `▸ /* stack protector: canary at rbp-0x10 (compiler) */`. The calls and the
-return around it are kept. Click the line to show what it hides, and click again to fold it.
+Code the compiler inserted, and that nobody wrote, is folded into one line that says what it is and
+how many lines it folds, all of them in the code: `▸ the compiler's stack protector · 6 lines
+folded`. The calls and the return around it are kept. Click the line to show what it hides, and
+click again to fold it.
 
 ![View > Show compiler-inserted code: every fold open](img/canary-compiler.png)
 

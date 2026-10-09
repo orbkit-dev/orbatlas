@@ -135,6 +135,12 @@ enum Pick {
 }
 
 impl ConstantsView {
+    /// Show the argument `argument` (ATL-55.7: a number's Open this argument in Constants).
+    pub fn open_argument(&mut self, argument: (FunctionId, usize)) {
+        self.argument = Some(argument);
+        self.chosen = true;
+    }
+
     /// Show `set`: from a link elsewhere (an argument's values row).
     pub fn open(&mut self, sel: &mut Selection, set: &str) {
         sel.set = Some(set.into());

@@ -129,8 +129,45 @@ pub const SECTIONS: &[Section] = &[
         width: 1000.0,
         draw: queue,
     },
+    // ATL-55.7: the code view, its menus, cards and panels.
+    Section {
+        name: "code-view",
+        width: 560.0,
+        draw: code::code,
+    },
+    Section {
+        name: "code-panel",
+        width: 600.0,
+        draw: code::code_panel,
+    },
+    Section {
+        name: "token-menu",
+        width: 1300.0,
+        draw: code::menus,
+    },
+    Section {
+        name: "hover-card",
+        width: 1300.0,
+        draw: code::hover_cards,
+    },
+    Section {
+        name: "edit-panel-local",
+        width: 1150.0,
+        draw: code::local,
+    },
+    Section {
+        name: "edit-panel-global",
+        width: 1300.0,
+        draw: code::global,
+    },
+    Section {
+        name: "edit-panel-split",
+        width: 1150.0,
+        draw: code::split,
+    },
 ];
 
+mod code;
 mod steps;
 
 /// A section on the page: its heading, then the atom's states.
@@ -535,7 +572,6 @@ fn shell(ui: &mut Ui) -> Option<String> {
                             rail: "libSceTiny · 3 your move",
                             open,
                         }))
-                        .editing(editing)
                         .show(ui);
                     // Each column says what it is, drawn where the shell laid it out.
                     let c = out.columns;

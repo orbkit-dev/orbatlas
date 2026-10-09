@@ -7,14 +7,14 @@
 //! already, picked from them, its size and fields the structure's, the variable its own name, an
 //! array of a count of them. The accesses are listed folded, with their count.
 
-use egui::{Id, RichText, Ui};
+use egui::{Id, Ui};
 
 use atlas_api::{
     Atlas, Command, Edit, FormFor, FunctionId, GlobalProposal, Part, Refusal, Revision,
 };
 
 use super::customize::Outcome;
-use crate::components::{panel, SourceChoice};
+use crate::components::SourceChoice;
 use crate::theme::Theme;
 use crate::LineAt;
 
@@ -52,54 +52,20 @@ pub struct GlobalDialog {
     /// Edit the structure clicked (ATL-42): the structure laid here, which the Structures view
     /// opens at.
     pub edit_structure: Option<String>,
+    /// Where the structure starts and ends asked to be changed: its fields shown.
+    pub range_open: bool,
+    /// Every measured access shown.
+    pub accesses_open: bool,
 }
+
+/// The keys of the Take links, one per name proposed.
+const TAKE_KEYS: &[&str] = &["take:0", "take:1", "take:2", "take:3", "take:4", "take:5"];
 
 /// The dialog's title (section 3: Name it is Name…).
 pub const NAME_TITLE: &str = "Name…";
 
 /// The words of the dialog's button that opens the Structures view at the structure laid there.
 pub const EDIT_THE_STRUCTURE: &str = "Edit the structure";
-
-fn field(ui: &mut Ui, label: &str, text: &mut String, salt: &str) -> egui::Response {
-    let r = ui.add(
-        egui::TextEdit::singleline(text)
-            .desired_width(f32::INFINITY)
-            .id_salt(salt),
-    );
-    let l = label.to_string();
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &l));
-    r
-}
-
-fn refused(ui: &mut Ui, t: &Theme, r: &Option<Refusal>, of: Option<&str>) {
-    let Some(r) = r else { return };
-    let why = match r {
-        Refusal::Refused { field, why } if field.as_deref() == of => why.clone(),
-        Refusal::Refused { field: Some(f), .. }
-            if of.is_none()
-                && ![
-                    "name",
-                    "type",
-                    "structure",
-                    "field",
-                    "range",
-                    "variable",
-                    "at",
-                ]
-                .contains(&f.as_str()) =>
-        {
-            crate::words::refusal(r)
-        }
-        Refusal::Refused { .. } => return,
-        other if of.is_none() => crate::words::refusal(other),
-        _ => return,
-    };
-    let _ = t;
-    crate::blocks::Refused::new(&crate::words::plain(&why))
-        .precise(&crate::words::precise(&why))
-        .note(crate::words::NOTHING_CHANGED)
-        .show(ui);
-}
 
 fn run(atlas: &mut dyn Atlas, against: Revision, edit: Edit) -> Result<String, Refusal> {
     atlas.command(Command { against, edit }).map(|a| a.message)
@@ -176,6 +142,8 @@ impl GlobalDialog {
             against,
             refusal: None,
             edit_structure: None,
+            range_open: false,
+            accesses_open: false,
         }
     }
 
@@ -215,319 +183,394 @@ impl GlobalDialog {
         Ok((start, size))
     }
 
+    /// The panel (board `Global`, ATL-55.7): what the datum is, its fields by that answer, what
+    /// is proposed and measured, the source, Apply.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
         line: Option<&LineAt>,
+        changes: Option<&str>,
     ) -> Outcome {
+        use crate::atoms::Refusal as FieldRefusal;
+        use crate::blocks::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
         let p = self.proposal.clone();
-        let about = match &p.object {
-            Some(_) => format!("{:#x} · goes to the header, by its NID", p.address),
-            None => format!("{:#x} · for reading only", p.address),
+        let width = self.width();
+        let (title, destination, about) = match &p.object {
+            Some(o) => {
+                let size = o.size.map_or_else(
+                    || "Its size is not given".to_string(),
+                    |s| format!("{s} bytes"),
+                );
+                let how = if o.imported {
+                    "that this library takes from another, by its NID"
+                } else {
+                    "that this library exports, so other libraries can see them"
+                };
+                (
+                    format!("Name the object at {:#x}", p.address),
+                    crate::theme::Destination::Header,
+                    format!("{size} {how}. Its NID is {}.", o.nid),
+                )
+            }
+            None => {
+                let named = p.variable.is_some() || p.structure.is_some();
+                (
+                    format!("Name the global at {:#x}", p.address),
+                    crate::theme::Destination::Reading,
+                    format!(
+                        "{width} bytes of this library's own memory.{}",
+                        if named {
+                            ""
+                        } else {
+                            " No name covers them yet."
+                        }
+                    ),
+                )
+            }
         };
-        let r = panel(ui, t, Id::new("global-name-it"), NAME_TITLE, &about, |ui| {
-            if let Some(o) = &p.object {
-                let size = o
-                    .size
-                    .map_or_else(|| "no size given".into(), |s| format!("{s} bytes"));
-                ui.label(
-                    RichText::new(format!("{} · {size}", crate::words::plain(&o.from)))
-                        .size(t.small)
-                        .color(t.soft),
-                );
-                if !o.person {
-                    ui.label(
-                        RichText::new(format!(
-                            "named {} now; a name typed here wins over it",
-                            o.name
-                        ))
-                        .size(t.small)
-                        .color(t.dim),
-                    );
-                }
+        let refused = |field: &str| -> Option<String> {
+            match &self.refusal {
+                Some(Refusal::Refused {
+                    field: Some(f),
+                    why,
+                }) if f == field => Some(crate::words::plain(why)),
+                _ => None,
             }
-            // ATL-29: the names what the code does with it proposes, each taken in one edit.
-            if !p.names.is_empty() {
-                if let Some(out) = self.names_ui(ui, t, atlas) {
-                    return out;
-                }
-                ui.separator();
+        };
+        let general = match &self.refusal {
+            Some(Refusal::Refused { field: Some(f), .. })
+                if [
+                    "name",
+                    "type",
+                    "structure",
+                    "field",
+                    "range",
+                    "variable",
+                    "at",
+                    "source",
+                ]
+                .contains(&f.as_str()) =>
+            {
+                None
             }
-            // ATL-42: a structure laid here is edited whole in the Structures view.
-            if let Some(s) = &p.structure {
-                let mut edit = false;
-                ui.horizontal_wrapped(|ui| {
-                    edit = ui
-                        .button(EDIT_THE_STRUCTURE)
-                        .on_hover_text("its fields, its gaps and what they propose")
-                        .clicked();
-                    ui.label(
-                        RichText::new(format!(
-                            "{s}: every field, gap and instance, in Structures · this \
-                                 image's"
-                        ))
-                        .size(t.small)
-                        .color(t.dim),
-                    );
-                });
-                if edit {
-                    self.edit_structure = Some(s.clone());
-                    return Outcome::Close;
-                }
-            }
-            ui.label(RichText::new("What is it?").color(t.muted));
-            let width = self.width();
-            ui.horizontal_wrapped(|ui| {
-                let v = ui.radio(self.kind == Kind::Variable, "a single variable");
-                if v.clicked() {
-                    self.kind = Kind::Variable;
-                }
-                ui.label(
-                    RichText::new(format!("{width} bytes at {:#x}", p.address))
-                        .size(t.small)
-                        .color(t.dim),
-                );
-            });
-            ui.add_enabled_ui(self.may_be_field(), |ui| {
-                let f = ui.radio(self.kind == Kind::Field, "a field of a structure");
-                if f.clicked() {
-                    self.kind = Kind::Field;
-                }
-            });
-            // ATL-40: an instance of a structure the file has, where it has one.
-            let any = !p.structures.is_empty() && p.instance.is_none();
-            ui.add_enabled_ui(self.may_be_field() && any, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let i = ui.radio(
-                        self.kind == Kind::Instance,
-                        "an instance of an existing structure",
-                    );
-                    if i.clicked() {
-                        self.kind = Kind::Instance;
-                    }
-                    if !any {
-                        ui.label(
-                            RichText::new(if p.instance.is_some() {
-                                "one is laid here"
-                            } else {
-                                "nothing for reading has a structure yet"
-                            })
-                            .size(t.small)
-                            .color(t.dim),
-                        );
-                    }
-                });
-            });
-            ui.separator();
-            match self.kind {
-                Kind::Variable => self.variable_ui(ui, t),
-                Kind::Field => self.field_ui(ui, t),
-                Kind::Instance => self.instance_ui(ui, t),
-            }
-            let label = match p.access_count {
-                1 => "1 measured access".to_string(),
-                n => format!("{n} measured accesses"),
-            };
-            egui::CollapsingHeader::new(RichText::new(label).size(t.small).color(t.dim))
-                .id_salt("global-accesses")
-                .default_open(false)
-                .show(ui, |ui| {
-                    for a in &p.accesses {
-                        ui.label(
-                            RichText::new(access_line(a))
-                                .font(t.mono(t.small))
-                                .color(t.muted),
-                        );
-                    }
-                    if p.access_count > p.accesses.len() {
-                        ui.label(
-                            RichText::new(format!(
-                                "and {} more",
-                                p.access_count - p.accesses.len()
-                            ))
-                            .size(t.small)
-                            .color(t.dim),
-                        );
-                    }
-                });
-            self.source.ui(ui, t, atlas, self.refusal.as_ref(), line);
-            refused(ui, t, &self.refusal, None);
-            let mut out = Outcome::Open;
-            ui.horizontal_wrapped(|ui| {
-                let apply =
-                    egui::Button::new(RichText::new("Apply").color(t.bg).strong()).fill(t.green);
-                if ui.add(apply).clicked() {
-                    out = self.apply(atlas);
-                }
-                if ui.button("Cancel").clicked() {
-                    out = Outcome::Close;
-                }
-            });
-            out
-        });
-        if r.should_close {
-            Outcome::Close
+            Some(r) => Some(crate::words::refusal(r)),
+            None => None,
+        };
+        let r_name = refused("name");
+        let r_type = refused("type");
+        let r_structure = refused("structure");
+        let r_field = refused("field");
+        let r_range = refused("range");
+        let r_variable = refused("variable");
+        let r_at = refused("at");
+        fn fr(r: &Option<String>) -> Option<FieldRefusal<'_>> {
+            r.as_deref().map(|text| FieldRefusal { text, fixes: &[] })
+        }
+        let any = !p.structures.is_empty() && p.instance.is_none();
+        let kinds = [Kind::Variable, Kind::Field, Kind::Instance];
+        let field_why = (!self.may_be_field()).then_some("an import lies in another library");
+        let instance_why = if !self.may_be_field() {
+            Some("an import lies in another library")
+        } else if p.instance.is_some() {
+            Some("one is laid here")
+        } else if !any {
+            Some("nothing for reading has a structure yet")
         } else {
-            r.inner
-        }
-    }
-
-    /// The names proposed, each with its fact and a Take that makes its one edit; the outcome
-    /// of a Take clicked.
-    fn names_ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &mut dyn Atlas) -> Option<Outcome> {
-        ui.label(RichText::new("Proposed from what the code does").color(t.muted));
-        let mut taken = None;
-        for n in &self.proposal.names {
-            ui.horizontal_top(|ui| {
-                let label = format!("Take {}", n.name);
-                let b = ui.add(egui::Button::new(RichText::new(&label).color(t.bright)));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-                if b.clicked() {
-                    taken = Some(n.edit.clone());
-                }
-                ui.vertical(|ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(crate::words::plain(&n.fact))
-                                .size(t.small)
-                                .color(t.soft),
-                        )
-                        .wrap(),
-                    );
-                    ui.label(RichText::new(writes(&n.edit)).size(t.small).color(t.dim));
-                });
+            None
+        };
+        let mut parts: Vec<PanelPart<'_>> = Vec::new();
+        if p.object.is_none() {
+            parts.push(PanelPart::Choice {
+                key: "kind",
+                title: "What is it?",
+                options: vec![
+                    ("A variable of its own", None),
+                    ("A field of a structure", field_why),
+                    ("One of several alike", instance_why),
+                ],
+                chosen: kinds.iter().position(|k| *k == self.kind).unwrap_or(0),
             });
         }
-        let edit = taken?;
-        Some(match run(atlas, self.against, edit) {
-            Ok(m) => Outcome::Applied(m),
-            Err(r) => {
-                if let Refusal::Stale { now } = r {
-                    self.against = now;
-                }
-                self.refusal = Some(r);
-                Outcome::Open
-            }
-        })
-    }
-
-    fn variable_ui(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("name").color(t.muted));
-            field(ui, "name", &mut self.name, "global-variable-name");
-        });
-        refused(ui, t, &self.refusal, Some("name"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("type").color(t.muted));
-            field(ui, "type", &mut self.ty, "global-variable-type");
-        });
-        refused(ui, t, &self.refusal, Some("type"));
-    }
-
-    fn field_ui(&mut self, ui: &mut Ui, t: &Theme) {
-        let p = &self.proposal;
-        let said = match (&p.structure, p.candidate) {
-            (Some(s), _) => format!("the structure {s} a person laid there"),
-            (None, Some(_)) => "inferred from the accesses around it (the candidate range): \
-                                a proposal, change it as you read it"
-                .to_string(),
-            (None, None) => "the address alone: no candidate range holds it".to_string(),
-        };
-        ui.label(RichText::new(said).size(t.small).color(t.soft));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("range from").color(t.muted));
-            ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut self.start))
-                .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "start")
-                });
-            ui.label(RichText::new("bytes").color(t.muted));
-            ui.add_sized([60.0, 18.0], egui::TextEdit::singleline(&mut self.size))
-                .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "size")
-                });
-        });
-        refused(ui, t, &self.refusal, Some("range"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("structure").color(t.muted));
-            field(
-                ui,
-                "structure",
-                &mut self.structure,
-                "global-structure-name",
-            );
-        });
-        refused(ui, t, &self.refusal, Some("structure"));
-        // ATL-40: the variable's own name; empty, it is named as its structure.
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("variable").color(t.muted));
-            field(ui, "variable", &mut self.variable, "global-variable-of");
-        });
-        refused(ui, t, &self.refusal, Some("variable"));
+        // ATL-29: what the code does with it proposes, each taken in one edit.
+        let takes: Vec<String> = p.names.iter().map(|n| format!("Take {}", n.name)).collect();
+        let facts: Vec<String> = p
+            .names
+            .iter()
+            .map(|n| crate::words::plain(&n.fact))
+            .collect();
+        let candidate = p
+            .candidate
+            .map(|(a, b)| format!("{a:#x} to {:#x}", b.saturating_sub(1)));
         let field_line = match self.offset() {
             Ok((start, _)) => format!(
-                "field +{} = {:#x} ({} bytes)",
+                "This field is at +{:#x} and is {} bytes.",
                 if start == p.start {
                     p.offset
                 } else {
                     p.address - start
                 },
-                p.address,
-                self.width()
+                width
             ),
-            Err(_) => format!("field at {:#x} ({} bytes)", p.address, self.width()),
+            Err(_) => format!("This field is at {:#x} and is {width} bytes.", p.address),
         };
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(field_line).color(t.muted));
-            field(ui, "field", &mut self.field, "global-field-name");
-        });
-        refused(ui, t, &self.refusal, Some("field"));
-    }
-
-    /// ATL-40: the structure picked from the file's, where the instance begins, how many, and the
-    /// variable's own name.
-    fn instance_ui(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.label(
-            RichText::new("its size and fields are the structure's; the variable has its own name")
-                .size(t.small)
-                .color(t.soft),
-        );
-        ui.label(RichText::new("structure").color(t.muted));
-        ui.horizontal_wrapped(|ui| {
-            for s in &self.proposal.structures {
-                let label = format!("{} · {} bytes, {} field(s)", s.name, s.size, s.fields);
-                let r = ui.selectable_label(self.of == s.name, &label);
-                r.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::RadioButton,
-                        true,
-                        self.of == s.name,
-                        &label,
-                    )
-                });
-                if r.clicked() {
-                    self.of = s.name.clone();
+        let said = match (&p.structure, p.candidate) {
+            (Some(s), _) => format!("{s} is laid there by you."),
+            (None, Some(_)) => String::new(),
+            (None, None) => "No measured range holds it: the address alone.".to_string(),
+        };
+        let structure_rows: Vec<(String, String)> = p
+            .structures
+            .iter()
+            .map(|s| {
+                (
+                    s.name.clone(),
+                    format!("{} bytes, {} fields", s.size, s.fields),
+                )
+            })
+            .collect();
+        let count_note = "more than 1 makes an array";
+        // ATL-29: what the code does with it proposes, whatever it is: each taken in one edit.
+        if let Some(n) = p.names.first() {
+            parts.push(PanelPart::Proposal {
+                name: &n.name,
+                why: &facts[0],
+            });
+        }
+        for (k, label) in takes.iter().enumerate() {
+            parts.push(PanelPart::Link {
+                key: TAKE_KEYS[k.min(TAKE_KEYS.len() - 1)],
+                text: label,
+            });
+        }
+        match self.kind {
+            Kind::Variable => {
+                parts.push(PanelPart::Field(
+                    PanelField::new("name", "name", &self.name)
+                        .current(true)
+                        .refusal(fr(&r_name)),
+                ));
+                parts.push(PanelPart::Field(
+                    PanelField::new("type", "type", &self.ty).refusal(fr(&r_type)),
+                ));
+            }
+            Kind::Field => {
+                if let Some(c) = &candidate {
+                    parts.push(PanelPart::Proposal {
+                        name: c,
+                        why: "the accesses around it look like one structure",
+                    });
+                }
+                if !said.is_empty() {
+                    parts.push(PanelPart::Text(&said));
+                }
+                parts.push(PanelPart::Field(
+                    PanelField::new("structure", "structure", &self.structure)
+                        .refusal(fr(&r_structure)),
+                ));
+                parts.push(PanelPart::Field(
+                    PanelField::new("variable", "variable", &self.variable)
+                        .refusal(fr(&r_variable)),
+                ));
+                parts.push(PanelPart::Field(
+                    PanelField::new("field", "this field", &self.field)
+                        .current(true)
+                        .accessible("field")
+                        .refusal(fr(&r_field)),
+                ));
+                parts.push(PanelPart::Text(&field_line));
+                if self.range_open || r_range.is_some() {
+                    parts.push(PanelPart::Field(
+                        PanelField::new("start", "starts", &self.start)
+                            .accessible("start")
+                            .refusal(fr(&r_range)),
+                    ));
+                    parts.push(PanelPart::Field(
+                        PanelField::new("size", "bytes", &self.size)
+                            .accessible("size")
+                            .width(96.0),
+                    ));
+                } else {
+                    parts.push(PanelPart::Link {
+                        key: "range",
+                        text: "change where the structure starts or ends",
+                    });
                 }
             }
-        });
-        refused(ui, t, &self.refusal, Some("structure"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("at").color(t.muted));
-            ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut self.at))
-                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "at"));
-            ui.label(RichText::new("count").color(t.muted));
-            ui.add_sized([60.0, 18.0], egui::TextEdit::singleline(&mut self.count))
-                .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "count")
+            Kind::Instance => {
+                parts.push(PanelPart::Options {
+                    key: "of",
+                    title: "It is a",
+                    options: structure_rows
+                        .iter()
+                        .map(|(a, b)| (a.as_str(), b.as_str()))
+                        .collect(),
+                    chosen: p.structures.iter().position(|s| s.name == self.of),
+                    more: None,
                 });
-        });
-        refused(ui, t, &self.refusal, Some("at"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("name").color(t.muted));
-            field(ui, "name", &mut self.name, "global-instance-name");
-        });
-        refused(ui, t, &self.refusal, Some("name"));
+                parts.push(PanelPart::Field(
+                    PanelField::new("name", "name", &self.name)
+                        .current(true)
+                        .refusal(fr(&r_name)),
+                ));
+                parts.push(PanelPart::Field(
+                    PanelField::new("count", "count", &self.count)
+                        .width(96.0)
+                        .note(count_note)
+                        .refusal(fr(&r_at)),
+                ));
+                parts.push(PanelPart::Text(
+                    "Its size and fields come from the structure. Only the variable gets a name.",
+                ));
+            }
+        }
+        // ATL-42: a structure laid here is edited whole in Structures.
+        if p.structure.is_some() {
+            parts.push(PanelPart::Link {
+                key: "edit",
+                text: EDIT_THE_STRUCTURE,
+            });
+        }
+        let measured = match p.accesses.first() {
+            Some(a) => {
+                let mut m = format!(
+                    "{} {} of {} bytes, in {} at {:#x}",
+                    p.access_count,
+                    if p.access_count == 1 {
+                        "access"
+                    } else {
+                        "accesses"
+                    },
+                    a.width.unwrap_or(width),
+                    a.function,
+                    a.at
+                );
+                if let Some(role) = &a.role {
+                    m.push_str(&format!(" ({role})"));
+                }
+                m
+            }
+            None => format!("{} measured accesses", p.access_count),
+        };
+        parts.push(PanelPart::Measured(&measured));
+        // Every access measured, on demand.
+        let accesses_link = format!(
+            "{} every measured access ({})",
+            if self.accesses_open { "▾" } else { "▸" },
+            p.access_count
+        );
+        let lines: Vec<String> = p.accesses.iter().map(access_line).collect();
+        let more = (p.access_count > p.accesses.len())
+            .then(|| format!("and {} more", p.access_count - p.accesses.len()));
+        if p.access_count > 1 {
+            parts.push(PanelPart::Link {
+                key: "accesses",
+                text: &accesses_link,
+            });
+            if self.accesses_open {
+                for l in &lines {
+                    parts.push(PanelPart::Text(l));
+                }
+                if let Some(m) = &more {
+                    parts.push(PanelPart::Text(m));
+                }
+            }
+        }
+        if let Some(g) = &general {
+            parts.push(PanelPart::Refused(g));
+        }
+        let (kind, text, open) = crate::components::source_words(&self.source);
+        let required = self.source.offered.is_none();
+        let note = if required && destination == crate::theme::Destination::Header {
+            Some("Because this reaches the header, there is no default source. Pick one before Apply.")
+        } else {
+            None
+        };
+        if let Some(n) = note {
+            parts.push(PanelPart::Text(n));
+        }
+        let why_not = (required && self.source.source().is_err()).then_some("needs a source");
+        let refusal = self.refusal.clone();
+        let source = &mut self.source;
+        let action = EditPanel::new(Id::new(("global-name-it", p.address)), &title, destination)
+            .about(Some(&about))
+            .parts(parts)
+            .source(Some(SourceRow {
+                kind,
+                text: &text,
+                required,
+                open,
+            }))
+            .apply("Apply", why_not)
+            .changed(changes)
+            .show_with(ui, |ui| {
+                if let Some(f) = &mut source.form {
+                    f.ui(ui, t, atlas, refusal.as_ref(), line);
+                }
+            });
+        match action {
+            Some(PanelAction::Edited(k, text)) => {
+                match k.as_str() {
+                    "name" => self.name = text,
+                    "type" => self.ty = text,
+                    "structure" => self.structure = text,
+                    "variable" => self.variable = text,
+                    "field" => self.field = text,
+                    "start" => self.start = text,
+                    "size" => self.size = text,
+                    "count" => self.count = text,
+                    _ => {}
+                }
+                self.refusal = None;
+                Outcome::Open
+            }
+            Some(PanelAction::Picked(k, i)) if k == "kind" => {
+                self.kind = kinds[i.min(2)];
+                Outcome::Open
+            }
+            Some(PanelAction::Picked(k, i)) if k == "of" => {
+                if let Some(s) = p.structures.get(i) {
+                    self.of = s.name.clone();
+                }
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "accesses" => {
+                self.accesses_open = !self.accesses_open;
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "range" => {
+                self.range_open = true;
+                Outcome::Open
+            }
+            Some(PanelAction::Link(k)) if k == "edit" => {
+                self.edit_structure = p.structure.clone();
+                Outcome::Close
+            }
+            Some(PanelAction::Link(k)) => {
+                let i = TAKE_KEYS.iter().position(|x| *x == k).unwrap_or(0);
+                match p.names.get(i) {
+                    Some(n) => match run(atlas, self.against, n.edit.clone()) {
+                        Ok(m) => Outcome::Applied(m),
+                        Err(r) => {
+                            if let Refusal::Stale { now } = r {
+                                self.against = now;
+                            }
+                            self.refusal = Some(r);
+                            Outcome::Open
+                        }
+                    },
+                    None => Outcome::Open,
+                }
+            }
+            Some(PanelAction::ChangeSource) => {
+                self.source.toggle();
+                Outcome::Open
+            }
+            Some(PanelAction::Apply) if why_not.is_none() => self.apply(atlas),
+            Some(PanelAction::Cancel) => Outcome::Close,
+            _ => Outcome::Open,
+        }
     }
 
     fn apply(&mut self, atlas: &mut dyn Atlas) -> Outcome {
@@ -711,37 +754,6 @@ impl GlobalDialog {
             }
         }
         Ok(out)
-    }
-}
-
-/// What taking a proposed name writes, in words (ATL-29).
-fn writes(edit: &Edit) -> String {
-    match edit {
-        Edit::GlobalScalar { at, size, .. } => {
-            format!("takes it as a single variable, {size} bytes at {at:#x}, for reading only")
-        }
-        Edit::GlobalField { at, offset, .. } => {
-            format!("takes it as the field +{offset} of the structure at {at:#x}")
-        }
-        Edit::Global { at, size, .. } => format!(
-            "takes it as a structure over [{at:#x}, {:#x}), for reading only",
-            at + size
-        ),
-        Edit::Object { nid, .. } => format!("takes it for the header, by its NID {nid}"),
-        Edit::GlobalInstance {
-            at,
-            structure,
-            count,
-            ..
-        } => {
-            let array = if *count > 1 {
-                format!("an array of {count} of {structure}")
-            } else {
-                format!("an instance of {structure}")
-            };
-            format!("takes it as {array} at {at:#x}, for reading only")
-        }
-        _ => String::new(),
     }
 }
 

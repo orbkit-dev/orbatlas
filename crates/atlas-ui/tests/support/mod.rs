@@ -129,12 +129,14 @@ pub fn value_of(h: &Harness<'_, AtlasUi>, label: &str) -> Option<String> {
         .and_then(|n| n.value())
 }
 
+/// A right click on the first node labelled `label`, and the frames its menu takes to settle:
+/// a menu's first frame sizes it, unseen, and the next places it where it fits (ATL-55.7).
 pub fn right_click(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_label(label)
         .next()
         .unwrap_or_else(|| panic!("no {label:?} drawn"))
         .click_secondary();
-    h.run_steps(2);
+    h.run_steps(5);
 }
 
 /// A press and release of the primary button at `pos`.
@@ -241,4 +243,13 @@ pub fn input<'h>(h: &'h Harness<'_, AtlasUi>, label: &'h str) -> egui_kittest::N
             .unwrap_or_else(|| panic!("no box {label:?} in the panel")),
         None => h.get_by_role_and_label(egui::accesskit::Role::TextInput, label),
     }
+}
+
+/// Whether a row is drawn whose description (a menu item's detail, ATL-55.7) holds `text`.
+pub fn described(h: &Harness<'_, AtlasUi>, text: &str) -> bool {
+    h.query_all(
+        egui_kittest::kittest::by().predicate(move |n| n.value().is_some_and(|p| p.contains(text))),
+    )
+    .next()
+    .is_some()
 }

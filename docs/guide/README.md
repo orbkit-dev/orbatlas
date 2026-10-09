@@ -18,8 +18,8 @@ binaries. Your own project looks the same, with your libraries in it.
 2. [The project](project.md): what is open, the store, the libraries and their progress, the sets.
 3. [The functions list](functions.md): one library's functions, grouped by how far each is.
 4. [The steps](steps.md): what is left to decide for a function, Take and Fill in.
-5. [The code](code.md): the C and the assembly, the token menu, the cards, Follow and Back, the
-   folds, the summary card.
+5. [The code](code.md): the C and the assembly, what the step bears on, Find, the token menu, the
+   cards, Follow and Back, the panels that name, the folds.
 6. [The evidence](evidence.md): what a step, a token or a prototype rests on.
 7. [The manual and FreeBSD's page](manual.md).
 8. [The header and the live preview](header.md).

@@ -106,7 +106,7 @@ fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
     click(&mut h, "Assembly");
     assert_eq!(h.state().code.view, View::Listing);
     let (at, span) = listed_line(&h);
-    click(&mut h, &span);
+    click(&mut h, span.trim());
     assert_eq!(
         h.state().sel.line.as_ref().and_then(|l| l.address),
         Some(at)
@@ -120,35 +120,72 @@ fn code_i_read_takes_the_address_of_the_line_selected_in_the_listing() {
     shot(&mut h, "source-take-line");
 }
 
+/// ATL-55.7: a line of the C carries the address of the first instruction it prints, which Code
+/// I read takes; the control: a line that prints none (a declaration) carries none, and the
+/// button says so.
 #[test]
-fn control_a_line_of_the_c_carries_no_address_to_take() {
-    let mut h = harness();
-    doc_reading(&mut h);
-    // A local of the C selected: its line is selected, and carries no address.
+fn a_line_of_the_c_carries_its_first_address_and_a_declaration_none() {
     let c = {
+        let h = harness();
         let app = h.state();
         app.atlas
             .function_c(app.atlas.revision(), &rename())
             .expect("the C")
     };
-    let local = c
-        .lines
-        .iter()
-        .flat_map(|l| &l.tokens)
-        .find(|t| t.subject.is_some() && !t.text.trim().is_empty())
-        .map(|t| t.text.clone())
-        .expect("a token of the C about something");
-    h.query_all_by_label(&local)
-        .last()
+    // A token about something on a line of the kind asked, where its text is first drawn.
+    let pick = |printing: bool| {
+        let first_line = |text: &str| {
+            c.lines
+                .iter()
+                .position(|l| l.tokens.iter().any(|t| t.text.trim() == text))
+        };
+        c.lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.addresses.is_empty() != printing)
+            .flat_map(|(i, l)| l.tokens.iter().map(move |t| (i, l, t)))
+            .find(|(i, _, t)| {
+                t.subject.is_some()
+                    && !t.text.trim().is_empty()
+                    && first_line(t.text.trim()) == Some(*i)
+            })
+            .map(|(_, l, t)| (l.addresses.first().copied(), t.text.trim().to_string()))
+            .expect("a token of such a line")
+    };
+    let (first, token) = pick(true);
+    let first = first.expect("an address");
+    let mut h = harness();
+    doc_reading(&mut h);
+    h.query_all_by_label(token.trim())
+        .next()
+        .expect("the token drawn")
+        .click();
+    h.run_steps(3);
+    let line = h.state().sel.line.clone().expect("a line selected");
+    assert_eq!((line.view, line.address), (View::C, Some(first)));
+    assert!(
+        take_enabled(&h),
+        "a line of the C leaves the button disabled"
+    );
+    button(&mut h, TAKE_LINE);
+    assert_eq!(address(&h), Some(format!("{first:#x}")));
+
+    // The control: a declaration prints no instruction.
+    let (none, token) = pick(false);
+    assert_eq!(none, None);
+    let mut h = harness();
+    doc_reading(&mut h);
+    h.query_all_by_label(token.trim())
+        .next()
         .expect("the token drawn")
         .click();
     h.run_steps(3);
     let line = h.state().sel.line.clone().expect("a line selected");
     assert_eq!((line.view, line.address), (View::C, None));
-    assert!(!take_enabled(&h), "a line of the C enables the button");
+    assert!(!take_enabled(&h), "a declaration enables the button");
     assert!(has(
         &h,
-        "a line of the C carries no address: select it in the listing"
+        "this line of the C prints no instruction: select one that does, or its line in the listing"
     ));
     let before = address(&h);
     button(&mut h, TAKE_LINE);

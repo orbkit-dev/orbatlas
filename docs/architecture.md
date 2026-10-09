@@ -108,9 +108,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   command palette, which lists every command with its key, if it has one. The key map is data
   and can be changed.
 - **Components, one each:** `Chip` (a source), `Badge` (a state), `Card`, `StepList`,
-  `SourceForm`, `CodeLine` / `Token`, `CallCard`, `TokenMenu`, `Dialog`, `FieldTable` (ATL-42: a
-  structure's fields and gaps, edited in place, by its kind's rules). They are drawn from a
-  `Theme` of tokens (colours, radii, spacing, fonts), the canvas designs' tokens.
+  `SourceForm`, `Dialog`, `FieldTable` (ATL-42: a structure's fields and gaps, edited in place, by
+  its kind's rules). They are drawn from a `Theme` of tokens (colours, radii, spacing, fonts), the
+  canvas designs' tokens. The code's tokens, menus and cards are blocks since ATL-55.7 (below).
 - **The redesign's atoms** (docs/ui/redesign.md, ATL-55.2) replace them stage by stage: modules
   of atlas-ui, `theme::tokens` (the boards' colours, spacing and text, the two destinations, the
   three source kinds) and `atoms` (Tag, Badge, KeyHint and HintRow, DiffLine, Button, Field with
@@ -135,7 +135,19 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   Functions, Structures, Constants and Module state draw their lists with it. What is left is
   `ListRow::left`, a function's steps not done by kind and position, made by the steps' own path
   (`steps::left`, which reads only their states) once per revision of a library's marks, and
-  worded by `words::left`. The old `Theme` the views still draw from is made from the tokens
+  worded by `words::left`. ATL-55.7's: `CodeView` (the code line by line, a `LayoutJob` per line
+  kept until its tokens or their looks change, only the rows in view drawn, its lines marked:
+  the current step's places, what the last edit changed, what a pending edit will change, a
+  selection; folds that say how many lines they fold; Find; a brace's other end) returns what the
+  pointer did, and `views::code` turns it into `CodeAction`s and applies them: the block acts on
+  nothing. `TokenMenu` (fixed groups Name, Go, Use, Copy; the destination's badge; an item it
+  cannot offer listed with why), `HoverCard` (a call, a function with no name yet, a type) and
+  `EditPanel` (Rename or retype, Name the global, Split, Name one value: fields with their
+  refusals, a proposal, quick picks, the source as one line, how many lines change) are the code
+  view's. A call followed shows the callee's code under a banner while the step and the evidence
+  stay on the function worked on (`CodeView::followed`). A local's pending name and type are
+  `Atlas::trial`'d as they are typed and the code is their preview; a line is cited for the step by
+  the address of its first instruction (`CodeLine::addresses`). The old `Theme` the views still draw from is made from the tokens
   (`Theme::of`), so every view on a stage's screen draws the boards' colours and text sizes.
 - **Words** (ATL-55.3, `atlas_ui::words`): the vocabulary of docs/ui/redesign.md section 3 in one
   place. atlas-api carries ids (a list group, a step's kind and position, what a declaration rests

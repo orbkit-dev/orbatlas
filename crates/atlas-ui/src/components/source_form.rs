@@ -205,7 +205,7 @@ impl SourceFormState {
             None => return Err("no line is selected in the code view".into()),
             Some(LineAt { address: None, .. }) => {
                 return Err(
-                    "a line of the C carries no address: select the line in the listing".into(),
+                    "this line of the C prints no instruction: select one that does, or its line in the listing".into(),
                 )
             }
             Some(LineAt {
@@ -509,7 +509,7 @@ impl SourceFormState {
                             let why = match line {
                                 None => Some("no line is selected in the code view"),
                                 Some(LineAt { address: None, .. }) => Some(
-                                    "a line of the C carries no address: select it in the listing",
+                                    "this line of the C prints no instruction: select one that does, or its line in the listing",
                                 ),
                                 Some(_) => None,
                             };
@@ -638,6 +638,22 @@ impl SourceChoice {
         }
     }
 
+    /// The source form opened under the line, or closed back to it ("change", "keep this line").
+    pub fn toggle(&mut self) {
+        match (&self.form, &self.offered) {
+            (Some(_), Some(_)) => self.form = None,
+            (None, Some(offered)) => {
+                let mut f = SourceFormState::new(self.of.clone());
+                f.prefer(source_kind(&offered.pick));
+                self.form = Some(f);
+            }
+            (_, None) => {
+                self.form
+                    .get_or_insert_with(|| SourceFormState::new(self.of.clone()));
+            }
+        }
+    }
+
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -669,6 +685,36 @@ impl SourceChoice {
         if let Some(f) = &mut self.form {
             f.ui(ui, t, atlas, refusal, line);
         }
+    }
+}
+
+/// The source line of an edit panel (ATL-55.7): who says so, what it says, and whether the form
+/// is open under it; no kind where none is offered and one is required.
+pub fn source_words(c: &SourceChoice) -> (Option<crate::theme::SourceKind>, String, bool) {
+    match &c.offered {
+        Some(o) => {
+            let kind = source_kind_of(&o.pick);
+            let label = crate::words::plain(&o.label);
+            let text = match o.pick {
+                Source::Reading { .. } if !label.starts_with("code") => {
+                    format!("code you read, {label}")
+                }
+                _ => label,
+            };
+            (Some(kind), text, c.form.is_some())
+        }
+        None => (None, String::new(), true),
+    }
+}
+
+/// Who says so, of a source: a reading is the person's own, FreeBSD's is FreeBSD's, the rest is
+/// measured (docs/ui/redesign.md 2, rule 8).
+pub fn source_kind_of(s: &Source) -> crate::theme::SourceKind {
+    use crate::theme::SourceKind;
+    match s {
+        Source::Reading { .. } => SourceKind::You,
+        Source::Freebsd { .. } => SourceKind::Freebsd,
+        _ => SourceKind::Measured,
     }
 }
 

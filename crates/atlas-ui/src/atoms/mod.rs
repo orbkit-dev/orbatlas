@@ -12,7 +12,7 @@ pub mod key_hint;
 pub mod tag;
 
 pub use badge::Badge;
-pub use button::{Button, ButtonKind};
+pub use button::{beside, Button, ButtonKind};
 pub use diff_line::{DiffLine, Mark};
 pub use field::{Field, FieldAction, FieldOutput, Refusal};
 pub use key_hint::{HintRow, KeyHint};

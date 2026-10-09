@@ -141,6 +141,11 @@ pub struct Call {
 pub struct CodeLine {
     pub tokens: Vec<Token>,
     pub calls: Vec<Call>,
+    /// The addresses of the instructions the line prints ops of (ATL-55.7): what ties a line of
+    /// the C to the image, so it can be cited as code read and found in the assembly. Empty for
+    /// a line that prints no instruction (a brace, a declaration).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<u64>,
 }
 
 /// A function's C as the decompiler reads the person's own image.
@@ -272,6 +277,51 @@ pub enum Action {
     SplitHere,
 }
 
+/// The fixed group of a token menu an item is drawn in (docs/ui/redesign.md, board `Menus`,
+/// ATL-55.7): what names, where it goes, what it is used for, what it copies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuGroup {
+    Name,
+    #[default]
+    Go,
+    Use,
+    Copy,
+}
+
+impl MenuGroup {
+    /// The groups in the order a menu draws them.
+    pub const ORDER: [MenuGroup; 4] = [
+        MenuGroup::Name,
+        MenuGroup::Go,
+        MenuGroup::Use,
+        MenuGroup::Copy,
+    ];
+
+    /// The group an action is drawn in.
+    pub fn of(action: Action) -> MenuGroup {
+        match action {
+            Action::Customize
+            | Action::Value
+            | Action::Name
+            | Action::Global
+            | Action::Take
+            | Action::Split
+            | Action::SplitHere => MenuGroup::Name,
+            Action::Uses | Action::Card | Action::Follow => MenuGroup::Go,
+            Action::Copy => MenuGroup::Copy,
+        }
+    }
+}
+
+/// Where a name given from a menu goes (rule 7): into the header, or a reading aid only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Destination {
+    Header,
+    Reading,
+}
+
 /// One thing a token offers. Its key, where it has one, is the front end's (its key map), not
 /// the API's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -282,6 +332,16 @@ pub struct MenuItem {
     /// The one edit the item makes, for [`Action::Take`] (ATL-29).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<Edit>,
+    /// The group it is drawn in (ATL-55.7).
+    #[serde(default)]
+    pub group: MenuGroup,
+    /// Why it cannot be chosen here, where it cannot: it is listed, not offered (ATL-55.7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<String>,
+    /// How many of what it shows there are (the lines Show every use marks), where it shows a
+    /// count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
 }
 
 /// What a token offers, and only that.
@@ -290,6 +350,16 @@ pub struct TokenMenu {
     pub kind: MenuKind,
     pub head: String,
     pub items: Vec<MenuItem>,
+    /// What the menu is of, as its head names it: the token's text, a global's address
+    /// (ATL-55.7).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Where a name given here goes, for a token that can be named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<Destination>,
+    /// What it is, in a sentence: "A local variable in a register, 8 bytes."
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub about: String,
 }
 
 /// The source a form's edit is written with, as one line: what it says and the pick it writes.

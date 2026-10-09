@@ -79,6 +79,11 @@ pub struct Colours {
     pub mark_added: Color32,
     /// The declaration selected.
     pub mark_selected: Color32,
+    /// A box of something made in place, a banner of the way back (boards `Local`, `CodePanel`).
+    pub teal_wash: Color32,
+    /// A match Find found; the line of the match it is on (board `CodePanel`).
+    pub found: Color32,
+    pub line_current: Color32,
 }
 
 impl Default for Colours {
@@ -118,6 +123,9 @@ impl Default for Colours {
             mark_removed: over(hex(0xf07b7b), 0.10),
             mark_added: over(hex(0x74d17f), 0.12),
             mark_selected: over(hex(0x62cfd6), 0.14),
+            teal_wash: hex(0x141f29),
+            found: hex(0x3a3418),
+            line_current: hex(0x17212b),
         }
     }
 }
@@ -160,9 +168,6 @@ pub struct Space {
     pub material: f32,
     pub result: f32,
     pub evidence: f32,
-    /// The evidence column while a panel edits in its place: today's forms are wider than the
-    /// evidence until stage 5 makes them the boards' EditPanel.
-    pub panel: f32,
     /// The queue's round button.
     pub round: f32,
 }
@@ -189,7 +194,6 @@ impl Default for Space {
             material: 400.0,
             result: 440.0,
             evidence: 300.0,
-            panel: 460.0,
             round: 30.0,
         }
     }

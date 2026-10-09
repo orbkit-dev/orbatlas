@@ -2956,3 +2956,112 @@ fn libkernel_s_after_previews_are_the_results_their_edits_make() {
     assert!(taken >= 3, "{taken} proposals on libkernel");
     assert!(changed, "no preview changed the header");
 }
+
+// --- ATL-55.7 -------------------------------------------------------------------------------------
+
+/// ATL-55.7: on the console's own libkernel, the code view's preview of a local's pending name:
+/// the trial of each of a few functions' first local, as Rename or retype asks it on every new
+/// value, its C printing the name tried and the C shown left as it was; what a first trial, a
+/// second value and the same value again cost is said (a timing reported, not held to a bound).
+/// The control: the same value again is answered from the trials kept, faster than the first.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_pending_local_names_are_tried_for_the_preview() {
+    use atlas_api::{Atlas, Subject, TrialAsk};
+    let store = modules()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .map(std::path::Path::to_path_buf);
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let functions: Vec<_> = app
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .filter(|f| f.library == "libkernel")
+        .collect();
+    let (mut first, mut second, mut again) = (Vec::new(), Vec::new(), Vec::new());
+    for f in functions {
+        if first.len() >= 6 {
+            break;
+        }
+        let at = app.revision();
+        let Ok(c) = app.function_c(at, &f) else {
+            continue;
+        };
+        let Some(storage) = c
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .find_map(|t| match &t.subject {
+                Some(Subject::Local { storage }) => Some(storage.clone()),
+                _ => None,
+            })
+        else {
+            continue;
+        };
+        let Ok(form) = app.customize_form(
+            at,
+            &atlas_api::LocalId {
+                function: f.clone(),
+                storage: storage.clone(),
+            },
+        ) else {
+            continue;
+        };
+        let ask = |name: &str| TrialAsk {
+            local: form.local.clone(),
+            name: name.into(),
+            ty: form.ty.clone(),
+        };
+        let since = Instant::now();
+        let Ok(tried) = app.trial(at, &ask("atlas_tried")) else {
+            continue;
+        };
+        first.push(since.elapsed());
+        assert!(
+            tried
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == "atlas_tried"),
+            "{}: the trial does not print the name tried",
+            f.function
+        );
+        let since = Instant::now();
+        app.trial(at, &ask("atlas_tried_again"))
+            .expect("a second value");
+        second.push(since.elapsed());
+        let since = Instant::now();
+        app.trial(at, &ask("atlas_tried")).expect("the same value");
+        again.push(since.elapsed());
+        let shown = app.function_c(at, &f).expect("the C");
+        assert!(
+            !shown
+                .lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == "atlas_tried"),
+            "{}: the trial was kept",
+            f.function
+        );
+        assert_eq!(app.revision(), at, "a trial bumped the revision");
+    }
+    let mean = |d: &[Duration]| d.iter().sum::<Duration>() / d.len().max(1) as u32;
+    let most = |d: &[Duration]| d.iter().max().copied().unwrap_or_default();
+    eprintln!(
+        "libkernel: {} locals tried; a first value {:?} mean, {:?} most; another value {:?} mean, {:?} most; the same again {:?} mean",
+        first.len(),
+        mean(&first),
+        most(&first),
+        mean(&second),
+        most(&second),
+        mean(&again),
+    );
+    assert!(
+        first.len() >= 3,
+        "{} locals tried on libkernel",
+        first.len()
+    );
+    assert!(mean(&again) < mean(&first), "the same value is tried again");
+}

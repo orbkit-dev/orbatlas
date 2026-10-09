@@ -157,7 +157,17 @@ fn status(h: &Harness<'_, AtlasUi>) -> String {
 
 /// The source form of what is being named opened, Code I read chosen, the address typed.
 fn code_i_read(h: &mut Harness<'_, AtlasUi>, address: &str) {
-    button(h, "change: the source");
+    // A panel's "change" (ATL-55.7), not the step card's beside it; elsewhere the form's own.
+    match h.state().panel_rect() {
+        Some(panel) => {
+            h.query_all_by_role_and_label(Role::Button, atlas_ui::blocks::edit_panel::CHANGE)
+                .find(|n| panel.x_range().contains(n.rect().center().x))
+                .expect("the panel's change")
+                .click();
+            h.run_steps(3);
+        }
+        None => button(h, "change: the source"),
+    }
     assert!(has(h, "Code I read"), "no source form opened");
     button(h, "Code I read");
     type_into(h, "address", address);

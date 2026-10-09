@@ -93,6 +93,7 @@ fn recording() -> Recording {
                 passed: false,
             },
         ],
+        addresses: vec![],
     };
     let menu = |token: usize, head: &str| {
         (
@@ -109,7 +110,13 @@ fn recording() -> Recording {
                     label: "Name this function…".into(),
                     detail: "annotations/".into(),
                     edit: None,
+                    group: atlas_api::MenuGroup::Name,
+                    disabled: None,
+                    count: None,
                 }],
+                title: String::new(),
+                destination: None,
+                about: String::new(),
             }),
         )
     };
@@ -178,7 +185,7 @@ fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
 fn name_it(h: &mut Harness<'_, AtlasUi>, token: &str, name: &str) {
     right_click(h, token);
     assert!(h.state().code.menu_open(), "no menu on {token}");
-    click(h, "Name this function…");
+    click(h, "Name…");
     assert!(has(h, "Name this function"), "no dialog");
     support::input(h, "name").click();
     h.run_steps(1);
@@ -262,7 +269,7 @@ fn a_refusal_naming_the_name_is_shown_at_it() {
 fn control_a_call_to_an_export_opens_no_naming_dialog() {
     let mut h = harness(recording());
     right_click(&mut h, "sceTinyExported");
-    click(&mut h, "Name this function…");
+    click(&mut h, "Name…");
     assert!(!h.state().code.customize_open(), "an export got the dialog");
     // ATL-55.3: said under the token it was asked of, never in the status bar.
     let refusal = h
@@ -272,7 +279,7 @@ fn control_a_call_to_an_export_opens_no_naming_dialog() {
         .clone()
         .expect("a refusal under the token");
     assert!(
-        refusal.why.contains("named in its Steps"),
+        refusal.why.contains("named in its steps"),
         "{}",
         refusal.why
     );
@@ -284,7 +291,7 @@ fn control_a_call_to_an_export_opens_no_naming_dialog() {
     assert_eq!(h.state().status, None);
     // And the unexported one does open it.
     right_click(&mut h, "fn_1234");
-    click(&mut h, "Name this function…");
+    click(&mut h, "Name…");
     assert!(h.state().code.customize_open());
 }
 

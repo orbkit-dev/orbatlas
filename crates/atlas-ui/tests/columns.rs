@@ -167,7 +167,7 @@ fn a_panel_that_edits_stands_in_the_evidence_column() {
     assert!(!h.state().shown(Tab::Evidence));
     assert!(h.state().tab_rect(Tab::Evidence).is_none());
     assert!(
-        support::has_in(&h, panel, "Rename or retype"),
+        support::has_in(&h, panel, "Rename or retype iVar2"),
         "the panel's title is not in its column"
     );
     // No window: nothing is drawn over the steps.

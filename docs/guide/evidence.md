@@ -17,6 +17,8 @@ From top to bottom:
   - **FreeBSD's page**, *a reference, never copied*: the page matched for the function, and
     whether it agrees with the measurement in shape.
 
+- **Facts of its code**: every fact the one line over the C sums up ([The code](code.md)), each
+  going to the line it is seen on, or reading the function it names as a call followed is;
 - under a line, **the function**: where its prototype comes from, marked as in the declaration (●
   yours: goes to the header; ○ not named yet: the decompiler's guess, and why nothing better is
   known), the precise words on its hover; and **the token** selected in the C: what its name or

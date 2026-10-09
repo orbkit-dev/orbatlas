@@ -16,7 +16,7 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::{harness_sized, has};
 
-const SIZE: (f32, f32) = (1440.0, 1400.0);
+const SIZE: (f32, f32) = (1440.0, 1900.0);
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
@@ -109,16 +109,16 @@ fn its_own_name_offers_name_it_and_the_names_proposed() {
     h.state_mut().sel.token = Some(at);
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
     assert!(has_button(&h, "Name…"));
-    assert!(has_button(&h, "Take device_size_init"));
-    assert!(label_containing(
+    assert!(has_button(&h, "Accept device_size_init"));
+    assert!(support::described(
         &h,
         "sceTinyDeviceSize passes it to pthread_once"
     ));
     let before = h.state().atlas.revision();
-    button(&mut h, "Take device_size_init");
+    button(&mut h, "Accept device_size_init");
     assert_eq!(before.0 + 1, h.state().atlas.revision().0, "one edit");
 
     // The control: snprintf's call in the same C proposes nothing of fn_ba0's.
@@ -141,9 +141,9 @@ fn its_own_name_offers_name_it_and_the_names_proposed() {
     });
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(h.state().code.menu_open(), "no menu");
-    assert!(!has_button(&h, "Take device_size_init"));
+    assert!(!has_button(&h, "Accept device_size_init"));
     assert!(!has_button(&h, "Name…"));
 }
 
@@ -168,7 +168,7 @@ fn f2_and_the_palette_rename_the_function_shown() {
         .type_text("Rename…");
     h.run_steps(2);
     h.key_press(Key::Enter);
-    h.run_steps(3);
+    h.run_steps(5);
     assert!(!h.state().palette.open);
     assert!(dialog_open(&h), "the palette's Rename opened no dialog");
 

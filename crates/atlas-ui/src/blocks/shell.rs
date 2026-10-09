@@ -92,8 +92,6 @@ pub struct Shell<'a> {
     queue: Option<QueueColumn<'a>>,
     result: bool,
     evidence: bool,
-    /// A panel edits in the evidence column's place: it is drawn wider.
-    editing: bool,
 }
 
 impl<'a> Shell<'a> {
@@ -108,7 +106,6 @@ impl<'a> Shell<'a> {
             queue: None,
             result: true,
             evidence: true,
-            editing: false,
         }
     }
 
@@ -150,12 +147,6 @@ impl<'a> Shell<'a> {
     /// Whether the workspace has an evidence column. It is not drawn while the queue is open.
     pub fn evidence(mut self, evidence: bool) -> Shell<'a> {
         self.evidence = evidence;
-        self
-    }
-
-    /// Whether a panel edits in the evidence column's place, which is then wider.
-    pub fn editing(mut self, editing: bool) -> Shell<'a> {
-        self.editing = editing;
         self
     }
 
@@ -279,9 +270,8 @@ impl<'a> Shell<'a> {
         };
         let open = self.queue.is_some_and(|q| q.open);
         let evidence = self.evidence && !open;
-        let evidence_w = if evidence && self.editing {
-            t.space.panel.min(body.width() * 0.4)
-        } else if evidence {
+        // ATL-55.7: a panel that edits takes the evidence's own width (board `Global`).
+        let evidence_w = if evidence {
             t.space.evidence.min(body.width() * 0.3)
         } else {
             0.0

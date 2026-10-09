@@ -73,10 +73,8 @@ fn an_if_blocks_braces_match() {
     );
     select(&mut h, 2, 0);
     assert_eq!(Some(12), matched(&h));
-    // Every match is in view: no hint.
-    for arrow in ["▴ line", "▾ line"] {
-        assert!(!h.query_all_by_label_contains(arrow).any(|_| true));
-    }
+    // The `{` says where it closes (board `CodePanel`).
+    assert!(has(&h, "closes on line 13"));
 
     // The controls: no brace on line 9, nothing; the listing has no braces to match.
     select(&mut h, 9, 1);
@@ -134,23 +132,37 @@ fn a_brace_in_a_string_or_comment_is_not_matched() {
     );
 }
 
-/// fn_ba0's `{` (line 3) closes on line 42, out of a short view: the gutter names line 43 and a
-/// click scrolls to it, after which the hint is gone. The control: in a tall view, no hint.
+/// fn_ba0's `{` (line 3) closes on line 42, out of a short view: beside the brace a tag says
+/// "closes on line 43" (board `CodePanel`) and a click scrolls to it, the closing brace then in
+/// view; on the `}` the tag says where it opens. The control: a line with no brace has no tag.
 #[test]
 fn a_match_out_of_view_is_named_and_a_click_jumps_to_it() {
-    let hint = "▾ line 43";
+    let hint = "closes on line 43";
     let mut h = open(Fake::tiny(), "fn_ba0", (1440.0, 760.0));
     select(&mut h, 3, 0);
     assert_eq!(Some(42), matched(&h));
     assert!(has(&h, hint), "the match is named");
+    // The `}` is out of view: its line's number is not drawn.
+    assert!(
+        !h.query_all_by_label("}").any(|_| true),
+        "the close is in view"
+    );
     shot(&mut h, "brace-hint");
     h.query_all_by_label(hint).next().expect("the hint").click();
     h.run_steps(4);
-    assert!(!has(&h, hint), "the match is in view");
+    assert!(
+        h.query_all_by_label("}").any(|_| true),
+        "the match is not in view"
+    );
     assert_eq!(Some(42), matched(&h), "the selection is kept");
+    select(&mut h, 42, 0);
+    assert!(has(&h, "opens on line 4"), "the close says where it opens");
 
+    // The control: no brace on the line, no tag.
     let mut h = open(Fake::tiny(), "fn_ba0", (1440.0, 2000.0));
     select(&mut h, 3, 0);
-    assert_eq!(Some(42), matched(&h));
-    assert!(!has(&h, hint));
+    assert!(has(&h, hint));
+    select(&mut h, 5, 0);
+    assert_eq!(None, matched(&h));
+    assert!(!h.query_all_by_label_contains("on line ").any(|_| true));
 }
