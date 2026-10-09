@@ -21,7 +21,9 @@ into one line, which says how many lines it stands for and that all of them are 
 Under the lines is the status: **Matches everything you entered**, or what the header leaves out
 and why. A list that waits for the exact argument count is the usual reason: the header then
 claims nothing of the arguments, `f()` in C and `f(...)` in C++, until the count is settled. A
-function the header does not declare says why.
+function the header does not declare says why. While the next step's answer is tried (the
+after-preview below), a line under the status says **The change is checked when you apply it.**:
+the status is the result's as it is now, and the check of the change comes with Apply.
 
 ## The next step
 

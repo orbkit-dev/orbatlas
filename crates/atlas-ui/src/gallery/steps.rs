@@ -435,6 +435,8 @@ pub fn result(ui: &mut Ui) -> Option<String> {
         &lines,
         Status::Matches,
     )
+    // A change tried: it is checked when it is applied.
+    .when_applied(true)
     .show(ui)
     .map(|k| format!("line {k}"));
     caption(ui, "what is left out, and why");

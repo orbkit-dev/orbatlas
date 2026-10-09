@@ -1,7 +1,8 @@
 //! ResultPanel (board `Main`; rules 1, 2): exactly what the generator writes now, unsaved edits
 //! included, each line marked plain, changed by the step just taken, about to change with the
 //! step now asked, or standing for lines folded (and saying how many, all of them in the file);
-//! under it the status line: "Matches everything you entered", or what is left out and why; and,
+//! under it the status line: "Matches everything you entered", or what is left out and why; while a
+//! change is tried, that it is checked when it is applied; and,
 //! where its library's check refuses, that it is not written now, and why. It takes plain data and
 //! returns the line clicked.
 
@@ -68,8 +69,8 @@ impl<'a> ResultPanel<'a> {
         self
     }
 
-    /// Whether the change about to be made is checked only when it is applied: said so on the
-    /// status line's hover.
+    /// Whether the change about to be made is checked only when it is applied: said so in a line
+    /// of its own under the status line (owner, 2026-10-09), while a change is tried.
     pub fn when_applied(mut self, when: bool) -> ResultPanel<'a> {
         self.when_applied = when;
         self
@@ -128,7 +129,7 @@ impl<'a> ResultPanel<'a> {
                     Status::LeftOut(why) => (format!("Left out: {why}"), c.amber),
                     Status::Nothing(why) => (format!("Not declared: {why}"), c.amber),
                 };
-                let said = ui.add(
+                ui.add(
                     egui::Label::new(
                         RichText::new(words)
                             .font(t.font(t.text.small))
@@ -136,10 +137,17 @@ impl<'a> ResultPanel<'a> {
                     )
                     .wrap(),
                 );
-                // The change about to be made is not checked yet: said where the status is read
-                // closely, so a result that matches is drawn as it was.
+                // The change about to be made is not checked yet: said under the status, so the
+                // status is never read as the change's.
                 if self.when_applied {
-                    said.on_hover_text(WHEN_APPLIED);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(WHEN_APPLIED)
+                                .font(t.font(t.text.small))
+                                .color(c.muted),
+                        )
+                        .wrap(),
+                    );
                 }
                 if let Some(why) = self.written {
                     ui.add(
