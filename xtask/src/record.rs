@@ -260,6 +260,15 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
                 set: Some(tiny::SET.into()),
                 ..ListQuery::of(&lib)
             },
+            // ATL-55.6: the queue's search, by a name and by a NID.
+            ListQuery {
+                search: "Takes".into(),
+                ..ListQuery::of(&lib)
+            },
+            ListQuery {
+                search: "MJ0kZ".into(),
+                ..ListQuery::of(&lib)
+            },
             // ATL-14: a library opened beside the first, one with no names file yet.
             ListQuery::of(tiny::TINY_CALLER),
             // ATL-39: the starts the image does not export.

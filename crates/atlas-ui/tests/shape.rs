@@ -39,6 +39,7 @@ fn passes_second() -> FunctionId {
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    support::reveal(h, label);
     h.query_all_by_label(label)
         .next()
         .unwrap_or_else(|| panic!("no {label:?} drawn"))

@@ -1,0 +1,224 @@
+//! ATL-55.6: the queue over atlas-fake's recording of tiny, by accessibility label
+//! (docs/ui/redesign.md 5.4, boards `Main` and `States`). Its groups come in their order, the
+//! conflicts first and only where there are any, one Later for what is in progress and what is not
+//! opened yet; each row says what is left of its function as its steps say it; the scope and the
+//! search narrow it; the rail counts the person's move. Every check is paired with a control.
+
+mod support;
+
+use atlas_api::{FunctionId, ListQuery};
+use atlas_fake::{Fake, Recording};
+use atlas_ui::views::functions::{groups, library_choice, set_choice, SEARCH};
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::{harness_of, has, shot};
+
+type H = Harness<'static, AtlasUi>;
+
+/// sceTinyTakesPath: the person's move.
+fn takes_path() -> FunctionId {
+    FunctionId {
+        library: "libSceTiny".into(),
+        function: "MJ0kZzetO8g".into(),
+    }
+}
+
+/// The queue open over `r`, sceTinyTakesPath worked on.
+fn queue(r: Recording) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.sel.function = Some(takes_path());
+    app.show_tab(Tab::Functions);
+    let mut h = harness_of(app);
+    h.run_steps(3);
+    h
+}
+
+fn tiny() -> Recording {
+    Fake::tiny().recording().clone()
+}
+
+fn top(h: &H, label: &str) -> f32 {
+    h.get_by_role_and_label(Role::Button, label).rect().top()
+}
+
+fn type_into(h: &mut H, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field)
+        .type_text(text);
+    h.run_steps(3);
+}
+
+/// The list the queue asks now.
+fn list(h: &H) -> atlas_api::FunctionList {
+    let app = h.state();
+    app.atlas
+        .function_list(app.atlas.revision(), &app.functions.query("libSceTiny"))
+        .expect("the list")
+}
+
+/// The groups in their order, no conflicts while there are none; a conflict planted is the first
+/// group, its row saying what the check says, and opening it works on that function.
+#[test]
+fn the_groups_come_in_order_and_conflicts_first_only_when_there_are_any() {
+    let mut h = queue(tiny());
+    let order = ["Your move", "Later", "Ready", "Not yours"];
+    let tops: Vec<f32> = order.iter().map(|g| top(&h, g)).collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "{tops:?}");
+    assert!(!has(&h, "Conflicts"), "an empty conflicts group is drawn");
+    shot(&mut h, "queue");
+    // Control: a conflict planted in the recording is the first group.
+    let mut r = tiny();
+    let why = "1 argument entered, the code reads 2";
+    for (q, answer) in &mut r.function_views.lists {
+        let (Ok(l), true) = (answer, q.library == "libSceTiny") else {
+            continue;
+        };
+        let moved = l
+            .groups
+            .iter_mut()
+            .find(|g| g.group == "in_progress")
+            .and_then(|g| (!g.rows.is_empty()).then(|| g.rows.remove(0)));
+        if let Some(mut row) = moved {
+            row.contradiction = true;
+            row.conflict = Some(why.into());
+            if let Some(g) = l.groups.iter_mut().find(|g| g.group == "contradicts") {
+                g.rows.push(row);
+            }
+        }
+    }
+    let mut h = queue(r);
+    assert!(has(&h, "Conflicts"), "the conflict planted is not drawn");
+    assert!(top(&h, "Conflicts") < top(&h, "Your move"));
+    assert!(has(&h, why), "the row does not say what it conflicts with");
+    shot(&mut h, "queue-conflict");
+}
+
+/// In progress and not opened yet are one group, Later, holding both; the rail and the tally
+/// count the queue's groups. The control: the backend's two groups are both there.
+#[test]
+fn later_is_one_group_of_what_is_in_progress_and_not_opened_yet() {
+    let h = queue(tiny());
+    let l = list(&h);
+    let count = |id: &str| {
+        l.groups
+            .iter()
+            .filter(|g| g.group == id)
+            .map(|g| g.rows.len())
+            .sum::<usize>()
+    };
+    assert!(
+        count("in_progress") > 0 && count("untouched") > 0,
+        "control"
+    );
+    let g = groups(&l, None);
+    let later: Vec<_> = g.iter().filter(|g| g.title == "Later").collect();
+    assert_eq!(later.len(), 1, "more than one Later");
+    assert_eq!(later[0].count, count("in_progress") + count("untouched"));
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, "Later").count(),
+        1
+    );
+    assert!(!has(&h, "later"), "the backend's word drawn as a group");
+}
+
+/// Each row says what is left of its function in plain words, as its steps say it; the control:
+/// the person's own step, ready, is "your OK", and a function with no name yet is left everything.
+#[test]
+fn each_row_says_what_is_left_as_its_steps_say_it() {
+    let h = queue(tiny());
+    let l = list(&h);
+    let path = l
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.function == takes_path())
+        .expect("listed");
+    let note = atlas_ui::words::left(&path.left);
+    assert!(note.starts_with("left: "), "{note}");
+    assert!(note.ends_with("your OK"), "{note}");
+    assert!(!note.contains('%'), "{note}");
+    assert!(has(&h, &note), "{note:?} is not drawn");
+    let steps = h
+        .state()
+        .atlas
+        .steps(h.state().atlas.revision(), &takes_path())
+        .expect("its steps");
+    let open: Vec<String> = steps
+        .steps
+        .iter()
+        .filter(|s| s.state != atlas_api::StepState::Done)
+        .map(|s| atlas_ui::words::left_step(&s.kind, s.position))
+        .collect();
+    assert_eq!(note, format!("left: {}", open.join(", ")));
+    // Control: a function with no name yet.
+    assert!(has(&h, "left: a name, then everything"));
+    assert!(has(&h, "QvUA3xYh1PI · no name yet"));
+}
+
+/// The scope: the set, then the library again; the search by a name and by a NID. The controls:
+/// the library lists more than the set; a search keeps out what it does not name.
+#[test]
+fn the_scope_and_the_search_narrow_the_queue() {
+    let mut h = queue(tiny());
+    let rows = |h: &H| list(h).groups.iter().map(|g| g.rows.len()).sum::<usize>();
+    let all = rows(&h);
+    assert!(has(&h, &format!("{all} exported functions of libSceTiny.")));
+    h.get_by_role_and_label(Role::Button, &set_choice("tiny"))
+        .click();
+    h.run_steps(3);
+    let set = rows(&h);
+    assert!(set > 0 && set < all, "{set} of {all}");
+    assert!(has(
+        &h,
+        &format!("{set} functions of set tiny in libSceTiny.")
+    ));
+    shot(&mut h, "queue-set");
+    h.get_by_role_and_label(Role::Button, &library_choice("libSceTiny"))
+        .click();
+    h.run_steps(3);
+    assert_eq!(rows(&h), all);
+    // The search, by a name and by a NID.
+    type_into(&mut h, SEARCH, "Takes");
+    let found = rows(&h);
+    assert!(found > 0 && found < all, "{found}");
+    assert!(has(&h, "sceTinyTakesPath"));
+    assert!(!has(&h, "QvUA3xYh1PI · no name yet"), "the search kept it");
+    type_into(&mut h, SEARCH, "MJ0kZ");
+    assert_eq!(rows(&h), 1);
+    assert!(has(&h, "sceTinyTakesPath"));
+    // Control: the search cleared, every function again.
+    h.get_by_role_and_label(Role::TextInput, SEARCH).click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    assert_eq!(rows(&h), all);
+    let q = ListQuery::of("libSceTiny");
+    assert_eq!(h.state().functions.query("libSceTiny"), q);
+}
+
+/// The rail says the scope and how many are the person's move in it; the control: the set's.
+#[test]
+fn the_rail_counts_the_person_s_move_in_the_scope() {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    app.sel.function = Some(takes_path());
+    let mut h = harness_of(app);
+    h.run_steps(3);
+    assert!(has(&h, "libSceTiny · 2 your move"));
+    h.state_mut().functions.set = Some("tiny".into());
+    h.run_steps(3);
+    let n = list(&h)
+        .groups
+        .iter()
+        .filter(|g| g.group == "exhausted")
+        .map(|g| g.rows.len())
+        .sum::<usize>();
+    assert!(has(&h, &format!("set tiny · {n} your move")));
+    assert!(!has(&h, "libSceTiny · 2 your move"));
+}

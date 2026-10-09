@@ -980,17 +980,21 @@ impl AtlasUi {
             Some(s) => format!("set {s}"),
             None => library.clone(),
         };
-        let query = self.functions.query(&library);
+        // The scope's own list, searched for nothing: the rail counts the person's move in it.
+        let query = atlas_api::ListQuery {
+            search: String::new(),
+            ..self.functions.query(&library)
+        };
         let moves = self
             .atlas
             .function_list(self.atlas.revision(), &query)
             .ok()
-            .and_then(|l| {
-                l.tally
-                    .groups
+            .map(|l| {
+                l.groups
                     .iter()
-                    .find(|(g, _)| g == "exhausted")
-                    .map(|(_, n)| *n)
+                    .filter(|g| g.group == "exhausted")
+                    .map(|g| g.rows.len())
+                    .sum::<usize>()
             });
         match moves {
             Some(n) => format!("{scope} · {n} {}", words::group("exhausted")),
@@ -1108,7 +1112,7 @@ impl AtlasUi {
             unsaved,
         } = self.shell_read.clone();
         let palette = self.keys.words(&ctx, "view.palette");
-        let queue = ws.queue().map(|(title, name)| blocks::Queue {
+        let queue = ws.queue().map(|(title, name)| blocks::QueueColumn {
             title,
             name,
             rail: &rail,
@@ -1527,22 +1531,67 @@ impl Viewer<'_> {
     fn material(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
         let t = self.theme;
         let head = blocks::shell::column(ui, rect, |ui| {
+            let tk = theme::Tokens::of(ui.ctx());
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let code = *self.material == Material::Code;
-                for (view, label) in [
-                    (atlas_api::View::C, MATERIAL_C),
-                    (atlas_api::View::Listing, views::code::ASSEMBLY),
-                ] {
-                    if blocks::shell::switch(ui, label, code && self.code.view == view).clicked() {
+                // The choices on the right, laid out first (right to left); the title and what
+                // it is give way to them where the column is narrow.
+                let mut picked = None;
+                let right = ui
+                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = tk.space.small;
+                        let code = *self.material == Material::Code;
+                        let manual = *self.material == Material::Manual;
+                        if blocks::shell::choice(ui, MATERIAL_MANUAL, manual).clicked() {
+                            picked = Some(None);
+                        }
+                        for (view, label) in [
+                            (atlas_api::View::Listing, views::code::ASSEMBLY),
+                            (atlas_api::View::C, MATERIAL_C),
+                        ] {
+                            if blocks::shell::choice(ui, label, code && self.code.view == view)
+                                .clicked()
+                            {
+                                picked = Some(Some(view));
+                            }
+                        }
+                        ui.min_rect()
+                    })
+                    .inner;
+                match picked {
+                    Some(None) => *self.material = Material::Manual,
+                    Some(Some(view)) => {
                         *self.material = Material::Code;
                         self.code.view = view;
                     }
+                    None => {}
                 }
-                let manual = *self.material == Material::Manual;
-                if blocks::shell::switch(ui, MATERIAL_MANUAL, manual).clicked() {
-                    *self.material = Material::Manual;
-                }
+                let (title, what) = match self.material {
+                    Material::Code => (MATERIAL_CODE, MATERIAL_CODE_WHAT),
+                    Material::Manual => (MATERIAL_MANUAL, MATERIAL_MANUAL_WHAT),
+                };
+                let mut left = ui.max_rect();
+                left.max.x = (right.left() - tk.space.gap).max(left.min.x);
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(left)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = tk.space.gap;
+                        ui.label(
+                            RichText::new(title)
+                                .font(tk.bold_in(ui.ctx(), tk.text.body))
+                                .color(tk.colour.bright),
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(what)
+                                    .font(tk.font(tk.text.body))
+                                    .color(tk.colour.muted),
+                            )
+                            .truncate(),
+                        );
+                    },
+                );
             })
             .response
             .rect
@@ -1770,6 +1819,11 @@ impl Viewer<'_> {
 /// Functions' material head (board `Main`): the C, beside the assembly and the manual page.
 pub const MATERIAL_C: &str = "C";
 pub const MATERIAL_MANUAL: &str = "Manual page";
+/// The material's title while it is the code, and what the code is (board `Main`).
+pub const MATERIAL_CODE: &str = "Code";
+pub const MATERIAL_CODE_WHAT: &str = "a reading aid, never the output";
+/// What the manual page is, while it is the material.
+pub const MATERIAL_MANUAL_WHAT: &str = "as it will be generated";
 
 /// The confirmation strip of the steps (ATL-55.3, ATL-55.4), or a refusal of the shell's in its
 /// place, where either is the steps'.

@@ -53,45 +53,58 @@ pub struct Theme {
     pub text: f32,
     pub small: f32,
     pub tiny: f32,
+    /// A line of code: its text's size, and its height.
+    pub code: f32,
     pub code_line: f32,
 }
 
 impl Default for Theme {
-    /// The dark theme of the canvas boards (Main, HoverCard, LineMenu, SourceForm).
+    /// The boards' own: every colour and size from the redesign's [`Tokens`] (ATL-55.6, docs/ui/
+    /// redesign.md 8: a stage restyles everything its screens show), so the views drawn from the
+    /// Theme draw what the blocks draw.
     fn default() -> Theme {
-        let hex = |s: u32| Color32::from_rgb((s >> 16) as u8, (s >> 8) as u8, s as u8);
+        Theme::of(&Tokens::default())
+    }
+}
+
+impl Theme {
+    /// The Theme of `t`: each of the old names given the token that stands for it on the boards.
+    pub fn of(t: &Tokens) -> Theme {
+        let c = &t.colour;
         Theme {
-            bg: hex(0x0d1014),
-            panel: hex(0x12161b),
-            raised: hex(0x151b22),
-            line: hex(0x252c35),
-            line_strong: hex(0x34404d),
-            fg: hex(0xd4dbe3),
-            bright: hex(0xeef2f6),
-            soft: hex(0xc7d0da),
-            muted: hex(0x8a95a3),
-            dim: hex(0x6f7b88),
-            faint: hex(0x4a5460),
-            green: hex(0x7ccf7c),
-            teal: hex(0x56c2c6),
-            red: hex(0xef6f6c),
-            amber: hex(0xe3b95f),
-            blue: hex(0x7aa7ff),
-            purple: hex(0xd58ae0),
-            type_blue: hex(0x9dbdff),
-            sel: hex(0x1a2733),
-            hl: hex(0x18222c),
-            token_bg: hex(0x1b232c),
-            token_sel: hex(0x2a3a4a),
-            radius_small: 3,
-            radius: 6,
-            radius_pill: 9,
-            gap: 6.0,
-            pad: 10,
-            text: 12.0,
-            small: 11.0,
-            tiny: 10.0,
-            code_line: 21.0,
+            bg: c.bg,
+            panel: c.sunken,
+            raised: c.raised,
+            line: c.line,
+            line_strong: c.line_strong,
+            fg: c.fg,
+            bright: c.bright,
+            soft: c.soft,
+            muted: c.muted,
+            dim: c.dim,
+            // No faint text on the boards: a note is muted, a line number dim.
+            faint: c.dim,
+            green: c.green,
+            teal: c.teal,
+            red: c.red,
+            amber: c.amber,
+            blue: c.blue,
+            purple: c.purple,
+            type_blue: c.blue,
+            sel: c.teal_fill,
+            hl: c.raised,
+            token_bg: c.disabled_fill,
+            token_sel: c.teal_fill,
+            radius_small: t.radius.tag,
+            radius: t.radius.frame,
+            radius_pill: t.radius.card + 1,
+            gap: t.space.small,
+            pad: t.space.card_gap as i8,
+            text: t.text.body,
+            small: t.text.small,
+            tiny: t.text.group,
+            code: t.text.code,
+            code_line: t.text.code * 1.5 + 2.0,
         }
     }
 }
@@ -105,9 +118,12 @@ impl Theme {
             TokenKind::Keyword => self.teal,
             TokenKind::Constant => self.purple,
             TokenKind::Comment => self.dim,
-            TokenKind::Variable | TokenKind::Parameter => self.fg,
             TokenKind::Global => self.amber,
-            TokenKind::Operator | TokenKind::Syntax => self.muted,
+            // The boards set names and punctuation in the running text's colour.
+            TokenKind::Variable
+            | TokenKind::Parameter
+            | TokenKind::Operator
+            | TokenKind::Syntax => self.fg,
         }
     }
 
@@ -152,7 +168,7 @@ impl Theme {
             (egui::TextStyle::Monospace, self.text),
             (egui::TextStyle::Button, self.text),
             (egui::TextStyle::Small, self.small),
-            (egui::TextStyle::Heading, 14.0),
+            (egui::TextStyle::Heading, self.text + 1.0),
         ] {
             style.text_styles.insert(text_style, self.mono(size));
         }
@@ -166,13 +182,13 @@ impl Theme {
         // No override_text_color: it would paint links in the text's colour too.
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, self.fg);
         v.widgets.inactive.fg_stroke = Stroke::new(1.0, self.fg);
-        v.hyperlink_color = self.blue;
+        v.hyperlink_color = self.teal;
         v.selection.bg_fill = self.sel;
         v.selection.stroke = Stroke::new(1.0, self.teal);
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, self.line);
         v.widgets.inactive.bg_fill = self.bg;
         v.widgets.inactive.weak_bg_fill = self.bg;
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0, hexa(0x2f3843));
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, self.line_strong);
         v.widgets.hovered.weak_bg_fill = self.hl;
         v.widgets.hovered.bg_fill = self.hl;
         v.widgets.active.weak_bg_fill = self.sel;
@@ -186,14 +202,10 @@ impl Theme {
             w.corner_radius = CornerRadius::same(self.radius_small + 1);
         }
         style.spacing.item_spacing = egui::vec2(self.gap, self.gap);
-        style.spacing.button_padding = egui::vec2(10.0, 4.0);
+        style.spacing.button_padding = egui::vec2(10.0, 5.0);
         style.spacing.interact_size.y = 26.0;
         ctx.set_global_style(style);
     }
-}
-
-fn hexa(s: u32) -> Color32 {
-    Color32::from_rgb((s >> 16) as u8, (s >> 8) as u8, s as u8)
 }
 
 /// JetBrains Mono, regular and bold, for every family: the one face of the boards, old and new.

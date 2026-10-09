@@ -789,6 +789,12 @@ type Revised = (String, u64);
 /// A function's progress entry, where it has one.
 type Assessed = Option<atlas_generate::progress::Entry>;
 
+/// What is left of each function of a library (ATL-55.6), by its NID.
+pub type Lefts = BTreeMap<String, Vec<crate::steps::Left>>;
+
+/// What is left of each function of a library, by the marks it was read for (ATL-55.6).
+type LeftsOf = BTreeMap<String, (Arc<Marks>, Arc<Lefts>)>;
+
 /// The workbench: a session, its edits, and the caches every answer about it is read from. What a
 /// front end shows, selects, searches and follows is its own (decision-10).
 pub struct Workbench {
@@ -807,6 +813,8 @@ pub struct Workbench {
     marks: RefCell<BTreeMap<String, Arc<Marks>>>,
     /// How many times the marks were built: once per change, never per request.
     pub marks_built: Cell<usize>,
+    /// What is left of each function of the marks it was read for (ATL-55.6), per library.
+    lefts: RefCell<LeftsOf>,
     /// What check says of the current library, for one revision of it (ATL-38): the marks' and the
     /// edited function's alone.
     faults: RefCell<Option<(Revised, Arc<Vec<atlas_choices::names::Fault>>)>>,
@@ -828,6 +836,7 @@ pub struct Workbench {
 /// put back after it (ATL-55.4), so a trial costs no later answer its cache.
 pub(crate) struct Kept {
     marks: BTreeMap<String, Arc<Marks>>,
+    lefts: LeftsOf,
     faults: Option<(Revised, Arc<Vec<atlas_choices::names::Fault>>)>,
     entry: Option<((Revised, String), Assessed)>,
 }
@@ -837,6 +846,7 @@ impl Workbench {
     pub(crate) fn kept(&self) -> Kept {
         Kept {
             marks: self.marks.borrow().clone(),
+            lefts: self.lefts.borrow().clone(),
             faults: self.faults.borrow().clone(),
             entry: self.entry.borrow().clone(),
         }
@@ -846,6 +856,7 @@ impl Workbench {
     /// no later query asks, gone.
     pub(crate) fn put_back(&self, k: Kept) {
         *self.marks.borrow_mut() = k.marks;
+        *self.lefts.borrow_mut() = k.lefts;
         *self.faults.borrow_mut() = k.faults;
         *self.entry.borrow_mut() = k.entry;
     }
@@ -859,6 +870,7 @@ impl Workbench {
             xrefs: None,
             marks: RefCell::new(Default::default()),
             marks_built: Cell::new(0),
+            lefts: RefCell::new(Default::default()),
             faults: RefCell::new(None),
             entry: RefCell::new(None),
             layouts: RefCell::new(None),

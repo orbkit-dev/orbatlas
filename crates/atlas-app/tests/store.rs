@@ -664,6 +664,77 @@ fn the_layouts_are_read_under_50_ms_and_the_list_built_once_per_change() {
     assert_eq!(built + 1, wb.layouts_built.get());
 }
 
+/// ATL-55.6: libkernel's queue says what is left of each function by its steps' own path: for every
+/// function listed, `left` is its steps not done, as `steps` answers them. Its cost is printed: the
+/// list asked once its rows are built, and after an edit, which builds them again, against the
+/// steps of one function (the ATL-38 window asks both). The control: a function with steps open
+/// is listed, so the property is not held over empty lists.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_queue_says_what_is_left_by_the_steps() {
+    use atlas_api::Atlas;
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let mut app = atlas_app::api::App::open(inputs, None, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let q = atlas_api::ListQuery::of("libkernel");
+    let list_of = |app: &atlas_app::api::App| {
+        let start = Instant::now();
+        let l = app
+            .function_list(app.revision(), &q)
+            .expect("libkernel's list");
+        (start.elapsed(), l)
+    };
+    let (cold, _) = list_of(&app);
+    let (warm, list) = list_of(&app);
+    let rows: Vec<atlas_api::ListRow> = list.groups.into_iter().flat_map(|g| g.rows).collect();
+    assert!(rows.len() > 1000, "{} rows", rows.len());
+    assert!(
+        rows.iter().any(|r| !r.left.is_empty()),
+        "nothing is left of any"
+    );
+    let mut checked = 0;
+    for r in rows.iter().step_by(rows.len() / 60) {
+        let steps = app.steps(app.revision(), &r.function).expect("its steps");
+        let open: Vec<(String, Option<usize>, atlas_api::StepState)> = steps
+            .steps
+            .iter()
+            .filter(|s| s.state != atlas_api::StepState::Done)
+            .map(|s| (s.kind.clone(), s.position, s.state))
+            .collect();
+        let left: Vec<(String, Option<usize>, atlas_api::StepState)> = r
+            .left
+            .iter()
+            .map(|l| (l.kind.clone(), l.position, l.state))
+            .collect();
+        assert_eq!(open, left, "{}", r.name);
+        checked += 1;
+    }
+    let unnamed = rows
+        .iter()
+        .find(|r| !r.named && r.name != r.function.function)
+        .expect("a function to name")
+        .clone();
+    let against = app.revision();
+    app.command(atlas_api::Command {
+        against,
+        edit: atlas_api::Edit::FunctionName {
+            function: unnamed.function.clone(),
+            name: unnamed.name.clone(),
+        },
+    })
+    .unwrap_or_else(|r| panic!("{r}"));
+    let start = Instant::now();
+    app.steps(app.revision(), &unnamed.function)
+        .expect("its steps");
+    let steps = start.elapsed();
+    let (edited, _) = list_of(&app);
+    eprintln!(
+        "libkernel's queue ({} rows, {checked} checked against their steps): first {cold:?}, \
+         again {warm:?}, after an edit {edited:?}; one function's steps after it {steps:?}",
+        rows.len()
+    );
+}
+
 /// The helper every test here reads the store through fails, never skips, without the store.
 #[test]
 fn control_without_the_store_a_store_test_fails() {

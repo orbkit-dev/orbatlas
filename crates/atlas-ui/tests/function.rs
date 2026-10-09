@@ -98,64 +98,75 @@ fn step(h: &mut Harness<'_, AtlasUi>, label: &str) {
     click(h, &format!("step {label}"));
 }
 
+/// ATL-55.6: the queue shows the library in its groups, in their order, the person's move open
+/// and the function worked on in it; a group folds on its head. The control: folded, its row is
+/// not drawn, and it is back when the group opens again.
 #[test]
-fn the_list_shows_the_library_in_groups_and_a_group_folds() {
+fn the_queue_shows_the_library_in_its_groups_and_a_group_folds() {
     let mut h = listing();
     assert!(
         listed(&h, "sceKernelRename"),
-        "the list lacks sceKernelRename"
+        "the queue lacks sceKernelRename"
     );
-    let exhausted = {
+    let heads: Vec<f32> = ["Your move", "Later", "Ready"]
+        .iter()
+        .map(|g| h.get_by_label(g).rect().top())
+        .collect();
+    assert!(
+        heads.windows(2).all(|w| w[0] < w[1]),
+        "the groups are out of order: {heads:?}"
+    );
+    shot(&mut h, "functions-list");
+    click(&mut h, "Your move");
+    assert!(
+        !listed(&h, "sceKernelRename"),
+        "a folded group shows its rows"
+    );
+    click(&mut h, "Your move");
+    assert!(listed(&h, "sceKernelRename"));
+}
+
+#[test]
+fn a_set_narrows_the_queue_and_a_search_finds_by_name() {
+    use atlas_ui::views::functions::{library_choice, set_choice, SEARCH};
+    let mut h = listing();
+    let all = rows(&h);
+    let first = {
         let app = h.state();
         let l = app
             .atlas
             .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
             .expect("the list");
-        let (i, g) = l
-            .groups
-            .iter()
-            .enumerate()
-            .find(|(_, g)| g.group == "exhausted")
-            .expect("an exhausted group");
-        format!(
-            "▾ {} {} {}",
-            i + 1,
-            atlas_ui::words::group(&g.group),
-            g.rows.len()
-        )
+        l.sets.first().cloned().expect("a set")
     };
-    shot(&mut h, "functions-list");
-    click(&mut h, &exhausted);
-    // Control: the row is gone with its group folded, and back when it opens.
-    assert!(
-        !listed(&h, "sceKernelRename"),
-        "a folded group shows its rows"
-    );
-    let folded = exhausted.replacen('▾', "▸", 1);
-    click(&mut h, &folded);
-    assert!(listed(&h, "sceKernelRename"));
-}
-
-#[test]
-fn a_set_narrows_the_list_and_a_search_finds_by_name() {
-    let mut h = listing();
-    let all = rows(&h);
-    h.get_by_role_and_label(Role::ComboBox, "set").click();
-    h.run_steps(2);
-    click(&mut h, "orbsdk");
+    let several = {
+        let app = h.state();
+        app.atlas
+            .function_list(app.atlas.revision(), &app.functions.query("libkernel"))
+            .map(|l| l.sets.len() > 1)
+            .unwrap_or(false)
+    };
+    button(&mut h, &set_choice(&first));
+    if several {
+        // Several sets: the set's menu picks one.
+        click(&mut h, "orbsdk");
+    }
+    assert_eq!(h.state().functions.set.as_deref(), Some("orbsdk"));
     let set = rows(&h);
     assert!(
         set > 0 && set < all,
-        "the set did not narrow the list: {set} of {all}"
+        "the set did not narrow the queue: {set} of {all}"
     );
-    assert!(has(&h, "set orbsdk · 23 here") || set != 23);
-    // Control: the set taken away shows every function again.
-    h.get_by_role_and_label(Role::ComboBox, "set").click();
-    h.run_steps(2);
-    click(&mut h, "none");
+    assert!(has(
+        &h,
+        &format!("{set} functions of set orbsdk in libkernel.")
+    ));
+    // Control: the library chosen again shows every function.
+    button(&mut h, &library_choice("libkernel"));
     assert_eq!(rows(&h), all);
+    assert!(has(&h, &format!("{all} exported functions of libkernel.")));
 
-    type_into(&mut h, "search", "Rename");
+    type_into(&mut h, SEARCH, "Rename");
     let found = rows(&h);
     assert!(found > 0 && found < all, "the search found {found}");
     assert!(listed(&h, "sceKernelRename"));
@@ -166,48 +177,44 @@ fn a_set_narrows_the_list_and_a_search_finds_by_name() {
     );
 }
 
+/// A long title wraps in its row, never cut: the row's label is the whole name, and a title
+/// longer than the queue is drawn on more lines than a short one. The control is the short one.
 #[test]
 fn a_long_name_is_kept_whole() {
-    let h = listing();
-    let longest = {
-        let app = h.state();
-        let q = app.functions.query("libkernel");
-        let l = app
-            .atlas
-            .function_list(app.atlas.revision(), &q)
-            .expect("the list");
-        // The longest name of an open group near the top, so it is drawn.
-        l.groups
-            .iter()
-            .take(3)
-            .flat_map(|g| g.rows.iter())
-            .map(|r| r.name.clone())
-            .max_by_key(|n| n.len())
-            .expect("a row")
-    };
-    let width = |h: &Harness<'_, AtlasUi>| h.get_by_label(&longest).rect().width();
-    let needed = h.ctx.fonts_mut(|f| {
-        f.layout_no_wrap(
-            longest.clone(),
-            egui::FontId::proportional(12.0),
-            egui::Color32::WHITE,
-        )
-        .size()
-        .x
-    });
+    use atlas_ui::blocks::{Queue, QueueGroup, QueueRow, RowTone};
+    let long = "sceKernelAVeryLongNameThatNoQueueColumnHoldsOnOneLineAtAll";
+    let rows = ["sceKernelRename", long]
+        .iter()
+        .map(|n| QueueRow {
+            key: n.to_string(),
+            title: n.to_string(),
+            note: "left: description".into(),
+            ..QueueRow::default()
+        })
+        .collect();
+    let groups = vec![QueueGroup {
+        key: "g".into(),
+        title: "Your move".into(),
+        count: 2,
+        note: String::new(),
+        tone: RowTone::Move,
+        rows,
+        folded: false,
+        apart: false,
+    }];
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(272.0, 400.0))
+        .build_ui(move |ui| {
+            atlas_ui::theme::Tokens::default().install(ui.ctx());
+            Queue::new("long", &groups).show(ui);
+        });
+    h.run_steps(2);
+    let short = h.get_by_label("sceKernelRename").rect();
+    let whole = h.get_by_label(long).rect();
+    assert!(whole.width() <= 272.0, "the row overflows: {whole:?}");
     assert!(
-        width(&h) >= needed,
-        "{longest:?} is drawn {} wide, its text needs {needed}",
-        width(&h)
-    );
-    // Control: a list that truncates names draws it narrower than its text.
-    let mut app = app();
-    app.show_tab(Tab::Functions);
-    app.functions.names_whole = false;
-    let h = harness_of(app);
-    assert!(
-        width(&h) < needed,
-        "a truncated name is as wide as its text"
+        whole.height() > short.height() + 8.0,
+        "the long name is not wrapped: {whole:?} against {short:?}"
     );
 }
 

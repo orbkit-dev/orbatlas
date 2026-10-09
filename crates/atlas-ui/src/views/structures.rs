@@ -14,16 +14,20 @@ use atlas_api::{
 
 use super::layouts::{self, columns, image_of, library, list_head, send, LayoutsView};
 use super::step_panel;
+use crate::blocks::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 use crate::components::{
-    chip, field_table, AccessWords, FieldTable, TableAction, TableDraft, TableKind, TableRow, Tone,
-    TypeSize,
+    field_table, AccessWords, FieldTable, TableAction, TableDraft, TableKind, TableRow, TypeSize,
 };
 use crate::theme::Theme;
 use crate::{Selection, StructureKind};
 
-/// The heads of the two sections, as the list draws them.
-pub const API_SECTION: &str = "API structures — in the headers";
-pub const IMAGE_SECTION: &str = "This image's structures — reading aid only";
+/// The queue's scope question (board `Structures`), and the group of this image's structures,
+/// which move to Module state in stage 7.
+pub const SCOPE: &str = "Show the structures of";
+pub const IMAGE_SECTION: &str = "This image's structures";
+/// What the queue says under its groups (board `Structures`).
+pub const FOOTER: &str = "The structures of the groups above go into a header. This image's \
+                          structures only help you read it: they reach no header.";
 
 #[derive(Default)]
 pub struct StructuresView {
@@ -266,8 +270,8 @@ impl StructuresView {
     }
 }
 
-/// The two sections of the list, each folded on its own head: the API structures, then this
-/// image's. The structure clicked, with its kind.
+/// The queue (ATL-55.6, board `Structures`): the API structures in the queue's groups, then this
+/// image's structures, for reading only. The structure clicked, with its kind.
 fn lists(
     ui: &mut Ui,
     t: &Theme,
@@ -275,109 +279,146 @@ fn lists(
     structures: &Option<Result<atlas_api::ImageStructures, Refusal>>,
     (kind, key, chosen): (StructureKind, Option<&str>, Option<&str>),
 ) -> Option<(StructureKind, String)> {
-    let mut pick = None;
-    // ---- API structures: names/, measured, in the headers.
-    egui::CollapsingHeader::new(RichText::new(API_SECTION).color(t.bright).strong())
-        .id_salt("structures-api-section")
-        .default_open(true)
-        .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                chip(ui, t, TableKind::Api.badge(), Tone::Neutral, None);
-                ui.label(
-                    RichText::new("goes to the header")
-                        .size(t.small)
-                        .color(t.dim),
-                );
-            });
-            match layouts {
-                Err(r) => {
-                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-                }
-                Ok(l) => {
-                    ui.label(
-                        RichText::new(crate::words::plain(&l.progress))
-                            .size(t.small)
-                            .color(t.dim),
-                    );
-                    if l.rows.is_empty() {
-                        ui.label(RichText::new("no measured structures").color(t.dim));
+    let mut groups = Vec::new();
+    let mut library = String::new();
+    match layouts {
+        Err(r) => {
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+        }
+        Ok(l) => {
+            library = l.library.clone();
+            groups.extend(api_groups(
+                l,
+                (kind == StructureKind::Api).then_some(key).flatten(),
+            ));
+        }
+    }
+    match structures {
+        Some(Ok(l)) => groups.push(QueueGroup {
+            key: "image".into(),
+            title: IMAGE_SECTION.into(),
+            count: l.structures.len(),
+            note: if l.structures.is_empty() {
+                "None yet: Name… on a global lays one over its data.".into()
+            } else {
+                "For reading only: they reach no header.".into()
+            },
+            tone: RowTone::Plain,
+            rows: l
+                .structures
+                .iter()
+                .map(|s| QueueRow {
+                    key: format!("image:{}", s.name),
+                    title: s.name.clone(),
+                    side: None,
+                    note: format!(
+                        "{} bytes · {} fields · {} instances",
+                        s.size, s.fields, s.instances
+                    ),
+                    tag: None,
+                    selected: kind == StructureKind::Image && chosen == Some(s.name.as_str()),
+                    hover: Some(l.path.clone()),
+                })
+                .collect(),
+            folded: false,
+            apart: true,
+        }),
+        Some(Err(r)) => {
+            ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
+        }
+        None => {}
+    }
+    let scope = QueueScope {
+        label: SCOPE.into(),
+        choices: vec![super::functions::library_choice(&library)],
+        chosen: 0,
+        menus: vec![Vec::new()],
+        menu_first: vec![false],
+        note: format!("Every structure an exported function of {library} takes or returns."),
+        note_hover: layouts
+            .as_ref()
+            .ok()
+            .map(|l| crate::words::plain(&l.progress)),
+    };
+    let action = Queue::new("structures", &groups)
+        .scope(Some(&scope))
+        .show(ui);
+    ui.add(egui::Label::new(RichText::new(FOOTER).size(t.small).color(t.muted)).wrap());
+    match action {
+        Some(QueueAction::Open(k)) => match k.split_once(':') {
+            Some(("image", name)) => Some((StructureKind::Image, name.to_string())),
+            Some(("api", key)) => Some((StructureKind::Api, key.to_string())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The API structures in the queue's groups (board `Structures`): conflicts where there are any,
+/// your move, later, ready. What is left of each is not in atlas-api's list yet (ATL-55.6 gap).
+pub fn api_groups(l: &atlas_api::Layouts, selected: Option<&str>) -> Vec<QueueGroup> {
+    let notes = [
+        ("Conflicts", "A name of yours disagrees with a measurement."),
+        ("Your move", "Only a decision of yours is missing."),
+        (
+            "Later",
+            "No access measured yet, so there is nothing to lay out.",
+        ),
+        ("Ready", "In the header, signed off by you."),
+    ];
+    crate::words::QUEUE_GROUPS
+        .iter()
+        .filter_map(|(title, ids, _)| {
+            let note = notes.iter().find(|(n, _)| n == title)?.1;
+            let rows: Vec<QueueRow> = l
+                .rows
+                .iter()
+                .filter(|r| {
+                    if *title == "Conflicts" {
+                        r.contradiction
+                    } else {
+                        !r.contradiction && ids.contains(&r.group.as_str())
                     }
-                    for row in &l.rows {
-                        let on = kind == StructureKind::Api && key == Some(row.key.as_str());
-                        let text = row.name.clone().unwrap_or_else(|| {
-                            crate::words::layout_row(&row.key).unwrap_or_else(|| row.key.clone())
-                        });
-                        let pct = row.percent.map_or("—".into(), |p| format!("{p:.0}%"));
-                        ui.horizontal(|ui| {
-                            let colour = if row.name.is_some() { t.fg } else { t.muted };
-                            if ui
-                                .selectable_label(on, RichText::new(&text).color(colour))
-                                .on_hover_text(&row.key)
-                                .clicked()
-                            {
-                                pick = Some((StructureKind::Api, row.key.clone()));
-                            }
-                            ui.label(RichText::new(pct).size(t.small).color(t.dim));
-                            if row.contradiction {
-                                crate::components::badge(ui, t, "conflicts");
-                            }
-                        });
-                    }
-                }
+                })
+                .map(|r| QueueRow {
+                    key: format!("api:{}", r.key),
+                    title: r.name.clone().unwrap_or_else(|| {
+                        crate::words::layout_row(&r.key).unwrap_or_else(|| r.key.clone())
+                    }),
+                    side: None,
+                    note: if r.contradiction {
+                        "conflicts with what is measured".into()
+                    } else {
+                        String::new()
+                    },
+                    tag: r.name.is_none().then(|| "no name yet".to_string()),
+                    selected: selected == Some(r.key.as_str()),
+                    hover: Some(r.key.clone()),
+                })
+                .collect();
+            let (tone, folded, always) = match *title {
+                "Conflicts" => (RowTone::Conflict, false, false),
+                "Your move" => (RowTone::Move, false, true),
+                "Ready" => (RowTone::Ready, true, true),
+                _ => (RowTone::Plain, true, true),
+            };
+            if rows.is_empty() && !always {
+                return None;
             }
-        });
-    ui.separator();
-    // ---- This image's structures: annotations/, a reading aid, never a header.
-    egui::CollapsingHeader::new(RichText::new(IMAGE_SECTION).color(t.bright).strong())
-        .id_salt("structures-image-section")
-        .default_open(true)
-        .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                chip(ui, t, TableKind::Image.badge(), Tone::Neutral, None);
-                ui.label(
-                    RichText::new("for reading only · never in a header")
-                        .size(t.small)
-                        .color(t.dim),
-                );
-            });
-            match structures {
-                None => {
-                    ui.label(RichText::new("no image").color(t.dim));
-                }
-                Some(Err(r)) => {
-                    ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-                }
-                Some(Ok(l)) => {
-                    if l.structures.is_empty() {
-                        ui.label(
-                            RichText::new("none yet: Name… on a global lays one over its data")
-                                .color(t.dim),
-                        );
-                    }
-                    for s in &l.structures {
-                        let on = kind == StructureKind::Image && chosen == Some(s.name.as_str());
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .selectable_label(on, &s.name)
-                                .on_hover_text(&l.path)
-                                .clicked()
-                            {
-                                pick = Some((StructureKind::Image, s.name.clone()));
-                            }
-                            ui.label(
-                                RichText::new(format!(
-                                    "{:#x} B · {} field(s) · {} instance(s)",
-                                    s.size, s.fields, s.instances
-                                ))
-                                .size(t.small)
-                                .color(t.dim),
-                            );
-                        });
-                    }
-                }
-            }
-        });
-    pick
+            let apart = folded;
+            let folded = folded && !rows.iter().any(|r| r.selected);
+            Some(QueueGroup {
+                key: ids.join("+"),
+                title: title.to_string(),
+                count: rows.len(),
+                note: note.into(),
+                tone,
+                rows,
+                folded,
+                apart,
+            })
+        })
+        .collect()
 }
 
 /// The steps of the API structure shown, with the step's Fill in and its Evidence.

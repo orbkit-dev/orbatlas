@@ -61116,7 +61116,67 @@
                     "named": false,
                     "tag": null,
                     "permille": 91,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61127,7 +61187,25 @@
                     "named": true,
                     "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
                     "permille": 1000,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -61144,7 +61222,34 @@
                     "named": true,
                     "tag": null,
                     "permille": 533,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61155,7 +61260,34 @@
                     "named": true,
                     "tag": null,
                     "permille": 429,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61166,7 +61298,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 333,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -61183,7 +61350,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61194,7 +61391,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61205,7 +61432,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61216,7 +61473,52 @@
                     "named": false,
                     "tag": null,
                     "permille": 48,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61227,7 +61529,52 @@
                     "named": false,
                     "tag": null,
                     "permille": 48,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61238,7 +61585,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61249,7 +61626,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 313,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61260,7 +61672,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 143,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61271,7 +61723,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 143,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61282,7 +61774,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61293,7 +61815,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61304,7 +61856,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61315,7 +61897,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 143,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61326,7 +61948,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 150,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61337,7 +61999,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 77,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61348,7 +62045,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 273,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61359,7 +62096,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 278,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61370,7 +62142,52 @@
                     "named": false,
                     "tag": null,
                     "permille": 292,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61381,7 +62198,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61392,7 +62239,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61403,7 +62280,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61414,7 +62321,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 235,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61425,7 +62372,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 353,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61436,7 +62423,52 @@
                     "named": false,
                     "tag": null,
                     "permille": 190,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61447,7 +62479,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 350,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61458,7 +62530,52 @@
                     "named": false,
                     "tag": null,
                     "permille": 208,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61469,7 +62586,67 @@
                     "named": false,
                     "tag": null,
                     "permille": 61,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61480,7 +62657,67 @@
                     "named": false,
                     "tag": null,
                     "permille": 61,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 4,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 5,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61491,7 +62728,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 474,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61502,7 +62779,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 176,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61513,7 +62830,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 308,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61524,7 +62876,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61535,7 +62917,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 176,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61546,7 +62963,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 308,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61557,7 +63009,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61568,7 +63050,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 308,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61579,7 +63096,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61590,7 +63137,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61601,7 +63178,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61612,7 +63219,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 235,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61623,7 +63265,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61634,7 +63306,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61645,7 +63347,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61656,7 +63388,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61667,7 +63429,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 250,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61678,7 +63475,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 235,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61689,7 +63526,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 59,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61700,7 +63577,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61711,7 +63618,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 111,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61722,7 +63659,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 118,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61733,7 +63710,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 118,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61744,7 +63761,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 333,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61755,7 +63802,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 313,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61766,7 +63848,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 368,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61777,7 +63899,57 @@
                     "named": false,
                     "tag": null,
                     "permille": 233,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 2,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 3,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61788,7 +63960,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61799,7 +64001,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 308,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61810,7 +64047,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 400,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61821,7 +64098,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 333,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61832,7 +64139,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 308,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61843,7 +64185,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -61956,7 +64328,25 @@
                     "named": true,
                     "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
                     "permille": 1000,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -61973,7 +64363,34 @@
                     "named": true,
                     "tag": null,
                     "permille": 533,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -61984,7 +64401,34 @@
                     "named": true,
                     "tag": null,
                     "permille": 429,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -62079,7 +64523,25 @@
                     "named": true,
                     "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
                     "permille": 1000,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },
@@ -62101,9 +64563,362 @@
                     "named": false,
                     "tag": null,
                     "permille": 474,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "Takes"
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    },
+                    "name": "sceTinyTakesPath",
+                    "named": true,
+                    "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
+                    "permille": 1000,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "y8KQ-PJxzxI"
+                    },
+                    "name": "sceTinyTakesBuffer",
+                    "named": true,
+                    "tag": null,
+                    "permille": 533,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  },
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "Zvyo9tPRsR8"
+                    },
+                    "name": "sceTinyTakesMode",
+                    "named": true,
+                    "tag": null,
+                    "permille": 429,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "arity",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": []
+              },
+              {
+                "group": "contradicts",
+                "label": "contradicts",
+                "rows": []
+              },
+              {
+                "group": "linked",
+                "label": "linked",
+                "rows": []
+              },
+              {
+                "group": "system",
+                "label": "system",
+                "rows": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "view": "all",
+          "set": null,
+          "search": "MJ0kZ"
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "progress": "ready 0 / exhausted 3 / 89 · mean 22.0% · linked by libc 2",
+            "tally": {
+              "groups": [
+                [
+                  "ready",
+                  0
+                ],
+                [
+                  "exhausted",
+                  3
+                ],
+                [
+                  "in_progress",
+                  4
+                ],
+                [
+                  "untouched",
+                  82
+                ],
+                [
+                  "contradicts",
+                  0
+                ],
+                [
+                  "linked",
+                  2
+                ],
+                [
+                  "system",
+                  0
+                ]
+              ],
+              "queued": 89,
+              "permille": 220
+            },
+            "sets": [
+              "tiny"
+            ],
+            "groups": [
+              {
+                "group": "ready",
+                "label": "ready",
+                "rows": []
+              },
+              {
+                "group": "exhausted",
+                "label": "exhausted",
+                "rows": [
+                  {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    },
+                    "name": "sceTinyTakesPath",
+                    "named": true,
+                    "tag": "[F sceTinyTakesPath (lib/libc/sys/sceTinyTakesPath.2)]",
+                    "permille": 1000,
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "doc",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "in_progress",
+                "label": "in progress",
+                "rows": []
+              },
+              {
+                "group": "untouched",
+                "label": "untouched",
+                "rows": []
               },
               {
                 "group": "contradicts",
@@ -62201,7 +65016,37 @@
                     "named": false,
                     "tag": null,
                     "permille": 222,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -62212,7 +65057,47 @@
                     "named": false,
                     "tag": null,
                     "permille": 118,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 1,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   },
                   {
                     "function": {
@@ -62223,7 +65108,42 @@
                     "named": false,
                     "tag": null,
                     "permille": 77,
-                    "contradiction": false
+                    "contradiction": false,
+                    "left": [
+                      {
+                        "kind": "name",
+                        "state": "current"
+                      },
+                      {
+                        "kind": "returns",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "arity",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "param",
+                        "position": 0,
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "doc",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "errors",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "see_also",
+                        "state": "todo"
+                      },
+                      {
+                        "kind": "ready",
+                        "state": "todo"
+                      }
+                    ]
                   }
                 ]
               },

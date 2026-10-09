@@ -227,7 +227,6 @@ impl Atlas for App {
             // ATL-39: the starts the image does not export, apart from the naming queue.
             ListView::Internal => return self.internal_list(q),
         };
-        let marks = self.on(lib, |wb| Ok(wb.marks()))?;
         // A set narrows the list to its members.
         let members: Option<Vec<String>> = match &q.set {
             None => None,
@@ -241,14 +240,37 @@ impl Atlas for App {
                     .collect(),
             ),
         };
-        let admitted = marks
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| view.admits(r) && (q.search.is_empty() || r.matches(&q.search)));
-        let shown = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
-            (marks.rows[i].group, marks.rows[i].permille)
-        });
+        let (marks, shown) = self.on(lib, |wb| {
+            let marks = wb.marks();
+            let lefts = wb.lefts();
+            // ATL-55.6: what the check says each function conflicts with, its first fault.
+            let mut conflicts: std::collections::BTreeMap<String, String> = Default::default();
+            for f in &marks.faults {
+                if let Some(crate::marks::Place::Function { nid, .. }) =
+                    crate::marks::place(&wb.session, &f.at)
+                {
+                    conflicts.entry(nid).or_insert_with(|| f.message.clone());
+                }
+            }
+            let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
+                view.admits(r)
+                    && (q.search.is_empty() || r.matches(&q.search))
+                    && members.as_ref().is_none_or(|m| m.contains(&r.nid))
+            });
+            let order = crate::workbench::grouped(admitted.map(|(i, _)| i), |i| {
+                (marks.rows[i].group, marks.rows[i].permille)
+            });
+            // What is left of each row shown, by the one path its steps are made by (ATL-55.6).
+            let shown: Vec<(usize, Vec<atlas_api::Left>, Option<String>)> = order
+                .into_iter()
+                .map(|i| {
+                    let r = &marks.rows[i];
+                    let left = lefts.get(&r.nid).map_or(&[][..], Vec::as_slice);
+                    (i, function::lefts(left), conflicts.get(&r.nid).cloned())
+                })
+                .collect();
+            Ok((marks.clone(), shown))
+        })?;
         let groups = Group::ALL
             .into_iter()
             .map(|group| {
@@ -258,20 +280,23 @@ impl Atlas for App {
                     group: id.into(),
                     rows: shown
                         .iter()
-                        .map(|i| &marks.rows[*i])
-                        .filter(|r| r.group == group)
-                        .filter(|r| members.as_ref().is_none_or(|m| m.contains(&r.nid)))
-                        .map(|r| ListRow {
-                            function: FunctionId {
-                                library: q.library.clone(),
-                                function: r.nid.clone(),
-                            },
-                            name: r.shown().to_string(),
-                            named: r.name.is_some(),
-                            tag: r.tag.clone(),
-                            permille: r.permille,
-                            contradiction: r.contradiction,
-                            callers: None,
+                        .filter(|(i, _, _)| marks.rows[*i].group == group)
+                        .map(|(i, left, conflict)| {
+                            let r = &marks.rows[*i];
+                            ListRow {
+                                function: FunctionId {
+                                    library: q.library.clone(),
+                                    function: r.nid.clone(),
+                                },
+                                name: r.shown().to_string(),
+                                named: r.name.is_some(),
+                                tag: r.tag.clone(),
+                                permille: r.permille,
+                                contradiction: r.contradiction,
+                                callers: None,
+                                left: left.clone(),
+                                conflict: conflict.clone(),
+                            }
                         })
                         .collect(),
                 }

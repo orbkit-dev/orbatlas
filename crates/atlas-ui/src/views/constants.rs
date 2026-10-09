@@ -18,17 +18,10 @@ use atlas_api::{
 use super::layouts::{library, send};
 use super::make_set::MakeSet;
 use super::step_panel::{self, StepPanel};
+use crate::blocks::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 use crate::components::{chip, dialog, SourceChoice, Tone};
 use crate::theme::Theme;
 use crate::{LineAt, Selection};
-
-fn badge_tone(badge: &str) -> Tone {
-    match badge {
-        "FreeBSD" | "FreeBSD + yours" => Tone::Teal,
-        "yours" => Tone::Green,
-        _ => Tone::Neutral,
-    }
-}
 
 /// What is typed in the view, kept while the set shown is the same.
 #[derive(Default)]
@@ -381,8 +374,14 @@ impl ConstantsView {
     }
 }
 
-/// The list: the arguments, filtered and searched, grouped by library; then the sets, A new set…
-/// at their top.
+/// The queue's search, its scope's question and its groups' titles (board `Constants`).
+pub const SEARCH: &str = "Find an argument or a family";
+pub const SCOPE: &str = "Show the arguments of";
+pub const FAMILIES: &str = "Families of names";
+
+/// The queue (ATL-55.6, board `Constants`): the arguments callers pass numbers to, your move
+/// where no family's names apply to it, ready where one does; then the families of names, A new
+/// family at their foot.
 fn list_ui(
     ui: &mut Ui,
     t: &Theme,
@@ -391,10 +390,6 @@ fn list_ui(
     (filter, search): (&mut Filter, &mut String),
     pick: &mut Option<Pick>,
 ) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(library).color(t.bright).strong());
-        ui.label(RichText::new("· constants").size(t.small).color(t.dim));
-    });
     let l = match list {
         Err(r) => {
             ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
@@ -402,129 +397,150 @@ fn list_ui(
         }
         Ok(l) => l,
     };
-    ui.add(
-        egui::TextEdit::singleline(search)
-            .hint_text("search: a function, a type, a family")
-            .desired_width(f32::INFINITY)
-            .id_salt("constants-search"),
-    )
-    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "search"));
-    ui.horizontal_wrapped(|ui| {
-        for (f, words) in [
-            (Filter::All, "all"),
-            (Filter::NoSet, "no names yet"),
-            (Filter::Proposed, "with a proposal"),
-        ] {
-            if ui.selectable_label(*filter == f, words).clicked() {
-                *filter = f;
-            }
-        }
-    });
+    let key_of = |a: &(FunctionId, usize)| format!("arg:{}/{}/{}", a.0.library, a.0.function, a.1);
     let rows: Vec<&ArgumentRow> = l
         .arguments
         .iter()
         .filter(|r| shown(r, *filter, search))
         .collect();
-    egui::CollapsingHeader::new(
-        RichText::new(format!("ARGUMENTS · {} · {}", l.library, rows.len())).color(t.muted),
-    )
-    .id_salt(("constants-arguments", &l.library))
-    .default_open(true)
-    .show(ui, |ui| {
-        if rows.is_empty() {
-            ui.label(RichText::new("none").size(t.small).color(t.dim));
+    let arg_row = |r: &&ArgumentRow| {
+        let param = [r.ty.as_deref(), r.param.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let note = match (&r.set, &r.proposal) {
+            (Some(s), _) => format!("names come from {s}"),
+            (None, Some(p)) => format!("names could come from {p} · {} values passed", r.passed),
+            (None, None) => format!("no family yet · {} values passed", r.passed),
+        };
+        QueueRow {
+            key: key_of(&r.argument),
+            title: label(r),
+            side: None,
+            note,
+            tag: None,
+            selected: argument == Some(&r.argument),
+            hover: (!param.is_empty()).then_some(param),
         }
-        for r in rows {
-            let on = argument == Some(&r.argument);
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .selectable_label(on, label(r))
-                    .on_hover_text(format!("callers pass {} value(s)", r.passed))
-                    .clicked()
-                {
-                    *pick = Some(Pick::Argument(r.argument.clone()));
-                }
-                match (&r.set, &r.proposal) {
-                    (Some(s), _) => {
-                        chip(
-                            ui,
-                            t,
-                            s,
-                            Tone::Teal,
-                            Some("the family whose names apply to it"),
-                        );
-                    }
-                    (None, Some(p)) => {
-                        chip(ui, t, &format!("{p}?"), Tone::Neutral, Some("proposed"));
-                    }
-                    (None, None) => {
-                        chip(ui, t, "no names yet", Tone::Neutral, None);
-                    }
-                }
-                if r.set.is_none() && ui.small_button(APPLY_FAMILY).clicked() {
-                    *pick = Some(Pick::Dialog(Opening {
-                        argument: r.argument.clone(),
-                        family: None,
-                        existing: None,
-                    }));
-                }
-            });
-            // ATL-55.3: why its dialog did not open, under the row's button that asked it.
-            if let Some((_, why)) = refused.filter(|(a, _)| *a == r.argument) {
-                crate::blocks::Refused::new(why).show(ui);
-            }
-            let param = [r.ty.as_deref(), r.param.as_deref()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" ");
-            if !param.is_empty() {
-                ui.label(RichText::new(param).monospace().size(t.small).color(t.dim));
+    };
+    let moves: Vec<QueueRow> = rows
+        .iter()
+        .filter(|r| r.set.is_none())
+        .map(arg_row)
+        .collect();
+    let ready: Vec<QueueRow> = rows
+        .iter()
+        .filter(|r| r.set.is_some())
+        .map(arg_row)
+        .collect();
+    let needle = search.trim().to_lowercase();
+    let families: Vec<QueueRow> = l
+        .groups
+        .iter()
+        .filter(|g| g.id != "proposed")
+        .flat_map(|g| g.rows.iter().map(move |r| (g, r)))
+        .filter(|(_, r)| needle.is_empty() || r.name.to_lowercase().contains(&needle))
+        .map(|(g, r)| QueueRow {
+            key: format!("set:{}", r.name),
+            title: r.name.clone(),
+            side: None,
+            note: format!(
+                "{} · {}",
+                crate::words::plain(&r.badge),
+                crate::words::constant_group(&g.id, &g.label)
+            ),
+            tag: None,
+            selected: argument.is_none() && sel.set.as_deref() == Some(r.name.as_str()),
+            hover: Some(crate::words::plain(&r.sub)),
+        })
+        .collect();
+    let group =
+        |title: &str, note: &str, tone: RowTone, rows: Vec<QueueRow>, apart: bool| QueueGroup {
+            key: title.to_lowercase(),
+            title: title.into(),
+            count: rows.len(),
+            note: note.into(),
+            tone,
+            rows,
+            folded: false,
+            apart,
+        };
+    let groups = vec![
+        group(
+            "Your move",
+            "Numbers in the code that could read as names.",
+            RowTone::Move,
+            moves,
+            false,
+        ),
+        group(
+            "Ready",
+            "A family's names apply to it.",
+            RowTone::Ready,
+            ready,
+            true,
+        ),
+        group(
+            FAMILIES,
+            "What the arguments above draw their names from. Open one to see or add values.",
+            RowTone::Plain,
+            families,
+            false,
+        ),
+    ];
+    let scope = QueueScope {
+        label: SCOPE.into(),
+        choices: vec![super::functions::library_choice(library)],
+        chosen: 0,
+        menus: vec![Vec::new()],
+        menu_first: vec![false],
+        note: "Arguments and fields whose callers pass plain numbers.".into(),
+        note_hover: None,
+    };
+    let typed = search.clone();
+    match Queue::new("constants", &groups)
+        .scope(Some(&scope))
+        .search(SEARCH, &typed)
+        .show(ui)
+    {
+        Some(QueueAction::Open(k)) => {
+            if let Some(name) = k.strip_prefix("set:") {
+                *pick = Some(Pick::Set(name.to_string()));
+            } else if let Some(r) = l.arguments.iter().find(|r| key_of(&r.argument) == k) {
+                *pick = Some(Pick::Argument(r.argument.clone()));
             }
         }
-    });
-    ui.add_space(8.0);
-    ui.label(RichText::new("FAMILIES OF NAMES").color(t.muted));
-    if ui.button(NEW_FAMILY).clicked() {
-        *pick = Some(Pick::NewSet);
+        Some(QueueAction::Search(text)) => *search = text,
+        _ => {}
     }
-    for g in l.groups.iter().filter(|g| g.id != "proposed") {
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(crate::words::constant_group(&g.id, &g.label).to_uppercase())
-                    .size(t.small)
-                    .color(t.muted),
-            );
-            ui.label(
-                RichText::new(g.rows.len().to_string())
-                    .size(t.small)
-                    .color(t.dim),
-            );
-        });
-        if g.rows.is_empty() {
-            ui.label(RichText::new("none").size(t.small).color(t.dim));
+    // The argument worked on, unbound: its dialog, and why it did not open under it (ATL-55.3).
+    if let Some(r) = argument
+        .and_then(|a| l.arguments.iter().find(|r| r.argument == *a))
+        .filter(|r| r.set.is_none())
+    {
+        if ui
+            .add(
+                crate::atoms::Button::new(APPLY_FAMILY, crate::atoms::ButtonKind::Secondary)
+                    .small(),
+            )
+            .clicked()
+        {
+            *pick = Some(Pick::Dialog(Opening {
+                argument: r.argument.clone(),
+                family: None,
+                existing: None,
+            }));
         }
-        for r in &g.rows {
-            let on = argument.is_none() && sel.set.as_deref() == Some(r.name.as_str());
-            ui.horizontal_wrapped(|ui| {
-                let sub = crate::words::plain(&r.sub);
-                if ui
-                    .selectable_label(on, &r.name)
-                    .on_hover_text(&sub)
-                    .clicked()
-                {
-                    *pick = Some(Pick::Set(r.name.clone()));
-                }
-                chip(
-                    ui,
-                    t,
-                    &crate::words::plain(&r.badge),
-                    badge_tone(&r.badge),
-                    Some(&sub),
-                );
-            });
+        if let Some((_, why)) = refused.filter(|(a, _)| *a == r.argument) {
+            crate::blocks::Refused::new(why).show(ui);
         }
+    }
+    if ui
+        .add(crate::atoms::Button::new(NEW_FAMILY, crate::atoms::ButtonKind::Secondary).small())
+        .clicked()
+    {
+        *pick = Some(Pick::NewSet);
     }
 }
 

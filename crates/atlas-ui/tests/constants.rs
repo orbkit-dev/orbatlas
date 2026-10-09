@@ -106,39 +106,40 @@ fn the_set(r: Recording) -> Harness<'static, AtlasUi> {
     h
 }
 
+/// ATL-55.6, board `Constants`: the queue holds the arguments callers pass numbers to, your move
+/// where no family's names apply, ready where one does, each row's note saying where its names
+/// come from or could; a search finds by function, type or family. The control: a search nothing
+/// matches shows no row.
 #[test]
-fn the_list_is_one_compact_row_per_argument_filtered_and_searched() {
+fn the_queue_is_one_row_per_argument_grouped_and_searched() {
+    use atlas_ui::views::constants::{FAMILIES, SEARCH};
     let mut h = open(tiny(), Tab::Constants);
-    assert!(
-        has(&h, "ARGUMENTS · libSceTiny · 2"),
-        "not grouped by library"
-    );
+    for group in ["Your move", "Ready", FAMILIES] {
+        assert!(has(&h, group), "no group {group}");
+    }
     assert!(has_button(&h, CLOCK) && has_button(&h, MODE));
-    // Each row: its parameter, and a badge with its set or its best proposal.
-    assert!(has(&h, "clockid_t clock_id") && has(&h, "int32_t mode"));
-    assert!(has(&h, "CLOCK_*?"), "the proposal is not the row's badge");
-    assert!(has(&h, "clockid"), "the set bound is not the row's badge");
-    // What callers pass and 'no set names them' are the details', once, not every row's.
+    let (clock, mode) = (
+        h.get_by_role_and_label(Role::Button, CLOCK).rect(),
+        h.get_by_role_and_label(Role::Button, MODE).rect(),
+    );
+    let ready = h.get_by_label("Ready").rect();
+    assert!(clock.top() < ready.top() && ready.top() < mode.top());
+    assert!(contains(&h, "names could come from CLOCK_*"), "no proposal");
+    assert!(has(&h, "names come from clockid"), "no family applied");
+    // What callers pass and 'no set names them' are the details', once, not every row's; the
+    // queue's scope says "callers pass" once more.
     assert_eq!(count(&h, "no family names them"), 1);
-    assert_eq!(count(&h, "callers pass"), 1);
+    assert_eq!(count(&h, "callers pass"), 2);
     shot(&mut h, "constants");
     // Control: with the bound argument shown, nothing says it, so the one before was the details'.
     button(&mut h, MODE);
     assert_eq!(count(&h, "no family names them"), 0);
-    assert_eq!(count(&h, "callers pass"), 1, "the details' heading");
-    // The filters: no set, and with a proposal, each leaving out the bound argument.
-    for filter in ["no names yet", "with a proposal"] {
-        button(&mut h, filter);
-        assert!(has_button(&h, CLOCK), "{filter} leaves out clock_gettime");
-        assert!(!has_button(&h, MODE), "{filter} keeps the bound argument");
-    }
-    button(&mut h, "all");
-    type_into(&mut h, "search", "takesmode");
+    assert_eq!(count(&h, "callers pass"), 2, "the details' heading");
+    type_into(&mut h, SEARCH, "takesmode");
     assert!(has_button(&h, MODE) && !has_button(&h, CLOCK));
     // Control: a search nothing matches shows none.
-    type_into(&mut h, "search", "nothing like it");
+    type_into(&mut h, SEARCH, "nothing like it");
     assert!(!has_button(&h, MODE) && !has_button(&h, CLOCK));
-    assert!(has(&h, "ARGUMENTS · libSceTiny · 0"));
 }
 
 #[test]
@@ -217,7 +218,10 @@ fn clock_gettime_arg_0_is_bound_to_a_set_from_freebsd_by_mouse_alone() {
     assert_eq!(revision(&h), before);
     assert!(dialog_open(&h));
     assert!(contains(&h, "was not recorded"));
-    assert!(has(&h, "CLOCK_*?"), "the row lost its proposal");
+    assert!(
+        contains(&h, "names could come from CLOCK_*"),
+        "the row lost its proposal"
+    );
 }
 
 #[test]
@@ -231,7 +235,8 @@ fn made_alone_the_set_is_bound_to_nothing() {
         status(&h).as_deref(),
         Some("A new family of names, clockid_t")
     );
-    // Control: the argument stays unbound, its row still offering a binding.
+    // Control: the argument stays unbound, still offered a binding.
+    button(&mut h, CLOCK);
     assert!(has_button(&h, "Apply a family of names…"));
 }
 
@@ -299,20 +304,17 @@ fn every_unbound_row_opens_the_dialog_filled_with_what_can_be_known() {
 #[test]
 fn a_new_set_sits_at_the_top_of_the_sets_and_is_made_in_the_dialog() {
     let mut h = open(tiny(), Tab::Constants);
-    for group in [
-        "FAMILIES OF NAMES",
-        "NAMES APPLY TO A TYPE",
-        "NAMES APPLY TO A PARAMETER OR A FIELD",
-        "NAMES APPLY TO NOTHING YET",
-    ] {
-        assert!(has(&h, group), "no group {group}");
-    }
+    // ATL-55.6: the families are a group of the queue, each saying what its names apply to, and
+    // A new family under them.
+    let families = h.get_by_label(atlas_ui::views::constants::FAMILIES).rect();
+    assert!(
+        contains(&h, "names apply to"),
+        "no family says what its names apply to"
+    );
     let new = h
         .get_by_role_and_label(Role::Button, "A new family of names…")
         .rect();
-    let sets = h.get_by_label("FAMILIES OF NAMES").rect();
-    let first = h.get_by_label("NAMES APPLY TO A TYPE").rect();
-    assert!(sets.max.y <= new.min.y && new.max.y <= first.min.y);
+    assert!(families.max.y <= new.min.y);
     button(&mut h, "A new family of names…");
     assert!(has(&h, "in libSceTiny"));
     type_into(&mut h, "the family's name", "atlas_set");

@@ -28,10 +28,20 @@ fn harness() -> Harness<'static, AtlasUi> {
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
-    h.query_all_by_label(label)
-        .next()
-        .unwrap_or_else(|| panic!("no {label:?} drawn"))
-        .click();
+    support::reveal(h, label);
+    // A row of the queue before a token of the C of the same name.
+    match support::queue_button(h, label) {
+        Some(r) => h
+            .query_all_by_role_and_label(Role::Button, label)
+            .find(|n| n.rect() == r)
+            .expect("the row")
+            .click(),
+        None => h
+            .query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("no {label:?} drawn"))
+            .click(),
+    }
     h.run_steps(3);
 }
 

@@ -133,6 +133,9 @@ pub struct Open {
     /// ([`atlas_generate::progress::Method::Sourced`]): nothing left for a person to do.
     #[serde(skip)]
     pub sourced: bool,
+    /// Whether what could still establish it is a console run (ATL-55.6: the queue's tag).
+    #[serde(skip)]
+    pub console: bool,
 }
 
 /// One step.
@@ -358,12 +361,70 @@ fn open_of(e: &Element) -> Open {
             .methods
             .iter()
             .any(|m| matches!(m, atlas_generate::progress::Method::Sourced(_))),
+        console: e.methods.iter().any(|m| {
+            use atlas_generate::progress::Method;
+            matches!(
+                m,
+                Method::ConsoleTwoFills | Method::ConsoleReadExtent | Method::CorpusOrConsole
+            )
+        }),
     }
 }
 
 /// `sceFoo`'s steps, from its progress `entry` (`None` where progress has no row for it) and its
 /// `findings` as `GET .../findings` serves them.
 pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Finding]) -> Steps {
+    build(session, nid, entry, findings, Full::Yes)
+}
+
+/// A step of a function not done (ATL-55.6): its kind, its position, its state, and whether what
+/// it waits on is a console run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Left {
+    pub kind: Kind,
+    pub position: Option<usize>,
+    pub state: State,
+    pub console: bool,
+}
+
+/// What is left of `sceFoo` (ATL-55.6, the queue's "left: …"): the steps [`of`] gives it that are
+/// not done, in their order, by the one path that makes them; only what a step's card alone shows
+/// (its proposal, the values callers pass, the findings it rests on) is not read. `sizes` is
+/// [`names::structure_sizes`] of the session, read once for a whole list.
+pub fn left(
+    session: &Session,
+    nid: &str,
+    entry: Option<&Entry>,
+    sizes: &std::collections::BTreeMap<String, u64>,
+) -> Vec<Left> {
+    build(session, nid, entry, &[], Full::No(sizes))
+        .steps
+        .iter()
+        .filter(|s| s.state != State::Done)
+        .map(|s| Left {
+            kind: s.kind,
+            position: s.position,
+            state: s.state,
+            console: s.state == State::Waiting && s.open.iter().any(|o| o.console),
+        })
+        .collect()
+}
+
+/// Whether a function's steps are read whole, or only as far as their states (ATL-55.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Full<'a> {
+    Yes,
+    /// Their states alone, the structures' sizes read before.
+    No(&'a std::collections::BTreeMap<String, u64>),
+}
+
+fn build(
+    session: &Session,
+    nid: &str,
+    entry: Option<&Entry>,
+    findings: &[Finding],
+    full: Full<'_>,
+) -> Steps {
     let names_entry = session
         .function_entry(nid)
         .map(|i| &session.names()["functions"][i]);
@@ -389,7 +450,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     let progress = &entry.row.progress;
     // ps4-abi ABI-159: a function linked by libc is libc's to declare, whole: one step, no choice to make.
     if linked {
-        let mut one = libc_step(session, nid, progress);
+        let mut one = libc_step(session, nid, progress, full);
         one.evidence.splice(
             0..0,
             findings
@@ -431,8 +492,15 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     let params: &[Value] = names_entry
         .and_then(|e| e["params"].as_array())
         .map_or(&[], Vec::as_slice);
-    let sizes = names::structure_sizes(session.names(), session.measured());
-    let positions = names::integer_positions(params, &sizes);
+    let read;
+    let sizes = match full {
+        Full::No(sizes) => sizes,
+        Full::Yes => {
+            read = names::structure_sizes(session.names(), session.measured());
+            &read
+        }
+    };
+    let positions = names::integer_positions(params, sizes);
     for p in positions.iter().flatten() {
         keys.insert((Kind::Param, Some(*p as usize)));
     }
@@ -440,12 +508,12 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
     // take: from it on, no parameter has a place (integer_positions).
     let unsized_at = params
         .iter()
-        .position(|p| names::passing(p["type"].as_str().unwrap_or(""), &sizes).is_none())
+        .position(|p| names::passing(p["type"].as_str().unwrap_or(""), sizes).is_none())
         .map(|k| {
             let before = params[..k]
                 .iter()
                 .filter(|p| {
-                    names::passing(p["type"].as_str().unwrap_or(""), &sizes)
+                    names::passing(p["type"].as_str().unwrap_or(""), sizes)
                         == Some(names::Passing::Integer)
                 })
                 .count();
@@ -462,6 +530,7 @@ pub fn of(session: &Session, nid: &str, entry: Option<&Entry>, findings: &[Findi
         name: &name,
         known: known.as_deref(),
         linked,
+        full,
     };
     let mut steps: Vec<Step> = keys
         .into_iter()
@@ -495,6 +564,8 @@ struct FunctionSteps<'a> {
     name: &'a str,
     known: Option<&'a str>,
     linked: bool,
+    /// Whether what only a step's card shows is read: its proposal and the values callers pass.
+    full: Full<'a>,
 }
 
 impl FunctionSteps<'_> {
@@ -543,11 +614,16 @@ impl FunctionSteps<'_> {
             evidence: other_evidence(kind, position),
             cited: Vec::new(),
             libc: None,
-            values: match (kind, position) {
-                (Kind::Param, Some(p)) => crate::constants::arg_values(self.session, self.nid, p),
+            values: match (kind, position, self.full) {
+                (Kind::Param, Some(p), Full::Yes) => {
+                    crate::constants::arg_values(self.session, self.nid, p)
+                }
                 _ => None,
             },
-            take: self.take(kind, position),
+            take: match self.full {
+                Full::Yes => self.take(kind, position),
+                Full::No(_) => None,
+            },
         }
     }
 
@@ -886,7 +962,12 @@ pub fn step(kind: Kind, label: impl Into<String>, text: impl Into<String>, state
 /// disagrees, what it contradicts, and nothing declared. It holds every progress element, so the
 /// list is still the progress entry, and it has no form: names/ takes no entry for a name libc
 /// declares (ps4-abi decision-17).
-fn libc_step(session: &Session, nid: &str, progress: &atlas_generate::progress::Progress) -> Step {
+fn libc_step(
+    session: &Session,
+    nid: &str,
+    progress: &atlas_generate::progress::Progress,
+    full: Full<'_>,
+) -> Step {
     let declared = session.libc_declaration(nid);
     let (text, state, why) = match &declared {
         Some(atlas_generate::libc_report::LibcDeclared::Agrees(d)) => (
@@ -924,7 +1005,11 @@ fn libc_step(session: &Session, nid: &str, progress: &atlas_generate::progress::
     s.elements = progress.elements.iter().map(|e| e.what.clone()).collect();
     s.notes = progress.not_applicable.clone();
     s.evidence = other_evidence(Kind::Libc, None);
-    if let Some(d) = declared.as_ref().and_then(|d| d.agreed()) {
+    if let Some(d) = declared
+        .as_ref()
+        .and_then(|d| d.agreed())
+        .filter(|_| full == Full::Yes)
+    {
         let commit = session
             .freebsd_trees()
             .iter()

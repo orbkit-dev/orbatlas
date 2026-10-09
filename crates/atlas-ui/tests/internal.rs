@@ -265,8 +265,9 @@ fn the_internal_view_lists_them_and_opens_one() {
     h.run_steps(3);
     assert!(label_containing(&h, "not exported, no name yet"));
     // ATL-55.3: an unnamed start is listed by its address, with no name yet.
+    support::reveal(&mut h, "fn_ba0 · no name yet");
     assert!(has(&h, "fn_ba0 · no name yet"), "fn_ba0 is not listed");
-    assert!(has(&h, "← 0"), "no callers drawn");
+    assert!(has(&h, "called from 0 places"), "no callers drawn");
     h.query_all_by_role_and_label(Role::Button, "fn_ba0 · no name yet")
         .next()
         .expect("fn_ba0's row")

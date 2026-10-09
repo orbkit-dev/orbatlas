@@ -69,7 +69,9 @@ fn the_queue_folds_to_its_rail_and_opens_by_its_button_and_by_cmd_l() {
     assert!(!h.state().queue.open);
     assert_eq!(drawn(&h), (false, true));
     assert!(has_button(&h, &show_label(LIST)));
-    assert!(has(&h, "libSceTiny · 3 your move"), "no rail text");
+    // ATL-55.6: the functions the queue lists as the person's move (tiny's tally counts its
+    // structures too).
+    assert!(has(&h, "libSceTiny · 2 your move"), "no rail text");
     let rail = h
         .get_by_role_and_label(Role::Button, &show_label(LIST))
         .rect();
@@ -210,7 +212,7 @@ fn every_workspace_opens_in_its_columns() {
     // queue, the material and the result: the list left of the subject.
     button(&mut h, "Structures");
     assert!(has(&h, "Structures"));
-    let list = h.get_by_label("API structures — in the headers").rect();
+    let list = h.get_by_label(atlas_ui::views::structures::SCOPE).rect();
     let subject = h.get_by_label("definition").rect();
     assert!(list.right() < subject.left(), "{list:?}, {subject:?}");
 }

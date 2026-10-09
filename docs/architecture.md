@@ -129,7 +129,14 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   is `Atlas::preview_edit`: the command's own requests run over the session and the session, its
   revision and the caches put back, so nothing of the trial is kept. The steps a viewer skips are
   the viewer's, kept with the app's settings. ATL-55.5's: `Shell`, held to the same rules (no
-  atlas-api type, no colour of its own), with a gallery section of its states.
+  atlas-api type, no colour of its own), with a gallery section of its states. ATL-55.6's:
+  `Queue`, the groups of a workspace's queue (conflicts first and only when there are any, your
+  move, later, ready, not yours), each row with what is left of it, its scope and its search;
+  Functions, Structures, Constants and Module state draw their lists with it. What is left is
+  `ListRow::left`, a function's steps not done by kind and position, made by the steps' own path
+  (`steps::left`, which reads only their states) once per revision of a library's marks, and
+  worded by `words::left`. The old `Theme` the views still draw from is made from the tokens
+  (`Theme::of`), so every view on a stage's screen draws the boards' colours and text sizes.
 - **Words** (ATL-55.3, `atlas_ui::words`): the vocabulary of docs/ui/redesign.md section 3 in one
   place. atlas-api carries ids (a list group, a step's kind and position, what a declaration rests
   on, a menu item's action, an edit, a library's tally) and atlas-ui words them; the backend's free

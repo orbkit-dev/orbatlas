@@ -43,7 +43,8 @@ the **context line** (what you are looking at: the library, the platform and the
 
 Every working workspace has the same columns, left to right:
 
-- **the queue**: what is left to do, the function list in Functions. While you work on a function
+- **the queue**: what is left to do, in groups ([The functions queue](functions.md)): the conflicts
+  first, your move, later, ready, not yours, each row saying what is left of it. While you work on a function
   it is folded to a narrow **rail**, which says what is listed and how many are your move. Its
   round button, or **⌘L** (Ctrl+L elsewhere), opens it; it opens by itself once the function is
   ready. While it is open the evidence column is not drawn: the two never show together.
@@ -55,7 +56,7 @@ Every working workspace has the same columns, left to right:
   (Rename or retype, Name it, Split, Name this function) opens in its place, never over the page,
   and so does FreeBSD's page.
 
-![The function list opened by its round button: the evidence is not drawn while it is open](img/functions-queue.png)
+![The function queue opened by its round button: the evidence is not drawn while it is open](img/functions-queue.png)
 
 The columns are fixed: nothing is dragged, and nothing of the layout is saved. Project, Header and
 Review show one view across the material and the result; Structures, Constants and Module state put

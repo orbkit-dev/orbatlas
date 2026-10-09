@@ -135,7 +135,7 @@ fn link_pixels(h: &mut Harness<'_, AtlasUi>, label: &str) -> usize {
     let rect = h.get_by_label(label).rect();
     let ppp = h.ctx.pixels_per_point();
     let image = h.render().expect("wgpu renders the page");
-    let link = h.state().theme.blue;
+    let link = h.state().theme.teal; // the boards' link colour (ATL-55.6)
     let near = |a: u8, b: u8| a.abs_diff(b) < 40;
     let mut n = 0;
     for y in (rect.top() * ppp) as u32..(rect.bottom() * ppp) as u32 {

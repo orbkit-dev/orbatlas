@@ -1,29 +1,35 @@
-//! The functions list (canvas Main's left column): a library's functions in their groups, each
-//! group folded or open, narrowed by a view, a set and a search, each name kept whole.
-
-use std::collections::BTreeSet;
+//! The functions queue (board `Main`'s left column, ATL-55.6): a library's functions, or a set's
+//! within it, in the queue's groups (conflicts, your move, later, ready, not yours), each row with
+//! what is left of it, found by a search; drawn by the [`crate::blocks::Queue`] block from
+//! atlas-api's list, worded by [`crate::words`].
 
 use egui::{RichText, Ui};
 
 use atlas_api::{Atlas, FunctionId, FunctionList, ListQuery, ListView, Refusal, Revision};
 
+use crate::blocks::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 use crate::theme::Theme;
 use crate::Selection;
+
+/// The search's label (board `Main`), what tests find it by.
+pub const SEARCH: &str = "Find a function or NID";
+/// The scope's question.
+pub const SCOPE: &str = "Show the functions of";
+/// The views' picker's label.
+pub const VIEW: &str = "view";
 
 pub struct FunctionsView {
     /// The view, the set and the search asked for; the library is the selected function's.
     pub view: ListView,
     pub set: Option<String>,
     pub search: String,
-    /// The groups folded.
-    pub closed: BTreeSet<String>,
-    /// A name is drawn whole, however long; a test turns it off as its control.
-    pub names_whole: bool,
     /// A library picked in the list's own picker, for the shell to open (ATL-14), as the project
     /// view's Open does.
     pub open: Option<String>,
     /// Why the library picked did not open: under the picker (ATL-55.3).
     pub refused: Option<String>,
+    /// The sets the list last answered it can be narrowed to, kept while a list is refused.
+    sets: Vec<String>,
     list: Option<(Revision, ListQuery, Result<FunctionList, Refusal>)>,
 }
 
@@ -33,13 +39,132 @@ impl Default for FunctionsView {
             view: ListView::All,
             set: None,
             search: String::new(),
-            closed: BTreeSet::new(),
-            names_whole: true,
             open: None,
             refused: None,
+            sets: Vec::new(),
             list: None,
         }
     }
+}
+
+/// The scope's choice of a set, and of a library.
+pub fn set_choice(set: &str) -> String {
+    format!("set: {set}")
+}
+pub fn library_choice(library: &str) -> String {
+    format!("library: {library}")
+}
+
+/// What the scope's note says: how many it lists, of what.
+pub fn scope_note(list: &FunctionList, set: Option<&str>) -> String {
+    let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
+    let functions = if n == 1 { "function" } else { "functions" };
+    match set {
+        Some(s) => format!("{n} {functions} of set {s} in {}.", list.library),
+        None => format!("{n} exported {functions} of {}.", list.library),
+    }
+}
+
+/// The queue's groups of `list` (ATL-55.6): conflicts first and only where there are any, your
+/// move, later (in progress and untouched, one group), ready, and not yours where there are any;
+/// the internal view's groups as they come. `selected` is the function worked on.
+pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGroup> {
+    let row = |r: &atlas_api::ListRow| {
+        let note = match (&r.conflict, r.callers) {
+            (_, Some(n)) => format!("called from {n} places"),
+            (Some(c), _) => crate::words::plain(c),
+            (None, _) => crate::words::left(&r.left),
+        };
+        let mut hover = vec![r.function.function.clone()];
+        hover.extend(r.tag.as_deref().map(crate::words::plain));
+        QueueRow {
+            key: format!("{}/{}", r.function.library, r.function.function),
+            title: crate::words::entry(&r.name, &r.function, r.named),
+            side: None,
+            note,
+            tag: crate::words::left_tag(&r.left).map(str::to_string),
+            selected: selected == Some(&r.function),
+            hover: Some(hover.join(" · ")),
+        }
+    };
+    // Each group in the list's order; your move with the fewest steps left first (ATL-55.6),
+    // the nearest to done leading, the list's order kept between equals.
+    let rows_of = |ids: &[&str]| -> Vec<QueueRow> {
+        let mut rows: Vec<&atlas_api::ListRow> = ids
+            .iter()
+            .flat_map(|id| list.groups.iter().filter(move |g| g.group == *id))
+            .flat_map(|g| g.rows.iter())
+            .collect();
+        if ids == ["exhausted"] {
+            rows.sort_by_key(|r| r.left.len());
+        }
+        rows.into_iter().map(row).collect()
+    };
+    let queue = list.groups.iter().all(|g| {
+        crate::words::QUEUE_GROUPS
+            .iter()
+            .any(|(_, ids, _)| ids.contains(&g.group.as_str()))
+    });
+    if !queue {
+        // The internal view (ATL-39): its own groups.
+        return list
+            .groups
+            .iter()
+            .map(|g| QueueGroup {
+                key: g.group.clone(),
+                title: crate::words::group(&g.group),
+                count: g.rows.len(),
+                note: crate::words::group_detail(&g.group)
+                    .unwrap_or_default()
+                    .into(),
+                tone: RowTone::Plain,
+                rows: g.rows.iter().map(row).collect(),
+                folded: false,
+                apart: false,
+            })
+            .collect();
+    }
+    let count = |id: &str| {
+        list.groups
+            .iter()
+            .filter(|g| g.group == id)
+            .map(|g| g.rows.len())
+            .sum::<usize>()
+    };
+    crate::words::QUEUE_GROUPS
+        .iter()
+        .filter_map(|(title, ids, note)| {
+            let rows = rows_of(ids);
+            let (tone, folded, always) = match *title {
+                "Conflicts" => (RowTone::Conflict, false, false),
+                "Your move" => (RowTone::Move, false, true),
+                "Ready" => (RowTone::Ready, true, true),
+                "Later" => (RowTone::Plain, true, true),
+                _ => (RowTone::Plain, true, false),
+            };
+            if rows.is_empty() && !always {
+                return None;
+            }
+            let note = if *title == "Not yours" {
+                crate::words::not_yours(count("linked"), count("system"))
+            } else {
+                note.to_string()
+            };
+            // The function worked on opens its group, folded or not.
+            let apart = folded;
+            let folded = folded && !rows.iter().any(|r| r.selected);
+            Some(QueueGroup {
+                key: ids.join("+"),
+                title: title.to_string(),
+                count: rows.len(),
+                note,
+                tone,
+                rows,
+                folded,
+                apart,
+            })
+        })
+        .collect()
 }
 
 impl FunctionsView {
@@ -69,7 +194,7 @@ impl FunctionsView {
 
     pub fn ui(&mut self, ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
         let launched = libraries_of(&atlas.functions());
-        let Some(mut library) = sel
+        let Some(library) = sel
             .function
             .as_ref()
             .map(|f| f.library.clone())
@@ -79,10 +204,11 @@ impl FunctionsView {
             return;
         };
         // The list first (ATL-31): asked before the project, it never waits behind it.
-        let sets = match self.list(atlas, &library) {
-            Ok(l) => l.sets.clone(),
-            Err(_) => Vec::new(),
-        };
+        let list = self.list(atlas, &library).clone();
+        if let Ok(l) = &list {
+            self.sets = l.sets.clone();
+        }
+        let sets = self.sets.clone();
         // Every library the project measures, and those the functions listed name.
         let mut libraries: Vec<String> = match atlas.project(atlas.revision()) {
             Ok(p) => p.libraries.into_iter().map(|l| l.library).collect(),
@@ -93,174 +219,115 @@ impl FunctionsView {
                 libraries.push(l);
             }
         }
-        let shown = library.clone();
-        ui.spacing_mut().combo_width = 110.0;
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_label("library")
-                .selected_text(&library)
-                .show_ui(ui, |ui| {
-                    for l in &libraries {
-                        ui.selectable_value(&mut library, l.clone(), l);
-                    }
-                });
-        });
-        if let Some(why) = &self.refused {
-            crate::blocks::Refused::new(why).show(ui);
-        }
-        if library != shown {
-            // Another library picked: the shell opens it at its first function (ATL-14); until
-            // it has, the list stays the one shown.
-            self.open = Some(library.clone());
-            library = shown;
-        }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().combo_width = 80.0;
-            egui::ComboBox::from_label("view")
-                .selected_text(crate::words::list_view(self.view))
-                .show_ui(ui, |ui| {
-                    for v in ListView::ALL {
-                        ui.selectable_value(&mut self.view, v, crate::words::list_view(v));
-                    }
-                });
-            egui::ComboBox::from_label("set")
-                .selected_text(self.set.as_deref().unwrap_or("none"))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.set, None, "none");
-                    for s in &sets {
-                        ui.selectable_value(&mut self.set, Some(s.clone()), s);
-                    }
-                });
-        });
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut self.search)
-                .hint_text("a name or a NID")
-                .desired_width(f32::INFINITY)
-                .id_salt("functions-search"),
-        );
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "search"));
-        let names_whole = self.names_whole;
-        let closed = self.closed.clone();
-        let list = match self.list(atlas, &library) {
-            Ok(l) => l.clone(),
-            Err(r) => {
-                ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
-                return;
-            }
-        };
-        ui.label(
-            RichText::new(crate::words::tally(&list.tally))
-                .size(t.small)
-                .color(t.dim),
-        )
-        .on_hover_text(crate::words::precise(&list.progress));
-        if let Some(set) = self.set.clone() {
-            let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("set {set} · {n} here"))
-                        .size(t.small)
-                        .color(t.teal),
-                );
-                if ui
-                    .small_button("clear the set")
-                    .on_hover_text("list every function again")
-                    .clicked()
-                {
-                    self.set = None;
-                }
+        let mut choices = Vec::new();
+        let mut menus = Vec::new();
+        let mut menu_first = Vec::new();
+        if let Some(first) = self.set.clone().or_else(|| sets.first().cloned()) {
+            choices.push(set_choice(&first));
+            menus.push(if sets.len() > 1 {
+                sets.clone()
+            } else {
+                Vec::new()
             });
+            menu_first.push(true);
         }
-        let mut fold = None;
-        egui::ScrollArea::both()
+        choices.push(library_choice(&library));
+        menus.push(if libraries.len() > 1 {
+            libraries.clone()
+        } else {
+            Vec::new()
+        });
+        menu_first.push(false);
+        let chosen = if self.set.is_some() {
+            0
+        } else {
+            choices.len() - 1
+        };
+        let (note, hover) = match &list {
+            Ok(l) => (
+                scope_note(l, self.set.as_deref()),
+                Some(format!("{}: {}", l.library, crate::words::tally(&l.tally))),
+            ),
+            Err(r) => (crate::words::refusal(r), None),
+        };
+        let scope = QueueScope {
+            label: SCOPE.into(),
+            choices,
+            chosen,
+            menus,
+            menu_first,
+            note,
+            note_hover: hover,
+        };
+        let groups = match &list {
+            Ok(l) => groups(l, sel.function.as_ref()),
+            Err(_) => Vec::new(),
+        };
+        let search = self.search.clone();
+        let empty = (!search.trim().is_empty()).then(|| {
+            let within = match &self.set {
+                Some(s) => format!("set {s}"),
+                None => library.clone(),
+            };
+            format!("No function in {within} matches \"{}\".", search.trim())
+        });
+        // ATL-39's views (sce, named, no name yet, conflicts, not exported): no place on the
+        // board, kept under the search.
+        let views: Vec<String> = ListView::ALL
+            .iter()
+            .map(|v| crate::words::list_view(*v).to_string())
+            .collect();
+        let chosen_view = ListView::ALL
+            .iter()
+            .position(|v| *v == self.view)
+            .unwrap_or_default();
+        let mut action = None;
+        egui::ScrollArea::vertical()
+            .id_salt("functions-queue")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                for (gi, g) in list.groups.iter().enumerate() {
-                    let open = !closed.contains(&g.group) && !g.rows.is_empty();
-                    let head = format!(
-                        "{} {} {} {}",
-                        if open { "▾" } else { "▸" },
-                        gi + 1,
-                        crate::words::group(&g.group),
-                        g.rows.len()
-                    );
-                    let mut b = ui.add(
-                        egui::Button::new(RichText::new(head).color(t.muted))
-                            .frame(false)
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                    );
-                    if let Some(d) = crate::words::group_detail(&g.group) {
-                        b = b.on_hover_text(d);
-                    }
-                    if b.clicked() {
-                        fold = Some(g.group.clone());
-                    }
-                    if !open {
-                        continue;
-                    }
-                    for row in &g.rows {
-                        let on = sel.function.as_ref() == Some(&row.function);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            let (m, c) = if row.named {
-                                ("✓", t.green)
-                            } else {
-                                ("·", t.faint)
-                            };
-                            ui.label(RichText::new(m).color(c));
-                            let colour = if row.contradiction {
-                                t.red
-                            } else if row.named {
-                                t.fg
-                            } else {
-                                t.muted
-                            };
-                            let entry = crate::words::entry(&row.name, &row.function, row.named);
-                            let text =
-                                RichText::new(entry).color(if on { t.bright } else { colour });
-                            let mut label = egui::Button::selectable(on, text);
-                            label = if names_whole {
-                                label.wrap_mode(egui::TextWrapMode::Extend)
-                            } else {
-                                label.truncate()
-                            };
-                            let r = if names_whole {
-                                ui.add(label)
-                            } else {
-                                ui.add_sized([90.0, 18.0], label)
-                            };
-                            let r = r.on_hover_text(&row.function.function);
-                            if r.clicked() {
-                                sel.function = Some(row.function.clone());
-                                sel.token = None;
-                                sel.step = None;
-                            }
-                            if let Some(tag) = &row.tag {
-                                ui.label(
-                                    RichText::new(crate::words::plain(tag))
-                                        .size(t.small)
-                                        .color(t.dim),
-                                );
-                            }
-                            // ATL-39: an unexported function has no progress: its callers.
-                            let after = match row.callers {
-                                Some(n) => format!("← {n}"),
-                                None => format!("{}%", (row.permille + 5) / 10),
-                            };
-                            let r = ui.label(RichText::new(after).size(t.small).color(t.muted));
-                            if let Some(n) = row.callers {
-                                r.on_hover_text(format!(
-                                    "{n} direct call(s) and jump(s) of the image reach it"
-                                ));
-                            }
-                        });
-                    }
+                action = Queue::new("functions", &groups)
+                    .scope(Some(&scope))
+                    .search(SEARCH, &search)
+                    .views(VIEW, &views, chosen_view)
+                    .empty(empty.as_deref())
+                    .show(ui);
+                if let Some(why) = &self.refused {
+                    crate::blocks::Refused::new(why).show(ui);
                 }
             });
-        if let Some(g) = fold {
-            if !self.closed.remove(&g) {
-                self.closed.insert(g);
+        match action {
+            Some(QueueAction::Open(key)) => {
+                if let Some((library, function)) = key.split_once('/') {
+                    sel.function = Some(FunctionId {
+                        library: library.into(),
+                        function: function.into(),
+                    });
+                    sel.token = None;
+                    sel.step = None;
+                }
             }
+            Some(QueueAction::Search(text)) => self.search = text,
+            Some(QueueAction::View(i)) => self.view = ListView::ALL[i],
+            Some(QueueAction::Scope(i)) => {
+                self.set = if i + 1 == scope.choices.len() {
+                    None
+                } else {
+                    sets.first().cloned()
+                };
+            }
+            Some(QueueAction::ScopeItem { choice, item }) => {
+                if choice + 1 == scope.choices.len() {
+                    if let Some(l) = libraries.get(item).filter(|l| **l != library) {
+                        // Another library picked: the shell opens it at its first function
+                        // (ATL-14).
+                        self.open = Some(l.clone());
+                    }
+                } else {
+                    self.set = sets.get(item).cloned();
+                }
+            }
+            None => {}
         }
     }
 }

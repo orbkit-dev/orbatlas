@@ -1361,87 +1361,97 @@ impl CodeView {
         let mut rects = Vec::new();
         let brace = self.brace(sel);
         let mut guide = BraceGuide::default();
-        let scrolled = egui::ScrollArea::both()
-            .auto_shrink([false, false])
-            .scroll_source(egui::containers::scroll_area::ScrollSource {
-                drag: egui::containers::scroll_area::DragScroll::Never,
-                ..Default::default()
-            })
+        // The code in its box (board `Main`): set into the material, bordered, rounded.
+        let scrolled = egui::Frame::new()
+            .fill(t.bg)
+            .stroke(egui::Stroke::new(1.0, t.line))
+            .corner_radius(t.radius)
+            .inner_margin(egui::Margin::symmetric(0, 8))
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for row in &rows {
-                    let (i, line) = match row {
-                        Row::Fold(f, folded) => {
-                            if fold_row(ui, t, f, *folded).clicked() {
-                                toggled = Some(f.at);
+                // As tall as the code, up to the column (board `Main`).
+                egui::ScrollArea::both()
+                    .auto_shrink([false, true])
+                    .scroll_source(egui::containers::scroll_area::ScrollSource {
+                        drag: egui::containers::scroll_area::DragScroll::Never,
+                        ..Default::default()
+                    })
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for row in &rows {
+                            let (i, line) = match row {
+                                Row::Fold(f, folded) => {
+                                    if fold_row(ui, t, f, *folded).clicked() {
+                                        toggled = Some(f.at);
+                                    }
+                                    continue;
+                                }
+                                Row::Line(i, line) => (*i, line),
+                            };
+                            let highlight = sel.token.as_ref().is_some_and(|s| s.line == i)
+                                || uses.contains(&i)
+                                || brace.is_some_and(|m| m.there.line == i);
+                            let look = |j: usize| {
+                                let here = |a: &Option<TokenAt>| {
+                                    a.as_ref().is_some_and(|a| a.line == i && a.token == j)
+                                };
+                                if here(&menu_at) {
+                                    TokenLook::Menu
+                                } else if range.is_some_and(|r| r.holds((i, j))) {
+                                    TokenLook::Range
+                                } else if here(&sel.token) {
+                                    TokenLook::Selected
+                                } else if brace.is_some_and(|m| {
+                                    [m.here, m.there]
+                                        .iter()
+                                        .any(|b| b.line == i && b.token == j)
+                                }) {
+                                    TokenLook::Brace
+                                } else if query
+                                    .as_deref()
+                                    .is_some_and(|q| finds(q, &line.tokens[j].text))
+                                {
+                                    TokenLook::Found
+                                } else {
+                                    TokenLook::Plain
+                                }
+                            };
+                            let ev = code_line(ui, t, i, line, highlight, look);
+                            if let Some(m) = brace {
+                                guide.saw(&m, i, line, &ev.rects);
                             }
-                            continue;
+                            for (j, r) in ev.rects.iter().enumerate() {
+                                rects.push(((i, j), *r));
+                            }
+                            if scroll_to == Some(i) {
+                                if let Some(r) = ev.rects.first() {
+                                    ui.scroll_to_rect(*r, Some(egui::Align::Center));
+                                }
+                            }
+                            if ev.selected.is_some() {
+                                selected_rect = ev.selected;
+                            }
+                            if let Some(j) = ev.clicked {
+                                clicked = Some((i, j));
+                            }
+                            if let Some((j, pos)) = ev.secondary {
+                                secondary = Some((i, j, pos));
+                            }
+                            if let Some((j, rect)) = ev.hovered {
+                                let tok = &line.tokens[j];
+                                let rest = tok
+                                    .subject
+                                    .as_ref()
+                                    .zip(function.as_ref())
+                                    .and_then(|(s, f)| rest_of(f, i, &tok.text, s));
+                                if let Some(rest) = rest {
+                                    hovered = Some((rest, rect));
+                                }
+                            }
                         }
-                        Row::Line(i, line) => (*i, line),
-                    };
-                    let highlight = sel.token.as_ref().is_some_and(|s| s.line == i)
-                        || uses.contains(&i)
-                        || brace.is_some_and(|m| m.there.line == i);
-                    let look = |j: usize| {
-                        let here = |a: &Option<TokenAt>| {
-                            a.as_ref().is_some_and(|a| a.line == i && a.token == j)
-                        };
-                        if here(&menu_at) {
-                            TokenLook::Menu
-                        } else if range.is_some_and(|r| r.holds((i, j))) {
-                            TokenLook::Range
-                        } else if here(&sel.token) {
-                            TokenLook::Selected
-                        } else if brace.is_some_and(|m| {
-                            [m.here, m.there]
-                                .iter()
-                                .any(|b| b.line == i && b.token == j)
-                        }) {
-                            TokenLook::Brace
-                        } else if query
-                            .as_deref()
-                            .is_some_and(|q| finds(q, &line.tokens[j].text))
-                        {
-                            TokenLook::Found
-                        } else {
-                            TokenLook::Plain
-                        }
-                    };
-                    let ev = code_line(ui, t, i, line, highlight, look);
-                    if let Some(m) = brace {
-                        guide.saw(&m, i, line, &ev.rects);
-                    }
-                    for (j, r) in ev.rects.iter().enumerate() {
-                        rects.push(((i, j), *r));
-                    }
-                    if scroll_to == Some(i) {
-                        if let Some(r) = ev.rects.first() {
-                            ui.scroll_to_rect(*r, Some(egui::Align::Center));
-                        }
-                    }
-                    if ev.selected.is_some() {
-                        selected_rect = ev.selected;
-                    }
-                    if let Some(j) = ev.clicked {
-                        clicked = Some((i, j));
-                    }
-                    if let Some((j, pos)) = ev.secondary {
-                        secondary = Some((i, j, pos));
-                    }
-                    if let Some((j, rect)) = ev.hovered {
-                        let tok = &line.tokens[j];
-                        let rest = tok
-                            .subject
-                            .as_ref()
-                            .zip(function.as_ref())
-                            .and_then(|(s, f)| rest_of(f, i, &tok.text, s));
-                        if let Some(rest) = rest {
-                            hovered = Some((rest, rect));
-                        }
-                    }
-                }
-                guide.paint(ui, t)
-            });
+                        guide.paint(ui, t)
+                    })
+            })
+            .inner;
         if let (Some(m), Some(up)) = (brace, scrolled.inner) {
             if self.brace_hint(ui, t, scrolled.inner_rect, m.there.line, up) {
                 self.scroll_to = Some(m.there.line);

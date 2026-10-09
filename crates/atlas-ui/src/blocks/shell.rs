@@ -26,7 +26,7 @@ pub enum ShellAction {
 
 /// The queue column: what it lists, and whether it is open or folded to its rail.
 #[derive(Clone, Copy, Debug)]
-pub struct Queue<'a> {
+pub struct QueueColumn<'a> {
     /// Its heading while open: `Functions`.
     pub title: &'a str,
     /// What it is, in its buttons' words: `function list` (`Show the function list`).
@@ -89,7 +89,7 @@ pub struct Shell<'a> {
     context: &'a str,
     unsaved: usize,
     palette: Option<&'a str>,
-    queue: Option<Queue<'a>>,
+    queue: Option<QueueColumn<'a>>,
     result: bool,
     evidence: bool,
     /// A panel edits in the evidence column's place: it is drawn wider.
@@ -136,7 +136,7 @@ impl<'a> Shell<'a> {
     }
 
     /// The workspace's queue; none for a workspace that lists nothing.
-    pub fn queue(mut self, queue: Option<Queue<'a>>) -> Shell<'a> {
+    pub fn queue(mut self, queue: Option<QueueColumn<'a>>) -> Shell<'a> {
         self.queue = queue;
         self
     }
@@ -400,6 +400,33 @@ pub fn switch(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
         .painter()
         .layout_no_wrap(label.into(), t.font(t.text.body), text);
     let pad = egui::vec2(10.0, 5.0);
+    let (rect, r) = ui.allocate_exact_size(galley.size() + 2.0 * pad, Sense::click());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let fill = if r.hovered() && !on { c.raised } else { fill };
+        p.rect_filled(rect, f32::from(t.radius.control), fill);
+        crate::atoms::border(p, rect, t.radius.control, border, crate::theme::Line::Solid);
+        p.galley(rect.min + pad, galley, text);
+    }
+    let words = label.to_string();
+    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &words));
+    r
+}
+
+/// A choice of a row of bordered choices, the one chosen drawn teal (the material's C, Assembly
+/// and Manual page, board `Main`).
+pub fn choice(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
+    let t = Tokens::of(ui.ctx());
+    let c = &t.colour;
+    let (fill, border, text) = if on {
+        (c.teal_fill, c.teal_line, c.teal)
+    } else {
+        (egui::Color32::TRANSPARENT, c.line, c.soft)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.into(), t.font(t.text.body), text);
+    let pad = egui::vec2(10.0, 3.0);
     let (rect, r) = ui.allocate_exact_size(galley.size() + 2.0 * pad, Sense::click());
     if ui.is_rect_visible(rect) {
         let p = ui.painter();

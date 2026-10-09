@@ -10,7 +10,7 @@ pub mod probe;
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::{Event, Modifiers, PointerButton, Pos2};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 
 pub const SIZE: (f32, f32) = (1440.0, 900.0);
@@ -43,6 +43,78 @@ pub fn harness_sized(app: AtlasUi, size: (f32, f32)) -> Harness<'static, AtlasUi
 
 pub fn harness() -> Harness<'static, AtlasUi> {
     harness_of(app())
+}
+
+/// A row of a queue's folded group made drawn (ATL-55.6), as a person opens its group: every
+/// open group's rows shown, then the groups folded by default opened, one after another, until
+/// `label` is drawn.
+pub fn reveal(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    open_groups(h, label);
+    // Scrolled to, as a person scrolls the queue to the row.
+    if let Some(r) = queue_button(h, label) {
+        let shown = h
+            .query_all_by_role_and_label(egui::accesskit::Role::Button, label)
+            .find(|n| n.rect() == r)
+            .map(|n| n.scroll_to_me())
+            .is_some();
+        if shown {
+            h.run_steps(3);
+        }
+    }
+}
+
+fn open_groups(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    for group in ["", "Later", "Ready", "Not yours"] {
+        // Every group open shows all its rows ("and N more").
+        loop {
+            if in_queue(h, label) {
+                return;
+            }
+            let more = h
+                .query_all_by_label_contains(" more")
+                .find(|n| {
+                    n.accesskit_node()
+                        .label()
+                        .is_some_and(|l| l.starts_with("and "))
+                })
+                .map(|n| n.click())
+                .is_some();
+            if !more {
+                break;
+            }
+            h.run_steps(3);
+        }
+        if group.is_empty() {
+            continue;
+        }
+        if in_queue(h, label) {
+            return;
+        }
+        // A head folded only: an open one would fold.
+        let head = h
+            .query_all_by_role_and_label(egui::accesskit::Role::Button, group)
+            .find(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::False))
+            .map(|head| head.click())
+            .is_some();
+        if head {
+            h.run_steps(3);
+        }
+    }
+}
+
+/// Whether a button labelled `label` is drawn in the function queue, where it is drawn, else
+/// anywhere (a workspace whose queue is its view's own list).
+pub fn in_queue(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
+    queue_button(h, label).is_some()
+}
+
+/// Where the button labelled `label` is in the function queue's column (scrolled into view or
+/// not), where the queue is drawn, else anywhere.
+pub fn queue_button(h: &Harness<'_, AtlasUi>, label: &str) -> Option<egui::Rect> {
+    let queue = h.state().tab_rect(Tab::Functions);
+    h.query_all_by_role_and_label(egui::accesskit::Role::Button, label)
+        .map(|n| n.rect())
+        .find(|r| queue.is_none_or(|q| q.x_range().contains(r.center().x)))
 }
 
 pub fn has(h: &Harness<'_, AtlasUi>, label: &str) -> bool {
@@ -107,7 +179,8 @@ pub fn into_view_of(h: &mut Harness<'_, AtlasUi>, tab: Tab, label: &str) -> bool
         if whole {
             return true;
         }
-        h.hover_at(shown.center());
+        // Low in the view, where what scrolls is (a card above the C does not).
+        h.hover_at(egui::pos2(shown.center().x, shown.bottom() - 30.0));
         h.event(Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -40.0),

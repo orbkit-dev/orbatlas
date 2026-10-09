@@ -314,3 +314,88 @@ fn unsaved_names_each_file_an_edit_changed_and_none_once_it_is_undone_or_discard
     let at = app.revision();
     assert!(app.unsaved(at).expect("answered").is_empty());
 }
+
+/// What is left of a function, as the list says it, by its steps (ATL-55.6).
+fn open_steps(
+    app: &atlas_app::api::App,
+    f: &atlas_api::FunctionId,
+) -> Vec<(String, Option<usize>)> {
+    app.steps(app.revision(), f)
+        .unwrap_or_else(|r| panic!("{r}"))
+        .steps
+        .into_iter()
+        .filter(|s| s.state != atlas_api::StepState::Done)
+        .map(|s| (s.kind, s.position))
+        .collect()
+}
+
+/// ATL-55.6: every row of tiny's queue says what is left of its function by the steps' own path:
+/// its `left` is its steps not done, kind, position and state; and an edit leaves the row saying what its steps say after it. The
+/// controls: a row's left taken one step from is caught, and some row has something left.
+#[test]
+fn the_queue_says_what_is_left_of_each_function_by_its_steps() {
+    let mut app = open();
+    let list = |app: &atlas_app::api::App| {
+        app.function_list(app.revision(), &atlas_api::ListQuery::of(tiny::TINY))
+            .unwrap_or_else(|r| panic!("{r}"))
+    };
+    let left_of = |r: &atlas_api::ListRow| -> Vec<(String, Option<usize>)> {
+        r.left
+            .iter()
+            .map(|l| (l.kind.clone(), l.position))
+            .collect()
+    };
+    let l = list(&app);
+    let rows: Vec<&atlas_api::ListRow> = l.groups.iter().flat_map(|g| &g.rows).collect();
+    assert!(
+        rows.iter().any(|r| r.left.len() > 1),
+        "nothing is left of any"
+    );
+    for r in &rows {
+        let steps = app.steps(app.revision(), &r.function).expect("its steps");
+        let states: Vec<atlas_api::StepState> = steps
+            .steps
+            .iter()
+            .filter(|s| s.state != atlas_api::StepState::Done)
+            .map(|s| s.state)
+            .collect();
+        assert_eq!(open_steps(&app, &r.function), left_of(r), "{}", r.name);
+        let said: Vec<atlas_api::StepState> = r.left.iter().map(|l| l.state).collect();
+        assert_eq!(states, said, "{}", r.name);
+    }
+    // Control: a row's left one step short is not its steps.
+    let short = rows.iter().find(|r| r.left.len() > 1).expect("a row");
+    let mut cut = left_of(short);
+    cut.pop();
+    assert_ne!(open_steps(&app, &short.function), cut);
+    // An edit: a function named by its name step's proposal; its row says what its steps say
+    // after it, and the name is no longer left.
+    let (unnamed, edit) = rows
+        .iter()
+        .find_map(|r| {
+            let steps = app.steps(app.revision(), &r.function).ok()?;
+            let take = steps
+                .steps
+                .iter()
+                .find(|s| s.kind == "name" && s.state != atlas_api::StepState::Done)?
+                .take
+                .clone()?;
+            Some((r.function.clone(), take.edit))
+        })
+        .expect("a function its name step proposes a name for");
+    let against = app.revision();
+    app.command(Command { against, edit })
+        .unwrap_or_else(|r| panic!("{r}"));
+    let after = list(&app);
+    let row = after
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.function == unnamed)
+        .expect("still listed");
+    assert_eq!(open_steps(&app, &unnamed), left_of(row));
+    assert!(
+        !row.left.iter().any(|l| l.kind == "name"),
+        "the name is still left"
+    );
+}

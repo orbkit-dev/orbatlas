@@ -276,25 +276,13 @@ fn an_argument_s_dialog_that_cannot_open_says_so_under_its_row() {
     );
     let f = r.arg_values[0].function.clone();
     let mut h = window(planted, vec![Tab::Constants], Some(f.clone()));
-    let buttons: Vec<egui::Rect> = h
-        .query_all_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
-        .map(|n| n.rect())
-        .collect();
-    assert!(buttons.len() >= 2, "each unbound row offers its dialog");
-    let rows: Vec<egui::Rect> = h.query_all_by_label(&row).map(|n| n.rect()).collect();
-    // The row's own button: beside its name, or wrapped under it.
-    let mine = buttons
-        .iter()
-        .copied()
-        .filter(|b| {
-            rows.iter()
-                .any(|r| b.top() >= r.top() - 2.0 && b.top() - r.bottom() < 60.0)
-        })
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the row's own button");
-    h.query_all_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
-        .find(|n| n.rect() == mine)
-        .expect("the button")
+    // ATL-55.6: the argument worked on offers its dialog, under the queue that holds its row.
+    h.get_by_role_and_label(Role::Button, &row).click();
+    h.run_steps(4);
+    let mine = h
+        .get_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
+        .rect();
+    h.get_by_role_and_label(Role::Button, atlas_ui::views::constants::APPLY_FAMILY)
         .click();
     h.run_steps(6);
     assert!(!h.state().constants.dialog.is_open(), "the dialog opened");
@@ -305,7 +293,7 @@ fn an_argument_s_dialog_that_cannot_open_says_so_under_its_row() {
         .rect();
     assert!(
         why.top() >= mine.bottom() - 1.0 && why.top() - mine.bottom() < 48.0,
-        "the refusal {why:?} is not under its row's button {mine:?}"
+        "the refusal {why:?} is not under its argument's button {mine:?}"
     );
     assert_eq!(h.state().status, None, "the status bar said it");
     // Control: with its details recorded, the dialog opens and nothing is refused.

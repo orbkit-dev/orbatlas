@@ -11,7 +11,10 @@ use egui::{Id, RichText, ScrollArea, Ui};
 use crate::atoms::{
     Badge, Button, ButtonKind, DiffLine, Field, FieldAction, HintRow, KeyHint, Mark, Refusal, Tag,
 };
-use crate::blocks::{Confirmation, ConfirmationTone, Queue, Refused, Shell, ShellAction};
+use crate::blocks::{
+    Confirmation, ConfirmationTone, Queue, QueueAction, QueueColumn, QueueGroup, QueueRow,
+    QueueScope, Refused, RowTone, Shell, ShellAction,
+};
 use crate::theme::{Destination, Line, Look, SourceKind, Tokens, Tone};
 
 /// One section of the gallery: an atom in each of its states.
@@ -118,6 +121,13 @@ pub const SECTIONS: &[Section] = &[
         name: "shell",
         width: 1400.0,
         draw: shell,
+    },
+    // ATL-55.6: the queue, a library's and a set's, with a conflict, and a search that finds
+    // nothing.
+    Section {
+        name: "queue",
+        width: 1000.0,
+        draw: queue,
     },
 ];
 
@@ -519,7 +529,7 @@ fn shell(ui: &mut Ui) -> Option<String> {
                         .context("libSceTiny · PS4 11.00")
                         .unsaved(i)
                         .palette(Some("Ctrl+K"))
-                        .queue(Some(Queue {
+                        .queue(Some(QueueColumn {
                             title: "Functions",
                             name: "function list",
                             rail: "libSceTiny · 3 your move",
@@ -564,5 +574,244 @@ fn shell(ui: &mut Ui) -> Option<String> {
             });
         }
     }
+    did
+}
+
+/// A state of the gallery's queue: its caption, groups, scope, search and empty words.
+type QueueState<'a> = (
+    &'a str,
+    Vec<QueueGroup>,
+    QueueScope,
+    &'a str,
+    Option<&'a str>,
+);
+
+/// A row of the gallery's queues.
+fn row(title: &str, side: Option<&str>, note: &str, tag: Option<&str>, selected: bool) -> QueueRow {
+    QueueRow {
+        key: title.into(),
+        title: title.into(),
+        side: side.map(str::to_string),
+        note: note.into(),
+        tag: tag.map(str::to_string),
+        selected,
+        hover: None,
+    }
+}
+
+fn group(title: &str, note: &str, tone: RowTone, rows: Vec<QueueRow>, folded: bool) -> QueueGroup {
+    QueueGroup {
+        key: title.into(),
+        title: title.into(),
+        count: rows.len(),
+        note: note.into(),
+        tone,
+        rows,
+        folded,
+        apart: folded,
+    }
+}
+
+/// The groups folded under the person's move: Later, Ready, Not yours (board `Main`).
+fn folded(later: usize, ready: usize) -> Vec<QueueGroup> {
+    let some = |n: usize| {
+        (0..n)
+            .map(|i| row(&format!("f{i}"), None, "", None, false))
+            .collect()
+    };
+    vec![
+        group(
+            "Later",
+            "Needs a measurement first, or not opened yet.",
+            RowTone::Plain,
+            some(later),
+            true,
+        ),
+        group(
+            "Ready",
+            "In the header, signed off by you.",
+            RowTone::Ready,
+            some(ready),
+            true,
+        ),
+    ]
+}
+
+/// Queue (board `Main`, `States`; ATL-55.6): a library's queue, the function worked on selected,
+/// its rows saying what is left; a set's, each row's library on its right; the conflicts first;
+/// a search that finds nothing.
+fn queue(ui: &mut Ui) -> Option<String> {
+    let mut did = None;
+    let library = {
+        let mut g = vec![group(
+            "Your move",
+            "Only a decision of yours is missing.",
+            RowTone::Move,
+            vec![
+                row(
+                    "sceTinyTakesPath",
+                    None,
+                    "left: description, return values, see also, your OK",
+                    None,
+                    true,
+                ),
+                row(
+                    "sceTinyTakesMode",
+                    None,
+                    "left: argument 1, description",
+                    None,
+                    false,
+                ),
+                row(
+                    "sceTinyTakesBuffer",
+                    None,
+                    "waits for a measurement: argument 1",
+                    Some("needs a console run"),
+                    false,
+                ),
+                row(
+                    "QvUA3xYh1PI · no name yet",
+                    None,
+                    "left: a name, then everything",
+                    None,
+                    false,
+                ),
+            ],
+            false,
+        )];
+        g.extend(folded(64, 0));
+        g.push(group(
+            "Not yours",
+            "2 come from libc.",
+            RowTone::Plain,
+            vec![row("clock_gettime", None, "", None, false); 2],
+            true,
+        ));
+        g
+    };
+    let set = {
+        let mut g = vec![group(
+            "Your move",
+            "Only a decision of yours is missing.",
+            RowTone::Move,
+            vec![
+                row(
+                    "sceTinyTakesPath",
+                    Some("libSceTiny"),
+                    "left: your OK",
+                    None,
+                    false,
+                ),
+                row(
+                    "sceTinyCallerTakes",
+                    Some("libSceTinyCaller"),
+                    "left: arguments 2 to 4, description",
+                    None,
+                    false,
+                ),
+            ],
+            false,
+        )];
+        g.extend(folded(3, 1));
+        g
+    };
+    let conflict = {
+        let mut g = vec![
+            group(
+                "Conflicts",
+                "Something you entered disagrees with a measurement.",
+                RowTone::Conflict,
+                vec![row(
+                    "sceTinyTakesMode",
+                    None,
+                    "1 argument entered, the code reads 2",
+                    None,
+                    false,
+                )],
+                false,
+            ),
+            group(
+                "Your move",
+                "Only a decision of yours is missing.",
+                RowTone::Move,
+                vec![row(
+                    "sceTinyTakesPath",
+                    None,
+                    "left: description, see also",
+                    None,
+                    false,
+                )],
+                false,
+            ),
+        ];
+        g.extend(folded(64, 0));
+        g
+    };
+    let scope = |set_chosen: bool, note: &str| QueueScope {
+        label: "Show the functions of".into(),
+        choices: vec!["set: tiny".into(), "library: libSceTiny".into()],
+        chosen: if set_chosen { 0 } else { 1 },
+        menus: vec![Vec::new(), Vec::new()],
+        menu_first: vec![false, false],
+        note: note.into(),
+        note_hover: None,
+    };
+    let states: [QueueState; 4] = [
+        (
+            "a library's queue, the function worked on selected",
+            library,
+            scope(false, "68 exported functions of libSceTiny."),
+            "",
+            None,
+        ),
+        (
+            "a set's, each row's library on its right",
+            set,
+            scope(true, "6 functions of set tiny."),
+            "",
+            None,
+        ),
+        (
+            "a conflict: the first group",
+            conflict,
+            scope(false, "68 exported functions of libSceTiny."),
+            "",
+            None,
+        ),
+        (
+            "a search that finds nothing",
+            Vec::new(),
+            scope(false, "0 exported functions of libSceTiny."),
+            "mmpa",
+            Some("No function in libSceTiny matches \"mmpa\"."),
+        ),
+    ];
+    ui.horizontal_top(|ui| {
+        for (i, (words, groups, scope, search, empty)) in states.iter().enumerate() {
+            ui.allocate_ui(egui::vec2(232.0, f32::INFINITY), |ui| {
+                ui.set_width(232.0);
+                ui.vertical(|ui| {
+                    caption(ui, words);
+                    let key = format!("gallery-{i}");
+                    let a = Queue::new(&key, groups)
+                        .scope(Some(scope))
+                        .search("Find a function or NID", search)
+                        .empty(*empty)
+                        .show(ui);
+                    if let Some(a) = a {
+                        did = Some(match a {
+                            QueueAction::Open(k) => format!("opened {k}"),
+                            QueueAction::Scope(c) => format!("scope {c}"),
+                            QueueAction::ScopeItem { choice, item } => {
+                                format!("scope {choice}, item {item}")
+                            }
+                            QueueAction::Search(s) => format!("searched {s}"),
+                            QueueAction::View(v) => format!("view {v}"),
+                        });
+                    }
+                });
+            });
+        }
+    });
     did
 }

@@ -1030,6 +1030,8 @@ impl App {
                 permille: 0,
                 contradiction: false,
                 callers: Some(r.callers),
+                left: Vec::new(),
+                conflict: None,
             };
             if r.name.is_some() {
                 named.push(row);

@@ -213,6 +213,25 @@ fn every_atom_is_found_by_its_words() {
                 "a panel that edits",
             ][..],
         ),
+        (
+            "queue",
+            &[
+                "Show the functions of",
+                "set: tiny",
+                "library: libSceTiny",
+                "Find a function or NID",
+                "Conflicts",
+                "Your move",
+                "Later",
+                "Ready",
+                "Not yours",
+                "sceTinyTakesPath",
+                "left: a name, then everything",
+                "needs a console run",
+                "1 argument entered, the code reads 2",
+                "No function in libSceTiny matches \"mmpa\".",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -619,8 +638,8 @@ fn forbidden(path: &Path, text: &str) -> Vec<String> {
 fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
     let sources = redesign_sources();
     assert!(sources.len() >= 8, "{} files", sources.len());
-    // ATL-55.5: the shell and its workspaces are held to it.
-    for held in ["blocks/shell.rs", "workspace.rs"] {
+    // ATL-55.5: the shell and its workspaces are held to it; ATL-55.6: the queue.
+    for held in ["blocks/shell.rs", "blocks/queue.rs", "workspace.rs"] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),
             "{held} is not held"
@@ -631,6 +650,14 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         .flat_map(|(p, text)| forbidden(p, text))
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
+    // ATL-55.6: the old Theme the views draw from takes every colour from the tokens.
+    let theme = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/theme.rs");
+    let text = std::fs::read_to_string(&theme).expect("src/theme.rs");
+    let own: Vec<String> = forbidden(&theme, &text)
+        .into_iter()
+        .filter(|f| f.contains("a colour of its own"))
+        .collect();
+    assert!(own.is_empty(), "{}", own.join("\n"));
 
     let atom = Path::new("src/atoms/tag.rs");
     assert_eq!(forbidden(atom, "use atlas_api::Source;").len(), 1);

@@ -2,27 +2,27 @@
 
 ## Structures
 
-The Structures workspace holds every structure. Its queue column lists them, in two sections
-that are never one:
+The Structures workspace holds every structure. Its queue lists them (**Show the structures of**
+the library), in two kinds that are never one:
 
-- **API structures — in the headers**: the structures functions take or return through their
-  arguments, named for the header (in names/) and declared in the headers. Their offsets and
-  sizes are a measurement's (◐): only names and types are typed.
-- **This image's structures — reading aid only**: the structures a person lays over the image's
-  own data, for reading only (in annotations/, for this image). They help read the C and never
-  reach a header,
-  so every part of them is a person's: fields added anywhere, split, merged, removed, the size.
+- the **API structures**, in the queue's groups (Conflicts, Your move, Later, Ready): the
+  structures functions take or return through their arguments, named for the header (in names/)
+  and declared in the headers. Their offsets and sizes are a measurement's (◐): only names and
+  types are typed. One with no name yet is tagged so.
+- **This image's structures**, for reading only: the structures a person lays over the image's
+  own data (in annotations/, for this image), each with its size, fields and instances. They help
+  read the C and never reach a header, so every part of them is a person's: fields added
+  anywhere, split, merged, removed, the size.
 
-Click a section's head to fold it. Click a structure to show it. Whichever kind it is, its field
+Click a group's head to open or fold it. Click a structure to show it. Whichever kind it is, its field
 table says so at its head, and where it is saved.
 
 ### An API structure
 
 ![TinyObject: its definition, its steps, and the Fill in of its last filler](img/structures-api.png)
 
-- In the queue, under its section, is every structure an argument or a return points at, by its
-  function and argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it, each with
-  its progress.
+- In the queue, in its group, is every structure an argument or a return points at, by its
+  function and argument (`pl1SObUN+Jg · argument 1`) until a structure is named for it.
 - In the material column is the structure's **definition** as the header declares it now, its
   `_Static_assert`s included, marked measured, sourced or unsourced, its **bytes**, and its field
   table, the same table as an image's structure's: each field at its measured offset and size
@@ -93,9 +93,11 @@ annotations/, for this image), and never reach a header.
 
 ![The range 0x10024 .. 0x1002c: handed out by a function, so it is API too](img/module-state.png)
 
-- In the queue column is each range, with how many addresses and functions reach it, marked **API** or
-  **internal**. A range that a function hands out through its arguments or its return is API too:
+- The queue has no order and no ready: name things when it helps you read the code. Its groups
+  are **Named ranges** (a structure laid over them), **Unnamed ranges**, and **Belongs in a
+  header**: a range that a function hands out through its arguments or its return is API too, and
   its **handed out** step makes it the header's structure, so one piece of memory has one name.
+  Each row says how many addresses and functions reach the range.
 - Next to it are the range's **accesses**, as measured from the instruction stream: each field's
   offset, size and which function reads or writes it.
 - Below are the range's steps (the range, handed out, a name for the structure, each field, done)

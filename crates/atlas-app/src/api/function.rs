@@ -102,6 +102,19 @@ pub fn kind_word(k: Kind) -> &'static str {
     }
 }
 
+/// What is left of a function (ATL-55.6), as atlas-api carries it: each step's kind and position
+/// as [`steps`] words them, and its state.
+pub fn lefts(left: &[crate::steps::Left]) -> Vec<atlas_api::Left> {
+    left.iter()
+        .map(|l| atlas_api::Left {
+            kind: kind_word(l.kind).into(),
+            position: l.position,
+            state: state(l.state),
+            console: l.console,
+        })
+        .collect()
+}
+
 pub fn state(s: crate::steps::State) -> StepState {
     use crate::steps::State;
     match s {

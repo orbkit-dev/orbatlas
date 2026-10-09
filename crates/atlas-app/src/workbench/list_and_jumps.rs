@@ -24,6 +24,43 @@ impl Workbench {
         built
     }
 
+    /// What is left of each function of the current library now (ATL-55.6): read once for the
+    /// marks of its revision, by the steps' own path ([`crate::steps::left`]).
+    pub fn lefts(&self) -> Arc<super::Lefts> {
+        let marks = self.marks();
+        if let Some((m, l)) = self.lefts.borrow().get(self.session.library()) {
+            if Arc::ptr_eq(m, &marks) {
+                return Arc::clone(l);
+            }
+        }
+        let entries: BTreeMap<&str, &atlas_generate::progress::Entry> = marks
+            .progress
+            .entries
+            .iter()
+            .filter(|e| e.row.kind == atlas_choices::names::Kind::Function)
+            .map(|e| (e.row.key.as_str(), e))
+            .collect();
+        let sizes =
+            atlas_choices::names::structure_sizes(self.session.names(), self.session.measured());
+        let lefts: super::Lefts = marks
+            .rows
+            .iter()
+            .map(|r| {
+                let entry = entries.get(r.nid.as_str()).copied();
+                (
+                    r.nid.clone(),
+                    crate::steps::left(&self.session, &r.nid, entry, &sizes),
+                )
+            })
+            .collect();
+        let lefts = Arc::new(lefts);
+        self.lefts.borrow_mut().insert(
+            self.session.library().to_string(),
+            (Arc::clone(&marks), Arc::clone(&lefts)),
+        );
+        lefts
+    }
+
     /// The marks of the current library where they are built for its revision now, without
     /// building them.
     fn marks_built_now(&self) -> Option<Arc<Marks>> {

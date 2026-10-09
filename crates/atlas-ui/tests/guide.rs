@@ -167,6 +167,7 @@ fn item(h: &mut H, title: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
+    support::reveal(h, label);
     h.query_all_by_label(label)
         .next()
         .unwrap_or_else(|| panic!("no {label:?} drawn"))
@@ -233,6 +234,34 @@ fn s_window() -> H {
 /// ATL-55.5: the function list opened by its round button, the evidence folded away for it.
 fn s_functions_queue() -> H {
     let mut h = s_window();
+    button(
+        &mut h,
+        &atlas_ui::blocks::shell::show_label("function list"),
+    );
+    h
+}
+
+/// ATL-55.6: a conflict in the queue (board `States`), planted in tiny's answers: the first group.
+fn s_functions_conflict() -> H {
+    let mut r = Fake::tiny().recording().clone();
+    for (q, answer) in &mut r.function_views.lists {
+        let (Ok(l), true) = (answer, q.library == "libSceTiny") else {
+            continue;
+        };
+        let moved = l
+            .groups
+            .iter_mut()
+            .find(|g| g.group == "in_progress")
+            .and_then(|g| (!g.rows.is_empty()).then(|| g.rows.remove(0)));
+        if let Some(mut row) = moved {
+            row.contradiction = true;
+            row.conflict = Some("1 argument entered, the code reads 2".into());
+            if let Some(g) = l.groups.iter_mut().find(|g| g.group == "contradicts") {
+                g.rows.push(row);
+            }
+        }
+    }
+    let mut h = window(Fake::new(r), Some(named("sceTinyTakesPath")));
     button(
         &mut h,
         &atlas_ui::blocks::shell::show_label("function list"),
@@ -586,6 +615,7 @@ type Make = fn() -> H;
 const SHOTS: &[(&str, Make)] = &[
     ("window", s_window),
     ("functions-queue", s_functions_queue),
+    ("functions-conflict", s_functions_conflict),
     ("palette", s_palette),
     ("project", s_project),
     ("functions-set", s_functions_set),

@@ -79,7 +79,7 @@ impl Workspace {
         match self {
             Workspace::Functions => Some(("Functions", "function list")),
             Workspace::Structures => Some(("Structures", "structure list")),
-            Workspace::Constants => Some(("Arguments", "argument list")),
+            Workspace::Constants => Some(("Constants", "constants list")),
             Workspace::ModuleState => Some(("Module state", "module state list")),
             Workspace::Project | Workspace::Header | Workspace::Review => None,
         }

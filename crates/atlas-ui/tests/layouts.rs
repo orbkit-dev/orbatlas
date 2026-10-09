@@ -37,6 +37,7 @@ fn open_sized(r: Recording, tab: Tab, size: (f32, f32)) -> Harness<'static, Atla
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    support::reveal(h, label);
     h.query_all_by_label(label)
         .next()
         .unwrap_or_else(|| panic!("no {label:?} drawn"))
@@ -76,7 +77,8 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 #[test]
 fn an_api_structure_is_its_steps_and_each_field_s_source_is_a_chip() {
     let mut h = open(tiny(), Tab::Structures);
-    assert!(has(&h, atlas_ui::views::structures::API_SECTION));
+    assert!(has(&h, atlas_ui::views::structures::SCOPE));
+    assert!(has(&h, "Your move"), "no API structures' groups");
     assert!(has(&h, "TinyObject"), "the structure named is not listed");
     for step in ["size", "bytes +0..+4", "field +4", "bytes +8..+24", "ready"] {
         assert!(has(&h, step), "no step {step:?}");
@@ -213,9 +215,14 @@ fn a_step_a_measurement_settles_has_no_form_and_its_evidence_is_the_findings() {
 #[test]
 fn a_range_handed_out_is_flagged_api_and_has_its_bind_step() {
     let mut h = open(tiny(), Tab::ModuleState);
-    assert!(has(&h, "MODULE STATE"));
+    assert!(has(&h, atlas_ui::views::layouts::MODULE_STATE_NOTE));
     assert!(has(&h, "0x10024 .. 0x1002c"));
-    assert!(has(&h, "API"), "the range handed out is not flagged");
+    let under = |h: &Harness<'_, AtlasUi>| {
+        let head = h.get_by_label("Belongs in a header").rect();
+        h.query_all_by_label("0x10024 .. 0x1002c")
+            .any(|n| n.rect().top() > head.top())
+    };
+    assert!(under(&h), "the range handed out is not flagged");
     assert!(has(&h, "handed out"), "no bind step");
     shot(&mut h, "module-state");
     // Control: a range no function hands out is internal.
@@ -226,8 +233,10 @@ fn a_range_handed_out_is_flagged_api_and_has_its_bind_step() {
         }
     }
     let h = open(r, Tab::ModuleState);
-    assert!(!has(&h, "API"));
-    assert!(h.query_all_by_label("internal").count() >= 2);
+    assert!(
+        !under(&h),
+        "a range no function hands out belongs in a header"
+    );
 }
 
 #[test]

@@ -11,9 +11,8 @@ use std::collections::BTreeMap;
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    Atlas, CarryView, Command, Declaration, Edit, EditPreview, EvidenceBlock, FieldOf, FillField,
-    FillIn, FormFor, FunctionId, FunctionResult, InHeader, Refusal, SeeAlsoChoice, Step, StepAt,
-    StepState, Steps,
+    Atlas, CarryView, Command, Declaration, Edit, EditPreview, FieldOf, FillField, FillIn, FormFor,
+    FunctionId, FunctionResult, InHeader, Refusal, SeeAlsoChoice, Step, StepAt, StepState, Steps,
 };
 
 use super::step_model::{self as model, Skipped, StepKey};
@@ -1550,63 +1549,6 @@ fn refused(ui: &mut Ui, why: &str) {
 fn run(atlas: &mut dyn Atlas, edit: Edit) -> Result<String, Refusal> {
     let against = atlas.revision();
     atlas.command(Command { against, edit }).map(|a| a.message)
-}
-
-/// What bears on a step, block by block: its title, what it is, and its lines, each line's
-/// detail on hover and who says it as a word (ATL-55.4).
-pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
-    if blocks.is_empty() {
-        ui.label(RichText::new("nothing bears on this step").color(t.dim));
-    }
-    for b in blocks {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(crate::words::plain(&b.title))
-                    .color(t.bright)
-                    .strong(),
-            );
-            if !b.about.is_empty() {
-                ui.label(
-                    RichText::new(crate::words::plain(&b.about))
-                        .size(t.small)
-                        .color(t.dim),
-                );
-            }
-        });
-        for l in &b.lines {
-            let r = ui
-                .horizontal_wrapped(|ui| {
-                    if let Some(o) = l.origin {
-                        ui.add(crate::atoms::Tag::source(model::kind_of(o)));
-                    }
-                    if !l.label.is_empty() {
-                        ui.label(
-                            RichText::new(crate::words::plain(&l.label))
-                                .size(t.small)
-                                .color(t.teal),
-                        );
-                    }
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(crate::words::plain(&l.text))
-                                .size(t.small)
-                                .color(t.soft),
-                        )
-                        .wrap(),
-                    );
-                })
-                .response;
-            if !l.detail.is_empty() {
-                r.on_hover_text(crate::words::precise(&l.detail));
-            }
-        }
-        ui.add_space(4.0);
-    }
-    ui.label(
-        RichText::new("Only what bears on this step: the rest opens with the step it bears on.")
-            .size(t.tiny)
-            .color(t.faint),
-    );
 }
 
 /// The words of the line that says what the header carries (ATL-54): `= header: …` where it is

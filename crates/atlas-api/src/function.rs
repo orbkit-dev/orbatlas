@@ -84,6 +84,28 @@ pub struct ListRow {
     /// shown in place of a progress it has none of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub callers: Option<usize>,
+    /// What is left of it (ATL-55.6): its steps not done, in the steps' order, as its steps say
+    /// them, for a front end to word ("left: argument 2, description"). Empty for a function with
+    /// nothing left, and for an unexported one, which has no steps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Left>,
+    /// What the check says it conflicts with, in the check's words, where it does: the first
+    /// fault the names check finds at its entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<String>,
+}
+
+/// A step of a function not done yet, as the function's steps carry it (ATL-55.6): its kind and
+/// position ([`crate::Step::kind`], [`crate::Step::position`]) and its state; `console` where what
+/// it waits on is a console run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Left {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+    pub state: crate::StepState,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub console: bool,
 }
 
 /// A group of the list (ready, exhausted, in progress, …) and its rows.

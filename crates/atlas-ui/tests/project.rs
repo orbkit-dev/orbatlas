@@ -234,8 +234,9 @@ fn beside(r: Recording) -> Harness<'static, AtlasUi> {
     h
 }
 
-/// The rows of the functions list drawn: every row is a button with its NID as its hover text,
-/// so they are counted from the list asked as the view asks it.
+/// The rows of the functions queue: counted from the list asked as the view asks it (ATL-55.6: a
+/// folded group draws none of its rows, so they are not counted by what is drawn; the queue's
+/// scope note says what it lists).
 fn rows(h: &Harness<'_, AtlasUi>) -> usize {
     let app = h.state();
     let library = app
@@ -247,13 +248,7 @@ fn rows(h: &Harness<'_, AtlasUi>) -> usize {
     let q = app.functions.query(&library);
     app.atlas
         .function_list(app.atlas.revision(), &q)
-        .map(|l| {
-            l.groups
-                .iter()
-                .flat_map(|g| &g.rows)
-                .filter(|r| h.query_all_by_label(&r.name).next().is_some())
-                .count()
-        })
+        .map(|l| l.groups.iter().map(|g| g.rows.len()).sum::<usize>())
         .unwrap_or(0)
 }
 
@@ -293,12 +288,11 @@ fn a_library_with_no_names_file_is_opened_from_the_project_at_its_first_function
     assert_eq!(h.state().atlas.revision(), before);
     h.state_mut().show_tab(Tab::Functions);
     h.run_steps(3);
-    assert_eq!(
-        h.get_by_role_and_label(Role::ComboBox, "library")
-            .value()
-            .as_deref(),
-        Some("libSceTinyCaller")
-    );
+    // ATL-55.6: the queue's scope names the library opened.
+    assert!(has(
+        &h,
+        &atlas_ui::views::functions::library_choice("libSceTinyCaller")
+    ));
     assert!(
         has(
             &h,
@@ -337,7 +331,9 @@ fn the_functions_list_opens_a_library_by_its_own_picker() {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
     app.show_tab(Tab::Functions);
     let mut h = harness_of(app);
-    h.get_by_role_and_label(Role::ComboBox, "library").click();
+    // ATL-55.6: the scope's library, chosen, opens the menu of every library.
+    let library = atlas_ui::views::functions::library_choice("libSceTiny");
+    h.get_by_role_and_label(Role::Button, &library).click();
     h.run_steps(2);
     // The picker lists every library the project measures, not only the one opened first.
     assert!(has(&h, "libSceTinyOuter"));
@@ -345,7 +341,8 @@ fn the_functions_list_opens_a_library_by_its_own_picker() {
     h.run_steps(3);
     assert_eq!(library_shown(&h).as_deref(), Some("libSceTinyCaller"));
     // Control: a library whose list the recording lacks is not opened, and says why.
-    h.get_by_role_and_label(Role::ComboBox, "library").click();
+    let library = atlas_ui::views::functions::library_choice("libSceTinyCaller");
+    h.get_by_role_and_label(Role::Button, &library).click();
     h.run_steps(2);
     let shown = h.state().sel.function.clone();
     h.get_by_label("libSceTinyOuter").click();
@@ -370,10 +367,10 @@ fn a_set_picked_in_the_project_filters_the_list_and_is_cleared_there() {
     h.run_steps(3);
     let all = rows(&h);
     assert!(all > 2, "{all} rows");
-    assert!(!has(&h, "set tiny · 2 here"));
-    assert!(h
-        .query_by_role_and_label(Role::Button, "clear the set")
-        .is_none());
+    // ATL-55.6: the queue's scope is the library.
+    let library = atlas_ui::views::functions::library_choice("libSceTiny");
+    let narrowed = "2 functions of set tiny in libSceTiny.";
+    assert!(!has(&h, narrowed));
     h.state_mut().show_tab(Tab::Project);
     h.run_steps(3);
     button(&mut h, "tiny");
@@ -382,16 +379,13 @@ fn a_set_picked_in_the_project_filters_the_list_and_is_cleared_there() {
         atlas_ui::workspace::Workspace::Functions
     );
     assert_eq!(h.state().functions.set.as_deref(), Some("tiny"));
-    assert!(
-        has(&h, "set tiny · 2 here"),
-        "the list's header names the set"
-    );
+    assert!(has(&h, narrowed), "the queue's scope names the set");
     assert_eq!(rows(&h), 2, "the set did not narrow the list");
     shot(&mut h, "project-set-filter");
-    // Control: cleared in the list's header, every function is listed again.
-    button(&mut h, "clear the set");
+    // Control: the library chosen in the queue's scope, every function is listed again.
+    button(&mut h, &library);
     assert_eq!(h.state().functions.set, None);
-    assert!(!has(&h, "set tiny · 2 here"));
+    assert!(!has(&h, narrowed));
     assert_eq!(rows(&h), all);
 }
 

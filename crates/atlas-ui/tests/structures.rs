@@ -12,7 +12,7 @@ use atlas_api::{Edit, FunctionId};
 use atlas_fake::{typed, Fake, Recording};
 use atlas_ui::components::field_table::{hints, SPLIT_AT, STRUCTURE_SIZE};
 use atlas_ui::components::type_card::EDIT_STRUCTURE;
-use atlas_ui::views::structures::{API_SECTION, IMAGE_SECTION};
+use atlas_ui::views::structures::{IMAGE_SECTION, SCOPE};
 use atlas_ui::{AtlasUi, StructureKind, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
@@ -35,6 +35,7 @@ fn open(r: Recording) -> Harness<'static, AtlasUi> {
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    support::reveal(h, label);
     h.query_all_by_label(label)
         .next()
         .unwrap_or_else(|| panic!("no {label:?} drawn"))
@@ -97,11 +98,13 @@ const PAIR: &str = "TinyPair";
 #[test]
 fn the_two_kinds_are_two_sections_and_an_image_s_structure_is_its_field_table() {
     let mut h = open(tiny());
-    assert!(has(&h, API_SECTION), "no API section");
+    assert!(has(&h, SCOPE), "no API structures' queue");
+    assert!(has(&h, "Your move"), "no API structures' groups");
     assert!(
         has(&h, IMAGE_SECTION),
         "no section of the image's structures"
     );
+    support::reveal(&mut h, "TinyObject");
     assert!(has(&h, "TinyObject"), "no API structure listed");
     // An API structure shown first: its head says what kind it is and where it is saved.
     assert!(has(

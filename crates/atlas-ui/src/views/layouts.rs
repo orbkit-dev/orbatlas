@@ -13,7 +13,7 @@ use atlas_api::{
 
 use super::step_panel::{self, StepPanel};
 use crate::blocks::shell::column;
-use crate::blocks::Columns;
+use crate::blocks::{Columns, Queue, QueueAction, QueueGroup, QueueRow, RowTone};
 use crate::components::{chip, SourceChoice, Tone};
 use crate::theme::Theme;
 use crate::{LineAt, Selection};
@@ -694,6 +694,78 @@ pub(crate) fn api_table(
 
 // ---------------------------------------------------------------- module state
 
+/// What Module state's queue says above its groups (board `ModuleState`).
+pub const MODULE_STATE_NOTE: &str =
+    "No order and no \"ready\" here. Name things when it helps you read the code.";
+
+/// A range's key in the queue, and back.
+fn range_key_of(r: &Range) -> String {
+    format!("{:x}-{:x}", r.start, r.end)
+}
+fn range_key(k: &str) -> Option<(u64, u64)> {
+    let (a, b) = k.split_once('-')?;
+    Some((
+        u64::from_str_radix(a, 16).ok()?,
+        u64::from_str_radix(b, 16).ok()?,
+    ))
+}
+
+/// Module state's groups (ATL-55.6, board `ModuleState`): the ranges a structure is laid over,
+/// those with none, and those a function hands out, which belong in a header.
+pub fn range_groups(list: &[Range], at: Option<(u64, u64)>) -> Vec<QueueGroup> {
+    let row = |r: &Range| QueueRow {
+        key: range_key_of(r),
+        title: r
+            .structure
+            .clone()
+            .unwrap_or_else(|| format!("{} .. {}", hex(r.start), hex(r.end))),
+        side: None,
+        note: format!("{} addresses · {} functions", r.addresses, r.functions),
+        tag: None,
+        selected: at == Some((r.start, r.end)),
+        hover: Some(format!("{} .. {}", hex(r.start), hex(r.end))),
+    };
+    let group = |key: &str, title: &str, note: &str, rows: Vec<QueueRow>| QueueGroup {
+        key: key.into(),
+        title: title.into(),
+        count: rows.len(),
+        note: note.into(),
+        tone: RowTone::Plain,
+        rows,
+        folded: false,
+        apart: false,
+    };
+    let named: Vec<QueueRow> = list
+        .iter()
+        .filter(|r| !r.api && r.structure.is_some())
+        .map(row)
+        .collect();
+    let unnamed: Vec<QueueRow> = list
+        .iter()
+        .filter(|r| !r.api && r.structure.is_none())
+        .map(row)
+        .collect();
+    let api: Vec<QueueRow> = list.iter().filter(|r| r.api).map(row).collect();
+    let mut out = Vec::new();
+    if !named.is_empty() {
+        out.push(group("named", "Named ranges", "", named));
+    }
+    out.push(group(
+        "unnamed",
+        "Unnamed ranges",
+        "Memory the code touches that has no name yet. Open one when you meet it in the code.",
+        unnamed,
+    ));
+    out.push(group(
+        "api",
+        "Belongs in a header",
+        "An exported function hands out a pointer into these, so callers see them: its step \
+         makes it the header's structure.",
+        api,
+    ));
+    out
+}
+
 #[derive(Default)]
 pub struct RangesView {
     steps: StepPanel,
@@ -733,62 +805,29 @@ impl RangesView {
             "ranges",
             cols,
             |ui| {
-                list_head(ui, t, "MODULE STATE", "internal · not in headers");
-                chip(ui, t, "for reading only", Tone::Neutral, None);
+                // ATL-55.6, board `ModuleState`: no order and no ready, its groups by what each
+                // range is.
                 match &ranges {
                     Err(r) => {
                         ui.label(RichText::new(crate::words::refusal(r)).color(t.red));
                     }
-                    Ok(list) if list.is_empty() => {
-                        ui.label(RichText::new("no candidate ranges").color(t.dim));
-                    }
                     Ok(list) => {
-                        for r in list {
-                            let on = at == Some((r.start, r.end));
-                            let text = r
-                                .structure
-                                .clone()
-                                .unwrap_or_else(|| format!("{} .. {}", hex(r.start), hex(r.end)));
-                            ui.horizontal_wrapped(|ui| {
-                                if ui
-                                    .selectable_label(on, text)
-                                    .on_hover_text(format!(
-                                        "{} address(es), {} function(s)",
-                                        r.addresses, r.functions
-                                    ))
-                                    .clicked()
-                                {
-                                    chosen = Some((r.start, r.end));
-                                }
-                                if r.api {
-                                    chip(
-                                        ui,
-                                        t,
-                                        "API",
-                                        Tone::Amber,
-                                        Some("handed out: a function returns a pointer into it — API too"),
-                                    );
-                                } else {
-                                    chip(ui, t, "internal", Tone::Neutral, None);
-                                }
-                                ui.label(
-                                    RichText::new(format!("{} addr · {} fn", r.addresses, r.functions))
-                                        .size(t.small)
-                                        .color(t.dim),
-                                );
-                            });
-                        }
                         ui.add(
                             egui::Label::new(
-                                RichText::new(
-                                    "⚠ a range a function hands out through its arguments is API too: \
-                                     its step makes it the header's structure, so one memory has one name",
-                                )
-                                .size(t.small)
-                                .color(t.faint),
+                                RichText::new(MODULE_STATE_NOTE)
+                                    .size(t.small)
+                                    .color(t.muted),
                             )
                             .wrap(),
                         );
+                        ui.add_space(4.0);
+                        let groups = range_groups(list, at);
+                        let empty = list.is_empty().then_some("No candidate ranges.");
+                        if let Some(QueueAction::Open(k)) =
+                            Queue::new("module-state", &groups).empty(empty).show(ui)
+                        {
+                            chosen = range_key(&k);
+                        }
                     }
                 }
             },

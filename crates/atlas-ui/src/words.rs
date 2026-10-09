@@ -30,8 +30,9 @@ pub fn group(id: &str) -> String {
     }
 }
 
-/// A library's progress, by its groups' ids (`FunctionList::tally`): `ready 1 · your move 3 ·
-/// later 85 of 89 · 22% on average · not yours 2`, a group with none left out but ready.
+/// A library's progress, by its groups' ids (`FunctionList::tally`), in the queue's groups and
+/// their order (ATL-55.6): `conflicts 1 · your move 3 · later 85 · ready 1 · not yours 2`, a group
+/// with none left out but your move, later and ready. No percentage: what is left is each row's.
 pub fn tally(t: &atlas_api::Tally) -> String {
     let count = |id: &str| {
         t.groups
@@ -40,28 +41,141 @@ pub fn tally(t: &atlas_api::Tally) -> String {
             .map(|(_, n)| *n)
             .sum::<usize>()
     };
-    let mut parts = vec![format!("ready {}", count("ready"))];
-    for (words, ids) in [
-        ("your move", &["exhausted"][..]),
-        ("later", &["in_progress", "untouched"][..]),
-        ("conflicts", &["contradicts"][..]),
-    ] {
-        let n: usize = ids.iter().map(|id| count(id)).sum();
-        if n > 0 {
-            parts.push(format!("{words} {n}"));
+    QUEUE_GROUPS
+        .iter()
+        .filter_map(|(title, ids, _)| {
+            let n: usize = ids.iter().map(|id| count(id)).sum();
+            let always = matches!(*title, "Your move" | "Later" | "Ready");
+            (always || n > 0).then(|| format!("{} {n}", title.to_lowercase()))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// The queue's groups (ATL-55.6, docs/ui/redesign.md 3, boards `Main` and `States`), in their
+/// order: each one's title, the list groups' ids it holds, and what it means.
+pub const QUEUE_GROUPS: [(&str, &[&str], &str); 5] = [
+    (
+        "Conflicts",
+        &["contradicts"],
+        "Something you entered disagrees with a measurement.",
+    ),
+    (
+        "Your move",
+        &["exhausted"],
+        "Only a decision of yours is missing.",
+    ),
+    (
+        "Later",
+        &["in_progress", "untouched"],
+        "Needs a measurement first, or not opened yet.",
+    ),
+    ("Ready", &["ready"], "In the header, signed off by you."),
+    ("Not yours", &["linked", "system"], ""),
+];
+
+/// What "Not yours" holds (board `Main`): `343 come from libc, 129 are for system processes only.`
+pub fn not_yours(libc: usize, system: usize) -> String {
+    match (libc, system) {
+        (0, 0) => String::new(),
+        (n, 0) => format!("{n} come from libc."),
+        (0, n) => format!("{n} are for system processes only."),
+        (a, b) => format!("{a} come from libc, {b} are for system processes only."),
+    }
+}
+
+/// What a step left is, in the queue's note (ATL-55.6): `argument 2`, `description`, `your OK`.
+pub fn left_step(kind: &str, position: Option<usize>) -> String {
+    match (kind, position) {
+        ("param", Some(p)) => argument(p),
+        ("name", _) => "a name".into(),
+        ("returns", _) => "return type".into(),
+        ("arity", _) => "argument count".into(),
+        ("doc", _) => "description".into(),
+        ("errors", _) => "return values".into(),
+        ("see_also", _) => "see also".into(),
+        ("ready", _) => "your OK".into(),
+        ("libc", _) => "libc's declaration".into(),
+        (other, _) => plain(&other.replace('_', " ")),
+    }
+}
+
+/// The steps left, worded and joined, the arguments next to each other as one run: `arguments 3
+/// to 6`.
+fn left_words(steps: &[&atlas_api::Left]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut run: Option<(usize, usize)> = None;
+    let flush = |run: &mut Option<(usize, usize)>, out: &mut Vec<String>| {
+        if let Some((a, b)) = run.take() {
+            out.push(match b - a {
+                0 => argument(a),
+                1 => format!("arguments {} and {}", a + 1, b + 1),
+                _ => format!("arguments {} to {}", a + 1, b + 1),
+            });
+        }
+    };
+    for l in steps {
+        match (l.kind.as_str(), l.position) {
+            ("param", Some(p)) if l.state != atlas_api::StepState::Unsourced => match run {
+                Some((a, b)) if b + 1 == p => run = Some((a, p)),
+                _ => {
+                    flush(&mut run, &mut out);
+                    run = Some((p, p));
+                }
+            },
+            (kind, position) => {
+                flush(&mut run, &mut out);
+                let w = left_step(kind, position);
+                out.push(if l.state == atlas_api::StepState::Unsourced {
+                    format!("a source for {w}")
+                } else {
+                    w
+                });
+            }
         }
     }
-    let mut out = format!("{} of {}", parts.join(" · "), t.queued);
-    out.push_str(&format!(
-        " · {}.{}% on average",
-        t.permille / 10,
-        t.permille % 10
-    ));
-    let theirs = count("linked") + count("system");
-    if theirs > 0 {
-        out.push_str(&format!(" · not yours {theirs}"));
+    flush(&mut run, &mut out);
+    out
+}
+
+/// The note of a queue's row (ATL-55.6, board `Main`): what is left of the function in plain
+/// words, the person's steps first and what waits on a measurement after: `left: argument 2,
+/// description`, `left: your OK`. A function with no name yet is left everything: `left: a name,
+/// then everything`. Nothing left says so.
+pub fn left(left: &[atlas_api::Left]) -> String {
+    use atlas_api::StepState;
+    if left.is_empty() {
+        return "nothing left".into();
+    }
+    if left
+        .first()
+        .is_some_and(|l| l.kind == "name" && l.state != StepState::Waiting)
+        && left.len() > 1
+    {
+        return "left: a name, then everything".into();
+    }
+    let (waiting, yours): (Vec<&atlas_api::Left>, Vec<&atlas_api::Left>) =
+        left.iter().partition(|l| l.state == StepState::Waiting);
+    let mut out = String::new();
+    if !yours.is_empty() {
+        out = format!("left: {}", left_words(&yours).join(", "));
+    }
+    if !waiting.is_empty() {
+        let w = left_words(&waiting).join(", ");
+        out = if out.is_empty() {
+            format!("waits for a measurement: {w}")
+        } else {
+            format!("{out} · waits for a measurement: {w}")
+        };
     }
     out
+}
+
+/// The tag of a queue's row, where one helps (ATL-55.6): what is left waits on a console run.
+pub fn left_tag(left: &[atlas_api::Left]) -> Option<&'static str> {
+    left.iter()
+        .any(|l| l.console)
+        .then_some("needs a console run")
 }
 
 /// What a group means, where its word alone does not say: the precise term, on hover.
@@ -933,6 +1047,82 @@ fn tidy(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn l(kind: &str, position: Option<usize>, state: atlas_api::StepState) -> atlas_api::Left {
+        atlas_api::Left {
+            kind: kind.into(),
+            position,
+            state,
+            console: false,
+        }
+    }
+
+    /// ATL-55.6: what is left reads as the boards write it: the arguments next to each other as one
+    /// run, a step with no source as its source, what waits on a measurement after, ready as the
+    /// person's OK. The controls: arguments apart are not one run; nothing left says so.
+    #[test]
+    fn what_is_left_reads_as_the_boards_write_it() {
+        use atlas_api::StepState::{Current, Todo, Unsourced, Waiting};
+        let run = [
+            l("param", Some(2), Current),
+            l("param", Some(3), Todo),
+            l("param", Some(4), Todo),
+            l("param", Some(5), Todo),
+            l("doc", None, Todo),
+        ];
+        assert_eq!(left(&run), "left: arguments 3 to 6, description");
+        let two = [l("param", Some(1), Current), l("param", Some(2), Todo)];
+        assert_eq!(left(&two), "left: arguments 2 and 3");
+        // Control: arguments apart.
+        let apart = [l("param", Some(1), Current), l("param", Some(3), Todo)];
+        assert_eq!(left(&apart), "left: argument 2, argument 4");
+        assert_eq!(left(&[l("ready", None, Current)]), "left: your OK");
+        let mixed = [
+            l("returns", None, Unsourced),
+            l("arity", None, Waiting),
+            l("see_also", None, Todo),
+        ];
+        assert_eq!(
+            left(&mixed),
+            "left: a source for return type, see also · waits for a measurement: argument count"
+        );
+        let unnamed = [l("name", None, Current), l("doc", None, Todo)];
+        assert_eq!(left(&unnamed), "left: a name, then everything");
+        assert_eq!(left(&[]), "nothing left");
+        let mut console = l("param", Some(0), Waiting);
+        assert_eq!(left_tag(std::slice::from_ref(&console)), None);
+        console.console = true;
+        assert_eq!(left_tag(&[console]), Some("needs a console run"));
+    }
+
+    /// The tally names the queue's groups in their order, with no percentage; the control: a
+    /// group with none is left out but the three always shown.
+    #[test]
+    fn the_tally_follows_the_queue_s_groups() {
+        let t = atlas_api::Tally {
+            groups: vec![
+                ("ready".into(), 1),
+                ("exhausted".into(), 3),
+                ("in_progress".into(), 4),
+                ("untouched".into(), 81),
+                ("contradicts".into(), 1),
+                ("linked".into(), 2),
+                ("system".into(), 0),
+            ],
+            queued: 90,
+            permille: 220,
+        };
+        assert_eq!(
+            tally(&t),
+            "conflicts 1 · your move 3 · later 85 · ready 1 · not yours 2"
+        );
+        let none = atlas_api::Tally {
+            groups: vec![("untouched".into(), 5)],
+            queued: 5,
+            permille: 0,
+        };
+        assert_eq!(tally(&none), "your move 0 · later 5 · ready 0");
+    }
 
     /// The ids are taken off whatever their place, and what is left reads: the controls, the same
     /// texts unworded, hold them.

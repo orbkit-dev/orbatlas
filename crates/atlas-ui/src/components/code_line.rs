@@ -23,7 +23,7 @@ pub enum TokenLook {
 /// One token. A token that is about something (a local, a call, a global) senses clicks.
 pub fn token(ui: &mut Ui, t: &Theme, token: &Token, look: TokenLook) -> Response {
     let mut text = RichText::new(&token.text)
-        .font(t.mono(t.text))
+        .font(t.mono(t.code))
         .color(t.token(token.kind));
     let actionable = token.subject.is_some();
     match look {
@@ -92,8 +92,8 @@ pub fn code_line(
                 gutter.right_center() - egui::vec2(12.0, 0.0),
                 egui::Align2::RIGHT_CENTER,
                 (n + 1).to_string(),
-                t.mono(t.text),
-                t.faint,
+                t.mono(t.code),
+                t.dim,
             );
             for (j, tok) in line.tokens.iter().enumerate() {
                 let l = look(j);
