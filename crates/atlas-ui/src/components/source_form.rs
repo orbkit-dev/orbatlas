@@ -66,7 +66,7 @@ impl SourceFormState {
 
     /// The form, read again when the revision changed; first read, the first source reused is
     /// chosen, as the form offers it.
-    fn read(&mut self, atlas: &dyn Atlas) {
+    pub fn read(&mut self, atlas: &dyn Atlas) {
         let rev = atlas.revision();
         if matches!(&self.form, Some((r, a)) if *r == rev && !crate::cache::loading(a)) {
             return;

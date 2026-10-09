@@ -370,6 +370,13 @@ fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Pla
             also: vec![],
         }));
     }
+    // ATL-55.4: what RETURN VALUES says, typed.
+    plans.push(plan(Edit::ReturnsDoc {
+        function: function.clone(),
+        text: typed::RETURNS_DOC.into(),
+        source: read.clone(),
+        also: vec![],
+    }));
     plans.push(plan(Edit::Error {
         function: function.clone(),
         code: "SCE_RANDOM_ERROR_ATLAS".into(),

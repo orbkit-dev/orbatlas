@@ -1,6 +1,6 @@
 //! ATL-2.9 over atlas-fake's spike recording, by accessibility label: Code I read takes its
 //! address from the line selected in the code view (the shared selection), and SEE ALSO and
-//! ready are edited in their steps. Every check is paired with a control.
+//! ready are edited from their step cards (ATL-55.4). Every check is paired with a control.
 
 mod support;
 
@@ -61,8 +61,13 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 /// The doc step's source form open on Code I read.
 fn doc_reading(h: &mut Harness<'_, AtlasUi>) {
     click(h, "step description");
-    button(h, "Fill in");
-    button(h, "change doc");
+    // ATL-55.4: a text typed into the card asks its source; change opens the form.
+    h.get_by_role_and_label(Role::TextInput, "text").click();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, "text")
+        .type_text(atlas_fake::typed::DOC);
+    h.run_steps(3);
+    button(h, "change");
     button(h, "Code I read");
 }
 
@@ -157,7 +162,6 @@ fn control_a_line_of_the_c_carries_no_address_to_take() {
 fn see_also_is_added_and_removed_in_its_step() {
     let mut h = harness();
     click(&mut h, "step see also");
-    button(&mut h, "Fill in");
     let page = {
         let app = h.state();
         let at = atlas_api::StepAt {
@@ -171,28 +175,31 @@ fn see_also_is_added_and_removed_in_its_step() {
         fill.see_also.expect("the see also step").proposed[0].clone()
     };
     let before = revision(&h);
-    button(&mut h, &format!("Add {page}"));
+    // ATL-55.4: the first page proposed is the card's proposal.
+    button(&mut h, &format!("Accept {page}"));
     assert_eq!(revision(&h), before + 1, "the page was not added");
     assert_eq!(
         support::confirmed(&h),
         Some(format!("{page} added under SEE ALSO"))
     );
+    // The card moves on; the step's own material lists the page.
+    click(&mut h, "step see also");
     assert!(has_button(&h, &format!("Remove {page}")));
     shot(&mut h, "see-also");
     button(&mut h, &format!("Remove {page}"));
     assert_eq!(revision(&h), before + 2, "the page was not removed");
     assert!(!has_button(&h, &format!("Remove {page}")));
-    // Control: a page serve refuses is refused beside the step, and nothing changes.
-    h.get_by_role_and_label(Role::TextInput, "a page to add")
-        .click();
+    // Control: a page serve refuses is refused in the card, and nothing changes.
+    click(&mut h, "step see also");
+    h.get_by_role_and_label(Role::TextInput, "page").click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.get_by_role_and_label(Role::TextInput, "a page to add")
+    h.get_by_role_and_label(Role::TextInput, "page")
         .type_text(atlas_fake::typed::SEE_ALSO);
     h.run_steps(2);
     button(&mut h, "Add the page");
     assert_eq!(revision(&h), before + 2);
-    // ATL-55.3: beside the step, in plain words, the check's code taken off.
+    // ATL-55.3: in place, in plain words, the check's code taken off.
     assert!(h
         .query_all_by_label_contains("is neither a function the headers declare")
         .next()
@@ -204,21 +211,17 @@ fn see_also_is_added_and_removed_in_its_step() {
 }
 
 #[test]
-fn ready_is_a_judgement_ticked_in_its_step() {
+fn ready_is_a_judgement_marked_from_its_step() {
     let mut h = harness();
     click(&mut h, "step ready");
-    button(&mut h, "Fill in");
     let before = revision(&h);
-    let tick = "ready: the entry says what it can";
-    click(&mut h, tick);
+    button(&mut h, "Mark ready");
     assert_eq!(revision(&h), before + 1, "ready was not set");
     assert_eq!(support::confirmed(&h).as_deref(), Some("Marked ready"));
     shot(&mut h, "ready");
-    // Control: back the other way has no recorded answer: refused, nothing changes.
-    click(&mut h, tick);
-    assert_eq!(revision(&h), before + 1);
-    assert!(h
-        .query_all_by_label_contains("was not recorded")
-        .next()
-        .is_some());
+    // Control: undone, the card offers it again.
+    button(&mut h, atlas_ui::blocks::confirmation::UNDO);
+    assert_eq!(revision(&h), before + 2);
+    click(&mut h, "step ready");
+    assert!(has_button(&h, "Mark ready"));
 }

@@ -12,6 +12,7 @@ use crate::commands::jobs;
 pub mod layouts;
 pub mod project;
 mod requests;
+pub mod result;
 mod run;
 pub mod structures;
 
@@ -670,6 +671,9 @@ impl App {
                         })
                         .collect())
                 })
+                .unwrap_or_default(),
+            prototypes: self
+                .on_function(lib, nid, |wb| Ok(wb.session.freebsd_proposals(nid)))
                 .unwrap_or_default(),
         }
     }

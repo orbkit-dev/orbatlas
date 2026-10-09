@@ -59,6 +59,11 @@ const MATERIAL: &[&str] = &[
     ".c[].text",
     ".header[].text",
     ".manual[].text",
+    // ATL-55.4: a function's result, its header's lines and its manual page, and an edit's after.
+    ".Ok.header[]",
+    ".Ok.manual[]",
+    ".after.header[]",
+    ".after.manual[]",
 ];
 
 impl Material {
@@ -105,6 +110,11 @@ impl Material {
 
     /// Whether `text` is material: a text of it whole, or a part of a long one.
     pub fn holds(&self, text: &str) -> bool {
+        // A line of a difference is drawn with its sign (ATL-55.4).
+        let text = ["+ ", "- "]
+            .iter()
+            .find_map(|sign| text.strip_prefix(sign))
+            .unwrap_or(text);
         let n = normal(text);
         n.is_empty() || self.whole.contains(&n) || self.long.iter().any(|l| l.contains(&n))
     }

@@ -2799,3 +2799,85 @@ fn dmem_init_s_merged_local_and_its_slot_are_split() {
     assert_eq!(addresses(&p), addresses(&p2));
     let _ = Register::named("R15");
 }
+
+// --- ATL-55.4: the after-preview on libkernel ----------------------------------------------------
+
+/// ATL-55.4: on the console's own libkernel, the after-preview of each step's proposal of the
+/// first functions that have one is the result its edit makes once applied, and what a result and
+/// a preview cost is said (a timing reported, not held to a bound). The control: at least one
+/// preview changes the header, so the comparison is of results an edit changed.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn libkernel_s_after_previews_are_the_results_their_edits_make() {
+    use atlas_api::{Atlas, Command, DiffKind, Edit};
+    let store = modules()
+        .parent()
+        .and_then(std::path::Path::parent)
+        .map(std::path::Path::to_path_buf);
+    let inputs = Inputs::new(root(), modules(), support::settings());
+    let mut app = atlas_app::api::App::open(inputs, store, "libkernel", "reference")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let functions: Vec<_> = app
+        .functions()
+        .into_iter()
+        .map(|(f, _)| f)
+        .filter(|f| f.library == "libkernel")
+        .collect();
+    let (mut results, mut previews, mut changed) = (Vec::new(), Vec::new(), false);
+    let mut taken = 0;
+    for f in functions {
+        if taken >= 12 {
+            break;
+        }
+        let at = app.revision();
+        let Ok(steps) = app.steps(at, &f) else {
+            continue;
+        };
+        for take in steps.steps.iter().filter_map(|s| s.take.clone()) {
+            let since = Instant::now();
+            let before = app.result(at, &f).expect("a result");
+            results.push(since.elapsed());
+            let since = Instant::now();
+            let preview = app.preview_edit(at, &take.edit).expect("a preview");
+            previews.push(since.elapsed());
+            assert_eq!(app.revision(), at, "a preview bumped the revision");
+            changed |= preview.header.iter().any(|l| l.kind != DiffKind::Same);
+            let against = app.revision();
+            app.command(Command {
+                against,
+                edit: take.edit.clone(),
+            })
+            .unwrap_or_else(|r| {
+                panic!(
+                    "{}: the proposal {:?} is refused: {r}",
+                    f.function, take.value
+                )
+            });
+            let after = app.result(app.revision(), &f).expect("a result after");
+            assert_eq!(
+                preview.after, after,
+                "{}: the preview is not the result",
+                f.function
+            );
+            let against = app.revision();
+            app.command(Command {
+                against,
+                edit: Edit::Undo,
+            })
+            .expect("undone");
+            assert_eq!(app.result(app.revision(), &f).expect("result"), before);
+            taken += 1;
+        }
+    }
+    let mean = |d: &[Duration]| d.iter().sum::<Duration>() / d.len().max(1) as u32;
+    let most = |d: &[Duration]| d.iter().max().copied().unwrap_or_default();
+    eprintln!(
+        "libkernel: {taken} proposals; result {:?} mean, {:?} most; after-preview {:?} mean, {:?} most",
+        mean(&results),
+        most(&results),
+        mean(&previews),
+        most(&previews)
+    );
+    assert!(taken >= 3, "{taken} proposals on libkernel");
+    assert!(changed, "no preview changed the header");
+}

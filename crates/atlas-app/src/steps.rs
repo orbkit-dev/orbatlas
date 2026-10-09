@@ -184,6 +184,9 @@ pub struct Take {
     pub value: String,
     pub from: Vec<String>,
     pub taking: Taking,
+    /// The kind of source its best origin is (`measurement`, `freebsd`, `argument-flow`, …): who
+    /// proposes it (ATL-55.4).
+    pub kind: String,
 }
 
 /// What takes a [`Take`]: the function's name, or suggestion `rank` of an argument.
@@ -566,6 +569,8 @@ impl FunctionSteps<'_> {
                         k.file, self.nid
                     )],
                     taking: Taking::Name,
+                    // The hash is the proof: what the code exports checks it.
+                    kind: "measurement".into(),
                 })
             }
             (Kind::Param, Some(p)) => {
@@ -585,6 +590,10 @@ impl FunctionSteps<'_> {
                 }
                 let best = self.session.suggestions(self.nid, p).into_iter().next()?;
                 Some(Take {
+                    kind: best
+                        .backing
+                        .first()
+                        .map_or_else(|| "measurement".to_string(), |b| b.cited.kind.clone()),
                     from: best.backing.iter().map(|b| b.cited.label.clone()).collect(),
                     value: best.name,
                     taking: Taking::Suggestion {

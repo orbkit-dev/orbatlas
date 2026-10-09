@@ -179,6 +179,10 @@ pub struct EvidenceLine {
     pub text: String,
     /// What it rests on in full (method, assumptions), shown on demand.
     pub detail: String,
+    /// Who says it (ATL-55.4): measured, FreeBSD's, or the person's; `None` where it is no
+    /// source's (the header's own lines, a note).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<crate::Origin>,
 }
 
 /// Step `step` of a function's steps.
@@ -204,6 +208,8 @@ pub enum FieldOf {
     Doc {
         param: Option<usize>,
     },
+    /// What the manual page's RETURN VALUES says beyond the code (ATL-55.4).
+    ReturnsDoc,
     /// An error: its code and what it means.
     Error,
     Arity,
@@ -225,6 +231,7 @@ impl FieldOf {
             ),
             FieldOf::Doc { param: None } => "doc".into(),
             FieldOf::Doc { param: Some(i) } => format!("{i}.doc"),
+            FieldOf::ReturnsDoc => "returns_doc".into(),
             FieldOf::Error => "errors".into(),
             FieldOf::Arity => "arity".into(),
             FieldOf::FreebsdPage => "freebsd_page".into(),
@@ -283,6 +290,12 @@ impl FieldOf {
             FieldOf::Doc { param } => Edit::Doc {
                 function,
                 param: *param,
+                text: first,
+                source: needed()?,
+                also,
+            },
+            FieldOf::ReturnsDoc => Edit::ReturnsDoc {
+                function,
                 text: first,
                 source: needed()?,
                 also,
@@ -382,6 +395,9 @@ pub struct Suggested {
     pub from: Vec<String>,
     /// Another suggestion names the same argument differently.
     pub conflict: bool,
+    /// Who proposes it (ATL-55.4): its best origin's kind.
+    #[serde(default = "crate::result::measured")]
+    pub origin: crate::Origin,
 }
 
 /// The manual pages a function's page refers to: those listed, and those proposed (the

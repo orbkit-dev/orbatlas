@@ -14,7 +14,7 @@
 mod checks;
 mod entries;
 pub(crate) mod git;
-mod lines;
+pub(crate) mod lines;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

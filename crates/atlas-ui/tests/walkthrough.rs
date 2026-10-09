@@ -49,14 +49,40 @@ fn button(h: &mut Harness<'_, AtlasUi>, label: &str) {
 
 /// The field emptied (⌘A, ⌫) and `text` typed, as a person does it.
 fn type_into(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::TextInput, field).click();
-    h.run_steps(1);
+    // A dialog's field where the step card has one of the same label (ATL-55.4): not the card's.
+    let tab = h.state().tab_rect(atlas_ui::Tab::Steps);
+    let at = h
+        .query_all_by_role_and_label(Role::TextInput, field)
+        .map(|n| n.rect())
+        .max_by_key(|r| !tab.is_some_and(|t| t.contains_rect(*r)))
+        .unwrap_or_else(|| panic!("no field {field:?}"))
+        .center();
+    support::press_at(h, at);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(1);
     h.key_press(Key::Backspace);
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, field)
-        .type_text(text);
+    h.event(egui::Event::Text(text.into()));
+    h.run_steps(3);
+}
+
+/// As [`type_into`], into the field of the step card (the Steps tab's, where another view has a
+/// field of the same label).
+fn type_into_steps(h: &mut Harness<'_, AtlasUi>, field: &str, text: &str) {
+    let tab = h.state().tab_rect(atlas_ui::Tab::Steps).expect("the steps");
+    let at = |h: &Harness<'_, AtlasUi>| {
+        h.query_all_by_role_and_label(Role::TextInput, field)
+            .find(|n| tab.contains_rect(n.rect()))
+            .unwrap_or_else(|| panic!("no {field:?} in the steps"))
+            .rect()
+            .center()
+    };
+    support::press_at(h, at(h));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(1);
+    h.key_press(Key::Backspace);
+    h.run_steps(1);
+    h.event(egui::Event::Text(text.into()));
     h.run_steps(3);
 }
 
@@ -131,26 +157,25 @@ fn code_i_read(h: &mut Harness<'_, AtlasUi>, address: &str) {
     type_into(h, "address", address);
 }
 
-/// sceTinyTakesPath named from its name step, and its argument 0 from its step with the reading
-/// the function already rests on.
+/// sceTinyTakesPath's argument 1 named from its step's card (ATL-55.4), with the reading the
+/// function already rests on.
 fn name_the_function(h: &mut Harness<'_, AtlasUi>) {
     click(h, "sceTinyTakesPath");
     click(h, "step name");
-    button(h, "Fill in");
-    button(h, "change name");
-    type_into(h, "name", "sceTinyTakesPath");
+    assert!(has(
+        h,
+        &atlas_ui::blocks::step_card::label("What is this function called?")
+    ));
     let before = revision(h);
-    button(h, "Set name");
-    assert_eq!(revision(h), before + 1, "the function was not named");
     click(h, "step argument 1");
-    button(h, "change name");
+    type_into_steps(h, "name", "atlas_from");
+    button(h, "change");
     assert!(
         has(h, "reading libSceTiny.sprx 0x0 (path's name, path's type)"),
         "the reading the function rests on is not offered"
     );
-    type_into(h, "0.name", "atlas_from");
-    button(h, "Set path's name of sceTinyTakesPath");
-    assert_eq!(revision(h), before + 2, "the parameter was not named");
+    button(h, "Set argument 1");
+    assert_eq!(revision(h), before + 1, "the parameter was not named");
     assert_eq!(status(h), "Argument 1 is named atlas_from");
 }
 
@@ -220,7 +245,7 @@ fn a_function_a_local_and_a_structure_are_named_with_their_sources_and_saved() {
     let mut h = harness();
     walk(&mut h);
     let edits = history(&h);
-    assert_eq!(edits.undo.len(), 4, "{:?}", edits.undo);
+    assert_eq!(edits.undo.len(), 3, "{:?}", edits.undo);
     assert!(!edits.saved);
     // ⌘S, the standard key, saves what was named.
     let before = revision(&h);
@@ -238,7 +263,7 @@ fn control_without_a_save_the_names_are_not_saved() {
     walk(&mut h);
     let edits = history(&h);
     assert!(!edits.saved, "the walk saved without ⌘S");
-    assert_eq!(edits.undo.len(), 4);
+    assert_eq!(edits.undo.len(), 3);
 }
 
 #[test]

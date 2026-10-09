@@ -85,12 +85,29 @@ struct Lib {
     part: Option<(u64, Result<Part, String>)>,
 }
 
+/// FreeBSD's pages kept by the key of the transposition they read: what a trial sets aside and
+/// puts back (ATL-55.4).
+pub type KeptDocs = Option<(u64, Result<Arc<atlas_external::freebsd_doc::Docs>, String>)>;
+
+impl Preview {
+    /// The pages kept now, to [`Preview::put_back`] after an edit tried.
+    pub fn kept(&self) -> KeptDocs {
+        self.docs.clone()
+    }
+
+    /// The pages as [`Preview::kept`] found them: what a trial read for names of its own, which no
+    /// later query reads, gone.
+    pub fn put_back(&mut self, docs: KeptDocs) {
+        self.docs = docs;
+    }
+}
+
 /// What the preview keeps between queries.
 #[derive(Default)]
 pub struct Preview {
     roots: Option<Result<Vec<atlas_generate::roots::Root>, String>>,
     /// FreeBSD's pages, by the key of the transposition they read (ATL-36).
-    docs: Option<(u64, Result<atlas_external::freebsd_doc::Docs, String>)>,
+    docs: KeptDocs,
     /// external/freebsd-man as the session's names carry it, transposed in memory (ATL-36).
     pub transpositions: crate::transposition::Transpositions,
     /// FreeBSD's prototypes, read once, by the thread computing the progress or a query.
@@ -167,12 +184,14 @@ impl Preview {
     /// FreeBSD's pages with the session's transposition (ATL-36), read again when it moves. A
     /// library's outputs are kept by its own revision: another's carry changes only what that
     /// library carries.
-    fn docs(&mut self, g: &Given) -> Result<atlas_external::freebsd_doc::Docs, String> {
+    /// FreeBSD's pages and descriptions as the outputs are generated with: external/freebsd-man
+    /// as the names carry it now (ATL-36), what a function's result reads (ATL-55.4).
+    pub fn docs(&mut self, g: &Given) -> Result<Arc<atlas_external::freebsd_doc::Docs>, String> {
         let t = self.transpositions.of(g.names(), g.paths, g.pinned);
         match &self.docs {
             Some((k, docs)) if *k == t.key => docs.clone(),
             _ => {
-                let docs = t.docs(&g.pinned.trees, &g.paths.freebsd_man);
+                let docs = t.docs(&g.pinned.trees, &g.paths.freebsd_man).map(Arc::new);
                 self.docs = Some((t.key, docs.clone()));
                 docs
             }
@@ -369,7 +388,7 @@ impl Preview {
             g.names(),
             &roots,
             Some(&g.paths.external),
-            Some(&docs),
+            Some(&*docs),
             g.pinned.headers(),
             &[library.to_string()],
         )

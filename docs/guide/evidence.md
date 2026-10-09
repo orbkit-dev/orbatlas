@@ -11,7 +11,8 @@ From top to bottom:
   the header; ○ not named yet: the decompiler's guess, and why nothing better is known), the
   precise words on its hover;
 - **the token** selected in the C: what its name or value rests on, or *select a token of the C*;
-- **Evidence for the step** shown in [Steps](steps.md):
+- **Evidence for the step** the card of [Steps](steps.md) shows, each line with who says it
+  (**measured**, **FreeBSD**, **you**):
   - **Findings**: what was measured and how, each with the firmware it was measured on (for
     example, a call before another in the system modules' callers, or a parameter read before it
     is written);

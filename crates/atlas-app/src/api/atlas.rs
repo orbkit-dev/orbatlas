@@ -63,7 +63,9 @@ impl Atlas for App {
 
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         self.at(at)?;
-        Ok(function::steps(function, &self.reads_steps(function)?))
+        let reads = self.reads(function);
+        let steps = reads.steps.as_ref().map_err(Clone::clone)?;
+        Ok(function::steps(function, steps, &reads))
     }
 
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal> {
@@ -320,7 +322,7 @@ impl Atlas for App {
             .as_ref()
             .ok()
             .map(|c| function::carry_view(&step.function, c));
-        function::fill_in(step, s, &reads, carry.as_ref())
+        function::fill_in(step, s, steps, &reads, carry.as_ref())
     }
 
     fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
@@ -893,6 +895,20 @@ impl Atlas for App {
         let message = messages.join(" · ");
         self.history.edited(before, after, message.clone());
         self.applied(message)
+    }
+
+    fn result(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::FunctionResult, Refusal> {
+        self.at(at)?;
+        self.result_of(function)
+    }
+
+    fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<atlas_api::EditPreview, Refusal> {
+        self.at(at)?;
+        self.preview_of(edit)
     }
 
     fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {

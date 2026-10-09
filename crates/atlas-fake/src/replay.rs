@@ -71,6 +71,9 @@ pub struct Questions {
     pub preview_headers: Vec<String>,
     pub preview_pages: Vec<String>,
     pub preview_urls: Vec<FunctionId>,
+    /// ATL-55.4: the functions whose result, and the edits whose after-preview.
+    pub results: Vec<FunctionId>,
+    pub edit_previews: Vec<Edit>,
 }
 
 fn keys<K: Clone, V>(list: &[(K, V)]) -> Vec<K> {
@@ -152,6 +155,8 @@ impl Questions {
             preview_headers: keys(&r.previews.headers),
             preview_pages: keys(&r.previews.pages),
             preview_urls: keys(&r.previews.urls),
+            results: keys(&r.results),
+            edit_previews: keys(&r.edit_previews),
         }
     }
 }
@@ -478,6 +483,12 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.preview_urls {
         p.urls.push((k.clone(), a.preview_url(at, k)));
+    }
+    for k in &q.results {
+        r.results.push((k.clone(), a.result(at, k)));
+    }
+    for k in &q.edit_previews {
+        r.edit_previews.push((k.clone(), a.preview_edit(at, k)));
     }
     r
 }

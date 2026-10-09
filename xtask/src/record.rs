@@ -305,6 +305,10 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     }
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
+    // ATL-55.4: and of each command of a function's entry, as a person types it.
+    for e in q.commands.iter().filter(|e| e.function().is_some()) {
+        once(&mut q.edit_previews, e.clone());
+    }
     // ATL-12: Regenerate, which fails here (no image of the store's system/common/lib exports
     // libSceTinyOuter) and leaves measured/ as it was.
     q.jobs = vec![atlas_api::Job::Regenerate];
@@ -438,6 +442,14 @@ pub fn found(
     }
     for g in &functions {
         ask_function(a, g, &mut q)?;
+    }
+    // ATL-55.4: the after-preview of each step's proposal.
+    for g in q.steps.clone() {
+        if let Ok(steps) = a.steps(at, &g) {
+            for t in steps.steps.iter().filter_map(|s| s.take.as_ref()) {
+                once(&mut q.edit_previews, t.edit.clone());
+            }
+        }
     }
 
     // ATL-2.5: the layouts, each one's steps and proposals, and the module state.
@@ -697,6 +709,8 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
         return Ok(());
     }
     q.steps.push(g.clone());
+    // ATL-55.4: its result.
+    q.results.push(g.clone());
     q.declarations.push(g.clone());
     q.carries.push(g.clone());
     q.function_pages.push(g.clone());
@@ -836,6 +850,12 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                     });
                 }
             }
+            ("returns_doc", _) => add(Edit::ReturnsDoc {
+                function: function.clone(),
+                text: typed::RETURNS_DOC.into(),
+                source: source.clone(),
+                also: vec![],
+            }),
             ("errors", _) => add(Edit::Error {
                 function: function.clone(),
                 code: typed::ERROR_CODE.into(),
@@ -849,6 +869,28 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                         function: function.clone(),
                         arity: *n,
                         source: source.clone(),
+                        also: vec![],
+                    });
+                }
+                // ATL-55.4: the count the code shows at least, settled as the person's own
+                // reading, as the step card offers it where the tool cannot finish the step.
+                let reading = sf
+                    .kinds
+                    .iter()
+                    .find(|k| k.kind == "reading")
+                    .map(default_pick)
+                    .and_then(|p| Source::from_pick(&p).ok());
+                let floor = r
+                    .function_views
+                    .fill_ins
+                    .iter()
+                    .filter(|(at, _)| at.function == *function)
+                    .find_map(|(_, f)| f.as_ref().ok()?.arity.as_ref()?.values.first().copied());
+                if let (Some(reading), Some(n)) = (reading, floor) {
+                    add(Edit::Arity {
+                        function: function.clone(),
+                        arity: n,
+                        source: reading,
                         also: vec![],
                     });
                 }

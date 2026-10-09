@@ -78,6 +78,7 @@ impl StepPanel {
                 open: Vec::new(),
                 notes: Vec::new(),
                 take: None,
+                origin: None,
             };
             let (r, _) = step_row(ui, t, &step, shown == Some(i));
             if r.clicked() {

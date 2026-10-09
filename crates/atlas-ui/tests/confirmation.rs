@@ -40,8 +40,9 @@ fn window(tabs: Vec<Tab>) -> H {
     h
 }
 
+/// The name step's card's one button: ps4libdoc's name accepted (ATL-55.4).
 fn take(h: &mut H) {
-    h.get_by_role_and_label(Role::Button, &format!("step name: Take {NAME}"))
+    h.get_by_role_and_label(Role::Button, &format!("Accept {NAME}"))
         .click();
     h.run_steps(4);
 }
@@ -84,11 +85,20 @@ fn an_edit_says_what_changed_above_its_view_and_undo_takes_it_back() {
     assert!(name_done(&h));
     let (rect, said) = strip(&h).expect("no strip after the edit");
     assert_eq!(said, format!("Named {NAME}"));
-    // Above the view: over the steps' first row, in the tab the edit was made from.
-    let row = h.get_by_label("step name").rect();
+    // Above the step card, under the result (board Main), in the tab the edit was made from.
+    let card = h
+        .query_all_by_label_contains("next step: ")
+        .next()
+        .expect("the step card")
+        .rect();
+    let result = h
+        .query_all_by_label_contains("result: ")
+        .next()
+        .expect("the result")
+        .rect();
     assert!(
-        rect.bottom() <= row.top(),
-        "the strip is not above the steps"
+        rect.bottom() <= card.top() && rect.top() >= result.bottom(),
+        "the strip is not between the result and the step card"
     );
     let tab = h.state().tab_rect(Tab::Steps).expect("the steps' tab");
     assert!(
@@ -131,33 +141,41 @@ fn an_edit_says_what_changed_above_its_view_and_undo_takes_it_back() {
 fn a_refused_edit_leaves_the_strip_and_undo_takes_back_the_last_made() {
     let mut h = window(vec![Tab::Steps]);
     take(&mut h);
-    // The ready step: tiny records it refused for this function.
-    h.get_by_label("step ready").click();
+    // The name again, typed so it does not hash to the NID: tiny records it refused.
+    h.get_by_label("step name").click();
     h.run_steps(4);
-    h.get_by_role_and_label(Role::Button, "Fill in").click();
+    let wrong = format!("{NAME}Wrong");
+    h.get_by_role_and_label(Role::TextInput, "name").click();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.get_by_role_and_label(Role::TextInput, "name")
+        .type_text(&wrong);
     h.run_steps(4);
     let before = h.state().atlas.revision();
-    let tick = "ready: the entry says what it can";
-    h.get_by_role_and_label(Role::CheckBox, tick).click();
+    h.get_by_role_and_label(Role::Button, "Set the name")
+        .click();
     h.run_steps(4);
     assert_eq!(
         h.state().atlas.revision(),
         before,
         "a refused edit changed the revision"
     );
-    // Beside the checkbox, saying nothing changed; never in the status bar.
-    let why = "name the function first: every other choice hangs on its name";
+    // In the card, beside what caused it, saying what holds; never in the status bar.
     let refusal = h
-        .query_all_by_label(&atlas_ui::blocks::refused::label(why))
+        .query_all_by_label_contains("refused: ")
         .next()
-        .expect("the refusal beside the checkbox")
+        .expect("the refusal in the card")
         .rect();
-    let checkbox = h.get_by_role_and_label(Role::CheckBox, tick).rect();
+    let field = h.get_by_role_and_label(Role::TextInput, "name").rect();
     assert!(
-        refusal.top() >= checkbox.bottom() && refusal.top() - checkbox.bottom() < 60.0,
-        "the refusal is not beside its checkbox"
+        refusal.top() >= field.bottom() && refusal.top() - field.bottom() < 80.0,
+        "the refusal is not beside its field"
     );
-    assert!(support::has(&h, atlas_ui::words::NOTHING_CHANGED));
+    assert!(support::has(&h, "Nothing was saved."));
+    assert_eq!(
+        support::value_of(&h, "name").as_deref(),
+        Some(wrong.as_str())
+    );
     assert_eq!(h.state().status, None);
     let (_, said) = strip(&h).expect("the strip");
     assert_eq!(

@@ -147,9 +147,17 @@ fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
         })
         .expect("a function ps4libdoc does not name");
     assert!(steps(&app, &unknown).steps.iter().all(|x| x.take.is_none()));
-    // Control: a function named already has no proposal for its name.
+    // Control: a function named already has no proposal for its name (ATL-55.4: its other steps
+    // may have theirs).
     let paged = steps(&app, &f(tiny::TINY_PAGE));
-    assert!(paged.steps.iter().all(|x| x.take.is_none()), "{paged:?}");
+    assert!(
+        paged
+            .steps
+            .iter()
+            .filter(|x| x.kind == "name")
+            .all(|x| x.take.is_none()),
+        "{paged:?}"
+    );
 
     // Taken: one edit, the name step done, its proposal gone; one undo restores it.
     let before = app.history(app.revision()).expect("history").undo.len();
@@ -261,7 +269,13 @@ fn an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step() {
     {
         let app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
         let s = steps(&app, &paged);
-        assert!(s.steps.iter().all(|x| x.take.is_none()), "{s:?}");
+        assert!(
+            s.steps
+                .iter()
+                .filter(|x| x.kind == "param")
+                .all(|x| x.take.is_none()),
+            "{s:?}"
+        );
     }
     unnamed_path(&dir);
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
@@ -269,7 +283,7 @@ fn an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step() {
     let arg = s
         .steps
         .iter()
-        .find(|x| x.take.is_some())
+        .find(|x| x.kind == "param" && x.take.is_some())
         .expect("the unnamed parameter's proposal");
     assert_eq!((arg.kind.as_str(), arg.position), ("param", Some(0)));
     let p = arg.take.clone().expect("the proposal");

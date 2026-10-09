@@ -228,6 +228,13 @@ pub fn applied(edit: &Edit, message: &str) -> String {
         Edit::Returns { ty, .. } => format!("It returns {ty}"),
         Edit::Doc { param: None, .. } => "Description written".into(),
         Edit::Doc { param: Some(i), .. } => format!("{}'s description written", cap(&argument(*i))),
+        Edit::ReturnsDoc { text, .. } => {
+            if text.trim().is_empty() {
+                "Return values taken away".into()
+            } else {
+                "Return values written".into()
+            }
+        }
         Edit::Error { code, .. } => format!("Error {code} written"),
         Edit::FreebsdPage { page, .. } => {
             format!("Matched to FreeBSD's {}({})", page.name, page.section)

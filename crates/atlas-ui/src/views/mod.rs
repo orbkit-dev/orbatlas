@@ -16,6 +16,7 @@ pub mod manual;
 pub mod project;
 pub mod review;
 pub mod split;
+pub mod step_model;
 pub mod step_panel;
 pub mod structures;
 pub mod summary;

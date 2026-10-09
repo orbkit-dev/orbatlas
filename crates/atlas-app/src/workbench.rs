@@ -824,7 +824,32 @@ pub struct Workbench {
     reach: RefCell<BTreeMap<String, Arc<summary::Reach>>>,
 }
 
+/// What the workbench keeps for the revisions it has read, set aside while an edit is tried and
+/// put back after it (ATL-55.4), so a trial costs no later answer its cache.
+pub(crate) struct Kept {
+    marks: BTreeMap<String, Arc<Marks>>,
+    faults: Option<(Revised, Arc<Vec<atlas_choices::names::Fault>>)>,
+    entry: Option<((Revised, String), Assessed)>,
+}
+
 impl Workbench {
+    /// What the caches hold now, to [`Workbench::put_back`] after a trial.
+    pub(crate) fn kept(&self) -> Kept {
+        Kept {
+            marks: self.marks.borrow().clone(),
+            faults: self.faults.borrow().clone(),
+            entry: self.entry.borrow().clone(),
+        }
+    }
+
+    /// The caches as [`Workbench::kept`] found them: what a trial read at its own revision, which
+    /// no later query asks, gone.
+    pub(crate) fn put_back(&self, k: Kept) {
+        *self.marks.borrow_mut() = k.marks;
+        *self.faults.borrow_mut() = k.faults;
+        *self.entry.borrow_mut() = k.entry;
+    }
+
     pub fn new(session: Session) -> Workbench {
         Workbench {
             session,

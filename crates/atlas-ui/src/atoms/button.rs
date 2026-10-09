@@ -55,7 +55,7 @@ impl Widget for Button<'_> {
             (true, ButtonKind::Proposal) => (c.teal_fill, Some(c.teal_line), c.teal),
         };
         let font = if self.kind == ButtonKind::Primary && !self.small {
-            t.bold(t.text.body)
+            t.bold_in(ui.ctx(), t.text.body)
         } else {
             t.font(t.text.body)
         };

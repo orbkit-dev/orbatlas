@@ -1,11 +1,12 @@
-//! ATL-2.3: the function view over atlas-fake, by accessibility label: the functions list (its
-//! groups, a set, a search, names kept whole), the declaration with its sources, the steps with
-//! Fill in and Evidence, the one source form, the arity choice and FreeBSD's sections carried by
-//! paragraph. Every check is paired with a control.
+//! ATL-2.3, ATL-55.4: the function view over atlas-fake, by accessibility label: the functions
+//! list (its groups, a set, a search, names kept whole), the result with its status line, each
+//! step as its card with its own evidence, the one source form, the argument count settled or
+//! refused in the card, and FreeBSD's sections carried by paragraph. Every check is paired with a
+//! control.
 
 mod support;
 
-use atlas_api::{FieldOf, FormFor, FunctionId, Revision};
+use atlas_api::{FormFor, FunctionId, Revision};
 use atlas_fake::typed;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
@@ -88,10 +89,9 @@ fn rows(h: &Harness<'_, AtlasUi>) -> usize {
     }
 }
 
-/// The step `label` chosen, its Fill in shown.
+/// The step `label` chosen in the step list: its card shown.
 fn step(h: &mut Harness<'_, AtlasUi>, label: &str) {
     click(h, &format!("step {label}"));
-    button(h, "Fill in");
 }
 
 #[test]
@@ -206,51 +206,63 @@ fn a_long_name_is_kept_whole() {
     );
 }
 
+/// ATL-55.4: the result is the generator's own lines of the function, as atlas-api answers them
+/// (unsaved edits included), under the step list's function; the status line says whether they
+/// say everything entered. The control: a line the result does not hold is not drawn.
 #[test]
-fn the_declaration_marks_each_part_and_shows_its_sources_as_chips() {
+fn the_result_is_the_generator_s_and_says_whether_it_matches() {
     let mut h = harness();
-    assert!(has(&h, "sceKernelRename"));
-    let d = {
+    step(&mut h, "name");
+    let r = {
         let app = h.state();
         app.atlas
-            .declaration(app.atlas.revision(), &rename())
-            .expect("a declaration")
+            .result(app.atlas.revision(), &rename())
+            .expect("a result")
     };
-    assert!(
-        d.parts.iter().any(|p| p.mark.is_some()),
-        "no part is marked"
-    );
-    for c in &d.sources {
-        assert!(has(&h, &c.label), "the chip {:?} is not drawn", c.label);
-    }
-    let header = d.header.join("\n");
-    // Control: the header block is shown only once asked for.
-    assert!(!has(&h, &header));
-    button(&mut h, "Header");
-    assert!(has(&h, &header), "Header shows no header block");
-    shot(&mut h, "declaration");
+    let line = r
+        .header
+        .iter()
+        .find(|l| l.contains("sceKernelRename("))
+        .expect("the declaration's line")
+        .clone();
+    assert!(has(&h, &line), "{line:?} is not drawn");
+    let status = match r.in_header.as_ref().and_then(|x| x.differs.as_ref()) {
+        Some(why) => format!("Left out: {}", atlas_ui::words::plain(why)),
+        None => format!("✓ {}", atlas_ui::blocks::result_panel::MATCHES),
+    };
+    assert!(has(&h, &status), "{status:?}");
+    assert!(!has(&h, "int sceKernelRename(void);"));
+    shot(&mut h, "result");
 }
 
 #[test]
-fn each_step_has_its_fill_in_and_its_evidence_and_only_its_own() {
+fn each_step_is_its_card_and_its_evidence_is_its_own() {
     let mut h = harness();
     step(&mut h, "argument count");
-    assert!(has(&h, "2 to 3"), "the arity step's form is not drawn");
-    button(&mut h, "Evidence for it");
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("How many arguments does it take?")
+    ));
     assert!(has(&h, "Findings") && has(&h, "Callers"));
     shot(&mut h, "step-evidence");
     // Control: the name step's evidence names no callers.
-    click(&mut h, "step name");
-    button(&mut h, "Evidence for it");
+    step(&mut h, "name");
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("What is this function called?")
+    ));
     assert!(has(&h, "FreeBSD's page"));
     assert!(!has(&h, "Callers"), "the name step shows the callers");
 }
 
+/// The source of what is typed is asked through the one form, opened by "change" beside the
+/// card's source: the source already on the function first, what it cites checked.
 #[test]
 fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
     let mut h = harness();
     step(&mut h, "description");
-    button(&mut h, "change doc");
+    type_into(&mut h, "text", typed::DOC);
+    button(&mut h, "change");
     assert!(has(&h, "How do you know?"));
     // The source already on the function is reused first, and what it cites is checked.
     assert!(
@@ -276,7 +288,8 @@ fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
 fn it_also_backs_another_part_and_the_check_says_so() {
     let mut h = harness();
     step(&mut h, "description");
-    button(&mut h, "change doc");
+    type_into(&mut h, "text", typed::DOC);
+    button(&mut h, "change");
     let before =
         "doc: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
     assert!(has(&h, before));
@@ -292,56 +305,80 @@ fn it_also_backs_another_part_and_the_check_says_so() {
     assert!(has(&h, before));
 }
 
+/// A description typed is set with its source in one edit by the card's one button; with a source
+/// refused, nothing is set, the button says why, and what was typed stays.
 #[test]
 fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
     let mut h = harness();
     step(&mut h, "description");
-    button(&mut h, "change doc");
-    type_into(&mut h, "What does it do?", typed::DOC);
+    type_into(&mut h, "text", typed::DOC);
     let rev = h.state().atlas.revision();
-    button(&mut h, "Set the doc of sceKernelRename");
+    button(&mut h, "Set the description");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
     assert_eq!(
         support::confirmed(&h).as_deref(),
         Some("Description written")
     );
-    assert!(has(&h, typed::DOC), "the doc set is not shown");
     // Control: with an address that is none, nothing is set and the refusal stays.
     let mut h = harness();
     step(&mut h, "description");
-    button(&mut h, "change doc");
-    type_into(&mut h, "What does it do?", typed::DOC);
+    type_into(&mut h, "text", typed::DOC);
+    button(&mut h, "change");
     click(&mut h, "Code I read");
     type_into(&mut h, "address", "zz");
     let rev = h.state().atlas.revision();
-    button(&mut h, "Set the doc of sceKernelRename");
+    button(&mut h, "Set the description");
     assert_eq!(h.state().atlas.revision(), rev, "a refused doc was set");
     assert!(
         h.state().function.editing.is_some(),
-        "the form closed on a refusal"
+        "what was typed is gone"
     );
-    assert!(has(
-        &h,
-        "× \"zz\" is not an address: 0x followed by hex digits"
-    ));
+    assert_eq!(support::value_of(&h, "text").as_deref(), Some(typed::DOC));
+    // In the card, saying what holds (board Refused).
+    assert!(h
+        .query_all_by_label_contains("refused: \"zz\" is not an address")
+        .next()
+        .is_some());
+    assert!(has(&h, "Nothing was saved."));
 }
 
+/// The argument count typed within the measured bounds is settled; one outside them is refused in
+/// the card (board Refused): the typed value stays, the result is unchanged, nothing is saved, and
+/// the card says all three.
 #[test]
-fn the_arity_is_chosen_within_the_measured_bounds() {
+fn the_argument_count_is_settled_within_the_bounds_and_refused_outside_them() {
     let mut h = harness();
     step(&mut h, "argument count");
-    assert!(has(&h, "2 = the least the code shows · chosen"));
-    // Control: no value outside the bounds is offered.
-    assert!(!has(&h, "4") && !has(&h, "1"));
-    click(&mut h, "3 = the most the code allows");
+    type_into(&mut h, "count", "4");
     let rev = h.state().atlas.revision();
-    button(&mut h, "Set the argument count to 3");
-    assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
-    assert!(
-        has(&h, "3 = the most the code allows · chosen"),
-        "the arity chosen is not shown"
+    let before = {
+        let app = h.state();
+        app.atlas.result(app.atlas.revision(), &rename()).ok()
+    };
+    button(&mut h, "Settle as 4 arguments");
+    assert_eq!(
+        h.state().atlas.revision(),
+        rev,
+        "a count outside the bounds was set"
     );
-    shot(&mut h, "arity");
+    for said in [
+        "What you typed stays in the field.",
+        "The result is unchanged.",
+        "Nothing was saved.",
+    ] {
+        assert!(has(&h, said), "the card does not say {said:?}");
+    }
+    assert_eq!(support::value_of(&h, "count").as_deref(), Some("4"));
+    let after = {
+        let app = h.state();
+        app.atlas.result(app.atlas.revision(), &rename()).ok()
+    };
+    assert_eq!(before, after, "the result changed");
+    shot(&mut h, "refused");
+    // Control: within the bounds it is settled.
+    type_into(&mut h, "count", "3");
+    button(&mut h, "Settle as 3 arguments");
+    assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
 }
 
 #[test]
@@ -380,14 +417,14 @@ fn freebsd_s_sections_are_carried_by_paragraph_and_a_refusal_sits_beside_one() {
 #[test]
 fn every_part_asks_its_source_through_the_one_form() {
     let mut h = harness();
-    let parts = [
-        ("argument 1", "change name"),
-        ("errors", "change + error"),
-        ("returns", "change returns"),
-    ];
-    for (label, change) in parts {
+    for (label, field) in [
+        ("argument 1", "name"),
+        ("errors", "returns"),
+        ("returns", "type"),
+    ] {
         step(&mut h, label);
-        button(&mut h, change);
+        type_into(&mut h, field, "atlas");
+        button(&mut h, "change");
         assert!(has(&h, "How do you know?"), "{label} asks no source");
         let of = h
             .state()
@@ -397,15 +434,16 @@ fn every_part_asks_its_source_through_the_one_form() {
             .and_then(|e| e.form.as_ref())
             .map(|f| f.of.clone());
         assert!(matches!(of, Some(FormFor::Part { .. })), "{label}: {of:?}");
-        button(&mut h, "Cancel");
     }
     // Control: the name takes no source, so it draws no form.
     step(&mut h, "name");
-    button(&mut h, "change name");
-    assert_eq!(
-        h.state().function.editing.as_ref().map(|e| e.of.clone()),
-        Some(FieldOf::Name)
-    );
+    type_into(&mut h, "name", "sceKernelRename");
+    assert!(h
+        .state()
+        .function
+        .editing
+        .as_ref()
+        .is_some_and(|e| e.form.is_none()));
     assert!(!has(&h, "How do you know?"), "the name asks a source");
 }
 
@@ -414,14 +452,10 @@ fn the_step_commands_are_in_the_menus_and_move_the_step() {
     let mut h = harness();
     button(&mut h, "Go");
     button(&mut h, "Next step");
-    // The doc step is current; the next is errors.
+    // The doc step is next; the one after it is errors.
     assert_eq!(h.state().sel.step, Some(6));
     button(&mut h, "View");
     button(&mut h, "Evidence for the step");
-    assert_eq!(
-        h.state().function.tab,
-        atlas_ui::views::function::StepTab::Evidence
-    );
     assert!(has(
         &h,
         "Only what bears on this step: the rest opens with the step it bears on."
@@ -432,10 +466,10 @@ fn the_step_commands_are_in_the_menus_and_move_the_step() {
     assert_eq!(h.state().sel.step, Some(5));
 }
 
-/// ATL-54 AC6: under the declaration as the names entry writes it, the declaration the header
-/// carries, the generator's own, marked `≠` with why where it differs: tiny's sceTinyTakesMode
-/// waits for exact arity, so its header claims nothing of its arguments, in C and in C++. The
-/// control, sceTinyTakesPath, whose header carries its list: `=` and no reason.
+/// ATL-54 AC6, in the result's status line (ATL-55.4): tiny's sceTinyTakesMode waits for exact
+/// arity, so its header claims nothing of its arguments, and the status says what is left out
+/// and why; its C++ spelling is folded. The control, sceTinyTakesPath, whose header carries its
+/// list: it matches everything entered.
 #[test]
 fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
     let of = |name: &str| {
@@ -454,24 +488,26 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
         h.run_steps(4);
         h
     };
-    let h = of("sceTinyTakesMode");
-    assert!(
-        has(
-            &h,
-            "≠ header: int32_t sceTinyTakesMode(); in C, int32_t sceTinyTakesMode(...); in C++"
-        ),
-        "the header's declaration, marked"
-    );
+    let mut h = of("sceTinyTakesMode");
+    // The header's, not the manual page: the prototype's steps show it.
+    step(&mut h, "name");
     let why = atlas_ui::words::plain(
         "the header claims nothing of its arguments: waiting for exact arity: no integer \
          ceiling; no float ceiling; no stack ceiling",
     );
     assert!(!why.contains("ceiling") && !why.contains("arity"), "{why}");
-    assert!(has(&h, &why));
-    let h = of("sceTinyTakesPath");
+    assert!(has(&h, &format!("Left out: {why}")));
     assert!(has(
         &h,
-        "= header: int32_t sceTinyTakesPath(const char *path);"
+        "C++: int32_t sceTinyTakesMode(...); · 3 lines folded, all of them in the file"
     ));
-    assert!(!h.query_all_by_label_contains("≠ header").any(|_| true));
+    assert!(has(&h, "int32_t sceTinyTakesMode();"));
+    let mut h = of("sceTinyTakesPath");
+    step(&mut h, "name");
+    assert!(has(&h, "int32_t sceTinyTakesPath(const char *path);"));
+    assert!(has(
+        &h,
+        &format!("✓ {}", atlas_ui::blocks::result_panel::MATCHES)
+    ));
+    assert!(!h.query_all_by_label_contains("Left out").any(|_| true));
 }

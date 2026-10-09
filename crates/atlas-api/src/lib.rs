@@ -27,6 +27,8 @@ mod structures;
 pub use structures::*;
 mod review;
 pub use review::*;
+mod result;
+pub use result::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -396,6 +398,10 @@ pub struct Step {
     /// Its value's best proposal, taken in one click from the Steps list (ATL-22).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<StepTake>,
+    /// Who says what a step done holds (ATL-55.4): the step list's source kind. `None` for a step
+    /// not done, and for one whose value rests on no source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// A step's best proposal (ATL-22): the value, where it comes from, and the one edit that takes
@@ -407,6 +413,10 @@ pub struct StepTake {
     /// Where it comes from, in words: ps4libdoc's file and firmware, a suggestion's origins.
     pub from: Vec<String>,
     pub edit: Edit,
+    /// Who proposes it (ATL-55.4): a name that hashes to the NID and what the code shows are
+    /// measured, FreeBSD's page is FreeBSD's, a judgement is the person's.
+    #[serde(default = "result::measured")]
+    pub origin: Origin,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -579,6 +589,16 @@ pub enum Edit {
     Doc {
         function: FunctionId,
         param: Option<usize>,
+        text: String,
+        source: Source,
+        /// The other parts the same source backs too (the form's "it also backs").
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
+    },
+    /// What the manual page's RETURN VALUES says beyond what the code shows (ATL-55.4): a
+    /// person's prose, with its source. An empty text takes it away.
+    ReturnsDoc {
+        function: FunctionId,
         text: String,
         source: Source,
         /// The other parts the same source backs too (the form's "it also backs").
@@ -860,11 +880,12 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 49] = [
+    pub const FAMILIES: [&'static str; 50] = [
         "function_name",
         "param",
         "returns",
         "doc",
+        "returns_doc",
         "error",
         "freebsd_page",
         "arity",
@@ -919,6 +940,7 @@ impl Edit {
             Edit::Param { .. } => "param",
             Edit::Returns { .. } => "returns",
             Edit::Doc { .. } => "doc",
+            Edit::ReturnsDoc { .. } => "returns_doc",
             Edit::Error { .. } => "error",
             Edit::FreebsdPage { .. } => "freebsd_page",
             Edit::Arity { .. } => "arity",
@@ -1143,6 +1165,13 @@ pub trait Atlas: Send {
     fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal>;
     /// Where the site has `function`'s page: its own, else its library's.
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal>;
+    /// ATL-55.4: a function's part of what the generator writes now, unsaved edits included: its
+    /// lines of its header and its manual page, by the generator's own code.
+    fn result(&self, at: Revision, function: &FunctionId) -> Result<FunctionResult, Refusal>;
+    /// ATL-55.4: an edit of a function's entry tried and not applied: what its result would
+    /// become, by the same code as [`Atlas::result`]; a refused edit is answered with the command's
+    /// refusal. Nothing changes: the revision stays.
+    fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<EditPreview, Refusal>;
     /// ATL-51: the pull request under review, once a [`Job::Review`] has finished; none before.
     fn review(&self, at: Revision) -> Result<Review, Refusal>;
     /// One change of the review opened: its function's header, manual page and C before and

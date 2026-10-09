@@ -1,0 +1,253 @@
+//! ATL-55.4: the step card, the step list and the result panel in the app, over atlas-fake's
+//! recording of the synthetic project (tiny.c: no code of Sony's), by accessibility label. Each
+//! state of the card its boards show: a proposal with who says so and its after-preview, nothing
+//! proposed (typed, a source required), a skipped step and what blocks ready, a step the tool cannot
+//! finish (ways on, never a wait), a refused edit (typed value stays, result unchanged, nothing
+//! saved), a function known only by its NID. Every check with its control.
+
+mod support;
+
+use atlas_api::FunctionId;
+use atlas_fake::Fake;
+use atlas_ui::{AtlasUi, Tab};
+use egui::accesskit::Role;
+use egui_dock::{DockState, NodeIndex};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use support::{harness_sized, has};
+
+type H = Harness<'static, AtlasUi>;
+
+/// Tall enough that the result, the card and the list are drawn whole.
+const TALL: (f32, f32) = (1200.0, 2000.0);
+
+/// A function of tiny's by the name its list shows.
+fn named(name: &str) -> FunctionId {
+    Fake::tiny()
+        .recording()
+        .functions
+        .iter()
+        .find(|(_, n)| n == name)
+        .map(|(f, _)| f.clone())
+        .or_else(|| {
+            Fake::tiny()
+                .recording()
+                .steps
+                .iter()
+                .find(|s| s.name == name)
+                .map(|s| s.function.clone())
+        })
+        .unwrap_or_else(|| panic!("tiny has no {name}"))
+}
+
+/// The steps beside the evidence, `name` chosen, over tiny's recording.
+fn harness(name: &str) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    let mut dock = DockState::new(vec![Tab::Steps]);
+    dock.main_surface_mut()
+        .split_right(NodeIndex::root(), 0.62, vec![Tab::Evidence]);
+    app.dock = dock;
+    app.sel.function = Some(named(name));
+    let mut h = harness_sized(app, TALL);
+    h.run_steps(4);
+    h
+}
+
+/// The C beside the steps, `name` chosen.
+fn with_code(name: &str) -> H {
+    let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    let mut dock = DockState::new(vec![Tab::Code]);
+    dock.main_surface_mut()
+        .split_right(NodeIndex::root(), 0.5, vec![Tab::Steps]);
+    app.dock = dock;
+    app.sel.function = Some(named(name));
+    let mut h = harness_sized(app, TALL);
+    h.run_steps(4);
+    h
+}
+
+/// The menu of the token at `line`, `token` of the C shown, opened by Enter.
+fn menu_at(h: &mut H, name: &str, line: usize, token: usize) {
+    h.state_mut().sel.token = Some(atlas_api::TokenAt {
+        function: named(name),
+        line,
+        token,
+    });
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert!(h.state().code.menu_open(), "no menu");
+}
+
+/// docs/ui/redesign.md 6: an argument of the function being named is named in one place, its
+/// step: its menu goes to the step and names nothing on its own. The control: the function's own
+/// name, no argument, offers no step to go to.
+#[test]
+fn an_argument_s_menu_goes_to_its_step_and_writes_nothing() {
+    let mut h = with_code("sceTinyTakesPath");
+    let before = h.state().atlas.revision();
+    // sceTinyTakesPath(const char *path): `path`, its first parameter, on the declaration's line.
+    menu_at(&mut h, "sceTinyTakesPath", 0, 7);
+    assert!(has(&h, atlas_ui::views::code::GO_TO_STEP));
+    assert!(
+        !has(&h, "Rename or retype…"),
+        "the argument is named for reading"
+    );
+    h.get_by_role_and_label(Role::Button, atlas_ui::views::code::GO_TO_STEP)
+        .click();
+    h.run_steps(4);
+    let steps = h
+        .state()
+        .atlas
+        .steps(before, &named("sceTinyTakesPath"))
+        .expect("steps");
+    let arg = steps
+        .steps
+        .iter()
+        .position(|s| s.kind == "param")
+        .expect("an argument step");
+    assert_eq!(h.state().sel.step, Some(arg));
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("What is argument 1?")
+    ));
+    assert_eq!(h.state().atlas.revision(), before, "the menu wrote");
+    // Control: the function's own name is no argument.
+    let mut h = with_code("sceTinyTakesPath");
+    menu_at(&mut h, "sceTinyTakesPath", 0, 2);
+    assert!(!has(&h, atlas_ui::views::code::GO_TO_STEP));
+}
+
+/// Board StepVariants: skipping the description, the errors and see also leaves ready proposed;
+/// a skipped part of the prototype blocks it, and the card goes back to that part. The controls:
+/// nothing skipped, sceTinyTakesMode's ready is blocked by its open argument count anyway, and
+/// sceTinyTakesPath's ready is offered once the rest is skipped.
+#[test]
+fn a_skipped_description_leaves_ready_and_a_skipped_part_of_the_prototype_blocks_it() {
+    let mut h = harness("sceTinyTakesPath");
+    for _ in 0..3 {
+        h.get_by_role_and_label(Role::Button, "Skip for now")
+            .click();
+        h.run_steps(4);
+    }
+    assert!(has(&h, &atlas_ui::blocks::step_card::label("Is it ready?")));
+    assert!(has(&h, "Mark ready"), "a skipped description blocks ready");
+    assert!(has(&h, "step description"));
+    let row = h
+        .query_all_by_role_and_label(Role::Button, "step description")
+        .next()
+        .and_then(|n| n.value());
+    assert!(
+        row.is_some_and(|v| v.contains("skipped by you")),
+        "the skip is not listed"
+    );
+
+    let mut h = harness("sceTinyTakesMode");
+    h.get_by_role_and_label(Role::Button, "step ready").click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("Not ready yet")
+    ));
+    assert!(has(&h, "Go to argument count"));
+    // The argument count parked, the rest skipped: ready is blocked by what was skipped.
+    let mut h = harness("sceTinyTakesMode");
+    h.get_by_role_and_label(Role::Button, "Park it").click();
+    h.run_steps(4);
+    for _ in 0..4 {
+        h.get_by_role_and_label(Role::Button, "Skip for now")
+            .click();
+        h.run_steps(4);
+    }
+    assert!(has(
+        &h,
+        "Argument count was skipped, so the header still says less than the function takes."
+    ));
+    h.get_by_role_and_label(Role::Button, "Go to argument count")
+        .click();
+    h.run_steps(4);
+    assert!(has(
+        &h,
+        &atlas_ui::blocks::step_card::label("How many arguments does it take?")
+    ));
+}
+
+/// Board NoMeasurement: sceTinyTakesMode's argument count, which nothing can still measure, says
+/// so and offers ways on; the person's own count is offered (what the code shows at least), with
+/// its after-preview, and settled as their reading. The control: a step the tool can finish
+/// (the name of sceTinyPassesSecond) offers no way on.
+#[test]
+fn a_count_the_tool_cannot_find_offers_ways_on_and_is_settled_as_yours() {
+    let mut h = harness("sceTinyTakesMode");
+    assert!(has(&h, "Measure it on the console"));
+    assert!(has(&h, "Park it"));
+    assert!(h
+        .query_all_by_label_contains("Waiting will not change that.")
+        .next()
+        .is_some());
+    assert_eq!(support::value_of(&h, "count").as_deref(), Some("1"));
+    assert!(has(&h, "you"), "the count is not said to be yours");
+    assert!(
+        h.query_all_by_label_contains("+ int32_t sceTinyTakesMode(")
+            .next()
+            .is_some(),
+        "no after-preview"
+    );
+    let before = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::Button, "Settle as 1 argument")
+        .click();
+    h.run_steps(4);
+    assert_eq!(h.state().atlas.revision().0, before.0 + 1);
+    let h = harness("sceTinyPassesSecond");
+    assert!(!has(&h, "Park it"));
+}
+
+/// Rule 2: the result shows, before the proposal is accepted, the lines it will change, and once
+/// it is accepted, what the after-preview said. The control: before accepting, the result is not
+/// the preview's.
+#[test]
+fn the_card_shows_what_the_result_gets_and_accepting_it_makes_that_the_result() {
+    let mut h = harness("sceTinyPassesSecond");
+    let (at, edit) = {
+        let app = h.state();
+        let s = app
+            .atlas
+            .steps(app.atlas.revision(), &named("sceTinyPassesSecond"))
+            .expect("steps");
+        (
+            app.atlas.revision(),
+            s.steps[0].take.clone().expect("a proposal").edit,
+        )
+    };
+    let preview = h
+        .state()
+        .atlas
+        .preview_edit(at, &edit)
+        .expect("its preview");
+    for l in preview
+        .header
+        .iter()
+        .filter(|l| l.kind == atlas_api::DiffKind::Added)
+    {
+        assert!(
+            has(&h, &format!("+ {}", l.text)),
+            "{:?} is not shown before",
+            l.text
+        );
+    }
+    let before = h
+        .state()
+        .atlas
+        .result(at, &named("sceTinyPassesSecond"))
+        .expect("result");
+    assert_ne!(before, preview.after);
+    h.get_by_role_and_label(Role::Button, "Accept sceTinyPassesSecond")
+        .click();
+    h.run_steps(4);
+    let app = h.state();
+    let after = app
+        .atlas
+        .result(app.atlas.revision(), &named("sceTinyPassesSecond"))
+        .expect("result");
+    assert_eq!(after, preview.after);
+}

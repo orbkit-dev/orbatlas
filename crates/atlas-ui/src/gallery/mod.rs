@@ -1,4 +1,4 @@
-//! The gallery (docs/ui/redesign.md 5.6, ATL-55.2): every atom in every state, drawn from
+//! The gallery (docs/ui/redesign.md 5.6, ATL-55.2): every atom and block in every state, drawn from
 //! hand-written view models with no project, no atlas-fake and no backend. It is where a block is
 //! built before it is wired to the domain, and each section is a snapshot test
 //! (tests/gallery.rs). `cargo run -p atlas-ui --example gallery` opens it in a window.
@@ -67,7 +67,55 @@ pub const SECTIONS: &[Section] = &[
         width: 560.0,
         draw: refusals,
     },
+    // ATL-55.4: the step card in each state of its boards, the step list and the result.
+    Section {
+        name: "step-card",
+        width: 600.0,
+        draw: steps::proposed,
+    },
+    Section {
+        name: "step-card-no-proposal",
+        width: 600.0,
+        draw: steps::no_proposal,
+    },
+    Section {
+        name: "step-card-disagree",
+        width: 600.0,
+        draw: steps::disagree,
+    },
+    Section {
+        name: "step-card-skipped",
+        width: 600.0,
+        draw: steps::skipped,
+    },
+    Section {
+        name: "step-card-no-measurement",
+        width: 600.0,
+        draw: steps::no_measurement,
+    },
+    Section {
+        name: "step-card-refused",
+        width: 600.0,
+        draw: steps::refused,
+    },
+    Section {
+        name: "step-card-unnamed",
+        width: 600.0,
+        draw: steps::unnamed,
+    },
+    Section {
+        name: "step-list",
+        width: 600.0,
+        draw: steps::list,
+    },
+    Section {
+        name: "result-panel",
+        width: 600.0,
+        draw: steps::result,
+    },
 ];
+
+mod steps;
 
 /// A section on the page: its heading, then the atom's states.
 pub fn section(ui: &mut Ui, s: &Section) -> Option<String> {
@@ -156,7 +204,7 @@ impl eframe::App for Window {
 }
 
 /// A state's caption, under or beside it.
-fn caption(ui: &mut Ui, text: &str) {
+pub(crate) fn caption(ui: &mut Ui, text: &str) {
     let t = Tokens::of(ui.ctx());
     ui.label(
         RichText::new(text)

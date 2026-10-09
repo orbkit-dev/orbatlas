@@ -1,87 +1,100 @@
 # The steps
 
-The Steps tab is behind Manual on the right. **View > Steps** brings it to the front. It shows
-what is known about the selected function, and what is still left to decide, one step at a time.
+The Steps tab is behind Manual on the right. **View > Steps** brings it to the front. It shows the
+result of the work on the selected function, the one step that moves it forward, and every step.
 
-![sceTinyPassesSecond's steps: its name proposed by ps4libdoc, with Take on the row](img/steps-take.png)
+![sceTinyPassesSecond: its result, and the next step, its name proposed by ps4libdoc](img/steps-take.png)
 
-## The declaration
+## The result
 
-At the top is the function's declaration as its names entry writes it. A mark before each part
-says what that part rests on:
+At the top is **the result**: exactly what the generator writes of the function now, unsaved edits
+included. For the name, the return type, the argument count and the arguments it is the function's
+lines of its library's header; for the description, the errors and see also it is the function's
+manual page as `atlas-cli manuals` writes it, the sections the step does not write folded.
+**View > The header block** shows the header whatever the step.
 
-| mark | |
-|---|---|
-| ◐ measured | a measurement gives it |
-| ● sourced | a person chose it, with a source |
-| × unsourced | a person chose it, with no source |
-| ○ unknown | nothing gives it yet |
+A line the last edit made here changed is marked green, a line the step now asked will change is
+marked amber. The C++ spelling of a declaration with unspecified arguments, `f(...)`, is folded
+into one line, which says how many lines it stands for and that all of them are in the file.
 
-Under it is the declaration the header carries, by the generator's own code: `= header: ...` where
-it is the one above, `≠ header: ...` where it is not, with why. A list that waits for the exact
-argument count is the usual reason: the header then claims nothing of the arguments, `f()` in C and `f(...)` in C++,
-until the list is settled.
+Under the lines is the status: **Matches everything you entered**, or what the header leaves out
+and why. A list that waits for the exact argument count is the usual reason: the header then
+claims nothing of the arguments, `f()` in C and `f(...)` in C++, until the count is settled. A
+function the header does not declare says why.
 
-Under the declaration are its library, NID and address, what is known of its name, and its sources
-as chips. **Copy** copies the declaration (also **Edit > Copy the declaration**). **Header** opens
-the header block, the comment the generated header carries for this declaration (also
-**View > The header block**).
+## The next step
 
-## The steps
+Under the result is the confirmation of the last edit, with **Undo**, and under it **the next
+step**, one card: a question in plain words, the proposal if there is one, why, and who says so
+(**measured**: the tool read it from the code; **FreeBSD**: taken from its page or header; **you**:
+your own reading). Before you accept it, the card shows what the result gets after this answer:
+the lines it takes away and puts in.
 
-Next comes the function's name, its group (your move, later, ready…), `N of M steps` and its
-progress. Below that is one row per step: the name, the return type, the argument count, each
-argument (**argument 1**, **argument 2**, …, counted from 1), the description, the errors, the
-see-also list, and **ready** last. Each row starts with a mark:
+**Enter**, or the card's green button, accepts the proposal: one edit and one undo step, written
+for the header (into names/) with its source. The card then moves to the next step. **Skip for
+now** leaves the step for later; a skipped step stays in the list.
+
+Under the proposal you can type your own: a name, a type, a count, a text. What you type is set
+with a source, and the card says which: the source already on the function is picked for you, and
+**change** opens the one source form under the card to pick another. The button stays grey until
+what you typed can be written, and says what is missing. Where two sources disagree, both are
+shown and one is recommended; pick one, and the button takes the one picked.
+
+A function known only by its NID asks for its name first: a name is right when its hash equals the
+NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
+
+### A refused edit
+
+![A name that does not hash to the NID, refused in the card](img/steps-refused.png)
+
+An edit the project refuses changes nothing, and the card says so where it happened: what you
+typed stays in the field, the result above is unchanged, nothing was saved. The proposal, where
+there is one, is offered as the fix beside it.
+
+### A step the tool cannot finish
+
+![sceTinyTakesMode's argument count: nothing can still measure its upper limit](img/steps-no-measurement.png)
+
+A step never waits on something that cannot arrive. Where the tool cannot finish a step (an
+argument count no caller and no measurement bounds), the card says so and offers ways on: settle it
+yourself, as your own reading, marked so in the header; measure it on the console later (the run
+command is not offered yet); or park it, which skips it for now.
+
+### Ready
+
+![Ready blocked: the argument count was skipped](img/steps-not-ready.png)
+
+The ready step marks the entry as saying what it can. It is proposed once every part of the
+prototype (the name, the return type, the argument count, the arguments) is done. A skipped part of
+the prototype blocks it, because the header would say less than the function takes, and the card
+offers to go to it; a skipped description, errors or see also does not. The project refuses ready,
+with why, while the header declares the function with unspecified arguments; `atlas-cli check`
+reports such a mark as `ready-but-unspecified`.
+
+## Every step
+
+Under the card is **All steps**: the name, the return type, the argument count, each argument
+(**argument 1**, **argument 2**, …, counted from 1), the description, the errors, see also, and
+**ready** last. Each row says where the step stands, what it holds, and, done, who says so:
 
 | mark | |
 |---|---|
 | ✓ | done |
-| ▸ | the step shown below (the current one, or the one you clicked) |
+| ▸ | the step the card shows |
 | ○ | to do |
+| ↷ | skipped by you: a click goes back to it |
 | ◐ | waiting: a measurement can still settle it (a console run, a new corpus) |
-| × | done, but with no source |
+| × | written, but with no source: a save refuses it |
 
-Under each row is what the step needs, and what settles it, in plain words; the precise terms
-(the measured bounds of an argument count, say) are on its hover. A step nothing known can settle
-is to do, not waiting, and says what a person can do about it.
+A click on a row shows its step in the card. **Go > Next step** and **Go > Previous step** move
+through them. Under the list is what the card cannot hold yet: the source form, FreeBSD's
+paragraphs to pull for the description and the errors, the pages under SEE ALSO, and the values
+callers pass an argument.
 
-## Take
+The steps you skip are yours: they are kept with the layout, never in the project.
 
-When a step has a best proposal whose source is enough to settle it (above, ps4libdoc's name, which
-hashes to the function's NID), its row has a **Take** button. One click is one edit and one undo
-step. Take writes the proposal for the header (into names/) with its source, and moves the
-selection to the next open step. A step with nothing to take has no Take button.
+## Naming an argument from the code
 
-When you take an argument's name or type on a function whose names entry does not list that
-argument yet, Take adds the arguments up to it, within the measured argument count. A Take that
-would be refused is never offered.
-
-## Fill in, and Evidence for it
-
-![The name step's Fill in: Take, and the name field opened by change](img/steps-fill-in.png)
-
-Under the steps are two tabs for the step shown: **Fill in** and **Evidence for it**.
-
-- **Fill in** has the step's fields. Each field shows its value and **change**, which opens it for
-  typing. The proposals for the step are listed with their sources, each with its own Take. A
-  field is set with its source. The **source** line says what the choice rests on (the code you
-  read at an address, a FreeBSD page, a person's reasoning) and **change** picks another. A value
-  the measurement refuses is refused under its field, with the reason, and says that nothing
-  changed and nothing was saved. For instance, a name that does not hash to the NID is refused.
-  The argument count step offers the counts the code leaves open (`2 = the least the code shows`,
-  `3 = the most the code allows`). A count chosen with every parameter typed, with a source, as an
-  integer or a pointer also settles how many float and stack arguments there are, so the header
-  declares the list. The description step can pull a FreeBSD page's sections, paragraph by
-  paragraph.
-- **Evidence for it** shows only what bears on this step. The rest opens with the step it bears on.
-  The [Evidence](evidence.md) tab shows the same blocks for the step selected.
-
-**Go > Next step** and **Go > Previous step** move through the steps. **View > Fill in the step**
-and **View > Evidence for the step** switch the tabs.
-
-## Ready
-
-The ready step marks the entry as saying what it can. It is refused, with why, while the header
-declares the function with unspecified arguments; `atlas-cli check` reports such a mark as
-`ready-but-unspecified`, a fault. What a ready entry still misses is listed and does not fail.
+An argument of the function you are naming is named in one place, its step. Its menu in the C
+accepts the step's proposal, or **Go to its step** (F2) shows the step; it never names the argument
+on its own.

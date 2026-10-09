@@ -1,0 +1,328 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! ATL-55.4: a function's result and the after-preview, over the synthetic project of
+//! atlas_app::tiny built once from tiny.c. The result is the header's own lines and the generated
+//! manual page; the after-preview of an edit is the result the edit makes once applied, and
+//! nothing of the trial is kept; every step's proposal is taken without a refusal; a step done
+//! says who says what it holds. Every check with its control.
+//!
+//! ⚠ The project is the working directory while it is open (its paths are relative to it): every
+//! test of this binary opens the same one.
+
+mod support;
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use atlas_api::{
+    Atlas, Command, DiffKind, Edit, FunctionId, Origin, Refusal, StepAt, StepState, Steps,
+};
+use atlas_app::tiny;
+
+fn scratch() -> &'static Path {
+    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    SCRATCH.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("atlas-app-after-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let out = dir.join("build");
+        let (flags, also) = tiny::flags();
+        let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+        let apart = out.join("unmeasured");
+        let sce = |r: Result<PathBuf, String>| r.unwrap_or_else(|e| panic!("{e}"));
+        let modules = tiny::Modules {
+            tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
+            caller: sce(support::sce_module::build_caller(&out)),
+            unmeasured: sce(support::sce_module::build_exporting_as(
+                &apart,
+                &[],
+                &[],
+                tiny::TINY_UNMEASURED,
+            )),
+            outer: sce(support::sce_module::build_caller_as(
+                &apart,
+                tiny::TINY_OUTER,
+                tiny::TINY_UNMEASURED,
+            )),
+        };
+        tiny::build(&dir, &modules, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
+        dir
+    })
+}
+
+fn open() -> atlas_app::api::App {
+    tiny::open(scratch(), &support::settings()).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn f(name: &str) -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_testkit::nid(name),
+    }
+}
+
+/// Every function of tiny's library with steps, and its steps.
+fn with_steps(a: &dyn Atlas) -> Vec<Steps> {
+    let at = a.revision();
+    a.functions()
+        .into_iter()
+        .filter(|(g, _)| g.library == tiny::TINY && !g.function.starts_with("fn_"))
+        .filter_map(|(g, _)| a.steps(at, &g).ok())
+        .filter(|s| !s.steps.is_empty())
+        .collect()
+}
+
+fn run(a: &mut dyn Atlas, edit: Edit) -> Result<String, Refusal> {
+    let against = a.revision();
+    a.command(Command { against, edit }).map(|x| x.message)
+}
+
+/// The property: over every proposal of every step of tiny, the after-preview is exactly the
+/// result the edit makes once accepted, and the proposal is taken without a refusal (ATL-37: none
+/// is offered that would be). Each edit is undone before the next, so each preview is of the
+/// project as built. The controls: at least one proposal changes the header and one the manual
+/// page, so the comparison is not of results nothing changed; and the preview of one edit is not
+/// the result of another.
+#[test]
+fn an_after_preview_is_the_result_its_edit_makes() {
+    let mut a = open();
+    let mut previewed = 0;
+    let (mut header_changed, mut manual_changed) = (false, false);
+    let mut afters = Vec::new();
+    for steps in with_steps(&a) {
+        let g = steps.function.clone();
+        for (i, step) in steps.steps.iter().enumerate() {
+            let Some(take) = &step.take else { continue };
+            let at = a.revision();
+            let before = a.result(at, &g).expect("a result");
+            let preview = a
+                .preview_edit(at, &take.edit)
+                .unwrap_or_else(|r| panic!("{} step {i}: the preview is refused: {r}", steps.name));
+            assert_eq!(preview.edit, take.edit);
+            assert_eq!(a.revision(), at, "a preview bumps no revision");
+            assert_eq!(
+                a.result(at, &g).expect("a result"),
+                before,
+                "nothing is kept"
+            );
+            run(&mut a, take.edit.clone()).unwrap_or_else(|r| {
+                panic!(
+                    "{} step {i} ({}): the proposal {:?} is refused: {r}",
+                    steps.name, step.kind, take.value
+                )
+            });
+            let after = a.result(a.revision(), &g).expect("a result after");
+            assert_eq!(
+                preview.after, after,
+                "{} step {i} ({}): the preview is not the result",
+                steps.name, step.kind
+            );
+            header_changed |= preview.header.iter().any(|l| l.kind == DiffKind::Added);
+            manual_changed |= preview.manual.iter().any(|l| l.kind != DiffKind::Same);
+            afters.push((take.edit.clone(), after));
+            run(&mut a, Edit::Undo).expect("undone");
+            previewed += 1;
+        }
+    }
+    assert!(previewed >= 8, "{previewed} proposals previewed");
+    assert!(header_changed, "no proposal changes the header");
+    assert!(manual_changed, "no proposal changes the manual page");
+    let distinct = afters
+        .iter()
+        .enumerate()
+        .any(|(k, (_, x))| afters[..k].iter().any(|(_, y)| x != y));
+    assert!(distinct, "every preview is the same result");
+}
+
+/// Nothing of a trial is kept, refused or not: the revision, the history and what is unsaved stay,
+/// and a refused edit is answered with the command's own refusal. The control: the same edit made
+/// as a command changes the history and the result.
+#[test]
+fn nothing_of_a_trial_is_kept() {
+    let mut a = open();
+    let g = f(tiny::TINY_PAGE);
+    let at = a.revision();
+    let history = a.history(at).expect("history");
+    let unsaved = a.unsaved(at).expect("unsaved");
+    let before = a.result(at, &g).expect("result");
+    let wrong = Edit::FunctionName {
+        function: g.clone(),
+        name: format!("{}Wrong", tiny::TINY_PAGE),
+    };
+    let refused = a
+        .preview_edit(at, &wrong)
+        .expect_err("a name not hashing is refused");
+    let doc = Edit::Doc {
+        function: g.clone(),
+        param: None,
+        text: "atlas: what it does.".into(),
+        source: atlas_api::Source::Reading {
+            image: "libSceTiny.sprx".into(),
+            at: "0x0".into(),
+        },
+        also: vec![],
+    };
+    let preview = a.preview_edit(at, &doc).expect("a doc previewed");
+    assert!(
+        preview.manual.iter().any(|l| l.kind == DiffKind::Added),
+        "{:?}",
+        preview.manual
+    );
+    assert_eq!(a.revision(), at);
+    assert_eq!(a.history(at).expect("history"), history);
+    assert_eq!(a.unsaved(at).expect("unsaved"), unsaved);
+    assert_eq!(a.result(at, &g).expect("result"), before);
+    assert_eq!(run(&mut a, wrong).expect_err("refused"), refused);
+    // Control: made as a command, the edit changes the history and the result.
+    run(&mut a, doc).expect("the doc is written");
+    assert_ne!(a.history(a.revision()).expect("history"), history);
+    assert_ne!(a.result(a.revision(), &g).expect("result"), before);
+    // An edit of no function's entry has no preview.
+    assert!(a.preview_edit(a.revision(), &Edit::Undo).is_err());
+}
+
+/// The result's header lines are the header's own: a run of the lines of the library's header as
+/// the generator writes it now, for every function it declares. The control: a line changed is
+/// found nowhere.
+#[test]
+fn the_result_is_the_header_s_own_lines() {
+    let a = open();
+    let at = a.revision();
+    let header = a.header(at, tiny::TINY).expect("the header");
+    let file = header
+        .files
+        .iter()
+        .find(|x| x.name == format!("{}.h", tiny::TINY))
+        .expect("its own header");
+    let lines: Vec<&str> = file.text.lines().collect();
+    let found_in = |run: &[String]| {
+        !run.is_empty()
+            && lines
+                .windows(run.len())
+                .any(|w| w.iter().zip(run).all(|(a, b)| *a == b))
+    };
+    let mut declared = 0;
+    for steps in with_steps(&a) {
+        let r = a.result(at, &steps.function).expect("result");
+        assert_eq!(r.file, file.name);
+        if r.header.is_empty() {
+            assert!(r.none.is_some(), "{}: no lines and no why", steps.name);
+            continue;
+        }
+        assert!(
+            found_in(&r.header),
+            "{}: its lines are not the header's:\n{}",
+            steps.name,
+            r.header.join("\n")
+        );
+        declared += 1;
+        let mut changed = r.header.clone();
+        changed
+            .last_mut()
+            .expect("a line")
+            .push_str(" /* not written */");
+        assert!(!found_in(&changed));
+    }
+    assert!(declared >= 2, "{declared} functions declared");
+}
+
+/// The manual page in the result is the one `atlas-cli manuals` writes: rendered by the pinned
+/// mandoc, it is what the Manual view shows of the page the preview generates (ATL-17). The
+/// control: another function's page differs.
+#[test]
+fn the_result_s_manual_page_is_the_generated_one() {
+    let a = open();
+    let at = a.revision();
+    let mandoc = support::settings().mandoc;
+    for name in [tiny::TINY_PAGE, "sceTinyTakesMode"] {
+        let r = a.result(at, &f(name)).expect("result");
+        assert!(r.manual_none.is_none(), "{:?}", r.manual_none);
+        let shown = a
+            .manual(
+                at,
+                &atlas_api::PageId {
+                    name: name.into(),
+                    section: "3".into(),
+                },
+            )
+            .expect("its page");
+        let ours =
+            atlas_app::api::project::markdown_of(&mandoc, &r.manual.join("\n")).expect("rendered");
+        assert_eq!(ours, shown.markdown, "{name}");
+    }
+    let page = a.result(at, &f(tiny::TINY_PAGE)).expect("result");
+    let other = a.result(at, &f("sceTinyTakesMode")).expect("result");
+    assert_ne!(page.manual, other.manual);
+}
+
+/// The proposals the redesign's step card needs (ATL-55.4): FreeBSD's DESCRIPTION carried for a
+/// function its page matches, and ready once the prototype is done; each says who proposes it. A
+/// step done says who says what it holds, an evidence line who says it. The controls: a step not
+/// done has no origin, and ready is not proposed while a part of the prototype is open.
+#[test]
+fn each_step_proposes_what_it_can_and_says_who_says_so() {
+    let a = open();
+    let at = a.revision();
+    let path = a.steps(at, &f(tiny::TINY_PAGE)).expect("steps");
+    let kind = |s: &Steps, k: &str| s.steps.iter().find(|x| x.kind == k).cloned().expect(k);
+    let doc = kind(&path, "doc");
+    let take = doc.take.expect("FreeBSD's DESCRIPTION proposed");
+    assert!(
+        matches!(take.edit, Edit::Carry { carried: true, .. }),
+        "{:?}",
+        take.edit
+    );
+    assert_eq!(take.origin, Origin::Freebsd);
+    let ready = kind(&path, "ready").take.expect("ready proposed");
+    assert_eq!(ready.origin, Origin::Person);
+    assert_eq!(kind(&path, "name").origin, Some(Origin::Measured));
+    for s in path.steps.iter().filter(|s| s.state != StepState::Done) {
+        assert_eq!(s.origin, None, "{} is not done", s.kind);
+    }
+    // Control: sceTinyTakesMode's argument count is open, so ready is not proposed.
+    let mode = a.steps(at, &f("sceTinyTakesMode")).expect("steps");
+    assert!(kind(&mode, "ready").take.is_none());
+    // The evidence says who says each line.
+    let evidence = a
+        .step_evidence(
+            at,
+            &StepAt {
+                function: f(tiny::TINY_PAGE),
+                step: path
+                    .steps
+                    .iter()
+                    .position(|s| s.kind == "doc")
+                    .expect("doc"),
+            },
+        )
+        .expect("evidence");
+    let origins: Vec<Option<Origin>> = evidence
+        .iter()
+        .flat_map(|b| &b.lines)
+        .map(|l| l.origin)
+        .collect();
+    assert!(origins.contains(&Some(Origin::Freebsd)), "{evidence:?}");
+}
+
+/// What an after-preview costs on tiny, said: one per proposal shown (docs/ui/redesign.md 2's
+/// price), measured over the proposals of tiny's steps. It holds nothing to a time: a timing is
+/// reported, not tested.
+#[test]
+fn an_after_preview_s_cost_is_said() {
+    let a = open();
+    let at = a.revision();
+    let edits: Vec<Edit> = with_steps(&a)
+        .into_iter()
+        .flat_map(|s| s.steps.into_iter().filter_map(|x| x.take.map(|t| t.edit)))
+        .collect();
+    assert!(!edits.is_empty());
+    let since = std::time::Instant::now();
+    for e in &edits {
+        a.preview_edit(at, e).expect("previewed");
+    }
+    let each = since.elapsed() / edits.len() as u32;
+    println!(
+        "after-preview on tiny: {each:?} each over {} proposals",
+        edits.len()
+    );
+}

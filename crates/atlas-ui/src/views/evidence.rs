@@ -5,7 +5,7 @@ use egui::{RichText, Ui};
 
 use atlas_api::{Atlas, Said, StepAt};
 
-use super::function::{evidence_blocks, FunctionView};
+use super::function::evidence_blocks;
 use crate::theme::Theme;
 use crate::Selection;
 
@@ -21,7 +21,16 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
             let Ok(steps) = atlas.steps(atlas.revision(), f) else {
                 return;
             };
-            let Some(i) = FunctionView::step_shown(&steps, sel) else {
+            // ATL-55.4: the step the card shows, else the one jumped to, else the current.
+            let shown = sel
+                .shown_step
+                .as_ref()
+                .filter(|(g, _)| g == f)
+                .map(|(_, i)| *i)
+                .or(sel.step)
+                .or(steps.current)
+                .filter(|i| *i < steps.steps.len());
+            let Some(i) = shown else {
                 return;
             };
             ui.separator();

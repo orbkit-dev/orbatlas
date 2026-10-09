@@ -20,6 +20,8 @@ pub use function::{source_subjects, FunctionViews};
 /// types them makes an edit that has an answer.
 pub mod typed {
     pub const DOC: &str = "atlas: a doc.";
+    /// ATL-55.4: what RETURN VALUES says, typed.
+    pub const RETURNS_DOC: &str = "atlas: 0 on success.";
     pub const ERROR_CODE: &str = "SCE_KERNEL_ERROR_EATLAS";
     pub const ERROR_TEXT: &str = "atlas: an error.";
     pub const RETURNS: &str = "int";
@@ -200,6 +202,13 @@ pub struct Recording {
     /// job recorded is finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewRecord>,
+    /// ATL-55.4: each function's result, and the after-preview of each edit of a function's entry
+    /// recorded: every step's proposal and every such command. A command applied leaves its
+    /// function with the result its preview said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<(FunctionId, Result<atlas_api::FunctionResult, Refusal>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edit_previews: Vec<(Edit, Result<atlas_api::EditPreview, Refusal>)>,
 }
 
 /// The directory the spike's recordings live in: `$ORBATLAS_SPIKE_DIR`, else
@@ -367,6 +376,22 @@ impl Fake {
         r.code_views.link_gaps(&mut gaps);
         r.structures.gaps(&mut gaps);
         Previews::gaps(r, &mut gaps);
+        // ATL-55.4: each function with steps has its result, and each step's proposal its
+        // after-preview (what a step card shows before it is accepted).
+        for s in &r.steps {
+            if !r.results.iter().any(|(f, _)| *f == s.function) {
+                gaps.push(format!("no result of {}", s.name));
+            }
+            for t in s.steps.iter().filter_map(|x| x.take.as_ref()) {
+                if !r.edit_previews.iter().any(|(e, _)| *e == t.edit) {
+                    gaps.push(format!(
+                        "no after-preview of {}'s {}",
+                        s.name,
+                        t.edit.family()
+                    ));
+                }
+            }
+        }
         // Undo and Redo are the fake's own, over its history: serve has none to record.
         for family in Edit::FAMILIES
             .iter()
@@ -453,6 +478,25 @@ impl Fake {
         self.recording.function_views.apply(edit);
         self.recording.structures.apply(edit);
         self.took(edit);
+        self.result_after(edit);
+    }
+
+    /// ATL-55.4: an edit applied leaves its function with the result its after-preview recorded.
+    fn result_after(&mut self, edit: &Edit) {
+        let after = self
+            .recording
+            .edit_previews
+            .iter()
+            .find(|(e, _)| e == edit)
+            .and_then(|(_, p)| p.as_ref().ok())
+            .map(|p| p.after.clone());
+        if let Some(after) = after {
+            for (f, r) in &mut self.recording.results {
+                if *f == after.function {
+                    *r = Ok(after.clone());
+                }
+            }
+        }
     }
 
     /// ATL-22: a step's best proposal taken is gone from its row and its Fill in; a function
@@ -1041,6 +1085,34 @@ impl Atlas for Fake {
         self.recording.previews.url(function)
     }
 
+    fn result(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+    ) -> Result<atlas_api::FunctionResult, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .results
+                .iter()
+                .find(|(f, _)| f == function)
+                .map(|(_, r)| r),
+            || format!("the result of {}", function.function),
+        )?
+    }
+
+    fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<atlas_api::EditPreview, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .edit_previews
+                .iter()
+                .find(|(e, _)| e == edit)
+                .map(|(_, p)| p),
+            || format!("the after-preview of a {} edit", edit.family()),
+        )?
+    }
+
     fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
         self.at(at)?;
         self.recording
@@ -1331,6 +1403,7 @@ mod tests {
                 ),
                 (Edit::Discard, Ok("discarded".into())),
             ],
+            results: vec![(function(), Err(Refusal::NotFound { why: "none".into() }))],
             ..Recording::default()
         }
     }
@@ -1375,6 +1448,10 @@ mod tests {
             query_gaps(r),
             vec!["no form for the local stack -0x10".to_string()]
         );
+        // Control (ATL-55.4): the function's result taken away is found.
+        let mut r = one_local();
+        r.results.clear();
+        assert_eq!(query_gaps(r), vec!["no result of tiny".to_string()]);
     }
 
     #[test]

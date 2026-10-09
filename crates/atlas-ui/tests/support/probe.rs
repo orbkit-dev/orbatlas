@@ -137,6 +137,8 @@ impl Atlas for Probe {
         field_type_size(at: Revision, s: &atlas_api::TypeSizeAt) -> Result<Option<u64>, Refusal>;
         review(at: Revision) -> Result<atlas_api::Review, Refusal>;
         review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
+        result(at: Revision, f: &FunctionId) -> Result<atlas_api::FunctionResult, Refusal>;
+        preview_edit(at: Revision, e: &atlas_api::Edit) -> Result<atlas_api::EditPreview, Refusal>;
     }
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {

@@ -1,102 +1,136 @@
-//! The function view (canvas Main's centre head and right column): the declaration with what
-//! each part rests on and its sources as chips; every step that settles the function; the step
-//! selected, its Fill in (its fields, each set with its source through the one source form, the
-//! arity choice, FreeBSD's sections carried by paragraph) and its Evidence.
+//! The function view (ATL-55.4, board `Main`'s result column): the result, exactly what the
+//! generator writes of the function now, unsaved edits included (the header's lines, or the manual
+//! page for a documentation step); the confirmation strip; the one next step as a card, with its
+//! proposal, who says so and what the result gets before it is accepted; and every step, a click
+//! jumping to it. What the card cannot hold yet stays under it as its material until the shell
+//! of stage 3 gives it its own column: the one source form, FreeBSD's paragraphs to pull, the
+//! pages under SEE ALSO and the values callers pass an argument.
 
 use std::collections::BTreeMap;
 
 use egui::{RichText, Ui};
 
 use atlas_api::{
-    Atlas, CarryView, Command, Declaration, Edit, EvidenceBlock, FieldOf, FillField, FillIn,
-    FormFor, FunctionId, InHeader, Refusal, SeeAlsoChoice, StepAt, StepState, Steps,
+    Atlas, CarryView, Command, Declaration, Edit, EditPreview, EvidenceBlock, FieldOf, FillField,
+    FillIn, FormFor, FunctionId, FunctionResult, InHeader, Refusal, SeeAlsoChoice, Step, StepAt,
+    StepState, Steps,
 };
 
-use crate::atoms::{Field, FieldAction, Refusal as FieldRefusal};
-use crate::components::source_form::{source_chip, SourceFormState};
-use crate::components::step_row;
-use crate::theme::Theme;
+use super::step_model::{self as model, Skipped, StepKey};
+use crate::atoms::Mark;
+use crate::blocks::step_card::{
+    Choice, Input, Preview, Primary, Proposal, Refusal as CardRefusal, Source, Tone, Way,
+};
+use crate::blocks::{ResultPanel, Status, StepCard, StepCardAction, StepList, StepRow};
+use crate::components::source_form::SourceFormState;
+use crate::theme::{SourceKind, Theme};
 use crate::{LineAt, Selection};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum StepTab {
-    #[default]
-    Fill,
-    Evidence,
-}
-
-/// A field being filled in: its text as typed, its source form, the last command's refusal.
+/// What is typed into the card of one step: each input's text (an error's code and text are two),
+/// the one source form every part of it is set with, and the last command's refusal.
 pub struct FieldEdit {
     pub at: StepAt,
-    pub of: FieldOf,
-    /// Which field of the step (an error's row).
-    pub index: usize,
     pub text: Vec<String>,
     pub form: Option<SourceFormState>,
-    pub refusal: Option<Refusal>,
+    /// The source form drawn under the card ("change").
+    pub open: bool,
+}
+
+/// An edit of the card refused: of which step, why, and what was typed, which stays (board
+/// `Refused`).
+#[derive(Clone, Debug)]
+pub struct CardRefused {
+    pub at: StepKey,
+    pub why: String,
+}
+
+/// What the result panel shows: what the step asks about (the header for the prototype, the
+/// manual page for the documentation steps, docs/ui/redesign.md 11.4), or what the person chose.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    #[default]
+    ByStep,
+    Header,
+    Manual,
 }
 
 #[derive(Default)]
 pub struct FunctionView {
-    pub tab: StepTab,
     pub editing: Option<FieldEdit>,
-    /// The header's comment block shown under the declaration.
-    pub header: bool,
-    /// A carry's or a paragraph's refusal, beside it: by section title, or `<section>/<id>`.
+    /// What the result shows, where the person overrode the switch by step.
+    pub shows: Shows,
+    /// A carry's, a paragraph's or a page's refusal, beside it: by section title, `<section>/<id>`
+    /// or `see_also`.
     pub carry_refused: BTreeMap<String, String>,
-    /// The function the view last drew: a new one starts again at its current step.
+    /// The function the view last drew: a new one starts again at its next step.
     shown: Option<FunctionId>,
     /// A page typed to add under SEE ALSO.
     pub see_also: String,
-    /// A step's proposal taken (ATL-22): once the steps after the edit answer, the selection
-    /// moves to the next open step after this one of this function.
-    advance: Option<(FunctionId, usize)>,
+    /// An edit made from the card: once the steps after it answer, the card moves to the next step.
+    advance: Option<FunctionId>,
+    /// The steps skipped for now (the viewer's own, kept with the layout).
+    pub skipped: Skipped,
+    pub refused: Option<CardRefused>,
+    /// The proposal picked of several, by the step it is of.
+    pub picked: Option<(StepKey, usize)>,
+    /// The result before the last edit made here, header and manual page: what is marked changed.
+    before: Option<(FunctionId, Vec<String>, Vec<String>)>,
+}
+
+/// One part of a step the card sets: what it is, its inputs' labels and values, and its source.
+struct Slot {
+    of: FieldOf,
+    labels: Vec<String>,
+    value: Vec<String>,
+    /// Where its inputs start among the card's.
+    at: usize,
+}
+
+/// Everything the card of one step is drawn from, owned for the frame.
+struct Card {
+    kicker: String,
+    question: String,
+    proposal: CardProposal,
+    reason: String,
+    notes: Vec<String>,
+    source: Option<(Option<SourceKind>, String, bool, bool)>,
+    input_title: String,
+    inputs: Vec<(String, String, Option<String>)>,
+    preview: Option<CardPreview>,
+    refusal: Option<(String, String, Vec<String>)>,
+    ways: Vec<(String, Option<SourceKind>, String, String, bool)>,
+    primary: Option<(String, Option<String>)>,
+    secondary: Option<String>,
+    footnote: Option<String>,
+    tone: Tone,
+}
+
+/// What the card's after-preview shows: its title, its lines, a note.
+type CardPreview = (String, Vec<(Mark, String)>, Option<String>);
+
+enum CardProposal {
+    No,
+    None(String),
+    One(String),
+    Pick(Vec<(String, SourceKind, String, bool)>, usize),
+}
+
+/// What accepting the card does.
+enum Accepted {
+    Edits(Vec<Edit>),
+    Go(usize),
+    Nothing,
+}
+
+/// The source kind of a pick, by its kind.
+fn kind_of_pick(kind: &str) -> SourceKind {
+    model::kind_of(atlas_api::Origin::of_kind(kind))
 }
 
 impl FunctionView {
-    /// The step shown: the one selected, else the current one, else the first.
-    pub fn step_shown(steps: &Steps, sel: &Selection) -> Option<usize> {
-        if steps.steps.is_empty() {
-            return None;
-        }
-        let n = steps.steps.len();
-        Some(match sel.step {
-            Some(i) if i < n => i,
-            _ => steps.current.filter(|c| *c < n).unwrap_or(0),
-        })
-    }
-
-    /// The first open step after `after`, else the first open one; `None` (the current) where
-    /// none is open.
-    pub fn next_open(steps: &Steps, after: usize) -> Option<usize> {
-        let open = |s: &atlas_api::Step| {
-            matches!(
-                s.state,
-                StepState::Current | StepState::Todo | StepState::Unsourced
-            )
-        };
-        let all = steps.steps.iter().enumerate();
-        all.clone()
-            .find(|(i, s)| *i > after && open(s))
-            .or_else(|| all.clone().find(|(_, s)| open(s)))
-            .map(|(i, _)| i)
-    }
-
-    /// A step's proposal taken (ATL-22): its one edit, its refusal kept under the list; taken, the
-    /// selection moves on once the steps answer again.
-    fn take(
-        &mut self,
-        atlas: &mut dyn Atlas,
-        f: &FunctionId,
-        step: usize,
-        edit: Edit,
-        status: &mut Option<String>,
-    ) {
-        self.send(atlas, "take", edit, status);
-        if !self.carry_refused.contains_key("take") {
-            self.editing = None;
-            self.advance = Some((f.clone(), step));
-        }
+    /// The step shown: the one jumped to, else the next (rule 3).
+    pub fn step_shown(&self, steps: &Steps, sel: &Selection) -> Option<usize> {
+        model::shown_step(steps, sel.step, &self.skipped)
     }
 
     /// The declaration as text, its marks left out: what Copy copies.
@@ -104,6 +138,20 @@ impl FunctionView {
         d.parts.iter().map(|p| p.text.as_str()).collect()
     }
 
+    /// The skipped steps as the viewer's settings keep them.
+    pub fn skipped_text(&self) -> String {
+        let all: Vec<&StepKey> = self.skipped.iter().collect();
+        ron::to_string(&all).unwrap_or_default()
+    }
+
+    /// What [`FunctionView::skipped_text`] kept, read back.
+    pub fn restore_skipped(&mut self, saved: &str) -> Result<(), String> {
+        let all: Vec<StepKey> = ron::from_str(saved).map_err(|e| e.to_string())?;
+        self.skipped = all.into_iter().collect();
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -112,6 +160,7 @@ impl FunctionView {
         sel: &mut Selection,
         status: &mut Option<String>,
         values: &mut crate::views::constants::ValuesRows,
+        strip: &mut dyn FnMut(&mut Ui),
     ) {
         let Some(f) = sel.function.clone() else {
             ui.label(RichText::new("choose a function").color(t.dim));
@@ -122,19 +171,16 @@ impl FunctionView {
             self.editing = None;
             self.carry_refused.clear();
             self.advance = None;
+            self.refused = None;
+            self.picked = None;
+            self.before = None;
         }
         let rev = atlas.revision();
         let line = sel.line.clone();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                match atlas.declaration(rev, &f) {
-                    Ok(d) => self.declaration(ui, t, &d, status),
-                    Err(r) => {
-                        ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
-                    }
-                }
-                ui.separator();
+                ui.spacing_mut().item_spacing.y = 10.0;
                 let (steps, of) = crate::cache::answered(rev, || atlas.steps(rev, &f));
                 let steps = match steps {
                     Ok(s) => s,
@@ -143,348 +189,853 @@ impl FunctionView {
                         return;
                     }
                 };
-                // ATL-38: the steps from before the edit, while the new ones are asked, do not move
-                // the selection.
-                let after_edit = of == rev;
-                if let Some((_, after)) = self.advance.take_if(|(g, _)| after_edit && *g == f) {
-                    sel.step = Self::next_open(&steps, after);
+                // ATL-38: the steps from before the edit, while the new ones are asked, do not
+                // move the card.
+                if self.advance.take_if(|g| of == rev && *g == f).is_some() {
+                    sel.step = None;
                 }
-                let shown = Self::step_shown(&steps, sel);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&steps.name).color(t.bright).strong());
-                    if !steps.group.is_empty() {
-                        crate::components::badge(ui, t, &crate::words::group(&steps.group))
-                            .on_hover_text(crate::words::group_detail(&steps.group).unwrap_or(""));
-                    }
-                    ui.label(
-                        RichText::new(format!("{} of {} steps", steps.done, steps.total))
-                            .size(t.small)
-                            .color(t.dim),
-                    );
-                    ui.label(RichText::new(format!("{}%", steps.percent)).color(t.green));
-                });
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let mut took = None;
-                for (i, step) in steps.steps.iter().enumerate() {
-                    let (r, take) = step_row(ui, t, step, shown == Some(i));
-                    if r.clicked() {
-                        sel.step = Some(i);
-                        self.editing = None;
-                    }
-                    if let (true, Some(p)) = (take, &step.take) {
-                        took = Some((i, p.edit.clone()));
-                    }
-                }
-                ui.spacing_mut().item_spacing.y = 6.0;
-                if let Some((i, edit)) = took {
-                    self.take(atlas, &f, i, edit, status);
-                }
-                if let Some(why) = self.carry_refused.get("take") {
-                    refused(ui, why);
-                }
-                let Some(i) = shown else {
-                    ui.label(RichText::new("no steps").color(t.dim));
-                    return;
-                };
-                let step = &steps.steps[i];
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui
-                        .selectable_label(self.tab == StepTab::Fill, "Fill in")
-                        .clicked()
-                    {
-                        self.tab = StepTab::Fill;
-                    }
-                    if ui
-                        .selectable_label(self.tab == StepTab::Evidence, "Evidence for it")
-                        .clicked()
-                    {
-                        self.tab = StepTab::Evidence;
-                    }
-                    ui.label(
-                        RichText::new(format!("step: {}", crate::words::step(step))).color(t.dim),
-                    );
-                });
-                let at = StepAt {
+                let shown = self.step_shown(&steps, sel);
+                sel.shown_step = shown.map(|i| (f.clone(), i));
+                let at = shown.map(|i| StepAt {
                     function: f.clone(),
                     step: i,
-                };
-                match self.tab {
-                    StepTab::Evidence => match atlas.step_evidence(rev, &at) {
-                        Ok(blocks) => evidence_blocks(ui, t, &blocks),
-                        Err(r) => {
-                            ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
-                        }
-                    },
-                    StepTab::Fill => {
-                        let colour = if step.state == StepState::Waiting {
-                            t.amber
-                        } else {
-                            t.soft
-                        };
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(crate::words::plain(&step.why)).color(colour),
-                            )
-                            .wrap(),
-                        )
-                        .on_hover_text(crate::words::precise(&step.why));
-                        for o in &step.open {
-                            let m = if o.person { "✎" } else { "○" };
-                            let line = format!("{m} {} — {}", o.what, o.methods);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(crate::words::plain(&line))
-                                        .size(t.small)
-                                        .color(t.muted),
-                                )
-                                .wrap(),
-                            )
-                            .on_hover_text(crate::words::precise(&line));
-                        }
-                        for n in &step.notes {
-                            ui.label(
-                                RichText::new(format!(
-                                    "– {}: not applicable",
-                                    crate::words::plain(n)
-                                ))
-                                .size(t.small)
-                                .color(t.faint),
-                            );
-                        }
-                        // An argument's values: the set bound to it, or those to bind.
-                        if let (true, Some(p)) = (step.kind == "param", step.position) {
-                            values.arg(ui, t, atlas, (&f, p), status, line.as_ref());
-                        }
-                        match atlas.fill_in(rev, &at) {
-                            Ok(fill) => self.fill_in(ui, t, atlas, &fill, status, line.as_ref()),
-                            Err(r) => {
-                                ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
+                });
+                let fill = at.as_ref().map(|at| atlas.fill_in(rev, at));
+                let fill = fill.and_then(Result::ok);
+                if let Some(at) = &at {
+                    self.typed_for(at, atlas);
+                }
+                // Board NoMeasurement: the count the code shows at least, offered to settle as the
+                // person's own reading.
+                if let (Some(at), Some(s), Some(fill)) =
+                    (&at, shown.map(|i| &steps.steps[i]), &fill)
+                {
+                    if no_measurement(s, fill)
+                        && !self.editing.as_ref().is_some_and(|e| e.at == *at)
+                    {
+                        let floor = fill
+                            .arity
+                            .as_ref()
+                            .and_then(|a| a.values.first())
+                            .map(u32::to_string);
+                        let e = self.edit_of(at, s, fill);
+                        if let (Some(t), Some(floor)) = (e.text.first_mut(), floor) {
+                            if t.trim().is_empty() {
+                                *t = floor;
                             }
                         }
+                        if let Some(form) = &mut e.form {
+                            form.read(atlas);
+                        }
                     }
+                }
+                let step = shown.map(|i| &steps.steps[i]);
+                let candidate = match (step, &fill) {
+                    (Some(s), Some(fill)) => self.candidate(&steps, s, fill),
+                    _ => Ok(None),
+                };
+                let preview = match &candidate {
+                    Ok(Some(edits)) => edits.first().map(|e| atlas.preview_edit(rev, e)),
+                    _ => None,
+                };
+                let result = atlas.result(rev, &f);
+                let kind = step.map_or("", |s| s.kind.as_str());
+                self.result(ui, &result, kind, preview.as_ref());
+                strip(ui);
+                let action = match (step, &fill) {
+                    (Some(s), Some(fill)) => {
+                        let card = self.card(
+                            &steps,
+                            shown.unwrap_or(0),
+                            s,
+                            fill,
+                            &candidate,
+                            preview.as_ref(),
+                            result.as_ref().ok(),
+                        );
+                        draw(ui, &card, egui::Id::new(("step-card", &f, shown))).map(|a| (a, card))
+                    }
+                    (Some(_), None) => {
+                        ui.label(RichText::new("Loading…").color(t.dim));
+                        None
+                    }
+                    (None, _) => {
+                        let card = self.done_card(&steps);
+                        draw(ui, &card, egui::Id::new(("step-card", &f, "done")));
+                        None
+                    }
+                };
+                if let (Some((a, _)), Some(i), Some(fill)) = (action, shown, &fill) {
+                    self.act(
+                        a,
+                        &steps,
+                        i,
+                        fill,
+                        &candidate,
+                        result.as_ref().ok(),
+                        atlas,
+                        sel,
+                    );
+                }
+                if let Some(i) = self.list(ui, &steps, shown) {
+                    let key = StepKey::of(&f, &steps.steps[i]);
+                    self.skipped.remove(&key);
+                    sel.step = Some(i);
+                    self.editing = None;
+                    self.refused = None;
+                }
+                if let (Some(s), Some(fill)) = (step, &fill) {
+                    self.material(ui, t, atlas, s, fill, status, values, line.as_ref());
                 }
             });
     }
 
-    fn declaration(
+    /// The result panel: the header's lines, or the manual page for a documentation step, what
+    /// the last edit made here changed and what the step now asked will change marked, and the
+    /// status line.
+    fn result(
         &mut self,
         ui: &mut Ui,
-        t: &Theme,
-        d: &Declaration,
-        status: &mut Option<String>,
+        result: &Result<FunctionResult, Refusal>,
+        kind: &str,
+        preview: Option<&Result<EditPreview, Refusal>>,
     ) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("declaration").color(t.muted));
-            for (m, w, c) in [
-                ("◐", "measured", t.amber),
-                ("●", "sourced", t.green),
-                ("×", "unsourced", t.red),
-                ("○", "unknown", t.muted),
-            ] {
-                ui.label(RichText::new(format!("{m} {w}")).size(t.small).color(c));
+        let documentation = model::documentation(kind);
+        let sections = model::sections_of(kind);
+        let r = match result {
+            Ok(r) => r,
+            Err(r) => {
+                crate::blocks::Refused::new(&crate::words::refusal(r)).show(ui);
+                return;
             }
-            if ui.button("Copy").clicked() {
-                let text = Self::declaration_text(d);
-                ui.ctx().copy_text(text.clone());
-                *status = Some(format!("copied the declaration {text:?}"));
-            }
-            if ui.selectable_label(self.header, "Header").clicked() {
-                self.header = !self.header;
-            }
-        });
-        match &d.none {
-            Some(why) => {
-                ui.add(
-                    egui::Label::new(RichText::new(crate::words::plain(why)).color(t.amber)).wrap(),
-                );
-            }
-            None => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    for p in &d.parts {
-                        if let Some(m) = &p.mark {
-                            let c = match m.word.as_str() {
-                                "sourced" => t.green,
-                                "measured" => t.amber,
-                                "unsourced" => t.red,
-                                _ => t.muted,
-                            };
-                            ui.label(RichText::new(&m.mark).size(t.tiny).color(c))
-                                .on_hover_text(&m.word);
-                        }
-                        ui.label(RichText::new(&p.text).font(t.mono(14.0)).color(t.bright));
-                    }
-                });
-            }
-        }
-        if let Some(h) = &d.in_header {
-            in_header(ui, t, h);
-        }
-        ui.add(
-            egui::Label::new(
-                RichText::new(crate::words::plain(&d.status.join(" · ")))
-                    .size(t.small)
-                    .color(t.dim),
+        };
+        let manual = match self.shows {
+            Shows::ByStep => documentation,
+            Shows::Header => false,
+            Shows::Manual => true,
+        };
+        let before = self
+            .before
+            .as_ref()
+            .filter(|(g, _, _)| *g == r.function)
+            .map(|(_, h, m)| if manual { m.as_slice() } else { h.as_slice() });
+        let will = match preview {
+            Some(Ok(p)) => Some(if manual { &p.manual } else { &p.header }),
+            _ => None,
+        };
+        let (title, lines) = if manual {
+            let name = r
+                .manual
+                .iter()
+                .find_map(|l| l.strip_prefix(".Nm "))
+                .unwrap_or(&r.function.function);
+            (
+                format!("{name}(3), the manual page orbsdk gets"),
+                r.manual.clone(),
             )
-            .wrap(),
-        );
-        if !d.sources.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("sources").size(t.small).color(t.dim));
-                for c in &d.sources {
-                    source_chip(ui, t, c);
+        } else {
+            (
+                format!("{}, exactly what orbsdk gets", r.file),
+                r.header.clone(),
+            )
+        };
+        let focus = (manual && self.shows == Shows::ByStep).then_some(sections);
+        let marked = model::result_lines(&lines, before, will.map(Vec::as_slice), focus);
+        let none_why;
+        let lines: Vec<(Mark, &str)> = if marked.is_empty() {
+            none_why = if manual {
+                r.manual_none.clone().unwrap_or_default()
+            } else {
+                r.none.clone().unwrap_or_default()
+            };
+            vec![(Mark::Folded, "nothing is written for it")]
+        } else {
+            none_why = String::new();
+            marked.iter().map(|(m, l)| (*m, l.as_str())).collect()
+        };
+        let left_out = r
+            .in_header
+            .as_ref()
+            .and_then(|h| h.differs.as_ref())
+            .map(|w| crate::words::plain(w));
+        let none_plain = crate::words::plain(&none_why);
+        let status = match (&left_out, marked.is_empty()) {
+            (_, true) => Status::Nothing(&none_plain),
+            (Some(w), _) => Status::LeftOut(w),
+            (None, _) => Status::Matches,
+        };
+        ResultPanel::new(&title, &lines, status).show(ui);
+    }
+
+    /// The edits a typed card makes, or the proposal's; why not, where what is typed makes none.
+    fn candidate(
+        &self,
+        steps: &Steps,
+        s: &Step,
+        fill: &FillIn,
+    ) -> Result<Option<Vec<Edit>>, String> {
+        let typed = self.editing.as_ref().filter(|e| e.at == fill.at);
+        let slots = slots(s, fill);
+        if let Some(e) = typed {
+            let changed: Vec<&Slot> = slots
+                .iter()
+                .filter(|x| {
+                    let now: Vec<&str> = (0..x.labels.len())
+                        .map(|k| e.text.get(x.at + k).map_or("", |t| t.trim()))
+                        .collect();
+                    let was: Vec<&str> = (0..x.labels.len())
+                        .map(|k| x.value.get(k).map_or("", |v| v.trim()))
+                        .collect();
+                    now != was && now.iter().any(|t| !t.is_empty())
+                })
+                .collect();
+            if !changed.is_empty() {
+                let source = e
+                    .form
+                    .as_ref()
+                    .map(|f| f.source().map_err(|r| crate::words::plain(&r.message)));
+                let mut edits = Vec::new();
+                for x in changed {
+                    let text: Vec<String> = (0..x.labels.len())
+                        .map(|k| e.text.get(x.at + k).cloned().unwrap_or_default())
+                        .collect();
+                    let edit = match (&x.of, &source) {
+                        (FieldOf::FreebsdPage, _) => continue,
+                        (of, _) if !of.sourced() => of.edit(&fill.at.function, &text, None, vec![]),
+                        (of, Some(Ok((src, also)))) => {
+                            of.edit(&fill.at.function, &text, Some(src.clone()), also.clone())
+                        }
+                        (_, Some(Err(why))) => return Err(format!("needs a source: {why}")),
+                        (_, None) => return Err("needs a source".into()),
+                    };
+                    edits.push(edit.map_err(|why| crate::words::plain(&why))?);
                 }
-            });
+                // SEE ALSO's page takes no source: a reference between pages.
+                if s.kind == "see_also" {
+                    let page = e
+                        .text
+                        .first()
+                        .map(|p| p.trim().to_string())
+                        .unwrap_or_default();
+                    return Ok(Some(vec![Edit::SeeAlso {
+                        function: fill.at.function.clone(),
+                        page,
+                        listed: true,
+                    }]));
+                }
+                return Ok(Some(edits));
+            }
         }
-        if self.header {
-            egui::Frame::new()
-                .fill(t.bg)
-                .inner_margin(egui::Margin::symmetric(8, 6))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(d.header.join("\n"))
-                                .font(t.mono(t.small))
-                                .color(t.soft),
-                        )
-                        .wrap(),
-                    );
-                });
+        if s.kind == "see_also" {
+            if let Some(e) = typed
+                .and_then(|e| e.text.first())
+                .filter(|p| !p.trim().is_empty())
+            {
+                return Ok(Some(vec![Edit::SeeAlso {
+                    function: fill.at.function.clone(),
+                    page: e.trim().to_string(),
+                    listed: true,
+                }]));
+            }
+        }
+        // Several suggestions, one picked: its own edit.
+        let key = StepKey::of(&steps.function, s);
+        if let Some(k) = self
+            .picked
+            .as_ref()
+            .filter(|(g, _)| *g == key)
+            .map(|(_, k)| *k)
+        {
+            if let Some(edit) = choices_of(fill).get(k).map(|c| c.3.clone()) {
+                return Ok(Some(vec![edit]));
+            }
+        }
+        Ok(fill
+            .take
+            .as_ref()
+            .map(|p| vec![p.edit.clone()])
+            .or_else(|| choices_of(fill).first().map(|c| vec![c.3.clone()])))
+    }
+
+    /// What is typed into the step's card, kept while it is shown: its inputs' values the first
+    /// time, its one source form.
+    fn typed_for(&mut self, at: &StepAt, atlas: &dyn Atlas) {
+        if !self.editing.as_ref().is_some_and(|e| e.at == *at) {
+            self.editing = None;
+        }
+        if let Some(form) = self.editing.as_mut().and_then(|e| e.form.as_mut()) {
+            form.read(atlas);
         }
     }
 
-    fn fill_in(
+    /// The editing of `at`, made where it is not yet.
+    fn edit_of(&mut self, at: &StepAt, s: &Step, fill: &FillIn) -> &mut FieldEdit {
+        if !self.editing.as_ref().is_some_and(|e| e.at == *at) {
+            let slots = slots(s, fill);
+            let text = slots
+                .iter()
+                .flat_map(|x| {
+                    (0..x.labels.len()).map(|k| x.value.get(k).cloned().unwrap_or_default())
+                })
+                .collect();
+            let form = slots.iter().find(|x| x.of.sourced()).map(|x| {
+                let mut form = SourceFormState::new(FormFor::Part {
+                    function: at.function.clone(),
+                    part: x.of.part(),
+                });
+                // The person's own count, where the tool cannot finish it (board NoMeasurement).
+                if no_measurement(s, fill) {
+                    form.prefer("reading");
+                }
+                form
+            });
+            self.editing = Some(FieldEdit {
+                at: at.clone(),
+                text,
+                form,
+                open: false,
+            });
+        }
+        self.editing.as_mut().expect("made above")
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn card(
+        &mut self,
+        steps: &Steps,
+        i: usize,
+        s: &Step,
+        fill: &FillIn,
+        candidate: &Result<Option<Vec<Edit>>, String>,
+        preview: Option<&Result<EditPreview, Refusal>>,
+        result: Option<&FunctionResult>,
+    ) -> Card {
+        let label = model::row_label(s);
+        let n = steps.steps.len();
+        let key = StepKey::of(&steps.function, s);
+        let refused = self.refused.as_ref().filter(|r| r.at == key).cloned();
+        let kicker = match &refused {
+            Some(_) => format!(
+                "Edit not applied · {} · {}",
+                steps.name,
+                label.to_lowercase()
+            ),
+            None => format!("Next step {} of {n}", i + 1),
+        };
+        let mut card = Card {
+            kicker,
+            question: model::question(s),
+            proposal: CardProposal::No,
+            reason: crate::words::plain(&s.why),
+            notes: Vec::new(),
+            source: None,
+            input_title: "or type your own".into(),
+            inputs: Vec::new(),
+            preview: None,
+            refusal: None,
+            ways: Vec::new(),
+            primary: None,
+            secondary: Some("Skip for now".into()),
+            footnote: None,
+            tone: if refused.is_some() {
+                Tone::Blocked
+            } else {
+                Tone::Next
+            },
+        };
+        // Ready: blocked by a part of the prototype skipped.
+        if s.kind == "ready" {
+            if let Some(b) = model::ready_blocked_by(steps, &self.skipped) {
+                let blocker = model::row_label(&steps.steps[b]);
+                card.question = "Not ready yet".into();
+                card.reason = format!(
+                    "{blocker} was skipped, so the header still says less than the function takes."
+                );
+                card.tone = Tone::Blocked;
+                card.preview = result.map(|r| {
+                    (
+                        format!("{} now says", r.file),
+                        model::result_lines(&r.header, None, None, None),
+                        None,
+                    )
+                });
+                card.primary = Some((format!("Go to {}", blocker.to_lowercase()), None));
+                card.secondary = Some("Leave it for later".into());
+                card.footnote = Some(
+                    "A skipped description, errors or see also does not block ready. A skipped \
+                     part of the prototype does, because the header would say less than the \
+                     function takes."
+                        .into(),
+                );
+                return card;
+            }
+        }
+        // Ready, a part of the prototype still to do: never a card with no way on (rule 4).
+        if s.kind == "ready" && fill.take.is_none() && s.state != StepState::Done {
+            if let Some(open) = steps
+                .steps
+                .iter()
+                .position(|x| model::prototype(&x.kind) && model::open(x))
+            {
+                let what = model::row_label(&steps.steps[open]);
+                card.question = "Not ready yet".into();
+                card.reason = format!(
+                    "{what} is still to do, so the header says less than the function takes."
+                );
+                card.tone = Tone::Blocked;
+                card.primary = Some((format!("Go to {}", what.to_lowercase()), None));
+                card.secondary = None;
+                return card;
+            }
+        }
+        if s.kind == "name" && s.state != StepState::Done {
+            card.reason = format!(
+                "The console knows it only by a code, {}. A name is right when its hash equals that code.",
+                steps.function.function
+            );
+        }
+        // The proposal, and who says so.
+        // An argument's proposals: each suggestion, and the name its flow proposes; several
+        // that disagree are picked from, the first recommended (board StepVariants).
+        let choices = choices_of(fill);
+        let disagree = choices.len() > 1 && fill.suggestions.iter().any(|x| x.conflict)
+            || choices.len() > 1 && fill.flow.is_some();
+        match (&fill.take, disagree) {
+            (_, true) => {
+                let at = self
+                    .picked
+                    .as_ref()
+                    .filter(|(g, _)| *g == key)
+                    .map_or(0, |(_, k)| *k);
+                card.proposal = CardProposal::Pick(
+                    choices
+                        .iter()
+                        .enumerate()
+                        .map(|(k, (v, kind, from, _))| (v.clone(), *kind, from.clone(), k == 0))
+                        .collect(),
+                    at,
+                );
+                card.reason =
+                    "The sources do not agree: each is shown, the first recommended.".into();
+                card.footnote = Some(
+                    "The one you do not pick stays in the evidence, so the disagreement is on record."
+                        .into(),
+                );
+            }
+            (Some(p), false) => {
+                let value = choices
+                    .first()
+                    .map_or_else(|| p.value.clone(), |c| c.0.clone());
+                card.proposal = CardProposal::One(value);
+                card.source = Some((
+                    Some(model::kind_of(p.origin)),
+                    crate::words::plain(&p.from.join("; ")),
+                    false,
+                    false,
+                ));
+            }
+            (None, false) if !choices.is_empty() => {
+                card.proposal = CardProposal::One(choices[0].0.clone());
+                card.source = Some((Some(choices[0].1), choices[0].2.clone(), false, false));
+            }
+            (None, false) if fill.form => {
+                card.proposal = CardProposal::None(match s.kind.as_str() {
+                    "name" => format!(
+                        "No name the tool knows hashes to {}.",
+                        steps.function.function
+                    ),
+                    _ => "Nothing the tool reads proposes one.".into(),
+                });
+            }
+            _ => {}
+        }
+        for l in &fill.locked {
+            card.notes
+                .push(format!("measured: {}", crate::words::plain(l)));
+        }
+        for l in &fill.notes {
+            card.notes.push(match l.strip_prefix("← ") {
+                Some(m) => format!("measured: {}", crate::words::plain(m)),
+                None => crate::words::plain(l),
+            });
+        }
+        // What is typed, and the source it is set with.
+        let slots = slots(s, fill);
+        let typed = self.editing.as_ref().filter(|e| e.at == fill.at);
+        let preview_refusal = match preview {
+            Some(Err(Refusal::Refused { why, .. })) => Some(crate::words::plain(why)),
+            _ => None,
+        };
+        let refusal_text = refused
+            .as_ref()
+            .map(|r| r.why.clone())
+            .or(preview_refusal.filter(|_| typed.is_some()));
+        let mut first_input = true;
+        for x in &slots {
+            for (k, label) in x.labels.iter().enumerate() {
+                let value = typed
+                    .and_then(|e| e.text.get(x.at + k).cloned())
+                    .unwrap_or_else(|| x.value.get(k).cloned().unwrap_or_default());
+                let refusal = refusal_text.clone().filter(|_| first_input);
+                first_input = false;
+                card.inputs.push((label.clone(), value, refusal));
+            }
+        }
+        if matches!(card.proposal, CardProposal::None(_)) {
+            card.input_title = "type it".into();
+        }
+        let sourced = slots.iter().any(|x| x.of.sourced());
+        if typed.is_some() && sourced {
+            let source = typed.and_then(|e| e.form.as_ref());
+            let pick = source.and_then(|f| f.pick());
+            let words = match (pick.as_ref(), source) {
+                (Some(p), Some(_)) => form_words(p),
+                _ => "pick how you know".into(),
+            };
+            card.source = Some((
+                pick.as_ref()
+                    .and_then(|p| p.get("kind"))
+                    .map(|k| kind_of_pick(k)),
+                words,
+                true,
+                true,
+            ));
+        } else if sourced && card.source.is_none() {
+            card.source = Some((
+                None,
+                "a source is asked when you type your own".into(),
+                true,
+                true,
+            ));
+        }
+        // What the result gets.
+        let file = result.map_or("the header", |r| r.file.as_str()).to_string();
+        card.preview = match preview {
+            Some(Ok(p)) => {
+                let doc = model::documentation(&s.kind)
+                    || !p.header.iter().any(|l| l.kind != atlas_api::DiffKind::Same);
+                let (lines, folded) =
+                    model::preview_lines(if doc { &p.manual } else { &p.header }, 8);
+                let title = if doc {
+                    "After this step, the manual page gets".to_string()
+                } else {
+                    format!("After this step, {file} gets")
+                };
+                let note = (lines.is_empty())
+                    .then(|| "Nothing in the header or the manual page changes.".to_string());
+                Some((title, lines, folded.or(note)))
+            }
+            Some(Err(Refusal::Loading)) => Some((
+                format!("After this step, {file} gets"),
+                Vec::new(),
+                Some("working out what it changes…".into()),
+            )),
+            Some(Err(Refusal::Refused { .. })) => None,
+            Some(Err(r)) => Some((
+                format!("After this step, {file} gets"),
+                Vec::new(),
+                Some(format!("no after-preview: {}", crate::words::refusal(r))),
+            )),
+            None => None,
+        };
+        // The primary, and why it cannot be pressed.
+        let what = match s.kind.as_str() {
+            "name" => "Set the name".to_string(),
+            "returns" => "Set the return type".into(),
+            "arity" => {
+                let n = typed
+                    .and_then(|e| e.text.first().cloned())
+                    .unwrap_or_default();
+                match n.trim() {
+                    "1" => "Settle as 1 argument".into(),
+                    "" => "Settle the count".into(),
+                    n => format!("Settle as {n} arguments"),
+                }
+            }
+            "param" => format!("Set {}", label.to_lowercase()),
+            "doc" => "Set the description".into(),
+            "errors" => "Set what it returns".into(),
+            "see_also" => "Add the page".into(),
+            _ => format!("Set {}", label.to_lowercase()),
+        };
+        let typing = typed.is_some()
+            && match candidate {
+                Ok(Some(e)) => fill
+                    .take
+                    .as_ref()
+                    .is_none_or(|p| e.first() != Some(&p.edit)),
+                Ok(None) => false,
+                Err(_) => true,
+            };
+        card.primary = match (candidate, typing) {
+            (Err(why), _) => Some((what, Some(why.clone()))),
+            (Ok(Some(_)), true) => Some((what, None)),
+            (Ok(Some(_)), false) => match (&card.proposal, s.kind.as_str()) {
+                (_, "ready") => Some(("Mark ready".into(), None)),
+                (CardProposal::Pick(c, k), _) => Some((format!("Accept {}", c[*k].0), None)),
+                (CardProposal::One(v), _) => Some((format!("Accept {v}"), None)),
+                _ => Some((what, None)),
+            },
+            (Ok(None), _) if fill.form && !card.inputs.is_empty() => {
+                Some((what, Some("type it first".into())))
+            }
+            _ => None,
+        };
+        // A refusal in place, what holds said (board Refused).
+        if let Some(r) = &refused {
+            let mut fixes = Vec::new();
+            if let Some(p) = &fill.take {
+                fixes.push(format!("Use {}", p.value));
+            }
+            fixes.push("Clear what I typed".into());
+            card.refusal = Some((r.why.clone(), "Edit not applied".into(), fixes));
+            if fill.take.is_none() {
+                card.primary = None;
+            }
+        }
+        // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
+        if s.state == StepState::Waiting {
+            card.tone = Tone::Blocked;
+            card.reason = format!(
+                "Only a measurement is missing, and it can still come: {}.",
+                s.open
+                    .iter()
+                    .map(|o| crate::words::plain(&o.methods))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            );
+            card.ways.push((
+                "Park it".into(),
+                None,
+                "The step stays as it is until the measurement arrives; the next step is shown."
+                    .into(),
+                "Park it".into(),
+                true,
+            ));
+        } else if no_measurement(s, fill) {
+            card.tone = Tone::Blocked;
+            let bounds = fill
+                .arity
+                .as_ref()
+                .map(|a| crate::words::plain(&a.bounds))
+                .unwrap_or_default();
+            card.reason = format!(
+                "The code shows {bounds}. The tool cannot find the rest: nothing it can still \
+                 measure gives it. Waiting will not change that."
+            );
+            card.proposal = CardProposal::No;
+            card.input_title = "settle it yourself: your reading, marked as yours".into();
+            card.ways.push((
+                "Measure it on the console".into(),
+                Some(SourceKind::Measured),
+                "A console run can confirm the count later. It then replaces your reading, or \
+                 says they disagree."
+                    .into(),
+                "Copy the run command".into(),
+                false,
+            ));
+            card.ways.push((
+                "Park it".into(),
+                None,
+                "The header keeps the empty list; the step stays to do, the next one is shown."
+                    .into(),
+                "Park it".into(),
+                true,
+            ));
+            card.secondary = None;
+        }
+        card
+    }
+
+    /// The card once every step is done, or only skipped ones are left.
+    fn done_card(&self, steps: &Steps) -> Card {
+        let ready = steps
+            .steps
+            .iter()
+            .any(|s| s.kind == "ready" && s.state == StepState::Done);
+        let skipped: Vec<String> = steps
+            .steps
+            .iter()
+            .filter(|s| self.skipped.contains(&StepKey::of(&steps.function, s)) && model::open(s))
+            .map(model::row_label)
+            .collect();
+        let (question, reason) = if !skipped.is_empty() {
+            (
+                "Only what you skipped is left".to_string(),
+                format!(
+                    "Skipped: {}. Pick one in the steps below.",
+                    skipped.join(", ")
+                ),
+            )
+        } else if ready {
+            (
+                format!("{} is ready", steps.name),
+                "The result above is what orbsdk gets.".to_string(),
+            )
+        } else {
+            (
+                "Nothing is left to do".to_string(),
+                "The result above is what orbsdk gets.".to_string(),
+            )
+        };
+        Card {
+            kicker: "Done".into(),
+            question,
+            proposal: CardProposal::No,
+            reason,
+            notes: Vec::new(),
+            source: None,
+            input_title: String::new(),
+            inputs: Vec::new(),
+            preview: None,
+            refusal: None,
+            ways: Vec::new(),
+            primary: None,
+            secondary: None,
+            footnote: None,
+            tone: Tone::Done,
+        }
+    }
+
+    /// What the person did to the card, applied: an edit made against the revision now (its
+    /// refusal kept in the card, what was typed kept), a step skipped, a proposal picked.
+    #[allow(clippy::too_many_arguments)]
+    fn act(
+        &mut self,
+        a: StepCardAction,
+        steps: &Steps,
+        i: usize,
+        fill: &FillIn,
+        candidate: &Result<Option<Vec<Edit>>, String>,
+        result: Option<&FunctionResult>,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+    ) {
+        let s = &steps.steps[i];
+        let key = StepKey::of(&steps.function, s);
+        let accepted = |view: &Self| -> Accepted {
+            if s.kind == "ready" {
+                if let Some(b) = model::ready_blocked_by(steps, &view.skipped) {
+                    return Accepted::Go(b);
+                }
+                let open = steps
+                    .steps
+                    .iter()
+                    .position(|x| model::prototype(&x.kind) && model::open(x));
+                if let (None, Some(b)) = (&fill.take, open) {
+                    return Accepted::Go(b);
+                }
+            }
+            match candidate {
+                Ok(Some(edits)) => Accepted::Edits(edits.clone()),
+                _ => Accepted::Nothing,
+            }
+        };
+        let skip = |view: &mut Self, sel: &mut Selection| {
+            view.skipped.insert(key.clone());
+            view.editing = None;
+            view.refused = None;
+            sel.step = None;
+        };
+        match a {
+            StepCardAction::Accept => match accepted(self) {
+                Accepted::Edits(edits) => self.send(edits, &key, result, atlas),
+                Accepted::Go(b) => {
+                    self.skipped
+                        .remove(&StepKey::of(&steps.function, &steps.steps[b]));
+                    sel.step = Some(b);
+                }
+                Accepted::Nothing => {}
+            },
+            StepCardAction::Secondary => skip(self, sel),
+            StepCardAction::Way(_) => skip(self, sel),
+            StepCardAction::ChangeSource => {
+                let e = self.edit_of(&fill.at, s, fill);
+                e.open = !e.open;
+            }
+            StepCardAction::Typed(k, text) => {
+                let e = self.edit_of(&fill.at, s, fill);
+                if let Some(t) = e.text.get_mut(k) {
+                    *t = text;
+                }
+                if self.refused.as_ref().is_some_and(|r| r.at == key) {
+                    self.refused = None;
+                }
+            }
+            StepCardAction::Pick(k) => self.picked = Some((key, k)),
+            StepCardAction::Fix(k) => {
+                let takes = fill.take.is_some();
+                if takes && k == 0 {
+                    if let Some(p) = &fill.take {
+                        self.editing = None;
+                        self.refused = None;
+                        self.send(vec![p.edit.clone()], &key, result, atlas);
+                    }
+                } else {
+                    self.editing = None;
+                    self.refused = None;
+                }
+            }
+        }
+    }
+
+    /// The card's edits, one command each, against the revision now; the first refused stops
+    /// them and stays in the card, what was typed kept (board Refused).
+    fn send(
+        &mut self,
+        edits: Vec<Edit>,
+        key: &StepKey,
+        result: Option<&FunctionResult>,
+        atlas: &mut dyn Atlas,
+    ) {
+        if let Some(r) = result {
+            self.before = Some((r.function.clone(), r.header.clone(), r.manual.clone()));
+        }
+        for edit in edits {
+            let against = atlas.revision();
+            if let Err(r) = atlas.command(Command { against, edit }) {
+                self.refused = Some(CardRefused {
+                    at: key.clone(),
+                    why: crate::words::refusal(&r),
+                });
+                return;
+            }
+        }
+        self.refused = None;
+        self.editing = None;
+        self.picked = None;
+        self.advance = Some(key.function.clone());
+    }
+
+    /// What the card cannot hold yet, under it: the source form ("change"), FreeBSD's
+    /// paragraphs for a documentation step, the pages under SEE ALSO, the values callers pass an
+    /// argument.
+    #[allow(clippy::too_many_arguments)]
+    fn material(
         &mut self,
         ui: &mut Ui,
         t: &Theme,
         atlas: &mut dyn Atlas,
+        s: &Step,
         fill: &FillIn,
         status: &mut Option<String>,
+        values: &mut crate::views::constants::ValuesRows,
         line: Option<&LineAt>,
     ) {
-        if !fill.form {
-            ui.label(
-                RichText::new(
-                    "A measurement settles this step; nothing typed here does. What would settle it is above.",
-                )
-                .color(t.dim),
-            );
-            return;
-        }
-        for l in &fill.locked {
-            ui.label(
-                RichText::new(format!("◐ measured, locked: {}", crate::words::plain(l)))
-                    .size(t.small)
-                    .color(t.amber),
-            )
-            .on_hover_text("measured: nobody edits it");
-        }
-        for n in &fill.notes {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(crate::words::plain(n))
-                        .size(t.small)
-                        .color(t.muted),
-                )
-                .wrap(),
-            );
-        }
-        if !fill.suggestions.is_empty() || fill.flow.is_some() {
-            self.suggestions(ui, t, atlas, fill, status);
-        }
-        // The name step's proposal (ATL-22): taken here as from its row; its field opens with it.
-        let name = fill.fields.iter().position(|x| x.of == FieldOf::Name);
-        if let (Some(p), Some(_)) = (&fill.take, name) {
-            ui.horizontal_wrapped(|ui| {
-                let words = format!("Take {}", p.value);
-                let from = crate::words::plain(&p.from.join("; "));
-                if ui.button(&words).on_hover_text(&from).clicked() {
-                    let f = fill.at.function.clone();
-                    self.take(atlas, &f, fill.at.step, p.edit.clone(), status);
-                }
-                ui.label(RichText::new(from).size(t.small).color(t.dim));
-            });
-        }
-        if let Some(a) = &fill.arity {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("measured").size(t.small).color(t.dim));
-                ui.label(RichText::new(crate::words::plain(&a.bounds)).color(t.soft))
-                    .on_hover_text(&a.bounds);
-                match (a.exact, &a.open) {
-                    (Some(n), _) => {
-                        ui.label(
-                            RichText::new(format!("· the measurement fixes {n}")).color(t.green),
-                        );
-                    }
-                    (None, Some(open)) => {
-                        ui.label(
-                            RichText::new(format!("· open: {}", crate::words::plain(open)))
-                                .color(t.dim),
-                        );
-                    }
-                    _ => {}
-                }
-            });
-            ui.label(
-                RichText::new(format!(
-                    "How many integer arguments does it take? Only {} is possible: a count outside what the code shows is refused.",
-                    a.values
-                        .iter()
-                        .map(u32::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ))
-                .size(t.small)
-                .color(t.muted),
-            );
-            let editing_arity = self
-                .editing
-                .as_ref()
-                .filter(|e| e.of == FieldOf::Arity)
-                .and_then(|e| e.text.first().cloned());
-            ui.horizontal_wrapped(|ui| {
-                for (k, v) in a.values.iter().enumerate() {
-                    let mut label = v.to_string();
-                    if let Some(says) = a.says.get(k).filter(|s| !s.is_empty()) {
-                        label = format!("{label} {}", crate::words::plain(says));
-                    }
-                    if a.chosen == Some(*v) {
-                        label = format!("{label} · chosen");
-                    }
-                    let on = editing_arity.as_deref() == Some(&v.to_string())
-                        || (editing_arity.is_none() && a.chosen == Some(*v));
-                    if ui.selectable_label(on, label).clicked() {
-                        let index = fill
-                            .fields
-                            .iter()
-                            .position(|x| x.of == FieldOf::Arity)
-                            .unwrap_or(0);
-                        self.open(fill, index, vec![v.to_string()]);
-                    }
-                }
-            });
-        }
-        if let Some(s) = &fill.see_also {
-            self.see_also(ui, t, atlas, &fill.at.function, s, status);
-        }
-        if let Some(ready) = fill.ready {
-            self.ready(ui, t, atlas, &fill.at.function, ready, status);
-        }
-        for (index, field) in fill.fields.iter().enumerate() {
-            self.field_row(ui, t, fill, index, field);
-            let open = self
-                .editing
-                .as_ref()
-                .is_some_and(|e| e.at == fill.at && e.index == index);
-            if open {
-                self.edit(ui, t, atlas, status, line);
+        if let Some(e) = self.editing.as_mut().filter(|e| e.at == fill.at && e.open) {
+            if let Some(form) = &mut e.form {
+                form.ui(ui, t, atlas, None, line);
             }
+        }
+        if let Some(see) = &fill.see_also {
+            self.see_also(ui, t, atlas, &fill.at.function, see, status);
+        }
+        if let (true, Some(p)) = (s.kind == "param", s.position) {
+            values.arg(ui, t, atlas, (&fill.at.function, p), status, line);
         }
         if !fill.carry.is_empty() {
             match atlas.carry(atlas.revision(), &fill.at.function) {
-                Ok(c) => self.carry(ui, t, atlas, &c, fill, status),
+                Ok(c) => self.carry(ui, t, atlas, &c, fill),
                 Err(r) => {
                     ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                 }
@@ -492,163 +1043,39 @@ impl FunctionView {
         }
     }
 
-    fn open(&mut self, fill: &FillIn, index: usize, text: Vec<String>) {
-        let Some(field) = fill.fields.get(index) else {
-            return;
-        };
-        let form = field.of.sourced().then(|| {
-            SourceFormState::new(FormFor::Part {
-                function: fill.at.function.clone(),
-                part: field.of.part(),
+    /// Every step, its state, what it holds and who says so; the row clicked.
+    fn list(&self, ui: &mut Ui, steps: &Steps, shown: Option<usize>) -> Option<usize> {
+        let owned: Vec<(String, String, crate::blocks::RowState, Option<SourceKind>)> = steps
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let skipped = self.skipped.contains(&StepKey::of(&steps.function, s));
+                let state = model::row_state(s, skipped, shown == Some(i));
+                (
+                    model::row_label(s),
+                    model::row_value(s, state),
+                    state,
+                    s.origin
+                        .filter(|_| s.state == StepState::Done)
+                        .map(model::kind_of),
+                )
             })
-        });
-        self.editing = Some(FieldEdit {
-            at: fill.at.clone(),
-            of: field.of.clone(),
-            index,
-            text,
-            form,
-            refusal: None,
-        });
+            .collect();
+        let rows: Vec<StepRow> = owned
+            .iter()
+            .map(|(label, value, state, kind)| StepRow {
+                label,
+                value,
+                state: *state,
+                kind: *kind,
+            })
+            .collect();
+        StepList::new(&rows).show(ui)
     }
 
-    fn field_row(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        fill: &FillIn,
-        index: usize,
-        field: &FillField,
-    ) {
-        ui.horizontal_wrapped(|ui| {
-            ui.add_sized(
-                [90.0, 18.0],
-                egui::Label::new(RichText::new(crate::words::plain(&field.label)).color(t.muted)),
-            );
-            if field.value.is_empty() {
-                ui.label(RichText::new("—").color(t.faint));
-            } else {
-                let text = field.value.join(" — ");
-                ui.label(RichText::new(text).font(t.mono(t.text)).color(t.bright));
-            }
-            match (&field.source, field.unsourced) {
-                (Some(c), _) => {
-                    source_chip(ui, t, c);
-                }
-                (None, true) => {
-                    ui.label(
-                        RichText::new("× no source: say how you know")
-                            .size(t.small)
-                            .color(t.red),
-                    );
-                }
-                _ => {}
-            }
-            let editing = self
-                .editing
-                .as_ref()
-                .is_some_and(|e| e.at == fill.at && e.index == index);
-            if !editing {
-                let label = format!("change {}", crate::words::plain(&field.label));
-                let r = ui.add(egui::Button::new(RichText::new("change").size(t.small)));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-                if r.clicked() {
-                    // An empty name opens with the step's proposal (ATL-22).
-                    let text = match (&field.of, &fill.take) {
-                        (FieldOf::Name, Some(p)) if field.value.is_empty() => vec![p.value.clone()],
-                        _ => field.value.clone(),
-                    };
-                    self.open(fill, index, text);
-                }
-            }
-        });
-    }
-
-    /// One edit that takes no source, its refusal kept beside what it is about (`key`); applied,
-    /// the confirmation strip says what it did.
-    fn send(&mut self, atlas: &mut dyn Atlas, key: &str, edit: Edit, _status: &mut Option<String>) {
-        let against = atlas.revision();
-        match atlas.command(Command { against, edit }) {
-            Ok(_) => {
-                self.carry_refused.remove(key);
-            }
-            Err(r) => {
-                self.carry_refused
-                    .insert(key.into(), crate::words::refusal(&r));
-            }
-        }
-    }
-
-    /// A parameter's suggestions (ATL-6), best first, each taken whole by its rank with every
-    /// origin's source, and the name its argument's flow proposes, taken with the chain.
-    fn suggestions(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        fill: &FillIn,
-        status: &mut Option<String>,
-    ) {
-        let Some(index) = fill.fields.iter().find_map(|x| match x.of {
-            FieldOf::Param { index, .. } => Some(index),
-            _ => None,
-        }) else {
-            return;
-        };
-        let function = &fill.at.function;
-        let mut edit = None;
-        ui.label(RichText::new("suggested, best first").color(t.muted));
-        for s in &fill.suggestions {
-            ui.horizontal_wrapped(|ui| {
-                let words = match &s.ty {
-                    Some(ty) => format!("Take {} · {ty}", s.name),
-                    None => format!("Take {}", s.name),
-                };
-                if ui
-                    .button(words)
-                    .on_hover_text(crate::words::plain(&s.from.join("\n")))
-                    .clicked()
-                {
-                    edit = Some(Edit::TakeSuggestion {
-                        function: function.clone(),
-                        index,
-                        rank: s.rank,
-                    });
-                }
-                if s.conflict {
-                    // The other names, so the warning says what it is about.
-                    let others: Vec<&str> = fill
-                        .suggestions
-                        .iter()
-                        .filter(|o| o.name != s.name)
-                        .map(|o| o.name.as_str())
-                        .collect();
-                    let words = match others.is_empty() {
-                        true => "another names it otherwise".to_string(),
-                        false => format!("another names it otherwise: {}", others.join(", ")),
-                    };
-                    ui.label(RichText::new(words).color(t.amber));
-                }
-            });
-        }
-        if let Some(name) = &fill.flow {
-            if ui.button(format!("Take the flow's {name}")).clicked() {
-                edit = Some(Edit::AcceptFlow {
-                    function: function.clone(),
-                    index,
-                });
-            }
-        }
-        if let Some(why) = self.carry_refused.get("suggestion") {
-            refused(ui, why);
-        }
-        if let Some(e) = edit {
-            self.send(atlas, "suggestion", e, status);
-        }
-    }
-
-    /// The see also step (ATL-2.9): the pages listed, each removable; those proposed and one
-    /// typed, each added. A reference between pages, it takes no source.
+    /// The pages under SEE ALSO, each removable, and those proposed beyond the card's, each
+    /// added. A reference between pages, it takes no source.
     fn see_also(
         &mut self,
         ui: &mut Ui,
@@ -656,51 +1083,31 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
         function: &FunctionId,
         s: &SeeAlsoChoice,
-        status: &mut Option<String>,
+        _status: &mut Option<String>,
     ) {
         let mut edit = None;
-        ui.label(RichText::new("SEE ALSO lists").color(t.muted));
-        if s.listed.is_empty() {
-            ui.label(RichText::new("no page yet").size(t.small).color(t.faint));
-        }
-        for page in &s.listed {
-            ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("SEE ALSO lists").size(t.small).color(t.muted));
+            if s.listed.is_empty() {
+                ui.label(RichText::new("no page yet").size(t.small).color(t.faint));
+            }
+            for page in &s.listed {
                 ui.label(RichText::new(page).font(t.mono(t.text)).color(t.bright));
-                if ui.button(format!("Remove {page}")).clicked() {
+                if ui.small_button(format!("Remove {page}")).clicked() {
                     edit = Some((page.clone(), false));
                 }
-            });
-        }
-        if !s.proposed.is_empty() {
-            ui.label(
-                RichText::new(
-                    "proposed: the functions it shares a structure, a family of names or a caller with",
-                )
-                .size(t.small)
-                .color(t.dim),
-            );
+            }
+        });
+        if s.proposed.len() > 1 {
             ui.horizontal_wrapped(|ui| {
-                for page in &s.proposed {
-                    if ui.button(format!("Add {page}")).clicked() {
+                ui.label(RichText::new("also proposed").size(t.small).color(t.muted));
+                for page in s.proposed.iter().skip(1) {
+                    if ui.small_button(format!("Add {page}")).clicked() {
                         edit = Some((page.clone(), true));
                     }
                 }
             });
         }
-        ui.horizontal(|ui| {
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.see_also)
-                    .hint_text("name(section)")
-                    .desired_width(200.0)
-                    .id_salt("see-also-page"),
-            );
-            r.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "a page to add")
-            });
-            if ui.button("Add the page").clicked() && !self.see_also.trim().is_empty() {
-                edit = Some((self.see_also.trim().to_string(), true));
-            }
-        });
         if let Some(why) = self.carry_refused.get("see_also") {
             refused(ui, why);
         }
@@ -710,196 +1117,20 @@ impl FunctionView {
                 page,
                 listed,
             };
-            self.send(atlas, "see_also", e, status);
-            if !self.carry_refused.contains_key("see_also") {
-                self.see_also.clear();
+            match run(atlas, e) {
+                Ok(_) => {
+                    self.carry_refused.remove("see_also");
+                }
+                Err(r) => {
+                    self.carry_refused
+                        .insert("see_also".into(), crate::words::refusal(&r));
+                }
             }
         }
     }
 
-    /// The ready step: a person's judgement, for the header, no source.
-    fn ready(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        function: &FunctionId,
-        ready: bool,
-        status: &mut Option<String>,
-    ) {
-        let mut on = ready;
-        if ui
-            .checkbox(&mut on, "ready: the entry says what it can")
-            .changed()
-        {
-            let e = Edit::Ready {
-                function: function.clone(),
-                ready: on,
-            };
-            self.send(atlas, "ready", e, status);
-        }
-        ui.label(
-            RichText::new("your judgement, saved with a save")
-                .size(t.small)
-                .color(t.dim),
-        );
-        if let Some(why) = self.carry_refused.get("ready") {
-            refused(ui, why);
-        }
-    }
-
-    /// The field being filled in: its text, its source form, and Set.
-    fn edit(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        atlas: &mut dyn Atlas,
-        _status: &mut Option<String>,
-        line: Option<&LineAt>,
-    ) {
-        let Some(e) = &mut self.editing else { return };
-        let mut close = false;
-        let mut set = false;
-        egui::Frame::new()
-            .fill(t.raised)
-            .corner_radius(t.radius)
-            .inner_margin(egui::Margin::symmetric(10, 8))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let ask = e
-                    .form
-                    .as_ref()
-                    .and_then(|f| f.form())
-                    .and_then(|f| f.text.clone());
-                let labels: Vec<String> = match (&ask, e.of.pair()) {
-                    (Some(a), true) => match &a.pair {
-                        Some((x, y)) => vec![x.clone(), y.clone()],
-                        None => vec!["error code".into(), "when it is returned".into()],
-                    },
-                    (Some(a), false) => vec![a.label.clone()],
-                    (None, true) => vec!["error code".into(), "when it is returned".into()],
-                    (None, false) => vec![e.of.part()],
-                };
-                if let Some(a) = &ask {
-                    ui.label(RichText::new(&a.label).color(t.bright));
-                }
-                while e.text.len() < labels.len() {
-                    e.text.push(String::new());
-                }
-                // ATL-55.3: a refusal of the text is the field's own, under it (the Field atom);
-                // one of the source is the source form's.
-                let field_refused = match &e.refusal {
-                    Some(Refusal::Refused {
-                        field: Some(fd),
-                        why,
-                    }) if fd != "source" => Some(format!(
-                        "{} {}",
-                        crate::words::plain(why),
-                        crate::words::NOTHING_CHANGED
-                    )),
-                    _ => None,
-                };
-                if e.of != FieldOf::Arity {
-                    for (k, label) in labels.iter().enumerate() {
-                        let id = egui::Id::new(("fill-text", &e.at, k));
-                        let refusal = field_refused
-                            .as_deref()
-                            .filter(|_| k == 0)
-                            .map(|text| FieldRefusal { text, fixes: &[] });
-                        let out = Field::new(id, label, &e.text[k])
-                            .label_width(150.0)
-                            .refusal(refusal)
-                            .show(ui);
-                        if let Some(FieldAction::Edited(text) | FieldAction::Submitted(text)) =
-                            out.action
-                        {
-                            e.text[k] = text;
-                            e.refusal = None;
-                        }
-                    }
-                } else if let Some(why) = &field_refused {
-                    crate::blocks::Refused::new(why).show(ui);
-                }
-                if let Some(form) = &mut e.form {
-                    form.ui(ui, t, atlas, e.refusal.as_ref(), line);
-                } else if let Some(r) = &e.refusal {
-                    if !matches!(r, Refusal::Refused { field: Some(_), .. }) {
-                        refused(ui, &crate::words::refusal(r));
-                    }
-                }
-                ui.horizontal(|ui| {
-                    let title = e
-                        .form
-                        .as_ref()
-                        .and_then(|f| f.form())
-                        .map(|f| f.title.clone())
-                        .unwrap_or_else(|| e.of.part());
-                    let label = match e.of {
-                        FieldOf::Arity => format!(
-                            "Set the argument count to {}",
-                            e.text.first().cloned().unwrap_or_default()
-                        ),
-                        _ => format!("Set {}", crate::words::plain(&title)),
-                    };
-                    let b =
-                        egui::Button::new(RichText::new(&label).color(t.bg).strong()).fill(t.green);
-                    if ui.add(b).clicked() {
-                        set = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
-                    if e.form
-                        .as_ref()
-                        .and_then(|f| f.form())
-                        .is_some_and(|f| f.text.is_some())
-                    {
-                        ui.label(
-                            RichText::new(
-                                "text and source are one edit: nothing reaches the header without both",
-                            )
-                            .size(t.small)
-                            .color(t.dim),
-                        );
-                    }
-                });
-            });
-        if set {
-            let edit = match &e.form {
-                Some(form) => form
-                    .source()
-                    .map_err(|r| Refusal::Refused {
-                        field: Some("source".into()),
-                        why: r.message,
-                    })
-                    .and_then(|(source, also)| {
-                        e.of.edit(&e.at.function, &e.text, Some(source), also)
-                            .map_err(|why| Refusal::Refused {
-                                field: Some("text".into()),
-                                why,
-                            })
-                    }),
-                None => {
-                    e.of.edit(&e.at.function, &e.text, None, vec![])
-                        .map_err(|why| Refusal::Refused {
-                            field: Some("text".into()),
-                            why,
-                        })
-                }
-            };
-            match edit {
-                Err(r) => e.refusal = Some(r),
-                Ok(edit) => match run(atlas, edit) {
-                    Ok(_) => close = true,
-                    Err(r) => e.refusal = Some(r),
-                },
-            }
-        }
-        if close {
-            self.editing = None;
-        }
-    }
-
+    /// FreeBSD's sections the step may pull, paragraph by paragraph: the material of the
+    /// description and errors steps until the manual page is the material column's (stage 6).
     fn carry(
         &mut self,
         ui: &mut Ui,
@@ -907,9 +1138,7 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
         c: &CarryView,
         fill: &FillIn,
-        _status: &mut Option<String>,
     ) {
-        ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("FreeBSD's page").color(t.bright));
             ui.label(
@@ -1027,25 +1256,6 @@ impl FunctionView {
                         );
                     });
             }
-            ui.label(
-                RichText::new("as the Sony page will show it")
-                    .size(t.tiny)
-                    .color(t.dim),
-            );
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(1.0, t.line))
-                .inner_margin(egui::Margin::symmetric(8, 4))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(s.preview.join("\n"))
-                                .font(t.mono(t.small))
-                                .color(t.soft),
-                        )
-                        .wrap(),
-                    );
-                });
         }
         for (key, edit) in edits {
             match run(atlas, edit) {
@@ -1058,6 +1268,232 @@ impl FunctionView {
             }
         }
     }
+}
+
+/// What the source form's pick cites, as the card says it.
+fn form_words(pick: &atlas_api::Pick) -> String {
+    let kind = pick.get("kind").map(String::as_str).unwrap_or("");
+    let at = |k: &str| pick.get(k).cloned().unwrap_or_default();
+    match kind {
+        "reading" => format!("code you read: {} {}", at("image"), at("at")),
+        "freebsd" => format!("FreeBSD's {}:{}", at("file"), at("line")),
+        "console-run" => format!("a console run: {}", at("run")),
+        "sony-string" => format!("a string in {}: {}", at("image"), at("text")),
+        "call-site" => format!("a call site: {} {}", at("image"), at("at")),
+        "argument-flow" => format!("where the argument goes: {}", at("chain")),
+        "measurement" => format!("measured: {}", at("fact")),
+        other => crate::words::plain(other),
+    }
+}
+
+/// Whether the step is one the tool cannot finish (board `NoMeasurement`, rule 4): the argument
+/// count, a measurement of it still open that nothing can still make, and no page proposing it.
+fn no_measurement(s: &Step, fill: &FillIn) -> bool {
+    s.kind == "arity"
+        && s.state != StepState::Waiting
+        && s.state != StepState::Done
+        && s.open.iter().any(|o| !o.person)
+        && fill.take.is_none()
+}
+
+/// The parts a step's card sets, from its form: a name, a type, a count, a text; an error's code
+/// and text are one part of two inputs. Those the card does not set (the FreeBSD page matched, an
+/// error already listed) are left to the material under it.
+fn slots(s: &Step, fill: &FillIn) -> Vec<Slot> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut push = |of: FieldOf, labels: Vec<String>, value: Vec<String>| {
+        let n = labels.len();
+        out.push(Slot {
+            of,
+            labels,
+            value,
+            at,
+        });
+        at += n;
+    };
+    if s.kind == "see_also" {
+        push(
+            FieldOf::FreebsdPage,
+            vec!["page".into()],
+            vec![String::new()],
+        );
+        return out;
+    }
+    for f in &fill.fields {
+        match &f.of {
+            FieldOf::Error if f.value.is_empty() => push(
+                FieldOf::Error,
+                vec!["error".into(), "when".into()],
+                vec![String::new(), String::new()],
+            ),
+            FieldOf::Error | FieldOf::FreebsdPage => {}
+            of => push(of.clone(), vec![field_label(f)], f.value.clone()),
+        }
+    }
+    out
+}
+
+/// A field's label in the card: short, as the boards label their inputs.
+fn field_label(f: &FillField) -> String {
+    match &f.of {
+        FieldOf::Name => "name".into(),
+        FieldOf::Returns => "type".into(),
+        FieldOf::Param { part, .. } => match part {
+            atlas_api::Part::Name => "name".into(),
+            atlas_api::Part::Type => "type".into(),
+        },
+        FieldOf::Doc { .. } => "text".into(),
+        FieldOf::ReturnsDoc => "returns".into(),
+        FieldOf::Arity => "count".into(),
+        _ => crate::words::plain(&f.label),
+    }
+}
+
+/// An argument's proposals, best first: each suggestion with its type, and the name its flow
+/// proposes where none of them is it; each with who proposes it, where from, and the one edit
+/// that takes it.
+fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
+    let Some(index) = fill.fields.iter().find_map(|x| match x.of {
+        FieldOf::Param { index, .. } => Some(index),
+        _ => None,
+    }) else {
+        return Vec::new();
+    };
+    let f = &fill.at.function;
+    let mut out: Vec<(String, SourceKind, String, Edit)> = fill
+        .suggestions
+        .iter()
+        .map(|x| {
+            let value = match &x.ty {
+                Some(ty) if ty.ends_with('*') => format!("{ty}{}", x.name),
+                Some(ty) => format!("{ty} {}", x.name),
+                None => x.name.clone(),
+            };
+            (
+                value,
+                model::kind_of(x.origin),
+                crate::words::plain(&x.from.join("; ")),
+                Edit::TakeSuggestion {
+                    function: f.clone(),
+                    index,
+                    rank: x.rank,
+                },
+            )
+        })
+        .collect();
+    if let Some(name) = fill
+        .flow
+        .as_ref()
+        .filter(|n| !fill.suggestions.iter().any(|x| x.name == **n))
+    {
+        out.push((
+            name.clone(),
+            SourceKind::Measured,
+            "where the argument goes, written out as its source".into(),
+            Edit::AcceptFlow {
+                function: f.clone(),
+                index,
+            },
+        ));
+    }
+    out
+}
+
+/// The card drawn from what it is made of; what the person did.
+fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction> {
+    let choices: Vec<Choice> = match &c.proposal {
+        CardProposal::Pick(list, _) => list
+            .iter()
+            .map(|(value, kind, text, recommended)| Choice {
+                value,
+                kind: *kind,
+                text,
+                recommended: *recommended,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let proposal = match &c.proposal {
+        CardProposal::No => None,
+        CardProposal::None(why) => Some(Proposal::None(why)),
+        CardProposal::One(v) => Some(Proposal::One(v)),
+        CardProposal::Pick(_, at) => Some(Proposal::Pick(&choices, *at)),
+    };
+    let notes: Vec<&str> = c.notes.iter().map(String::as_str).collect();
+    let inputs: Vec<Input> = c
+        .inputs
+        .iter()
+        .map(|(label, value, refusal)| Input {
+            label,
+            value,
+            refusal: refusal.as_deref(),
+        })
+        .collect();
+    let lines: Vec<(Mark, &str)> = c
+        .preview
+        .as_ref()
+        .map(|(_, l, _)| l.iter().map(|(m, t)| (*m, t.as_str())).collect())
+        .unwrap_or_default();
+    let said = [
+        "What you typed stays in the field.",
+        "The result is unchanged.",
+        "Nothing was saved.",
+    ];
+    let fixes: Vec<&str> = c
+        .refusal
+        .as_ref()
+        .map(|(_, _, f)| f.iter().map(String::as_str).collect())
+        .unwrap_or_default();
+    let ways: Vec<Way> = c
+        .ways
+        .iter()
+        .map(|(title, kind, text, button, enabled)| Way {
+            title,
+            kind: *kind,
+            text,
+            button,
+            enabled: *enabled,
+        })
+        .collect();
+    let mut card = StepCard::new(&c.kicker, &c.question, &c.reason)
+        .notes(&notes)
+        .source(
+            c.source
+                .as_ref()
+                .map(|(kind, text, required, change)| Source {
+                    kind: *kind,
+                    text,
+                    required: *required,
+                    change: *change,
+                }),
+        )
+        .inputs(&c.input_title, &inputs)
+        .preview(c.preview.as_ref().map(|(title, _, note)| Preview {
+            title,
+            lines: &lines,
+            note: note.as_deref(),
+        }))
+        .refusal(c.refusal.as_ref().map(|(why, title, _)| CardRefusal {
+            title,
+            why,
+            said: &said,
+            fixes: &fixes,
+        }))
+        .ways(&ways)
+        .secondary(c.secondary.as_deref())
+        .footnote(c.footnote.as_deref())
+        .tone(c.tone);
+    if let Some(p) = proposal {
+        card = card.proposal(p);
+    }
+    if let Some((label, why)) = &c.primary {
+        card = card.primary(Primary {
+            label,
+            why_not: why.as_deref(),
+        });
+    }
+    card.show(ui, id)
 }
 
 /// A refused edit's words beside the control that made it, saying nothing changed.
@@ -1074,7 +1510,7 @@ fn run(atlas: &mut dyn Atlas, edit: Edit) -> Result<String, Refusal> {
 }
 
 /// What bears on a step, block by block: its title, what it is, and its lines, each line's
-/// detail on hover.
+/// detail on hover and who says it as a word (ATL-55.4).
 pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
     if blocks.is_empty() {
         ui.label(RichText::new("nothing bears on this step").color(t.dim));
@@ -1097,6 +1533,9 @@ pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
         for l in &b.lines {
             let r = ui
                 .horizontal_wrapped(|ui| {
+                    if let Some(o) = l.origin {
+                        ui.add(crate::atoms::Tag::source(model::kind_of(o)));
+                    }
                     if !l.label.is_empty() {
                         ui.label(
                             RichText::new(crate::words::plain(&l.label))
@@ -1127,38 +1566,13 @@ pub fn evidence_blocks(ui: &mut Ui, t: &Theme, blocks: &[EvidenceBlock]) {
     );
 }
 
-/// The words of the line under the declaration that says what the header carries (ATL-54):
-/// `= header: …` where it is the declaration above, `≠ header: …` where it is not, C's spelling
-/// and C++'s where they differ.
+/// The words of the line that says what the header carries (ATL-54): `= header: …` where it is
+/// the declaration the names entry writes, `≠ header: …` where it is not, C's spelling and C++'s
+/// where they differ.
 pub fn in_header_text(h: &InHeader) -> String {
     let mark = if h.differs.is_some() { '≠' } else { '=' };
     match &h.cxx {
         Some(cxx) => format!("{mark} header: {} in C, {cxx} in C++", h.c),
         None => format!("{mark} header: {}", h.c),
-    }
-}
-
-/// The declaration the header carries, under the one marked part by part (ATL-54): by the
-/// generator's own code, marked and with why where it differs from the names entry's as written.
-fn in_header(ui: &mut Ui, t: &Theme, h: &InHeader) {
-    let colour = if h.differs.is_some() { t.amber } else { t.dim };
-    ui.add(
-        egui::Label::new(
-            RichText::new(in_header_text(h))
-                .font(t.mono(t.small))
-                .color(colour),
-        )
-        .wrap(),
-    )
-    .on_hover_text("as atlas-cli generate writes it now");
-    if let Some(why) = &h.differs {
-        ui.add(
-            egui::Label::new(
-                RichText::new(crate::words::plain(why))
-                    .size(t.small)
-                    .color(t.amber),
-            )
-            .wrap(),
-        );
     }
 }

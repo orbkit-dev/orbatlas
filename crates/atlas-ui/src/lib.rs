@@ -39,6 +39,9 @@ pub const LAYOUT_KEY: &str = "atlas-layout";
 pub const RECENT_KEY: &str = "atlas-recent";
 /// How many recent projects are remembered.
 pub const RECENT: usize = 8;
+/// The key the steps skipped for now are saved under (ATL-55.4): the viewer's own, beside the
+/// layout, never in orbdata (docs/ui/redesign.md 11.8).
+pub const SKIPPED_KEY: &str = "atlas-skipped";
 
 /// The current subject: every view shows its side of it, and no view reaches into another.
 #[derive(Clone, Debug, Default)]
@@ -53,10 +56,14 @@ pub struct Selection {
     pub structures: StructureKind,
     /// The Structures view asked to be shown, by a type card's Edit structure or by Name it.
     pub show_structures: bool,
+    /// The steps asked to be shown, by an argument's Go to its step (ATL-55.4).
+    pub show_steps: bool,
     /// A range of module state, `[start, end)`.
     pub range: Option<(u64, u64)>,
-    /// The step of the function selected, where one is; else its current step is shown.
+    /// The step of the function selected, where one is; else its next step is shown.
     pub step: Option<usize>,
+    /// The step the step card shows now, of its function (ATL-55.4): what the evidence is of.
+    pub shown_step: Option<(FunctionId, usize)>,
     /// A constant set, by its name (ATL-2.6).
     pub set: Option<String>,
     /// The line of the code view the selected token is on (ATL-2.9): what a source form's "the
@@ -658,18 +665,17 @@ impl AtlasUi {
                     self.status = Some(format!("copied the declaration {text:?}"));
                 }
             }
+            // ATL-55.4: the result shows the header, or the manual page, whatever the step.
             "view.header" => {
-                self.function.header = !self.function.header;
-                self.show_tab(Tab::Steps);
-            }
-            "view.fill" | "view.step-evidence" => {
-                self.function.tab = if id == "view.fill" {
-                    views::function::StepTab::Fill
-                } else {
-                    views::function::StepTab::Evidence
+                self.function.shows = match self.function.shows {
+                    views::function::Shows::Header => views::function::Shows::ByStep,
+                    _ => views::function::Shows::Header,
                 };
                 self.show_tab(Tab::Steps);
             }
+            // ATL-55.4: the step is its card, its evidence the Evidence view's.
+            "view.fill" => self.show_tab(Tab::Steps),
+            "view.step-evidence" => self.show_tab(Tab::Evidence),
             "go.next-step" | "go.previous-step" => {
                 let steps = self
                     .sel
@@ -677,7 +683,7 @@ impl AtlasUi {
                     .as_ref()
                     .and_then(|f| self.atlas.steps(self.atlas.revision(), f).ok());
                 if let Some(steps) = steps {
-                    let at = FunctionView::step_shown(&steps, &self.sel).unwrap_or(0);
+                    let at = self.function.step_shown(&steps, &self.sel).unwrap_or(0);
                     let next = if id == "go.next-step" {
                         (at + 1).min(steps.steps.len().saturating_sub(1))
                     } else {
@@ -1036,6 +1042,10 @@ impl AtlasUi {
         if std::mem::take(&mut self.sel.show_structures) {
             self.show_tab(Tab::Structures);
         }
+        // ATL-55.4: an argument's Go to its step, the step shown.
+        if std::mem::take(&mut self.sel.show_steps) {
+            self.show_tab(Tab::Steps);
+        }
         // Asked now, so an answer kept shows this frame; one still loading repaints the window
         // when it arrives.
         self.reopen();
@@ -1326,7 +1336,8 @@ impl Viewer<'_> {
     fn strip(&mut self, ui: &mut Ui, tab: Tab) {
         let refused = self.refused.filter(|r| r.tab == tab);
         let confirmed = self.confirmation.filter(|c| c.tab == tab);
-        if refused.is_none() && confirmed.is_none() {
+        // ATL-55.4: the steps' strip is drawn between their result and their card.
+        if tab == Tab::Steps || (refused.is_none() && confirmed.is_none()) {
             return;
         }
         egui::Frame::new()
@@ -1369,8 +1380,22 @@ impl Viewer<'_> {
                     .code
                     .ui(ui, t, self.atlas, self.sel, self.status, self.keys),
                 Tab::Steps => {
-                    self.function
-                        .ui(ui, t, self.atlas, self.sel, self.status, self.values)
+                    // ATL-55.4: the strip between the result and the step card (board Main).
+                    let refused = self.refused.filter(|r| r.tab == Tab::Steps);
+                    let confirmed = self.confirmation.filter(|c| c.tab == Tab::Steps);
+                    let undo_asked = &mut *self.undo_asked;
+                    let mut strip = |ui: &mut Ui| {
+                        strip_of(ui, refused, confirmed, undo_asked);
+                    };
+                    self.function.ui(
+                        ui,
+                        t,
+                        self.atlas,
+                        self.sel,
+                        self.status,
+                        self.values,
+                        &mut strip,
+                    )
                 }
                 Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
                 Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
@@ -1386,6 +1411,31 @@ impl Viewer<'_> {
                 Tab::ModuleState => self.ranges.ui(ui, t, self.atlas, self.sel, self.status),
                 Tab::Constants => self.constants.ui(ui, t, self.atlas, self.sel, self.status),
             });
+    }
+}
+
+/// The confirmation strip of the steps (ATL-55.3, ATL-55.4), or a refusal of the shell's in its
+/// place, where either is the steps'.
+fn strip_of(
+    ui: &mut Ui,
+    refused: Option<&Confirmed>,
+    confirmed: Option<&Confirmed>,
+    undo_asked: &mut bool,
+) {
+    if let Some(r) = refused {
+        blocks::Refused::new(&r.text).show(ui);
+    } else if let Some(c) = confirmed {
+        let tone = if c.neutral {
+            blocks::ConfirmationTone::Neutral
+        } else {
+            blocks::ConfirmationTone::Good
+        };
+        if blocks::Confirmation::new(&c.text, tone)
+            .undo(c.undo)
+            .show(ui)
+        {
+            *undo_asked = true;
+        }
     }
 }
 
@@ -1408,6 +1458,7 @@ impl AtlasUi {
         storage.set_string(LAYOUT_KEY, self.layout());
         storage.set_string(RECENT_KEY, self.recent_text());
         storage.set_string(reopen::PLACES_KEY, self.places.text());
+        storage.set_string(SKIPPED_KEY, self.function.skipped_text());
     }
 
     /// What [`AtlasUi::save_to`] kept, read back; a text that does not read is left as it is.
@@ -1417,6 +1468,9 @@ impl AtlasUi {
         }
         if let Some(saved) = storage.get_string(RECENT_KEY) {
             let _ = self.restore_recent(&saved);
+        }
+        if let Some(saved) = storage.get_string(SKIPPED_KEY) {
+            let _ = self.function.restore_skipped(&saved);
         }
         if let Some(saved) = storage.get_string(reopen::PLACES_KEY) {
             if let Ok(places) = reopen::Places::read(&saved) {

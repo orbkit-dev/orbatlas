@@ -111,7 +111,15 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   snapshots (crates/atlas-ui/tests/snapshots/) are held pixel for pixel as the guide's images are.
   Their first **blocks** (ATL-55.3, `blocks`): `Confirmation`, the strip above the view an edit was
   made from with Undo, and `Refused`, a refusal beside the control that caused it; the status bar
-  says no refusal.
+  says no refusal. ATL-55.4's: `StepCard` (the one next step: a question, the proposal, who says
+  so, the after-preview, typing one's own, a refusal in place, the ways on where the tool cannot
+  finish the step, one button bound to Enter), `StepList` and `ResultPanel`, which replace the
+  Steps panel; the view maps atlas-api's answers to them in `views::step_model`. The result is
+  `Atlas::result`, a function's lines of its header and its manual page by the generator's own
+  code (`function_block`, `manuals::page`, with the preview's FreeBSD pages), and the after-preview
+  is `Atlas::preview_edit`: the command's own requests run over the session and the session, its
+  revision and the caches put back, so nothing of the trial is kept. The steps a viewer skips are
+  the viewer's, kept with the layout.
 - **Words** (ATL-55.3, `atlas_ui::words`): the vocabulary of docs/ui/redesign.md section 3 in one
   place. atlas-api carries ids (a list group, a step's kind and position, what a declaration rests
   on, a menu item's action, an edit, a library's tally) and atlas-ui words them; the backend's free

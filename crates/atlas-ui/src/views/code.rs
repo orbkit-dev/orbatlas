@@ -8,8 +8,8 @@ use egui::{Align2, Id, Pos2, Rect, RichText, Ui};
 
 use atlas_api::{
     Action, Atlas, CallAt, CallCard, CodeLine, Command, Fold, Followed, FunctionC, FunctionId,
-    Listing, LocalId, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt, TypeCard,
-    View,
+    Listing, LocalId, MenuItem, MenuKind, Refusal, Revision, Subject, TokenAt, TokenMenu, TypeAt,
+    TypeCard, View,
 };
 
 use super::annotate::{unexported, LabelDialog, ValueDialog};
@@ -348,6 +348,9 @@ pub struct CodeView {
     pub refusal: Option<TokenRefusal>,
     /// When it was drawn first: a press that came before does not close it.
     refused_at: Option<f64>,
+    /// The function being named (the selection's), whose arguments are named in their steps alone
+    /// (ATL-55.4, docs/ui/redesign.md 6).
+    named: Option<FunctionId>,
 }
 
 impl Default for CodeView {
@@ -378,6 +381,7 @@ impl Default for CodeView {
             anchor: None,
             rects: Vec::new(),
             copied: None,
+            named: None,
             queued: Vec::new(),
             queue: true,
             compiler: false,
@@ -675,6 +679,38 @@ impl CodeView {
             View::C => atlas.token_menu(atlas.revision(), token),
             View::Listing => atlas.listing_menu(atlas.revision(), token),
         }?;
+        // ATL-55.4: an argument of the function being named is named in one place, its step: its
+        // menu accepts the step's proposal or goes to the step, and never writes on its own.
+        if let Some((step, s)) = self.argument_step(atlas, token) {
+            menu.items
+                .retain(|i| matches!(i.action, Action::Uses | Action::Copy));
+            let mut items = Vec::new();
+            if let Some(p) = &s.take {
+                items.push(MenuItem {
+                    action: Action::Take,
+                    label: format!("Accept {}", p.value),
+                    detail: format!("proposed · {}", crate::words::plain(&p.from.join("; "))),
+                    edit: Some(p.edit.clone()),
+                });
+            }
+            items.push(MenuItem {
+                action: Action::Name,
+                label: GO_TO_STEP.into(),
+                detail: "its name and type are set in one place: its step".into(),
+                edit: None,
+            });
+            items.append(&mut menu.items);
+            menu.items = items;
+            menu.head = format!(
+                "{} · {} of {}: a name here goes to the header",
+                self.lines()
+                    .get(token.line)
+                    .and_then(|l| l.tokens.get(token.token))
+                    .map_or("", |t| t.text.as_str()),
+                crate::words::argument(s.position.unwrap_or(step)),
+                self.shown().map_or("", |c| c.name.as_str()),
+            );
+        }
         if self.shown().is_some_and(|c| c.banner.is_some()) {
             menu.items.retain(|i| {
                 matches!(
@@ -684,6 +720,28 @@ impl CodeView {
             });
         }
         Ok(menu)
+    }
+
+    /// The step of the function being named an argument token is, and the step: the token a
+    /// parameter of the C shown, which is that function's, the `k`-th parameter of its
+    /// declaration's line the `k`-th argument step.
+    fn argument_step(
+        &self,
+        atlas: &dyn Atlas,
+        token: &TokenAt,
+    ) -> Option<(usize, atlas_api::Step)> {
+        if self.named.as_ref() != Some(&token.function) || self.view != View::C {
+            return None;
+        }
+        let k = argument_of(&self.lines(), token)?;
+        let steps = atlas.steps(atlas.revision(), &token.function).ok()?;
+        steps
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.kind == "param")
+            .nth(k)
+            .map(|(i, s)| (i, s.clone()))
     }
 
     /// The selected token's menu opened, where it is drawn (Enter).
@@ -997,6 +1055,7 @@ impl CodeView {
         status: &mut Option<String>,
         keys: &KeyMap,
     ) {
+        self.named = sel.function.clone();
         self.draw(ui, t, atlas, sel, status, keys);
         sel.line = self.line_at(sel);
     }
@@ -2020,6 +2079,13 @@ impl CodeView {
                 loading = self.follow(at, atlas, sel, status);
             }
             // ATL-39: a call's or a passing's callee, else the function shown, its own name.
+            // ATL-55.4: an argument of the function being named goes to its step.
+            (Action::Name, _) if self.argument_step(atlas, &token).is_some() => {
+                if let Some((i, _)) = self.argument_step(atlas, &token) {
+                    sel.step = Some(i);
+                    sel.show_steps = true;
+                }
+            }
             (Action::Name, subject) => {
                 let address = match subject {
                     Some(Subject::Call { call }) => lines
@@ -2149,4 +2215,33 @@ fn fold_row(ui: &mut Ui, t: &Theme, f: &Fold, folded: bool) -> egui::Response {
         r.on_hover_text(what)
     })
     .inner
+}
+
+/// The label of the item that goes to an argument's step (ATL-55.4).
+pub const GO_TO_STEP: &str = "Go to its step";
+
+/// Which parameter of its function's declaration the token is, by its place among the parameters
+/// of the first line that declares any (a parameter told apart by its local where it has one,
+/// else by its name); `None` for a token that is no parameter.
+pub fn argument_of(lines: &[atlas_api::CodeLine], token: &TokenAt) -> Option<usize> {
+    let key = |t: &atlas_api::Token| match &t.subject {
+        Some(Subject::Local { storage }) => format!("{storage:?}"),
+        _ => t.text.clone(),
+    };
+    let t = lines.get(token.line)?.tokens.get(token.token)?;
+    if t.kind != atlas_api::TokenKind::Parameter {
+        return None;
+    }
+    let declared = lines.iter().find(|l| {
+        l.tokens
+            .iter()
+            .any(|x| x.kind == atlas_api::TokenKind::Parameter)
+    })?;
+    let mut seen: Vec<String> = Vec::new();
+    for x in &declared.tokens {
+        if x.kind == atlas_api::TokenKind::Parameter && !seen.contains(&key(x)) {
+            seen.push(key(x));
+        }
+    }
+    seen.iter().position(|k| *k == key(t))
 }

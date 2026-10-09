@@ -1,6 +1,6 @@
 //! ATL-55.3: plain words on the surface (docs/ui/redesign.md rule 10 and section 3). Every view
 //! of the window, over tiny's recordings (tiny.c: no code of Sony's), is walked: each function's
-//! steps with their Fill in and Evidence, its C, its assembly and a menu of each kind of token,
+//! steps with their cards and evidence, its C, its assembly and a menu of each kind of token,
 //! its manual and FreeBSD's page, the header, every API structure and its steps, this image's
 //! structures, every range of module state, every family of names and every argument callers pass
 //! constants to, the project, the menus of the menu bar and the palette. No text drawn that is not
@@ -90,18 +90,14 @@ fn press(h: &mut H, label: &str) -> bool {
     pressed
 }
 
-/// Every step of the view shown, its Fill in and its Evidence, each scanned.
+/// Every step of the view shown, its card and its evidence (ATL-55.4: drawn beside it), each
+/// scanned.
 fn steps(h: &mut H, m: &Material, found: &mut Found, at: &str) {
     for step in buttons(h, "step ") {
         if !press(h, &step) {
             continue;
         }
-        press(h, "Fill in");
-        found.scan(h, m, &format!("{at}, {step}, Fill in"));
-        if press(h, "Evidence for it") {
-            found.scan(h, m, &format!("{at}, {step}, Evidence for it"));
-            press(h, "Fill in");
-        }
+        found.scan(h, m, &format!("{at}, {step}"));
     }
 }
 
@@ -123,7 +119,14 @@ fn walk(r: &Recording) -> Found {
     // Each function: its steps, and the views of its side of the subject.
     for f in functions(r) {
         let name = &f.function;
+        // ATL-55.4: the steps beside their evidence, so each step's evidence is scanned with it.
         let mut h = window(r, vec![Tab::Steps], Some(f.clone()));
+        h.state_mut().dock.main_surface_mut().split_right(
+            egui_dock::NodeIndex::root(),
+            0.6,
+            vec![Tab::Evidence],
+        );
+        h.run_steps(4);
         found.scan(&h, &m, &format!("{name}: Steps"));
         steps(&mut h, &m, &mut found, &format!("{name}: Steps"));
         for tab in [

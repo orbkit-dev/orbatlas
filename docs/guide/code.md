@@ -55,6 +55,8 @@ done with that kind of token, each item with what it would do in small type:
 - an internal function's own name: Name… and its Takes;
 - a **local**: Rename or retype…, Name this value only (where the local merges several values),
   Split… and Split here ([Split a local](#split-a-local)), Show every use, Copy;
+- an **argument of the function you are naming**: Accept its step's proposal, **Go to its step**
+  (F2), Show every use, Copy: its name and type are set in one place, [its step](steps.md);
 - a **global**: Name…, a **Take** for each name proposed for it ([Globals](globals.md)), Copy;
 - every token: **Copy line**, **Copy function**.
 

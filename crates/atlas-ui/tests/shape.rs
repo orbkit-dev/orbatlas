@@ -1,6 +1,6 @@
 //! ATL-6: what atlas-api gained of the session's edits, over atlas-fake's recording of atlas-app
 //! over tiny.c (recordings/tiny.json), by accessibility label: a parameter's suggestion taken by
-//! its rank and a flow's name taken, in the parameter step's Fill in; a field added, a structure
+//! its rank and a flow's name taken, from the parameter step's card (ATL-55.4); a field added, a structure
 //! made opaque and an argument bound to a named structure, in the layouts view. Every check is
 //! paired with a control.
 
@@ -64,7 +64,7 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
     h.state().atlas.revision().0
 }
 
-/// The steps of `function` alone in the window, step `label`'s Fill in shown.
+/// The steps of `function` alone in the window, step `label`'s card shown.
 fn step_of(r: Recording, function: FunctionId, label: &str) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r)));
     app.dock = egui_dock::DockState::new(vec![Tab::Steps]);
@@ -72,7 +72,6 @@ fn step_of(r: Recording, function: FunctionId, label: &str) -> Harness<'static, 
     let mut h = harness_sized(app, TALL);
     h.run_steps(2);
     click(&mut h, &format!("step {label}"));
-    button(&mut h, "Fill in");
     h
 }
 
@@ -118,12 +117,15 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
         }
     }
     let mut h = step_of(r, takes_path(), "argument 1");
-    assert!(has(&h, "suggested, best first"));
+    assert!(has(&h, "proposed: const char *path"));
     // Control: nothing names the parameter yet, and no flow proposes one here.
     assert!(param_name(&h, &takes_path(), 3).is_empty());
-    assert!(!has_button(&h, "Take the flow's path"));
+    assert!(!has(
+        &h,
+        "where the argument goes, written out as its source"
+    ));
     let before = revision(&h);
-    button(&mut h, "Take path · const char *");
+    button(&mut h, "Accept const char *path");
     assert_eq!(revision(&h), before + 1, "the command was not applied");
     assert_eq!(param_name(&h, &takes_path(), 3), vec!["path".to_string()]);
     // ATL-55.3: the confirmation strip says it, plain: an argument counted from 1.
@@ -137,10 +139,9 @@ fn a_suggestion_is_taken_by_its_rank_and_names_the_parameter() {
 /// with, so the warning says what it is about (as sceKernelStat's sb and ub).
 #[test]
 fn a_conflicting_suggestion_names_the_other() {
-    // Control: tiny's one suggestion conflicts with nothing.
+    // Control: tiny's one suggestion conflicts with nothing: one proposal, nothing to pick.
     let h = step_of(tiny(), takes_path(), "argument 1");
-    assert!(has_button(&h, "Take path · const char *"));
-    assert!(!has(&h, "another names it otherwise: other"));
+    assert!(!h.query_all_by_label_contains("pick ").any(|_| true));
     let mut r = tiny();
     for (at, fill) in &mut r.function_views.fill_ins {
         let Ok(fill) = fill else { continue };
@@ -155,10 +156,16 @@ fn a_conflicting_suggestion_names_the_other() {
             }
         }
     }
-    let h = step_of(r, takes_path(), "argument 1");
-    assert!(has_button(&h, "Take other"));
-    assert!(has(&h, "another names it otherwise: other"));
-    assert!(has(&h, "another names it otherwise: path"));
+    // ATL-55.4 (board StepVariants): both shown, the first recommended, one picked.
+    let mut h = step_of(r, takes_path(), "argument 1");
+    assert!(has(&h, "pick const char *path") && has(&h, "pick other"));
+    assert!(has(&h, "recommended"));
+    assert!(has_button(&h, "Accept const char *path"));
+    click(&mut h, "pick other");
+    assert!(
+        has_button(&h, "Accept other"),
+        "the pick is not the button's"
+    );
 }
 
 /// ATL-37: sceTinyPassesSecond is not named, so its arg 1's Fill in offers no Take a refusal
@@ -167,7 +174,7 @@ fn a_conflicting_suggestion_names_the_other() {
 #[test]
 fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
     let h = step_of(tiny(), passes_second(), "argument 2");
-    assert!(!has_button(&h, "Take the flow's path"));
+    assert!(!has_button(&h, "Accept path"));
     assert!(has(
         &h,
         "nothing to take: name the function first: every other choice hangs on its name"
@@ -182,22 +189,30 @@ fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
         }
     }
     let mut h = step_of(r, passes_second(), "argument 2");
-    assert!(has_button(&h, "Take the flow's path"));
+    assert!(has(
+        &h,
+        "where the argument goes, written out as its source"
+    ));
     let before = revision(&h);
-    button(&mut h, "Take the flow's path");
+    button(&mut h, "Accept path");
     // The function is not named: every other choice waits for its name.
     assert_eq!(
         revision(&h),
         before,
         "a refused command changed the revision"
     );
-    assert!(has(
-        &h,
-        "name the function first: every other choice hangs on its name"
-    ));
+    assert!(h
+        .query_all_by_label_contains(
+            "refused: name the function first: every other choice hangs on its name"
+        )
+        .next()
+        .is_some());
     // Control: the step of a parameter no flow names offers no flow's name.
     let h = step_of(tiny(), takes_path(), "argument 1");
-    assert!(!has_button(&h, "Take the flow's path"));
+    assert!(!has(
+        &h,
+        "where the argument goes, written out as its source"
+    ));
 }
 
 /// The layouts view alone in the window, layout `row` chosen.

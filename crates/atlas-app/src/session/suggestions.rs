@@ -530,6 +530,16 @@ impl Session {
     /// none (ps4-abi doc-5 §3.2, ABI-70): the generator's own code over this session's names, with the
     /// inputs named as `ps4-abi generate` names them.
     pub fn header_block(&self, nid: &str) -> Result<Vec<String>, String> {
+        self.header_block_by(nid, self.docs.as_ref().ok())
+    }
+
+    /// As [`Self::header_block`], FreeBSD's descriptions read from `docs`: the preview's, which the
+    /// header it generates is written with (ATL-55.4).
+    pub fn header_block_by(
+        &self,
+        nid: &str,
+        docs: Option<&atlas_external::freebsd_doc::Docs>,
+    ) -> Result<Vec<String>, String> {
         let library = self.library();
         let names_dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
         let measured_dir = self
@@ -549,7 +559,7 @@ impl Session {
             &known,
             &atlas_generate::generate::names_input(names_dir, library),
             &atlas_generate::generate::input_path(measured_dir, &format!("{library}.json")),
-            self.docs.as_ref().ok(),
+            docs,
         )
     }
 
@@ -566,6 +576,17 @@ impl Session {
         &self,
         names_doc: &Map<String, Value>,
         nid: &str,
+    ) -> Result<String, String> {
+        self.manual_page_by(names_doc, nid, self.docs.as_ref().ok())
+    }
+
+    /// As [`Self::manual_page_with`], FreeBSD's pages read from `docs`: the preview's, which the
+    /// manual pages it generates are written with (ATL-55.4).
+    pub fn manual_page_by(
+        &self,
+        names_doc: &Map<String, Value>,
+        nid: &str,
+        docs: Option<&atlas_external::freebsd_doc::Docs>,
     ) -> Result<String, String> {
         let library = self.library();
         let names_dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
@@ -590,7 +611,7 @@ impl Session {
             known: &self.lib.known,
             names_path: &names_path,
             measured_path: &measured_path,
-            docs: self.docs.as_ref().ok(),
+            docs,
         };
         atlas_generate::manuals::page(&lib, nid)
     }

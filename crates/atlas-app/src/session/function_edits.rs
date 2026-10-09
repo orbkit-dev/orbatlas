@@ -103,6 +103,21 @@ impl Session {
         Ok(())
     }
 
+    /// The current library's edits whole and its revision: what [`Self::back_to`] puts back after
+    /// an edit tried (ATL-55.4).
+    pub(crate) fn trial_point(&self) -> (Edits, u64) {
+        (self.edits(), self.lib.revision)
+    }
+
+    /// The current library as [`Self::trial_point`] found it, its revision too: nothing of the
+    /// trial is kept, saved or counted as unsaved, and what was read at that revision stays
+    /// valid. Refused where another library is current.
+    pub(crate) fn back_to(&mut self, (edits, revision): (Edits, u64)) -> Result<(), String> {
+        self.restore_edits(edits)?;
+        self.lib.revision = revision;
+        Ok(())
+    }
+
     pub(crate) fn restore(&mut self, (names, revision, dirty): (Map<String, Value>, u64, bool)) {
         self.lib.names = names;
         self.lib.revision = revision;

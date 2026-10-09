@@ -127,6 +127,36 @@ fn button(h: &mut H, label: &str) {
     h.run_steps(4);
 }
 
+/// A button of the steps, scrolled into view first, as a person scrolls to it.
+fn steps_button(h: &mut H, label: &str) {
+    let mut reached = false;
+    for _ in 0..80 {
+        let shown = support::visible_of(h, Tab::Steps);
+        let Some(at) = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .next()
+            .map(|n| n.rect())
+        else {
+            break;
+        };
+        if shown.contains_rect(at) {
+            reached = true;
+            break;
+        }
+        let up = at.top() < shown.top();
+        h.hover_at(shown.center());
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, if up { 40.0 } else { -40.0 }),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    assert!(reached, "{label:?} is not reached in the steps");
+    button(h, label);
+}
+
 /// A menu's item by its title, its key's words beside it or not.
 fn item(h: &mut H, title: &str) {
     h.query_all_by_label_contains(title)
@@ -253,18 +283,51 @@ fn s_steps_take() -> H {
     h
 }
 
-fn s_steps_fill_in() -> H {
-    let mut h = s_steps_take();
-    button(&mut h, "step name");
-    button(&mut h, "Fill in");
-    scroll(&mut h, Tab::Steps, 600.0);
-    let steps = h
-        .state()
-        .tab_rect(Tab::Steps)
-        .expect("the steps are in the layout");
+/// Board NoMeasurement: sceTinyTakesMode's argument count, which nothing can still measure.
+fn s_steps_no_measurement() -> H {
+    let mut h = window(tiny(), Some(named("sceTinyTakesMode")));
+    show(&mut h, Tab::Steps);
     assert!(
-        steps.contains_rect(h.get_by_label("change name").rect()),
-        "Fill in is not drawn"
+        h.query_all_by_label("Park it").next().is_some(),
+        "the ways on are not drawn"
+    );
+    h
+}
+
+/// Board Refused: a name typed that does not hash to the NID, refused in the card.
+fn s_steps_refused() -> H {
+    let mut h = s_steps_take();
+    let steps = h.state().tab_rect(Tab::Steps).expect("the steps");
+    let field = h
+        .query_all_by_role_and_label(Role::TextInput, "name")
+        .find(|n| steps.contains_rect(n.rect()))
+        .expect("the card's name")
+        .rect()
+        .center();
+    support::press_at(&mut h, field);
+    h.event(egui::Event::Text("sceTinyPassesSecondWrong".into()));
+    h.run_steps(4);
+    steps_button(&mut h, "Set the name");
+    support::into_view_of(&mut h, Tab::Steps, "Nothing was saved.");
+    assert!(
+        h.query_all_by_label("Nothing was saved.").next().is_some(),
+        "the refusal is not in the card"
+    );
+    h
+}
+
+/// Board StepVariants: the argument count parked and the rest skipped, ready blocked by it.
+fn s_steps_not_ready() -> H {
+    let mut h = s_steps_no_measurement();
+    steps_button(&mut h, "Park it");
+    for _ in 0..4 {
+        steps_button(&mut h, "Skip for now");
+    }
+    assert!(
+        h.query_all_by_label(&atlas_ui::blocks::step_card::label("Not ready yet"))
+            .next()
+            .is_some(),
+        "ready is not blocked"
     );
     h
 }
@@ -495,7 +558,7 @@ fn s_name_it() -> H {
 
 fn s_quit() -> H {
     let mut h = s_steps_take();
-    button(&mut h, "step name: Take sceTinyPassesSecond");
+    button(&mut h, "Accept sceTinyPassesSecond");
     button(&mut h, "File");
     item(&mut h, "Quit");
     h
@@ -544,7 +607,9 @@ const SHOTS: &[(&str, Make)] = &[
     ("store-add-firmware", s_store_add_firmware),
     ("measure", s_measure),
     ("steps-take", s_steps_take),
-    ("steps-fill-in", s_steps_fill_in),
+    ("steps-no-measurement", s_steps_no_measurement),
+    ("steps-refused", s_steps_refused),
+    ("steps-not-ready", s_steps_not_ready),
     ("evidence", s_evidence),
     ("code-summary", s_code_summary),
     ("code-listing", s_code_listing),

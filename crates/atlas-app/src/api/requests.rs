@@ -291,6 +291,7 @@ impl App {
             | Edit::TakeSuggestion { .. }
             | Edit::AcceptFlow { .. } => self.function_requests(edit),
             Edit::Doc { .. }
+            | Edit::ReturnsDoc { .. }
             | Edit::Error { .. }
             | Edit::FreebsdPage { .. }
             | Edit::Carry { .. }
@@ -469,6 +470,23 @@ impl App {
                     lib,
                     nid,
                     target: Target::Doc { param: *param },
+                    text: text.clone(),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "text",
+                }]
+            }
+            Edit::ReturnsDoc {
+                function,
+                text,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::ReturnsDoc,
                     text: text.clone(),
                     source: source.clone(),
                     also: also.clone(),

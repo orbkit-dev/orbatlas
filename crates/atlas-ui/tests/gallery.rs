@@ -128,6 +128,74 @@ fn every_atom_is_found_by_its_words() {
                 "Split at +12 first",
             ][..],
         ),
+        // ATL-55.4: each state of the step card, the list and the result, by their words.
+        (
+            "step-card",
+            &[
+                "next step: What is argument 1?",
+                "proposed: const char *path",
+                "FreeBSD",
+                "- int32_t sceTinyTakesPath();",
+                "+ int32_t sceTinyTakesPath(const char *path);",
+                "Accept const char *path",
+                "Skip for now",
+            ][..],
+        ),
+        (
+            "step-card-no-proposal",
+            &[
+                "required here",
+                "needs a name and a source",
+                "Set argument 2",
+            ][..],
+        ),
+        (
+            "step-card-disagree",
+            &["pick const char *path", "pick char *path", "recommended"][..],
+        ),
+        (
+            "step-card-skipped",
+            &[
+                "next step: Not ready yet",
+                "Go to argument 2",
+                "Leave it for later",
+            ][..],
+        ),
+        (
+            "step-card-no-measurement",
+            &[
+                "Measure it on the console",
+                "Park and open the next function",
+                "Settle as 1 argument",
+            ][..],
+        ),
+        (
+            "step-card-refused",
+            &[
+                "What you typed stays in the field.",
+                "The result is unchanged.",
+                "Nothing was saved.",
+                "Use 2",
+            ][..],
+        ),
+        (
+            "step-card-unnamed",
+            &[
+                "Accept sceTinyTakesMode",
+                "Not this one: it hashes to a different code.",
+            ][..],
+        ),
+        (
+            "step-list",
+            &["All steps", "step argument 2", "step ready"][..],
+        ),
+        (
+            "result-panel",
+            &[
+                "result: libSceTiny.h, exactly what orbsdk gets",
+                "✓ Matches everything you entered",
+            ][..],
+        ),
     ];
     for (name, labels) in found {
         let h = harness_of(name);
@@ -280,6 +348,203 @@ fn a_row_not_to_be_chosen_says_why_and_is_not_clicked() {
     h.get_by_label("Follow it").click();
     h.run_steps(2);
     assert_eq!(h.state(), &vec!["Follow it"]);
+}
+
+// ---- ATL-55.4: the step card's behaviour, from hand-written view models.
+
+use atlas_ui::atoms::Mark;
+use atlas_ui::blocks::step_card::{
+    Choice, Input, Preview, Primary, Proposal, Refusal as CardRefusal, Way,
+};
+use atlas_ui::blocks::{StepCard, StepCardAction};
+use atlas_ui::theme::SourceKind;
+
+/// Which state of a card is drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Card {
+    Proposed,
+    NoProposal,
+    Disagree,
+    NoMeasurement,
+    Refused,
+}
+
+/// A card in `state`, and what it returned, every frame.
+fn card(state: Card) -> Harness<'static, (Card, Vec<StepCardAction>)> {
+    let mut fresh = true;
+    let mut h = Harness::builder().with_size((600.0, 900.0)).build_ui_state(
+        move |ui, (state, did): &mut (Card, Vec<StepCardAction>)| {
+            if std::mem::take(&mut fresh) {
+                prepare(ui.ctx());
+                return;
+            }
+            let lines = [
+                (Mark::Removed, "int32_t f();"),
+                (Mark::Added, "int32_t f(int a);"),
+            ];
+            let choices = [
+                Choice {
+                    value: "const char *path",
+                    kind: SourceKind::Freebsd,
+                    text: "the manual page",
+                    recommended: true,
+                },
+                Choice {
+                    value: "char *path",
+                    kind: SourceKind::Freebsd,
+                    text: "the kernel's table",
+                    recommended: false,
+                },
+            ];
+            let inputs = [Input {
+                label: "count",
+                value: "1",
+                refusal: (*state == Card::Refused).then_some("1 cannot be right"),
+            }];
+            let ways = [Way {
+                title: "Park it",
+                kind: None,
+                text: "skips it for now",
+                button: "Park it",
+                enabled: true,
+            }];
+            let mut c = StepCard::new(
+                "Next step 3 of 8",
+                "How many arguments does it take?",
+                "why",
+            )
+            .preview(Some(Preview {
+                title: "After this step, libSceTiny.h gets",
+                lines: &lines,
+                note: None,
+            }))
+            .inputs("or type your own", &inputs)
+            .secondary(Some("Skip for now"));
+            c = match *state {
+                Card::Proposed => c.proposal(Proposal::One("2")).primary(Primary {
+                    label: "Accept 2",
+                    why_not: None,
+                }),
+                Card::NoProposal => {
+                    c.proposal(Proposal::None("nothing proposes one"))
+                        .primary(Primary {
+                            label: "Settle the count",
+                            why_not: Some("needs a source"),
+                        })
+                }
+                Card::Disagree => c.proposal(Proposal::Pick(&choices, 0)).primary(Primary {
+                    label: "Accept const char *path",
+                    why_not: None,
+                }),
+                Card::NoMeasurement => c.ways(&ways).primary(Primary {
+                    label: "Settle as 1 argument",
+                    why_not: None,
+                }),
+                Card::Refused => c.refusal(Some(CardRefusal {
+                    title: "Edit not applied",
+                    why: "1 cannot be right: the code reads 2",
+                    said: &["What you typed stays in the field."],
+                    fixes: &["Use 2", "Clear what I typed"],
+                })),
+            };
+            did.extend(c.show(ui, Id::new("test.card")));
+        },
+        (state, Vec::new()),
+    );
+    h.run_steps(2);
+    h
+}
+
+/// The proposal is accepted by the primary button and by Enter where no field has focus; Skip
+/// returns the secondary. The control: a frame with nothing pressed returns nothing.
+#[test]
+fn a_card_s_proposal_is_accepted_by_its_button_and_by_enter() {
+    let mut h = card(Card::Proposed);
+    h.run_steps(2);
+    assert!(h.state().1.is_empty(), "a card did something by itself");
+    h.get_by_role_and_label(Role::Button, "Accept 2").click();
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Accept]);
+    h.state_mut().1.clear();
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Accept]);
+    h.state_mut().1.clear();
+    h.get_by_role_and_label(Role::Button, "Skip for now")
+        .click();
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Secondary]);
+}
+
+/// Nothing proposed (board StepVariants): the box says so, the button cannot be pressed and says
+/// why, Enter accepts nothing. The control is the proposed card, whose Enter accepts.
+#[test]
+fn with_nothing_proposed_the_button_says_why_and_enter_accepts_nothing() {
+    let mut h = card(Card::NoProposal);
+    assert!(has(&h, "needs a source"));
+    assert!(h
+        .query_all_by_label_contains("No proposal. nothing proposes one")
+        .next()
+        .is_some());
+    h.get_by_role_and_label(Role::Button, "Settle the count")
+        .click();
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().1.is_empty(), "{:?}", h.state().1);
+}
+
+/// Two sources disagree: each is a pick, the recommended one first; a pick returns its index.
+#[test]
+fn two_sources_are_picked_from() {
+    let mut h = card(Card::Disagree);
+    assert!(has(&h, "recommended"));
+    h.get_by_label("pick char *path").click();
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Pick(1)]);
+}
+
+/// The tool cannot finish the step (board NoMeasurement): a way on returns its index, and the
+/// person's own count is typed and settled. The control: the proposed card offers no way.
+#[test]
+fn a_step_the_tool_cannot_finish_offers_ways_on() {
+    let mut h = card(Card::NoMeasurement);
+    h.get_by_role_and_label(Role::Button, "Park it").click();
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Way(0)]);
+    h.state_mut().1.clear();
+    h.get_by_role_and_label(Role::TextInput, "count").focus();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, "count")
+        .type_text("2");
+    h.run_steps(2);
+    assert_eq!(
+        h.state().1.last(),
+        Some(&StepCardAction::Typed(0, "12".into()))
+    );
+    assert!(!has(&card(Card::Proposed), "Park it"));
+}
+
+/// A refused edit (board Refused): the refusal sits in the card under the field, says what holds,
+/// and its fixes return their index; the typed value is the field's. The control: the proposed
+/// card draws no refusal.
+#[test]
+fn a_refused_card_says_what_holds_and_offers_its_fixes() {
+    let mut h = card(Card::Refused);
+    assert!(has(&h, "What you typed stays in the field."));
+    let field = h.get_by_role_and_label(Role::TextInput, "count").rect();
+    let why = h.get_by_label("1 cannot be right").rect();
+    assert!(
+        why.top() >= field.bottom(),
+        "the refusal is not under its field"
+    );
+    h.get_by_role_and_label(Role::Button, "Clear what I typed")
+        .click();
+    h.run_steps(2);
+    assert_eq!(h.state().1, vec![StepCardAction::Fix(1)]);
+    assert!(!has(
+        &card(Card::Proposed),
+        "What you typed stays in the field."
+    ));
 }
 
 // ---- what the redesign's modules may name.

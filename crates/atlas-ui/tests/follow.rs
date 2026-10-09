@@ -200,11 +200,15 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
         .click();
     s.h.run_steps(1);
     s.quiet();
-    s.button("Fill in");
+    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, "text")
+        .click();
+    s.h.run_steps(1);
+    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, "text")
+        .type_text(atlas_fake::typed::DOC);
+    // Control: before change, no form is drawn.
+    assert!(!has(&s.h, "How do you know?"), "a form before change");
     s.quiet();
-    s.button("change doc");
-    // Control: the form is Loading the frame after it opens.
-    assert!(has(&s.h, "Loading…"), "the form answered at once");
+    s.button("change");
     s.quiet();
     assert!(has(&s.h, "How do you know?"));
     assert!(

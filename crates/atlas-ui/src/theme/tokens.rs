@@ -329,6 +329,17 @@ impl Tokens {
         FontId::new(size, super::bold())
     }
 
+    /// The bold face where `ctx` has it bound, else the regular one: fonts installed in a frame
+    /// are bound from the next (ATL-55.4: a block drawn in the app's first frame).
+    pub fn bold_in(&self, ctx: &egui::Context, size: f32) -> FontId {
+        let bound = ctx.fonts(|f| f.definitions().families.contains_key(&super::bold()));
+        if bound {
+            self.bold(size)
+        } else {
+            self.font(size)
+        }
+    }
+
     /// A tone's colour: the words' and the border's alike, but for [`Tone::Neutral`]'s border.
     pub fn tone(&self, tone: Tone) -> Color32 {
         let c = &self.colour;
