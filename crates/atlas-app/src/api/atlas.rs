@@ -824,74 +824,15 @@ impl Atlas for App {
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
-        self.at(command.against)?;
-        match &command.edit {
-            Edit::Undo => {
-                let (edits, message, _) = self.history.undo(command.against)?;
-                self.restore(edits)?;
-                return self.applied(message);
-            }
-            Edit::Redo => {
-                let (edits, message, _) = self.history.redo(command.against)?;
-                self.restore(edits)?;
-                return self.applied(message);
-            }
-            Edit::Save { confirmed } => {
-                let paths: Vec<PathBuf> = confirmed.iter().map(PathBuf::from).collect();
-                let saved = {
-                    let mut held = self.held.borrow_mut();
-                    let wb = held
-                        .workbench
-                        .as_mut()
-                        .ok_or_else(|| refused("no library is open: nothing to save"))?;
-                    let mut saved = wb.save(&paths);
-                    let mut preview = self.preview.borrow_mut();
-                    if let Some(note) = held.write_transposition(&mut preview.transpositions) {
-                        saved.message = format!("{} · {note}", saved.message);
-                    }
-                    saved
-                };
-                if !saved.changed_on_disk.is_empty() {
-                    // The files refused: what a front end offers to overwrite.
-                    return Err(refused(saved.message));
-                }
-                self.history.saved();
-                return self.applied(saved.message);
-            }
-            Edit::Discard => {
-                let discarded = {
-                    let mut held = self.held.borrow_mut();
-                    let wb = held
-                        .workbench
-                        .as_mut()
-                        .ok_or_else(|| refused("no library is open: nothing to discard"))?;
-                    wb.discard().map_err(refused)
-                }?;
-                self.history.discarded();
-                return self.applied(discarded.message);
-            }
-            _ => {}
-        }
-        let reqs = self.requests(&command.edit)?;
-        let library = match reqs.first() {
-            Some(r) => r.library().to_string(),
-            None => return Err(refused("an edit of nothing")),
-        };
-        let before = self.edits_of(&library)?;
-        let mut messages = Vec::new();
-        for r in &reqs {
-            match self.run(r) {
-                Ok(m) => messages.push(m),
-                Err(refused) => {
-                    self.restore(before)?;
-                    return Err(refused);
-                }
-            }
-        }
-        let after = self.edits_of(&library)?;
-        let message = messages.join(" · ");
-        self.history.edited(before, after, message.clone());
-        self.applied(message)
+        let applied = self.apply(command)?;
+        // ATL-56.1: the library's check at the new revision, made once for it now, with the
+        // edit, so the results asked next say whether it is written and stay as cheap as before
+        // (the Manual view asks the same check at every revision).
+        let library = self.library.clone();
+        self.with_preview(|p, g| {
+            p.verdict(g, &library);
+        })?;
+        Ok(applied)
     }
 
     fn result(
@@ -971,6 +912,80 @@ impl Atlas for App {
             }
             jobs::Staged::Review(_) => {}
         }
+        self.applied(message)
+    }
+}
+
+impl App {
+    /// [`Atlas::command`]'s edit applied.
+    fn apply(&mut self, command: Command) -> Result<Applied, Refusal> {
+        self.at(command.against)?;
+        match &command.edit {
+            Edit::Undo => {
+                let (edits, message, _) = self.history.undo(command.against)?;
+                self.restore(edits)?;
+                return self.applied(message);
+            }
+            Edit::Redo => {
+                let (edits, message, _) = self.history.redo(command.against)?;
+                self.restore(edits)?;
+                return self.applied(message);
+            }
+            Edit::Save { confirmed } => {
+                let paths: Vec<PathBuf> = confirmed.iter().map(PathBuf::from).collect();
+                let saved = {
+                    let mut held = self.held.borrow_mut();
+                    let wb = held
+                        .workbench
+                        .as_mut()
+                        .ok_or_else(|| refused("no library is open: nothing to save"))?;
+                    let mut saved = wb.save(&paths);
+                    let mut preview = self.preview.borrow_mut();
+                    if let Some(note) = held.write_transposition(&mut preview.transpositions) {
+                        saved.message = format!("{} · {note}", saved.message);
+                    }
+                    saved
+                };
+                if !saved.changed_on_disk.is_empty() {
+                    // The files refused: what a front end offers to overwrite.
+                    return Err(refused(saved.message));
+                }
+                self.history.saved();
+                return self.applied(saved.message);
+            }
+            Edit::Discard => {
+                let discarded = {
+                    let mut held = self.held.borrow_mut();
+                    let wb = held
+                        .workbench
+                        .as_mut()
+                        .ok_or_else(|| refused("no library is open: nothing to discard"))?;
+                    wb.discard().map_err(refused)
+                }?;
+                self.history.discarded();
+                return self.applied(discarded.message);
+            }
+            _ => {}
+        }
+        let reqs = self.requests(&command.edit)?;
+        let library = match reqs.first() {
+            Some(r) => r.library().to_string(),
+            None => return Err(refused("an edit of nothing")),
+        };
+        let before = self.edits_of(&library)?;
+        let mut messages = Vec::new();
+        for r in &reqs {
+            match self.run(r) {
+                Ok(m) => messages.push(m),
+                Err(refused) => {
+                    self.restore(before)?;
+                    return Err(refused);
+                }
+            }
+        }
+        let after = self.edits_of(&library)?;
+        let message = messages.join(" · ");
+        self.history.edited(before, after, message.clone());
         self.applied(message)
     }
 }

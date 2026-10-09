@@ -1177,12 +1177,30 @@ pub fn library_pages(
 /// or pinned, and what check refuses of a carry. One answer for the whole library, so it is asked
 /// once for it, however many of its pages are written (ATL-56.1).
 pub fn library_refusal(p: &Pages, r: &Read) -> Result<(), Refused> {
+    headers_refusal(p, r)?;
+    pages_refusal(p, r)
+}
+
+/// Why `atlas-cli generate` writes no header of the library, as it refuses it (its names against
+/// its measurement among them): the first part of [`library_refusal`], and what a function's
+/// result says of its header block (ATL-56.1).
+pub fn headers_refusal(p: &Pages, r: &Read) -> Result<(), Refused> {
+    headers_refusal_over(p, r, None)
+}
+
+/// As [`headers_refusal`], over `read`, what the check reads of `r`'s measurement, read once
+/// ([`crate::generate::contradictions_over`]).
+pub fn headers_refusal_over(
+    p: &Pages,
+    r: &Read,
+    read: Option<&atlas_choices::scopes::Versions>,
+) -> Result<(), Refused> {
     let Pages {
         names,
         external,
         docs,
         headers,
-        declared,
+        ..
     } = *p;
     // The same refusals as the headers', from the names `r` read (ATL-56.1: not read again).
     // Only the refusals are wanted: no stamp is read for headers nobody keeps.
@@ -1193,14 +1211,21 @@ pub fn library_refusal(p: &Pages, r: &Read) -> Result<(), Refused> {
         headers,
         stamp: &crate::generate::NO_STAMP,
     };
-    crate::generate::generate_named(
+    crate::generate::generate_named_over(
         &mut BTreeMap::new(),
         &tree,
         &r.m.library,
         &r.m.measured,
         &r.m.shown,
         &r.n,
-    )?;
+        read,
+    )
+}
+
+/// What the pages refuse beyond the headers' refusals: a `see_also` naming nothing declared or
+/// pinned, and what check refuses of a carry. The second part of [`library_refusal`].
+pub fn pages_refusal(p: &Pages, r: &Read) -> Result<(), Refused> {
+    let Pages { docs, declared, .. } = *p;
     let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
     // ps4-abi decision-40: what check refuses of a carry, the manual pages refuse too.
     if atlas_choices::carry::has_carry(&r.n.names_doc) {

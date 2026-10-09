@@ -2854,8 +2854,12 @@ fn libkernel_s_after_previews_are_the_results_their_edits_make() {
                 )
             });
             let after = app.result(app.revision(), &f).expect("a result after");
+            // ATL-56.1: the trial says what the check says now, and is checked when applied.
+            let mut tried = preview.after.clone();
+            assert!(tried.written.when_applied);
+            tried.written = after.written.clone();
             assert_eq!(
-                preview.after, after,
+                tried, after,
                 "{}: the preview is not the result",
                 f.function
             );

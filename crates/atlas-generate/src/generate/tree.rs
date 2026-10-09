@@ -436,6 +436,20 @@ pub fn generate_named(
     shown_measured: &str,
     named: &Named,
 ) -> Result<(), Refused> {
+    generate_named_over(out, tree, library, measured, shown_measured, named, None)
+}
+
+/// As [`generate_named`], its names held to its measurement over `read`, what the check reads of
+/// `measured` read once ([`contradictions_over`]).
+pub fn generate_named_over(
+    out: &mut BTreeMap<String, String>,
+    tree: &Tree,
+    library: &str,
+    measured: &Value,
+    shown_measured: &str,
+    named: &Named,
+    read: Option<&atlas_choices::scopes::Versions>,
+) -> Result<(), Refused> {
     let Tree {
         names: names_dir,
         external,
@@ -461,7 +475,7 @@ pub fn generate_named(
         headers,
         stamp,
     };
-    let checked = contradictions(&h)?;
+    let checked = contradictions_over(&h, read)?;
     let (header, alone) = header_and_alone(&h, &checked)?;
     if *has_names || alone > 0 {
         out.insert(format!("{library}.h"), header);

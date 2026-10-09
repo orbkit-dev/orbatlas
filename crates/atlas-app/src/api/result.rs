@@ -5,7 +5,7 @@
 //! [`crate::preview::Preview::page_alone`], ATL-56.1), and [`crate::Session::carried`]; the trial
 //! being the command's own requests run and the session put back as it was, its revision with it.
 
-use atlas_api::{DiffLine, Edit, EditPreview, FunctionId, FunctionResult, Refusal};
+use atlas_api::{DiffLine, Edit, EditPreview, FunctionId, FunctionResult, Refusal, Written};
 
 use super::{refused, App};
 
@@ -15,12 +15,13 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 /// `f`'s result over `session` as it is now, its header block and manual page as the preview
-/// generates them (`block`, `page`).
+/// generates them (`block`, `page`), and whether its library is written (`written`).
 pub fn of(
     f: &FunctionId,
     session: &crate::Session,
     block: Result<Vec<String>, String>,
     page: Result<String, String>,
+    written: Written,
 ) -> FunctionResult {
     let nid = f.function.as_str();
     let (header, none) = match block {
@@ -45,6 +46,16 @@ pub fn of(
         manual,
         manual_none,
         in_header,
+        written,
+    }
+}
+
+/// What the library's check at a revision says of what is written ([`crate::preview::Verdict`]).
+fn written(v: crate::preview::Verdict) -> Written {
+    Written {
+        header: v.headers.err(),
+        manual: v.pages.err(),
+        when_applied: false,
     }
 }
 
@@ -62,14 +73,29 @@ fn manual_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
 }
 
 impl App {
-    /// `f`'s result now.
+    /// `f`'s result now, its library checked at this revision (once for it, ATL-56.1).
     pub(crate) fn result_of(&self, f: &FunctionId) -> Result<FunctionResult, Refusal> {
+        self.result_with(f, None)
+    }
+
+    /// `f`'s result, its library's check at this revision, or `tried`: what the check said
+    /// before an edit tried, which is not checked again for it (it is when applied).
+    fn result_with(
+        &self,
+        f: &FunctionId,
+        tried: Option<Written>,
+    ) -> Result<FunctionResult, Refusal> {
         // The library current first: the preview reads the names of every library open.
         self.on_function(&f.library, &f.function, |_| Ok(()))?;
         let (lib, nid) = (f.library.as_str(), f.function.as_str());
-        let (block, page) =
-            self.with_preview(|p, g| (p.header_block(g, lib, nid), p.page_alone(g, lib, nid)))?;
-        self.on_function(lib, nid, |wb| Ok(of(f, &wb.session, block, page)))
+        let (block, page, now) = self.with_preview(|p, g| {
+            let now = match tried {
+                Some(t) => t,
+                None => written(p.verdict(g, lib)),
+            };
+            (p.header_block(g, lib, nid), p.page_alone(g, lib, nid), now)
+        })?;
+        self.on_function(lib, nid, |wb| Ok(of(f, &wb.session, block, page, now)))
     }
 
     /// `edit` tried: the command's requests run over the session, the result read, and the
@@ -101,7 +127,13 @@ impl App {
                 break;
             }
         }
-        let after = tried.and_then(|()| self.result_of(&f));
+        // The check is the revision's, made once for it: an edit tried says what it says now, and
+        // is checked when applied.
+        let now = Written {
+            when_applied: true,
+            ..before.written.clone()
+        };
+        let after = tried.and_then(|()| self.result_with(&f, Some(now)));
         self.on(&f.library, |wb| {
             wb.session.back_to(point).map_err(refused)?;
             wb.put_back(kept);

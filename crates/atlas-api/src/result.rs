@@ -71,6 +71,23 @@ pub struct FunctionResult {
     /// The declaration the header carries, and why it is not the names entry's as written where
     /// it is not (ATL-54's): what "Matches everything you entered" rests on.
     pub in_header: Option<InHeader>,
+    /// Whether the generator writes its library's header and pages now (rule 2): the lines above
+    /// are the function's, and a contradiction anywhere in its library's names stops the whole
+    /// library being written (ATL-56.1).
+    #[serde(default)]
+    pub written: Written,
+}
+
+/// Whether a function's lines are written now: its library's check, made once per revision.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Written {
+    /// Why no header of the library is written now, where none is.
+    pub header: Option<String>,
+    /// Why no page of the library is written now, where none is (wherever no header is).
+    pub manual: Option<String>,
+    /// For an edit tried (the after-preview): the check is not made for it; `header` and
+    /// `manual` say what it says now, and the edit is checked when applied.
+    pub when_applied: bool,
 }
 
 /// An edit tried and not applied (the after-preview, the redesign's rule 2): what the function's

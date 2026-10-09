@@ -239083,7 +239083,12 @@
           "none": "not declared from measurement alone: no arity ceiling (decision-14)",
           "manual": [],
           "manual_none": "not declared from measurement alone: no arity ceiling (decision-14)",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239197,6 +239202,11 @@
             "c": "int32_t sceTinyTakesPath(const char *path);",
             "cxx": null,
             "differs": null
+          },
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
           }
         }
       }
@@ -239217,7 +239227,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "pl1SObUN+Jg: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239237,7 +239252,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "VBbg0Nvry6I: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239354,6 +239374,11 @@
             "c": "int32_t sceTinyTakesMode();",
             "cxx": "int32_t sceTinyTakesMode(...);",
             "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+          },
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
           }
         }
       }
@@ -239374,7 +239399,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "-rgrC7sMLYM: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239394,7 +239424,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "PrU+N+Xx37k: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239414,7 +239449,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "0s75ZeJXMU0: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239434,7 +239474,12 @@
           "none": "not declared from measurement alone: no arity ceiling (decision-14)",
           "manual": [],
           "manual_none": "not declared from measurement alone: no arity ceiling (decision-14)",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239454,7 +239499,12 @@
           "none": "not declared from measurement alone: no arity ceiling (decision-14)",
           "manual": [],
           "manual_none": "not declared from measurement alone: no arity ceiling (decision-14)",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239474,7 +239524,12 @@
           "none": "not declared from measurement alone: no arity ceiling (decision-14)",
           "manual": [],
           "manual_none": "not declared from measurement alone: no arity ceiling (decision-14)",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239494,7 +239549,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "usD2xTR+XWw: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239514,7 +239574,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "a3MmBF4kTMI: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ],
@@ -239534,7 +239599,12 @@
           "none": "not declared: no names entry, and no known name",
           "manual": [],
           "manual_none": "daSK3+x2RDQ: not declared: no names entry, and no known name",
-          "in_header": null
+          "in_header": null,
+          "written": {
+            "header": null,
+            "manual": null,
+            "when_applied": false
+          }
         }
       }
     ]
@@ -240059,6 +240129,11 @@
               "c": " sceTinyPassesSecond();",
               "cxx": " sceTinyPassesSecond(...);",
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -240449,6 +240524,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -240930,6 +241010,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -241425,6 +241510,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -241905,6 +241995,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -242314,6 +242409,11 @@
               "c": " sceTinyCanary();",
               "cxx": " sceTinyCanary(...);",
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -242758,6 +242858,11 @@
               "c": " sceTinyPassesFunction();",
               "cxx": " sceTinyPassesFunction(...);",
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -243167,6 +243272,11 @@
               "c": " sceTinyDeviceSize();",
               "cxx": " sceTinyDeviceSize(...);",
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -243667,6 +243777,11 @@
               "c": "int sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -244182,6 +244297,11 @@
               "c": "int32_t sceTinyTakesPath(const char *atlas_from);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -244678,6 +244798,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -245207,6 +245332,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -245736,6 +245866,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -246260,6 +246395,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -246776,6 +246916,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -247295,6 +247440,11 @@
               "c": "int sceTinyTakesMode();",
               "cxx": "int sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -247854,6 +248004,11 @@
               "c": "int32_t sceTinyTakesMode(int32_t mode);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -248413,6 +248568,11 @@
               "c": "int32_t sceTinyTakesMode(int32_t mode);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -248979,6 +249139,11 @@
               "c": "int32_t sceTinyTakesMode(int32_t mode);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -249480,6 +249645,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -249979,6 +250149,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -250538,6 +250713,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -251097,6 +251277,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -251620,6 +251805,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -252135,6 +252325,11 @@
               "c": "int32_t sceTinyTakesMode();",
               "cxx": "int32_t sceTinyTakesMode(...);",
               "differs": "the header claims nothing of its arguments: waiting for exact arity: no integer ceiling; no float ceiling; no stack ceiling"
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -252337,6 +252532,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -252856,6 +253056,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -253047,6 +253252,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -253437,6 +253647,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -253571,6 +253786,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }
@@ -255539,6 +255759,11 @@
               "c": "int32_t sceTinyTakesPath(const char *path);",
               "cxx": null,
               "differs": null
+            },
+            "written": {
+              "header": null,
+              "manual": null,
+              "when_applied": true
             }
           }
         }

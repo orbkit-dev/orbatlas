@@ -86,7 +86,7 @@ struct Lib {
     manuals: Option<(u64, Result<Vec<Manual>, String>)>,
     /// Why none of its pages is written, or that they are ([`atlas_generate::manuals::library_refusal`]),
     /// by the signature of every function declared, as `manuals` (ATL-56.1).
-    refused: Option<(u64, Result<(), String>)>,
+    refused: Option<(u64, Verdict)>,
     part: Option<(u64, Result<Part, String>)>,
 }
 
@@ -124,6 +124,14 @@ impl Preview {
     }
 }
 
+/// What the generator refuses of one library now: its headers, and its pages (refused wherever
+/// its headers are).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub headers: Result<(), String>,
+    pub pages: Result<(), String>,
+}
+
 /// What the preview keeps between queries.
 #[derive(Default)]
 pub struct Preview {
@@ -146,6 +154,9 @@ pub struct Preview {
     /// Each library's measurement and ps4libdoc's names of its exports, read once: no names edit
     /// changes them, and a job that changes measured/ makes a new preview (ATL-56.1).
     measurements: BTreeMap<String, Result<atlas_generate::manuals::Measurement, String>>,
+    /// What the check reads of each library's measurement whatever the names say, read once
+    /// with it (ATL-38's, ATL-56.1): the check at every revision is made over it.
+    checks: BTreeMap<String, Arc<atlas_choices::scopes::Versions>>,
     /// Each library read again, in order: what a test counts.
     pub generated: Vec<String>,
     /// Each library whose refusal of its pages was asked again, in order (ATL-56.1): what a test
@@ -521,13 +532,56 @@ impl Preview {
         library: &str,
         declared: &BTreeMap<String, Declared>,
     ) -> Result<(), String> {
+        self.checked(g, library, declared).pages
+    }
+
+    /// What `atlas-cli generate` and `manuals` refuse of `library` now, its headers and its
+    /// pages: the check [`Preview::refusal`] keeps, made once per revision (ATL-56.1). What a
+    /// function's result says of whether what it shows is written.
+    pub fn verdict(&mut self, g: &Given, library: &str) -> Verdict {
+        match self.declared(g) {
+            Ok(declared) => self.checked(g, library, &declared),
+            Err(why) => Verdict {
+                headers: Ok(()),
+                pages: Err(why),
+            },
+        }
+    }
+
+    fn checked(
+        &mut self,
+        g: &Given,
+        library: &str,
+        declared: &BTreeMap<String, Declared>,
+    ) -> Verdict {
         let sig = signature(declared);
-        if let Some((s, r)) = &self.lib(g, library).refused {
+        if let Some((s, v)) = &self.lib(g, library).refused {
             if *s == sig {
-                return r.clone();
+                return v.clone();
             }
         }
-        let docs = self.docs(g)?;
+        let v = self.check(g, library, declared);
+        self.lib(g, library).refused = Some((sig, v.clone()));
+        self.refusals.push(library.to_string());
+        v
+    }
+
+    /// [`atlas_generate::manuals::library_refusal`] in its two parts: the headers' refusals, then
+    /// the pages' (a page is refused wherever its header is).
+    fn check(
+        &mut self,
+        g: &Given,
+        library: &str,
+        declared: &BTreeMap<String, Declared>,
+    ) -> Verdict {
+        let both = |why: String| Verdict {
+            headers: Err(why.clone()),
+            pages: Err(why),
+        };
+        let docs = match self.docs(g) {
+            Ok(d) => d,
+            Err(why) => return both(why),
+        };
         let pages = atlas_generate::manuals::Pages {
             names: g.names(),
             external: &g.paths.external,
@@ -535,11 +589,33 @@ impl Preview {
             headers: g.pinned.headers(),
             declared,
         };
-        let r = atlas_generate::manuals::library_refusal(&pages, self.read(g, library)?)
-            .map_err(|r| r.0);
-        self.lib(g, library).refused = Some((sig, r.clone()));
-        self.refusals.push(library.to_string());
-        r
+        let m = match self.read(g, library) {
+            Ok(r) => r.m.clone(),
+            Err(why) => return both(why),
+        };
+        let checks = self
+            .checks
+            .entry(library.to_string())
+            .or_insert_with(|| {
+                Arc::new(atlas_choices::scopes::Versions::of(
+                    Some(&m.measured),
+                    None,
+                    &[],
+                    &[],
+                ))
+            })
+            .clone();
+        let r = match self.read(g, library) {
+            Ok(r) => r,
+            Err(why) => return both(why),
+        };
+        match atlas_generate::manuals::headers_refusal_over(&pages, r, Some(&checks)) {
+            Err(why) => both(why.0),
+            Ok(()) => Verdict {
+                headers: Ok(()),
+                pages: atlas_generate::manuals::pages_refusal(&pages, r).map_err(|r| r.0),
+            },
+        }
     }
 
     /// `nid`'s manual page as [`atlas_generate::manuals::function_manual`] writes it, by the name

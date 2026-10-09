@@ -61,7 +61,32 @@ pub struct Checked(());
 /// The check every header of `h`'s library is refused by: its names against its measurement and
 /// the pinned headers (`names::check_all`), run once.
 pub fn contradictions(h: &Header) -> Result<Checked, Refused> {
-    let faults = names::check_all(h.names_doc, Some(h.measured), None, &[], h.headers);
+    contradictions_over(h, None)
+}
+
+/// As [`contradictions`], over `read`, what the check reads of `h`'s measurement whatever the
+/// names say, read once (`Versions::of` the measurement alone; ATL-38's, ATL-56.1): the same
+/// faults as `names::check_all`, without the measurement read again for every check.
+pub fn contradictions_over(
+    h: &Header,
+    read: Option<&atlas_choices::scopes::Versions>,
+) -> Result<Checked, Refused> {
+    let faults = match read {
+        None => names::check_all(h.names_doc, Some(h.measured), None, &[], h.headers),
+        Some(read) => {
+            atlas_choices::scopes::report_versions_over(
+                h.names_doc,
+                Some(h.measured),
+                None,
+                &[],
+                &[],
+                read,
+                h.headers,
+                &names::NotAssessed,
+            )
+            .faults
+        }
+    };
     if !faults.is_empty() {
         let detail: Vec<String> = faults
             .iter()

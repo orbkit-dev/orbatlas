@@ -112,8 +112,19 @@ fn an_after_preview_is_the_result_its_edit_makes() {
                 )
             });
             let after = a.result(a.revision(), &g).expect("a result after");
+            // ATL-56.1: the trial is not checked; it says what the check says now, and that it
+            // is checked when applied. Every other part is the result's.
+            let mut tried = preview.after.clone();
             assert_eq!(
-                preview.after, after,
+                tried.written,
+                atlas_api::Written {
+                    when_applied: true,
+                    ..before.written.clone()
+                }
+            );
+            tried.written = after.written.clone();
+            assert_eq!(
+                tried, after,
                 "{} step {i} ({}): the preview is not the result",
                 steps.name, step.kind
             );

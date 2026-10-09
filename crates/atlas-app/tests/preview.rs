@@ -518,3 +518,62 @@ fn the_pages_refusal_is_asked_once_per_revision() {
     }
     assert_eq!(asked(&a), before + 3);
 }
+
+/// ATL-56.1: a function's result says its library is not written now where the library's check
+/// refuses, from the check made once for the revision; an edit tried says what the check says now
+/// and that it is checked when applied. The control: with no contradiction, no such status.
+#[test]
+fn the_result_says_when_its_library_is_not_written() {
+    let mut a = open();
+    let tiny = f(tiny::TINY_PAGE);
+    let clean = a.result(a.revision(), &tiny).expect("the result");
+    assert_eq!(clean.written, atlas_api::Written::default(), "control");
+    let asked = a.preview_refusals().len();
+    let tried = a
+        .preview_edit(
+            a.revision(),
+            &Edit::Doc {
+                function: tiny.clone(),
+                param: None,
+                text: "Tried.".into(),
+                source: Source::Reading {
+                    image: "libSceTiny.sprx".into(),
+                    at: "0x0".into(),
+                },
+                also: vec![],
+            },
+        )
+        .expect("a preview");
+    assert!(tried.after.written.when_applied);
+    assert_eq!(tried.after.written.header, None);
+    assert_eq!(a.preview_refusals().len(), asked, "a trial runs no check");
+
+    // A contradiction planted in the names: the library is not written, and the result says why
+    // while it still shows the function's lines.
+    let against = a.revision();
+    a.command(Command {
+        against,
+        edit: Edit::Param {
+            function: tiny.clone(),
+            index: 0,
+            part: Part::Type,
+            text: "char".into(),
+            source: Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+            also: vec![],
+        },
+    })
+    .unwrap_or_else(|r| panic!("the type: {r}"));
+    let refused = a.result(a.revision(), &tiny).expect("the result");
+    let why = refused.written.header.clone().expect("not written");
+    assert!(why.contains("contradicts"), "{why}");
+    assert_eq!(refused.written.manual.as_deref(), Some(why.as_str()));
+    assert!(!refused.header.is_empty(), "its block is still shown");
+    // Another function of the library: not written either.
+    let other = a
+        .result(a.revision(), &f("sceTinyTakesMode"))
+        .expect("the result");
+    assert!(other.written.header.is_some());
+}

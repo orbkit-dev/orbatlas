@@ -1,8 +1,9 @@
 //! ResultPanel (board `Main`; rules 1, 2): exactly what the generator writes now, unsaved edits
 //! included, each line marked plain, changed by the step just taken, about to change with the
 //! step now asked, or standing for lines folded (and saying how many, all of them in the file);
-//! under it the status line: "Matches everything you entered", or what is left out and why. It
-//! takes plain data and returns the line clicked.
+//! under it the status line: "Matches everything you entered", or what is left out and why; and,
+//! where its library's check refuses, that it is not written now, and why. It takes plain data and
+//! returns the line clicked.
 
 use egui::{RichText, Ui, WidgetInfo, WidgetType};
 
@@ -20,6 +21,12 @@ pub const MAX_HEIGHT: f32 = 300.0;
 /// The status line's words where the header says everything entered (section 6).
 pub const MATCHES: &str = "Matches everything you entered";
 
+/// What the status says where the library is not written now (rule 2, ATL-56.1).
+pub const NOT_WRITTEN: &str = "Not written now";
+
+/// What it says of the change about to be made: the check is made when it is applied.
+pub const WHEN_APPLIED: &str = "The change is checked when you apply it.";
+
 /// Whether the result says all that was entered: the status line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status<'a> {
@@ -35,6 +42,8 @@ pub struct ResultPanel<'a> {
     title: &'a str,
     lines: &'a [(Mark, &'a str)],
     status: Status<'a>,
+    written: Option<&'a str>,
+    when_applied: bool,
 }
 
 impl<'a> ResultPanel<'a> {
@@ -48,7 +57,22 @@ impl<'a> ResultPanel<'a> {
             title,
             lines,
             status,
+            written: None,
+            when_applied: false,
         }
+    }
+
+    /// Why its library is not written now (rule 2, ATL-56.1): said under the status line.
+    pub fn not_written(mut self, why: Option<&'a str>) -> ResultPanel<'a> {
+        self.written = why;
+        self
+    }
+
+    /// Whether the change about to be made is checked only when it is applied: said so on the
+    /// status line's hover.
+    pub fn when_applied(mut self, when: bool) -> ResultPanel<'a> {
+        self.when_applied = when;
+        self
     }
 
     /// Drawn the width of `ui`; the line clicked, by its index.
@@ -104,7 +128,7 @@ impl<'a> ResultPanel<'a> {
                     Status::LeftOut(why) => (format!("Left out: {why}"), c.amber),
                     Status::Nothing(why) => (format!("Not declared: {why}"), c.amber),
                 };
-                ui.add(
+                let said = ui.add(
                     egui::Label::new(
                         RichText::new(words)
                             .font(t.font(t.text.small))
@@ -112,6 +136,21 @@ impl<'a> ResultPanel<'a> {
                     )
                     .wrap(),
                 );
+                // The change about to be made is not checked yet: said where the status is read
+                // closely, so a result that matches is drawn as it was.
+                if self.when_applied {
+                    said.on_hover_text(WHEN_APPLIED);
+                }
+                if let Some(why) = self.written {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{NOT_WRITTEN}: {why}"))
+                                .font(t.font(t.text.small))
+                                .color(c.red),
+                        )
+                        .wrap(),
+                    );
+                }
             })
             .response;
         let words = label(self.title);

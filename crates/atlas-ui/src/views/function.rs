@@ -364,7 +364,19 @@ impl FunctionView {
             (Some(w), _) => Status::LeftOut(w),
             (None, _) => Status::Matches,
         };
-        ResultPanel::new(&title, &lines, status).show(ui);
+        // ATL-56.1: what the library's check at this revision refuses; an edit about to be made
+        // is checked when applied.
+        let not_written = if manual {
+            r.written.manual.as_deref()
+        } else {
+            r.written.header.as_deref()
+        }
+        .map(crate::words::plain);
+        let when_applied = matches!(preview, Some(Ok(p)) if p.after.written.when_applied);
+        ResultPanel::new(&title, &lines, status)
+            .not_written(not_written.as_deref())
+            .when_applied(when_applied)
+            .show(ui);
     }
 
     /// The edits a typed card makes, or the proposal's; why not, where what is typed makes none.
