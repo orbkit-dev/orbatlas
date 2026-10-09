@@ -51,8 +51,8 @@ impl Origin {
 }
 
 /// A function's part of what the generator writes now, unsaved edits included: its lines of its
-/// library's header and its manual page, each exactly as written, and whether the header says
-/// everything its names entry does.
+/// library's header and its manual page, each exactly as written, the page also as the Manual view
+/// shows it, and whether the header says everything its names entry does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FunctionResult {
     pub function: FunctionId,
@@ -66,8 +66,13 @@ pub struct FunctionResult {
     pub none: Option<String>,
     /// Its manual page as the generator writes it (mdoc); empty where none is written.
     pub manual: Vec<String>,
-    /// Why no manual page is written for it, where none is.
+    /// Why no manual page is written for it, where none is; or why it is not rendered.
     pub manual_none: Option<String>,
+    /// That page as the Manual view shows it: rendered to Markdown by the pinned mandoc, by the
+    /// one path the Manual view's page is (docs/ui/redesign.md 11.4: the documentation steps
+    /// show the page, not its mdoc). Empty where none is written or rendered.
+    #[serde(default)]
+    pub page: Vec<String>,
     /// The declaration the header carries, and why it is not the names entry's as written where
     /// it is not (ATL-54's): what "Matches everything you entered" rests on.
     pub in_header: Option<InHeader>,
@@ -100,8 +105,9 @@ pub struct EditPreview {
     /// The function's lines of the header, before and after: every line, each the same, removed
     /// or added; empty where the header would not change.
     pub header: Vec<DiffLine>,
-    /// Its manual page, before and after, likewise every line; empty where the page would not
-    /// change.
+    /// Its manual page as rendered ([`FunctionResult::page`]), before and after, likewise every
+    /// line: the same renderer both sides, so only what the page shows differs; empty where the
+    /// page would not change.
     pub manual: Vec<DiffLine>,
     /// The result as the edit would leave it: what [`crate::Atlas::result`] answers once the edit
     /// is made.

@@ -60,11 +60,17 @@ const MATERIAL: &[&str] = &[
     ".header[].text",
     ".manual[].text",
     // ATL-55.4: a function's result, its header's lines and its manual page, and an edit's after.
+    // The page is the rendered one the result shows; its mdoc is not drawn, so it is not material
+    // (a comment of the mdoc drawn is the UI's words, and found).
     ".Ok.header[]",
-    ".Ok.manual[]",
+    ".Ok.page[]",
     ".after.header[]",
-    ".after.manual[]",
+    ".after.page[]",
 ];
+
+/// The material that is a rendered page's Markdown, drawn as the Manual view shows its text
+/// ([`atlas_ui::views::step_model::page_line`]): that text is material too.
+const MARKDOWN: &[&str] = &[".Ok.page[]", ".after.page[]", ".manual[].text"];
 
 impl Material {
     pub fn of(recordings: &[&str]) -> Material {
@@ -90,6 +96,13 @@ impl Material {
                     let lines: Vec<&str> = a.iter().filter_map(|x| x.as_str()).collect();
                     if lines.len() > 1 {
                         self.long.push(normal(&lines.join("\n")));
+                        if MARKDOWN.iter().any(|m| inner.ends_with(m)) {
+                            let shown: Vec<String> = lines
+                                .iter()
+                                .map(|l| atlas_ui::views::step_model::page_line(l))
+                                .collect();
+                            self.long.push(normal(&shown.join("\n")));
+                        }
                     }
                 }
                 for x in a {
@@ -97,11 +110,16 @@ impl Material {
                 }
             }
             serde_json::Value::String(s) if MATERIAL.iter().any(|m| path.ends_with(m)) => {
-                let n = normal(s);
-                if n.len() > 200 {
-                    self.long.push(n);
-                } else {
-                    self.whole.insert(n);
+                let mut texts = vec![normal(s)];
+                if MARKDOWN.iter().any(|m| path.ends_with(m)) {
+                    texts.push(normal(&atlas_ui::views::step_model::page_line(s)));
+                }
+                for n in texts {
+                    if n.len() > 200 {
+                        self.long.push(n);
+                    } else {
+                        self.whole.insert(n);
+                    }
                 }
             }
             _ => {}

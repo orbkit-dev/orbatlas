@@ -371,3 +371,72 @@ fn the_matcher_finds_each_retired_word_and_only_it() {
         assert_eq!(retired(text), Vec::<&str>::new(), "{text:?}");
     }
 }
+
+/// A documentation step's result draws the page rendered, as the Manual view does: its headings'
+/// words and no mdoc, its file-header comment (which says an id) nowhere. The material is that
+/// rendered page, so a comment of its mdoc drawn would be found. The controls: the mdoc comment is
+/// not material, and the rendered page's own line is.
+#[test]
+fn a_documentation_step_s_result_draws_the_rendered_page() {
+    let fake = Fake::tiny();
+    let r = fake.recording();
+    let m = material();
+    let (f, result) = r
+        .results
+        .iter()
+        .find_map(|(f, x)| {
+            x.as_ref()
+                .ok()
+                .filter(|x| !x.page.is_empty())
+                .map(|x| (f, x))
+        })
+        .expect("a function with a page");
+    let mut h = window(r, vec![Tab::Steps], Some(f.clone()));
+    let doc = buttons(&h, "step ")
+        .into_iter()
+        .find(|b| b.contains("escription"))
+        .expect("a description step");
+    assert!(press(&mut h, &doc), "{doc}");
+    let drawn = support::plain::drawn(&h);
+    let lines: Vec<&str> = drawn.iter().flat_map(|t| t.lines()).collect();
+    let mdoc = |l: &&&str| {
+        let l = l.trim_start_matches(['+', '-', ' ']);
+        l.starts_with(".Sh") || l.starts_with(".\\\"") || l.starts_with(".Nm")
+    };
+    assert!(
+        !lines.iter().any(|l| mdoc(&l)),
+        "mdoc drawn: {:?}",
+        lines.iter().filter(mdoc).collect::<Vec<_>>()
+    );
+    // NAME's heading and its line, as the Manual view shows them (the panel scrolls: what is
+    // drawn is its top).
+    let at = result
+        .page
+        .iter()
+        .position(|l| l == "# NAME")
+        .expect("a NAME");
+    let name = result.page[at + 1..]
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| atlas_ui::views::step_model::page_line(l))
+        .expect("NAME's line");
+    for shown in ["NAME", name.as_str()] {
+        assert!(
+            lines.iter().any(|l| l.trim() == shown),
+            "{shown}: {lines:?}"
+        );
+    }
+    let comment = result
+        .manual
+        .iter()
+        .find(|l| l.starts_with(".\\\"") && !retired(l).is_empty())
+        .expect("an mdoc comment saying an id");
+    assert!(!m.holds(comment), "the mdoc comment is material: {comment}");
+    let shown = result
+        .page
+        .iter()
+        .map(|l| atlas_ui::views::step_model::page_line(l))
+        .find(|l| !retired(l).is_empty())
+        .expect("a page line saying an id");
+    assert!(m.holds(&shown), "{shown}");
+}

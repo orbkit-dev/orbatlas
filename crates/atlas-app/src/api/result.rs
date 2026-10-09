@@ -4,6 +4,9 @@
 //! whole library's are generated from ([`crate::preview::Preview::header_block`],
 //! [`crate::preview::Preview::page_alone`], ATL-56.1), and [`crate::Session::carried`]; the trial
 //! being the command's own requests run and the session put back as it was, its revision with it.
+//! The page is also given as the Manual view shows it, rendered by the pinned mandoc by the Manual
+//! view's own path ([`super::project::markdown_of`]), and the after-preview's page is the difference
+//! of two such renderings: what the page shows, not the shape of its mdoc.
 
 use atlas_api::{DiffLine, Edit, EditPreview, FunctionId, FunctionResult, Refusal, Written};
 
@@ -15,12 +18,14 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 /// `f`'s result over `session` as it is now, its header block and manual page as the preview
-/// generates them (`block`, `page`), and whether its library is written (`written`).
+/// generates them (`block`, `page`), the page rendered by the mandoc at `mandoc`, and whether its
+/// library is written (`written`).
 pub fn of(
     f: &FunctionId,
     session: &crate::Session,
     block: Result<Vec<String>, String>,
     page: Result<String, String>,
+    mandoc: &std::path::Path,
     written: Written,
 ) -> FunctionResult {
     let nid = f.function.as_str();
@@ -28,9 +33,16 @@ pub fn of(
         Ok(block) => (block, None),
         Err(why) => (Vec::new(), Some(why)),
     };
-    let (manual, manual_none) = match page {
-        Ok(page) => (lines(&page), None),
-        Err(why) => (Vec::new(), Some(why)),
+    let (manual, manual_none, page) = match page {
+        Ok(mdoc) => match super::project::markdown_of(mandoc, &mdoc) {
+            Ok(shown) => (lines(&mdoc), None, lines(&shown)),
+            Err(why) => (
+                lines(&mdoc),
+                Some(format!("the page is not rendered: {why}")),
+                Vec::new(),
+            ),
+        },
+        Err(why) => (Vec::new(), Some(why), Vec::new()),
     };
     // libc declares a function it links (decision-17): never a header here.
     let in_header = session
@@ -45,6 +57,7 @@ pub fn of(
         none,
         manual,
         manual_none,
+        page,
         in_header,
         written,
     }
@@ -66,9 +79,10 @@ fn header_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
     crate::commands::review::lines::diff(&before.join("\n"), &after.join("\n"), whole)
 }
 
-/// The manual page before and after, every line kept, so a front end knows where each change is
-/// in the page it shows.
-fn manual_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
+/// The manual page before and after, each as rendered ([`FunctionResult::page`]), every line kept,
+/// so a front end knows where each change is in the page it shows. Both sides by one renderer: a
+/// difference of the mdoc's own lines (its file-header comment) is not one of the page.
+pub fn manual_diff(before: &[String], after: &[String]) -> Vec<DiffLine> {
     header_diff(before, after)
 }
 
@@ -88,6 +102,7 @@ impl App {
         // The library current first: the preview reads the names of every library open.
         self.on_function(&f.library, &f.function, |_| Ok(()))?;
         let (lib, nid) = (f.library.as_str(), f.function.as_str());
+        let mandoc = self.mandoc()?.0;
         let (block, page, now) = self.with_preview(|p, g| {
             let now = match tried {
                 Some(t) => t,
@@ -95,7 +110,9 @@ impl App {
             };
             (p.header_block(g, lib, nid), p.page_alone(g, lib, nid), now)
         })?;
-        self.on_function(lib, nid, |wb| Ok(of(f, &wb.session, block, page, now)))
+        self.on_function(lib, nid, |wb| {
+            Ok(of(f, &wb.session, block, page, &mandoc, now))
+        })
     }
 
     /// `edit` tried: the command's requests run over the session, the result read, and the
@@ -144,7 +161,7 @@ impl App {
         Ok(EditPreview {
             edit: edit.clone(),
             header: header_diff(&before.header, &after.header),
-            manual: manual_diff(&before.manual, &after.manual),
+            manual: manual_diff(&before.page, &after.page),
             after,
         })
     }

@@ -260,6 +260,9 @@ fn the_result_s_manual_page_is_the_generated_one() {
         let ours =
             atlas_app::api::project::markdown_of(&mandoc, &r.manual.join("\n")).expect("rendered");
         assert_eq!(ours, shown.markdown, "{name}");
+        // The page as the result shows it is the Manual view's, line for line.
+        let lines: Vec<&str> = shown.markdown.lines().collect();
+        assert_eq!(r.page, lines, "{name}");
     }
     let page = a.result(at, &f(tiny::TINY_PAGE)).expect("result");
     let other = a.result(at, &f("sceTinyTakesMode")).expect("result");
@@ -336,4 +339,114 @@ fn an_after_preview_s_cost_is_said() {
         "after-preview on tiny: {each:?} each over {} proposals",
         edits.len()
     );
+}
+
+/// The page a documentation step's result shows is rendered, as the Manual view renders it: its
+/// headings' words, no mdoc request and no mdoc comment (the file's header says where it was
+/// generated, which is not on the page). The control: the mdoc the generator writes has them.
+#[test]
+fn the_result_s_page_is_rendered_not_its_mdoc() {
+    let a = open();
+    let r = a.result(a.revision(), &f(tiny::TINY_PAGE)).expect("result");
+    let mdoc = |l: &String| l.starts_with(".Sh") || l.starts_with(".\\\"") || l.starts_with(".Nm");
+    for heading in ["# NAME", "# DESCRIPTION", "# SEE ALSO"] {
+        assert!(
+            r.page.iter().any(|l| l == heading),
+            "{heading}: {:?}",
+            r.page
+        );
+    }
+    assert!(!r.page.iter().any(mdoc), "{:?}", r.page);
+    assert!(
+        !r.page.iter().any(|l| l.contains("GENERATED")),
+        "{:?}",
+        r.page
+    );
+    // Control: the page as written is mdoc, its header comment with it.
+    assert!(r.manual.iter().any(|l| l == ".Sh NAME"), "{:?}", r.manual);
+    assert!(
+        r.manual.iter().any(|l| l.contains("GENERATED")),
+        "{:?}",
+        r.manual
+    );
+}
+
+/// The after-preview's page is the difference of two renderings by the one renderer: an edit of
+/// the DESCRIPTION alone shows DESCRIPTION's lines alone, though the mdoc also differs in its
+/// file-header comment, which the page does not show. The control: the same two pages diffed as
+/// mdoc show the comment as a change. And the doc edit's after-preview over tiny holds no mdoc.
+#[test]
+fn the_after_preview_of_the_page_shows_only_what_the_page_shows() {
+    let a = open();
+    let at = a.revision();
+    let r = a.result(at, &f(tiny::TINY_PAGE)).expect("result");
+    let mandoc = support::settings().mandoc;
+    let before = r.manual.clone();
+    let mut after = before.clone();
+    after[0].push_str(" planted");
+    let k = after
+        .iter()
+        .position(|l| l == ".Sh DESCRIPTION")
+        .expect("a DESCRIPTION")
+        + 1;
+    after[k] = "atlas: what it does.".into();
+    let render = |m: &[String]| -> Vec<String> {
+        atlas_app::api::project::markdown_of(&mandoc, &m.join("\n"))
+            .expect("rendered")
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    let (b, x) = (render(&before), render(&after));
+    let diff = atlas_app::api::result::manual_diff(&b, &x);
+    // Each changed line, by the section it is in.
+    let mut section = String::new();
+    let mut changed = Vec::new();
+    for l in &diff {
+        if let Some(h) = l.text.strip_prefix("# ") {
+            section = h.to_string();
+        }
+        if matches!(l.kind, DiffKind::Added | DiffKind::Removed) {
+            changed.push((section.clone(), l.text.clone()));
+        }
+    }
+    assert_eq!(
+        changed,
+        [
+            ("DESCRIPTION".to_string(), "Not described.".to_string()),
+            (
+                "DESCRIPTION".to_string(),
+                "atlas: what it does.".to_string()
+            )
+        ],
+        "{diff:?}"
+    );
+    // Control: diffed as mdoc, the planted comment is a change.
+    let as_mdoc = atlas_app::api::result::manual_diff(&before, &after);
+    assert!(
+        as_mdoc
+            .iter()
+            .any(|l| l.kind == DiffKind::Removed && l.text.contains("GENERATED")),
+        "{as_mdoc:?}"
+    );
+    // Over the real path: the doc edit's after-preview is of the rendered page.
+    let doc = Edit::Doc {
+        function: f(tiny::TINY_PAGE),
+        param: None,
+        text: "atlas: what it does.".into(),
+        source: atlas_api::Source::Reading {
+            image: "libSceTiny.sprx".into(),
+            at: "0x0".into(),
+        },
+        also: vec![],
+    };
+    let preview = a.preview_edit(at, &doc).expect("a doc previewed");
+    let changed: Vec<&str> = preview
+        .manual
+        .iter()
+        .filter(|l| l.kind != DiffKind::Same)
+        .map(|l| l.text.as_str())
+        .collect();
+    assert!(changed.contains(&"atlas: what it does."), "{changed:?}");
+    assert!(!changed.iter().any(|l| l.starts_with('.')), "{changed:?}");
 }

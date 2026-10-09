@@ -200,11 +200,20 @@ fn copy(h: &mut Harness<'_, AtlasUi>) {
 #[test]
 fn a_page_s_text_is_selected_across_paragraphs_and_copied_as_shown() {
     let mut h = open(tiny(), Tab::Freebsd);
-    let from = h.get_by_label("DESCRIPTION").rect().left_center() + egui::vec2(1.0, 0.0);
-    let to = h
-        .get_by_label("It returns that byte plus five.")
-        .rect()
-        .right_center();
+    let end = h.get_by_label("It returns that byte plus five.").rect();
+    let to = end.right_center();
+    // The page's own heading: the result beside it (its manual page rendered) has one too.
+    let from = h
+        .query_all_by_label("DESCRIPTION")
+        .map(|n| n.rect())
+        .min_by(|a, b| {
+            (a.left() - end.left())
+                .abs()
+                .total_cmp(&(b.left() - end.left()).abs())
+        })
+        .expect("the page's DESCRIPTION")
+        .left_center()
+        + egui::vec2(1.0, 0.0);
     drag(&mut h, from, to);
     copy(&mut h);
     let text = copied(&h).expect("the selection was copied");

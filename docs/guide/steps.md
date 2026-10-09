@@ -11,7 +11,8 @@ forward, and every step.
 At the top is **the result**: exactly what the generator writes of the function now, unsaved edits
 included. For the name, the return type, the argument count and the arguments it is the function's
 lines of its library's header; for the description, the errors and see also it is the function's
-manual page as `atlas-cli manuals` writes it, the sections the step does not write folded.
+manual page as `atlas-cli manuals` writes it, shown as the **Manual page** view renders it (the
+page's text, not its mdoc), the sections the step does not write folded.
 **View > The header block** shows the header whatever the step.
 
 A line the last edit made here changed is marked green, a line the step now asked will change is
@@ -31,7 +32,9 @@ Under the result is the confirmation of the last edit, with **Undo**, and under 
 step**, one card: a question in plain words, the proposal if there is one, why, and who says so
 (**measured**: the tool read it from the code; **FreeBSD**: taken from its page or header; **you**:
 your own reading). Before you accept it, the card shows what the result gets after this answer:
-the lines it takes away and puts in.
+the lines it takes away and puts in. For the manual page these are lines of the page as it reads,
+before and after, so only what the page shows changes; where the answer would leave no page
+written, the card says so and why.
 
 **Enter**, or the card's green button, accepts the proposal: one edit and one undo step, written
 for the header (into names/) with its source. The card then moves to the next step. **Skip for

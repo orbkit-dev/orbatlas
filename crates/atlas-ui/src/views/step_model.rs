@@ -213,7 +213,8 @@ fn taken(preview: &[DiffLine], len: usize) -> Vec<bool> {
 
 /// The result's lines, marked: a line the last step put in is changed (the result `before` it
 /// lacks it), one the step now asked takes away will change, and the C++ branch folded. Where
-/// `focus` names sections of a manual page (`.Sh` titles), the lines outside them are folded too,
+/// `focus` names sections of a manual page (its rendered headings, `# NAME`), the lines outside
+/// them are folded too,
 /// those marked kept, each fold saying how many lines and that all of them are in the page.
 pub fn result_lines(
     lines: &[String],
@@ -237,8 +238,8 @@ pub fn result_lines(
     if let Some(sections) = focus {
         let mut inside = false;
         for (k, l) in lines.iter().enumerate() {
-            if let Some(title) = l.strip_prefix(".Sh ") {
-                inside = sections.iter().any(|s| title.trim_matches('"') == *s);
+            if let Some(title) = l.strip_prefix("# ") {
+                inside = sections.iter().any(|s| title.trim() == *s);
             }
             kept[k] = inside || mark(k) != Mark::Plain;
         }
@@ -279,7 +280,7 @@ pub fn result_lines(
     out
 }
 
-/// The sections of the manual page a documentation step writes (`.Sh` titles), which the result
+/// The sections of the manual page a documentation step writes (its headings), which the result
 /// shows unfolded.
 pub fn sections_of(kind: &str) -> &'static [&'static str] {
     match kind {
@@ -311,6 +312,27 @@ pub fn preview_lines(lines: &[DiffLine], limit: usize) -> (Vec<(Mark, String)>, 
             "{more} more line(s) folded here, all of them in the result"
         )),
     )
+}
+
+/// What the after-preview says where the edit would leave no manual page written, before why.
+pub const PAGE_GONE: &str = "The manual page would not be written";
+
+/// A manual page's lines, rendered to Markdown by the pinned mandoc, as the Manual view shows
+/// their text ([`crate::views::manual::plain_text`]: no markup, links as their text): what the
+/// result and the after-preview draw of a page. A fold's words are the panel's own and stay.
+pub fn shown_as_page(lines: &mut [(Mark, String)]) {
+    for (mark, text) in lines.iter_mut() {
+        if *mark != Mark::Folded {
+            *text = page_line(text);
+        }
+    }
+}
+
+/// One line of a rendered page as the Manual view shows its text.
+pub fn page_line(markdown: &str) -> String {
+    crate::views::manual::plain_text(markdown)
+        .trim_end_matches('\n')
+        .to_string()
 }
 
 /// Whether a step's material is the manual page (docs/ui/redesign.md 11.4): the documentation
@@ -468,13 +490,13 @@ mod tests {
     #[test]
     fn a_manual_page_folds_what_the_step_does_not_write() {
         let page: Vec<String> = [
-            ".Sh NAME",
-            ".Nm sceTinyTakesPath",
-            ".Sh DESCRIPTION",
+            "# NAME",
+            "**sceTinyTakesPath** - not described",
+            "# DESCRIPTION",
             "Not described.",
-            ".Sh RETURN VALUES",
+            "# RETURN VALUES",
             "The return value is 32 bits wide.",
-            ".Sh SEE ALSO",
+            "# SEE ALSO",
             "No page is referenced.",
         ]
         .map(String::from)
@@ -488,6 +510,41 @@ mod tests {
         let marked = result_lines(&page, Some(&before), None, Some(sections_of("doc")));
         assert!(marked.contains(&(Mark::Changed, "No page is referenced.".to_string())));
         assert_eq!(result_lines(&page, None, None, None).len(), page.len());
+    }
+
+    /// A rendered page's lines are drawn as the Manual view shows their text: the heading's words,
+    /// no Markdown, a link as its text; a fold's words stay. The control: the Markdown itself is
+    /// not what is drawn.
+    #[test]
+    fn a_page_s_lines_are_drawn_as_the_manual_view_shows_them() {
+        let mut lines = vec![
+            (Mark::Plain, "# NAME".to_string()),
+            (
+                Mark::Changed,
+                "**sceTinyTakesPath** - not described".to_string(),
+            ),
+            (Mark::Plain, "[open(2)](man:open.2)".to_string()),
+            (Mark::Plain, "*int32\\_t*  ".to_string()),
+            (
+                Mark::Folded,
+                "4 line(s) folded, all of them in the page".to_string(),
+            ),
+        ];
+        let markdown = lines.clone();
+        shown_as_page(&mut lines);
+        let text: Vec<&str> = lines.iter().map(|(_, t)| t.as_str()).collect();
+        assert_eq!(
+            text,
+            [
+                "NAME",
+                "sceTinyTakesPath - not described",
+                "open(2)",
+                "int32_t",
+                "4 line(s) folded, all of them in the page"
+            ]
+        );
+        assert_eq!(lines[1].0, Mark::Changed, "the marks stay");
+        assert_ne!(lines, markdown);
     }
 
     /// The card shows what a preview removes and adds, no line around them, at most its limit and

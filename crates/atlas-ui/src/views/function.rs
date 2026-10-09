@@ -73,7 +73,8 @@ pub struct FunctionView {
     pub refused: Option<CardRefused>,
     /// The proposal picked of several, by the step it is of.
     pub picked: Option<(StepKey, usize)>,
-    /// The result before the last edit made here, header and manual page: what is marked changed.
+    /// The result before the last edit made here, header and manual page as rendered: what is
+    /// marked changed.
     before: Option<(FunctionId, Vec<String>, Vec<String>)>,
 }
 
@@ -290,9 +291,10 @@ impl FunctionView {
             });
     }
 
-    /// The result panel: the header's lines, or the manual page for a documentation step, what
-    /// the last edit made here changed and what the step now asked will change marked, and the
-    /// status line.
+    /// The result panel: the header's lines, or the manual page for a documentation step as the
+    /// Manual view shows it (rendered, never its mdoc: docs/ui/redesign.md 11.4), what the last
+    /// edit made here changed and what the step now asked will change marked, and the status
+    /// line.
     fn result(
         &mut self,
         ui: &mut Ui,
@@ -331,7 +333,7 @@ impl FunctionView {
                 .unwrap_or(&r.function.function);
             (
                 format!("{name}(3), the manual page orbsdk gets"),
-                r.manual.clone(),
+                r.page.clone(),
             )
         } else {
             (
@@ -340,7 +342,10 @@ impl FunctionView {
             )
         };
         let focus = (manual && self.shows == Shows::ByStep).then_some(sections);
-        let marked = model::result_lines(&lines, before, will.map(Vec::as_slice), focus);
+        let mut marked = model::result_lines(&lines, before, will.map(Vec::as_slice), focus);
+        if manual {
+            model::shown_as_page(&mut marked);
+        }
         let none_why;
         let lines: Vec<(Mark, &str)> = if marked.is_empty() {
             none_why = if manual {
@@ -726,8 +731,20 @@ impl FunctionView {
             Some(Ok(p)) => {
                 let doc = model::documentation(&s.kind)
                     || !p.header.iter().any(|l| l.kind != atlas_api::DiffKind::Same);
-                let (lines, folded) =
+                let (mut lines, folded) =
                     model::preview_lines(if doc { &p.manual } else { &p.header }, 8);
+                // The page would not be written at all: said, not every line of it removed.
+                let gone = (doc && p.after.page.is_empty())
+                    .then_some(p.after.manual_none.as_deref())
+                    .flatten()
+                    .filter(|_| {
+                        p.manual
+                            .iter()
+                            .any(|l| l.kind == atlas_api::DiffKind::Removed)
+                    });
+                if doc {
+                    model::shown_as_page(&mut lines);
+                }
                 let title = if doc {
                     "After this step, the manual page gets".to_string()
                 } else {
@@ -735,7 +752,21 @@ impl FunctionView {
                 };
                 let note = (lines.is_empty())
                     .then(|| "Nothing in the header or the manual page changes.".to_string());
-                Some((title, lines, folded.or(note)))
+                match gone {
+                    Some(why) => Some((
+                        title,
+                        Vec::new(),
+                        Some(format!(
+                            "{}: {}",
+                            model::PAGE_GONE,
+                            crate::words::plain(
+                                why.strip_prefix(&format!("{}: ", p.after.function.function))
+                                    .unwrap_or(why)
+                            )
+                        )),
+                    )),
+                    None => Some((title, lines, folded.or(note))),
+                }
             }
             Some(Err(Refusal::Loading)) => Some((
                 format!("After this step, {file} gets"),
@@ -1001,7 +1032,7 @@ impl FunctionView {
         atlas: &mut dyn Atlas,
     ) {
         if let Some(r) = result {
-            self.before = Some((r.function.clone(), r.header.clone(), r.manual.clone()));
+            self.before = Some((r.function.clone(), r.header.clone(), r.page.clone()));
         }
         for edit in edits {
             let against = atlas.revision();
