@@ -16,3 +16,5 @@ atlas-api = { path = "../atlas-api" }
 atlas-fake = { path = "../atlas-fake" }
 serde_json.workspace = true
 egui.workspace = true
+# ATL-56: examples/edit_costs.rs digests every answer it times.
+serde.workspace = true
