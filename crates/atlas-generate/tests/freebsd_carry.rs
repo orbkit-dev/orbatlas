@@ -124,9 +124,16 @@ fn tree(scratch: &Scratch, text: &str) -> Docs {
     std::fs::create_dir_all(&dir).expect("mkdir");
     std::fs::write(dir.join("unlink.2"), text).expect("write");
     std::fs::write(dir.join("intro.2"), INTRO).expect("write");
-    Docs::default()
+    let mut docs = Docs::default()
         .with_tree(&scratch.0, "test @ c0ffee00c0ff", COMMIT)
-        .expect("the tree scans")
+        .expect("the tree scans");
+    // decision-17: the error numbers are the pinned FreeBSD's, whatever tree the pages are in.
+    docs.errnos = Some(std::sync::Arc::new(
+        support::pinned().trees[0]
+            .errnos()
+            .expect("the pinned errno.h"),
+    ));
+    docs
 }
 
 /// libkernel's measurement, its names, and ps4libdoc's names, as the manual pages read them.
@@ -283,11 +290,22 @@ fn transpose_for(docs: &Docs, doc: &Map<String, Value>, i: &Inputs) -> BTreeMap<
             .insert((m.commit.clone(), m.page.clone()), m.clone());
     }
     let mut sections: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let items = freebsd_carry::error_items(
+        freebsd_carry::of_page(&docs.page_text(&m).expect("the page"))
+            .sections
+            .get("ERRORS")
+            .map(Vec::as_slice)
+            .unwrap_or_default(),
+    );
     for c in freebsd_carry::carry(Some(entry)) {
-        sections
-            .entry(c.section.to_string())
-            .or_default()
-            .extend(c.paragraphs.iter().map(|p| p.to_string()));
+        let ids = sections.entry(c.section.to_string()).or_default();
+        ids.extend(c.paragraphs.iter().map(|p| p.to_string()));
+        ids.extend(
+            items
+                .iter()
+                .filter(|i| c.errors.contains(&i.key.as_str()))
+                .map(|i| i.paragraph.clone()),
+        );
     }
     if !sections.is_empty() {
         wanted.sections.insert(m.file(), (m, sections));
@@ -322,6 +340,85 @@ fn words(text: &str) -> String {
 // --- the paragraphs --------------------------------------------------------------------------------
 
 // --- the page ------------------------------------------------------------------------------------
+
+/// decision-17: sceKernelUnlink, a measured errno-wrapper, carrying ERRORS entry by entry: the
+/// entry chosen, its error as its constant and the value the function returns, under a lead that
+/// says how each is returned and that they are FreeBSD's list; orbis/kernel_error.h in SYNOPSIS;
+/// the entry not chosen left out; mandoc's lint passes. The controls: the same function no
+/// errno-wrapper keeps FreeBSD's name; ERRORS carried by paragraph on the wrapper is written as
+/// the values too.
+#[test]
+fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
+    let scratch = Scratch::new("kernel");
+    let mut docs = tree(&scratch, &page());
+    let i = inputs();
+    let doc = names(json!({"carry": [{"section": "ERRORS", "errors": ["ENOENT"]}]}));
+    docs.carried = transpose_for(&docs, &doc, &i);
+    let lib = library(&i, &doc, &docs);
+    let text = manuals::page(&lib, &nid()).expect("a page");
+    assert!(
+        section(&text, "SYNOPSIS").contains(".In orbis/kernel_error.h\n"),
+        "{text}"
+    );
+    let errors = section(&text, "ERRORS");
+    assert!(
+        errors.contains(".It Er ORBIS_KERNEL_ERROR_ENOENT Pq 0x80020002\n"),
+        "{errors}"
+    );
+    let read = joined(errors);
+    assert!(
+        read.contains("returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e"),
+        "{read}"
+    );
+    assert!(
+        read.contains("As Free\\&BSD lists them for unlink(2)"),
+        "{read}"
+    );
+    assert!(read.contains("The entry above is Free\\&BSD's"), "{read}");
+    assert!(
+        !errors.contains("EBADF") && !errors.contains("Bq Er"),
+        "{errors}"
+    );
+    let mut pages = BTreeMap::new();
+    pages.insert(manuals::file("sceKernelUnlink"), text.clone());
+    let known = |n: &str, s: &str| docs.has_page(n, s) || (n, s) == ("rmdir", "2");
+    assert_eq!(
+        Vec::<String>::new(),
+        manuals::lint(&mandoc(), &pages, &known).expect("mandoc runs")
+    );
+    let rendered = rendered_section(&rendered(&text), "ERRORS");
+    assert!(
+        words(&rendered).contains("ORBIS_KERNEL_ERROR_ENOENT (0x80020002) Nothing is at path."),
+        "{rendered}"
+    );
+
+    // Control: by paragraph, the wrapper's error is still the value it returns.
+    let by_paragraph = names(json!({"carry": carry_of(&page(), &[("ERRORS", &[0])])}));
+    docs.carried = transpose_for(&docs, &by_paragraph, &i);
+    let lib = library(&i, &by_paragraph, &docs);
+    let text = manuals::page(&lib, &nid()).expect("a page");
+    assert!(
+        section(&text, "ERRORS").contains(".It Er ORBIS_KERNEL_ERROR_ENOENT Pq 0x80020002\n"),
+        "{text}"
+    );
+
+    // Control: no errno-wrapper, FreeBSD's name as the page has it, and no kernel_error.h.
+    let mut plain = i.measured.measured.clone();
+    plain["functions"][nid()]
+        .as_object_mut()
+        .expect("a record")
+        .remove("errno_wrapper");
+    let lib = Library {
+        measured: &plain,
+        ..library(&i, &by_paragraph, &docs)
+    };
+    let text = manuals::page(&lib, &nid()).expect("a page");
+    assert!(
+        section(&text, "ERRORS").contains(".It Bq Er ENOENT\n"),
+        "{text}"
+    );
+    assert!(!text.contains("kernel_error.h"), "{text}");
+}
 
 /// sceKernelUnlink carrying DESCRIPTION's first paragraph and ERRORS' first list, from a page of
 /// this test's: each carried section says whose it is, from which page at which commit and how it
@@ -660,7 +757,8 @@ fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
     assert!(!d.contains("unlinkat"), "{d}");
     let e = words(&errors);
     assert!(e.contains("The sceKernelUnlink() succeeds unless:"), "{e}");
-    assert!(e.contains("[ENOTDIR]"), "{e}");
+    // decision-17: an errno-wrapper's error as the value it returns.
+    assert!(e.contains("ORBIS_KERNEL_ERROR_ENOTDIR (0x80020014)"), "{e}");
     assert!(!e.contains("EBADF") && !e.contains("unlinkat"), "{e}");
 }
 

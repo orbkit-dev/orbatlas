@@ -194,8 +194,9 @@ fn f(name: &str) -> FunctionId {
 /// written for, the one whose argument is a structure, the one with a merged variable, the one
 /// whose argument a set of constants is bound to, one that reads a global, and the one whose stack
 /// protector the C folds (ATL-24), the one that passes a function by its address (ATL-25), and the
-/// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), and the two a person splits a
-/// local of (ATL-45).
+/// one that runs tiny's device init by pthread_once (ATL-29, ATL-30), the two a person splits a
+/// local of (ATL-45), and the errno-wrapper whose ERRORS are carried as the values it returns
+/// (ATL-57).
 fn whole() -> Vec<FunctionId> {
     [
         tiny::TINY_FUNCTION,
@@ -211,6 +212,7 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_DEVICE,
         tiny::TINY_SPLIT_REGISTER,
         tiny::TINY_SPLIT_SLOT,
+        tiny::TINY_ERRNO,
     ]
     .iter()
     .map(|n| f(n))

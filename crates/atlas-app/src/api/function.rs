@@ -317,13 +317,29 @@ pub fn take_of(
                 _ => ("errors", CarrySection::Errors),
             };
             let (s, m) = section(slug)?;
+            // decision-17: FreeBSD's ERRORS is proposed for a measured errno-wrapper alone, each
+            // error as the value it returns; another function's errors are not deduced.
+            if x.kind == Kind::Errors && !s.by_entry {
+                return None;
+            }
+            let value = if s.by_entry {
+                let n = s.paragraphs.iter().filter(|p| p.paragraph.default).count();
+                format!(
+                    "{n} {} of {}({}), as the values it returns",
+                    if n == 1 { "error" } else { "errors" },
+                    m.name,
+                    m.section
+                )
+            } else {
+                format!("{} of {}({})", s.section, m.name, m.section)
+            };
             Some(StepTake {
                 by: vec![atlas_api::By::Page {
                     page: format!("{}({})", m.name, m.section),
                     tree: tree_of(&m.label),
                 }],
                 ..proposed(
-                    format!("{} of {}({})", s.section, m.name, m.section),
+                    value,
                     m.label.clone(),
                     Edit::Carry {
                         function: function.clone(),
@@ -1239,8 +1255,14 @@ pub fn carry_view(f: &FunctionId, c: &crate::workbench::CarryView) -> CarryView 
                         default: p.paragraph.default,
                         lacking: p.paragraph.lacking.clone(),
                         refused: p.paragraph.refused.as_ref().map(refusal),
+                        error: p.paragraph.error.as_ref().map(|e| atlas_api::KernelError {
+                            code: e.code.clone(),
+                            constant: e.constant.clone(),
+                            value: e.value,
+                        }),
                     })
                     .collect(),
+                by_entry: x.by_entry,
                 preview: match &x.preview {
                     Ok(lines) => lines.clone(),
                     Err(why) => vec![why.clone()],

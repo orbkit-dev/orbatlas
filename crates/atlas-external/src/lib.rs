@@ -1,7 +1,7 @@
 //! Facts established by somebody else, from pinned sources, into external/ (ps4-abi decision-8):
 //! FreeBSD's manual pages ([`mdoc`], [`freebsd_man`], [`freebsd_compare`]), its one-line
 //! descriptions and the sections carried from a page ([`freebsd_doc`], [`freebsd_carry`]), its
-//! syscall table ([`freebsd`]), its structures and constant families as the pinned clang reads the
+//! syscall table ([`freebsd`]), its error numbers ([`errno`]), its structures and constant families as the pinned clang reads the
 //! headers ([`freebsd_layout`], [`constants`]), and ps4libdoc's names ([`ps4libdoc`]).
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees as [`Tree`]s, the pinned clang's `bin`,
@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 
 pub mod constants;
+pub mod errno;
 pub mod freebsd;
 pub mod freebsd_carry;
 pub mod freebsd_compare;

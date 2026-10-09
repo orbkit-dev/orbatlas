@@ -54,8 +54,9 @@ const FUNCTION_KEYS: &[&str] = &[
 ];
 /// An error a function returns, as a person lists it for its manual page (ps4-abi decision-33).
 const ERROR_KEYS: &[&str] = &["code", "text"];
-/// One section carried from FreeBSD's page, and the paragraphs of it chosen (ps4-abi decision-40).
-const CARRY_KEYS: &[&str] = &["section", "paragraphs"];
+/// One section carried from FreeBSD's page, and the paragraphs of it chosen (ps4-abi decision-40),
+/// or an errno-wrapper's ERRORS entries chosen (orbatlas decision-17).
+const CARRY_KEYS: &[&str] = &["section", "paragraphs", "errors"];
 /// A person's exact integer arity, within the measured bounds, with its source (ps4-abi decision-39).
 const ARITY_KEYS: &[&str] = &["value", "sources"];
 /// The kinds of source a chosen arity may cite (ps4-abi decision-39): a FreeBSD page or `syscalls.master`
@@ -96,6 +97,7 @@ use atlas_shared::nid;
 mod check;
 mod format;
 mod functions;
+mod kernel_errors;
 mod labels;
 mod layouts;
 mod objects;
@@ -107,6 +109,7 @@ mod write;
 pub use check::*;
 pub use format::*;
 pub use functions::*;
+use kernel_errors::*;
 pub use labels::*;
 pub use layouts::*;
 pub use objects::*;

@@ -425,3 +425,112 @@ fn sce_kernel_unlink_carries_the_pinned_unlink_2s_first_paragraphs() {
         "control"
     );
 }
+
+/// orbatlas decision-17: an errno-wrapper's ERRORS carried entry by entry. Its entries are held to
+/// the page (one it does not list is refused, as one naming a parameter the entry lacks) and each
+/// error to the pinned errno.h; an entry by entry carry on a function the measurement shows no
+/// errno-wrapper is refused, and so is an error of the wrapper's own list errno.h does not define.
+/// Each beside its control.
+#[test]
+fn an_errno_wrappers_errors_are_held_to_the_page_and_to_errno_h() {
+    let scratch = Scratch::new("kernel");
+    let docs = Docs {
+        live: true,
+        ..tree(&scratch, &page())
+    };
+    let measured = inputs().measured.clone();
+    let at = |code: &str, f: &[(String, String)]| {
+        f.iter().find(|(_, c)| c == code).map(|(a, _)| a.clone())
+    };
+    let entries = |keys: &[&str]| json!([{"section": "ERRORS", "errors": keys}]);
+    let f = faults(
+        &names(json!({"carry": entries(&["ENOENT"])})),
+        &measured,
+        &docs,
+    );
+    assert!(f.is_empty(), "{f:?}");
+    let f = faults(
+        &names(json!({"carry": entries(&["EINVAL"])})),
+        &measured,
+        &docs,
+    );
+    assert_eq!(
+        Some("functions.sceKernelUnlink.carry[0]".to_string()),
+        at("carry-error-gone", &f)
+    );
+    let f = faults(
+        &names(json!({"carry": entries(&["EBADF"])})),
+        &measured,
+        &docs,
+    );
+    assert_eq!(
+        Some("functions.sceKernelUnlink.carry[0]".to_string()),
+        at("carry-unknown-parameter", &f),
+        "unlinkat's names fd: {f:?}"
+    );
+
+    // The names check: errno.h, and the measurement.
+    let check = |doc: &Map<String, Value>, m: &Value| -> Vec<(String, String)> {
+        support::check(doc, m)
+            .into_iter()
+            .map(|f| (f.at, f.code.to_string()))
+            .collect()
+    };
+    let ours = names(json!({"carry": entries(&["ENOENT"]),
+        "errors": [{"code": "EBOGUS", "text": "Not one of FreeBSD's."}],
+        "sources": [{"for": ["returns"], "kind": "freebsd", "commit": "5ed7eb0d97ba", "at": "sys/kern/syscalls.master:78"},
+                    {"for": ["errors"], "kind": "reading", "image": "libkernel.sprx", "at": "0x10"}]}));
+    let f = check(&ours, &measured);
+    assert_eq!(
+        Some("functions.sceKernelUnlink.errors[0]".to_string()),
+        at("unknown-errno", &f),
+        "{f:?}"
+    );
+    assert_eq!(None, at("carry-errors-not-errno-wrapper", &f), "{f:?}");
+    for code in ["EINVAL", "0x80020016"] {
+        let mut good = ours.clone();
+        good["functions"][0]["errors"][0]["code"] = json!(code);
+        let f = check(&good, &measured);
+        assert_eq!(None, at("unknown-errno", &f), "control, {code}: {f:?}");
+    }
+    let mut bogus_key = ours.clone();
+    bogus_key["functions"][0]["errors"][0]["code"] = json!("EINVAL");
+    bogus_key["functions"][0]["carry"] = entries(&["EBOGUS"]);
+    let f = check(&bogus_key, &measured);
+    assert_eq!(
+        Some("functions.sceKernelUnlink.carry[0]".to_string()),
+        at("unknown-errno", &f),
+        "{f:?}"
+    );
+    let mut no_wrapper = measured.clone();
+    no_wrapper["functions"][nid()]
+        .as_object_mut()
+        .expect("a record")
+        .remove("errno_wrapper");
+    let f = check(&ours, &no_wrapper);
+    assert_eq!(
+        Some("functions.sceKernelUnlink.carry[0]".to_string()),
+        at("carry-errors-not-errno-wrapper", &f),
+        "{f:?}"
+    );
+    // Control: not a wrapper, its own list is not held to errno.h (decision-17 is the wrapper's).
+    assert_eq!(None, at("unknown-errno", &f), "{f:?}");
+    // The shape: a key that is no error, and errors on a section other than ERRORS.
+    let shape = |c: Value| -> Vec<String> {
+        let doc = names(json!({ "carry": c }));
+        check(&doc, &measured)
+            .into_iter()
+            .filter(|(_, c)| c == "bad-carry")
+            .map(|(a, _)| a)
+            .collect()
+    };
+    assert_eq!(
+        1,
+        shape(json!([{"section": "ERRORS", "errors": ["einval"]}])).len()
+    );
+    assert_eq!(
+        1,
+        shape(json!([{"section": "DESCRIPTION", "errors": ["EINVAL"]}])).len()
+    );
+    assert!(shape(entries(&["ENOENT", "EFAULT#2"])).is_empty());
+}

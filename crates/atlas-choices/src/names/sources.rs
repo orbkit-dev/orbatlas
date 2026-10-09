@@ -556,17 +556,42 @@ pub(super) fn check_carry(f: &mut Faults, at: &str, entry: &Map<String, Value>) 
                 format!("a carried section is one of {sections}"),
             ),
         }
-        let ids: Vec<&str> = c
-            .get("paragraphs")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
-        let count = c
-            .get("paragraphs")
-            .and_then(Value::as_array)
-            .map_or(0, Vec::len);
+        let list = |k: &str| -> (Vec<&str>, usize) {
+            let all = c.get(k).and_then(Value::as_array);
+            (
+                all.into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect(),
+                all.map_or(0, Vec::len),
+            )
+        };
+        // orbatlas decision-17: an errno-wrapper's ERRORS, entry by entry, in place of paragraphs.
+        if c.contains_key("errors") {
+            let (keys, count) = list("errors");
+            let shaped = keys
+                .iter()
+                .all(|k| atlas_external::freebsd_carry::is_error_key(k));
+            let once = keys.iter().collect::<BTreeSet<_>>().len() == keys.len();
+            let errors = c.get("section").and_then(Value::as_str) == Some("ERRORS");
+            if keys.is_empty() || keys.len() != count || !shaped || !once || !errors {
+                f.add(
+                    &here,
+                    "bad-carry",
+                    "errors is ERRORS' list of the chosen entries, each an error as the page names \
+                     it (EINVAL, the second EINVAL EINVAL#2), each once, not empty",
+                );
+            }
+            if c.contains_key("paragraphs") {
+                f.add(
+                    &here,
+                    "bad-carry",
+                    "a carried section chooses paragraphs or errors, not both",
+                );
+            }
+            continue;
+        }
+        let (ids, count) = list("paragraphs");
         let shaped = ids
             .iter()
             .all(|p| atlas_external::freebsd_carry::is_paragraph_id(p));

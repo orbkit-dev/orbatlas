@@ -453,6 +453,8 @@ fn test_include_is_exactly_what_the_generator_writes_now() {
         .filter(|n| n.ends_with(".h"))
         .collect();
     on_disk.sort();
+    // decision-17: kernel_error.h is the pinned tree's, written by outputs::headers beside these.
+    on_disk.retain(|n| n != atlas_generate::kernel_error::FILE);
     assert_eq!(files.keys().cloned().collect::<Vec<_>>(), on_disk);
     for (name, text) in files {
         // The committed header, generated beside the reference (support::root).
@@ -637,7 +639,8 @@ fn test_no_declaration_anywhere_claims_zero_parameters_without_a_measured_ceilin
         let Some(library) = name.strip_suffix(".h").filter(|l| !l.contains('.')) else {
             continue;
         };
-        if library == "types" {
+        // types.h and kernel_error.h (decision-17) declare no function.
+        if library == "types" || format!("{library}.h") == atlas_generate::kernel_error::FILE {
             continue;
         }
         let text = std::fs::read_to_string(include().join(&name)).expect("readable");

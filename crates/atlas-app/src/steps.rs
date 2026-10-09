@@ -739,14 +739,14 @@ impl FunctionSteps<'_> {
         let pulled = |section: &str, as_: CarrySection| {
             atlas_external::freebsd_carry::carry(entry)
                 .iter()
-                .find(|c| c.section == section && !c.paragraphs.is_empty())
+                .find(|c| c.section == section && c.chosen() > 0)
                 .map(|c| Held::Pulled {
                     section: as_,
                     page: entry
                         .and_then(|e| e["freebsd_page"].as_str())
                         .filter(|p| *p != atlas_external::freebsd_carry::NONE)
                         .map(str::to_string),
-                    paragraphs: c.paragraphs.len(),
+                    paragraphs: c.chosen(),
                 })
         };
         let listed = |key: &str, field: Option<&str>| {
@@ -1337,7 +1337,7 @@ fn manual(kind: Kind, entry: Option<&Value>) -> Stood {
     let carried = section.filter(|s| {
         atlas_external::freebsd_carry::carry(entry)
             .iter()
-            .any(|c| c.section == *s && !c.paragraphs.is_empty())
+            .any(|c| c.section == *s && c.chosen() > 0)
     });
     if let (Some(s), None) = (carried, value) {
         let page = entry

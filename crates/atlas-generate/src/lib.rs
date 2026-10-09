@@ -5,6 +5,8 @@
 //! -17, -33, -34).
 //!
 //! - [`generate`]: include/orbis, every declaration with its provenance and its asserts.
+//! - [`kernel_error`]: include/orbis/kernel_error.h, Sony's kernel errors as FreeBSD's error numbers
+//!   (decision-17).
 //! - [`availability`]: include/orbis/availability.json, every export by firmware (ps4-abi decision-29).
 //! - [`manuals`]: man/man3, a page for every declared function, linted by mandoc (ps4-abi decision-33).
 //! - [`libc_report`], [`libc_versions`]: include/libc-report.md, the unprefixed exports against
@@ -29,6 +31,7 @@ pub mod compile;
 pub mod flows;
 pub mod generate;
 pub mod inputs;
+pub mod kernel_error;
 pub mod libc_report;
 pub mod libc_versions;
 pub mod manuals;

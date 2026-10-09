@@ -563,6 +563,13 @@ pub trait HeaderMembers {
     fn libc_params(&self, _function: &str) -> Option<Vec<Option<String>>> {
         None
     }
+
+    /// FreeBSD's error numbers, `sys/sys/errno.h` of the first tree pins.toml pins (FreeBSD 11),
+    /// read once: what an errno-wrapper's errors are held to (orbatlas decision-17). An error where
+    /// no pinned tree is given.
+    fn errnos(&self) -> Result<std::sync::Arc<atlas_external::errno::Errnos>, String> {
+        Err("no pinned FreeBSD tree was given: its sys/sys/errno.h is not read".into())
+    }
 }
 
 /// A names check's [`HeaderMembers`] as the families a constant set reads (ps4-abi decision-41): the one

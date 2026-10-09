@@ -10,7 +10,7 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use atlas_external::freebsd_carry::{self, Match, Paragraph, SECTIONS};
+use atlas_external::freebsd_carry::{self, ErrorItem, Match, Paragraph, SECTIONS};
 
 use crate::{refuse, unsource, Refusal, Session};
 
@@ -36,6 +36,20 @@ pub struct CarryParagraph {
     pub lacking: Vec<String>,
     /// check's refusal of it, where it is ticked and names one.
     pub refused: Option<CarryRefusal>,
+    /// The error it lists, where it is an entry of an errno-wrapper's ERRORS (decision-17): its id
+    /// is then the entry's key.
+    pub error: Option<CarryError>,
+}
+
+/// An error of an errno-wrapper's ERRORS as the function returns it (decision-17).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CarryError {
+    /// FreeBSD's name: `EINVAL`.
+    pub code: String,
+    /// Its constant in orbis/kernel_error.h, `ORBIS_KERNEL_ERROR_EINVAL`, and the value, 0x80020016;
+    /// `None` where FreeBSD's errno.h does not define it.
+    pub constant: Option<String>,
+    pub value: Option<u32>,
 }
 
 /// One section that may be carried.
@@ -52,6 +66,9 @@ pub struct CarrySection {
     pub page: Result<String, String>,
     /// What check refuses of carrying the ticked paragraphs: empty where they may be carried.
     pub refused: Vec<CarryRefusal>,
+    /// Carried entry by entry: an errno-wrapper's ERRORS, each error the value it returns
+    /// (decision-17).
+    pub by_entry: bool,
 }
 
 /// What the doc and errors steps offer (ps4-abi decision-40).
@@ -91,13 +108,16 @@ pub fn section_of(slug_text: &str) -> Option<&'static str> {
 /// The most pages a search answers.
 pub const SEARCH_LIMIT: usize = 40;
 
-/// `carry` as names/ writes it: each section in [`SECTIONS`]' order with its paragraphs; `None` for
-/// none.
-fn carry_value(carry: &[(String, Vec<String>)]) -> Option<Value> {
+/// `carry` as names/ writes it: each section in [`SECTIONS`]' order with its paragraphs, ERRORS
+/// with its entries where `by_entry` (an errno-wrapper's, decision-17); `None` for none.
+fn carry_value(carry: &[(String, Vec<String>)], by_entry: bool) -> Option<Value> {
     let list: Vec<Value> = SECTIONS
         .iter()
         .filter_map(|s| carry.iter().find(|(x, ids)| x == s && !ids.is_empty()))
-        .map(|(s, ids)| json!({"section": s, "paragraphs": ids}))
+        .map(|(s, ids)| match s.as_str() {
+            "ERRORS" if by_entry => json!({"section": s, "errors": ids}),
+            _ => json!({"section": s, "paragraphs": ids}),
+        })
         .collect();
     (!list.is_empty()).then_some(Value::Array(list))
 }
@@ -149,15 +169,51 @@ impl Session {
         .collect()
     }
 
-    /// The sections the entry of `nid` carries now, each with the ids of its paragraphs chosen.
+    /// Whether `nid` is a measured errno-wrapper, whose ERRORS is carried entry by entry, each
+    /// error the value it returns (decision-17).
+    pub fn errno_wrapper(&self, nid: &str) -> bool {
+        self.lib.measured["functions"]
+            .get(nid)
+            .is_some_and(atlas_external::errno::is_wrapper)
+    }
+
+    /// The entries of the ERRORS of the page matched to `nid` (decision-17), from `text`.
+    fn error_items(text: Option<&freebsd_carry::Carried>) -> Vec<ErrorItem> {
+        freebsd_carry::error_items(
+            text.and_then(|t| t.sections.get("ERRORS"))
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        )
+    }
+
+    /// The sections the entry of `nid` carries now, each with the ids of its paragraphs chosen; an
+    /// errno-wrapper's ERRORS with the keys of its entries, those of the paragraphs it carries
+    /// where it carries paragraphs (decision-17).
     fn carried_now(&self, nid: &str) -> Vec<(String, Vec<String>)> {
+        let wrapper = self.errno_wrapper(nid);
+        let mut items = None;
         freebsd_carry::carry(self.names_entry(nid))
             .into_iter()
             .map(|c| {
-                (
-                    c.section.to_string(),
-                    c.paragraphs.iter().map(|p| p.to_string()).collect(),
-                )
+                let ids: Vec<String> = match (wrapper && c.section == "ERRORS", c.errors.is_empty())
+                {
+                    (true, false) | (false, false) => {
+                        c.errors.iter().map(|k| k.to_string()).collect()
+                    }
+                    (true, true) => items
+                        .get_or_insert_with(|| {
+                            let text = self
+                                .freebsd_match(nid)
+                                .and_then(|m| self.docs.as_ref().ok()?.carried_text(&m).ok());
+                            Self::error_items(text.as_ref())
+                        })
+                        .iter()
+                        .filter(|i| c.paragraphs.contains(&i.paragraph.as_str()))
+                        .map(|i| i.key.clone())
+                        .collect(),
+                    (false, true) => c.paragraphs.iter().map(|p| p.to_string()).collect(),
+                };
+                (c.section.to_string(), ids)
             })
             .collect()
     }
@@ -169,9 +225,10 @@ impl Session {
         carry: &[(String, Vec<String>)],
     ) -> Option<Map<String, Value>> {
         let i = self.function_entry(nid)?;
+        let by_entry = self.errno_wrapper(nid);
         let mut names = self.lib.names.clone();
         let entry = names["functions"][i].as_object_mut()?;
-        match carry_value(carry) {
+        match carry_value(carry, by_entry) {
             None => entry.remove("carry"),
             Some(v) => entry.insert("carry".into(), v),
         };
@@ -189,13 +246,31 @@ impl Session {
             (Ok(docs), Some(m)) => docs.carried_text(m).ok(),
             _ => None,
         };
+        let wrapper = self.errno_wrapper(nid);
+        let errnos = self.docs.as_ref().ok().and_then(|d| d.errnos.clone());
         let sections = SECTIONS
             .iter()
             .map(|s| {
-                let paras: Vec<Paragraph> = text
-                    .as_ref()
-                    .and_then(|t| t.sections.get(*s).cloned())
-                    .unwrap_or_default();
+                let by_entry = wrapper && *s == "ERRORS";
+                // decision-17: an errno-wrapper's ERRORS offers its entries, each an "id" by its key.
+                let items = if by_entry {
+                    Self::error_items(text.as_ref())
+                } else {
+                    Vec::new()
+                };
+                let paras: Vec<Paragraph> = if by_entry {
+                    items
+                        .iter()
+                        .map(|i| Paragraph {
+                            id: i.key.clone(),
+                            lines: i.lines.clone(),
+                        })
+                        .collect()
+                } else {
+                    text.as_ref()
+                        .and_then(|t| t.sections.get(*s).cloned())
+                        .unwrap_or_default()
+                };
                 let carried = now.iter().find(|(x, _)| x == s).map(|(_, ids)| ids.clone());
                 let defaults = entry
                     .map(|e| freebsd_carry::default_paragraphs(e, &paras))
@@ -216,7 +291,11 @@ impl Session {
                     }],
                     (Some(m), Some(text), Some(e)) => {
                         let ids: Vec<&str> = ticked.iter().map(String::as_str).collect();
-                        freebsd_carry::section_faults(e, record, m, text, s, &ids)
+                        if by_entry {
+                            freebsd_carry::error_faults(e, m, text, &ids)
+                        } else {
+                            freebsd_carry::section_faults(e, record, m, text, s, &ids)
+                        }
                             .into_iter()
                             .map(|(code, message)| CarryRefusal {
                                 code: code.into(),
@@ -240,11 +319,25 @@ impl Session {
                             .map(|e| freebsd_carry::lacking(e, p))
                             .unwrap_or_default();
                         let is_ticked = ticked.contains(&p.id);
+                        let lines = match (&errnos, by_entry) {
+                            (Some(e), true) => freebsd_carry::for_kernel(&p.lines, e),
+                            _ => p.lines.clone(),
+                        };
+                        let error = by_entry.then(|| {
+                            let code = freebsd_carry::key_error(&p.id).to_string();
+                            let known = errnos.as_ref().and_then(|e| e.get(&code));
+                            CarryError {
+                                constant: known.map(|e| e.constant()),
+                                value: known.map(|e| e.value()),
+                                code,
+                            }
+                        });
                         CarryParagraph {
                             id: p.id.clone(),
+                            error,
                             lines: m.as_ref().map_or_else(
-                                || p.lines.clone(),
-                                |m| freebsd_carry::for_sony(&p.lines, &m.name, sony),
+                                || lines.clone(),
+                                |m| freebsd_carry::for_sony(&lines, &m.name, sony),
                             ),
                             ticked: is_ticked,
                             default: defaults.contains(&p.id),
@@ -266,6 +359,7 @@ impl Session {
                     paragraphs,
                     page,
                     refused,
+                    by_entry,
                 }
             })
             .collect();
@@ -376,9 +470,10 @@ impl Session {
         if let Some(r) = self.carry_refusals(&names, nid).into_iter().next() {
             return refuse(format!("{}: {}", r.code, r.message));
         }
+        let by_entry = self.errno_wrapper(nid);
         self.checked(|s| {
             let entry = s.function_mut(nid)?;
-            match carry_value(&carry) {
+            match carry_value(&carry, by_entry) {
                 None => entry.remove("carry"),
                 Some(v) => entry.insert("carry".into(), v),
             };
@@ -407,8 +502,8 @@ impl Session {
         let defaults = self.defaults(nid, section);
         if defaults.is_empty() {
             return refuse(format!(
-                "no paragraph of {section} is chosen by default (each names a parameter the entry \
-                 lacks, or there is none): tick one"
+                "nothing of {section} is chosen by default (each paragraph or entry names a \
+                 parameter the entry lacks, or there is none): tick one"
             ));
         }
         carry.push((section.to_string(), defaults));

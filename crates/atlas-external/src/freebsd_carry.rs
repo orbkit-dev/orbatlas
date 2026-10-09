@@ -51,28 +51,41 @@ pub fn chosen(entry: Option<&Value>) -> Chosen<'_> {
     }
 }
 
-/// One section `carry` names, and the ids of its paragraphs chosen ([`Paragraph`]).
+/// One section `carry` names, and the ids of its paragraphs chosen ([`Paragraph`]); or, ERRORS of
+/// an errno-wrapper, its entries chosen by their keys ([`ErrorItem`], orbatlas decision-17).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Carry<'a> {
     pub section: &'a str,
     pub paragraphs: Vec<&'a str>,
+    pub errors: Vec<&'a str>,
 }
 
-/// The sections `entry` carries, as written: `carry: [{"section": ..., "paragraphs": [...]}]`.
+impl Carry<'_> {
+    /// How many paragraphs, or ERRORS' entries, it chooses.
+    pub fn chosen(&self) -> usize {
+        self.paragraphs.len() + self.errors.len()
+    }
+}
+
+/// The sections `entry` carries, as written: `carry: [{"section": ..., "paragraphs": [...]}]`, or
+/// `{"section": "ERRORS", "errors": [...]}`.
 pub fn carry(entry: Option<&Value>) -> Vec<Carry<'_>> {
     entry
         .and_then(|e| e["carry"].as_array())
         .into_iter()
         .flatten()
         .filter_map(|c| {
-            Some(Carry {
-                section: c["section"].as_str()?,
-                paragraphs: c["paragraphs"]
-                    .as_array()
+            let list = |k: &str| -> Vec<&str> {
+                c[k].as_array()
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
-                    .collect(),
+                    .collect()
+            };
+            Some(Carry {
+                section: c["section"].as_str()?,
+                paragraphs: list("paragraphs"),
+                errors: list("errors"),
             })
         })
         .collect()
@@ -117,6 +130,12 @@ impl Match {
     /// states facts, not how they were learned: the task a match's way names (`(ABI-43)`) is the
     /// evidence's, and left out here ([`without_tasks`]).
     pub fn origin(&self, licence_file: &str, paragraphs: usize) -> String {
+        self.origin_of(licence_file, paragraphs, ("paragraph", "paragraphs"))
+    }
+
+    /// As [`Match::origin`], naming what is counted by `noun`, singular and plural: the entries of
+    /// an errno-wrapper's ERRORS (orbatlas decision-17).
+    pub fn origin_of(&self, licence_file: &str, paragraphs: usize, noun: (&str, &str)) -> String {
         let how = if self.by_person {
             "matched to the function by a person in names/".to_string()
         } else {
@@ -126,9 +145,9 @@ impl Match {
             )
         };
         let (whose, they) = match paragraphs {
-            1 => ("The paragraph above is".to_string(), "It describes"),
+            1 => (format!("The {} above is", noun.0), "It describes"),
             n => (
-                format!("The {} paragraphs above are", count(n)),
+                format!("The {} {} above are", count(n), noun.1),
                 "They describe",
             ),
         };
@@ -293,6 +312,149 @@ pub fn paragraphs(lines: &[String]) -> Vec<Paragraph> {
     }
     close(&mut current, &mut out);
     out
+}
+
+/// One entry of a section's tagged lists, `.It Bq Er EINVAL` and the lines under it to the next
+/// entry (orbatlas decision-17): what an errno-wrapper's ERRORS carries one by one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ErrorItem {
+    /// What names/ records it by: its error, and the n-th entry of one error on the page
+    /// `<error>#<n>` from the second on (`EFAULT`, `EFAULT#2`).
+    pub key: String,
+    /// The error it names: `EINVAL`.
+    pub code: String,
+    /// Its lines, its `.It` first.
+    pub lines: Vec<String>,
+    /// The id of the paragraph it is in ([`Paragraph`]): what the transposition keeps of it.
+    pub paragraph: String,
+}
+
+/// Whether `s` is spelled as an entry's key ([`ErrorItem`]): an error, `E` and capitals or digits,
+/// and `#n` from the second entry of one error on.
+pub fn is_error_key(s: &str) -> bool {
+    let (code, n) = match s.split_once('#') {
+        Some((c, n)) => (c, Some(n)),
+        None => (s, None),
+    };
+    code.len() > 1
+        && code.starts_with('E')
+        && code[1..]
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && n.is_none_or(|n| n.parse::<u32>().is_ok_and(|n| n >= 2) && !n.starts_with('0'))
+}
+
+/// The error a key names: `EFAULT` of `EFAULT#2`.
+pub fn key_error(key: &str) -> &str {
+    key.split_once('#').map_or(key, |(c, _)| c)
+}
+
+/// The error an `.It` line names with `Er`: `EINVAL` in `.It Bq Er EINVAL`.
+pub fn error_of(line: &str) -> Option<&str> {
+    if !line.starts_with(".It") {
+        return None;
+    }
+    let ws: Vec<&str> = words(line).iter().map(|&(a, b)| &line[a..b]).collect();
+    let at = ws.iter().position(|w| *w == "Er")?;
+    let code = ws.get(at + 1)?.trim_matches('"');
+    (code.starts_with('E') && is_ident(code)).then_some(code)
+}
+
+/// Every entry of the tagged lists of `paras` (a section's paragraphs), in the page's order: an
+/// `.It` naming an error with `Er`, at the first depth of a list, and its lines to the next `.It`
+/// or the list's `.El`; a list nested in an entry is its own.
+pub fn error_items(paras: &[Paragraph]) -> Vec<ErrorItem> {
+    let mut out: Vec<ErrorItem> = Vec::new();
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for p in paras {
+        let mut depth = 0usize;
+        let mut current: Option<ErrorItem> = None;
+        let close = |current: &mut Option<ErrorItem>, out: &mut Vec<ErrorItem>| {
+            if let Some(item) = current.take() {
+                out.push(item);
+            }
+        };
+        for line in &p.lines {
+            let mac = line.split_whitespace().next().unwrap_or("");
+            match mac {
+                ".Bl" | ".Bd" if depth == 0 => {
+                    depth = 1;
+                    continue;
+                }
+                ".El" | ".Ed" if depth == 1 => {
+                    close(&mut current, &mut out);
+                    depth = 0;
+                    continue;
+                }
+                ".It" if depth == 1 => {
+                    close(&mut current, &mut out);
+                    if let Some(code) = error_of(line) {
+                        let n = seen.entry(code.to_string()).or_default();
+                        *n += 1;
+                        current = Some(ErrorItem {
+                            key: match *n {
+                                1 => code.to_string(),
+                                n => format!("{code}#{n}"),
+                            },
+                            code: code.to_string(),
+                            lines: vec![line.clone()],
+                            paragraph: p.id.clone(),
+                        });
+                    }
+                    continue;
+                }
+                ".Bl" | ".Bd" => depth += 1,
+                ".El" | ".Ed" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if let Some(item) = current.as_mut() {
+                item.lines.push(line.clone());
+            }
+        }
+        close(&mut current, &mut out);
+    }
+    out
+}
+
+/// The parameters `lines` name with `.Fa` that `entry` has none of.
+pub fn lacking_in(entry: &Value, lines: &[String]) -> Vec<String> {
+    let params: BTreeSet<&str> = entry["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    fa_names(lines)
+        .into_iter()
+        .filter(|n| !params.contains(n.as_str()))
+        .collect()
+}
+
+/// The entries of `items` chosen by default for `entry`: each naming no parameter it lacks.
+pub fn default_errors(entry: &Value, items: &[ErrorItem]) -> Vec<String> {
+    items
+        .iter()
+        .filter(|i| lacking_in(entry, &i.lines).is_empty())
+        .map(|i| i.key.clone())
+        .collect()
+}
+
+/// An `.It` naming FreeBSD's error `code` as the value an errno-wrapper returns for it
+/// (orbatlas decision-17): its constant, then the value, `ORBIS_KERNEL_ERROR_EINVAL (0x80020016)`.
+pub fn kernel_item(code: &str, value: u32) -> String {
+    format!(".It Er {} Pq 0x{value:08x}", crate::errno::constant(code))
+}
+
+/// `lines` (a carried ERRORS section's) with each `.It` that names an error of `errnos` as the
+/// value an errno-wrapper returns for it ([`kernel_item`]); every other line as it is.
+pub fn for_kernel(lines: &[String], errnos: &crate::errno::Errnos) -> Vec<String> {
+    lines
+        .iter()
+        .map(|l| match error_of(l).and_then(|c| errnos.get(c)) {
+            Some(e) => kernel_item(&e.name, e.value()),
+            None => l.clone(),
+        })
+        .collect()
 }
 
 /// What is carried from one page: its notice (its leading comment lines, verbatim) and its sections
@@ -885,18 +1047,66 @@ pub fn section_faults(
     out
 }
 
+/// Why carrying the entries `chosen` (their keys) of ERRORS of `carried` (from `m`) onto `entry`
+/// is refused, each as (code, message): a page with no ERRORS, an entry the page does not have, and
+/// a `.Fa` naming a parameter the entry lacks (orbatlas decision-17). That the function is a
+/// measured errno-wrapper and that each error is FreeBSD's are the names check's.
+pub fn error_faults(
+    entry: &Value,
+    m: &Match,
+    carried: &Carried,
+    chosen: &[&str],
+) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    let Some(paras) = carried.sections.get("ERRORS") else {
+        out.push((
+            "carry-no-such-section",
+            format!("{} has no ERRORS section", m.reference()),
+        ));
+        return out;
+    };
+    let items = error_items(paras);
+    let gone: Vec<&str> = chosen
+        .iter()
+        .copied()
+        .filter(|k| !items.iter().any(|i| i.key == *k))
+        .collect();
+    if !gone.is_empty() {
+        out.push((
+            "carry-error-gone",
+            format!(
+                "{}'s ERRORS lists no {} at {}: the page changed, choose again (decision-17)",
+                m.reference(),
+                gone.join(", "),
+                m.commit.get(..12).unwrap_or(&m.commit)
+            ),
+        ));
+    }
+    let lacking: Vec<String> = items
+        .iter()
+        .filter(|i| chosen.contains(&i.key.as_str()))
+        .filter_map(|i| {
+            let l = lacking_in(entry, &i.lines);
+            (!l.is_empty()).then(|| format!("{} names {}", i.key, l.join(", ")))
+        })
+        .collect();
+    if !lacking.is_empty() {
+        out.push((
+            "carry-unknown-parameter",
+            format!(
+                "{}'s ERRORS: {}, with .Fa, and the entry has no parameter of that name \
+                 (decision-40)",
+                m.reference(),
+                lacking.join("; ")
+            ),
+        ));
+    }
+    out
+}
+
 /// The parameters paragraph `p` names with `.Fa` that `entry` has none of.
 pub fn lacking(entry: &Value, p: &Paragraph) -> Vec<String> {
-    let params: BTreeSet<&str> = entry["params"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| p["name"].as_str())
-        .collect();
-    fa_names(&p.lines)
-        .into_iter()
-        .filter(|n| !params.contains(n.as_str()))
-        .collect()
+    lacking_in(entry, &p.lines)
 }
 
 /// The paragraphs of `paras` chosen by default for `entry`: each naming no parameter it lacks.
@@ -955,6 +1165,46 @@ mod tests {
             "{origin}"
         );
         assert!(!origin.contains("ABI-"), "{origin}");
+    }
+
+    /// decision-17: ERRORS' entries, each an `.It` naming an error at a list's first depth, one
+    /// error twice keyed apart, a list nested in an entry kept with it, and each turned into the
+    /// value an errno-wrapper returns. The control: an `.It` naming no error, and one in a nested
+    /// list, are no entry; a line that names none is left as it is.
+    #[test]
+    fn errors_entries_are_keyed_by_their_error_and_written_as_the_value_returned() {
+        let paras = paragraphs(&lines(
+            "The call fails if:\n.Bl -tag -width Er\n.It Bq Er EINVAL\nThe\n.Fa x\nis bad.\n\
+             .It Bq Er EFAULT\nOne:\n.Bl -bullet\n.It\nnested\n.El\n.It Sy not an error\nskip\n.El\n\
+             .Pp\nAnd if:\n.Bl -tag -width Er\n.It Bq Er EFAULT\nThe\n.Fa y\nis bad.\n.El",
+        ));
+        let items = error_items(&paras);
+        let keys: Vec<&str> = items.iter().map(|i| i.key.as_str()).collect();
+        assert_eq!(vec!["EINVAL", "EFAULT", "EFAULT#2"], keys);
+        assert_eq!(
+            lines(".It Bq Er EINVAL\nThe\n.Fa x\nis bad."),
+            items[0].lines
+        );
+        assert_eq!(
+            lines(".It Bq Er EFAULT\nOne:\n.Bl -bullet\n.It\nnested\n.El"),
+            items[1].lines
+        );
+        assert_eq!(paras[0].id, items[0].paragraph);
+        assert_eq!(paras[1].id, items[2].paragraph);
+        let entry = serde_json::json!({"params": [{"name": "x"}]});
+        assert_eq!(vec!["EINVAL", "EFAULT"], default_errors(&entry, &items));
+        for k in ["EINVAL", "EFAULT#2", "E2BIG"] {
+            assert!(is_error_key(k), "{k}");
+        }
+        for k in ["EFAULT#1", "EFAULT#02", "einval", "E", "0x80020016"] {
+            assert!(!is_error_key(k), "{k}");
+        }
+        assert_eq!("EFAULT", key_error("EFAULT#2"));
+        let errnos = crate::errno::parse("#define\tEINVAL\t22\t/* Invalid argument */\n");
+        assert_eq!(
+            lines(".It Er ORBIS_KERNEL_ERROR_EINVAL Pq 0x80020016\nThe\n.It Bq Er EFAULT"),
+            for_kernel(&lines(".It Bq Er EINVAL\nThe\n.It Bq Er EFAULT"), &errnos)
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! the trees' pages for a binding to a libc function.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use atlas_external::Tree;
 
@@ -19,6 +19,7 @@ pub struct PinnedHeaders {
     headers: atlas_external::freebsd_layout::PinnedHeaders,
     trees: Vec<Tree>,
     pages: OnceLock<Vec<Pages>>,
+    errnos: OnceLock<Result<Arc<atlas_external::errno::Errnos>, String>>,
 }
 
 impl PinnedHeaders {
@@ -27,6 +28,7 @@ impl PinnedHeaders {
             headers: atlas_external::freebsd_layout::PinnedHeaders::new(trees.clone(), bin),
             trees,
             pages: OnceLock::new(),
+            errnos: OnceLock::new(),
         }
     }
 
@@ -71,5 +73,17 @@ impl HeaderMembers for PinnedHeaders {
     fn libc_params(&self, function: &str) -> Option<Vec<Option<String>>> {
         let (_, p) = crate::libc::libc_page(self.pages().iter(), function)?;
         Some(p.params.iter().map(|q| q.name.clone()).collect())
+    }
+
+    fn errnos(&self) -> Result<Arc<atlas_external::errno::Errnos>, String> {
+        self.errnos
+            .get_or_init(|| {
+                let tree = self
+                    .trees
+                    .first()
+                    .ok_or("no FreeBSD tree is pinned: sys/sys/errno.h is not read")?;
+                tree.errnos().map(Arc::new)
+            })
+            .clone()
     }
 }

@@ -947,6 +947,8 @@ pub struct CarryPreview {
     pub preview: Result<Vec<String>, String>,
     /// Each paragraph, with its render, to tick or untick.
     pub paragraphs: Vec<ParagraphPreview>,
+    /// An errno-wrapper's ERRORS, its paragraphs its entries (decision-17).
+    pub by_entry: bool,
 }
 
 /// One paragraph of a [`CarryPreview`], as the pinned mandoc renders it alone.
@@ -996,11 +998,17 @@ impl Workbench {
                         .paragraphs
                         .into_iter()
                         .map(|p| {
+                            // An entry of an errno-wrapper's ERRORS: its text, its error shown
+                            // beside it as the value returned (decision-17).
+                            let lines = match p.error {
+                                Some(_) => p.lines.get(1..).unwrap_or_default(),
+                                None => &p.lines[..],
+                            };
                             let page = format!(
                                 ".Dd {}\n.Dt P 3\n.Os {}\n.Sh PARAGRAPH\n{}\n",
                                 atlas_generate::manuals::DATE,
                                 atlas_generate::manuals::OS,
-                                p.lines.join("\n")
+                                lines.join("\n")
                             );
                             let rendered = self.render_mdoc(&page, width).map(|lines| {
                                 let mut body = rendered_section(&lines, "PARAGRAPH");
@@ -1022,6 +1030,7 @@ impl Workbench {
                         refused: s.refused,
                         preview,
                         paragraphs,
+                        by_entry: s.by_entry,
                     }
                 })
                 .collect(),

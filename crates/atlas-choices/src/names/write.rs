@@ -44,7 +44,7 @@ pub(super) const FUNCTION_ORDER: &[&str] = &[
 ];
 pub(super) const ARITY_ORDER: &[&str] = &["value", "sources"];
 pub(super) const ERROR_ORDER: &[&str] = &["code", "text"];
-pub(super) const CARRY_ORDER: &[&str] = &["section", "paragraphs"];
+pub(super) const CARRY_ORDER: &[&str] = &["section", "paragraphs", "errors"];
 pub(super) const STRUCTURE_ORDER: &[&str] = &[
     "structure",
     "when",

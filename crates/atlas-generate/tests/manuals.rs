@@ -870,9 +870,19 @@ fn digits(word: &[u8], at: usize, n: usize) -> bool {
     word.len() >= at + n && word[at..at + n].iter().all(u8::is_ascii_digit)
 }
 
+/// Whether `w`, in section `name`, is a value an errno-wrapper returns, `0x80020016`: ERRORS writes
+/// each of its errors so (decision-17), a value, not an address.
+fn kernel_error(name: &str, w: &str) -> bool {
+    name == "ERRORS"
+        && w.len() == 10
+        && w.starts_with("0x8002")
+        && w[6..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Each way a page's section says how a fact was learned, as (section, what, word): a task, a
 /// decision, a method, an address, the NID outside LIBRARY, a run, a firmware outside HISTORY.
-/// `0x80020000`, SCE's error base, is a value the function returns, not an address.
+/// `0x80020000`, SCE's error base, and an error under it in ERRORS are values the function returns,
+/// not addresses.
 fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
     let nid = section(page, "LIBRARY")
         .lines()
@@ -902,7 +912,7 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("a decision")
             } else if lower.starts_with("method") {
                 Some("a method")
-            } else if lower.starts_with("0x") && w != "0x80020000" {
+            } else if lower.starts_with("0x") && w != "0x80020000" && !kernel_error(name, w) {
                 Some("an address")
             } else if name != "LIBRARY" && w == nid {
                 Some("the NID")
@@ -947,6 +957,8 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
         ("(decision-24)", "a decision"),
         ("its method", "a method"),
         ("at 0x690", "an address"),
+        // A kernel error's value outside ERRORS is an address as any other (decision-17).
+        ("at 0x80020016", "an address"),
         ("AUXVxWeJU-A", "the NID"),
         ("run 2026-09-24-orb93b", "a run"),
         ("firmware 11.00", "a firmware"),

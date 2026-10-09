@@ -40,6 +40,22 @@ more than the measurement proves, a one-line note says so (for example, an arity
 bounds). A function nothing measured stays `name()`, with no comment. Every measured count, width,
 offset and size is a `_Static_assert`: a wrong number stops the build at the line that names it.
 
+### Kernel errors
+
+`orbis/kernel_error.h` names what a function inherited from FreeBSD returns on failure. Such a
+function is measured as an errno-wrapper: where FreeBSD would set `errno`, it returns
+`0x80020000 | errno` instead. The header defines `ORBIS_KERNEL_ERROR(e)` and one constant for each
+error number of FreeBSD 11's `sys/sys/errno.h`:
+
+```c
+#define ORBIS_KERNEL_ERROR(e) (0x80020000 | (e))
+#define ORBIS_KERNEL_ERROR_EINVAL ORBIS_KERNEL_ERROR(22) /* 0x80020016, errno.h:73: Invalid argument */
+```
+
+The mask is measured. Sony's numbering is FreeBSD's only as far as nothing has contradicted it: no
+console run has returned one of these yet, and the header says so. Such a function's manual page
+lists its errors by these names, with their values ([Steps](steps.md)).
+
 ## The site
 
 `atlas-cli site` writes a static site:

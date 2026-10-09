@@ -22,8 +22,8 @@ fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
 }
 
 /// `include/orbis`: a header for every library names/ names or the newest root measures, their
-/// names headers, `types.h` and the availability of every measured export (ps4-abi decision-29 §4), by file
-/// name. `rows` is the firmware table ([`atlas_format::firmware::ROWS`]).
+/// names headers, `types.h`, `kernel_error.h` (decision-17) and the availability of every measured
+/// export (ps4-abi decision-29 §4), by file name. `rows` is the firmware table ([`atlas_format::firmware::ROWS`]).
 pub fn headers(
     paths: &Paths,
     pinned: &crate::Pinned,
@@ -64,6 +64,11 @@ pub fn headers(
     written.insert(
         crate::availability::FILE.to_string(),
         crate::availability::render(&doc),
+    );
+    // decision-17: Sony's kernel errors as the pinned FreeBSD's error numbers.
+    written.insert(
+        crate::kernel_error::FILE.to_string(),
+        crate::kernel_error::of_trees(&pinned.trees)?,
     );
     Ok(written)
 }

@@ -224,6 +224,17 @@ pub fn session(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Session
         let commit = label.rsplit(' ').next().unwrap_or_default().to_string();
         docs = docs.and_then(|d| d.with_tree(dir, label, &commit));
     }
+    // decision-17: the error numbers are the pinned FreeBSD's, whatever pages are read.
+    let docs = docs.map(|mut d| {
+        if d.errnos.is_none() {
+            d.errnos = settings
+                .trees
+                .first()
+                .and_then(|t| t.errnos().ok())
+                .map(std::sync::Arc::new);
+        }
+        d
+    });
     Ok(session.with_docs(docs))
 }
 

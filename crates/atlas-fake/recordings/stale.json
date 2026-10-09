@@ -14,7 +14,7 @@
         "library": "libSceTiny",
         "function": "Fy0Ob1yWhY8"
       },
-      "Fy0Ob1yWhY8"
+      "sceTinyErrnoWrapper"
     ],
     [
       {
@@ -558,7 +558,7 @@
       {
         "library": "libSceTiny",
         "entries": 85,
-        "mean_percent": 22.674467
+        "mean_percent": 22.956017
       }
     ]
   },
@@ -745,7 +745,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.674467
+                "mean_percent": 22.956017
               }
             ]
           }
@@ -888,7 +888,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.674467
+                "mean_percent": 22.956017
               }
             ]
           }
@@ -1018,7 +1018,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.674467
+                "mean_percent": 22.956017
               },
               {
                 "library": "libSceTinyCaller",
@@ -1108,7 +1108,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.758501
+                "mean_percent": 23.04005
               },
               {
                 "library": "libSceTinyCaller",

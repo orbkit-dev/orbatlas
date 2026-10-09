@@ -14,7 +14,7 @@
         "library": "libSceTiny",
         "function": "Fy0Ob1yWhY8"
       },
-      "Fy0Ob1yWhY8"
+      "sceTinyErrnoWrapper"
     ],
     [
       {
@@ -602,7 +602,7 @@
             },
             "lines": [
               "fetching pr/name of the project",
-              "base b902ebf77ced (the merge base), head f6e3f4c254b2",
+              "base f18f779fbe90 (the merge base), head c1be9650afa1",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -659,7 +659,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.758501
+                "mean_percent": 23.04005
               },
               {
                 "library": "libSceTinyCaller",
@@ -671,8 +671,8 @@
           "review": {
             "review": {
               "pr": "pr/name",
-              "head": "f6e3f4c254b2b6de42dad9516df82c0c03da89c9",
-              "base": "b902ebf77ced4a4ad179242507375bd2ccabba02",
+              "head": "c1be9650afa1fedb63720de342e3ee9c8dfca3c7",
+              "base": "f18f779fbe9070569f0c2e25506a184992961a0a",
               "verdict": {
                 "verdict": "accept"
               },
@@ -746,7 +746,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/name: base b902ebf77ced (the merge base), head f6e3f4c254b2\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x0\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/name: base f18f779fbe90 (the merge base), head c1be9650afa1\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x0\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -923,23 +923,23 @@
             },
             "lines": [
               "fetching pr/contradiction of the project",
-              "base b902ebf77ced (the merge base), head 459c1967fe07",
+              "base f18f779fbe90 (the merge base), head 97a36feaf341",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
               "generating include/ and man/ from each side",
               "measured/ and the console's runs",
-              "reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+              "reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated"
             ],
             "done": 6,
             "total": 6,
             "state": {
               "state": "succeeded",
-              "message": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+              "message": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated"
             }
           },
           "finished": {
-            "Ok": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+            "Ok": "the pull request pr/contradiction reviewed: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated"
           },
           "project": {
             "root": "tiny-review",
@@ -980,7 +980,7 @@
               {
                 "library": "libSceTiny",
                 "entries": 85,
-                "mean_percent": 22.758501
+                "mean_percent": 23.04005
               },
               {
                 "library": "libSceTinyCaller",
@@ -992,13 +992,13 @@
           "review": {
             "review": {
               "pr": "pr/contradiction",
-              "head": "459c1967fe0728a9faf7d819dbd1d978d67e58cb",
-              "base": "b902ebf77ced4a4ad179242507375bd2ccabba02",
+              "head": "97a36feaf3414d6ed43e019744c59ab39344d46e",
+              "base": "f18f779fbe9070569f0c2e25506a184992961a0a",
               "verdict": {
                 "verdict": "reject",
                 "why": [
                   "check FAIL: 1 new contradiction(s), 0 file(s) that do not read",
-                  "generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated"
+                  "generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated"
                 ]
               },
               "checks": [
@@ -1022,10 +1022,11 @@
                 {
                   "check": "generated",
                   "outcome": "fail",
-                  "said": "the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated",
+                  "said": "the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated",
                   "lines": [
                     "include/orbis/libSceTiny.h: no longer generated",
                     "include/orbis/libSceTiny.names.h: no longer generated",
+                    "man/man3/sceTinyErrnoWrapper.3: no longer generated",
                     "man/man3/sceTinyTakesBuffer.3: no longer generated",
                     "man/man3/sceTinyTakesMode.3: no longer generated",
                     "man/man3/sceTinyTakesPath.3: no longer generated",
@@ -1080,7 +1081,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/contradiction: base b902ebf77ced (the merge base), head 459c1967fe07\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 5 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/man3/sceTinyTakesBuffer.3: no longer generated\n      man/man3/sceTinyTakesMode.3: no longer generated\n      man/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/contradiction: base f18f779fbe90 (the merge base), head 97a36feaf341\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 6 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/man3/sceTinyTakesBuffer.3: no longer generated\n      man/man3/sceTinyTakesMode.3: no longer generated\n      man/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/libSceTiny.json:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [

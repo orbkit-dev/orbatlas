@@ -713,8 +713,8 @@ impl Preview {
         p
     }
 
-    /// The headers as `atlas-cli generate` writes them: every library's headers, and the
-    /// availability of every measured export, which no names file changes.
+    /// The headers as `atlas-cli generate` writes them: every library's headers, the availability
+    /// of every measured export and the kernel errors, which no names file changes.
     fn include(&mut self, g: &Given) -> Result<BTreeMap<String, String>, String> {
         let mut out = BTreeMap::new();
         for library in self.libraries(g)? {
@@ -740,6 +740,11 @@ impl Preview {
             Ok(atlas_generate::availability::render(&doc))
         })?;
         out.insert(atlas_generate::availability::FILE.to_string(), availability);
+        // decision-17: the kernel errors, the pinned tree's, as atlas-cli generate writes them.
+        out.insert(
+            atlas_generate::kernel_error::FILE.to_string(),
+            atlas_generate::kernel_error::of_trees(&g.pinned.trees)?,
+        );
         Ok(out)
     }
 

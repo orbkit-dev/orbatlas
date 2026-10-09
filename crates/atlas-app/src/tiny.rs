@@ -64,6 +64,10 @@ pub const TINY_LIBC: &str = "__error";
 /// Another, whose page declares its first parameter `clockid_t clock_id`, and callers pass it
 /// constants no set names yet: the constants view's own case (ATL-15).
 pub const TINY_CLOCK: &str = "clock_gettime";
+/// The errno-wrapper (ps4-abi ABI-43), named, and the page written for it, matched by its name,
+/// whose ERRORS it carries as the values it returns (decision-17, ATL-57).
+pub const TINY_ERRNO: &str = "sceTinyErrnoWrapper";
+pub const TINY_ERRNO_PAGE: &str = TINY_ERRNO;
 /// The set of functions written for it, and the console run.
 pub const SET: &str = "tiny";
 pub const RUN: &str = "2026-09-28-tiny";
@@ -235,14 +239,57 @@ fn tiny_functions() -> String {
              synthetic module's own source\"}}\n"
         )
     };
+    // The errno-wrapper, matched by its name to the page written for it (decision-17).
+    let wrapper = entry(TINY_ERRNO, "x", "int32_t");
     format!(
-        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}",
+        "schema: \"{}\"\nlibrary: \"{TINY}\"\n\nfunctions:\n{}{}{}{}",
         atlas_choices::names::SCHEMA,
         entry(TINY_PAGE, "path", "const char *"),
         entry("sceTinyTakesMode", "mode", "int32_t"),
         entry("sceTinyTakesBuffer", "buffer", "const char *"),
+        wrapper,
     )
 }
+
+/// The page written for [`TINY_ERRNO`], ours as [`TINY_PAGE_TEXT`] is: an ERRORS of three entries,
+/// the last naming a parameter the function lacks.
+pub const TINY_ERRNO_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-57); no text of FreeBSD's.
+.Dd October 9, 2026
+.Dt SCETINYERRNOWRAPPER 2
+.Os
+.Sh NAME
+.Nm sceTinyErrnoWrapper
+.Nd a synthetic call that fails, of the fixtures' test module
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.Ft int
+.Fn sceTinyErrnoWrapper "int32_t x"
+.Sh DESCRIPTION
+The
+.Fn sceTinyErrnoWrapper
+function of the synthetic test module returns
+.Fa x
+where it is not negative.
+.Sh RETURN VALUES
+.Rv -std sceTinyErrnoWrapper
+.Sh ERRORS
+The
+.Fn sceTinyErrnoWrapper
+function fails if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+The
+.Fa x
+argument is negative.
+.It Bq Er EAGAIN
+The synthetic module is busy.
+.It Bq Er EFAULT
+The
+.Fa y
+argument points outside the process.
+.El
+"#;
 
 /// The FreeBSD page written for [`TINY_PAGE`]: ours, in mdoc, so no answer carries text of
 /// FreeBSD's. Its prototype agrees with what tiny.c's function is measured to be.
@@ -403,6 +450,11 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(pages.join("__error.2"), TINY_LIBC_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(pages.join("clock_gettime.2"), TINY_CLOCK_PAGE_TEXT).map_err(io("a page"))?;
+    std::fs::write(
+        pages.join(format!("{TINY_ERRNO_PAGE}.2")),
+        TINY_ERRNO_PAGE_TEXT,
+    )
+    .map_err(io("a page"))?;
 
     std::fs::create_dir_all(REPO).map_err(io(REPO))?;
     std::env::set_current_dir(REPO).map_err(io(REPO))?;
@@ -427,6 +479,15 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     r["arity"]["ceiling"] = bound(1);
     r["float_arity"] = serde_json::json!({"ceiling": bound(0)});
     r["stack_arity"] = serde_json::json!({"ceiling": bound(0)});
+    // decision-17: sceTinyErrnoWrapper is the errno-wrapper template, whose failure path reads a
+    // hidden errno of tiny.c's own (ABI-74's control), which the measurement admits only as __error
+    // (ABI-92). The record the template gives where it is __error, written by the test.
+    let w = &mut measured["functions"][nid(TINY_ERRNO)];
+    w["errno_wrapper"] = serde_json::json!({
+        "callee_nid": serde_json::Value::Null, "errno_function_nid": nid(TINY_LIBC), "error": "0x80020000 | errno",
+        "success": "the callee's result",
+        "method": "written by the test: tiny.c's template reads its own hidden errno",
+        "assumes": "tiny.c's failure path, by construction", "task": "ATL-57"});
     // What callers pass sceTinyTakesMode's mode, as tiny.c's own calls would record it: 15, which
     // FreeBSD's CLOCK_* names, and 99, which it does not.
     let site = |at: &str| {

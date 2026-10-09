@@ -73,7 +73,7 @@ impl Faults {
     }
 }
 
-pub(super) fn items<'v>(doc: &'v Map<String, Value>, key: &str) -> &'v [Value] {
+pub(crate) fn items<'v>(doc: &'v Map<String, Value>, key: &str) -> &'v [Value] {
     doc.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
@@ -277,6 +277,7 @@ pub fn report_over(
     ) {
         f.add(at, code, why);
     }
+    check_kernel_errors(&mut f, names, measured, headers);
     check_labels(&mut f, names);
     check_objects(&mut f, names);
     check_wide_chars(&mut f, names);

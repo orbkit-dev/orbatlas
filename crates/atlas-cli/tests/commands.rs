@@ -224,7 +224,12 @@ fn a_small_project_generates_its_libraries_only() {
             .expect("written")
             .flatten()
             .map(|f| f.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.ends_with(".h") && !n.ends_with(".names.h") && n != "types.h")
+            .filter(|n| {
+                n.ends_with(".h")
+                    && !n.ends_with(".names.h")
+                    && n != "types.h"
+                    && n != "kernel_error.h"
+            })
             .collect();
         out.sort();
         out

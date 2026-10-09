@@ -90,3 +90,35 @@ elements a ready entry still misses (`ready-but-missing`) are listed and do not 
 | code | when |
 |---|---|
 | `ready-but-unspecified` | an entry marked ready that the header declares with unspecified arguments |
+
+## An errno-wrapper's ERRORS, entry by entry (ATL-57, decision-17)
+
+A function whose measurement records the errno-wrapper template (ps4-abi ABI-43) returns
+`0x80020000 | errno` where FreeBSD sets errno. Its ERRORS may be carried from the FreeBSD page
+matched to it entry by entry, in place of by paragraph: `errors` lists the entries chosen.
+
+```yaml
+  carry:
+  - {"section": "ERRORS", "errors": ["EINVAL", "EFAULT#2"]}
+```
+
+| key | | |
+|---|---|---|
+| `errors` | in place of `paragraphs`, ERRORS only | the entries chosen of the page's ERRORS: an `.It` naming an error with `Er` at a tagged list's first depth, and its lines to the next. Each by its error, `EINVAL`; the second and later entries of one error on the page `EFAULT#2`, `EFAULT#3`. Each once, not empty |
+
+The text is carried, transposed and marked as FreeBSD's as a paragraph is (ps4-abi decision-40).
+The manual page writes each error such a function lists, carried or in its own `errors`, as its
+constant in `orbis/kernel_error.h` and the value it returns, `ORBIS_KERNEL_ERROR_EINVAL
+(0x80020016)`. A carry of such a function's ERRORS by `paragraphs` still reads, its errors written
+so too; an edit writes it by `errors`.
+
+What `check` refuses:
+
+| code | when |
+|---|---|
+| `bad-carry` | `errors` on a section other than ERRORS, beside `paragraphs`, empty, or naming no entry's shape |
+| `carry-errors-not-errno-wrapper` | ERRORS carried by `errors` on a function the measurement shows no errno-wrapper |
+| `unknown-errno` | an errno-wrapper's error, carried or in its `errors` (a name or a value), that the pinned FreeBSD 11's `sys/sys/errno.h` does not define |
+| `carry-error-gone` | an entry the matched page's ERRORS does not list |
+| `carry-unknown-parameter` | an entry naming with `.Fa` a parameter the entry lacks |
+| `errno-not-read` | an errno-wrapper lists an error, and no pinned tree's `sys/sys/errno.h` is read to hold it to |

@@ -8,7 +8,9 @@
 
 use serde_json::{Map, Value};
 
-use atlas_external::freebsd_carry::{carry, chosen, matched, section_faults, Chosen, SECTIONS};
+use atlas_external::freebsd_carry::{
+    carry, chosen, error_faults, matched, section_faults, Chosen, SECTIONS,
+};
 use atlas_external::freebsd_doc::Docs;
 
 use crate::names::Fault;
@@ -88,9 +90,13 @@ pub fn faults(
             if !SECTIONS.contains(&c.section) {
                 continue; // names::check reports it.
             }
-            for (code, message) in
+            // orbatlas decision-17: an errno-wrapper's ERRORS, entry by entry.
+            let faults = if c.errors.is_empty() {
                 section_faults(entry, record, &m, &text, c.section, &c.paragraphs)
-            {
+            } else {
+                error_faults(entry, &m, &text, &c.errors)
+            };
+            for (code, message) in faults {
                 out.push(Fault {
                     at: format!("{at}.carry[{i}]"),
                     code,

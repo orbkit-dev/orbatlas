@@ -37,6 +37,10 @@ pub const UNSPECIFIED: &str = "The arguments are not known.";
 pub const RETURN_NOT_KNOWN: &str = "The return value is not known.";
 /// ERRORS where nobody listed one.
 pub const NO_ERRORS: &str = "The errors are not known.";
+/// ERRORS of an errno-wrapper that lists any (decision-17): how each is returned.
+pub const KERNEL_ERRORS: &str =
+    "On failure the function returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e, \
+     for FreeBSD's error number e: each error below is named as orbis/{file} names that value.";
 
 /// The file a page is written to under [`DIR`]: `man3/<name>.3`.
 pub fn file(name: &str) -> String {
@@ -202,7 +206,8 @@ fn freebsd_page(lib: &Library, nid: &str, entry: Option<&Value>) -> Option<Match
 
 /// What `nid`'s page carries from FreeBSD's (ps4-abi decision-40): the page matched, its text, and the
 /// sections carried, in [`atlas_external::freebsd_carry::SECTIONS`]' order; `None` where it carries none.
-/// ⚠ A carry from no match, or from a page not transposed, is an error.
+/// ⚠ A carry from no match, or from a page not transposed, is an error; so is an errno-wrapper's
+/// ERRORS where FreeBSD's error numbers are not read (decision-17).
 pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> {
     let entry = lib.entry(nid);
     let wanted = atlas_external::freebsd_carry::carry(entry);
@@ -217,10 +222,29 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
     })?;
     let text = docs.carried_text(&m)?;
     let mut sections = Vec::new();
+    let mut errors = Vec::new();
     for s in atlas_external::freebsd_carry::SECTIONS {
         let Some(c) = wanted.iter().find(|c| c.section == *s) else {
             continue;
         };
+        // decision-17: an errno-wrapper's ERRORS, entry by entry.
+        if !c.errors.is_empty() {
+            let items = atlas_external::freebsd_carry::error_items(
+                text.sections.get(*s).map(Vec::as_slice).unwrap_or_default(),
+            );
+            for key in &c.errors {
+                if !items.iter().any(|i| i.key == *key) {
+                    return Err(format!(
+                        "{nid}: ERRORS entry {key} of {} is neither transposed nor on the page: \
+                         run atlas-cli external-freebsd-man, and atlas-cli check",
+                        m.reference()
+                    ));
+                }
+            }
+            errors = c.errors.iter().map(|k| k.to_string()).collect();
+            sections.push((s.to_string(), Vec::new()));
+            continue;
+        }
         for id in &c.paragraphs {
             if text.paragraph(s, id).is_none() {
                 return Err(format!(
@@ -235,11 +259,37 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
             c.paragraphs.iter().map(|p| p.to_string()).collect(),
         ));
     }
+    let kernel = match lib.measured["functions"].get(nid) {
+        Some(r)
+            if atlas_external::errno::is_wrapper(r)
+                && sections.iter().any(|(s, _)| s == "ERRORS") =>
+        {
+            Some(errnos_of(lib, nid)?)
+        }
+        _ => None,
+    };
     Ok(Some(CarriedFrom {
         page: m,
         text,
         sections,
+        errors,
+        kernel,
     }))
+}
+
+/// FreeBSD's error numbers as `lib`'s docs read them (decision-17), or why `nid`'s page cannot be
+/// written without them.
+fn errnos_of(
+    lib: &Library,
+    nid: &str,
+) -> Result<std::sync::Arc<atlas_external::errno::Errnos>, String> {
+    lib.docs.and_then(|d| d.errnos.clone()).ok_or_else(|| {
+        format!(
+            "{nid}: an errno-wrapper's errors are FreeBSD's error numbers, and no pinned tree's \
+             {} is read (decision-17)",
+            atlas_external::errno::FILE
+        )
+    })
 }
 
 /// What one page carries from FreeBSD's ([`carried`]).
@@ -247,8 +297,15 @@ pub fn carried(lib: &Library, nid: &str) -> Result<Option<CarriedFrom>, String> 
 pub struct CarriedFrom {
     pub page: Match,
     pub text: Carried,
-    /// Each section carried, with the ids of the paragraphs chosen of it.
+    /// Each section carried, with the ids of the paragraphs chosen of it (none for ERRORS carried
+    /// entry by entry).
     pub sections: Vec<(String, Vec<String>)>,
+    /// ERRORS carried entry by entry, the keys of the entries chosen (decision-17); empty where
+    /// it is carried by paragraphs, or not at all.
+    pub errors: Vec<String>,
+    /// FreeBSD's error numbers, where the function is a measured errno-wrapper carrying ERRORS:
+    /// each error is then written as the value it returns (decision-17).
+    pub kernel: Option<std::sync::Arc<atlas_external::errno::Errnos>>,
 }
 
 impl CarriedFrom {
@@ -256,14 +313,18 @@ impl CarriedFrom {
     pub fn xrefs(&self) -> BTreeSet<(String, String)> {
         self.sections
             .iter()
-            .flat_map(|(s, _)| self.chosen(s))
-            .flat_map(|p| atlas_external::freebsd_carry::xr_targets(&p.lines))
+            .flat_map(|(s, _)| atlas_external::freebsd_carry::xr_targets(&self.lines(s)))
             .collect()
     }
 
     /// Whether section `name` is carried.
     pub fn carries(&self, name: &str) -> bool {
         self.sections.iter().any(|(s, _)| s == name)
+    }
+
+    /// Whether ERRORS is carried entry by entry (decision-17).
+    fn by_entry(&self, name: &str) -> bool {
+        name == "ERRORS" && !self.errors.is_empty()
     }
 
     /// The paragraphs chosen of section `name`, in the page's order.
@@ -280,22 +341,58 @@ impl CarriedFrom {
             .collect()
     }
 
-    /// The chosen paragraphs' lines of section `name`, a `.Pp` between each two.
+    /// The entries of ERRORS chosen, in the page's order (decision-17).
+    pub fn entries(&self) -> Vec<atlas_external::freebsd_carry::ErrorItem> {
+        atlas_external::freebsd_carry::error_items(
+            self.text
+                .sections
+                .get("ERRORS")
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        )
+        .into_iter()
+        .filter(|i| self.errors.contains(&i.key))
+        .collect()
+    }
+
+    /// How many of section `name`'s paragraphs, or ERRORS' entries, are carried.
+    fn count(&self, name: &str) -> usize {
+        if self.by_entry(name) {
+            self.entries().len()
+        } else {
+            self.chosen(name).len()
+        }
+    }
+
+    /// The chosen paragraphs' lines of section `name`, a `.Pp` between each two; ERRORS carried
+    /// entry by entry as one list of them. An errno-wrapper's errors each as the value it returns
+    /// (decision-17).
     pub fn lines(&self, name: &str) -> Vec<String> {
         let mut out = Vec::new();
-        for (i, p) in self.chosen(name).into_iter().enumerate() {
-            if i > 0 {
-                out.push(".Pp".to_string());
+        if self.by_entry(name) {
+            out.push(".Bl -tag -width Er".to_string());
+            for i in self.entries() {
+                out.extend(i.lines);
             }
-            out.extend(p.lines.iter().cloned());
+            out.push(".El".to_string());
+        } else {
+            for (i, p) in self.chosen(name).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(".Pp".to_string());
+                }
+                out.extend(p.lines.iter().cloned());
+            }
         }
-        out
+        match (&self.kernel, name) {
+            (Some(e), "ERRORS") => atlas_external::freebsd_carry::for_kernel(&out, e),
+            _ => out,
+        }
     }
 
     /// Section `name` as Sony's page carries it: FreeBSD's lines with the page's function name
     /// replaced by `sony`, then the origin below them, naming as many paragraphs as are carried
-    /// (`after`: Sony's own text precedes them, and is not among them). `None` where it is not
-    /// carried.
+    /// (`after`: Sony's own text precedes them, and is not among them). ERRORS carried entry by
+    /// entry says first that they are FreeBSD's list (decision-17). `None` where it is not carried.
     fn block(&self, name: &str, sony: &str, after: bool) -> Option<Vec<String>> {
         if !self.carries(name) {
             return None;
@@ -304,6 +401,12 @@ impl CarriedFrom {
         let mut out = Vec::new();
         if after {
             out.push(".Pp".to_string());
+        }
+        if self.by_entry(name) {
+            out.extend(text_lines(&format!(
+                "As FreeBSD lists them for {}; which of them the console returns is not measured.",
+                self.page.reference()
+            )));
         }
         out.extend(atlas_external::freebsd_carry::for_sony(
             &lines,
@@ -318,7 +421,12 @@ impl CarriedFrom {
     /// The origin below section `name`'s carried paragraphs, as the page's lines: whose they are,
     /// counting them ([`Match::origin`]).
     pub fn origin(&self, name: &str) -> Vec<String> {
-        text_lines(&self.page.origin(LICENCE_FILE, self.chosen(name).len()))
+        let noun = if self.by_entry(name) {
+            ("entry", "entries")
+        } else {
+            ("paragraph", "paragraphs")
+        };
+        text_lines(&self.page.origin_of(LICENCE_FILE, self.count(name), noun))
     }
 }
 
@@ -489,10 +597,32 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     };
     library_section(&mut out, lib, nid, system, &module);
 
-    // SYNOPSIS: the header's declaration.
+    // decision-17: an errno-wrapper's errors, listed or carried, are the values it returns.
+    let errors: Vec<(&str, &str)> = entry
+        .and_then(|e| e["errors"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some((e["code"].as_str()?, e["text"].as_str()?)))
+        .collect();
+    let kernel = match record {
+        Some(r) if atlas_external::errno::is_wrapper(r) => {
+            let carries_errors = carried.as_ref().is_some_and(|c| c.carries("ERRORS"));
+            if errors.is_empty() && !carries_errors {
+                None
+            } else {
+                Some(errnos_of(lib, nid)?)
+            }
+        }
+        _ => None,
+    };
+
+    // SYNOPSIS: the header's declaration, and the errors' header where they are named by it.
     let (returns, params) = synopsis(&declared);
     out.push(".Sh SYNOPSIS".into());
     out.push(format!(".In {header}"));
+    if kernel.is_some() {
+        out.push(format!(".In orbis/{}", crate::kernel_error::FILE));
+    }
     out.push(format!(".Ft {}", arg(&returns)));
     let args: Vec<String> = params.iter().flatten().map(|p| arg(p)).collect();
     if args.is_empty() {
@@ -547,14 +677,17 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     }
     out.extend(carry("RETURN VALUES", after(&out, ".Sh RETURN VALUES")).unwrap_or_default());
 
-    // ERRORS: a person's list, then FreeBSD's where it is carried (ps4-abi decision-40).
+    // ERRORS: a person's list, then FreeBSD's where it is carried (ps4-abi decision-40); an
+    // errno-wrapper's each as the value it returns (decision-17).
     out.push(".Sh ERRORS".into());
-    let errors: Vec<(&str, &str)> = entry
-        .and_then(|e| e["errors"].as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|e| Some((e["code"].as_str()?, e["text"].as_str()?)))
-        .collect();
+    if kernel.is_some() {
+        out.extend(text_lines(
+            &KERNEL_ERRORS.replace("{file}", crate::kernel_error::FILE),
+        ));
+        if !errors.is_empty() {
+            out.push(".Pp".into());
+        }
+    }
     if errors.is_empty() {
         if !carries("ERRORS") {
             out.extend(text_lines(NO_ERRORS));
@@ -562,7 +695,12 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     } else {
         out.push(".Bl -tag -width Er".into());
         for (code, text) in errors {
-            out.push(format!(".It Bq Er {}", arg(code)));
+            match kernel.as_ref().and_then(|e| kernel_error(e, code)) {
+                Some((name, value)) => {
+                    out.push(atlas_external::freebsd_carry::kernel_item(&name, value))
+                }
+                None => out.push(format!(".It Bq Er {}", arg(code))),
+            }
             out.extend(text_lines(text));
         }
         out.push(".El".into());
@@ -590,6 +728,16 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     }
     out.push(".El".into());
     Ok(out.join("\n") + "\n")
+}
+
+/// The error `code` (a name, EINVAL, or a value, 0x80020016) of an errno-wrapper as its name and the
+/// value it returns, where FreeBSD's errno.h defines it (decision-17).
+fn kernel_error(errnos: &atlas_external::errno::Errnos, code: &str) -> Option<(String, u32)> {
+    let e = match code.strip_prefix("0x") {
+        Some(hex) => errnos.by_value(u32::from_str_radix(hex, 16).ok()?)?,
+        None => errnos.get(code)?,
+    };
+    Some((e.name.clone(), e.value()))
 }
 
 /// `text` as a sentence: its first letter upper-cased, and a full stop.
@@ -1058,6 +1206,18 @@ pub fn carried_pages<'n>(
             if wanted.is_empty() {
                 continue;
             }
+            // decision-17: an errno-wrapper's ERRORS entries are kept by the paragraphs they are
+            // in, read from the page itself.
+            let entries = match wanted.iter().any(|c| !c.errors.is_empty()) {
+                true => atlas_external::freebsd_carry::error_items(
+                    atlas_external::freebsd_carry::of_page(&docs.page_text(&m).map_err(Refused)?)
+                        .sections
+                        .get("ERRORS")
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                ),
+                false => Vec::new(),
+            };
             let sections = &mut out
                 .sections
                 .entry(m.file())
@@ -1067,10 +1227,14 @@ pub fn carried_pages<'n>(
                 .iter()
                 .filter(|c| atlas_external::freebsd_carry::SECTIONS.contains(&c.section))
             {
-                sections
-                    .entry(c.section.to_string())
-                    .or_default()
-                    .extend(c.paragraphs.iter().map(|p| p.to_string()));
+                let ids = sections.entry(c.section.to_string()).or_default();
+                ids.extend(c.paragraphs.iter().map(|p| p.to_string()));
+                ids.extend(
+                    entries
+                        .iter()
+                        .filter(|i| c.errors.contains(&i.key.as_str()))
+                        .map(|i| i.paragraph.clone()),
+                );
             }
         }
     }

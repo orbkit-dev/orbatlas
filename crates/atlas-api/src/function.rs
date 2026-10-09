@@ -457,6 +457,19 @@ pub struct Paragraph {
     pub lacking: Vec<String>,
     /// Check's refusal of it, beside it.
     pub refused: Option<String>,
+    /// The error it lists, where it is an entry of an errno-wrapper's ERRORS (orbatlas
+    /// decision-17): its `id` is then the entry's key, `EINVAL`, and `rendered` its text alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<KernelError>,
+}
+
+/// An error an errno-wrapper returns (orbatlas decision-17): FreeBSD's name, and its constant in
+/// orbis/kernel_error.h with the value, where FreeBSD's errno.h defines it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KernelError {
+    pub code: String,
+    pub constant: Option<String>,
+    pub value: Option<u32>,
 }
 
 /// A section of the matched FreeBSD page: carried or not, its paragraphs, and the Sony page's
@@ -470,6 +483,10 @@ pub struct CarriedSection {
     pub preview: Vec<String>,
     /// What check refuses of carrying it.
     pub refused: Vec<String>,
+    /// Carried entry by entry: an errno-wrapper's ERRORS, its paragraphs its entries (orbatlas
+    /// decision-17).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_entry: bool,
 }
 
 /// The FreeBSD page matched to a function and what of it may be carried (ps4-abi decision-40).

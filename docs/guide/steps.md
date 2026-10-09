@@ -87,6 +87,17 @@ offers to go to it; a skipped description, errors or see also does not. The proj
 with why, while the header declares the function with unspecified arguments; `atlas-cli check`
 reports such a mark as `ready-but-unspecified`.
 
+### The errors of a function inherited from FreeBSD
+
+A function measured as an errno-wrapper returns `0x80020000 | errno` where FreeBSD would set
+`errno`. Its errors step proposes the ERRORS of the FreeBSD page matched to it, each error as the
+value a caller gets back: *EINVAL* as `ORBIS_KERNEL_ERROR_EINVAL`, `0x80020016`, with FreeBSD's
+text. **Enter** takes every entry that names no argument the function lacks; the entries can also be
+ticked one by one. The manual page lists them so, says they are FreeBSD's list, and that which of
+them the console returns is not measured ([What is generated](generated.md)). An error you add
+yourself to such a function must be one of FreeBSD's. No other function is proposed its errors:
+what Sony's own functions return is yours to name.
+
 ## Every step
 
 Under the card is **All steps**: the name, the return type, the argument count, each argument

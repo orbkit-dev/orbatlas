@@ -300,6 +300,10 @@ pub struct Docs {
     /// and `ps4-abi check`, which hold a person's choice to the pinned tree itself. `ps4-abi
     /// manuals` reads only what is transposed.
     pub live: bool,
+    /// FreeBSD's error numbers, `sys/sys/errno.h` of the first pinned tree (FreeBSD 11): what an
+    /// errno-wrapper's ERRORS are written as (orbatlas decision-17). `None` where no pinned tree
+    /// holds it.
+    pub errnos: Option<std::sync::Arc<crate::errno::Errnos>>,
 }
 
 /// FreeBSD's description of one function, with where it came from and how it was matched.
@@ -356,6 +360,10 @@ impl Docs {
         }
         Ok(Docs {
             trees,
+            errnos: pinned
+                .first()
+                .and_then(|t| t.errnos().ok())
+                .map(std::sync::Arc::new),
             ..Docs::default()
         })
     }
