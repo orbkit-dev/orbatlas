@@ -506,18 +506,19 @@ pub(super) fn block_lines(
                 .as_str()
                 .is_some_and(|n| atlas_shared::nid(n) == nid)
         });
-    let doc = doc_block(nid, entry, measured, known, docs);
-    let doc = doc.as_ref().map(|d| d.0.as_slice());
     if let Some(entry) = entry {
-        return function_text(
+        return named_block(
             entry,
+            nid,
             measured,
             &names::structure_sizes(names_doc, measured),
             names_path,
             measured_path,
-            &library_of(measured),
+            &header_library(names_doc, measured),
+            known,
+            docs,
         )
-        .map(|lines| with_doc(lines, doc))
+        .map(|(lines, _)| lines)
         .map_err(|r| r.0);
     }
     let own = known.get(nid).map(String::as_str);
@@ -525,8 +526,8 @@ pub(super) fn block_lines(
     function_declaration(measured, names_doc, nid, own)?;
     let record = record_of(measured, nid).ok_or_else(|| format!("{nid} is not measured"))?;
     let name = own.ok_or("not declared: no names entry, and no known name")?;
-    measured_declaration(name, nid, &record, measured)
-        .map(|lines| with_doc(lines, doc))
+    alone_block(name, nid, &record, measured, known, docs)
+        .map(|(lines, _)| lines)
         .map_err(|r| r.0)
 }
 

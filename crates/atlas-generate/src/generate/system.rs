@@ -15,6 +15,7 @@ pub fn system_header_text(
     h: &Header,
     image: &str,
     base_header: bool,
+    _: &Checked,
 ) -> Result<Option<String>, Refused> {
     let Header {
         library,
@@ -24,7 +25,7 @@ pub fn system_header_text(
         measured_path,
         known,
         docs,
-        headers,
+        headers: _,
         stamp,
     } = *h;
     let part = HeaderOf::System(image);
@@ -50,17 +51,6 @@ pub fn system_header_text(
         return Ok(None);
     };
     let declared = entries.len() + alone;
-    let faults = names::check_all(names_doc, Some(measured), None, &[], headers);
-    if !faults.is_empty() {
-        let detail: Vec<String> = faults
-            .iter()
-            .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
-            .collect();
-        return refuse(format!(
-            "{names_path} contradicts {measured_path}:\n{}",
-            detail.join("\n")
-        ));
-    }
     let header = part.header(library);
     let stem = crate::roots::stem(image);
     let guard = format!("ORBIS_{}_H", stem.to_uppercase());

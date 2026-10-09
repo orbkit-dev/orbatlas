@@ -11,9 +11,15 @@ session's names as they are now, unsaved edits included, by atlas-generate's own
   place of the one on disk by the same reader, so a preview is what the command writes after the
   save. With no edit it is what the command writes now, byte for byte (atlas-app's
   `tests/preview.rs` holds the header, a manual page and two site pages to atlas-cli's).
-- The headers are `generate_roots` over one library (`atlas-cli generate --library <lib>`). The
-  manual pages are `manual_set`'s steps: each library read (`read_library`), every function
-  declared (`declared_of`), one library's pages (`library_manuals`). The site is `reader::site`'s
+- The headers are `generate_roots` over one library (`atlas-cli generate --library <lib>`), from
+  its inputs as read for its pages (`generate_read`). The manual pages are `manual_set`'s steps:
+  each library read (`read_library`), every function declared (`declared_of`), one library's pages
+  (`library_manuals`: its refusal, `library_refusal`, then each page, `function_manual`). A view
+  showing one page has that page alone generated (`function_manual`), and the header block beside
+  a declaration is `function_block`, the code every header writes a function's block with, from
+  the same inputs (ATL-56.1); each is byte for byte its part of the whole output
+  (atlas-generate's `tests/one_function.rs` over the reference, atlas-app's `tests/preview.rs`
+  over tiny). The site is `reader::site`'s
   steps: what no names file changes (`Fixed`: the roots, FreeBSD's descriptions, the libc report),
   each library's `Part` and `assemble`, then one page rendered by `site::page`, which `render`
   renders every page through.
@@ -53,8 +59,9 @@ and `atlas-cli check`, holds a carry to the pinned tree itself and never read ex
 
 atlas-app keeps each library's part by the revision of its names (`Session::open_revisions`; a
 library not open has its file on disk) and generates it again only when that moves; its pages also
-when the functions every library declares change. The roots, FreeBSD's descriptions, the libc
-report and the availability are read once; the headers' archive is made again only when a header
+when the functions every library declares change. A library's refusal of its pages is asked once
+for every page asked at a revision. The roots, each library's measurement and ps4libdoc's names of
+its exports, FreeBSD's descriptions, the libc report and the availability are read once; the headers' archive is made again only when a header
 changes. ⚠ A library's progress reads the names of the libraries
 an argument's flow reaches; those are read again only with the library's own revision, so a flow
 row of another library can lag until that library changes.

@@ -7,8 +7,10 @@
 //!
 //! Each library's part is kept by the revision of its names and generated again only when that
 //! changes, and its pages also when the functions every library declares change. What never
-//! depends on names/ (the roots, FreeBSD's descriptions, the libc report, the availability) is
-//! read once. docs/preview.md.
+//! depends on names/ (the roots, each library's measurement, FreeBSD's descriptions, the libc
+//! report, the availability) is read once. A view showing one function's manual page or header
+//! block has that alone generated, by the code that writes the library's (ATL-56.1), and the
+//! library's refusal of its pages is asked once per revision, not once per page. docs/preview.md.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet};
@@ -82,6 +84,9 @@ struct Lib {
     headers: Option<Result<BTreeMap<String, String>, String>>,
     asserts: Option<atlas_api::Asserts>,
     manuals: Option<(u64, Result<Vec<Manual>, String>)>,
+    /// Why none of its pages is written, or that they are ([`atlas_generate::manuals::library_refusal`]),
+    /// by the signature of every function declared, as `manuals` (ATL-56.1).
+    refused: Option<(u64, Result<(), String>)>,
     part: Option<(u64, Result<Part, String>)>,
 }
 
@@ -89,16 +94,33 @@ struct Lib {
 /// puts back (ATL-55.4).
 pub type KeptDocs = Option<(u64, Result<Arc<atlas_external::freebsd_doc::Docs>, String>)>;
 
+/// What a trial sets aside and puts back: FreeBSD's pages, and the part of the library it edits
+/// (ATL-56.1: what was generated at the revision before the trial is generated again after it
+/// for nothing otherwise).
+pub struct Tried {
+    docs: KeptDocs,
+    library: String,
+    lib: Option<Lib>,
+}
+
 impl Preview {
-    /// The pages kept now, to [`Preview::put_back`] after an edit tried.
-    pub fn kept(&self) -> KeptDocs {
-        self.docs.clone()
+    /// The pages and `library`'s part kept now, to [`Preview::put_back`] after an edit of it tried.
+    pub fn kept(&mut self, library: &str) -> Tried {
+        Tried {
+            docs: self.docs.clone(),
+            library: library.to_string(),
+            lib: self.libs.remove(library),
+        }
     }
 
-    /// The pages as [`Preview::kept`] found them: what a trial read for names of its own, which no
-    /// later query reads, gone.
-    pub fn put_back(&mut self, docs: KeptDocs) {
-        self.docs = docs;
+    /// The pages and the library's part as [`Preview::kept`] found them: what a trial read and
+    /// generated for names of its own, which no later query reads, gone.
+    pub fn put_back(&mut self, kept: Tried) {
+        self.docs = kept.docs;
+        match kept.lib {
+            Some(lib) => self.libs.insert(kept.library, lib),
+            None => self.libs.remove(&kept.library),
+        };
     }
 }
 
@@ -121,8 +143,14 @@ pub struct Preview {
     /// The headers' archive, by a hash of what it holds: made again only when a header changes.
     archive: Option<(u64, Result<Vec<u8>, String>)>,
     libs: BTreeMap<String, Lib>,
+    /// Each library's measurement and ps4libdoc's names of its exports, read once: no names edit
+    /// changes them, and a job that changes measured/ makes a new preview (ATL-56.1).
+    measurements: BTreeMap<String, Result<atlas_generate::manuals::Measurement, String>>,
     /// Each library read again, in order: what a test counts.
     pub generated: Vec<String>,
+    /// Each library whose refusal of its pages was asked again, in order (ATL-56.1): what a test
+    /// counts.
+    pub refusals: Vec<String>,
     /// Each library whose progress was computed again, in order (ATL-31): what a test counts.
     pub progressed: Arc<Mutex<Vec<String>>>,
 }
@@ -219,18 +247,24 @@ impl Preview {
         Ok(atlas_generate::manuals::libraries(g.names(), &newest.dir))
     }
 
+    /// `library`'s inputs as its names are now: its measurement as first read
+    /// ([`atlas_generate::manuals::measurement_of`]) with its names read again where its revision
+    /// moved, as [`atlas_generate::manuals::read_library`] reads them.
     fn read(&mut self, g: &Given, library: &str) -> Result<&Read, String> {
         let roots = self.roots(g)?;
         let fresh = self.lib(g, library).read.is_none();
         if fresh {
             self.generated.push(library.to_string());
-            let read = atlas_generate::manuals::read_library(
-                g.names(),
-                &roots,
-                &g.paths.external,
-                library,
-            )
-            .map_err(|r| r.0);
+            let measurement = self
+                .measurements
+                .entry(library.to_string())
+                .or_insert_with(|| {
+                    atlas_generate::manuals::measurement_of(&roots, &g.paths.external, library)
+                        .map_err(|r| r.0)
+                })
+                .clone();
+            let read = measurement
+                .and_then(|(m, known)| Read::renamed(m, known, g.names()).map_err(|r| r.0));
             self.lib(g, library).read = Some(read);
         }
         match &self.lib(g, library).read {
@@ -373,7 +407,8 @@ impl Preview {
         atlas_generate::manuals::declared_from(each).map_err(|r| r.0)
     }
 
-    /// `library`'s headers as `atlas-cli generate --library <library>` writes them, by file name.
+    /// `library`'s headers as `atlas-cli generate --library <library>` writes them, by file name,
+    /// from its inputs as read for its pages.
     pub fn headers(
         &mut self,
         g: &Given,
@@ -382,17 +417,20 @@ impl Preview {
         if let Some(h) = &self.lib(g, library).headers {
             return h.clone();
         }
-        let roots = self.roots(g)?;
         let docs = self.docs(g)?;
-        let h = atlas_generate::generate::generate_roots(
-            g.names(),
-            &roots,
-            Some(&g.paths.external),
-            Some(&*docs),
-            g.pinned.headers(),
-            &[library.to_string()],
-        )
-        .map_err(|r| r.0);
+        // ATL-56.1: from its measurement and names as read for its pages, as `generate_roots`
+        // writes them.
+        let h = self.read(g, library).and_then(|r| {
+            atlas_generate::generate::generate_read(
+                g.names(),
+                Some(&g.paths.external),
+                Some(&*docs),
+                g.pinned.headers(),
+                &r.m,
+                &r.n,
+            )
+            .map_err(|r| r.0)
+        });
         self.lib(g, library).headers = Some(h.clone());
         h
     }
@@ -423,7 +461,8 @@ impl Preview {
         a
     }
 
-    /// `library`'s manual pages as `atlas-cli manuals` writes them.
+    /// `library`'s manual pages as `atlas-cli manuals` writes them
+    /// ([`atlas_generate::manuals::library_manuals`]: its refusal, then its pages).
     pub fn manuals(&mut self, g: &Given, library: &str) -> Result<Vec<Manual>, String> {
         let declared = self.declared(g)?;
         let sig = signature(&declared);
@@ -432,19 +471,127 @@ impl Preview {
                 return m.clone();
             }
         }
+        let m = self.refusal(g, library, &declared).and_then(|()| {
+            let docs = self.docs(g)?;
+            atlas_generate::manuals::library_pages(self.read(g, library)?, &docs).map_err(|r| r.0)
+        });
+        self.lib(g, library).manuals = Some((sig, m.clone()));
+        m
+    }
+
+    /// The manual page of `name`, NID `nid`, which `library`'s headers declare, as `atlas-cli
+    /// manuals` writes it, generated alone (ATL-56.1): its library's refusal, asked once per
+    /// revision, then [`atlas_generate::manuals::function_manual`], the code that writes every page.
+    /// Where the library's pages are all generated at this revision, its page among them.
+    pub fn manual(
+        &mut self,
+        g: &Given,
+        library: &str,
+        name: &str,
+        nid: &str,
+    ) -> Result<Manual, String> {
+        let declared = self.declared(g)?;
+        let sig = signature(&declared);
+        if let Some((s, m)) = &self.lib(g, library).manuals {
+            if *s == sig {
+                let all = m.as_ref().map_err(Clone::clone)?;
+                if let Some(page) = all.iter().find(|m| m.name == name && m.nid == nid) {
+                    return Ok(page.clone());
+                }
+            }
+        }
+        self.refusal(g, library, &declared)?;
         let docs = self.docs(g)?;
-        let names = g.names();
+        atlas_generate::manuals::function_manual(
+            self.read(g, library)?,
+            &docs,
+            name.to_string(),
+            nid.to_string(),
+        )
+        .map_err(|r| r.0)
+    }
+
+    /// Why none of `library`'s pages is written, or that they are
+    /// ([`atlas_generate::manuals::library_refusal`]), with every function `declared`: asked once
+    /// for the library at its revision and the signature of what is declared, however many of its
+    /// pages are generated (ATL-56.1).
+    fn refusal(
+        &mut self,
+        g: &Given,
+        library: &str,
+        declared: &BTreeMap<String, Declared>,
+    ) -> Result<(), String> {
+        let sig = signature(declared);
+        if let Some((s, r)) = &self.lib(g, library).refused {
+            if *s == sig {
+                return r.clone();
+            }
+        }
+        let docs = self.docs(g)?;
         let pages = atlas_generate::manuals::Pages {
-            names,
+            names: g.names(),
             external: &g.paths.external,
             docs: &docs,
             headers: g.pinned.headers(),
-            declared: &declared,
+            declared,
         };
-        let m = atlas_generate::manuals::library_manuals(&pages, self.read(g, library)?)
+        let r = atlas_generate::manuals::library_refusal(&pages, self.read(g, library)?)
             .map_err(|r| r.0);
-        self.lib(g, library).manuals = Some((sig, m.clone()));
-        m
+        self.lib(g, library).refused = Some((sig, r.clone()));
+        self.refusals.push(library.to_string());
+        r
+    }
+
+    /// `nid`'s manual page as [`atlas_generate::manuals::function_manual`] writes it, by the name
+    /// `library`'s headers declare it under, or why none is written: where they declare none, the
+    /// generator's own reason ([`atlas_generate::manuals::page`]'s). What a function's result
+    /// shows (ATL-55.4): its page alone, without its library's refusal, which the manual view
+    /// ([`Preview::manual`]) holds, so the result stays as cheap as a read of the names after
+    /// every edit and every edit tried (ATL-38, ATL-56.1).
+    pub fn page_alone(&mut self, g: &Given, library: &str, nid: &str) -> Result<String, String> {
+        let decided = atlas_generate::manuals::declared_entry(self.read(g, library)?, nid);
+        let name = match decided {
+            Some(name) => name,
+            None => self
+                .declared_in(g, library)?
+                .into_iter()
+                .find(|(_, n)| n == nid)
+                .map(|(name, _)| name),
+        };
+        let docs = self.docs(g)?;
+        let r = self.read(g, library)?;
+        let Some(name) = name else {
+            let why = atlas_generate::manuals::page(&r.library(Some(&docs)), nid).err();
+            return Err(why.unwrap_or_else(|| {
+                format!("{nid}: no page: {library}'s headers declare no such function")
+            }));
+        };
+        atlas_generate::manuals::function_manual(r, &docs, name, nid.to_string())
+            .map(|m| m.text)
+            .map_err(|r| r.0)
+    }
+
+    /// The block `library`'s header carries for `nid`, or why it carries none, generated alone by
+    /// the code that writes the header ([`atlas_generate::generate::function_block`]) from the
+    /// inputs the header is generated from now (ATL-56.1). Where FreeBSD's pages cannot be read,
+    /// without the `/** */` block they give.
+    pub fn header_block(
+        &mut self,
+        g: &Given,
+        library: &str,
+        nid: &str,
+    ) -> Result<Vec<String>, String> {
+        let docs = self.docs(g).ok();
+        let r = self.read(g, library)?;
+        atlas_generate::generate::function_block(
+            &r.m.measured,
+            &r.n.names_doc,
+            nid,
+            &r.n.known,
+            &r.n.shown,
+            &r.m.shown,
+            docs.as_deref(),
+        )
     }
 
     fn fixed(&mut self, g: &Given) -> Result<&Fixed, String> {

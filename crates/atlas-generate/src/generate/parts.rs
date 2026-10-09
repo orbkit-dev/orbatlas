@@ -55,6 +55,31 @@ pub(super) fn system_only_counts(measured: &Value) -> BTreeMap<&str, usize> {
     out
 }
 
+/// As [`measured_alone`] for `nid` alone: the name its header declares it under from its
+/// measurement alone (ps4-abi decision-14), or `None` where it does not (ATL-56.1: one function's
+/// answer without every export's record read).
+pub fn measured_alone_as(
+    measured: &Value,
+    names_doc: &Map<String, Value>,
+    known: &BTreeMap<String, String>,
+    nid: &str,
+) -> Option<String> {
+    let named = names_doc
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["function"].as_str())
+        .any(|n| atlas_shared::nid(n) == nid);
+    let record = measured["functions"].get(nid).filter(|_| !named)?;
+    let name = known
+        .get(nid)
+        .filter(|n| identifier(n) && names::is_sony_api(n))?;
+    not_declarable(&record.function())
+        .is_none()
+        .then(|| name.clone())
+}
+
 /// Every measured function no entry of `named` declares whose known name is a C identifier with the
 /// sce prefix, as (name, NID, record) sorted by name; and how many more have no sce prefix.
 pub(super) fn alone_candidates<'m>(
@@ -125,12 +150,9 @@ pub(super) fn measured_section(
         match not_declarable(&record) {
             Some(why) => *skipped.entry(why).or_default() += 1,
             None => {
-                let doc = doc_block(nid, None, measured, known, docs);
-                freebsd_used |= doc.as_ref().is_some_and(|d| d.1);
-                body.extend(with_doc(
-                    measured_declaration(name, nid, &record, measured)?,
-                    doc.as_ref().map(|d| d.0.as_slice()),
-                ));
+                let (block, used) = alone_block(name, nid, &record, measured, known, docs)?;
+                freebsd_used |= used;
+                body.extend(block);
                 body.push(String::new());
                 declared += 1;
             }

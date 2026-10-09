@@ -109,6 +109,12 @@ impl Workbench {
     /// The block the header will carry for function `nid`, or why it carries none; and, where the
     /// names contradict the measurement, that no header is generated until they do not.
     pub fn header_block(&self, nid: &str) -> Vec<String> {
+        self.header_block_of(nid, self.session.header_block(nid))
+    }
+
+    /// As [`Self::header_block`], with `block` the block generated for `nid`, or why there is none:
+    /// the preview's, from the inputs the header is generated from (ATL-56.1).
+    pub fn header_block_of(&self, nid: &str, block: Result<Vec<String>, String>) -> Vec<String> {
         let mut out = self.blocked();
         // ps4-abi decision-24: without FreeBSD's descriptions this block may lack the header's /** */ block.
         if let Some(why) = self.session.docs_missing() {
@@ -117,7 +123,7 @@ impl Workbench {
             ));
             out.push(String::new());
         }
-        match self.session.header_block(nid) {
+        match block {
             Ok(lines) => out.extend(lines),
             Err(why) => out.push(format!("○ the header carries no block for {nid}: {why}")),
         }

@@ -44,21 +44,19 @@ pub fn put(out: &mut BTreeMap<String, String>, name: String, text: String) -> Re
     Ok(())
 }
 
-/// `<lib>.names.h`: every measured export with a known name, as `ORBIS_NID_<name>`, with the first
-/// ps4libdoc dump that lists it. ⚠ No prototype: nothing here knows a return type, and a guessed one
+/// `<lib>.names.h`: every measured export with a known name in `known` (ps4libdoc's, of
+/// `measured`'s exports), as `ORBIS_NID_<name>`, with the first ps4libdoc dump that lists it. ⚠ No prototype: nothing here knows a return type, and a guessed one
 /// compiles (ps4-abi decision-8, option 2 of 2026-09-24). A function declared in `<lib>.h` says so. With
 /// `part` a system image's (ps4-abi ABI-154), `<image stem>.names.h`: the exports only that image has, or
 /// `None` where it has none.
 pub(super) fn names_header(
     library: &str,
     measured: &Value,
-    external: &std::path::Path,
+    known: &BTreeMap<String, atlas_external::ps4libdoc::Known>,
     measured_path: &str,
     part: HeaderOf,
     stamp: &Stamp,
 ) -> Result<Option<String>, Refused> {
-    let known =
-        atlas_external::ps4libdoc::known_names_of(library, measured, external).map_err(Refused)?;
     let (file, image, header) = match part {
         HeaderOf::Base => (
             library.to_string(),

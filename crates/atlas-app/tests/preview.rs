@@ -370,3 +370,151 @@ fn a_contradiction_is_the_generators_refusal() {
         "{refused:?}"
     );
 }
+
+/// How many times `block`, a header's block, is a slice of `text`, a header: its lines, from a
+/// line after a blank one to a line before a blank one.
+fn slices(text: &str, block: &[String]) -> usize {
+    format!("\n{text}")
+        .matches(&format!("\n\n{}\n\n", block.join("\n")))
+        .count()
+}
+
+/// Every header atlas-cli writes, by file name.
+fn cli_headers() -> Vec<(String, String)> {
+    let dir = written().include.join("orbis");
+    let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
+        .expect("include/orbis")
+        .flatten()
+        .map(|e| {
+            let text = std::fs::read_to_string(e.path()).expect("a header");
+            (e.file_name().to_string_lossy().into_owned(), text)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The header block a view shows for `function`, where the header carries one.
+fn shown_block(a: &dyn Atlas, function: &FunctionId) -> Option<Vec<String>> {
+    let d = a
+        .declaration(a.revision(), function)
+        .unwrap_or_else(|r| panic!("{function:?}: {r}"));
+    let none = d.header.iter().any(|l| l.starts_with('○'));
+    assert!(!d.header.iter().any(|l| l.starts_with('⚠')), "{d:?}");
+    (!none).then_some(d.header)
+}
+
+/// ATL-56.1: every page atlas-cli writes is the page a view asks for its function alone, and
+/// every block a view shows is once in the header atlas-cli writes for it; the control, a
+/// parameter renamed and not saved, gives a page and a block atlas-cli's do not hold, and that the
+/// preview's header does.
+#[test]
+fn every_page_and_block_asked_alone_is_what_atlas_cli_writes() {
+    let w = written();
+    let mut a = open();
+    let mut pages = 0;
+    for e in std::fs::read_dir(w.man.join("man3"))
+        .expect("man3")
+        .flatten()
+    {
+        let file = e.file_name().to_string_lossy().into_owned();
+        let name = file.strip_suffix(".3").expect("a page of section 3");
+        let text = std::fs::read_to_string(e.path()).expect("a page");
+        let manual = a
+            .manual(a.revision(), &page(name))
+            .unwrap_or_else(|r| panic!("{name}: {r}"));
+        assert_eq!(manual.markdown, markdown_of(&text), "{name}");
+        pages += 1;
+    }
+    assert!(pages > 2, "{pages} pages");
+
+    let headers = cli_headers();
+    let mut blocks = 0;
+    for (function, name) in a.functions() {
+        let Some(block) = shown_block(&a, &function) else {
+            continue;
+        };
+        let held: usize = headers.iter().map(|(_, t)| slices(t, &block)).sum();
+        assert_eq!(
+            held, 1,
+            "{name}: its block is not once in the headers:\n{block:?}"
+        );
+        blocks += 1;
+    }
+    assert!(blocks > 2, "{blocks} blocks");
+
+    // Control: renamed and not saved, the page and the block are not atlas-cli's; the block is
+    // the header's as the preview generates it now.
+    let cli_page = std::fs::read_to_string(w.man.join(format!("man3/{}.3", tiny::TINY_PAGE)))
+        .expect("the page");
+    rename(&mut a, "renamedalone");
+    let manual = a
+        .manual(a.revision(), &page(tiny::TINY_PAGE))
+        .expect("the page");
+    assert_ne!(manual.markdown, markdown_of(&cli_page));
+    assert!(
+        manual.markdown.contains("renamedalone"),
+        "{}",
+        manual.markdown
+    );
+    let block = shown_block(&a, &f(tiny::TINY_PAGE)).expect("a block");
+    assert!(block.join("\n").contains("renamedalone"), "{block:?}");
+    let held: usize = headers.iter().map(|(_, t)| slices(t, &block)).sum();
+    assert_eq!(held, 0);
+    assert_eq!(slices(&header_text(&a), &block), 1);
+}
+
+/// ATL-56.1: the library's refusal of its pages is asked once for every page asked at a revision,
+/// and again after an edit, which a page asked then answers; the control, a name contradicting
+/// the measurement made after pages were generated, is refused, not answered from before.
+#[test]
+fn the_pages_refusal_is_asked_once_per_revision() {
+    let mut a = open();
+    let asked = |a: &atlas_app::api::App| {
+        a.preview_refusals()
+            .iter()
+            .filter(|l| *l == tiny::TINY)
+            .count()
+    };
+    let before = asked(&a);
+    for name in [tiny::TINY_PAGE, "sceTinyTakesMode", tiny::TINY_PAGE] {
+        a.manual(a.revision(), &page(name))
+            .unwrap_or_else(|r| panic!("{name}: {r}"));
+    }
+    assert_eq!(asked(&a), before + 1, "once for every page at a revision");
+
+    rename(&mut a, "askedagain");
+    let manual = a
+        .manual(a.revision(), &page(tiny::TINY_PAGE))
+        .expect("the page");
+    assert!(manual.markdown.contains("askedagain"));
+    a.manual(a.revision(), &page("sceTinyTakesMode"))
+        .expect("the page");
+    assert_eq!(asked(&a), before + 2, "again after the edit, once");
+
+    // Control: a contradiction is the refusal at its revision, whatever was answered before it.
+    let against = a.revision();
+    a.command(Command {
+        against,
+        edit: Edit::Param {
+            function: f(tiny::TINY_PAGE),
+            index: 0,
+            part: Part::Type,
+            text: "char".into(),
+            source: Source::Reading {
+                image: "libSceTiny.sprx".into(),
+                at: "0x0".into(),
+            },
+            also: vec![],
+        },
+    })
+    .unwrap_or_else(|r| panic!("the type: {r}"));
+    for name in [tiny::TINY_PAGE, "sceTinyTakesMode"] {
+        let refused = a.manual(a.revision(), &page(name));
+        assert!(
+            matches!(&refused, Err(atlas_api::Refusal::Refused { why, .. }) if why.contains("contradicts")),
+            "{name}: {refused:?}"
+        );
+    }
+    assert_eq!(asked(&a), before + 3);
+}

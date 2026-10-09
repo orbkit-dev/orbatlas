@@ -54,3 +54,56 @@ pub(super) fn with_doc(lines: Vec<String>, block: Option<&[String]>) -> Vec<Stri
     }
     out
 }
+
+/// The block every header writes for the names entry `entry` of `nid` — its provenance comment and
+/// declaration ([`function_text`]), the `/** */` block above it ([`with_doc`]) — and whether
+/// FreeBSD's text is in it: the one place it is written, by the headers and by
+/// [`function_block`], one function alone (ATL-56.1).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn named_block(
+    entry: &Value,
+    nid: &str,
+    measured: &Value,
+    sizes: &BTreeMap<String, u64>,
+    names_path: &str,
+    measured_path: &str,
+    library: &str,
+    known: &BTreeMap<String, String>,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+) -> Result<(Vec<String>, bool), Refused> {
+    let doc = doc_block(nid, Some(entry), measured, known, docs);
+    let lines = function_text(entry, measured, sizes, names_path, measured_path, library)?;
+    let freebsd = doc.as_ref().is_some_and(|d| d.1);
+    Ok((
+        with_doc(lines, doc.as_ref().map(|d| d.0.as_slice())),
+        freebsd,
+    ))
+}
+
+/// As [`named_block`], for `name`, NID `nid`, which no names entry declares and its measurement
+/// `record` declares alone (ps4-abi decision-14).
+pub(super) fn alone_block(
+    name: &str,
+    nid: &str,
+    record: &Function,
+    measured: &Value,
+    known: &BTreeMap<String, String>,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+) -> Result<(Vec<String>, bool), Refused> {
+    let doc = doc_block(nid, None, measured, known, docs);
+    let lines = measured_declaration(name, nid, record, measured)?;
+    let freebsd = doc.as_ref().is_some_and(|d| d.1);
+    Ok((
+        with_doc(lines, doc.as_ref().map(|d| d.0.as_slice())),
+        freebsd,
+    ))
+}
+
+/// The library a header's declarations name as theirs: the names file's `library`, else the one
+/// `measured` measures.
+pub(super) fn header_library(names_doc: &Map<String, Value>, measured: &Value) -> String {
+    names_doc
+        .get("library")
+        .and_then(Value::as_str)
+        .map_or_else(|| library_of(measured), str::to_string)
+}

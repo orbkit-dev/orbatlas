@@ -760,23 +760,29 @@ pub struct Declared {
 }
 
 /// One library's inputs, read once: its measurement as laid over (no names in it), its names, and
-/// ps4libdoc's names of its exports.
+/// ps4libdoc's names of its exports. The measurement and ps4libdoc's names are shared, not copied,
+/// by each read of the names over them (ATL-56.1).
 pub struct Read {
-    pub m: crate::generate::Measured,
+    pub m: std::sync::Arc<crate::generate::Measured>,
     pub n: crate::generate::Named,
-    pub known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    pub known: Known,
 }
+
+/// ps4libdoc's names of one library's exports, by NID, shared.
+pub type Known = crate::generate::Exports;
 
 impl Read {
     /// `m` and `known`, read once, with `library`'s names read again from `names` (ATL-17: what a
-    /// names edit changes, the measurement not read again).
+    /// names edit changes, the measurement not read again). `known` is what ps4libdoc's dumps say
+    /// of `m`'s exports, as [`measurement_of`] reads it: no dump is read again (ATL-56.1).
     pub fn renamed<'n>(
-        m: crate::generate::Measured,
-        known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+        m: std::sync::Arc<crate::generate::Measured>,
+        known: Known,
         names: impl Into<crate::generate::NamesDir<'n>>,
-        external: &Path,
     ) -> Result<Read, Refused> {
-        let n = crate::generate::named(names, &m.library, &m.measured, &m.older, Some(external))?;
+        let n = crate::generate::named_with(names, &m.library, &m.measured, &m.older, |_| {
+            Ok(known.clone())
+        })?;
         Ok(Read { m, n, known })
     }
 }
@@ -788,7 +794,18 @@ pub fn read_library<'n>(
     external: &Path,
     library: &str,
 ) -> Result<Read, Refused> {
-    let names = names.into();
+    let (m, known) = measurement_of(roots, external, library)?;
+    Read::renamed(m, known, names)
+}
+
+/// What of `library`'s inputs no names file changes, as [`read_library`] reads it: its
+/// measurement over `roots`, laid over, and ps4libdoc's names of its exports. Read once, it is
+/// read again with each change of names by [`Read::renamed`] (ATL-17, ATL-56.1).
+pub fn measurement_of(
+    roots: &[crate::roots::Root],
+    external: &Path,
+    library: &str,
+) -> Result<Measurement, Refused> {
     let mut measured =
         crate::generate::measured_roots(roots, Some(external), &[library.to_string()])?;
     let m = measured
@@ -796,8 +813,11 @@ pub fn read_library<'n>(
         .ok_or_else(|| Refused(format!("{library}: not measured")))?;
     let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
         .map_err(Refused)?;
-    Read::renamed(m, known, names, external)
+    Ok((std::sync::Arc::new(m), std::sync::Arc::new(known)))
 }
+
+/// One library's measurement and ps4libdoc's names of its exports ([`measurement_of`]), shared.
+pub type Measurement = (std::sync::Arc<crate::generate::Measured>, Known);
 
 fn read<'n>(
     names: impl Into<crate::generate::NamesDir<'n>>,
@@ -810,7 +830,11 @@ fn read<'n>(
     for m in crate::generate::measured_roots(roots, Some(external), libraries)? {
         let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
             .map_err(Refused)?;
-        out.push(Read::renamed(m, known, names, external)?);
+        out.push(Read::renamed(
+            std::sync::Arc::new(m),
+            std::sync::Arc::new(known),
+            names,
+        )?);
     }
     Ok(out)
 }
@@ -835,6 +859,46 @@ pub fn declared_in(r: &Read) -> Vec<(String, String)> {
         .filter(|(n, _)| header || !names::is_sony_api(n))
         .chain(alone)
         .collect()
+}
+
+/// The name `nid` is declared under by `r`'s headers, as [`declared_in`] lists it, or `None`
+/// where they declare no such function, without the whole list made where one function's names
+/// entry or measurement decides it ([`declared_entry`]; ATL-56.1: what one function's page asks
+/// after every edit and every edit tried).
+pub fn declared_as(r: &Read, nid: &str) -> Option<String> {
+    declared_entry(r, nid).unwrap_or_else(|| {
+        declared_in(r)
+            .into_iter()
+            .find(|(_, n)| n == nid)
+            .map(|(name, _)| name)
+    })
+}
+
+/// [`declared_as`] where `nid` alone decides it: a names entry of a library with a names file is
+/// declared by its name (an entry is never declared from measurement alone, and with a names file
+/// its header is written whatever its prefix); a function with no entry is declared exactly where
+/// the measurement alone declares it ([`crate::generate::measured_alone_as`]). `None` where the
+/// whole list decides: an entry of a library with no names file, whose header is written only
+/// where something else is declared from measurement alone.
+pub fn declared_entry(r: &Read, nid: &str) -> Option<Option<String>> {
+    let entry =
+        r.n.names_doc
+            .get("functions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["function"].as_str())
+            .find(|n| atlas_shared::nid(n) == nid);
+    match entry {
+        Some(name) if r.n.has_names => Some(Some(name.to_string())),
+        Some(_) => None,
+        None => Some(crate::generate::measured_alone_as(
+            &r.m.measured,
+            &r.n.names_doc,
+            &r.n.known,
+            nid,
+        )),
+    }
 }
 
 /// Every library a page may be written for: each with a names file in `names`, and each the
@@ -1079,7 +1143,8 @@ pub fn manual_set<'n>(
 }
 
 /// What one library's pages are written with beside its own inputs: names/ (the headers' refusals
-/// read it), ps4libdoc, the docs, the pinned headers and every function declared.
+/// read it), ps4libdoc, the docs, the pinned headers and every function declared. ⚠ The library's
+/// [`Read`] is read from the same names/ and ps4libdoc.
 pub struct Pages<'a> {
     pub names: crate::generate::NamesDir<'a>,
     pub external: &'a Path,
@@ -1088,8 +1153,30 @@ pub struct Pages<'a> {
     pub declared: &'a BTreeMap<String, Declared>,
 }
 
-/// One library's pages as [`manual_set`] writes them (ATL-17: one library written again alone).
+/// One library's pages as [`manual_set`] writes them (ATL-17: one library written again alone):
+/// its [`library_refusal`], then [`library_pages`].
 pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
+    library_refusal(p, r)?;
+    library_pages(r, p.docs)
+}
+
+/// Every page of one library, its [`library_refusal`] held: each function it declares
+/// ([`declared_in`]) written by [`function_manual`], in that order.
+pub fn library_pages(
+    r: &Read,
+    docs: &atlas_external::freebsd_doc::Docs,
+) -> Result<Vec<Manual>, Refused> {
+    declared_in(r)
+        .into_iter()
+        .map(|(name, nid)| function_manual(r, docs, name, nid))
+        .collect()
+}
+
+/// Why no page of one library is written, as [`library_manuals`] refuses it: the headers'
+/// refusals (its names against its measurement among them), a `see_also` naming nothing declared
+/// or pinned, and what check refuses of a carry. One answer for the whole library, so it is asked
+/// once for it, however many of its pages are written (ATL-56.1).
+pub fn library_refusal(p: &Pages, r: &Read) -> Result<(), Refused> {
     let Pages {
         names,
         external,
@@ -1097,7 +1184,7 @@ pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
         headers,
         declared,
     } = *p;
-    // The same refusals as the headers'.
+    // The same refusals as the headers', from the names `r` read (ATL-56.1: not read again).
     // Only the refusals are wanted: no stamp is read for headers nobody keeps.
     let tree = crate::generate::Tree {
         names,
@@ -1106,13 +1193,13 @@ pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
         headers,
         stamp: &crate::generate::NO_STAMP,
     };
-    crate::generate::generate_library(
+    crate::generate::generate_named(
         &mut BTreeMap::new(),
         &tree,
         &r.m.library,
         &r.m.measured,
         &r.m.shown,
-        &r.m.older,
+        &r.n,
     )?;
     let mut faults = see_also_faults(&r.n.names_doc, &|n| declared.contains_key(n), docs);
     // ps4-abi decision-40: what check refuses of a carry, the manual pages refuse too.
@@ -1131,21 +1218,30 @@ pub fn library_manuals(p: &Pages, r: &Read) -> Result<Vec<Manual>, Refused> {
             .collect();
         return Err(Refused(format!("{}:\n{}", r.n.shown, detail.join("\n"))));
     }
+    Ok(())
+}
+
+/// The page of `name`, NID `nid`, one of the functions `r` declares ([`declared_in`]), as
+/// [`library_manuals`] writes it, and nothing else of its library: what a view showing one page
+/// asks (ATL-56.1). ⚠ Holding its library's [`library_refusal`] first is the caller's: no page of a
+/// library that refuses is written.
+pub fn function_manual(
+    r: &Read,
+    docs: &atlas_external::freebsd_doc::Docs,
+    name: String,
+    nid: String,
+) -> Result<Manual, Refused> {
     let lib = r.library(Some(docs));
-    let mut out = Vec::new();
-    for (name, nid) in declared_in(r) {
-        out.push(Manual {
-            library: r.m.library.clone(),
-            header: header_of(&r.m.measured, &r.m.library, &nid, &name),
-            see_also: see_also(&lib, &nid),
-            text: page(&lib, &nid).map_err(Refused)?,
-            evidence: evidence(&lib, &nid).map_err(Refused)?,
-            carried: carried(&lib, &nid).map_err(Refused)?,
-            nid,
-            name,
-        });
-    }
-    Ok(out)
+    Ok(Manual {
+        library: r.m.library.clone(),
+        header: header_of(&r.m.measured, &r.m.library, &nid, &name),
+        see_also: see_also(&lib, &nid),
+        text: page(&lib, &nid).map_err(Refused)?,
+        evidence: evidence(&lib, &nid).map_err(Refused)?,
+        carried: carried(&lib, &nid).map_err(Refused)?,
+        nid,
+        name,
+    })
 }
 
 // --- mandoc ---------------------------------------------------------------------------------------

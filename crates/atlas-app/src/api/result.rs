@@ -1,8 +1,9 @@
 //! ATL-55.4: a function's result, what the generator writes of it now, and an edit of its entry
-//! tried and not applied (the after-preview). Both by one path: the generator's own code over the
-//! session's names ([`crate::Session::header_block`], [`crate::Session::manual_page`],
-//! [`crate::Session::carried`]), the trial being the command's own requests run and the session
-//! put back as it was, its revision with it.
+//! tried and not applied (the after-preview). Both by one path: the preview's, which generates the
+//! function's header block and manual page alone by the generator's own code from the inputs the
+//! whole library's are generated from ([`crate::preview::Preview::header_block`],
+//! [`crate::preview::Preview::page_alone`], ATL-56.1), and [`crate::Session::carried`]; the trial
+//! being the command's own requests run and the session put back as it was, its revision with it.
 
 use atlas_api::{DiffLine, Edit, EditPreview, FunctionId, FunctionResult, Refusal};
 
@@ -13,19 +14,20 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-/// `f`'s result over `session` as it is now, FreeBSD's pages read from `docs` as the preview
-/// generates the headers and the manual pages with them.
+/// `f`'s result over `session` as it is now, its header block and manual page as the preview
+/// generates them (`block`, `page`).
 pub fn of(
     f: &FunctionId,
     session: &crate::Session,
-    docs: Option<&atlas_external::freebsd_doc::Docs>,
+    block: Result<Vec<String>, String>,
+    page: Result<String, String>,
 ) -> FunctionResult {
     let nid = f.function.as_str();
-    let (header, none) = match session.header_block_by(nid, docs) {
+    let (header, none) = match block {
         Ok(block) => (block, None),
         Err(why) => (Vec::new(), Some(why)),
     };
-    let (manual, manual_none) = match session.manual_page_by(session.names(), nid, docs) {
+    let (manual, manual_none) = match page {
         Ok(page) => (lines(&page), None),
         Err(why) => (Vec::new(), Some(why)),
     };
@@ -64,10 +66,10 @@ impl App {
     pub(crate) fn result_of(&self, f: &FunctionId) -> Result<FunctionResult, Refusal> {
         // The library current first: the preview reads the names of every library open.
         self.on_function(&f.library, &f.function, |_| Ok(()))?;
-        let docs = self.with_preview(|p, g| p.docs(g))?;
-        self.on_function(&f.library, &f.function, |wb| {
-            Ok(of(f, &wb.session, docs.as_deref().ok()))
-        })
+        let (lib, nid) = (f.library.as_str(), f.function.as_str());
+        let (block, page) =
+            self.with_preview(|p, g| (p.header_block(g, lib, nid), p.page_alone(g, lib, nid)))?;
+        self.on_function(lib, nid, |wb| Ok(of(f, &wb.session, block, page)))
     }
 
     /// `edit` tried: the command's requests run over the session, the result read, and the
@@ -90,7 +92,8 @@ impl App {
             )));
         }
         let (point, kept) = self.on(&f.library, |wb| Ok((wb.session.trial_point(), wb.kept())))?;
-        let docs = self.with_preview(|p, _| p.kept())?;
+        // What the preview generated before the trial, set aside: no names are read for it.
+        let set_aside = self.preview.borrow_mut().kept(&f.library);
         let mut tried = Ok(());
         for r in &reqs {
             if let Err(why) = self.run(r) {
@@ -104,7 +107,7 @@ impl App {
             wb.put_back(kept);
             Ok(())
         })?;
-        self.with_preview(|p, _| p.put_back(docs))?;
+        self.preview.borrow_mut().put_back(set_aside);
         let after = after?;
         Ok(EditPreview {
             edit: edit.clone(),

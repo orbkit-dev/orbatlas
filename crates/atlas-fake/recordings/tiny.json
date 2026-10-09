@@ -62628,12 +62628,6 @@
             "none": null,
             "header": [
               "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
-              "/**",
-              " * @brief a synthetic function of the fixtures' test module",
-              " *",
-              " * FreeBSD sceTinyTakesPath(2) at 000000000000 (lib/libc/sys/sceTinyTakesPath.2), matched by its name.",
-              " * Sony's behaviour is not measured.",
-              " */",
               "int32_t sceTinyTakesPath(const char *path);"
             ],
             "in_header": {
@@ -63995,36 +63989,6 @@
                 },
                 {
                   "label": "",
-                  "text": "/**",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * @brief a synthetic function of the fixtures' test module",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " *",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * FreeBSD sceTinyTakesPath(2) at 000000000000 (lib/libc/sys/sceTinyTakesPath.2), matched by its name.",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * Sony's behaviour is not measured.",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " */",
-                  "detail": ""
-                },
-                {
-                  "label": "",
                   "text": "int32_t sceTinyTakesPath(const char *path);",
                   "detail": ""
                 }
@@ -64360,36 +64324,6 @@
                 {
                   "label": "",
                   "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": "/**",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * @brief a synthetic function of the fixtures' test module",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " *",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * FreeBSD sceTinyTakesPath(2) at 000000000000 (lib/libc/sys/sceTinyTakesPath.2), matched by its name.",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " * Sony's behaviour is not measured.",
-                  "detail": ""
-                },
-                {
-                  "label": "",
-                  "text": " */",
                   "detail": ""
                 },
                 {

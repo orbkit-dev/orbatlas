@@ -279,6 +279,37 @@ pub fn generate_roots<'n>(
     Ok(out)
 }
 
+/// One library's headers, `types.h` beside them, as [`generate_roots`] writes them for it alone,
+/// from its measurement `m` ([`measured_roots`]) and names `n` ([`named`]) read already from
+/// `names_dir` and `external` (ATL-56.1: a names edit reads no measurement again). Nothing is
+/// written.
+pub fn generate_read<'n>(
+    names_dir: impl Into<NamesDir<'n>>,
+    external: Option<&std::path::Path>,
+    docs: Option<&atlas_external::freebsd_doc::Docs>,
+    headers: &dyn names::HeaderMembers,
+    m: &Measured,
+    n: &Named,
+) -> Result<BTreeMap<String, String>, Refused> {
+    let mut out = BTreeMap::new();
+    out.insert(TYPES_FILE.to_string(), TYPES_H.to_string());
+    let names = names_dir.into();
+    let stamp = Stamp::of(names);
+    let tree = Tree {
+        names,
+        external,
+        docs,
+        headers,
+        stamp: &stamp,
+    };
+    generate_named(&mut out, &tree, &m.library, &m.measured, &m.shown, n)?;
+    Ok(out)
+}
+
+/// ps4libdoc's names of one library's exports, by NID, with the dumps that list each: read once
+/// and shared (ATL-56.1).
+pub type Exports = std::sync::Arc<BTreeMap<String, atlas_external::ps4libdoc::Known>>;
+
 /// One library's names as a header is generated from them: its names file resolved to the declared
 /// version, every export's known name by NID (ps4libdoc), and how the header cites the file.
 #[derive(Debug, Clone)]
@@ -287,6 +318,8 @@ pub struct Named {
     /// Whether `names/<lib>.yaml` exists: a library nobody named has an empty document.
     pub has_names: bool,
     pub known: BTreeMap<String, String>,
+    /// The same, with the ps4libdoc dumps that list each: what `<lib>.names.h` is written from.
+    pub exports: Exports,
     pub shown: String,
 }
 
@@ -298,6 +331,24 @@ pub fn named<'n>(
     measured: &Value,
     older: &[(String, Value)],
     external: Option<&std::path::Path>,
+) -> Result<Named, Refused> {
+    named_with(names, library, measured, older, |measured| match external {
+        Some(external) => atlas_external::ps4libdoc::known_names_of(library, measured, external)
+            .map(std::sync::Arc::new)
+            .map_err(Refused),
+        None => Ok(Exports::default()),
+    })
+}
+
+/// As [`named`], with every export's known name as `exports` gives it once the names are read:
+/// what [`named`] reads from external/ for `measured`, or, where it is read already, that
+/// (ATL-56.1: a names edit reads no ps4libdoc dump again).
+pub fn named_with<'n>(
+    names: impl Into<NamesDir<'n>>,
+    library: &str,
+    measured: &Value,
+    older: &[(String, Value)],
+    exports: impl FnOnce(&Value) -> Result<Exports, Refused>,
 ) -> Result<Named, Refused> {
     let names_dir = names.into();
     let names_file = format!("{library}.yaml");
@@ -332,18 +383,16 @@ pub fn named<'n>(
     }
     let (names_doc, _) =
         atlas_choices::scopes::resolve_declared(&names_doc, &firmware, Some(measured));
-    let known: BTreeMap<String, String> = match external {
-        Some(external) => atlas_external::ps4libdoc::known_names_of(library, measured, external)
-            .map_err(Refused)?
-            .into_iter()
-            .map(|(nid, k)| (nid, k.name))
-            .collect(),
-        None => BTreeMap::new(),
-    };
+    let exports = exports(measured)?;
+    let known: BTreeMap<String, String> = exports
+        .iter()
+        .map(|(nid, k)| (nid.clone(), k.name.clone()))
+        .collect();
     Ok(Named {
         names_doc,
         has_names: names_dir.has(library),
         known,
+        exports,
         shown: names_input(names_dir, library),
     })
 }
@@ -372,6 +421,21 @@ pub fn generate_library(
     shown_measured: &str,
     older: &[(String, Value)],
 ) -> Result<(), Refused> {
+    let named = named(tree.names, library, measured, older, tree.external)?;
+    generate_named(out, tree, library, measured, shown_measured, &named)
+}
+
+/// As [`generate_library`], with `library`'s names read already: what [`named`] reads of them from
+/// `tree`'s names/ and external/ over `measured` and the older roots (ATL-56.1: read once for the
+/// headers, the pages and their refusal). Its names are held to its measurement once.
+pub fn generate_named(
+    out: &mut BTreeMap<String, String>,
+    tree: &Tree,
+    library: &str,
+    measured: &Value,
+    shown_measured: &str,
+    named: &Named,
+) -> Result<(), Refused> {
     let Tree {
         names: names_dir,
         external,
@@ -383,21 +447,23 @@ pub fn generate_library(
         names_doc,
         has_names,
         known,
+        exports,
         shown: names_shown,
-    } = named(names_dir, library, measured, older, external)?;
+    } = named;
     let h = Header {
         library,
         measured,
-        names_doc: &names_doc,
-        names_path: &names_shown,
+        names_doc,
+        names_path: names_shown,
         measured_path: shown_measured,
-        known: &known,
+        known,
         docs,
         headers,
         stamp,
     };
-    let (header, alone) = header_and_alone(&h)?;
-    if has_names || alone > 0 {
+    let checked = contradictions(&h)?;
+    let (header, alone) = header_and_alone(&h, &checked)?;
+    if *has_names || alone > 0 {
         out.insert(format!("{library}.h"), header);
     }
     // ps4-abi decision-19: the runs a declaration without the sce prefix cites are hardware/'s, beside
@@ -412,21 +478,21 @@ pub fn generate_library(
         .into_iter()
         .filter(|c| recorded.contains(&c.run))
         .collect();
-    if let Some(text) = unprefixed_header_text(&h, &runs)? {
+    if let Some(text) = unprefixed_header_text(&h, &runs, &checked)? {
         out.insert(format!("{library}.{UNPREFIXED}.h"), text);
     }
     // ps4-abi ABI-154: what only a system image exports, in that image's own header.
     for image in system_images(measured) {
         let stem = crate::roots::stem(image);
         let base_header = out.contains_key(&format!("{library}.h"));
-        if let Some(text) = system_header_text(&h, image, base_header)? {
+        if let Some(text) = system_header_text(&h, image, base_header, &checked)? {
             put(out, format!("{stem}.h"), text)?;
         }
-        if let Some(external) = external {
+        if external.is_some() {
             if let Some(text) = names_header(
                 library,
                 measured,
-                external,
+                exports,
                 shown_measured,
                 HeaderOf::System(image),
                 stamp,
@@ -435,11 +501,11 @@ pub fn generate_library(
             }
         }
     }
-    if let Some(external) = external {
+    if external.is_some() {
         if let Some(text) = names_header(
             library,
             measured,
-            external,
+            exports,
             shown_measured,
             HeaderOf::Base,
             stamp,

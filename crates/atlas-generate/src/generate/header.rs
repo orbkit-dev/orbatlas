@@ -51,11 +51,35 @@ pub fn header_text(
 /// As [`header_text`], with a `/** */` block above each declaration something describes, from
 /// `docs` — FreeBSD's pinned trees and external/freebsd-man — or a person's doc (ps4-abi decision-24).
 pub fn header_text_with(h: &Header) -> Result<String, Refused> {
-    header_and_alone(h).map(|(text, _)| text)
+    header_and_alone(h, &contradictions(h)?).map(|(text, _)| text)
 }
 
-/// As [`header_text_with`], and how many functions it declares from measurement alone.
-pub(super) fn header_and_alone(h: &Header) -> Result<(String, usize), Refused> {
+/// That a header's names contradict nothing of its measurement ([`contradictions`]): what every
+/// header of a library is written after, held once for them all (ATL-56.1).
+pub struct Checked(());
+
+/// The check every header of `h`'s library is refused by: its names against its measurement and
+/// the pinned headers (`names::check_all`), run once.
+pub fn contradictions(h: &Header) -> Result<Checked, Refused> {
+    let faults = names::check_all(h.names_doc, Some(h.measured), None, &[], h.headers);
+    if !faults.is_empty() {
+        let detail: Vec<String> = faults
+            .iter()
+            .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
+            .collect();
+        return refuse(format!(
+            "{} contradicts {}:\n{}",
+            h.names_path,
+            h.measured_path,
+            detail.join("\n")
+        ));
+    }
+    Ok(Checked(()))
+}
+
+/// As [`header_text_with`], its names held to its measurement already, and how many functions it
+/// declares from measurement alone.
+pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize), Refused> {
     let Header {
         library,
         measured,
@@ -64,20 +88,9 @@ pub(super) fn header_and_alone(h: &Header) -> Result<(String, usize), Refused> {
         measured_path,
         known,
         docs,
-        headers,
+        headers: _,
         stamp,
     } = *h;
-    let faults = names::check_all(names_doc, Some(measured), None, &[], headers);
-    if !faults.is_empty() {
-        let detail: Vec<String> = faults
-            .iter()
-            .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
-            .collect();
-        return refuse(format!(
-            "{names_path} contradicts {measured_path}:\n{}",
-            detail.join("\n")
-        ));
-    }
 
     let guard = format!("ORBIS_{}_H", library.to_uppercase());
     let image = base_image(measured);
@@ -304,23 +317,26 @@ pub(super) fn functions_body(
     known: &BTreeMap<String, String>,
     docs: Option<&atlas_external::freebsd_doc::Docs>,
 ) -> Result<(Vec<String>, bool), Refused> {
-    let library = names_doc
-        .get("library")
-        .and_then(Value::as_str)
-        .map_or_else(|| library_of(measured), str::to_string);
-    let library = library.as_str();
+    let library = header_library(names_doc, measured);
     let mut body = Vec::new();
     let mut freebsd_used = false;
     let sizes = names::structure_sizes(names_doc, measured);
     for entry in entries {
         let nid = atlas_shared::nid(entry["function"].as_str().unwrap_or(""));
-        let doc = doc_block(&nid, Some(entry), measured, known, docs);
-        freebsd_used |= doc.as_ref().is_some_and(|d| d.1);
         // What older roots show otherwise (ps4-abi decision-29 §3) is the evidence's, on the site.
-        body.extend(with_doc(
-            function_text(entry, measured, &sizes, names_path, measured_path, library)?,
-            doc.as_ref().map(|d| d.0.as_slice()),
-        ));
+        let (block, used) = named_block(
+            entry,
+            &nid,
+            measured,
+            &sizes,
+            names_path,
+            measured_path,
+            &library,
+            known,
+            docs,
+        )?;
+        freebsd_used |= used;
+        body.extend(block);
         body.push(String::new());
     }
     if !body.iter().any(|l| l.starts_with("#ifdef __cplusplus")) {

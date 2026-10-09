@@ -68,7 +68,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   two frames is dropped unasked; one that answered cheap last time is waited for within the frame.
   atlas-app reads again only what an edit changes: the edited function's progress alone for its
   views (the whole list's when the list is asked), the check over the measurements read once, the
-  C only when what decomp is told changed, and nothing on a save.
+  C only when what decomp is told changed, a function's manual page and header block generated
+  for it alone, by the generator's own code (ATL-56.1), and nothing on a save.
 - **Commands** take what they change by **identity**, never by position: a local is
   `(function, storage)`, not `(line, token)`. A command carries the revision it was made against.
   A mismatch is refused as `Stale`, and the front end reads again.

@@ -175,6 +175,8 @@ impl Atlas for Timed {
         image_structure(s: &StructureAt) -> Result<ImageStructure, Refusal>;
         field_type_size(s: &TypeSizeAt) -> Result<Option<u64>, Refusal>;
         review_detail(c: usize) -> Result<ReviewDetail, Refusal>;
+        result(f: &FunctionId) -> Result<FunctionResult, Refusal>;
+        preview_edit(e: &Edit) -> Result<EditPreview, Refusal>;
     }
 
     fn project(&self, at: Revision) -> Result<Project, Refusal> {

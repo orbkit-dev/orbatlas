@@ -72,17 +72,14 @@ impl Atlas for App {
         self.at(at)?;
         let (mandoc, version) = self.mandoc()?;
         // ATL-17: a page of section 3 a header declares, as `atlas-cli manuals` would write it
-        // from the names as they are now.
+        // from the names as they are now; ATL-56.1: that page alone.
         if page.section == "3" {
             let generated = self.with_preview(|p, g| -> Result<Option<String>, String> {
                 let declared = p.declared(g)?;
                 let Some(d) = declared.get(&page.name) else {
                     return Ok(None);
                 };
-                Ok(p.manuals(g, &d.library)?
-                    .into_iter()
-                    .find(|m| m.name == page.name)
-                    .map(|m| m.text))
+                Ok(Some(p.manual(g, &d.library, &page.name, &d.nid)?.text))
             })?;
             match generated {
                 Ok(Some(mdoc)) => {

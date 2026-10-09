@@ -50,10 +50,12 @@ pub fn unprefixed_fault(
 
 /// `<lib>.unprefixed.h`: every function of `names_doc` without the sce prefix, which names/ may
 /// declare only with a console-run source for the function (ps4-abi decision-19), or `None` when there is
-/// none. Refused wherever [`unprefixed_fault`] finds one, or where the names contradict `measured`.
+/// none. Refused wherever [`unprefixed_fault`] finds one; the names are held to `measured` before
+/// ([`Checked`]).
 pub fn unprefixed_header_text(
     h: &Header,
     runs: &[atlas_format::runs::RunCall],
+    _: &Checked,
 ) -> Result<Option<String>, Refused> {
     let Header {
         library,
@@ -63,7 +65,7 @@ pub fn unprefixed_header_text(
         measured_path,
         known,
         docs,
-        headers,
+        headers: _,
         stamp,
     } = *h;
     let mut entries: Vec<&Value> = names_doc
@@ -81,17 +83,6 @@ pub fn unprefixed_header_text(
         return Ok(None);
     }
     entries.sort_by(|a, b| a["function"].as_str().cmp(&b["function"].as_str()));
-    let faults = names::check_all(names_doc, Some(measured), None, &[], headers);
-    if !faults.is_empty() {
-        let detail: Vec<String> = faults
-            .iter()
-            .map(|f| format!("  {}: {}: {}", f.at, f.code, f.message))
-            .collect();
-        return refuse(format!(
-            "{names_path} contradicts {measured_path}:\n{}",
-            detail.join("\n")
-        ));
-    }
     if let Some(why) = entries
         .iter()
         .find_map(|e| unprefixed_fault(e, names_path, docs, runs))

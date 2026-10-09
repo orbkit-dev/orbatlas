@@ -622,6 +622,11 @@ impl App {
 
     fn read_function(&self, f: &FunctionId) -> function::Reads {
         let (lib, nid) = (f.library.as_str(), f.function.as_str());
+        // ATL-56.1: the header's block for this function alone, from what the header is
+        // generated from now.
+        let block = self
+            .with_preview(|p, g| p.header_block(g, lib, nid))
+            .unwrap_or_else(|r| Err(r.to_string()));
         function::Reads {
             steps: self.on_function(lib, nid, |wb| {
                 let progress = wb.function_progress(nid);
@@ -636,7 +641,7 @@ impl App {
             parameters: self.on_function(lib, nid, |wb| Ok(wb.parameters(nid))),
             declaration: self.on_function(lib, nid, |wb| {
                 Ok(function::Said {
-                    header: wb.header_block(nid),
+                    header: wb.header_block_of(nid, block),
                     carried: wb.session.carried(nid).ok(),
                     status: wb.status(nid),
                     libc: wb.session.libc_declaration(nid),
@@ -902,6 +907,12 @@ impl App {
     /// Each library read again by the preview, in order (ATL-17): what a test counts.
     pub fn previews_generated(&self) -> Vec<String> {
         self.preview.borrow().generated.clone()
+    }
+
+    /// Each library whose refusal of its manual pages the preview asked again, in order
+    /// (ATL-56.1): what a test counts.
+    pub fn preview_refusals(&self) -> Vec<String> {
+        self.preview.borrow().refusals.clone()
     }
 
     /// How many transpositions of external/freebsd-man, and of each of their parts, the session
