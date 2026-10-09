@@ -185,7 +185,20 @@ impl App {
             } => self.on_layout(lib, key, |wb| {
                 wb.take_type(key, *index, *rank).map_err(refused)
             }),
-            Req::Carry { lib, nid, slug } => self.carry(lib, nid, slug, None),
+            Req::Carry {
+                lib,
+                nid,
+                slug,
+                chosen: Some(ids),
+            } => self.on_function(lib, nid, |wb| {
+                let s = crate::carry::section_of(slug)
+                    .ok_or_else(|| missing(format!("no section {slug:?}")))?;
+                wb.session
+                    .carry_chosen(nid, s, ids)
+                    .map_err(|r| refused(r.0))?;
+                Ok(format!("{s} carried from FreeBSD's page, as ticked"))
+            }),
+            Req::Carry { lib, nid, slug, .. } => self.carry(lib, nid, slug, None),
             Req::Paragraph { lib, nid, slug, id } => self.carry(lib, nid, slug, Some(id)),
             Req::Ready { lib, nid } => {
                 self.on_function(lib, nid, |wb| wb.toggle_ready(nid).map_err(refused))

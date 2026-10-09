@@ -34,7 +34,7 @@ binaries. Your own project looks the same, with your libraries in it.
 
 ## The window
 
-![Functions, sceTinyTakesPath worked on: the queue folded to its rail, the C, the result and the next step, the evidence](img/window.png)
+![Functions, sceTinyTakesPath worked on: the queue folded to its rail, its manual page for the description step, the result and the next step, the evidence](img/window.png)
 
 The window has one top bar and, under it, fixed columns. The bar holds **orbatlas**, the
 **workspaces** (Functions, Structures, Constants, Module state, Project, then Header and Review),
@@ -48,8 +48,10 @@ Every working workspace has the same columns, left to right:
   it is folded to a narrow **rail**, which says what is listed and how many are your move. Its
   round button, or **⌘L** (Ctrl+L elsewhere), opens it; it opens by itself once the function is
   ready. While it is open the evidence column is not drawn: the two never show together.
-- **the material**: what you read. In Functions it is the C, the assembly or the manual page,
-  chosen in the column's head.
+- **the material**: what you read. In Functions it follows the step: the manual page for the
+  description, the errors and see also, the code (the C, the assembly, or both side by side) for
+  the others. Its head chooses another for the step shown ([The manual and FreeBSD's
+  page](manual.md), [The code](code.md)).
 - **the result**: what orbsdk gets, the confirmation strip, the next step and all the steps
   ([Steps](steps.md)).
 - **the evidence**: what the current step rests on ([Evidence](evidence.md)). A panel that edits

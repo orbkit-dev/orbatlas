@@ -200,7 +200,13 @@ impl FunctionsView {
             .map(|f| f.library.clone())
             .or_else(|| launched.first().cloned())
         else {
-            ui.label(RichText::new("no library").color(t.dim));
+            // The project still asked: no library is known yet.
+            let words = if crate::cache::loading(&atlas.project(atlas.revision())) {
+                "Loading…"
+            } else {
+                "no library"
+            };
+            ui.label(RichText::new(words).color(t.dim));
             return;
         };
         // The list first (ATL-31): asked before the project, it never waits behind it.
@@ -264,12 +270,17 @@ impl FunctionsView {
             Err(_) => Vec::new(),
         };
         let search = self.search.clone();
-        let empty = (!search.trim().is_empty()).then(|| {
-            let within = match &self.set {
-                Some(s) => format!("set {s}"),
-                None => library.clone(),
-            };
-            format!("No function in {within} matches \"{}\".", search.trim())
+        // The list still asked, the queue says so (ATL-55.8: the material no longer reads a page
+        // of its own before a function is chosen).
+        let loading = crate::cache::loading(&list).then(|| "Loading…".to_string());
+        let empty = loading.or_else(|| {
+            (!search.trim().is_empty()).then(|| {
+                let within = match &self.set {
+                    Some(s) => format!("set {s}"),
+                    None => library.clone(),
+                };
+                format!("No function in {within} matches \"{}\".", search.trim())
+            })
         });
         // ATL-39's views (sce, named, no name yet, conflicts, not exported): no place on the
         // board, kept under the search.

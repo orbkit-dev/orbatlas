@@ -345,6 +345,7 @@ pub fn take_of(
                         function: function.clone(),
                         section: carry_section,
                         carried: true,
+                        chosen: None,
                     },
                     Origin::Freebsd,
                 )

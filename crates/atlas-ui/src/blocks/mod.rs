@@ -7,14 +7,18 @@
 //! (the groups of a workspace's queue, each row with what is left of it, its scope and search);
 //! ATL-55.7's [`CodeView`] (the code, its lines marked, returning what the pointer did),
 //! [`TokenMenu`] (a token's menu in fixed groups), [`HoverCard`] and [`EditPanel`] (the panel that
-//! names or types something of the code, in the evidence column's place). Like the atoms they
+//! names or types something of the code, in the evidence column's place); ATL-55.8's [`ManualPage`]
+//! (the manual page section by section, filled in place) and [`FreebsdPage`] (FreeBSD's page on
+//! demand, or the ways on where none matches). Like the atoms they
 //! take plain data, draw from [`crate::theme::Tokens`] alone and return what the person did; none
 //! applies anything, and none names a type of atlas-api.
 
 pub mod code_view;
 pub mod confirmation;
 pub mod edit_panel;
+pub mod freebsd_page;
 pub mod hover_card;
+pub mod manual_page;
 pub mod queue;
 pub mod refused;
 pub mod result_panel;
@@ -26,7 +30,9 @@ pub mod token_menu;
 pub use code_view::{CodeOutput, CodeToken, CodeView, FindAction, FindBar, RowKind};
 pub use confirmation::{Confirmation, ConfirmationTone};
 pub use edit_panel::{EditPanel, PanelAction, PanelField, PanelPart, SourceRow};
+pub use freebsd_page::{FreebsdAction, FreebsdPage, FreebsdState, PageRow};
 pub use hover_card::{CardRow, CardState, HoverAction, HoverCard};
+pub use manual_page::{ManualAction, ManualPage};
 pub use queue::{Queue, QueueAction, QueueGroup, QueueRow, QueueScope, RowTone};
 pub use refused::Refused;
 pub use result_panel::{ResultPanel, Status};

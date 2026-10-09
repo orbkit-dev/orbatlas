@@ -33,6 +33,9 @@ fn takes_path() -> FunctionId {
 /// The window over tiny, sceTinyTakesPath worked on.
 fn window() -> H {
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
+    // The code as the material whatever the step (ATL-55.8: a documentation step's is the
+    // manual page).
+    app.show_tab(Tab::Code);
     app.sel.function = Some(takes_path());
     let mut h = harness_of(app);
     h.run_steps(3);

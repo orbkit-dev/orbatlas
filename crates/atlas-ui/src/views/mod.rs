@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod layouts;
 pub mod make_set;
 pub mod manual;
+pub mod manual_material;
 pub mod project;
 pub mod review;
 pub mod split;

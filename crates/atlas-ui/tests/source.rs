@@ -4,6 +4,9 @@
 
 mod support;
 
+/// The description's own text, typed on the manual page (ATL-55.8).
+const DOC_OWN: &str = "DESCRIPTION or write your own";
+
 use atlas_api::{FunctionId, View};
 use atlas_ui::components::TAKE_LINE;
 use atlas_ui::{AtlasUi, Tab};
@@ -58,14 +61,20 @@ fn revision(h: &Harness<'_, AtlasUi>) -> u64 {
 /// The doc step's source form open on Code I read.
 fn doc_reading(h: &mut Harness<'_, AtlasUi>) {
     click(h, "step description");
+    // ATL-55.8: the description's own text is typed on the manual page, the material.
+    h.state_mut().show_tab(atlas_ui::Tab::Manual);
+    h.run_steps(3);
     // ATL-55.4: a text typed into the card asks its source; change opens the form.
-    h.get_by_role_and_label(Role::TextInput, "text").click();
+    h.get_by_role_and_label(Role::TextInput, DOC_OWN).click();
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, "text")
+    h.get_by_role_and_label(Role::TextInput, DOC_OWN)
         .type_text(atlas_fake::typed::DOC);
     h.run_steps(3);
     button(h, "change");
     button(h, "Code I read");
+    // The code back as the material, the form staying under the card.
+    h.state_mut().show_tab(atlas_ui::Tab::Code);
+    h.run_steps(3);
 }
 
 /// Whether the button taking the code view's line is there, and enabled.
@@ -216,19 +225,27 @@ fn see_also_is_added_and_removed_in_its_step() {
         support::confirmed(&h),
         Some(format!("{page} added under SEE ALSO"))
     );
-    // The card moves on; the step's own material lists the page.
+    // The card moves on; the manual page lists the page under SEE ALSO, ticked (ATL-55.8).
     click(&mut h, "step see also");
-    assert!(has_button(&h, &format!("Remove {page}")));
+    let tick = format!("pull SEE ALSO {page}");
+    let listed = |h: &Harness<'_, AtlasUi>| {
+        h.query_all_by_role_and_label(Role::CheckBox, &tick)
+            .next()
+            .is_some_and(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    };
+    assert!(listed(&h));
     shot(&mut h, "see-also");
-    button(&mut h, &format!("Remove {page}"));
+    h.get_by_role_and_label(Role::CheckBox, &tick).click();
+    h.run_steps(3);
     assert_eq!(revision(&h), before + 2, "the page was not removed");
-    assert!(!has_button(&h, &format!("Remove {page}")));
+    assert!(!listed(&h));
     // Control: a page serve refuses is refused in the card, and nothing changes.
     click(&mut h, "step see also");
-    h.get_by_role_and_label(Role::TextInput, "page").click();
+    let field = "SEE ALSO add a page page";
+    h.get_by_role_and_label(Role::TextInput, field).click();
     h.run_steps(1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.get_by_role_and_label(Role::TextInput, "page")
+    h.get_by_role_and_label(Role::TextInput, field)
         .type_text(atlas_fake::typed::SEE_ALSO);
     h.run_steps(2);
     button(&mut h, "Add the page");

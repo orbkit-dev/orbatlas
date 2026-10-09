@@ -721,6 +721,11 @@ pub enum Edit {
         function: FunctionId,
         section: CarrySection,
         carried: bool,
+        /// Carried with exactly these paragraphs (an errno-wrapper's ERRORS: these entries, by
+        /// their keys), ticked on the manual page before it was accepted (ATL-55.8); `None` for
+        /// those chosen by default.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chosen: Option<Vec<String>>,
     },
     /// A paragraph of a carried section ticked, or no longer (ATL-2.3); a section not carried yet
     /// is carried with it.

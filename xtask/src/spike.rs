@@ -415,6 +415,7 @@ fn name_plans(r: &Recording, c: &atlas_api::FunctionC, read: &Source) -> Vec<Pla
         function: function.clone(),
         section: CarrySection::Description,
         carried: true,
+        chosen: None,
     }));
 
     plans
@@ -737,7 +738,23 @@ fn function_view_plans(r: &Recording) -> Vec<Plan> {
                 function: function.clone(),
                 section: s.section,
                 carried: !s.carried,
+                chosen: None,
             }));
+            // ATL-55.8: carried as ticked on the manual page, one ticked by default left out.
+            let ticked: Vec<String> = s
+                .paragraphs
+                .iter()
+                .filter(|p| p.ticked)
+                .map(|p| p.id.clone())
+                .collect();
+            if !s.carried && ticked.len() > 1 {
+                plans.push(plan(Edit::Carry {
+                    function: function.clone(),
+                    section: s.section,
+                    carried: true,
+                    chosen: Some(ticked[..ticked.len() - 1].to_vec()),
+                }));
+            }
             for p in &s.paragraphs {
                 plans.push(plan(Edit::Paragraph {
                     function: function.clone(),

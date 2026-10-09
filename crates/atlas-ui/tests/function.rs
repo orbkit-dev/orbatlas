@@ -6,12 +6,15 @@
 
 mod support;
 
+/// The description's own text, typed on the manual page (ATL-55.8).
+const DOC_OWN: &str = "DESCRIPTION or write your own";
+
 use atlas_api::{FormFor, FunctionId, Revision};
 use atlas_fake::typed;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{fake, harness_sized, has, shot};
 
@@ -277,7 +280,7 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
 fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
     let mut h = harness();
     step(&mut h, "description");
-    type_into(&mut h, "text", typed::DOC);
+    type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
     assert!(has(&h, "How do you know?"));
     // The source already on the function is reused first, and what it cites is checked.
@@ -304,7 +307,7 @@ fn the_source_form_offers_what_it_knows_and_says_what_it_cites() {
 fn it_also_backs_another_part_and_the_check_says_so() {
     let mut h = harness();
     step(&mut h, "description");
-    type_into(&mut h, "text", typed::DOC);
+    type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
     let before =
         "doc: freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
@@ -327,7 +330,7 @@ fn it_also_backs_another_part_and_the_check_says_so() {
 fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
     let mut h = harness();
     step(&mut h, "description");
-    type_into(&mut h, "text", typed::DOC);
+    type_into(&mut h, DOC_OWN, typed::DOC);
     let rev = h.state().atlas.revision();
     button(&mut h, "Set the description");
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
@@ -338,7 +341,7 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
     // Control: with an address that is none, nothing is set and the refusal stays.
     let mut h = harness();
     step(&mut h, "description");
-    type_into(&mut h, "text", typed::DOC);
+    type_into(&mut h, DOC_OWN, typed::DOC);
     button(&mut h, "change");
     click(&mut h, "Code I read");
     type_into(&mut h, "address", "zz");
@@ -349,7 +352,7 @@ fn a_doc_is_set_with_its_source_in_one_edit_and_a_refusal_stays_beside() {
         h.state().function.editing.is_some(),
         "what was typed is gone"
     );
-    assert_eq!(support::value_of(&h, "text").as_deref(), Some(typed::DOC));
+    assert_eq!(support::value_of(&h, DOC_OWN).as_deref(), Some(typed::DOC));
     // In the card, saying what holds (board Refused).
     assert!(h
         .query_all_by_label_contains("refused: \"zz\" is not an address")
@@ -397,37 +400,65 @@ fn the_argument_count_is_settled_within_the_bounds_and_refused_outside_them() {
     assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
 }
 
+/// ATL-55.8 (board `Main`'s description step): FreeBSD's paragraphs are ticked on the manual page,
+/// the card proposes what is ticked in its words and its one button carries it, one edit; a
+/// paragraph naming a parameter the function lacks is left out of the proposal and says why; once
+/// carried, a tick is an edit of its own, and its refusal sits beside the section.
 #[test]
-fn freebsd_s_sections_are_carried_by_paragraph_and_a_refusal_sits_beside_one() {
+fn freebsd_s_paragraphs_are_ticked_on_the_page_and_carried_by_the_card() {
+    let says = |h: &Harness<'_, AtlasUi>, words: &str| {
+        h.query_all_by_label_contains(words).next().is_some()
+    };
     let mut h = harness();
     step(&mut h, "description");
-    let lacking = "¶5 DESCRIPTION names fromfd, tofd";
-    h.get_by_role_and_label(Role::CheckBox, lacking).click();
-    h.run_steps(3);
+    let ticked = |h: &Harness<'_, AtlasUi>, k: usize| {
+        h.get_by_role_and_label(Role::CheckBox, &format!("pull DESCRIPTION {k}."))
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True)
+    };
+    assert!(ticked(&h, 1) && ticked(&h, 4));
+    assert!(
+        !ticked(&h, 5),
+        "a paragraph naming fromfd is ticked by default"
+    );
+    assert!(h
+        .query_all_by_label_contains("Left out: it names fromfd, tofd, which this function lacks.")
+        .next()
+        .is_some());
+    assert!(says(&h, "Paragraphs 1 to 4 of FreeBSD's DESCRIPTION"));
+    // A tick before the card accepts changes nothing of the project: the proposal follows it.
     let rev = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 4.")
+        .click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().atlas.revision(),
+        rev,
+        "a tick before accepting is an edit"
+    );
+    assert!(says(&h, "Paragraphs 1 to 3 of FreeBSD's DESCRIPTION"));
+    shot(&mut h, "carry");
+    button(&mut h, "Accept the ticked paragraphs");
+    assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
+    // Control: once carried, a tick is an edit of its own, and a refusal sits beside the section.
+    step(&mut h, "description");
+    let before = h.state().atlas.revision();
+    h.get_by_role_and_label(Role::CheckBox, "pull DESCRIPTION 5.")
+        .click();
+    h.run_steps(3);
+    let refused = h.state().atlas.revision() == before;
+    assert!(refused, "the paragraph naming fromfd was carried");
     let why = h
         .state()
         .function
-        .carry_refused
-        .get("DESCRIPTION/0d240f8b")
-        .cloned()
-        .expect("the paragraph's refusal kept beside it");
-    // ATL-55.3: in plain words, the check's code taken off, beside its paragraph.
+        .refused
+        .as_ref()
+        .filter(|r| r.manual)
+        .map(|r| r.why.clone())
+        .expect("the refusal kept on the page");
     assert!(!why.starts_with("carry-unknown-parameter"), "{why}");
     assert!(has(&h, &why));
-    let refusal = h.get_by_label(&why).rect();
-    let paragraph = h.get_by_role_and_label(Role::CheckBox, lacking).rect();
-    assert!(
-        refusal.top() >= paragraph.bottom() && refusal.top() - paragraph.bottom() < 40.0,
-        "the refusal is not beside its paragraph"
-    );
-    shot(&mut h, "carry");
-    // Control: a paragraph chosen by default is unticked, and the section is carried with it.
-    h.get_by_role_and_label(Role::CheckBox, "¶1 DESCRIPTION default")
-        .click();
-    h.run_steps(3);
-    assert_eq!(h.state().atlas.revision(), Revision(rev.0 + 1));
-    assert!(has(&h, "pulled ✓"));
 }
 
 #[test]
@@ -435,7 +466,7 @@ fn every_part_asks_its_source_through_the_one_form() {
     let mut h = harness();
     for (label, field) in [
         ("argument 1", "name"),
-        ("errors", "returns"),
+        ("errors", "RETURN VALUES or write your own"),
         ("returns", "type"),
     ] {
         step(&mut h, label);

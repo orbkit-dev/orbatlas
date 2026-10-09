@@ -32,7 +32,7 @@ use views::layouts::RangesView;
 use views::manual::ManualView;
 use views::project::{ProjectAction, ProjectView};
 use views::structures::StructuresView;
-use workspace::{Aside, Material, QueueState, Workspace};
+use workspace::{Aside, Material, MaterialChoice, QueueState, Workspace};
 
 /// The key the recent projects are saved under, per viewer, by eframe's storage.
 pub const RECENT_KEY: &str = "atlas-recent";
@@ -256,6 +256,8 @@ pub struct AtlasUi {
     pub workspace: Workspace,
     /// What Functions' material column shows.
     pub material: Material,
+    /// The material by the step shown, and the person's choice for one step (ATL-55.8).
+    pub material_choice: MaterialChoice,
     /// What its evidence column shows, where no panel edits in its place.
     pub aside: Aside,
     /// Whether the queue is open or folded to its rail.
@@ -276,7 +278,6 @@ pub struct AtlasUi {
     pub code: CodeView,
     pub functions: FunctionsView,
     pub function: FunctionView,
-    pub manual: ManualView,
     pub structures: StructuresView,
     pub ranges: RangesView,
     pub constants: ConstantsView,
@@ -417,6 +418,7 @@ impl AtlasUi {
             theme: Theme::default(),
             workspace: Workspace::default(),
             material: Material::default(),
+            material_choice: MaterialChoice::default(),
             aside: Aside::default(),
             queue: QueueState::default(),
             drawn_at: Vec::new(),
@@ -432,10 +434,6 @@ impl AtlasUi {
             code: CodeView::default(),
             functions: FunctionsView::default(),
             function: FunctionView::default(),
-            manual: ManualView::new(PageId {
-                name: "unlink".into(),
-                section: "2".into(),
-            }),
             structures: StructuresView::default(),
             ranges: RangesView::default(),
             constants: ConstantsView::default(),
@@ -483,7 +481,7 @@ impl AtlasUi {
             Tab::Code => self.material == Material::Code,
             Tab::Manual => self.material == Material::Manual,
             Tab::Evidence => evidence && self.aside == Aside::Evidence,
-            Tab::Freebsd => evidence && self.aside == Aside::Freebsd,
+            Tab::Freebsd => evidence && matches!(self.aside, Aside::Freebsd | Aside::Page),
             _ => true,
         }
     }
@@ -1047,12 +1045,38 @@ impl AtlasUi {
 
     /// Show `tab`: its workspace, and its column (ATL-55.5). The function list opens the queue;
     /// the evidence, or FreeBSD's page, folds it, since the two never show together.
+    /// The step the card shows, as the material's choice keys it (ATL-55.8).
+    fn step_key(&self) -> Option<String> {
+        step_key_of(&self.sel)
+    }
+
+    /// The material of the step shown: the manual page for a documentation step, the code for the
+    /// others, unless the person chose for this step (docs/ui/redesign.md 4, ATL-55.8).
+    fn settle_material(&mut self) {
+        let key = self.step_key();
+        let kind = self
+            .sel
+            .shown_kind
+            .as_ref()
+            .filter(|k| self.sel.function.as_ref() == Some(&k.function))
+            .map(|k| k.kind.clone());
+        self.material = self.material_choice.of(key, kind.as_deref());
+    }
+
     pub fn show_tab(&mut self, tab: Tab) {
         self.workspace = Workspace::of(tab);
         match tab {
             Tab::Functions => self.queue.turn(true),
-            Tab::Code => self.material = Material::Code,
-            Tab::Manual => self.material = Material::Manual,
+            Tab::Code => {
+                self.material = Material::Code;
+                let key = self.step_key();
+                self.material_choice.choose(key, Material::Code);
+            }
+            Tab::Manual => {
+                self.material = Material::Manual;
+                let key = self.step_key();
+                self.material_choice.choose(key, Material::Manual);
+            }
             Tab::Evidence | Tab::Freebsd => {
                 self.aside = if tab == Tab::Evidence {
                     Aside::Evidence
@@ -1131,6 +1155,13 @@ impl AtlasUi {
         // and whether the queue is open are read after the views (`read_shell`), so the views ask
         // first, the edited view's queries before every other (ATL-38).
         let ws = self.workspace;
+        self.settle_material();
+        self.function.manual_shown = self.material == Material::Manual;
+        // ATL-55.8: the C and the assembly side by side take the evidence's width too.
+        let wide = ws == Workspace::Functions
+            && self.material == Material::Code
+            && self.code.both
+            && !self.code.editing();
         // A panel that edits is drawn where the evidence is: the queue folds for it.
         if ws == Workspace::Functions && self.code.editing() && self.queue.open {
             self.queue.turn(false);
@@ -1160,6 +1191,7 @@ impl AtlasUi {
                         && self.sel.structures == StructureKind::Image),
             )
             .evidence(ws.evidence())
+            .wide(wide)
             .show(ui);
         let cols = shell.columns;
         // Project's platform and SDK: asked only where Project is drawn.
@@ -1178,7 +1210,6 @@ impl AtlasUi {
             code: &mut self.code,
             functions: &mut self.functions,
             function: &mut self.function,
-            manual: &mut self.manual,
             structures: &mut self.structures,
             ranges: &mut self.ranges,
             constants: &mut self.constants,
@@ -1198,6 +1229,7 @@ impl AtlasUi {
             views: self.views.as_ref(),
             cols,
             material: &mut self.material,
+            material_choice: &mut self.material_choice,
             aside: &mut self.aside,
             looked: looked.as_ref(),
             version: &mut self.version,
@@ -1262,8 +1294,9 @@ impl AtlasUi {
         }
         // ATL-55.12: an evidence entry's page, FreeBSD's, in the evidence's place.
         if let Some(page) = self.sel.page.take() {
-            self.freebsd.go(page);
+            self.freebsd.asked(page, self.sel.function.clone());
             self.show_tab(Tab::Freebsd);
+            self.aside = Aside::Page;
         }
         // Asked now, so an answer kept shows this frame; one still loading repaints the window
         // when it arrives.
@@ -1495,6 +1528,21 @@ impl AtlasUi {
     }
 }
 
+/// The step the card shows of `sel`'s function, as the material's choice keys it (ATL-55.8).
+fn step_key_of(sel: &Selection) -> Option<String> {
+    sel.shown_step
+        .as_ref()
+        .filter(|(f, _)| sel.function.as_ref() == Some(f))
+        .map(|(f, i)| format!("{}:{}:{i}", f.library, f.function))
+}
+
+/// One choice of the material's head: its words, whether it is shown, and what it picks.
+type MaterialPick<'a> = (&'a str, bool, (Material, Option<(atlas_api::View, bool)>));
+
+/// The material head's choices (board `Assembly`): the C, the assembly, both side by side, the
+/// manual page.
+pub const MATERIAL_BOTH: &str = "Both";
+
 struct Viewer<'a> {
     atlas: &'a mut dyn Atlas,
     theme: &'a Theme,
@@ -1502,7 +1550,6 @@ struct Viewer<'a> {
     code: &'a mut CodeView,
     functions: &'a mut FunctionsView,
     function: &'a mut FunctionView,
-    manual: &'a mut ManualView,
     structures: &'a mut StructuresView,
     ranges: &'a mut RangesView,
     constants: &'a mut ConstantsView,
@@ -1523,6 +1570,7 @@ struct Viewer<'a> {
     /// Where the shell laid the workspace's columns out this frame.
     cols: blocks::Columns,
     material: &'a mut Material,
+    material_choice: &'a mut MaterialChoice,
     aside: &'a mut Aside,
     /// The versions of the library looked at, and the viewer's pick: Project's platform and SDK.
     looked: Option<&'a Versions>,
@@ -1569,71 +1617,118 @@ impl Viewer<'_> {
     /// head.
     fn material(&mut self, ui: &mut Ui, rect: Rect, drawn: &mut Vec<(Tab, Rect)>) {
         let t = self.theme;
+        // ATL-55.8: the manual page says whose it is, as it will be generated (board `Main`).
+        // As the steps last named it: asked here, the steps' own query would wait behind the
+        // others (ATL-38's order is by the view that asks).
+        let what_manual = self
+            .function
+            .named
+            .as_ref()
+            .filter(|(f, _)| self.sel.function.as_ref() == Some(f))
+            .map(|(_, n)| n.clone())
+            .map(|n| format!("{n}(3), {MATERIAL_MANUAL_WHAT}"))
+            .unwrap_or_else(|| MATERIAL_MANUAL_WHAT.to_string());
         let head = blocks::shell::column(ui, rect, |ui| {
             let tk = theme::Tokens::of(ui.ctx());
-            ui.horizontal(|ui| {
-                // The choices on the right, laid out first (right to left); the title and what
-                // it is give way to them where the column is narrow.
-                let mut picked = None;
-                let right = ui
-                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = tk.space.small;
-                        let code = *self.material == Material::Code;
-                        let manual = *self.material == Material::Manual;
-                        if blocks::shell::choice(ui, MATERIAL_MANUAL, manual).clicked() {
-                            picked = Some(None);
-                        }
-                        for (view, label) in [
-                            (atlas_api::View::Listing, views::code::ASSEMBLY),
-                            (atlas_api::View::C, MATERIAL_C),
-                        ] {
-                            if blocks::shell::choice(ui, label, code && self.code.view == view)
-                                .clicked()
-                            {
-                                picked = Some(Some(view));
-                            }
-                        }
-                        ui.min_rect()
-                    })
-                    .inner;
-                match picked {
-                    Some(None) => *self.material = Material::Manual,
-                    Some(Some(view)) => {
-                        *self.material = Material::Code;
-                        self.code.view = view;
-                    }
-                    None => {}
-                }
-                let (title, what) = match self.material {
-                    Material::Code => (MATERIAL_CODE, MATERIAL_CODE_WHAT),
-                    Material::Manual => (MATERIAL_MANUAL, MATERIAL_MANUAL_WHAT),
+            let mut picked: Option<(Material, Option<(atlas_api::View, bool)>)> = None;
+            let (title, what) = match self.material {
+                Material::Code => (MATERIAL_CODE, MATERIAL_CODE_WHAT.to_string()),
+                Material::Manual => (MATERIAL_MANUAL, what_manual.clone()),
+            };
+            let code = *self.material == Material::Code;
+            let manual = *self.material == Material::Manual;
+            let both = self.code.both;
+            let view = self.code.view;
+            // The choices: the C, the assembly, both side by side, the manual page; in that order
+            // as read, laid out from the right where the layout runs that way.
+            let mut choices = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.x = tk.space.small;
+                let all: [MaterialPick<'_>; 4] = [
+                    (
+                        MATERIAL_C,
+                        code && !both && view == atlas_api::View::C,
+                        (Material::Code, Some((atlas_api::View::C, false))),
+                    ),
+                    (
+                        views::code::ASSEMBLY,
+                        code && !both && view == atlas_api::View::Listing,
+                        (Material::Code, Some((atlas_api::View::Listing, false))),
+                    ),
+                    (
+                        MATERIAL_BOTH,
+                        code && both,
+                        (Material::Code, Some((atlas_api::View::C, true))),
+                    ),
+                    (MATERIAL_MANUAL, manual, (Material::Manual, None)),
+                ];
+                let order: Vec<usize> = if ui.layout().main_dir() == egui::Direction::RightToLeft {
+                    (0..4).rev().collect()
+                } else {
+                    (0..4).collect()
                 };
-                let mut left = ui.max_rect();
-                left.max.x = (right.left() - tk.space.gap).max(left.min.x);
-                ui.scope_builder(
-                    egui::UiBuilder::new()
-                        .max_rect(left)
-                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = tk.space.gap;
-                        ui.label(
-                            RichText::new(title)
-                                .font(tk.bold_in(ui.ctx(), tk.text.body))
-                                .color(tk.colour.bright),
-                        );
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(what)
-                                    .font(tk.font(tk.text.body))
-                                    .color(tk.colour.muted),
-                            )
-                            .truncate(),
-                        );
-                    },
+                for k in order {
+                    let (label, on, pick) = all[k];
+                    if blocks::shell::choice(ui, label, on).clicked() {
+                        picked = Some(pick);
+                    }
+                }
+            };
+            let title_row = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.x = tk.space.gap;
+                ui.label(
+                    RichText::new(title)
+                        .font(tk.bold_in(ui.ctx(), tk.text.body))
+                        .color(tk.colour.bright),
                 );
-            })
-            .response
-            .rect
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&what)
+                            .font(tk.font(tk.text.body))
+                            .color(tk.colour.muted),
+                    )
+                    .truncate(),
+                );
+            };
+            // The code's head is one row, what it is giving way to the choices; the manual page's
+            // says whose page it is in full, the choices on a row of their own under it (board
+            // `Main`).
+            let r = if *self.material == Material::Code {
+                ui.horizontal(|ui| {
+                    let right = ui
+                        .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            choices(ui);
+                            ui.min_rect()
+                        })
+                        .inner;
+                    let mut left = ui.max_rect();
+                    left.max.x = (right.left() - tk.space.gap).max(left.min.x);
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(left)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        title_row,
+                    );
+                })
+                .response
+                .rect
+            } else {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = tk.space.small;
+                    ui.horizontal(title_row);
+                    ui.horizontal(&mut choices);
+                })
+                .response
+                .rect
+            };
+            if let Some((m, c)) = picked {
+                *self.material = m;
+                self.material_choice.choose(step_key_of(self.sel), m);
+                if let Some((v, b)) = c {
+                    self.code.view = v;
+                    self.code.both = b;
+                }
+            }
+            r
         });
         let mut rest = rect;
         rest.min.y = head.bottom() + f32::from(t.pad).max(8.0);
@@ -1657,7 +1752,34 @@ impl Viewer<'_> {
         }
         match self.aside {
             Aside::Evidence => self.pane(ui, Tab::Evidence, rect, drawn),
+            // ATL-55.8: FreeBSD's page on demand (board `Errors`), the step's sections pulled
+            // from it; or, where none matches, the two ways on.
             Aside::Freebsd => {
+                drawn.push((Tab::Freebsd, rect));
+                let mut manual = false;
+                blocks::shell::column(ui, rect, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("freebsd-panel")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            self.function.freebsd_panel(
+                                ui,
+                                t,
+                                self.atlas,
+                                self.sel,
+                                self.aside,
+                                &mut manual,
+                            );
+                        });
+                });
+                if manual {
+                    *self.material = Material::Manual;
+                    self.material_choice
+                        .choose(step_key_of(self.sel), Material::Manual);
+                }
+            }
+            // A page an evidence entry leads to, read in place, its links followed in the view.
+            Aside::Page => {
                 let head = blocks::shell::column(ui, rect, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(Tab::Freebsd.title()).color(t.bright).strong());
@@ -1791,7 +1913,8 @@ impl Viewer<'_> {
                 )
             }
             Tab::Evidence => views::evidence::evidence(ui, t, self.atlas, self.sel),
-            Tab::Manual => self.manual.ui(ui, t, self.atlas, self.sel),
+            // ATL-55.8: the function's manual page as the material, section by section.
+            Tab::Manual => self.function.manual_material(ui, t, self.atlas, self.sel),
             Tab::Freebsd => self.freebsd.ui(ui, t, self.atlas, self.sel),
             Tab::Header => self.header.ui(ui, t, self.atlas, self.sel),
             Tab::Review => {

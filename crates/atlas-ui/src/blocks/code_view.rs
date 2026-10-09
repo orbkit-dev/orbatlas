@@ -71,6 +71,9 @@ pub enum Mark {
     Uses,
     /// The line of the token selected, or of Find's match.
     Current,
+    /// The line clicked on the other side, the C or the assembly beside it, or the instructions
+    /// it came from (board `Assembly`, ATL-55.8): outlined.
+    Linked,
 }
 
 /// One token of a line.
@@ -470,10 +473,19 @@ impl<'a> CodeView<'a> {
             Mark::Selected => Some(c.teal_fill),
             Mark::Uses => Some(c.mark_selected),
             Mark::Current => Some(c.line_current),
+            Mark::Linked => Some(c.line_current),
         };
         let p = ui.painter().clone();
         if let Some(f) = fill {
             p.rect_filled(rect, 0.0, f);
+        }
+        if mark == Mark::Linked {
+            p.rect_stroke(
+                rect.shrink(0.5),
+                0.0,
+                egui::Stroke::new(1.0, c.teal),
+                egui::StrokeKind::Inside,
+            );
         }
         p.text(
             rect.left_center() + egui::vec2(PAD + NUMBER, 0.0),

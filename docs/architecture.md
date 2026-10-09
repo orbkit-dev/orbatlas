@@ -166,6 +166,18 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   the result's status line), ready's evidence by source (`Fact::Sourced`), a caller's site as a
   jump (`Where::Site::opens`); the evidence column keeps to the step, the facts of the code open
   from their line over the C.
+- **Stage 6** (ATL-55.8): the material follows the step (`workspace::MaterialChoice`: the manual
+  page for a documentation step, the code for the others, the person's choice holding for the step
+  it was made at). `ManualPage` draws the function's page section by section from the result's
+  page (`views::manual_material`), the step's sections filled in place: FreeBSD's paragraphs, or
+  an errno-wrapper's errors with the values returned (decision-17), ticked as the viewer's own
+  until the card's one button takes them (`Edit::Carry { chosen }`), what the code says, the
+  person's own text and pages. `FreebsdPage` is FreeBSD's page on demand in the evidence's place,
+  section by section with what the function's page takes of each, or, where none matches, the two
+  ways on; a page an evidence entry leads to is read there by the `ManualView` reader. **Both**
+  draws the assembly beside the C (the material taking the evidence's width, `Shell::wide`), a
+  line clicked on either side outlined with what it came from on the other (`CodeLine::addresses`),
+  an instruction cited for the step from its menu.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

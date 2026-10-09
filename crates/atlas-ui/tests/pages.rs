@@ -1,7 +1,9 @@
-//! ATL-2.7: the manual view and FreeBSD's page view over atlas-fake's recording of atlas-app over
-//! tiny.c (ATL-5.10b), by accessibility label: each follows the function selected to its page, its
-//! links are followed in the view and back, a link inside a blockquote is drawn in the link
-//! colour, and the text is selected across paragraphs and copied as it is shown. Every check is
+//! ATL-2.7, ATL-55.8: the page reader and FreeBSD's page on demand over atlas-fake's recording of
+//! atlas-app over tiny.c (ATL-5.10b), by accessibility label. The reader, in the evidence column's
+//! place where an evidence entry leads to a page, follows its links in the view and back, draws a
+//! link inside a blockquote in the link colour, and selects text across paragraphs and copies it
+//! as it is shown. FreeBSD's page on demand (board `Errors`) shows the page matched, section by
+//! section, a click reading one in place, and where none matches the two ways on. Every check is
 //! paired with a control.
 
 mod support;
@@ -71,6 +73,14 @@ fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {
     h
 }
 
+/// The reader on `page`, as an evidence entry leads to it: in the evidence column's place.
+fn read(r: Recording, page: PageId) -> Harness<'static, AtlasUi> {
+    let mut h = open(r, Tab::Steps);
+    h.state_mut().sel.page = Some(page);
+    h.run_steps(4);
+    h
+}
+
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
     h.query_all_by_label(label)
         .next()
@@ -91,43 +101,63 @@ fn copied(h: &Harness<'_, AtlasUi>) -> Option<String> {
 }
 
 #[test]
-fn the_manual_view_follows_the_function_and_its_links_lead_in_the_view_and_back() {
-    let mut h = open(with_manual(), Tab::Manual);
-    assert_eq!(h.state().manual.page, page("sceTinyTakesPath", "3"));
+fn the_reader_follows_its_links_in_the_view_and_back() {
+    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
     assert!(has(&h, "sceTinyTakesPath(3)"));
     click(&mut h, "sceTinyTakesPath(2)");
-    assert_eq!(h.state().manual.page, page("sceTinyTakesPath", "2"));
-    assert!(h
-        .query_all_by_label_contains("a synthetic function of the fixtures")
-        .next()
-        .is_some());
-    click(&mut h, "← back");
-    assert_eq!(h.state().manual.page, page("sceTinyTakesPath", "3"));
-    // Control: a function no manual page is written for says so and goes to none.
-    let mut r = tiny();
-    let i = paged(&r);
-    r.function_pages[i].manual = None;
-    let h = open(r, Tab::Manual);
-    assert!(has(&h, "no manual page is written for this function yet"));
-    assert_eq!(h.state().manual.page, page("unlink", "2"));
-}
-
-#[test]
-fn freebsd_s_page_view_shows_the_page_matched_for_the_function() {
-    let mut h = open(tiny(), Tab::Freebsd);
     assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "2"));
     assert!(h
         .query_all_by_label_contains("a synthetic function of the fixtures")
         .next()
         .is_some());
+    click(&mut h, "← back");
+    assert_eq!(h.state().freebsd.page, page("sceTinyTakesPath", "3"));
+    // Control: Back to the evidence puts the evidence back, and the reader is gone.
+    click(&mut h, "Back to the evidence");
+    assert!(!has(&h, "← back"));
+    assert!(has(&h, "Evidence"));
+}
+
+#[test]
+fn freebsd_s_page_on_demand_shows_the_page_matched_section_by_section() {
+    let mut h = open(tiny(), Tab::Freebsd);
+    assert!(has(&h, "FreeBSD's page: sceTinyTakesPath(2)"), "the title");
+    assert!(has(&h, "a reference, never edited"));
+    for row in [
+        "FreeBSD's NAME",
+        "FreeBSD's SYNOPSIS",
+        "FreeBSD's DESCRIPTION",
+    ] {
+        assert!(has(&h, row), "{row}");
+    }
+    // A section is read in place by a click on it (the manual page beside it shows the paragraph
+    // to pull too).
+    let shown = |h: &Harness<'_, AtlasUi>| {
+        h.query_all_by_label_contains("reads the first byte")
+            .count()
+    };
+    let before = shown(&h);
+    click(&mut h, "FreeBSD's DESCRIPTION");
+    assert_eq!(before + 1, shown(&h));
     shot(&mut h, "freebsd-page");
-    // Control: a function no page is matched for stays where it was.
+    // Control: a function no page is matched for says none matches, and offers the two ways on.
     let mut r = tiny();
+    let f = takes_path(&r);
     let i = paged(&r);
     r.function_pages[i].freebsd = None;
+    for (g, c) in &mut r.function_views.carries {
+        if *g == f {
+            if let Ok(c) = c {
+                c.matched = None;
+            }
+        }
+    }
     let h = open(r, Tab::Freebsd);
-    assert!(has(&h, "no FreeBSD page is matched for this function"));
-    assert_eq!(h.state().freebsd.page, page("unlink", "2"));
+    assert!(has(&h, "none matches"));
+    assert!(has(&h, "Write the sections yourself"));
+    assert!(has(&h, "Point at a page yourself"));
+    assert!(!has(&h, "FreeBSD's DESCRIPTION"));
 }
 
 /// How many pixels in the rect of the first node labelled `label` are near the link colour.
@@ -154,7 +184,7 @@ fn link_pixels(h: &mut Harness<'_, AtlasUi>, label: &str) -> usize {
 
 #[test]
 fn a_link_inside_a_blockquote_is_drawn_in_the_link_colour() {
-    let mut h = open(with_manual(), Tab::Manual);
+    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
     let drawn = link_pixels(&mut h, "sceTinyTakesPath(2)");
     assert!(
         drawn > 20,
@@ -162,8 +192,8 @@ fn a_link_inside_a_blockquote_is_drawn_in_the_link_colour() {
     );
     shot(&mut h, "manual-quote");
     // Control: the quote drawn by egui_commonmark, as the spike had it: the link is weak.
-    let mut h = open(with_manual(), Tab::Manual);
-    h.state_mut().manual.own_quotes = false;
+    let mut h = read(with_manual(), page("sceTinyTakesPath", "3"));
+    h.state_mut().freebsd.own_quotes = false;
     h.run_steps(3);
     let weak = link_pixels(&mut h, "sceTinyTakesPath(2)");
     assert!(weak < drawn / 4, "the control's link has {weak} of {drawn}");
@@ -199,7 +229,7 @@ fn copy(h: &mut Harness<'_, AtlasUi>) {
 
 #[test]
 fn a_page_s_text_is_selected_across_paragraphs_and_copied_as_shown() {
-    let mut h = open(tiny(), Tab::Freebsd);
+    let mut h = read(tiny(), page("sceTinyTakesPath", "2"));
     let end = h.get_by_label("It returns that byte plus five.").rect();
     let to = end.right_center();
     // The page's own heading: the result beside it (its manual page rendered) has one too.
@@ -222,7 +252,7 @@ fn a_page_s_text_is_selected_across_paragraphs_and_copied_as_shown() {
     assert!(text.contains("plus five"), "{text:?}");
     // Control: a click alone selects across nothing: egui copies the one label clicked, never
     // the paragraphs after it.
-    let mut h = open(tiny(), Tab::Freebsd);
+    let mut h = read(tiny(), page("sceTinyTakesPath", "2"));
     press_at(&mut h, from);
     copy(&mut h);
     let one = copied(&h).unwrap_or_default();
@@ -240,13 +270,15 @@ fn copy_the_page_copies_its_text_without_markup() {
     assert!(text.contains("SCETINYTAKESPATH(2) - System Calls Manual"));
     assert!(text.contains("sceTinyTakesPath - a synthetic function"));
     assert!(!text.contains("**"), "{text:?}");
-    // Control: a page not recorded offers nothing to copy.
+    // Control: a page not recorded copies nothing.
     let mut r = tiny();
     r.pages.clear();
-    let h = open(r, Tab::Freebsd);
-    assert!(h
-        .query_by_role_and_label(Role::Button, "Copy the page")
-        .is_none());
+    let mut h = open(r, Tab::Freebsd);
+    if let Some(b) = h.query_by_role_and_label(Role::Button, "Copy the page") {
+        b.click();
+        h.step();
+    }
+    assert_eq!(None, copied(&h));
 }
 
 #[test]

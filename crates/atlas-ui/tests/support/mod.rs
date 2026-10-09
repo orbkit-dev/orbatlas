@@ -23,8 +23,12 @@ pub fn fake() -> Fake {
     Fake::load_spike().unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// The app over the spike's recording, the code as its material whatever the step shown first
+/// (ATL-55.8: a documentation step would show the manual page): what the code's tests read.
 pub fn app() -> AtlasUi {
-    AtlasUi::new(Box::new(fake()))
+    let mut app = AtlasUi::new(Box::new(fake()));
+    app.show_tab(Tab::Code);
+    app
 }
 
 pub fn harness_of(app: AtlasUi) -> Harness<'static, AtlasUi> {

@@ -168,6 +168,7 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
             function,
             section: CarrySection::Description,
             carried: true,
+            chosen: None,
         },
     );
     let section = format!(

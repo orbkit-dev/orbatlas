@@ -106,9 +106,21 @@ fn token(function: &FunctionId, text: &str, pick: impl Fn(&Subject) -> bool) -> 
 /// The window over `fake` in Functions, `function` selected.
 fn window(fake: Fake, function: Option<FunctionId>) -> H {
     let mut app = AtlasUi::new(Box::new(fake));
+    // The code as the material whatever the step shown first (ATL-55.8): the shots of the
+    // manual page show it by the step ([`by_step`]).
+    app.show_tab(Tab::Code);
     if let Some(f) = function {
         app.sel.function = Some(f);
     }
+    let mut h = harness_of(app);
+    h.run_steps(4);
+    h
+}
+
+/// The window as it opens on `function`: the material by the step shown (ATL-55.8).
+fn by_step(fake: Fake, function: FunctionId) -> H {
+    let mut app = AtlasUi::new(Box::new(fake));
+    app.sel.function = Some(function);
     let mut h = harness_of(app);
     h.run_steps(4);
     h
@@ -227,8 +239,9 @@ fn type_into(h: &mut H, field: &str, text: &str) {
 
 // ---- the screenshots, in the order the guide shows them.
 
+/// Board `Main`'s description step: the manual page as the material.
 fn s_window() -> H {
-    window(tiny(), Some(named("sceTinyTakesPath")))
+    by_step(tiny(), named("sceTinyTakesPath"))
 }
 
 /// ATL-55.5: the function list opened by its round button, the evidence folded away for it.
@@ -602,10 +615,58 @@ fn s_canary_compiler() -> H {
     h
 }
 
+/// Board `Errors`: FreeBSD's page on demand, in the evidence column's place.
 fn s_freebsd() -> H {
-    let mut h = window(tiny(), Some(named("sceTinyTakesPath")));
+    let mut h = by_step(tiny(), named("sceTinyErrnoWrapper"));
+    step_of(&mut h, "errors");
     show(&mut h, Tab::Freebsd);
     h
+}
+
+/// Board `Errors`: an errno-wrapper's ERRORS filled on the manual page.
+fn s_errors() -> H {
+    let mut h = by_step(tiny(), named("sceTinyErrnoWrapper"));
+    step_of(&mut h, "errors");
+    h
+}
+
+/// Board `Errors`: no FreeBSD page matches, and the two ways on.
+fn s_freebsd_none() -> H {
+    let mut h = by_step(tiny(), named("sceTinyTakesMode"));
+    show(&mut h, Tab::Freebsd);
+    h
+}
+
+/// Board `Assembly`: the C and the assembly side by side.
+fn s_assembly_both() -> H {
+    let mut h = by_step(tiny(), named("sceTinyErrnoWrapper"));
+    step_of(&mut h, "errors");
+    button(&mut h, atlas_ui::MATERIAL_BOTH);
+    let lea = h
+        .query_all_by_label("lea")
+        .next()
+        .expect("an instruction")
+        .rect();
+    h.hover_at(lea.center());
+    h.query_all_by_label("lea").next().expect("drawn").click();
+    h.run_steps(6);
+    h
+}
+
+/// The step `kind` of the function shown, as its row in the step list picks it.
+fn step_of(h: &mut H, kind: &str) {
+    let app = h.state();
+    let f = app.sel.function.clone().expect("a function");
+    let i = app
+        .atlas
+        .steps(app.atlas.revision(), &f)
+        .expect("its steps")
+        .steps
+        .iter()
+        .position(|s| s.kind == kind)
+        .expect(kind);
+    h.state_mut().sel.step = Some(i);
+    h.run_steps(6);
 }
 
 fn s_header() -> H {
@@ -743,6 +804,9 @@ const SHOTS: &[(&str, Make)] = &[
     ("canary-folded", s_canary_folded),
     ("canary-compiler", s_canary_compiler),
     ("freebsd", s_freebsd),
+    ("errors", s_errors),
+    ("freebsd-none", s_freebsd_none),
+    ("assembly-both", s_assembly_both),
     ("header", s_header),
     ("structures-api", s_structures_api),
     ("structures-image", s_structures_image),

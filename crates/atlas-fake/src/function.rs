@@ -265,6 +265,7 @@ impl FunctionViews {
                 function,
                 section,
                 carried,
+                chosen,
             } => {
                 for (f, c) in &mut self.carries {
                     let Ok(c) = c else { continue };
@@ -273,6 +274,12 @@ impl FunctionViews {
                     }
                     for s in c.sections.iter_mut().filter(|s| s.section == *section) {
                         s.carried = *carried;
+                        // ATL-55.8: carried as ticked.
+                        if let Some(ids) = chosen {
+                            for p in &mut s.paragraphs {
+                                p.ticked = ids.contains(&p.id);
+                            }
+                        }
                     }
                 }
             }

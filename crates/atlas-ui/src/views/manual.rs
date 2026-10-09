@@ -159,6 +159,14 @@ impl ManualView {
         links
     }
 
+    /// `page` asked for while `function` is selected (an evidence entry's, ATL-55.8): gone to,
+    /// and the function counted as followed, so the view stays on it.
+    pub fn asked(&mut self, page: PageId, function: Option<FunctionId>) {
+        self.go(page);
+        self.followed = function;
+        self.none = None;
+    }
+
     pub fn go(&mut self, page: PageId) {
         if page != self.page {
             self.back.push(std::mem::replace(&mut self.page, page));

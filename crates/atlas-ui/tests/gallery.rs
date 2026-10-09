@@ -649,6 +649,10 @@ fn the_redesign_s_modules_name_no_api_type_and_no_colour_of_their_own() {
         "blocks/hover_card.rs",
         "blocks/edit_panel.rs",
         "gallery/code.rs",
+        // ATL-55.8: the manual page and FreeBSD's page on demand.
+        "blocks/manual_page.rs",
+        "blocks/freebsd_page.rs",
+        "gallery/manual.rs",
     ] {
         assert!(
             sources.iter().any(|(p, _)| p.ends_with(held)),

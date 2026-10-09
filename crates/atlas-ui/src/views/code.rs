@@ -61,6 +61,13 @@ const CARD_ROOM: f32 = 300.0;
 
 /// The listing's tab, as the redesign says it (section 3).
 pub const ASSEMBLY: &str = "Assembly";
+/// The assembly beside the C (board `Assembly`, ATL-55.8): its strip, its note and its menu.
+pub const ARRIVE: &str = "Arguments arrive in";
+pub const ASM_NOTE: &str =
+    "Click a line on either side and the other side follows. Right click an \
+                            instruction to cite it for the current step, the same as a line of C.";
+pub const CITE_INSTRUCTION: &str = "Cite it for the current step";
+pub const IN_C: &str = "Show it in the C";
 
 /// The front end's own items of the token menu (board `Menus`).
 pub const COPY_LINE: &str = "Copy the line";
@@ -472,6 +479,16 @@ pub struct CodeView {
     pub open_constant: Option<(FunctionId, usize)>,
     /// The actions of the frame, as the pointer and the menus asked them.
     actions: Vec<CodeAction>,
+    /// ATL-55.8 (board `Assembly`): the C and the assembly side by side.
+    pub both: bool,
+    /// The instruction clicked in the assembly beside the C, by its line of the listing: the C
+    /// follows it until a token of the C is clicked.
+    pub asm_pick: Option<usize>,
+    /// The menu of an instruction beside the C: its line and where it opened.
+    asm_menu: Option<(usize, Pos2, Option<Rect>)>,
+    /// The token selected when the assembly was last clicked: another one hands the link back to
+    /// the C.
+    picked_at: Option<TokenAt>,
 }
 
 impl Default for CodeView {
@@ -517,6 +534,10 @@ impl Default for CodeView {
             in_assembly: None,
             open_constant: None,
             actions: Vec::new(),
+            both: false,
+            asm_pick: None,
+            asm_menu: None,
+            picked_at: None,
         }
     }
 }
@@ -1318,7 +1339,11 @@ impl CodeView {
                 self.find_at = None;
             }
         }
-        if self.view == View::Listing {
+        // ATL-55.8: both side by side read the C and the listing.
+        if self.both {
+            self.view = View::C;
+        }
+        if self.view == View::Listing || self.both {
             let fresh = matches!(&self.listing, Some((r, f, a)) if *r == rev && f == function && !crate::cache::loading(a));
             if !fresh {
                 let (answer, at) = crate::cache::answered(rev, || atlas.listing(rev, function));
@@ -1611,16 +1636,68 @@ impl CodeView {
             + tk.space.card_gap
             + if self.find.is_some() { 48.0 } else { 0.0 };
         let room = (ui.available_height() - hint_room).max(120.0);
-        let out = self.code_box(
-            ui,
-            atlas,
-            sel,
-            &function,
-            &places,
-            &changed,
-            preview.as_ref(),
-            room,
-        );
+        // ATL-55.8 (board `Assembly`): the C and the assembly side by side, a line clicked on
+        // either side outlined with what it came from on the other.
+        let both = self.both && self.followed.is_none();
+        if self.picked_at != sel.token {
+            self.asm_pick = None;
+            self.picked_at = None;
+        }
+        let linked_c: Vec<usize> = match (both, self.asm_pick) {
+            (true, Some(k)) => self.c_lines_of(k),
+            _ => Vec::new(),
+        };
+        let out = if both {
+            let whole = ui.available_rect_before_wrap();
+            let gap = tk.space.section;
+            let half = ((whole.width() - gap) / 2.0).max(80.0);
+            let left = Rect::from_min_size(whole.min, egui::vec2(half, room + 40.0));
+            let right = Rect::from_min_size(
+                whole.min + egui::vec2(half + gap, 0.0),
+                egui::vec2(half, room + 40.0),
+            );
+            let out = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+                    self.code_box(
+                        ui,
+                        atlas,
+                        sel,
+                        &function,
+                        &places,
+                        &changed,
+                        preview.as_ref(),
+                        room,
+                        &linked_c,
+                    )
+                })
+                .inner;
+            let used = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
+                    self.asm_box(ui, atlas, sel, &function, &places, room);
+                    ui.min_rect()
+                })
+                .inner;
+            ui.allocate_rect(
+                Rect::from_min_max(
+                    whole.min,
+                    egui::pos2(whole.right(), used.bottom().max(out.area.bottom())),
+                ),
+                egui::Sense::hover(),
+            );
+            out
+        } else {
+            self.code_box(
+                ui,
+                atlas,
+                sel,
+                &function,
+                &places,
+                &changed,
+                preview.as_ref(),
+                room,
+                &[],
+            )
+        };
         ui.add(
             egui::Label::new(
                 RichText::new(HINT)
@@ -1707,6 +1784,262 @@ impl CodeView {
         }
         self.run_queued(atlas, sel, &ctx, status);
         self.refusal_ui(&ctx, sel, area);
+    }
+
+    /// The lines of the C whose instructions include line `k` of the listing's (board `Assembly`).
+    fn c_lines_of(&self, k: usize) -> Vec<usize> {
+        let address = match &self.listing {
+            Some((_, _, Ok(l))) => l.lines.get(k).and_then(|l| l.address),
+            _ => None,
+        };
+        let (Some(a), Some(c)) = (address, self.shown()) else {
+            return Vec::new();
+        };
+        c.lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.addresses.contains(&a))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// The assembly beside the C (board `Assembly`, ATL-55.8): where the arguments arrive, the
+    /// listing with the step's places and the line linked to the C marked, and an instruction's
+    /// menu, which cites it for the current step or shows it in the C.
+    fn asm_box(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        sel: &mut Selection,
+        function: &FunctionId,
+        places: &[usize],
+        room: f32,
+    ) {
+        let tk = Tokens::of(ui.ctx());
+        let listing = match &self.listing {
+            Some((_, _, Ok(l))) => l.clone(),
+            Some((_, _, Err(r))) => {
+                ui.label(RichText::new(crate::words::refusal(r)).color(tk.colour.red_soft));
+                return;
+            }
+            None => {
+                ui.label(RichText::new("Loading…").color(tk.colour.muted));
+                return;
+            }
+        };
+        ui.spacing_mut().item_spacing.y = tk.space.gap;
+        // Where the arguments arrive: the registers of the count the steps settled, each named.
+        if let Some(strip) = arrives(&listing, self.shown(), sel, &*atlas) {
+            egui::Frame::new()
+                .fill(tk.colour.bg)
+                .stroke(egui::Stroke::new(1.0, tk.colour.line))
+                .corner_radius(f32::from(tk.radius.frame))
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(ARRIVE)
+                                .font(tk.font(tk.text.small))
+                                .color(tk.colour.muted),
+                        );
+                        for (reg, what) in &strip {
+                            ui.label(
+                                RichText::new(reg)
+                                    .font(tk.font(tk.text.small))
+                                    .color(tk.colour.bright),
+                            );
+                            ui.label(
+                                RichText::new(what)
+                                    .font(tk.font(tk.text.small))
+                                    .color(tk.colour.soft),
+                            );
+                        }
+                    });
+                });
+        }
+        let c_places: Vec<u64> = self
+            .shown()
+            .map(|c| {
+                places
+                    .iter()
+                    .filter_map(|i| c.lines.get(*i))
+                    .flat_map(|l| l.addresses.iter().copied())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let linked_from_c: Vec<u64> = match (&sel.token, self.asm_pick) {
+            (Some(t), None) if t.function == *function => self
+                .shown()
+                .and_then(|c| c.lines.get(t.line))
+                .map(|l| l.addresses.clone())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let kinds = vec![RowKind::Line; listing.lines.len()];
+        let columns = listing
+            .lines
+            .iter()
+            .map(|l| {
+                l.line
+                    .tokens
+                    .iter()
+                    .map(|t| t.text.chars().count())
+                    .sum::<usize>()
+            })
+            .max()
+            .unwrap_or(0);
+        let read_only = self.read_only();
+        let scroll = self.asm_pick.is_none().then(|| {
+            listing
+                .lines
+                .iter()
+                .position(|l| l.address.is_some_and(|a| linked_from_c.contains(&a)))
+        });
+        let id = Id::new(("assembly-beside", function));
+        let out = cv::CodeView::new(id, &kinds, columns)
+            .max_height(Some(room))
+            .scroll_to(
+                scroll
+                    .flatten()
+                    .filter(|_| sel.token.is_some() && self.asm_menu.is_none()),
+            )
+            .show(ui, |k| {
+                let line = &listing.lines[k];
+                let at = line.address;
+                let mark =
+                    if self.asm_pick == Some(k) || at.is_some_and(|a| linked_from_c.contains(&a)) {
+                        Mark::Linked
+                    } else if at.is_some_and(|a| c_places.contains(&a)) {
+                        Mark::Step
+                    } else if self.asm_menu.as_ref().is_some_and(|m| m.0 == k) {
+                        Mark::Selected
+                    } else {
+                        Mark::None
+                    };
+                CodeRow::Line {
+                    number: k + 1,
+                    tokens: line
+                        .line
+                        .tokens
+                        .iter()
+                        .map(|tok| CodeToken {
+                            text: tok.text.as_str(),
+                            ink: ink(tok, read_only),
+                            look: Look::Plain,
+                            link: false,
+                        })
+                        .collect(),
+                    mark,
+                    tag: None,
+                }
+            });
+        let note = ui.add(
+            egui::Label::new(
+                RichText::new(ASM_NOTE)
+                    .font(tk.font(tk.text.small))
+                    .color(tk.colour.muted),
+            )
+            .wrap(),
+        );
+        let _ = note;
+        if let Some((k, _)) = out.clicked {
+            self.asm_pick = Some(k);
+            self.picked_at = sel.token.clone();
+            self.asm_menu = None;
+            if let Some(&i) = self.c_lines_of(k).first() {
+                self.scroll_to = Some(i);
+            }
+        }
+        if let Some((k, _, pos)) = out.secondary {
+            self.asm_pick = Some(k);
+            self.picked_at = sel.token.clone();
+            self.asm_menu = Some((k, pos + egui::vec2(2.0, 4.0), None));
+        }
+        // The instruction's menu.
+        let Some((k, pos, rect)) = self.asm_menu else {
+            return;
+        };
+        let line = listing.lines.get(k);
+        let address = line.and_then(|l| l.address);
+        let words = line
+            .map(|l| {
+                l.line
+                    .tokens
+                    .iter()
+                    .map(|t| t.text.as_str())
+                    .collect::<String>()
+                    .trim()
+                    .to_string()
+            })
+            .unwrap_or_default();
+        let cite_why = address
+            .is_none()
+            .then_some("this line is no instruction: it has no address");
+        let step = sel
+            .shown_kind
+            .as_ref()
+            .filter(|s| sel.function.as_ref() == Some(&s.function))
+            .map(|s| s.words.clone());
+        let no_step = step.is_none().then_some("no step is shown");
+        let cite_detail = step
+            .as_ref()
+            .map(|w| format!("as code you read, for the step: {w}"))
+            .unwrap_or_default();
+        let groups = vec![
+            MenuGroup {
+                title: "Use",
+                items: vec![Item::new(CITE_INSTRUCTION)
+                    .detail(&cite_detail)
+                    .disabled(cite_why.or(no_step))],
+            },
+            MenuGroup {
+                title: "Go",
+                items: vec![Item::new(IN_C)
+                    .detail("the line of the C it came from, outlined")
+                    .disabled(cite_why)],
+            },
+        ];
+        let ctx = ui.ctx().clone();
+        let area = egui::Area::new(Id::new("assembly-menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(&ctx, |ui| {
+                MenuBlock::new(&words)
+                    .aside(MenuAside::Words("an instruction"))
+                    .groups(groups)
+                    .show(ui)
+            });
+        let chosen = area.inner;
+        let drawn = area.response.rect;
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let outside = rect.is_some()
+            && ui.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer.press_origin().is_some_and(|p| !drawn.contains(p))
+            });
+        self.asm_menu = Some((k, pos, Some(drawn)));
+        match chosen {
+            Some(c) if c.group == 0 => {
+                if let Some(a) = address {
+                    self.actions.push(CodeAction::Cite(LineAt {
+                        function: function.clone(),
+                        view: View::Listing,
+                        line: k,
+                        address: Some(a),
+                    }));
+                }
+                self.asm_menu = None;
+            }
+            Some(_) => {
+                if let Some(&i) = self.c_lines_of(k).first() {
+                    self.scroll_to = Some(i);
+                }
+                self.asm_menu = None;
+            }
+            None if escape || outside => self.asm_menu = None,
+            None => {}
+        }
     }
 
     /// The lines the last edit changed, while the C shown is the one that edit made.
@@ -1847,6 +2180,7 @@ impl CodeView {
         changed: &[usize],
         preview: Option<&Preview>,
         room: f32,
+        linked: &[usize],
     ) -> cv::CodeOutput {
         // A trial that moved the lines is drawn whole, without folds: its lines are not the C's.
         let moved = preview
@@ -2005,6 +2339,8 @@ impl CodeView {
                             && range.is_some_and(|r| r.lines() > 1 || self.range_done)
                     {
                         Mark::Selected
+                    } else if linked.contains(&i) {
+                        Mark::Linked
                     } else if will.contains(&i) {
                         Mark::WillChange
                     } else if changed.contains(&i) {
@@ -3497,6 +3833,50 @@ impl CodeView {
 /// Where a menu asked at `pos` is drawn: moved up and left by as much as its size drawn last
 /// frame (`last`) would leave the window, and never moved again while it stays that size, so a
 /// press on an item meets the item it was aimed at.
+/// Where the arguments arrive (board `Assembly`): the registers of the count the steps hold, in
+/// the calling convention's order, each with its argument and its name in the C's first line.
+fn arrives(
+    _listing: &atlas_api::Listing,
+    c: Option<&FunctionC>,
+    sel: &Selection,
+    _atlas: &dyn Atlas,
+) -> Option<Vec<(String, String)>> {
+    const REGISTERS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+    let c = c?;
+    let _ = sel;
+    // The C's declaration declares the parameters the steps settled, in order.
+    let head: String = c
+        .lines
+        .iter()
+        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+        .find(|l| !l.trim_start().starts_with("/*") && l.contains(&format!("{}(", c.name)))?;
+    let open = head.find('(')?;
+    let close = head.rfind(')')?;
+    let inner = head.get(open + 1..close)?.trim();
+    if inner.is_empty() || inner == "void" {
+        return None;
+    }
+    let names: Vec<String> = inner
+        .split(',')
+        .map(|p| p.trim().rsplit([' ', '*']).next().unwrap_or("").to_string())
+        .collect();
+    Some(
+        names
+            .iter()
+            .enumerate()
+            .take(REGISTERS.len())
+            .map(|(k, n)| {
+                let what = if n.is_empty() {
+                    format!("{},", crate::words::argument(k))
+                } else {
+                    format!("{}, {n}", crate::words::argument(k))
+                };
+                (REGISTERS[k].to_string(), what)
+            })
+            .collect(),
+    )
+}
+
 fn placed(ctx: &egui::Context, pos: Pos2, last: Option<Rect>) -> Pos2 {
     let screen = ctx.content_rect();
     let size = last.map_or(egui::vec2(400.0, 380.0), |r| r.size());

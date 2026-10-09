@@ -92,8 +92,8 @@ reports such a mark as `ready-but-unspecified`.
 A function measured as an errno-wrapper returns `0x80020000 | errno` where FreeBSD would set
 `errno`. Its errors step proposes the ERRORS of the FreeBSD page matched to it, each error as the
 value a caller gets back: *EINVAL* as `ORBIS_KERNEL_ERROR_EINVAL`, `0x80020016`, with FreeBSD's
-text. **Enter** takes every entry that names no argument the function lacks; the entries can also be
-ticked one by one. The manual page lists them so, says they are FreeBSD's list, and that which of
+text, on the manual page. **Enter** takes what is ticked there: every entry that names no argument
+the function lacks, unless you untick some; once pulled, each is ticked one by one. The manual page lists them so, says they are FreeBSD's list, and that which of
 them the console returns is not measured ([What is generated](generated.md)). An error you add
 yourself to such a function must be one of FreeBSD's. No other function is proposed its errors:
 what Sony's own functions return is yours to name.
@@ -115,9 +115,9 @@ Under the card is **All steps**: the name, the return type, the argument count, 
 | × | written, but with no source: a save refuses it |
 
 A click on a row shows its step in the card. **Go > Next step** and **Go > Previous step** move
-through them. Under the card is what it cannot hold yet: the source form, FreeBSD's paragraphs to
-pull for the description and the errors, the pages under SEE ALSO, and the values callers pass an
-argument.
+through them. Under the card is the source form, and the values callers pass an argument; for a
+documentation step what may be pulled and typed is on the manual page, the material
+([The manual and FreeBSD's page](manual.md)).
 
 The steps you skip are yours: they are kept with the app's settings, never in the project.
 

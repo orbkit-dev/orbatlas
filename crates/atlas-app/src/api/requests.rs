@@ -92,6 +92,7 @@ pub(crate) enum Req {
         lib: String,
         nid: String,
         slug: &'static str,
+        chosen: Option<Vec<String>>,
     },
     Paragraph {
         lib: String,
@@ -544,6 +545,7 @@ impl App {
                 function,
                 section,
                 carried,
+                chosen,
             } => {
                 let view = self.carry(self.revision(), function)?;
                 let now = view
@@ -563,6 +565,7 @@ impl App {
                     lib,
                     nid,
                     slug: function::slug(*section),
+                    chosen: chosen.clone(),
                 }]
             }
             Edit::Paragraph {

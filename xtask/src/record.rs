@@ -720,6 +720,14 @@ fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), 
         return Ok(());
     }
     q.steps.push(g.clone());
+    // ATL-55.8: the source of a FreeBSD page pointed at where none matches (board `Errors`).
+    let page = FormFor::Part {
+        function: g.clone(),
+        part: atlas_api::FieldOf::FreebsdPage.part(),
+    };
+    if a.source_form(at, &page).is_ok() {
+        form(a, q, page);
+    }
     // ATL-55.4: its result.
     q.results.push(g.clone());
     q.declarations.push(g.clone());
@@ -976,7 +984,24 @@ fn function_commands(r: &Recording, read: &Source, add: &mut dyn FnMut(Edit)) {
                 function: function.clone(),
                 section: s.section,
                 carried: !s.carried,
+                chosen: None,
             });
+            // ATL-55.8: carried as ticked on the manual page, one of those ticked by default
+            // left out.
+            let ticked: Vec<String> = s
+                .paragraphs
+                .iter()
+                .filter(|p| p.ticked)
+                .map(|p| p.id.clone())
+                .collect();
+            if !s.carried && ticked.len() > 1 {
+                add(Edit::Carry {
+                    function: function.clone(),
+                    section: s.section,
+                    carried: true,
+                    chosen: Some(ticked[..ticked.len() - 1].to_vec()),
+                });
+            }
             for p in &s.paragraphs {
                 add(Edit::Paragraph {
                     function: function.clone(),

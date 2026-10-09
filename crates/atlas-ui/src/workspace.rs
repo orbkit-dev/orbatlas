@@ -100,8 +100,8 @@ impl Workspace {
     }
 }
 
-/// What the material column of Functions shows (board `Main`): the code (the C or the assembly,
-/// the code view's own choice) or the manual page.
+/// What the material column of Functions shows (board `Main`): the code (the C, the assembly or
+/// both side by side, the code view's own choice) or the manual page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Material {
     #[default]
@@ -109,13 +109,48 @@ pub enum Material {
     Manual,
 }
 
+/// The material by the step shown (docs/ui/redesign.md 4, ATL-55.8): the manual page for a
+/// documentation step, the code for the others; the person's choice for one step wins over it
+/// while that step is shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MaterialChoice {
+    /// The material chosen, and the step it was chosen for, by the caller's key of it; a step not
+    /// known yet (`None`) is the one shown next.
+    chosen: Option<(Option<String>, Material)>,
+}
+
+impl MaterialChoice {
+    /// The material of a step of `kind` (`doc`, `name`), keyed `step`.
+    pub fn of(&mut self, step: Option<String>, kind: Option<&str>) -> Material {
+        if let Some((at, m)) = &mut self.chosen {
+            if at.is_none() && step.is_some() {
+                *at = step.clone();
+            }
+            if *at == step {
+                return *m;
+            }
+            self.chosen = None;
+        }
+        match kind {
+            Some(k) if crate::views::step_model::documentation(k) => Material::Manual,
+            _ => Material::Code,
+        }
+    }
+
+    /// The person chose `m` for the step keyed `step`.
+    pub fn choose(&mut self, step: Option<String>, m: Material) {
+        self.chosen = Some((step, m));
+    }
+}
+
 /// What the evidence column shows where no panel edits in its place: the current step's evidence,
-/// or FreeBSD's page on demand (board `Errors`).
+/// FreeBSD's page on demand (board `Errors`), or a page an evidence entry leads to, read in place.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Aside {
     #[default]
     Evidence,
     Freebsd,
+    Page,
 }
 
 /// Whether the queue is open (docs/ui/redesign.md 4): folded to its rail while an item is worked
@@ -187,6 +222,25 @@ impl QueueState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ATL-55.8: the manual page for a documentation step, the code for the others; a choice
+    /// holds for the step it was made at, and one made before any step is known for the first
+    /// shown. The control: another step is by its kind again.
+    #[test]
+    fn the_material_follows_the_step_and_a_choice_holds_for_its_step() {
+        let mut m = MaterialChoice::default();
+        let doc = Some("f:5".to_string());
+        assert_eq!(Material::Manual, m.of(doc.clone(), Some("doc")));
+        assert_eq!(Material::Code, m.of(Some("f:0".into()), Some("name")));
+        m.choose(doc.clone(), Material::Code);
+        assert_eq!(Material::Code, m.of(doc.clone(), Some("doc")));
+        assert_eq!(Material::Code, m.of(Some("f:1".into()), Some("returns")));
+        assert_eq!(Material::Manual, m.of(doc.clone(), Some("doc")), "control");
+        m.choose(None, Material::Code);
+        assert_eq!(Material::Code, m.of(doc.clone(), Some("doc")));
+        assert_eq!(Material::Code, m.of(doc, Some("doc")));
+        assert_eq!(Material::Manual, m.of(Some("g:5".into()), Some("errors")));
+    }
 
     #[test]
     fn the_queue_folds_while_an_item_is_worked_on_and_opens_once_it_is_ready() {

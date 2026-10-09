@@ -104,7 +104,8 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
         Edit::Carry {
             function: w.clone(),
             section: CarrySection::Errors,
-            carried: true
+            carried: true,
+            chosen: None,
         }
     );
     let carry = a.carry(at, &w).expect("the carry");

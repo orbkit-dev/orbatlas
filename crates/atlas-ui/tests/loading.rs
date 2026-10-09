@@ -33,6 +33,8 @@ struct Slow {
 fn slow(fake: Fake, tabs: Option<Vec<Tab>>, first: FunctionId, queue: bool) -> Slow {
     let (probe, asked) = Probe::new(fake, SLOW);
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    // The code as the material, whatever the step (ATL-55.8).
+    app.show_tab(Tab::Code);
     for t in tabs.iter().flatten().rev() {
         app.show_tab(*t);
     }

@@ -1,31 +1,54 @@
 # The manual and FreeBSD's page
 
-## Manual
+## The manual page
 
-**Manual page**, in the head of Functions' material column (beside **C** and **Assembly**), shows
-the selected function's manual page in place of the code. The result column shows the page as
-orbsdk gets it, for a documentation step ([Steps](steps.md)).
+For a documentation step (the description, the errors, see also) the material column is the
+function's **manual page**, as it will be generated, section by section: NAME, SYNOPSIS,
+DESCRIPTION, RETURN VALUES, ERRORS and SEE ALSO, each saying where it stands (*✓ filled*, *not
+yet*, *✓ from the prototype*, *waits for argument 2*). The sections the step fills are outlined,
+*fill this now*, and filled in place. For the other steps the material is the code; **C**,
+**Assembly**, **Both** and **Manual page** in the column's head choose another for the step shown,
+until the step changes.
 
-![sceTinyTakesPath(3) as orbsdk gets it, in the result, beside the C](img/window.png)
+![sceTinyTakesPath's description step: the manual page, the paragraph of FreeBSD's page to pull ticked](img/window.png)
 
-A page of section 3 that a generated header declares is generated as you look at it: it is the
-page `atlas-cli manuals` would write from what goes to the header (names/) as it is now, your
-unsaved edits included,
-rendered by the pinned mandoc. Its head says so. When you name something, the page changes with
-it. A function that no manual page is written for yet says so. Any other page is FreeBSD's.
+- **DESCRIPTION**: where a FreeBSD page is matched to the function, its paragraphs are offered to
+  pull, each ticked; a paragraph naming an argument the function lacks is left out, and says why.
+  Tick or untick them, and the step card proposes what is ticked (*Paragraphs 1 to 4 of FreeBSD's
+  DESCRIPTION*): **Enter** pulls it, one edit. Or write your own under them.
+- **RETURN VALUES**: what the code says the function returns, written by the tool, and your own
+  under it. FreeBSD's is not offered where Sony's function changes the value.
+- **ERRORS**: for a function inherited from FreeBSD (an errno-wrapper, which returns `0x80020000 |
+  errno`), FreeBSD's list of errors, each as the value a caller gets back (*EINVAL 0x80020016*),
+  ticked; the step card pulls what is ticked. An error of your own is added with a source. For any
+  other function nothing is proposed: what it returns is yours to name.
+- **SEE ALSO**: the pages listed, ticked, and those proposed, a tick away; **Add the page** adds one
+  typed.
 
-- Links to other pages are followed inside the view, and **← back** returns.
-- **Copy the page** copies its text. You can also select text across paragraphs and copy it as it
-  is shown.
+![sceTinyErrnoWrapper's errors step: its errors as the values it returns](img/errors.png)
+
+Once a section is pulled, a tick is an edit of its own. A tick or an addition the project refuses
+says why under the section, and nothing changes. The result column shows the page as orbsdk gets
+it; [What is generated](generated.md) says how its errors are named.
 
 ## FreeBSD's page
 
 **View > FreeBSD's page** opens the FreeBSD page matched for the function in the evidence column's
-place, from the pinned FreeBSD tree; **Back to the evidence** puts the evidence back. The page is a reference: nothing on it reaches a header unless you pull it
-there, section by section, through a step's Fill in ([Steps](steps.md)).
+place: a reference, never edited. Its head says the tree it is read from and how it matches the
+function; under it, each of its sections with what the function's page takes of it (*1 pulled*,
+*not offered: Sony's differ*, *yours comes from the prototype*, *never pulled*). The section the
+current step may pull from is outlined, with its button (**Pull into ERRORS**). A click on a
+section reads it in place. **Copy the page** copies its text; **Back to the evidence** puts the
+evidence back.
 
-![FreeBSD's page matched for sceTinyTakesPath](img/freebsd.png)
+![FreeBSD's page for sceTinyErrnoWrapper, its ERRORS for the step to pull](img/freebsd.png)
 
-The head names where the page comes from: the tree, its commit and the file. A function with no
-matched page says *no FreeBSD page is matched for this function*. The [evidence](evidence.md)
-says whether the page agrees with the measurement.
+Where no page matches, it says so, and offers two ways on: write the sections yourself on the
+manual page (**Open the manual page**), or point at a page you know fits in part: type it and
+**Use it**, with how you know it. It is then the function's page, chosen by you, not matched.
+
+![No FreeBSD page matches sceTinyTakesMode: the two ways on](img/freebsd-none.png)
+
+A page an [evidence](evidence.md) entry leads to is read in the same place: its links are followed
+inside the view, and **← back** returns. The text is selected across paragraphs and copied as it
+is shown.

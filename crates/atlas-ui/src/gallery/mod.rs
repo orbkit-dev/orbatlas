@@ -165,9 +165,26 @@ pub const SECTIONS: &[Section] = &[
         width: 1150.0,
         draw: code::split,
     },
+    // ATL-55.8: the manual page as the material, and FreeBSD's page on demand.
+    Section {
+        name: "manual-page",
+        width: 520.0,
+        draw: manual::description,
+    },
+    Section {
+        name: "manual-page-errors",
+        width: 520.0,
+        draw: manual::errors,
+    },
+    Section {
+        name: "freebsd-page",
+        width: 900.0,
+        draw: manual::freebsd,
+    },
 ];
 
 mod code;
+mod manual;
 mod steps;
 
 /// A section on the page: its heading, then the atom's states.

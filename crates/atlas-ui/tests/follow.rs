@@ -1,11 +1,15 @@
 //! ATL-19: a view that follows the selection over a slow project (ATL-13's worker, every query
 //! answered after 400 ms, so its first answer is Loading) records what it followed only once that
-//! answer is in, and asks again meanwhile: picking another function ends on its page. The manual
-//! view and FreeBSD's page view, the constants view's draft for the set picked and the source
-//! form's first answer. Every check with its control: the old order (recorded before the answer)
-//! leaves the view on the old page, and the moment after a pick the answer was still Loading.
+//! answer is in, and asks again meanwhile: picking another function ends on its page. The page
+//! reader in the evidence column's place, the manual page as the material (ATL-55.8), the constants
+//! view's draft for the set picked and the source form's first answer. Every check with its
+//! control: the old order (recorded before the answer) leaves the view on the old page, and the
+//! moment after a pick the answer was still Loading.
 
 mod support;
+
+/// The description's own text, typed on the manual page (ATL-55.8).
+const DOC_OWN: &str = "DESCRIPTION or write your own";
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
@@ -66,9 +70,12 @@ fn slow(fake: Fake, tabs: Vec<Tab>, first: FunctionId, record_first: bool) -> Sl
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
     for t in tabs.iter().rev() {
         app.show_tab(*t);
+        // The reader: FreeBSD's page read in the evidence column's place (ATL-55.8).
+        if *t == Tab::Freebsd {
+            app.aside = atlas_ui::workspace::Aside::Page;
+        }
     }
     app.sel.function = Some(first);
-    app.manual.record_first = record_first;
     app.freebsd.record_first = record_first;
     let mut s = Slow {
         h: harness_sized(app, (1440.0, 2200.0)),
@@ -105,23 +112,20 @@ fn one(tab: Tab) -> Vec<Tab> {
 }
 
 #[test]
-fn the_manual_view_ends_on_the_page_of_the_function_picked_over_a_slow_project() {
+fn the_manual_page_ends_on_the_function_picked_over_a_slow_project() {
     let mut s = slow(Fake::tiny(), one(Tab::Manual), takes_mode(), false);
-    assert_eq!(s.h.state().manual.page, page("sceTinyTakesMode", "3"));
+    assert!(has(&s.h, "manual page NAME"));
+    let names = |h: &Harness<'_, AtlasUi>, n: &str| {
+        h.query_all_by_label_contains(&format!("{n} - not described"))
+            .count()
+    };
+    assert!(names(&s.h, "sceTinyTakesMode") > 0);
     s.pick(takes_path());
-    // Control: the pick's pages are Loading the frame after it.
-    assert_eq!(s.h.state().manual.page, page("sceTinyTakesMode", "3"));
+    // Control: the pick's page is Loading the frame after it: the old one is still drawn.
+    assert!(names(&s.h, "sceTinyTakesPath") == 0);
     s.quiet();
-    assert_eq!(s.h.state().manual.page, page("sceTinyTakesPath", "3"));
-    assert!(has(&s.h, "sceTinyTakesPath(3)"));
-
-    // Control: the old order, the function recorded before its pages answer, never moves.
-    let mut s = slow(Fake::tiny(), one(Tab::Manual), takes_mode(), true);
-    let before = s.h.state().manual.page.clone();
-    assert_eq!(before, page("unlink", "2"), "the first pick moved it");
-    s.pick(takes_path());
-    s.quiet();
-    assert_eq!(s.h.state().manual.page, before);
+    assert!(names(&s.h, "sceTinyTakesPath") > 0);
+    assert_eq!(0, names(&s.h, "sceTinyTakesMode"));
 }
 
 #[test]
@@ -199,10 +203,10 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
         .click();
     s.h.run_steps(1);
     s.quiet();
-    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, "text")
+    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, DOC_OWN)
         .click();
     s.h.run_steps(1);
-    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, "text")
+    s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, DOC_OWN)
         .type_text(atlas_fake::typed::DOC);
     // Control: before change, no form is drawn.
     assert!(!has(&s.h, "How do you know?"), "a form before change");

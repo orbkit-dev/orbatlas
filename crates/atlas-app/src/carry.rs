@@ -511,6 +511,47 @@ impl Session {
         Ok(true)
     }
 
+    /// `section` carried from the page matched to `nid` with exactly the paragraphs (an
+    /// errno-wrapper's ERRORS: the entries) `ids`, in the page's order, as they were ticked on the
+    /// manual page before it was accepted (ATL-55.8). ⚠ Refused where check would refuse it, and
+    /// where none is ticked.
+    pub fn carry_chosen(
+        &mut self,
+        nid: &str,
+        section: &str,
+        ids: &[String],
+    ) -> Result<(), Refusal> {
+        let section = self.section_named(section)?;
+        if ids.is_empty() {
+            return refuse(format!(
+                "nothing of {section} is ticked: tick what to carry"
+            ));
+        }
+        if self.freebsd_match(nid).is_none() {
+            return refuse(
+                "carry-unmatched: no FreeBSD page is matched to the function, by measurement or by \
+                 a person's freebsd_page: nothing can be carried (decision-40)",
+            );
+        }
+        let order: Vec<String> = self
+            .carry(nid)
+            .sections
+            .into_iter()
+            .find(|s| s.section == section)
+            .map(|s| s.paragraphs.into_iter().map(|p| p.id).collect())
+            .unwrap_or_default();
+        if let Some(gone) = ids.iter().find(|i| !order.contains(i)) {
+            return refuse(format!("{section} has no paragraph or entry {gone}"));
+        }
+        let mut chosen = ids.to_vec();
+        chosen.sort_by_key(|x| order.iter().position(|o| o == x).unwrap_or(usize::MAX));
+        chosen.dedup();
+        let mut carry = self.carried_now(nid);
+        carry.retain(|(s, _)| s != section);
+        carry.push((section.to_string(), chosen));
+        self.set_carry(nid, carry)
+    }
+
     /// Paragraph `id` of `section` ticked, or no longer (ps4-abi decision-40): a section not carried yet is
     /// carried with it and the paragraphs chosen by default; the last dropped drops the section.
     /// ⚠ Refused where check would refuse it. `Ok(true)` when it is ticked afterwards.

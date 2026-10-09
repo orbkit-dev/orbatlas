@@ -35,6 +35,15 @@ precise words on its hover.
 The assembly is the function's instructions, each at its address, with the string a load reaches
 beside it, and each call by the callee's name.
 
+![sceTinyErrnoWrapper's C and its assembly side by side, an instruction clicked](img/assembly-both.png)
+
+**Both** shows the C and the assembly side by side, the material taking the evidence column's
+width. Over the assembly a line says where the arguments arrive (*rdi argument 1, x*). The current
+step's places are marked on both sides. A line clicked on either side is outlined, and so are the
+instructions it came from, or the line of the C an instruction is in. Right click an instruction
+for **Cite it for the current step** (the step's source form takes it as code you read, as a line
+of the C) and **Show it in the C**; a label of the assembly is no instruction, and cannot be cited.
+
 To work with the code:
 
 - **Click** a token to select it. The arrows move the selection (to the previous or next token, or

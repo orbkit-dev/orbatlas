@@ -41,6 +41,8 @@ pub struct FieldEdit {
 pub struct CardRefused {
     pub at: StepKey,
     pub why: String,
+    /// Refused on the manual page (ATL-55.8): drawn beside the section, not in the card.
+    pub manual: bool,
 }
 
 /// What the result panel shows: what the step asks about (the header for the prototype, the
@@ -75,6 +77,25 @@ pub struct FunctionView {
     /// The result before the last edit made here, header and manual page as rendered: what is
     /// marked changed.
     before: Option<(FunctionId, Vec<String>, Vec<String>)>,
+    /// ATL-55.8: what is ticked on the manual page of a section not carried yet.
+    pub ticks: Option<super::manual_material::Ticks>,
+    /// Whether the manual page is the material this frame: its sections hold what the card would
+    /// otherwise hold under it (the pulls, the person's own text).
+    pub manual_shown: bool,
+    /// A page typed where no FreeBSD page matches (board `Errors`), who says it fits, and why it
+    /// was refused.
+    pub point_at: String,
+    pub point_form: Option<crate::components::source_form::SourceChoice>,
+    pub point_refused: Option<String>,
+    /// The step whose section the manual page last scrolled to.
+    pub manual_scrolled: Option<String>,
+    /// The page's source form drawn under the panel ("change").
+    pub point_open: bool,
+    /// What the manual page last read may be pulled for a step, by function and step kind: the
+    /// card proposes it without asking the project itself (ATL-55.8).
+    pub pulled: Option<(FunctionId, String, super::manual_material::Pulling)>,
+    /// The function the steps last answered for, and its name, as the material's head says it.
+    pub named: Option<(FunctionId, String)>,
 }
 
 /// One part of a step the card sets: what it is, its inputs' labels and values, and its source.
@@ -176,6 +197,10 @@ impl FunctionView {
             self.refused = None;
             self.picked = None;
             self.before = None;
+            self.ticks = None;
+            self.point_at.clear();
+            self.point_refused = None;
+            self.point_form = None;
         }
         let rev = atlas.revision();
         let line = sel.line.clone();
@@ -185,7 +210,10 @@ impl FunctionView {
                 ui.spacing_mut().item_spacing.y = 10.0;
                 let (steps, of) = crate::cache::answered(rev, || atlas.steps(rev, &f));
                 let steps = match steps {
-                    Ok(s) => s,
+                    Ok(s) => {
+                        self.named = Some((f.clone(), s.name.clone()));
+                        s
+                    }
                     Err(r) => {
                         ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                         return;
@@ -240,7 +268,11 @@ impl FunctionView {
                     };
                     sel.cite = again;
                     if let Some(why) = why {
-                        self.refused = Some(CardRefused { at: key, why });
+                        self.refused = Some(CardRefused {
+                            at: key,
+                            why,
+                            manual: false,
+                        });
                     }
                 }
                 // Board NoMeasurement: the count the code shows at least, offered to settle as the
@@ -278,6 +310,32 @@ impl FunctionView {
                     (Some(s), Some(fill)) => self.candidate(&steps, s, fill),
                     _ => Ok(None),
                 };
+                // ATL-55.8: what is ticked on the manual page, taken by the card's button as one
+                // edit, where nothing typed asks another.
+                // What the manual page read of FreeBSD's page this frame (drawn before the
+                // card, under its own view, so the steps ask nothing more of the project).
+                let pull = match (step, &fill) {
+                    (Some(s), Some(fill))
+                        if self.manual_shown && matches!(s.kind.as_str(), "doc" | "errors") =>
+                    {
+                        self.pulled
+                            .clone()
+                            .filter(|(g, k, _)| *g == f && *k == s.kind)
+                            .map(|(_, _, p)| p)
+                            .filter(|p| !p.carried && fill.take.is_some())
+                    }
+                    _ => None,
+                };
+                let typed_one = matches!(&candidate, Ok(Some(e)) if fill
+                    .as_ref()
+                    .and_then(|x| x.take.as_ref())
+                    .is_none_or(|t| e.first() != Some(&t.edit)));
+                let candidate = match (&pull, typed_one, &fill) {
+                    (Some(p), false, Some(fill)) => Ok(p
+                        .edit(&f, fill.take.as_ref().map(|t| &t.edit))
+                        .map(|e| vec![e])),
+                    _ => candidate,
+                };
                 let preview = match &candidate {
                     Ok(Some(edits)) => edits.first().map(|e| atlas.preview_edit(rev, e)),
                     _ => None,
@@ -297,6 +355,7 @@ impl FunctionView {
                             preview.as_ref(),
                             result.as_ref().ok(),
                             &evidence,
+                            pull.as_ref().filter(|_| !typed_one),
                         );
                         draw(ui, &card, egui::Id::new(("step-card", &f, shown))).map(|a| (a, card))
                     }
@@ -535,7 +594,7 @@ impl FunctionView {
     }
 
     /// The editing of `at`, made where it is not yet.
-    fn edit_of(&mut self, at: &StepAt, s: &Step, fill: &FillIn) -> &mut FieldEdit {
+    pub(crate) fn edit_of(&mut self, at: &StepAt, s: &Step, fill: &FillIn) -> &mut FieldEdit {
         if !self.editing.as_ref().is_some_and(|e| e.at == *at) {
             let slots = slots(s, fill);
             let text = slots
@@ -576,11 +635,16 @@ impl FunctionView {
         preview: Option<&Result<EditPreview, Refusal>>,
         result: Option<&FunctionResult>,
         evidence: &[atlas_api::EvidenceEntry],
+        pull: Option<&super::manual_material::Pulling>,
     ) -> Card {
         let label = model::row_label(s);
         let n = steps.steps.len();
         let key = StepKey::of(&steps.function, s);
-        let refused = self.refused.as_ref().filter(|r| r.at == key).cloned();
+        let refused = self
+            .refused
+            .as_ref()
+            .filter(|r| r.at == key && !r.manual)
+            .cloned();
         let kicker = match &refused {
             Some(_) => format!(
                 "Edit not applied · {} · {}",
@@ -766,7 +830,9 @@ impl FunctionView {
             .map(|r| r.why.clone())
             .or(preview_refusal.filter(|_| typed.is_some()));
         let mut first_input = true;
-        for x in &slots {
+        // ATL-55.8: on the manual page, the person's own text is typed in its section.
+        let on_page = self.manual_shown && model::documentation(&s.kind);
+        for x in slots.iter().filter(|_| !on_page) {
             for (k, label) in x.labels.iter().enumerate() {
                 let value = typed
                     .and_then(|e| e.text.get(x.at + k).cloned())
@@ -778,6 +844,12 @@ impl FunctionView {
         }
         if matches!(card.proposal, CardProposal::None(_)) {
             card.input_title = "type it".into();
+        }
+        if on_page {
+            card.input_note = Some(
+                "Type your own on the manual page to the left, in the section this step fills."
+                    .into(),
+            );
         }
         let sourced = slots.iter().any(|x| x.of.sourced());
         if typed.is_some() && sourced {
@@ -912,6 +984,22 @@ impl FunctionView {
             card.refusal = Some((r.why.clone(), "Edit not applied".into(), fixes));
             if fill.take.is_none() {
                 card.primary = None;
+            }
+        }
+        // ATL-55.8: what is ticked on the manual page, proposed in the board's words.
+        if let Some(p) = pull {
+            card.proposal = CardProposal::One(p.words());
+            card.reason = p.reason();
+            if candidate.is_ok() {
+                let what = if p.by_entry { "errors" } else { "paragraphs" };
+                card.primary = Some((format!("Accept the ticked {what}"), None));
+            }
+            if p.ticked.is_empty() {
+                let what = if p.by_entry { "errors" } else { "paragraphs" };
+                card.primary = Some((
+                    format!("Accept the ticked {what}"),
+                    Some("tick something first".into()),
+                ));
             }
         }
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
@@ -1115,6 +1203,7 @@ impl FunctionView {
                 self.refused = Some(CardRefused {
                     at: key.clone(),
                     why: crate::words::refusal(&r),
+                    manual: false,
                 });
                 return;
             }
@@ -1144,6 +1233,13 @@ impl FunctionView {
             if let Some(form) = &mut e.form {
                 form.ui(ui, t, atlas, None, line);
             }
+        }
+        // ATL-55.8: on the manual page, SEE ALSO and FreeBSD's pulls are in their sections.
+        if self.manual_shown {
+            if let (true, Some(p)) = (s.kind == "param", s.position) {
+                values.arg(ui, t, atlas, (&fill.at.function, p), status, line);
+            }
+            return;
         }
         if let Some(see) = &fill.see_also {
             self.see_also(ui, t, atlas, &fill.at.function, see, status);
@@ -1311,6 +1407,7 @@ impl FunctionView {
                             function: c.function.clone(),
                             section: s.section,
                             carried: !s.carried,
+                            chosen: None,
                         },
                     ));
                 }
@@ -1389,7 +1486,7 @@ impl FunctionView {
 }
 
 /// What the source form's pick cites, as the card says it.
-fn form_words(pick: &atlas_api::Pick) -> String {
+pub(crate) fn form_words(pick: &atlas_api::Pick) -> String {
     let kind = pick.get("kind").map(String::as_str).unwrap_or("");
     let at = |k: &str| pick.get(k).cloned().unwrap_or_default();
     match kind {
@@ -1417,6 +1514,15 @@ fn no_measurement(s: &Step, fill: &FillIn) -> bool {
 /// The parts a step's card sets, from its form: a name, a type, a count, a text; an error's code
 /// and text are one part of two inputs. Those the card does not set (the FreeBSD page matched, an
 /// error already listed) are left to the material under it.
+/// The parts a step's card sets, each with where its inputs start and how many it has (ATL-55.8:
+/// the manual page types into them too).
+pub(crate) fn slots_of(s: &Step, fill: &FillIn) -> Vec<(FieldOf, usize, usize)> {
+    slots(s, fill)
+        .into_iter()
+        .map(|x| (x.of, x.at, x.labels.len()))
+        .collect()
+}
+
 fn slots(s: &Step, fill: &FillIn) -> Vec<Slot> {
     let mut out = Vec::new();
     let mut at = 0;

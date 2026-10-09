@@ -92,6 +92,7 @@ pub struct Shell<'a> {
     queue: Option<QueueColumn<'a>>,
     result: bool,
     evidence: bool,
+    wide: bool,
 }
 
 impl<'a> Shell<'a> {
@@ -106,6 +107,7 @@ impl<'a> Shell<'a> {
             queue: None,
             result: true,
             evidence: true,
+            wide: false,
         }
     }
 
@@ -147,6 +149,13 @@ impl<'a> Shell<'a> {
     /// Whether the workspace has an evidence column. It is not drawn while the queue is open.
     pub fn evidence(mut self, evidence: bool) -> Shell<'a> {
         self.evidence = evidence;
+        self
+    }
+
+    /// The material wide (board `Assembly`: the C and the assembly side by side, ATL-55.8): the
+    /// evidence is not drawn, and its width is the material's.
+    pub fn wide(mut self, wide: bool) -> Shell<'a> {
+        self.wide = wide;
         self
     }
 
@@ -269,14 +278,19 @@ impl<'a> Shell<'a> {
             None => 0.0,
         };
         let open = self.queue.is_some_and(|q| q.open);
-        let evidence = self.evidence && !open;
+        let evidence = self.evidence && !open && !self.wide;
+        let given = if self.wide && self.evidence && !open {
+            t.space.evidence.min(body.width() * 0.3)
+        } else {
+            0.0
+        };
         // ATL-55.7: a panel that edits takes the evidence's own width (board `Global`).
         let evidence_w = if evidence {
             t.space.evidence.min(body.width() * 0.3)
         } else {
             0.0
         };
-        let rest = (body.width() - queue_w - evidence_w).max(0.0);
+        let rest = (body.width() - queue_w - evidence_w - given).max(0.0);
         let (material_w, result_w) = if self.result {
             let bases = t.space.material + t.space.result;
             if rest >= bases {
@@ -295,7 +309,7 @@ impl<'a> Shell<'a> {
             Rect::from_min_max(egui::pos2(x, body.top()), egui::pos2(x + w, body.bottom()))
         };
         let queue_r = column(body.left(), queue_w);
-        let material_r = column(queue_r.right(), material_w);
+        let material_r = column(queue_r.right(), material_w + given);
         let result_r = column(material_r.right(), result_w);
         let evidence_r = column(result_r.right(), evidence_w);
         let line = egui::Stroke::new(1.0, c.line);

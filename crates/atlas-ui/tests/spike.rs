@@ -219,7 +219,9 @@ fn control_the_view_a_call_is_drawn_in_follows_the_layout() {
         if let Some(project) = r.project.as_mut() {
             project.notes = notes;
         }
-        let mut h = support::harness_of(AtlasUi::new(Box::new(atlas_fake::Fake::new(r))));
+        let mut app = AtlasUi::new(Box::new(atlas_fake::Fake::new(r)));
+        app.show_tab(atlas_ui::Tab::Code);
+        let mut h = support::harness_of(app);
         h.run_steps(3);
         h
     };
@@ -284,13 +286,12 @@ fn control_a_menu_with_no_customize_opens_no_dialog() {
     assert!(!h.state().code.customize_open());
 }
 
-/// The manual view on unlink(2), shown as Functions' material, a FreeBSD page with links in its
-/// paragraphs and quotes: the view follows the function selected to its own page first (ATL-2.7).
+/// The page reader on unlink(2), a FreeBSD page with links in its paragraphs and quotes, read in
+/// the evidence column's place as an evidence entry leads to it (ATL-2.7, ATL-55.8).
 fn unlink() -> Harness<'static, AtlasUi> {
     let mut h = harness();
-    h.state_mut().show_tab(atlas_ui::Tab::Manual);
     h.run_steps(3);
-    h.state_mut().manual.go(PageId {
+    h.state_mut().sel.page = Some(PageId {
         name: "unlink".into(),
         section: "2".into(),
     });
@@ -308,7 +309,7 @@ fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
     // Scrolled to the ERRORS paragraph by the wheel, as a person would, until the link is drawn
     // whole in the manual's view, wherever the layout puts its bottom edge.
     assert!(
-        into_view_of(&mut h, atlas_ui::Tab::Manual, "chflags(2)"),
+        into_view_of(&mut h, atlas_ui::Tab::Freebsd, "chflags(2)"),
         "the link is never drawn whole"
     );
     h.run_steps(8);
@@ -320,7 +321,7 @@ fn the_manual_links_inside_a_paragraph_lead_to_the_page() {
         .click();
     h.run_steps(2);
     assert_eq!(
-        h.state().manual.page,
+        h.state().freebsd.page,
         PageId {
             name: "chflags".into(),
             section: "2".into()
@@ -333,7 +334,7 @@ fn control_a_click_on_prose_that_is_no_link_goes_nowhere() {
     let mut h = unlink();
     h.get_by_label_contains("remove directory entry").click();
     h.run_steps(2);
-    assert_eq!(h.state().manual.page.name, "unlink");
+    assert_eq!(h.state().freebsd.page.name, "unlink");
 }
 
 #[derive(Default)]
