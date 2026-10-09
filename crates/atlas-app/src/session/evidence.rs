@@ -495,6 +495,22 @@ impl Session {
         parts.join(" · ")
     }
 
+    /// What was measured of one argument position, as facts (ATL-55.12): its width and its use.
+    pub fn param_measured(&self, nid: &str, position: usize) -> atlas_api::Measure {
+        let record = &self.lib.measured["functions"][nid];
+        let at = |key: &str| {
+            record[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|w| w["position"].as_u64() == Some(position as u64))
+        };
+        atlas_api::Measure {
+            bits: at("widths").and_then(|w| w["bits"].as_u64()),
+            class: at("classes").and_then(|c| c["class"].as_str().map(str::to_string)),
+        }
+    }
+
     /// What was measured about one argument position, without the suggestions: its width, its use
     /// and where it stands against the arity.
     pub fn param_measure(&self, nid: &str, position: usize) -> String {

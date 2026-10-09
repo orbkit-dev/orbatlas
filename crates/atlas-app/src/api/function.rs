@@ -4,10 +4,10 @@
 
 use atlas_api::{
     ArityChoice, Back, CarriedSection, CarrySection, CarryView, CheckAsk, Checked, Cited, DeclPart,
-    Declaration, Edit, EvidenceBlock, EvidenceLine, FieldOf, FillField, FillIn, FormFor,
-    FunctionId, InHeader, Level, LevelChoice, Mark, Open, Origin, Paragraph, Part, Pick,
-    PickRefused, Refusal, Reuse, SeeAlsoChoice, Source, SourceForm, SourceKind, Step, StepAt,
-    StepState, StepTake, Steps, Suggested, TextAsk, Typed,
+    Declaration, Edit, EvidenceEntry, Fact, FieldOf, FillField, FillIn, FormFor, FunctionId,
+    InHeader, Level, LevelChoice, Mark, Open, Origin, Paragraph, Part, Pick, PickRefused, Refusal,
+    Reuse, SeeAlsoChoice, Source, SourceForm, SourceKind, Step, StepAt, StepState, StepTake, Steps,
+    Suggested, TextAsk, Typed, Where,
 };
 use atlas_choices::entries::Entry;
 use atlas_generate::libc_report::LibcDeclared;
@@ -131,6 +131,8 @@ pub fn open(o: &crate::steps::Open) -> Open {
         what: o.what.clone(),
         methods: o.methods.clone(),
         person: o.person,
+        element: o.element.clone(),
+        ways: o.ways.clone(),
     }
 }
 
@@ -146,6 +148,7 @@ pub fn steps(function: &FunctionId, s: &crate::steps::Steps, r: &Reads) -> Steps
                 text: x.text.clone(),
                 state: state(x.state),
                 why: x.why.clone(),
+                reason: x.reason.clone(),
                 kind: kind_word(x.kind).into(),
                 position: x.position,
                 form: x.form,
@@ -180,6 +183,7 @@ pub fn take(function: &FunctionId, t: &crate::steps::Take) -> StepTake {
     StepTake {
         value: t.value.clone(),
         from: t.from.clone(),
+        by: t.by.clone(),
         edit,
         origin: Origin::of_kind(&t.kind),
     }
@@ -220,8 +224,16 @@ pub fn take_of(
     let proposed = |value: String, from: String, edit: Edit, origin: Origin| StepTake {
         value,
         from: vec![from],
+        by: Vec::new(),
         edit,
         origin,
+    };
+    let trees = r.trees.as_slice();
+    let by_page = |source: &Source| {
+        vec![crate::cite::by(
+            &serde_json::to_value(source).unwrap_or(Value::Null),
+            trees,
+        )]
     };
     let carry = r.carry.as_ref().ok();
     // FreeBSD's prototype, where a page agrees with the measurement, with the line it is on.
@@ -251,17 +263,21 @@ pub fn take_of(
         Kind::Returns => {
             let (proto, described, source) = prototype()?;
             let ty = atlas_shared::types::without_restrict(proto.returns.as_deref()?);
-            Some(proposed(
-                ty.clone(),
-                described,
-                Edit::Returns {
-                    function: function.clone(),
-                    ty,
-                    source,
-                    also: vec![],
-                },
-                Origin::Freebsd,
-            ))
+            let by = by_page(&source);
+            Some(StepTake {
+                by,
+                ..proposed(
+                    ty.clone(),
+                    described,
+                    Edit::Returns {
+                        function: function.clone(),
+                        ty,
+                        source,
+                        also: vec![],
+                    },
+                    Origin::Freebsd,
+                )
+            })
         }
         Kind::Arity => {
             let a = r.arity.as_ref().ok()?;
@@ -277,17 +293,21 @@ pub fn take_of(
                 })
                 .count() as u64;
             a.values.contains(&n).then(|| {
-                proposed(
-                    n.to_string(),
-                    described,
-                    Edit::Arity {
-                        function: function.clone(),
-                        arity: n as u32,
-                        source,
-                        also: vec![],
-                    },
-                    Origin::Freebsd,
-                )
+                let by = by_page(&source);
+                StepTake {
+                    by,
+                    ..proposed(
+                        n.to_string(),
+                        described,
+                        Edit::Arity {
+                            function: function.clone(),
+                            arity: n as u32,
+                            source,
+                            also: vec![],
+                        },
+                        Origin::Freebsd,
+                    )
+                }
             })
         }
         Kind::Doc | Kind::Errors => {
@@ -296,16 +316,22 @@ pub fn take_of(
                 _ => ("errors", CarrySection::Errors),
             };
             let (s, m) = section(slug)?;
-            Some(proposed(
-                format!("{} of {}({})", s.section, m.name, m.section),
-                m.label.clone(),
-                Edit::Carry {
-                    function: function.clone(),
-                    section: carry_section,
-                    carried: true,
-                },
-                Origin::Freebsd,
-            ))
+            Some(StepTake {
+                by: vec![atlas_api::By::Page {
+                    page: format!("{}({})", m.name, m.section),
+                    tree: tree_of(&m.label),
+                }],
+                ..proposed(
+                    format!("{} of {}({})", s.section, m.name, m.section),
+                    m.label.clone(),
+                    Edit::Carry {
+                        function: function.clone(),
+                        section: carry_section,
+                        carried: true,
+                    },
+                    Origin::Freebsd,
+                )
+            })
         }
         Kind::SeeAlso => {
             let (head, _) = r.parameters.as_ref().ok()?;
@@ -316,16 +342,19 @@ pub fn take_of(
                 .iter()
                 .find(|p| !head.see_also.contains(p))?
                 .clone();
-            Some(proposed(
-                page.clone(),
-                "it shares a structure, a family of names or a caller with it".into(),
-                Edit::SeeAlso {
-                    function: function.clone(),
-                    page,
-                    listed: true,
-                },
-                Origin::Measured,
-            ))
+            Some(StepTake {
+                by: vec![atlas_api::By::Shares],
+                ..proposed(
+                    page.clone(),
+                    "it shares a structure, a family of names or a caller with it".into(),
+                    Edit::SeeAlso {
+                        function: function.clone(),
+                        page,
+                        listed: true,
+                    },
+                    Origin::Measured,
+                )
+            })
         }
         Kind::Ready => {
             let prototype_done = all
@@ -333,8 +362,9 @@ pub fn take_of(
                 .iter()
                 .filter(|s| prototype_kind(s.kind))
                 .all(|s| s.state == crate::steps::State::Done);
-            prototype_done.then(|| {
-                proposed(
+            prototype_done.then(|| StepTake {
+                by: vec![atlas_api::By::Judgement],
+                ..proposed(
                     "ready".into(),
                     "your judgement: the entry says what it can".into(),
                     Edit::Ready {
@@ -416,6 +446,8 @@ pub struct Reads {
     /// ([`crate::Session::freebsd_proposals`]): what returns and the argument count are proposed
     /// from (ATL-55.4).
     pub prototypes: Vec<(String, crate::Proposal)>,
+    /// The pinned FreeBSD trees, as a source names them by commit.
+    pub trees: Vec<atlas_external::Tree>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -562,231 +594,283 @@ pub fn in_header(c: &atlas_generate::generate::Carried) -> InHeader {
     }
 }
 
-fn line(
-    label: impl Into<String>,
-    text: impl Into<String>,
-    detail: impl Into<String>,
-) -> EvidenceLine {
-    EvidenceLine {
-        label: label.into(),
-        text: text.into(),
-        detail: detail.into(),
-        origin: None,
+/// A tree's label as [`atlas_external::freebsd_carry::Match`] has it (`FreeBSD 11 @ 5ed7eb0d97ba`),
+/// as a source names it: `FreeBSD 11`.
+fn tree_of(label: &str) -> String {
+    label.split(" @ ").next().unwrap_or(label).to_string()
+}
+
+/// A page of a tree by its path (`lib/libc/sys/rename.2`), as a manual page is asked:
+/// `rename(2)`; a path that is no page, as it is, section empty.
+fn page_id(path: &str) -> atlas_api::PageId {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    match file.rsplit_once('.') {
+        Some((name, section)) if section.chars().all(|c| c.is_ascii_digit()) => atlas_api::PageId {
+            name: name.into(),
+            section: section.into(),
+        },
+        _ => atlas_api::PageId {
+            name: file.into(),
+            section: String::new(),
+        },
     }
 }
 
-/// A line of evidence `origin` says (ATL-55.4).
-fn said(origin: Origin, l: EvidenceLine) -> EvidenceLine {
-    EvidenceLine {
-        origin: Some(origin),
-        ..l
-    }
-}
-
-fn block(title: &str, about: &str, lines: Vec<EvidenceLine>) -> EvidenceBlock {
-    EvidenceBlock {
-        title: title.into(),
-        about: about.into(),
-        lines,
-    }
-}
-
-fn refused_block(title: &str, r: &Refusal) -> EvidenceBlock {
-    block(title, "", vec![line("", r.to_string(), "")])
-}
-
-/// Only what the step's evidence names, each as serve's panel drew it (steps.js).
-pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceBlock> {
-    let mut out = Vec::new();
-    let findings: Vec<EvidenceLine> = step
-        .evidence
+/// A prototype as its page declares it: `int rename(const char *from, const char *to);`.
+fn prototype_text(p: &atlas_external::freebsd_man::Prototype) -> String {
+    let params: Vec<String> = p
+        .params
         .iter()
-        .filter_map(|e| match e {
-            Evidence::Finding { index, .. } => Some(*index),
-            _ => None,
+        .map(|q| match &q.name {
+            Some(n) if q.ty.ends_with('*') => format!("{}{n}", q.ty),
+            Some(n) => format!("{} {n}", q.ty),
+            None => q.ty.clone(),
         })
-        .filter_map(|i| {
-            let f = r.findings.as_ref().ok()?.get(i)?;
-            let detail = f
-                .basis
-                .iter()
-                .map(|b| {
-                    let mut t = b.what.clone();
-                    for (x, label) in [
-                        (&b.source, " — "),
-                        (&b.method, "\nmethod: "),
-                        (&b.assumes, "\nassumes: "),
-                        (&b.task, "\n"),
-                    ] {
-                        if let Some(x) = x {
-                            t.push_str(label);
-                            t.push_str(x);
-                        }
-                    }
-                    t
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n");
-            let mut text = f.text.clone();
-            if let Some(scope) = &f.scope {
-                text.push(' ');
-                text.push_str(scope);
-            }
-            Some(said(Origin::Measured, line(f.label.clone(), text, detail)))
-        })
+        .chain(p.variadic.then(|| "...".to_string()))
         .collect();
+    let returns = p.returns.as_deref().unwrap_or("int");
+    let sep = if returns.ends_with('*') { "" } else { " " };
+    format!("{returns}{sep}{}({});", p.name, params.join(", "))
+}
+
+/// An entry the measurement says.
+fn measured(fact: Fact, at: Vec<Where>, precise: String) -> EvidenceEntry {
+    EvidenceEntry {
+        fact,
+        origin: Some(Origin::Measured),
+        at,
+        precise,
+    }
+}
+
+/// An entry for what could not be read, why on hover.
+fn unread(r: &Refusal) -> EvidenceEntry {
+    EvidenceEntry {
+        fact: Fact::Unread,
+        origin: None,
+        at: Vec::new(),
+        precise: r.to_string(),
+    }
+}
+
+/// A sample call site as the usage protocol names it (`libSceTiny.sprx:fn_6e0:0x6ee`).
+fn site_of(sample: &str) -> Option<Where> {
+    let mut parts = sample.rsplitn(3, ':');
+    let address = u64::from_str_radix(parts.next()?.trim_start_matches("0x"), 16).ok()?;
+    let function = parts.next()?.to_string();
+    let module = parts.next()?.to_string();
+    Some(Where::Site {
+        module,
+        function,
+        address,
+    })
+}
+
+/// The argument a fact is of, where it is of one.
+fn position_of(f: &Fact) -> Option<usize> {
+    match f {
+        Fact::Class { position, .. }
+        | Fact::Width { position, .. }
+        | Fact::Use { position, .. }
+        | Fact::Flow { position, .. } => Some(*position),
+        _ => None,
+    }
+}
+
+/// What bears on the step, each entry a fact with who says so and where it is seen (ATL-55.12):
+/// the findings the step names, its argument's alone on an argument's step; the call sites as
+/// one entry; FreeBSD's pages with the prototype each declares; the pages proposed; an argument's
+/// suggestions; what progress counts settled and what is still open, each with what could
+/// settle it. The header's own lines are the result's, never repeated here.
+pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
+    let mut out = Vec::new();
+    let position = step.position.filter(|_| step.kind == Kind::Param);
     let names_finding = step
         .evidence
         .iter()
         .any(|e| matches!(e, Evidence::Finding { .. }));
-    if !findings.is_empty() {
-        out.push(block("Findings", "what was measured, and how", findings));
-    } else if let (true, Err(e)) = (names_finding, &r.findings) {
-        out.push(refused_block("Findings", e));
+    match &r.findings {
+        Err(e) if names_finding => out.push(unread(e)),
+        Err(_) => {}
+        Ok(findings) => {
+            for i in step.evidence.iter().filter_map(|e| match e {
+                Evidence::Finding { index, .. } => Some(*index),
+                _ => None,
+            }) {
+                let Some(f) = findings.get(i) else { continue };
+                let precise = f.detail().join("\n");
+                let mut at: Vec<Where> = match &f.module {
+                    Some(module) => {
+                        f.at.iter()
+                            .map(|a| Where::Code {
+                                module: module.clone(),
+                                address: *a,
+                            })
+                            .collect()
+                    }
+                    None => Vec::new(),
+                };
+                at.extend(f.sample.as_ref().and_then(|(_, s)| site_of(s)));
+                for fact in &f.facts {
+                    if let (Some(p), Some(q)) = (position, position_of(fact)) {
+                        if p != q {
+                            continue;
+                        }
+                    }
+                    let at = match fact {
+                        Fact::Run { run, .. } => vec![Where::Run { run: run.clone() }],
+                        _ => at.clone(),
+                    };
+                    out.push(measured(fact.clone(), at, precise.clone()));
+                }
+            }
+        }
     }
     for e in &step.evidence {
         match e {
             Evidence::Callers => out.push(match &r.callers {
-                Ok(c) => block(
-                    "Callers",
-                    "every site across the system modules and the corpora",
-                    c.rows
-                        .iter()
-                        .map(|row| {
-                            said(
-                                Origin::Measured,
-                                line(
-                                    row.class.clone(),
-                                    row.text.clone(),
-                                    format!("{} · {} · {}", row.corpus, row.image, row.function),
-                                ),
-                            )
-                        })
-                        .collect(),
-                ),
-                Err(e) => refused_block("Callers", e),
-            }),
-            Evidence::Page => out.push(match &r.freebsd {
-                Ok(pages) => {
-                    let lines = if pages.is_empty() {
-                        vec![line("", "no page agrees with the measurement", "")]
-                    } else {
-                        pages
-                            .iter()
-                            .map(|p| {
-                                said(
-                                    Origin::Freebsd,
-                                    line(
-                                        p.manual.page.clone(),
-                                        format!(
-                                            "at {} — agrees in shape",
-                                            p.manual.trees.join(", ")
-                                        ),
-                                        p.manual.agrees,
-                                    ),
-                                )
-                            })
-                            .collect()
-                    };
-                    block("FreeBSD's page", "a reference, never copied", lines)
-                }
-                Err(e) => refused_block("FreeBSD's page", e),
-            }),
-            Evidence::SeeAlso => out.push(match &r.see_also {
-                Ok(all) => block(
-                    "See also, proposed",
-                    "",
-                    vec![if all.is_empty() {
-                        line("", "none", "")
-                    } else {
-                        said(Origin::Measured, line("", all.join(", "), ""))
-                    }],
-                ),
-                Err(e) => refused_block("See also, proposed", e),
-            }),
-            Evidence::Param { position } => {
-                let title = format!("Argument {position}");
-                out.push(match &r.parameters {
-                    Ok((_, params)) => match params.iter().find(|x| x.position == *position) {
-                        None => block(
-                            &title,
-                            "",
-                            vec![line(
-                                "",
-                                format!("nothing is measured of argument {position}"),
-                                "",
-                            )],
-                        ),
-                        Some(x) => {
-                            let mut lines = vec![said(
-                                Origin::Measured,
-                                line("measured", format!("← {}", x.measure), ""),
-                            )];
-                            for sg in &x.suggestions {
-                                let backing: Vec<String> =
-                                    sg.backing.iter().map(|b| b.cited.label.clone()).collect();
-                                let ty = sg
-                                    .ty
-                                    .as_ref()
-                                    .map(|t| format!(" · {t}"))
-                                    .unwrap_or_default();
-                                let origin = sg
-                                    .backing
-                                    .first()
-                                    .map_or(Origin::Measured, |b| Origin::of_kind(&b.cited.kind));
-                                lines.push(said(
-                                    origin,
-                                    line(
-                                        format!("{}.", sg.rank),
-                                        format!("{}{ty}", sg.name),
-                                        backing.join("\n"),
-                                    ),
-                                ));
-                            }
-                            block(&title, "what was measured, and what is suggested", lines)
+                Ok(c) => {
+                    let mut corpora: Vec<String> = Vec::new();
+                    for row in &c.rows {
+                        if !corpora.contains(&row.corpus) {
+                            corpora.push(row.corpus.clone());
                         }
-                    },
-                    Err(e) => refused_block(&title, e),
-                });
-            }
-            Evidence::Progress => out.push(match &r.progress {
-                Ok(None) => block(
-                    "Progress",
-                    "",
-                    vec![line("", "progress has no row for this function", "")],
-                ),
-                Ok(Some(p)) => {
-                    let mut lines = vec![said(
-                        Origin::Measured,
-                        line(
-                            format!("{}%", p.percent.round()),
-                            format!(
-                                "{} · {}/{} established{}",
-                                p.group.replace('_', " "),
-                                p.established,
-                                p.applicable,
-                                if p.exhausted { " · exhausted" } else { "" }
-                            ),
-                            "",
-                        ),
-                    )];
-                    lines.push(line("", p.next.clone(), ""));
-                    for o in &p.open {
-                        let m = if o.person { "✎" } else { "○" };
-                        lines.push(line(m, format!("{} — {}", o.what, o.methods), ""));
                     }
-                    block("Progress", "", lines)
+                    measured(
+                        Fact::CallSites {
+                            count: c.rows.len(),
+                            corpora,
+                        },
+                        c.rows
+                            .iter()
+                            .map(|row| Where::Site {
+                                module: row.image.clone(),
+                                function: row.function.clone(),
+                                address: row.at,
+                            })
+                            .collect(),
+                        c.rows
+                            .iter()
+                            .map(|row| row.text.clone())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )
                 }
-                Err(e) => refused_block("Progress", e),
+                Err(e) => unread(e),
             }),
-            Evidence::Declaration => out.push(match &r.declaration {
-                Ok(d) => block(
-                    "The header's declaration",
-                    "",
-                    d.header.iter().map(|h| line("", h.clone(), "")).collect(),
+            Evidence::Page => match &r.freebsd {
+                Ok(pages) if pages.is_empty() => out.push(EvidenceEntry {
+                    fact: Fact::NoPage,
+                    origin: Some(Origin::Freebsd),
+                    at: Vec::new(),
+                    precise: String::new(),
+                }),
+                Ok(pages) => {
+                    for p in pages {
+                        let prototype = r.prototypes.iter().find_map(|(_, x)| {
+                            let (proto, _) = x.as_ref().ok()?;
+                            (proto.page == p.manual.page).then(|| prototype_text(proto))
+                        });
+                        let line = r.prototypes.iter().find_map(|(_, x)| {
+                            let (proto, _) = x.as_ref().ok()?;
+                            (proto.page == p.manual.page).then_some(proto.line as u64)
+                        });
+                        out.push(EvidenceEntry {
+                            fact: Fact::PageAgrees {
+                                page: p.manual.page.clone(),
+                                prototype,
+                            },
+                            origin: Some(Origin::Freebsd),
+                            at: vec![Where::Page {
+                                page: page_id(&p.manual.page),
+                                tree: p
+                                    .manual
+                                    .trees
+                                    .iter()
+                                    .map(|t| tree_of(t))
+                                    .collect::<Vec<_>>()
+                                    .join(", "),
+                                line,
+                            }],
+                            precise: p.manual.agrees.to_string(),
+                        });
+                    }
+                }
+                Err(e) => out.push(unread(e)),
+            },
+            Evidence::SeeAlso => out.push(match &r.see_also {
+                Ok(all) => measured(
+                    Fact::SeeAlso { pages: all.clone() },
+                    Vec::new(),
+                    String::new(),
                 ),
-                Err(e) => refused_block("The header's declaration", e),
+                Err(e) => unread(e),
             }),
+            Evidence::Param { position } => match &r.parameters {
+                Ok((_, params)) => {
+                    // What was measured of it is the findings' (its use, its width): only what
+                    // is proposed is added.
+                    if let Some(x) = params.iter().find(|x| x.position == *position) {
+                        for sg in &x.suggestions {
+                            let origin = sg
+                                .backing
+                                .first()
+                                .map_or(Origin::Measured, |b| Origin::of_kind(&b.cited.kind));
+                            out.push(EvidenceEntry {
+                                fact: Fact::Suggestion {
+                                    rank: sg.rank as u32,
+                                    name: sg.name.clone(),
+                                    ty: sg.ty.clone(),
+                                    by: sg
+                                        .backing
+                                        .iter()
+                                        .map(|b| crate::cite::by(&b.source, &r.trees))
+                                        .collect(),
+                                },
+                                origin: Some(origin),
+                                at: Vec::new(),
+                                precise: sg
+                                    .backing
+                                    .iter()
+                                    .map(|b| match &b.note {
+                                        Some(n) => format!("{}: {n}", b.cited.label),
+                                        None => b.cited.label.clone(),
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                            });
+                        }
+                    }
+                }
+                Err(e) => out.push(unread(e)),
+            },
+            Evidence::Progress => match &r.progress {
+                Ok(None) => {}
+                Ok(Some(p)) => {
+                    out.push(measured(
+                        Fact::Progress {
+                            established: p.established,
+                            applicable: p.applicable,
+                        },
+                        Vec::new(),
+                        p.next.clone(),
+                    ));
+                    // Each element still open, with what could settle it: the steps' own.
+                    if let Ok(steps) = &r.steps {
+                        for o in steps.steps.iter().flat_map(|s| &s.open) {
+                            out.push(measured(
+                                Fact::Open {
+                                    element: o.element.clone(),
+                                    ways: o.ways.clone(),
+                                },
+                                Vec::new(),
+                                format!("{} — {}", o.what, o.methods),
+                            ));
+                        }
+                    }
+                }
+                Err(e) => out.push(unread(e)),
+            },
             _ => {}
         }
     }
@@ -834,6 +918,8 @@ pub fn fill_in(
         suggestions: vec![],
         flow: None,
         take: None,
+        measure: None,
+        untakeable: None,
     };
     fill.take = take_of(&at.function, step, all, r);
     if !fill.form {
@@ -885,6 +971,8 @@ pub fn fill_in(
                 values,
                 says,
                 bounds: a.bounds.clone(),
+                floor,
+                ceiling,
                 exact: a.exact.map(|x| x as u32),
                 open: a.open.clone(),
                 chosen,
@@ -906,7 +994,7 @@ pub fn fill_in(
                 None => fill.notes.push("no parameter at this position yet".into()),
                 Some(x) => {
                     let d = x.declared.clone().unwrap_or_default();
-                    fill.notes.push(format!("← {}", x.measure));
+                    fill.measure = Some(x.measured.clone());
                     fill.suggestions = x
                         .suggestions
                         .iter()
@@ -915,6 +1003,11 @@ pub fn fill_in(
                             name: s.name.clone(),
                             ty: s.ty.clone(),
                             from: s.backing.iter().map(|b| b.cited.label.clone()).collect(),
+                            by: s
+                                .backing
+                                .iter()
+                                .map(|b| crate::cite::by(&b.source, &r.trees))
+                                .collect(),
                             conflict: s.conflict,
                             origin: s
                                 .backing
@@ -926,7 +1019,7 @@ pub fn fill_in(
                     // Each is a Take: none offered that would be refused (ATL-37).
                     if let Some(why) = &x.untakeable {
                         if !fill.suggestions.is_empty() || fill.flow.is_some() {
-                            fill.notes.push(format!("nothing to take: {why}"));
+                            fill.untakeable = Some(why.clone());
                         }
                         fill.suggestions.clear();
                         fill.flow = None;

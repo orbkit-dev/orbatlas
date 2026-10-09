@@ -149,7 +149,7 @@ impl Atlas for Timed {
         range_steps(l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
         function_list(q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(f: &FunctionId) -> Result<Declaration, Refusal>;
-        step_evidence(s: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal>;
+        step_evidence(s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
         fill_in(s: &StepAt) -> Result<FillIn, Refusal>;
         carry(f: &FunctionId) -> Result<CarryView, Refusal>;
         source_form(o: &FormFor) -> Result<SourceForm, Refusal>;

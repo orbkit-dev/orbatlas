@@ -187,26 +187,6 @@ pub struct InHeader {
     pub differs: Option<String>,
 }
 
-/// A block of what bears on a step: a title, what it is, and its lines.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EvidenceBlock {
-    pub title: String,
-    pub about: String,
-    pub lines: Vec<EvidenceLine>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EvidenceLine {
-    pub label: String,
-    pub text: String,
-    /// What it rests on in full (method, assumptions), shown on demand.
-    pub detail: String,
-    /// Who says it (ATL-55.4): measured, FreeBSD's, or the person's; `None` where it is no
-    /// source's (the header's own lines, a note).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<crate::Origin>,
-}
-
 /// Step `step` of a function's steps.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct StepAt {
@@ -404,6 +384,13 @@ pub struct FillIn {
     /// field is prefilled with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<crate::StepTake>,
+    /// What was measured of a parameter step's argument (ATL-55.12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<crate::Measure>,
+    /// Why no proposal can be taken into a parameter yet, where something proposes one (ATL-55.12:
+    /// the card's no-proposal box says it, once).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untakeable: Option<String>,
 }
 
 /// A name suggested for a parameter, with every origin that proposes it, as its sources' chips.
@@ -415,6 +402,9 @@ pub struct Suggested {
     /// The type an origin gives, where one does.
     pub ty: Option<String>,
     pub from: Vec<String>,
+    /// Who proposes it, as facts (ATL-55.12): what `from` says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by: Vec<crate::By>,
     /// Another suggestion names the same argument differently.
     pub conflict: bool,
     /// Who proposes it (ATL-55.4): its best origin's kind.
@@ -439,6 +429,11 @@ pub struct ArityChoice {
     /// What each value is (`= floor`), where it is something.
     pub says: Vec<String>,
     pub bounds: String,
+    /// The bounds as numbers (ATL-55.12): the least the code shows, the most its callers allow.
+    #[serde(default)]
+    pub floor: Option<u32>,
+    #[serde(default)]
+    pub ceiling: Option<u32>,
     /// Where the measurement fixes the number alone.
     pub exact: Option<u32>,
     /// Why it does not.

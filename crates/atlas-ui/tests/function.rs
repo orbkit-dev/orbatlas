@@ -255,16 +255,20 @@ fn each_step_is_its_card_and_its_evidence_is_its_own() {
         &h,
         &atlas_ui::blocks::step_card::label("How many arguments does it take?")
     ));
-    assert!(has(&h, "Findings") && has(&h, "Callers"));
+    // ATL-55.12: each entry one sentence: how many arguments the code shows, the call sites.
+    let said =
+        |h: &Harness<'_, AtlasUi>, part: &str| h.query_all_by_label_contains(part).next().is_some();
+    let sites = |h: &Harness<'_, AtlasUi>| said(h, "Call sites in") || said(h, "One call site");
+    assert!(said(&h, "argument") && sites(&h));
     shot(&mut h, "step-evidence");
-    // Control: the name step's evidence names no callers.
+    // Control: the name step's evidence names no call sites.
     step(&mut h, "name");
     assert!(has(
         &h,
         &atlas_ui::blocks::step_card::label("What is this function called?")
     ));
-    assert!(has(&h, "FreeBSD's page"));
-    assert!(!has(&h, "Callers"), "the name step shows the callers");
+    assert!(said(&h, "rename(") || said(&h, "No FreeBSD page"));
+    assert!(!sites(&h), "the name step shows the call sites");
 }
 
 /// The source of what is typed is asked through the one form, opened by "change" beside the
@@ -468,10 +472,7 @@ fn the_step_commands_are_in_the_menus_and_move_the_step() {
     assert_eq!(h.state().sel.step, Some(6));
     button(&mut h, "View");
     button(&mut h, "Evidence for the step");
-    assert!(has(
-        &h,
-        "Only what bears on this step: the rest opens with the step it bears on."
-    ));
+    assert!(has(&h, atlas_ui::views::evidence::ONLY));
     // Control: Previous step goes back to the doc, where Next came from.
     button(&mut h, "Go");
     button(&mut h, "Previous step");

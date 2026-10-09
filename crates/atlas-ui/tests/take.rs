@@ -153,7 +153,9 @@ fn a_function_ps4libdoc_does_not_know_has_no_proposal() {
 #[test]
 fn a_wrong_name_typed_is_refused_in_the_card_and_the_proposal_fixes_it() {
     let mut h = steps_of(passes_second());
-    assert!(has(&h, "ps4libdoc: external/ps4libdoc/known-names.json, its list of known names; no firmware dump lists it; it hashes to 1ZoQ5gVVHjk"));
+    // ATL-55.12: who proposes it, in words (board Unnamed); the file it is read from is not drawn.
+    assert!(has(&h, "a list of known names, checked against the code"));
+    assert!(!has(&h, "ps4libdoc: external/ps4libdoc/known-names.json, its list of known names; no firmware dump lists it; it hashes to 1ZoQ5gVVHjk"));
     // A name that does not hash to the NID is refused in the card, and nothing changes.
     let before = h.state().atlas.revision().0;
     h.get_by_role_and_label(Role::TextInput, "name").click();

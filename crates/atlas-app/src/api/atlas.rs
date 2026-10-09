@@ -316,7 +316,7 @@ impl Atlas for App {
         function::declaration(function, &self.reads(function))
     }
 
-    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         self.at(at)?;
         let reads = self.reads(&step.function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;

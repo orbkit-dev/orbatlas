@@ -107,7 +107,7 @@ impl Atlas for Probe {
         range_steps(at: Revision, l: &str, s: u64, e: u64) -> Result<StepList, Refusal>;
         function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
-        step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal>;
+        step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
         fill_in(at: Revision, s: &StepAt) -> Result<FillIn, Refusal>;
         carry(at: Revision, f: &FunctionId) -> Result<CarryView, Refusal>;
         source_form(at: Revision, o: &FormFor) -> Result<SourceForm, Refusal>;

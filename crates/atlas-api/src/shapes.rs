@@ -56,9 +56,22 @@ pub enum Evidence {
 /// What would settle a step, and whether a person or a measurement gives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
+    /// What is open, and what would settle it, in the backend's words: the precise wording.
     pub what: String,
     pub methods: String,
     pub person: bool,
+    /// What is open, as a fact (ATL-55.12).
+    #[serde(default = "other_element")]
+    pub element: crate::Element,
+    /// What could settle it (ATL-55.12).
+    #[serde(default)]
+    pub ways: Vec<crate::Way>,
+}
+
+fn other_element() -> crate::Element {
+    crate::Element::Other {
+        what: String::new(),
+    }
 }
 
 /// One step of a structure, a range or a set.

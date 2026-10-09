@@ -11,6 +11,9 @@
 
 use atlas_api::{Action, BindTarget, Edit, FunctionId, ListView, Part, Refusal, StructureChange};
 
+mod facts;
+pub use facts::*;
+
 /// What a refused edit says after why: it changed nothing (rule: a refused edit changes nothing).
 pub const NOTHING_CHANGED: &str = "Not applied: nothing changed, nothing saved.";
 
@@ -589,6 +592,7 @@ pub fn precise(text: &str) -> String {
 /// Phrases first, longest and most particular before the words they hold.
 const PHRASES: &[(&str, &str)] = &[
     ("no floor .. no ceiling", "nothing measured yet"),
+    ("a person's freebsd_page", "a page you chose"),
     ("= floor", "= the least the code shows"),
     ("= ceiling", "= the most the code allows"),
     ("no integer ceiling", "the most integer arguments not known"),

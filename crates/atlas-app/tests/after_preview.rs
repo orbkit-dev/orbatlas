@@ -310,11 +310,7 @@ fn each_step_proposes_what_it_can_and_says_who_says_so() {
             },
         )
         .expect("evidence");
-    let origins: Vec<Option<Origin>> = evidence
-        .iter()
-        .flat_map(|b| &b.lines)
-        .map(|l| l.origin)
-        .collect();
+    let origins: Vec<Option<Origin>> = evidence.iter().map(|e| e.origin).collect();
     assert!(origins.contains(&Some(Origin::Freebsd)), "{evidence:?}");
 }
 
@@ -449,4 +445,88 @@ fn the_after_preview_of_the_page_shows_only_what_the_page_shows() {
         .collect();
     assert!(changed.contains(&"atlas: what it does."), "{changed:?}");
     assert!(!changed.iter().any(|l| l.starts_with('.')), "{changed:?}");
+}
+
+/// ATL-55.12: a step's reason, what is open of it and its evidence are facts a front end words:
+/// an argument's step says its elements by position and what could settle each, and its evidence
+/// is its argument's alone (where the code hands it on, how it is used). The controls: the other
+/// argument's step carries the other argument's facts, and a function with no names entry says
+/// so as its name step's reason.
+#[test]
+fn a_step_s_reason_and_evidence_are_facts() {
+    use atlas_api::{ArgPart, Element, Fact, Reason, Way};
+    let a = open();
+    let at = a.revision();
+    let second = f("sceTinyPassesSecond");
+    let steps = a.steps(at, &second).expect("steps");
+    let name = steps.steps.iter().find(|s| s.kind == "name").expect("name");
+    assert_eq!(name.reason, Reason::NoEntry);
+    let of = |p: usize| {
+        steps
+            .steps
+            .iter()
+            .position(|s| s.kind == "param" && s.position == Some(p))
+            .expect("the argument's step")
+    };
+    let arg = &steps.steps[of(1)];
+    assert!(
+        arg.open.iter().any(|o| o.element
+            == Element::Argument {
+                position: 1,
+                part: ArgPart::Name
+            }
+            && o.ways.contains(&Way::You)),
+        "{:?}",
+        arg.open
+    );
+    let evidence = |i: usize| {
+        a.step_evidence(
+            at,
+            &StepAt {
+                function: second.clone(),
+                step: i,
+            },
+        )
+        .expect("evidence")
+    };
+    let positions = |e: &[atlas_api::EvidenceEntry]| -> Vec<usize> {
+        e.iter()
+            .filter_map(|x| match &x.fact {
+                Fact::Class { position, .. }
+                | Fact::Width { position, .. }
+                | Fact::Use { position, .. }
+                | Fact::Flow { position, .. } => Some(*position),
+                _ => None,
+            })
+            .collect()
+    };
+    let two = evidence(of(1));
+    assert!(
+        two.iter().any(|x| matches!(&x.fact,
+            Fact::Flow { position: 1, callee, moved: true, .. } if callee == "sceTinyTakesPath")),
+        "{two:?}"
+    );
+    assert!(positions(&two).iter().all(|p| *p == 1), "{two:?}");
+    // The flow is seen at the call, in the function's own module.
+    assert!(two.iter().any(|x| matches!(x.fact, Fact::Flow { .. })
+        && matches!(x.at.first(), Some(atlas_api::Where::Code { .. }))));
+    // Control: the first argument's step has the first argument's facts.
+    let one = evidence(of(0));
+    assert!(!positions(&one).is_empty(), "{one:?}");
+    assert!(positions(&one).iter().all(|p| *p == 0), "{one:?}");
+    // Board NoMeasurement: nothing calls sceTinyTakesMode, so the most it takes waits on a caller.
+    let mode = a.steps(at, &f("sceTinyTakesMode")).expect("steps");
+    let arity = mode
+        .steps
+        .iter()
+        .find(|s| s.kind == "arity")
+        .expect("arity");
+    assert!(
+        arity
+            .open
+            .iter()
+            .any(|o| o.element == Element::MostArguments && o.ways.contains(&Way::NewCallers)),
+        "{:?}",
+        arity.open
+    );
 }

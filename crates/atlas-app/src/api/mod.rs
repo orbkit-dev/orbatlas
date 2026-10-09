@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use atlas_api::{
     Applied, ArgValues, ArgumentDetails, Atlas, BindTarget, CallAt, CallCard, CarryView, CheckAsk,
     Checked, CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
-    Declaration, Edit, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
+    Declaration, Edit, EvidenceEntry, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
     FunctionList, FunctionPages, GeneratedFile, GlobalProposal, HeaderPreview, HeaderProposal,
     History, Job, JobId, Layout, Layouts, ListGroup, ListQuery, ListRow, ListView, Listing,
     LocalId, ManualPage, NoteAction, PageId, Part, PreviewFile, Project, ProjectChange,
@@ -679,6 +679,9 @@ impl App {
                 .unwrap_or_default(),
             prototypes: self
                 .on_function(lib, nid, |wb| Ok(wb.session.freebsd_proposals(nid)))
+                .unwrap_or_default(),
+            trees: self
+                .on_function(lib, nid, |wb| Ok(wb.session.freebsd_trees().to_vec()))
                 .unwrap_or_default(),
         }
     }

@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use atlas_api::{
     Applied, ArgValues, ArgumentDetails, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked,
     CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
-    Declaration, EvidenceBlock, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
+    Declaration, EvidenceEntry, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
     FunctionList, FunctionPages, GlobalProposal, HeaderPreview, HeaderProposal, History, JobId,
     Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId, PreviewFile, Project,
     ProjectProgress, Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt,
@@ -880,7 +880,7 @@ impl Atlas for Cached {
         })
     }
 
-    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         let s = step.clone();
         self.ask(key!("step_evidence", step), at, move |a| {
             a.step_evidence(at, &s)

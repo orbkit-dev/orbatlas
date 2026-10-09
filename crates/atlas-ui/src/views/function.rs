@@ -266,6 +266,12 @@ impl FunctionView {
                     }
                 }
                 let step = shown.map(|i| &steps.steps[i]);
+                // ATL-55.12: the step's evidence, whose facts the card's reason words too (what
+                // the code does with an argument).
+                let evidence = at
+                    .as_ref()
+                    .and_then(|at| atlas.step_evidence(rev, at).ok())
+                    .unwrap_or_default();
                 let candidate = match (step, &fill) {
                     (Some(s), Some(fill)) => self.candidate(&steps, s, fill),
                     _ => Ok(None),
@@ -288,6 +294,7 @@ impl FunctionView {
                             &candidate,
                             preview.as_ref(),
                             result.as_ref().ok(),
+                            &evidence,
                         );
                         draw(ui, &card, egui::Id::new(("step-card", &f, shown))).map(|a| (a, card))
                     }
@@ -561,6 +568,7 @@ impl FunctionView {
         candidate: &Result<Option<Vec<Edit>>, String>,
         preview: Option<&Result<EditPreview, Refusal>>,
         result: Option<&FunctionResult>,
+        evidence: &[atlas_api::EvidenceEntry],
     ) -> Card {
         let label = model::row_label(s);
         let n = steps.steps.len();
@@ -578,7 +586,7 @@ impl FunctionView {
             kicker,
             question: model::question(s),
             proposal: CardProposal::No,
-            reason: crate::words::plain(&s.why),
+            reason: crate::words::reason(s, &steps.function.function, fill.take.as_ref(), evidence),
             notes: Vec::new(),
             source: None,
             input_title: "or type your own".into(),
@@ -640,7 +648,7 @@ impl FunctionView {
                 return card;
             }
         }
-        if s.kind == "name" && s.state != StepState::Done {
+        if s.kind == "name" && s.state != StepState::Done && card.reason.is_empty() {
             card.reason = format!(
                 "The console knows it only by a code, {}. A name is right when its hash equals that code.",
                 steps.function.function
@@ -667,8 +675,19 @@ impl FunctionView {
                         .collect(),
                     at,
                 );
-                card.reason =
-                    "The sources do not agree: each is shown, the first recommended.".into();
+                let mut said: Vec<(&str, Option<&str>)> = fill
+                    .suggestions
+                    .iter()
+                    .map(|x| (x.name.as_str(), x.ty.as_deref()))
+                    .collect();
+                if let Some(f) = fill
+                    .flow
+                    .as_deref()
+                    .filter(|n| !fill.suggestions.iter().any(|x| x.name == *n))
+                {
+                    said.push((f, None));
+                }
+                card.reason = crate::words::disagree(&said);
                 card.footnote = Some(
                     "The one you do not pick stays in the evidence, so the disagreement is on record."
                         .into(),
@@ -681,7 +700,11 @@ impl FunctionView {
                 card.proposal = CardProposal::One(value);
                 card.source = Some((
                     Some(model::kind_of(p.origin)),
-                    crate::words::plain(&p.from.join("; ")),
+                    if p.by.is_empty() {
+                        crate::words::plain(&p.from.join("; "))
+                    } else {
+                        crate::words::by_list(&p.by)
+                    },
                     false,
                     false,
                 ));
@@ -691,15 +714,17 @@ impl FunctionView {
                 card.source = Some((Some(choices[0].1), choices[0].2.clone(), false, false));
             }
             (None, false) if fill.form => {
-                card.proposal = CardProposal::None(match s.kind.as_str() {
-                    "name" => format!(
-                        "No name the tool knows hashes to {}.",
-                        steps.function.function
-                    ),
-                    _ => "Nothing the tool reads proposes one.".into(),
-                });
+                card.proposal = CardProposal::None(crate::words::no_proposal(
+                    &s.kind,
+                    &steps.function.function,
+                    fill.untakeable.as_deref(),
+                    evidence,
+                ));
             }
             _ => {}
+        }
+        if let Some(m) = fill.measure.as_ref().and_then(crate::words::measure) {
+            card.notes.push(format!("measured: {m}"));
         }
         for l in &fill.locked {
             card.notes
@@ -874,14 +899,6 @@ impl FunctionView {
         // A step the tool cannot finish says so and offers ways on (board NoMeasurement).
         if s.state == StepState::Waiting {
             card.tone = Tone::Blocked;
-            card.reason = format!(
-                "Only a measurement is missing, and it can still come: {}.",
-                s.open
-                    .iter()
-                    .map(|o| crate::words::plain(&o.methods))
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            );
             card.ways.push((
                 "Park it".into(),
                 None,
@@ -892,15 +909,8 @@ impl FunctionView {
             ));
         } else if no_measurement(s, fill) {
             card.tone = Tone::Blocked;
-            let bounds = fill
-                .arity
-                .as_ref()
-                .map(|a| crate::words::plain(&a.bounds))
-                .unwrap_or_default();
-            card.reason = format!(
-                "The code shows {bounds}. The tool cannot find the rest: nothing it can still \
-                 measure gives it. Waiting will not change that."
-            );
+            card.reason =
+                crate::words::no_measurement(fill.arity.as_ref().and_then(|a| a.floor), s);
             card.proposal = CardProposal::No;
             card.input_title = "settle it yourself: your reading, marked as yours".into();
             card.ways.push((
@@ -1451,7 +1461,11 @@ fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
             (
                 value,
                 model::kind_of(x.origin),
-                crate::words::plain(&x.from.join("; ")),
+                if x.by.is_empty() {
+                    crate::words::plain(&x.from.join("; "))
+                } else {
+                    crate::words::by_list(&x.by)
+                },
                 Edit::TakeSuggestion {
                     function: f.clone(),
                     index,

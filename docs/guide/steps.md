@@ -29,9 +29,13 @@ the status is the result's as it is now, and the check of the change comes with 
 ## The next step
 
 Under the result is the confirmation of the last edit, with **Undo**, and under it **the next
-step**, one card: a question in plain words, the proposal if there is one, why, and who says so
-(**measured**: the tool read it from the code; **FreeBSD**: taken from its page or header; **you**:
-your own reading). Before you accept it, the card shows what the result gets after this answer:
+step**, one card: a question in plain words, the proposal if there is one, why in one or two
+sentences (*FreeBSD declares it this way, and the code hands argument 2 to sceTinyTakesPath as its
+argument 1.*), and who says so and from where (**measured**: the tool read it from the code;
+**FreeBSD**: taken from its page or header, *rename(2), FreeBSD 11*; **you**: your own reading).
+Where nothing is proposed the card says why in its place (*No FreeBSD page names it, and the code
+hands it to no function that does.*), and what the code shows of an argument is under its fields
+(*measured the code uses 8 bytes of it, as a pointer*). Before you accept it, the card shows what the result gets after this answer:
 the lines it takes away and puts in. For the manual page these are lines of the page as it reads,
 before and after, so only what the page shows changes; where the answer would leave no page
 written, the card says so and why.
@@ -62,7 +66,9 @@ there is one, is offered as the fix beside it.
 ![sceTinyTakesMode's argument count: nothing can still measure its upper limit](img/steps-no-measurement.png)
 
 A step never waits on something that cannot arrive. Where the tool cannot finish a step (an
-argument count no caller and no measurement bounds), the card says so and offers ways on: settle it
+argument count no caller and no measurement bounds), the card says so (*The code shows at least 1.
+The tool cannot find the upper limit, because nothing in the store calls this function.*) and
+offers ways on: settle it
 yourself, as your own reading, marked so in the header; measure it on the console later (the run
 command is not offered yet); or park it, which skips it for now.
 

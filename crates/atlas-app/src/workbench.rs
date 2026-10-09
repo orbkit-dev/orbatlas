@@ -702,6 +702,8 @@ pub struct Param {
     pub sourced: BTreeMap<String, Cited>,
     /// What was measured at the position.
     pub measure: String,
+    /// The same, as facts (ATL-55.12).
+    pub measured: atlas_api::Measure,
     pub suggestions: Vec<crate::Suggestion>,
     /// Why no suggestion can be taken into it, where none can: the names entry lacks it and may
     /// not be given it ([`crate::Session::params_missing`], ATL-37).

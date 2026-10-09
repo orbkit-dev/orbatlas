@@ -91,7 +91,7 @@ use std::path::{Path, PathBuf};
 
 use atlas_api::{
     Applied, ArgValues, Atlas, CallAt, CallCard, CarryView, CheckAsk, Checked, Command,
-    ConstantList, ConstantSet, CustomizeForm, CustomizeLocal, Declaration, Edit, EvidenceBlock,
+    ConstantList, ConstantSet, CustomizeForm, CustomizeLocal, Declaration, Edit, EvidenceEntry,
     Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId, FunctionList, HeaderProposal,
     Layout, Layouts, ListQuery, LocalId, ManualPage, PageId, Proposals, Range, Refusal, Revision,
     SourceForm, StepAt, StepList, Steps, Subject, Token, TokenAt, TokenKind, TokenMenu, Versions,
@@ -850,7 +850,7 @@ impl Atlas for Fake {
         self.recording.function_views.declaration(function)
     }
 
-    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         self.at(at)?;
         self.recording.function_views.evidence(step)
     }

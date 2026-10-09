@@ -45,6 +45,7 @@ impl Workbench {
                     sources,
                     unsourced,
                     measure: self.session.param_measure(nid, i),
+                    measured: self.session.param_measured(nid, i),
                     suggestions: self.session.suggestions(nid, i),
                     untakeable: self.session.params_missing(nid, i).err().map(|r| r.0),
                     derived: self

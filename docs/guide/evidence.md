@@ -9,13 +9,18 @@ conclusion without the measurement or the source behind it.
 From top to bottom:
 
 - **Evidence**, *for this step:* the step the card of [Steps](steps.md) shows, then one entry per
-  line of what bears on it, each saying who says so (**measured**, **FreeBSD**, **you**) and what
-  kind of evidence it is, then what; all it rests on is on its hover:
-  - **Findings**: what was measured and how, each with the firmware it was measured on (for
-    example, a call before another in the system modules' callers, or a parameter read before it
-    is written);
-  - **FreeBSD's page**, *a reference, never copied*: the page matched for the function, and
-    whether it agrees with the measurement in shape.
+  fact that bears on it. Each says who says so (**measured**, **FreeBSD**, **you**), the fact in
+  one sentence, arguments counted from 1 (*Argument 2 goes to sceTinyTakesPath as its argument 1.*,
+  *The code shows at least 2 arguments. Nothing shows the most it takes.*), and where it is seen:
+  the module and the address of the instruction, a FreeBSD page and its tree, or the call sites in
+  other modules (the first three named, the rest counted). A place in the function's own code or
+  a FreeBSD page is a link: clicking it scrolls the C to the line that instruction is on and
+  selects it, or opens FreeBSD's page in the evidence's place. What the fact rests on in full (the
+  method, its assumptions) is on the entry's hover. On an argument's step only that argument's
+  facts are shown; a FreeBSD page that agrees with the measurement shows the prototype it
+  declares, and a second page with the same one says *The same names and types.*; the ready step
+  shows how much of what the header rests on is settled, then each part still open with what could
+  settle it. The header's own lines are never repeated here: they are the result's.
 
 - **Facts of its code**: every fact the one line over the C sums up ([The code](code.md)), each
   going to the line it is seen on, or reading the function it names as a call followed is;
@@ -25,4 +30,5 @@ From top to bottom:
   value rests on, or *select a token of the C*.
 
 Selecting another step or another token changes the entries. Only what bears on the step is
-shown; the rest opens with the step it bears on.
+shown; the rest opens with the step it bears on: *Only what bears on this step. Click an entry to
+jump to its line or page.*

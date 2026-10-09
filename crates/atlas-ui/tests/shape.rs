@@ -176,16 +176,15 @@ fn a_conflicting_suggestion_names_the_other() {
 fn a_flow_s_name_is_taken_and_a_refusal_stays_beside_it() {
     let h = step_of(tiny(), passes_second(), "argument 2");
     assert!(!has_button(&h, "Accept path"));
+    // ATL-55.12: said once, in the no-proposal box.
     assert!(has(
         &h,
-        "nothing to take: name the function first: every other choice hangs on its name"
+        "No proposal. Name the function first: every other choice hangs on its name."
     ));
     let mut r = tiny();
     for (at, fill) in &mut r.function_views.fill_ins {
         let Ok(fill) = fill else { continue };
-        if at.function == passes_second()
-            && fill.notes.iter().any(|n| n.contains("nothing to take"))
-        {
+        if at.function == passes_second() && fill.untakeable.is_some() {
             fill.flow = Some("path".into());
         }
     }

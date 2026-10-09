@@ -67,6 +67,12 @@ pub struct Finding {
     /// The version its facts were measured at (ps4-abi decision-29 §7): `[ps4 11.00]`, or with the arm a
     /// gated function's run planted. `None` for a line no measured fact backs.
     pub scope: Option<String>,
+    /// What the line says, as facts a front end words (ATL-55.12), each argument counted from 0.
+    #[serde(skip)]
+    pub facts: Vec<atlas_api::Fact>,
+    /// The module its addresses are of: the measured image's name, where one is.
+    #[serde(skip)]
+    pub module: Option<String>,
 }
 
 impl Finding {
@@ -146,6 +152,121 @@ fn basis(what: String, fact: &Value, parent: Option<&Value>) -> Basis {
         method: get("method"),
         task: get("task"),
     }
+}
+
+/// The facts a line of the function's own facts says (ATL-55.12): read off its record, as
+/// [`of`]'s bases are; `short` is [`Session::function_findings`]' line, read only where it names
+/// what the record holds by its NID alone (a callee, a page).
+fn facts(record: &Value, label: &str, short: &str) -> Vec<atlas_api::Fact> {
+    use atlas_api::{Fact, Registers};
+    let count = |key: &str, of: Registers| {
+        let floor = record[key]["floor"]["value"].as_u64();
+        let ceiling = record[key]["ceiling"]["value"].as_u64();
+        let callers = record[key]["ceiling"]["callers"]
+            .as_array()
+            .map_or(0, Vec::len);
+        vec![Fact::Count {
+            of,
+            floor,
+            ceiling,
+            callers,
+        }]
+    };
+    let by_position = |key: &str, callers: bool| -> Vec<Fact> {
+        record[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let position = c["position"].as_u64()? as usize;
+                Some(if key == "widths" {
+                    Fact::Width {
+                        position,
+                        bits: c["bits"].as_u64()?,
+                    }
+                } else {
+                    Fact::Class {
+                        position,
+                        class: text(&c["class"])?,
+                        callers,
+                    }
+                })
+            })
+            .collect()
+    };
+    // What a line names after an arrow: `errno template → <callee>; failure …`.
+    let after_arrow = || {
+        short
+            .split_once("→ ")
+            .map(|(_, r)| r.split(';').next().unwrap_or(r).trim().to_string())
+            .unwrap_or_default()
+    };
+    match label {
+        "absent" => vec![Fact::Absent],
+        "sdk arm" => vec![Fact::OtherFirmware],
+        "arity" => count("arity", Registers::Integer),
+        "float" => count("float_arity", Registers::Float),
+        "stack" => count("stack_arity", Registers::Stack),
+        "variadic" => vec![Fact::Variadic {
+            verdict: record["variadic"]["value"].as_bool(),
+        }],
+        "classes" => by_position("classes", false),
+        "callers" => by_position("caller_classes", true),
+        "widths" => by_position("widths", false),
+        "returns" => {
+            let mut bits = Vec::new();
+            let mut by_call = false;
+            for r in record["returns"].as_array().into_iter().flatten() {
+                if r["by"] == "call" {
+                    by_call = true;
+                }
+                if let Some(b) = r["bits"].as_u64() {
+                    if !bits.contains(&b) {
+                        bits.push(b);
+                    }
+                }
+            }
+            vec![Fact::Returns { bits, by_call }]
+        }
+        "wrapper" if short.starts_with("thin wrapper") => vec![Fact::Wrapper {
+            syscall: record["wrapper"]["syscall"].as_u64().unwrap_or(0),
+            name: short
+                .rsplit_once(" (")
+                .map(|(_, n)| n.trim_end_matches(')').to_string()),
+        }],
+        "wrapper" if short.starts_with("errno template") => vec![Fact::ErrnoWrapper {
+            callee: after_arrow(),
+        }],
+        "wrapper" => vec![Fact::Forwarder {
+            callee: after_arrow(),
+        }],
+        "F" if short.starts_with("copies ") => vec![Fact::Copies {
+            page: short
+                .rsplit_once('(')
+                .map(|(_, p)| p.split(')').next().unwrap_or(p).to_string())
+                .unwrap_or_else(|| short.trim_start_matches("copies ").to_string()),
+        }],
+        "F" => vec![Fact::CannotCopy],
+        "unknown" => vec![Fact::Unsettled {
+            what: record["not_established"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| k.clone())
+                .collect(),
+        }],
+        "pending" => vec![Fact::Pending],
+        _ => Vec::new(),
+    }
+}
+
+/// The module the shown measurement is of: its image's name.
+fn module(session: &Session) -> Option<String> {
+    session
+        .shown_measured()
+        .ok()
+        .and_then(|m| m["image"]["name"].as_str())
+        .map(str::to_string)
 }
 
 fn hex(v: &Value) -> Option<u64> {
@@ -283,6 +404,8 @@ pub fn of(session: &Session, nid: &str) -> Vec<Finding> {
         };
         out.push(Finding {
             label: label.to_string(),
+            facts: facts(record, label, &short),
+            module: module(session),
             text: short,
             basis,
             at,
@@ -404,6 +527,18 @@ fn globals(session: &Session, nid: &str) -> Vec<Finding> {
             };
             Finding {
                 label: GLOBAL.to_string(),
+                facts: vec![atlas_api::Fact::Global {
+                    start,
+                    end,
+                    accesses: accesses.len(),
+                    others: others.clone(),
+                    candidate: candidate.is_some(),
+                    laid: laid
+                        .as_ref()
+                        .and_then(|l| l.global_at(start))
+                        .map(|s| s.name.clone()),
+                }],
+                module: module(session),
                 text: format!(
                     "[{start:#x}, {end:#x}) {} · {} access(es) · {whose}{structure}",
                     if candidate.is_some() {
@@ -463,6 +598,14 @@ fn usage(session: &Session, nid: &str) -> Vec<Finding> {
                 );
                 out.push(Finding {
                     label: side.to_string(),
+                    facts: vec![atlas_api::Fact::Around {
+                        other: function_name(session, &other),
+                        before: side == "before",
+                        count,
+                        sites,
+                        corpus: corpus.clone(),
+                    }],
+                    module: module(session),
                     text: format!(
                         "{} ×{count}/{sites} · {shown} · e.g. {sample}",
                         function_name(session, &other)
@@ -502,6 +645,11 @@ fn runs(session: &Session, nid: &str) -> Vec<Finding> {
         if call.lines.is_empty() {
             out.push(Finding {
                 label: RUN.into(),
+                facts: vec![atlas_api::Fact::Run {
+                    run: call.run.clone(),
+                    printed: String::new(),
+                }],
+                module: None,
                 text: format!("{head}: the log has no line with this tag"),
                 basis: vec![fact(format!("{}: no line", call.log))],
                 at: Vec::new(),
@@ -514,6 +662,11 @@ fn runs(session: &Session, nid: &str) -> Vec<Finding> {
         for (n, data) in &call.lines {
             out.push(Finding {
                 label: RUN.into(),
+                facts: vec![atlas_api::Fact::Run {
+                    run: call.run.clone(),
+                    printed: data.clone(),
+                }],
+                module: None,
                 text: format!("{head}: {data}"),
                 basis: vec![fact(format!("{}:{n}  {data}", call.log))],
                 at: Vec::new(),
@@ -533,25 +686,41 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
         return Vec::new();
     };
     let record = &measured["functions"][nid];
-    // address → (kind, texts, bases)
-    let mut lines: std::collections::BTreeMap<(u64, u8), (Vec<String>, Vec<Basis>)> =
-        Default::default();
-    let mut add = |at: u64, kind: u8, shown: String, b: Basis| {
+    // address → (kind, texts, bases, facts)
+    type Slot = (Vec<String>, Vec<Basis>, Vec<atlas_api::Fact>);
+    let mut lines: std::collections::BTreeMap<(u64, u8), Slot> = Default::default();
+    let mut add = |at: u64, kind: u8, shown: String, b: Basis, fact: Option<atlas_api::Fact>| {
         let slot = lines.entry((at, kind)).or_default();
         if !slot.0.contains(&shown) {
             slot.0.push(shown);
             slot.1.push(b);
+            slot.2.extend(fact);
+        }
+    };
+    let use_kind = |how: &str| {
+        use atlas_api::UseKind;
+        match how {
+            "read through" => UseKind::ReadThrough,
+            "written through" => UseKind::WrittenThrough,
+            "moved to a call" => UseKind::MovedToCall,
+            "reached a syscall" => UseKind::ReachedSyscall,
+            "read before written" => UseKind::ReadBeforeWritten,
+            "read as an operand" => UseKind::ReadAsOperand,
+            other => UseKind::Other(other.to_string()),
         }
     };
     let uses = &record["uses"];
     for s in uses["sites"].as_array().into_iter().flatten() {
         if let Some(at) = hex(&s["at"]) {
-            let shown = format!(
-                "{} {}",
-                text(&s["register"]).unwrap_or_default(),
-                text(&s["how"]).unwrap_or_default()
-            );
-            add(at, 0, shown.clone(), basis(shown, s, Some(uses)));
+            let how = text(&s["how"]).unwrap_or_default();
+            let register = text(&s["register"]).unwrap_or_default();
+            let shown = format!("{register} {how}");
+            let fact = s["position"].as_u64().map(|p| atlas_api::Fact::Use {
+                position: p as usize,
+                float: register.starts_with("xmm"),
+                how: use_kind(&how),
+            });
+            add(at, 0, shown.clone(), basis(shown, s, Some(uses)), fact);
         }
     }
     use atlas_decomp::listing::INT_REGS;
@@ -560,9 +729,9 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
         if layout["from"]["function_nid"] != nid {
             continue;
         }
-        let Some(register) = layout["from"]["arg"]
+        let Some((position, register)) = layout["from"]["arg"]
             .as_u64()
-            .and_then(|a| INT_REGS.get(a as usize))
+            .and_then(|a| Some((a as usize, INT_REGS.get(a as usize)?)))
         else {
             continue;
         };
@@ -573,13 +742,18 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
                 } else {
                     "read through"
                 };
+                let fact = atlas_api::Fact::Use {
+                    position,
+                    float: false,
+                    how: use_kind(how),
+                };
                 let shown = format!("{register} {how}");
                 let what = format!(
                     "{shown} at +{:#x}, {} byte(s)",
                     a["offset"].as_u64().unwrap_or(0),
                     a["width"].as_u64().unwrap_or(0)
                 );
-                add(at, 0, shown, basis(what, a, Some(layout)));
+                add(at, 0, shown, basis(what, a, Some(layout)), Some(fact));
             }
         }
     }
@@ -622,16 +796,28 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
                 .unwrap_or_else(|| "an address".into()),
         };
         let unmoved = if e["moved"] == true { "" } else { " (unmoved)" };
+        let fact = match (e["position"].as_u64(), e["callee_position"].as_u64()) {
+            (Some(position), Some(callee_position)) => Some(atlas_api::Fact::Flow {
+                position: position as usize,
+                callee: callee.clone(),
+                callee_position: callee_position as usize,
+                moved: e["moved"] == true,
+            }),
+            _ => None,
+        };
         let shown = format!(
             "#{} → {callee}#{}{unmoved}",
             text(&e["position"]).unwrap_or_default(),
             text(&e["callee_position"]).unwrap_or_default()
         );
-        add(at, 1, shown.clone(), basis(shown, e, Some(flows)));
+        add(at, 1, shown.clone(), basis(shown, e, Some(flows)), fact);
     }
+    let module = module(session);
     lines
         .into_iter()
-        .map(|((at, kind), (texts, basis))| Finding {
+        .map(|((at, kind), (texts, basis, facts))| Finding {
+            facts,
+            module: module.clone(),
             label: if kind == 0 { "use" } else { "flow" }.into(),
             text: format!("{at:#x} {}", texts.join(" · ")),
             basis,

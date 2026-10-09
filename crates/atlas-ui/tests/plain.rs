@@ -20,7 +20,7 @@ use egui::accesskit::Role;
 use egui::Key;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::plain::{offenders, retired, Material};
+use support::plain::{offenders, raw, raw_offenders, retired, Material};
 
 type H = Harness<'static, AtlasUi>;
 
@@ -355,6 +355,7 @@ fn the_matcher_finds_each_retired_word_and_only_it() {
         ("Name it…", vec!["Name it"]),
         ("the listing", vec!["the listing"]),
         ("Bind to set…", vec!["Bind"]),
+        ("3 untouched", vec!["untouched"]),
     ] {
         assert_eq!(retired(text), words, "{text:?}");
     }
@@ -367,6 +368,8 @@ fn the_matcher_finds_each_retired_word_and_only_it() {
         "the floors of a house",
         "ceilinged",
         "argue 0",
+        // Board Main's own words: an argument handed on as it is.
+        "Argument 2 goes to rename untouched.",
     ] {
         assert_eq!(retired(text), Vec::<&str>::new(), "{text:?}");
     }
@@ -439,4 +442,102 @@ fn a_documentation_step_s_result_draws_the_rendered_page() {
         .find(|l| !retired(l).is_empty())
         .expect("a page line saying an id");
     assert!(m.holds(&shown), "{shown}");
+}
+
+/// ATL-55.12: the step card and the evidence of every step of every function tiny records (each
+/// step shown, its evidence beside it) say what was measured in sentences: no key of measured/
+/// or names/, no argument counted from 0, no firmware tag. Every other text drawn with them is
+/// scanned too, the material left out.
+fn raw_walk(r: &Recording) -> Found {
+    let m = material();
+    let mut found = Found::default();
+    for f in functions(r) {
+        let name = &f.function;
+        let mut h = window(r, vec![Tab::Steps], Some(f.clone()));
+        h.state_mut().show_tab(Tab::Evidence);
+        h.state_mut().show_tab(Tab::Steps);
+        h.run_steps(4);
+        for step in buttons(&h, "step ") {
+            if !press(&mut h, &step) {
+                continue;
+            }
+            for o in raw_offenders(&h, &m) {
+                found
+                    .0
+                    .entry(o)
+                    .or_insert_with(|| format!("{name}, {step}"));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn the_card_and_the_evidence_say_no_raw_terms() {
+    let found = raw_walk(Fake::tiny().recording());
+    assert!(
+        found.0.is_empty(),
+        "raw terms in the card or the evidence:\n{}",
+        found.report()
+    );
+}
+
+/// The control: a use the front end has no word for, worded with a key, a 0-based argument and a
+/// firmware tag, planted in one step's evidence, is found where the evidence draws it.
+#[test]
+fn control_a_raw_term_planted_in_the_evidence_is_found() {
+    let mut r = Fake::tiny().recording().clone();
+    let planted = "float_ceiling #0 [ps4 11.00]";
+    let (at, entries) = r
+        .function_views
+        .evidence
+        .iter_mut()
+        .find_map(|(at, e)| {
+            e.as_mut()
+                .ok()
+                .filter(|e| !e.is_empty())
+                .map(|e| (at.clone(), e))
+        })
+        .expect("a step with evidence");
+    entries[0].fact = atlas_api::Fact::Use {
+        position: 0,
+        float: false,
+        how: atlas_api::UseKind::Other(planted.into()),
+    };
+    let m = material();
+    let mut h = window(&r, vec![Tab::Evidence], Some(at.function.clone()));
+    h.state_mut().sel.step = Some(at.step);
+    h.run_steps(6);
+    let found = raw_offenders(&h, &m);
+    assert!(
+        found
+            .iter()
+            .any(|o| o.contains("float_ceiling") && o.contains("#N")),
+        "the planted term is not found: {found:?}"
+    );
+}
+
+/// The matcher: a key, a 0-based argument and a firmware tag are found; a C type, a function's
+/// label, a path and a sentence are not.
+#[test]
+fn the_raw_matcher_finds_keys_counts_from_zero_and_tags() {
+    for (text, words) in [
+        ("float_ceiling 0", vec!["float_ceiling"]),
+        ("classes #0 int", vec!["#N"]),
+        ("no (prologue) [ps4 11.00]", vec!["[ps4…]"]),
+        ("see_also", vec!["see_also"]),
+    ] {
+        assert_eq!(raw(text), words, "{text:?}");
+    }
+    for text in [
+        "uint32_t len",
+        "size_t n",
+        "libSceTiny.sprx fn_6e0",
+        "int32_t",
+        "The code uses 8 bytes of argument 2.",
+        "#ifdef __cplusplus",
+        "param_2",
+    ] {
+        assert_eq!(raw(text), Vec::<String>::new(), "{text:?}");
+    }
 }

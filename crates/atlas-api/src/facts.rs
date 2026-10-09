@@ -1,0 +1,379 @@
+//! ATL-55.12: what the step card and the evidence say, as facts. atlas-api carries what a step's
+//! reason, an evidence entry, a finding and a way to settle a step are made of (a kind, an
+//! argument's position counted from 0, who says so, where it is seen, the values), and the front
+//! end words them (docs/ui/redesign.md 11.10: atlas-api carries ids, atlas-ui words them). The
+//! backend's own wording of each stays beside it as `precise`, for a hover, never drawn as the
+//! sentence.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CarrySection, Origin, PageId};
+
+/// What a progress element is about: the parts a function's declaration is made of, each a thing
+/// a measurement or a person settles.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "element", rename_all = "snake_case")]
+pub enum Element {
+    /// The function's name, which must hash to its NID.
+    Name,
+    /// Whether the library's measurement has the function at all.
+    Measurement,
+    /// The most integer arguments it can take: what its callers prove.
+    MostArguments,
+    /// The exact count of its integer arguments.
+    ExactCount,
+    /// The most arguments it takes in floating-point registers.
+    MostFloat,
+    /// The most arguments it takes on the stack.
+    MostStack,
+    /// Whether it takes a variable list of arguments.
+    Variadic,
+    /// How wide its return value is.
+    ReturnWidth,
+    ReturnType,
+    /// The declaration the header writes, exact: it follows from the rest.
+    Declaration,
+    /// A part of argument `position` (counted from 0).
+    Argument {
+        position: usize,
+        part: ArgPart,
+    },
+    /// A part of the structure an argument points to (`argument`, counted from 0), or the return's
+    /// (`None`).
+    Structure {
+        argument: Option<usize>,
+        part: StructurePart,
+    },
+    /// An element this front end has no word for, as the backend says it.
+    Other {
+        what: String,
+    },
+}
+
+/// A part of an argument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArgPart {
+    /// What kind of value it is: a whole number, a pointer.
+    Class,
+    /// How many bytes of it the code uses.
+    Width,
+    /// Whether a family of names names every value callers pass it.
+    Values,
+    Name,
+    Type,
+}
+
+/// A part of a structure an argument points to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "part", rename_all = "snake_case")]
+pub enum StructurePart {
+    Size,
+    /// Its size as a console run measures it.
+    ConsoleSize,
+    /// The name of the field at `offset` bytes.
+    Field {
+        offset: u64,
+    },
+}
+
+/// What could still settle an open element.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "way", rename_all = "snake_case")]
+pub enum Way {
+    /// A console run that fills an output buffer twice and reads what the call wrote.
+    ConsoleTwoFills,
+    /// A console run that finds how far the call reads its input.
+    ConsoleReadExtent,
+    /// Nothing calls it: a new set of programs that does, or a console run.
+    NewCallers,
+    /// A FreeBSD page that agrees with the measurement proposes it: the page and the line.
+    Page { page: String, line: Option<u64> },
+    /// A person's choice, with a source.
+    You,
+    /// Nothing known could settle it (why is the backend's, precise).
+    NoneKnown,
+    /// Nothing measured it, but a source of kind `kind` (a pick's kind) backs a person's choice.
+    Sourced { kind: String },
+    /// Context: the argument reaches a callee after arithmetic.
+    Derived,
+    /// Context: the argument is stored into the structure an ioctl call passes.
+    IoctlField,
+    /// Nothing of its own: it follows once these are settled.
+    Follows { elements: Vec<Element> },
+}
+
+/// Why a step stands where it does.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum Reason {
+    /// Nothing of it is open.
+    #[default]
+    Settled,
+    /// A person's part is open: the step's `open` says which.
+    Yours,
+    /// Only a measurement is missing, and it can still come: the step's `open` says what gives it.
+    Waiting,
+    /// Nothing known can settle what is open; a person's choice can.
+    NothingKnown,
+    /// What is open stands as a person's sourced choice, which no measurement checks.
+    SourcedChoice,
+    /// The function has no entry yet: every other choice hangs on its name.
+    NoEntry,
+    /// Written, and no source backs these parts (`name`, `type`, `doc`, `returns`, `returns_doc`,
+    /// `errors`): a save refuses it.
+    Unsourced {
+        parts: Vec<String>,
+    },
+    /// A section of FreeBSD's page is pulled onto the function's page.
+    Pulled {
+        section: CarrySection,
+        page: Option<String>,
+    },
+    Written,
+    NotWritten,
+    /// Marked ready; `open` is what progress still counts open.
+    Ready {
+        open: Vec<Element>,
+    },
+    /// Not marked ready: what is still open, and whether nothing but a person's choice is left.
+    NotReady {
+        open: Vec<Element>,
+        exhausted: bool,
+    },
+    /// libc declares it: FreeBSD's `page` agrees with every fact measured.
+    LibcAgrees {
+        page: String,
+    },
+    /// libc declares it, and FreeBSD's `page` disagrees with the measurement: nothing declares it
+    /// here.
+    LibcDisagrees {
+        page: String,
+    },
+    /// libc declares it, and no pinned page gives its declaration.
+    Libc,
+    /// A structure's or a range's step, which its own `why` says.
+    Other,
+}
+
+/// Who proposes a value, and from what.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum By {
+    /// A FreeBSD page (`rename(2)`, or a file and its line) of a pinned tree (`FreeBSD 11`).
+    Page {
+        page: String,
+        tree: String,
+    },
+    /// The code hands the argument on through `callees`, the last of which names its own argument;
+    /// `named` is where that name comes from (`names`, a page), where it is said.
+    Flow {
+        callees: Vec<String>,
+        named: Option<String>,
+    },
+    /// A string of Sony's image.
+    SonyString {
+        text: String,
+    },
+    /// What a console run printed.
+    Run {
+        run: String,
+    },
+    /// A caller's call site, or a line of the code a person read.
+    CallSite {
+        image: String,
+        at: String,
+    },
+    Reading {
+        image: String,
+        at: String,
+    },
+    /// A measurement's fact.
+    Measured,
+    /// A name a list of known names gives (at `firmware`, where it says), which hashes to the NID.
+    KnownName {
+        firmware: Option<String>,
+    },
+    /// It shares a structure, a family of names or a caller with the function.
+    Shares,
+    /// The person's judgement.
+    Judgement,
+}
+
+/// Where an evidence entry is seen: what clicking it goes to.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "at", rename_all = "snake_case")]
+pub enum Where {
+    /// An instruction of the function itself, in its module.
+    Code { module: String, address: u64 },
+    /// A site in another function (`function`, its label), of `module`.
+    Site {
+        module: String,
+        function: String,
+        address: u64,
+    },
+    /// A FreeBSD page, of a pinned tree (`FreeBSD 11`), at a line where one is known.
+    Page {
+        page: PageId,
+        tree: String,
+        line: Option<u64>,
+    },
+    /// A console run's log.
+    Run { run: String },
+}
+
+/// Which arguments a count is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Registers {
+    Integer,
+    Float,
+    Stack,
+}
+
+/// How an instruction uses an argument.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UseKind {
+    ReadThrough,
+    WrittenThrough,
+    MovedToCall,
+    ReachedSyscall,
+    ReadBeforeWritten,
+    ReadAsOperand,
+    /// A use this front end has no word for, as measured/ says it.
+    Other(String),
+}
+
+/// One fact, as the evidence and the step card word it. Arguments are counted from 0.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "fact", rename_all = "snake_case")]
+pub enum Fact {
+    /// How many arguments of a kind the code shows at least (`floor`), and its callers at most
+    /// (`ceiling`, from `callers` callers).
+    Count {
+        of: Registers,
+        floor: Option<u64>,
+        ceiling: Option<u64>,
+        callers: usize,
+    },
+    /// Whether it takes a variable list of arguments, where the prologue said.
+    Variadic { verdict: Option<bool> },
+    /// What its return register was last written by: an instruction, of these widths in bits, or a
+    /// call it makes.
+    Returns { bits: Vec<u64>, by_call: bool },
+    /// A thin wrapper over system call `syscall` (FreeBSD's `name`, where known).
+    Wrapper { syscall: u64, name: Option<String> },
+    /// On failure it returns 0x80020000 | errno, through `callee`.
+    ErrnoWrapper { callee: String },
+    /// It hands the call on to `callee`.
+    Forwarder { callee: String },
+    /// FreeBSD's whole prototype would be copied from `page`.
+    Copies { page: String },
+    /// FreeBSD's prototype cannot be copied whole (why is precise).
+    CannotCopy,
+    /// What the measurement left unsettled, by measured/'s keys.
+    Unsettled { what: Vec<String> },
+    /// It is not exported at the firmware looked at.
+    Absent,
+    /// Another firmware's facts of it.
+    OtherFirmware,
+    /// The header declares it with an empty list until the argument count is exact.
+    Pending,
+    /// Argument `position` is used as `class` (`int`, `pointer`, …): in the code, or by its
+    /// callers.
+    Class {
+        position: usize,
+        class: String,
+        callers: bool,
+    },
+    /// The code uses `bits` of argument `position`.
+    Width { position: usize, bits: u64 },
+    /// An instruction uses argument `position` (a floating-point one where `float`).
+    Use {
+        position: usize,
+        float: bool,
+        how: UseKind,
+    },
+    /// Argument `position` arrives at `callee`'s argument `callee_position`: moved there by the
+    /// code, or left where it was.
+    Flow {
+        position: usize,
+        callee: String,
+        callee_position: usize,
+        moved: bool,
+    },
+    /// It reads or writes module state at `[start, end)`, `accesses` times, as do `others`;
+    /// `laid` is the structure a person laid there.
+    Global {
+        start: u64,
+        end: u64,
+        accesses: usize,
+        others: Vec<String>,
+        candidate: bool,
+        laid: Option<String>,
+    },
+    /// Its callers call `other` before (or after) it, at `count` of `sites` sites in `corpus`.
+    Around {
+        other: String,
+        before: bool,
+        count: u64,
+        sites: u64,
+        corpus: String,
+    },
+    /// A console run printed `printed` (what the console wrote, quoted).
+    Run { run: String, printed: String },
+    /// It is called from `count` sites, in these sets of programs (`system`, a corpus).
+    CallSites { count: usize, corpora: Vec<String> },
+    /// A FreeBSD page has its shape (argument count, kinds, variable list): `prototype` as it
+    /// declares it, where read.
+    PageAgrees {
+        page: String,
+        prototype: Option<String>,
+    },
+    /// No FreeBSD page has its shape.
+    NoPage,
+    /// The pages proposed for SEE ALSO.
+    SeeAlso { pages: Vec<String> },
+    /// A name proposed for an argument, `rank` 1 best, with its type and who proposes it.
+    Suggestion {
+        rank: u32,
+        name: String,
+        ty: Option<String>,
+        by: Vec<By>,
+    },
+    /// How much of what the header rests on is settled.
+    Progress {
+        established: usize,
+        applicable: usize,
+    },
+    /// An element still open, and what could settle it.
+    Open { element: Element, ways: Vec<Way> },
+    /// What bears on the step could not be read (why is precise).
+    Unread,
+}
+
+/// One entry of a step's evidence (board `Main`): who says so, the fact, where it is seen, and
+/// the precise wording on hover.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceEntry {
+    pub fact: Fact,
+    /// `None` where it is no source's (a refusal, the checklist).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    /// Where it is seen, first first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at: Vec<Where>,
+    /// What it rests on in full (the backend's words: method, assumptions), for a hover.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub precise: String,
+}
+
+/// What was measured of an argument, as a step's form shows it beside its fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Measure {
+    /// How many bits of it the code uses, where measured.
+    pub bits: Option<u64>,
+    /// What it is used as (`int`, `pointer`), where measured.
+    pub class: Option<String>,
+}

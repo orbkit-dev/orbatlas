@@ -124,7 +124,7 @@ fn size_step(
         Some(b) => format!("{b} B (measured)"),
         None => "no extent measured".into(),
     };
-    let (state, _, why, _) = from_elements(
+    let (state, _, why, _, _) = from_elements(
         &open,
         false,
         false,

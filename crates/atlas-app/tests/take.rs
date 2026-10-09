@@ -126,13 +126,15 @@ fn a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo() {
         fill.suggestions.is_empty() && fill.flow.is_none(),
         "{fill:?}"
     );
+    // ATL-55.12: why, once, for the card's no-proposal box, not a note beside it.
     assert!(
-        fill.notes
-            .iter()
-            .any(|n| n.starts_with("nothing to take: name the function first")),
+        fill.untakeable
+            .as_deref()
+            .is_some_and(|w| w.starts_with("name the function first")),
         "{:?}",
-        fill.notes
+        fill.untakeable
     );
+    assert!(fill.notes.is_empty(), "{:?}", fill.notes);
     // Control: a function ps4libdoc does not know has no proposal anywhere.
     let unknown = app
         .functions()

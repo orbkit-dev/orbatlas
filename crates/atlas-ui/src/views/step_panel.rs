@@ -72,6 +72,7 @@ impl StepPanel {
                 text: s.text.clone(),
                 state: s.state,
                 why: String::new(),
+                reason: Default::default(),
                 kind: String::new(),
                 position: None,
                 form: false,

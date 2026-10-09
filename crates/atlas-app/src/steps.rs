@@ -136,6 +136,9 @@ pub struct Open {
     /// Whether what could still establish it is a console run (ATL-55.6: the queue's tag).
     #[serde(skip)]
     pub console: bool,
+    /// What is open, and what could settle it, as facts a front end words (ATL-55.12).
+    pub element: atlas_api::Element,
+    pub ways: Vec<atlas_api::Way>,
 }
 
 /// One step.
@@ -153,8 +156,10 @@ pub struct Step {
     /// What it holds now, or what it asks for, in a few words.
     pub text: String,
     pub state: State,
-    /// Why it stands where it does.
+    /// Why it stands where it does: the precise wording.
     pub why: String,
+    /// Why it stands where it does, as a fact a front end words (ATL-55.12).
+    pub reason: atlas_api::Reason,
     /// What it still misses, each with what would settle it.
     pub open: Vec<Open>,
     /// What progress leaves out of it as not applicable, and why.
@@ -187,6 +192,8 @@ pub struct Take {
     pub value: String,
     pub from: Vec<String>,
     pub taking: Taking,
+    /// Who proposes it, as facts (ATL-55.12): what `from` says.
+    pub by: Vec<atlas_api::By>,
     /// The kind of source its best origin is (`measurement`, `freebsd`, `argument-flow`, …): who
     /// proposes it (ATL-55.4).
     pub kind: String,
@@ -278,6 +285,8 @@ pub fn bears_on(f: &Finding) -> Vec<Kind> {
 pub fn unreached_sections(bears: impl Fn(&Finding) -> Vec<Kind>) -> Vec<Section> {
     let line = |label: &str| Finding {
         label: label.to_string(),
+        facts: Vec::new(),
+        module: None,
         text: String::new(),
         basis: Vec::new(),
         at: Vec::new(),
@@ -350,6 +359,8 @@ fn other_evidence(kind: Kind, position: Option<usize>) -> Vec<Evidence> {
 
 fn open_of(e: &Element) -> Open {
     Open {
+        element: element_of(&e.what),
+        ways: e.methods.iter().map(way_of).collect(),
         what: e.what.clone(),
         person: e.person,
         methods: e.methods_text(),
@@ -368,6 +379,90 @@ fn open_of(e: &Element) -> Open {
                 Method::ConsoleTwoFills | Method::ConsoleReadExtent | Method::CorpusOrConsole
             )
         }),
+    }
+}
+
+/// A progress element's `what` as a fact (ATL-55.12): the strings [`step_of`] reads too, each to
+/// its element; a layout's (`<library>:<nid>:arg<n>: size`) by its argument and part.
+pub fn element_of(what: &str) -> atlas_api::Element {
+    use atlas_api::{ArgPart, Element, StructurePart};
+    if let Some(rest) = what.strip_prefix("arg ") {
+        if let Some((n, part)) = rest.split_once(' ') {
+            if let Ok(position) = n.parse() {
+                let part = match part {
+                    "class" => Some(ArgPart::Class),
+                    "width" => Some(ArgPart::Width),
+                    "values" => Some(ArgPart::Values),
+                    "name" => Some(ArgPart::Name),
+                    "type" => Some(ArgPart::Type),
+                    _ => None,
+                };
+                if let Some(part) = part {
+                    return Element::Argument { position, part };
+                }
+            }
+        }
+    }
+    if let Some((key, part)) = what.split_once(": ") {
+        if key.matches(':').count() == 2 {
+            let argument = key
+                .rsplit(':')
+                .next()
+                .and_then(|a| a.strip_prefix("arg"))
+                .and_then(|n| n.parse().ok());
+            let part = match part {
+                "size" => Some(StructurePart::Size),
+                "console size" => Some(StructurePart::ConsoleSize),
+                p => p
+                    .strip_prefix("field name at +0x")
+                    .and_then(|o| u64::from_str_radix(o, 16).ok())
+                    .map(|offset| StructurePart::Field { offset }),
+            };
+            if let Some(part) = part {
+                return Element::Structure { argument, part };
+            }
+        }
+    }
+    match what {
+        "name" => Element::Name,
+        "measurement" => Element::Measurement,
+        "integer ceiling" => Element::MostArguments,
+        "exact integer arity" => Element::ExactCount,
+        "float ceiling" => Element::MostFloat,
+        "stack ceiling" => Element::MostStack,
+        "variadic verdict" => Element::Variadic,
+        "return width" => Element::ReturnWidth,
+        "return type" => Element::ReturnType,
+        "exact declaration" => Element::Declaration,
+        other => Element::Other {
+            what: other.to_string(),
+        },
+    }
+}
+
+/// A progress method as a fact (ATL-55.12).
+pub fn way_of(m: &atlas_generate::progress::Method) -> atlas_api::Way {
+    use atlas_api::Way;
+    use atlas_generate::progress::Method;
+    match m {
+        Method::ConsoleTwoFills => Way::ConsoleTwoFills,
+        Method::ConsoleReadExtent => Way::ConsoleReadExtent,
+        Method::CorpusOrConsole => Way::NewCallers,
+        Method::FreeBsdPage(at) => {
+            let (page, line) = match at.rsplit_once(':') {
+                Some((p, l)) if l.parse::<u64>().is_ok() => (p.to_string(), l.parse().ok()),
+                _ => (at.clone(), None),
+            };
+            Way::Page { page, line }
+        }
+        Method::Person(_) => Way::You,
+        Method::NoneKnown(_) => Way::NoneKnown,
+        Method::Sourced(kind) => Way::Sourced { kind: kind.clone() },
+        Method::Derived(_) => Way::Derived,
+        Method::IoctlField(_) => Way::IoctlField,
+        Method::Follows(what) => Way::Follows {
+            elements: what.split(", ").map(element_of).collect(),
+        },
     }
 }
 
@@ -589,7 +684,7 @@ impl FunctionSteps<'_> {
             .map(|e| open_of(e))
             .collect();
         let has_person = elements.iter().any(|e| e.person);
-        let (state, text, why, form) = self.state(kind, position, &open, has_person);
+        let (state, text, why, form, reason) = self.state(kind, position, &open, has_person);
         let label = match (kind, position) {
             (Kind::Param, Some(p)) => format!("arg {p}"),
             (Kind::SeeAlso, _) => "see also".to_string(),
@@ -607,6 +702,7 @@ impl FunctionSteps<'_> {
             text,
             state,
             why,
+            reason,
             open,
             notes,
             form,
@@ -645,6 +741,9 @@ impl FunctionSteps<'_> {
                         k.file, self.nid
                     )],
                     taking: Taking::Name,
+                    by: vec![atlas_api::By::KnownName {
+                        firmware: k.firmware.clone(),
+                    }],
                     // The hash is the proof: what the code exports checks it.
                     kind: "measurement".into(),
                 })
@@ -671,6 +770,11 @@ impl FunctionSteps<'_> {
                         .first()
                         .map_or_else(|| "measurement".to_string(), |b| b.cited.kind.clone()),
                     from: best.backing.iter().map(|b| b.cited.label.clone()).collect(),
+                    by: best
+                        .backing
+                        .iter()
+                        .map(|b| crate::cite::by(&b.source, self.session.freebsd_trees()))
+                        .collect(),
                     value: best.name,
                     taking: Taking::Suggestion {
                         position: p,
@@ -683,13 +787,7 @@ impl FunctionSteps<'_> {
     }
 
     /// The step's state, its text, why, and whether it takes a form.
-    fn state(
-        &self,
-        kind: Kind,
-        position: Option<usize>,
-        open: &[Open],
-        has_person: bool,
-    ) -> (State, String, String, bool) {
+    fn state(&self, kind: Kind, position: Option<usize>, open: &[Open], has_person: bool) -> Stood {
         let person_open = open.iter().any(|o| o.person);
         match kind {
             Kind::Name => {
@@ -709,6 +807,7 @@ impl FunctionSteps<'_> {
                          names/ (it must hash to the NID)"
                             .to_string(),
                         true,
+                        atlas_api::Reason::NoEntry,
                     )
                 } else {
                     from_elements(
@@ -801,10 +900,15 @@ impl FunctionSteps<'_> {
     }
 }
 
+/// Where a step stands: its state, its text, why (the precise wording), whether a person fills it
+/// in, and why as a fact (ATL-55.12).
+type Stood = (State, String, String, bool, atlas_api::Reason);
+
 /// The Ready step of a function: linked by libc, marked ready, or what is still open.
-fn ready_state(entry: &Entry, linked: bool) -> (State, String, String, bool) {
+fn ready_state(entry: &Entry, linked: bool) -> Stood {
     let progress = &entry.row.progress;
     let missing: Vec<&str> = progress.missing().map(|e| e.what.as_str()).collect();
+    let open: Vec<atlas_api::Element> = missing.iter().map(|w| element_of(w)).collect();
     let still = if missing.is_empty() {
         "nothing progress counts is open".to_string()
     } else {
@@ -816,9 +920,16 @@ fn ready_state(entry: &Entry, linked: bool) -> (State, String, String, bool) {
             "linked by libc".to_string(),
             atlas_generate::progress::next_text(entry),
             false,
+            atlas_api::Reason::Libc,
         )
     } else if entry.row.ready {
-        (State::Done, "marked ready".to_string(), still, true)
+        (
+            State::Done,
+            "marked ready".to_string(),
+            still,
+            true,
+            atlas_api::Reason::Ready { open },
+        )
     } else {
         let exhausted = if progress.exhausted() {
             " · exhausted: nothing but a person's choice is left"
@@ -830,6 +941,10 @@ fn ready_state(entry: &Entry, linked: bool) -> (State, String, String, bool) {
             "when the rest is done".to_string(),
             format!("{still}{exhausted}"),
             true,
+            atlas_api::Reason::NotReady {
+                open,
+                exhausted: progress.exhausted(),
+            },
         )
     }
 }
@@ -872,6 +987,9 @@ fn mark_unsourced(
             .collect();
         if !bare.is_empty() && s.state != State::Waiting {
             s.state = State::Unsourced;
+            s.reason = atlas_api::Reason::Unsourced {
+                parts: bare.iter().map(|p| p.to_string()).collect(),
+            };
             s.why = format!(
                 "written, no source: say how you know the {} (decision-18)",
                 bare.join(" and the ")
@@ -945,6 +1063,7 @@ pub fn step(kind: Kind, label: impl Into<String>, text: impl Into<String>, state
         text: text.into(),
         state,
         why: String::new(),
+        reason: atlas_api::Reason::Other,
         open: Vec::new(),
         notes: Vec::new(),
         form: true,
@@ -969,7 +1088,7 @@ fn libc_step(
     full: Full<'_>,
 ) -> Step {
     let declared = session.libc_declaration(nid);
-    let (text, state, why) = match &declared {
+    let (text, state, why, reason) = match &declared {
         Some(atlas_generate::libc_report::LibcDeclared::Agrees(d)) => (
             d.prototype.clone(),
             State::Done,
@@ -978,6 +1097,9 @@ fn libc_step(
                  never in a header here (decision-17)",
                 d.tree, d.page
             ),
+            atlas_api::Reason::LibcAgrees {
+                page: d.page.clone(),
+            },
         ),
         Some(atlas_generate::libc_report::LibcDeclared::Disagrees {
             tree,
@@ -992,15 +1114,18 @@ fn libc_step(
                  libc declares it (decision-17), and nothing here does",
                 wrong.join("; ")
             ),
+            atlas_api::Reason::LibcDisagrees { page: page.clone() },
         ),
         None => (
             "linked by libc".to_string(),
             State::Waiting,
             "libc declares it (decision-17); no pinned page gives its declaration".to_string(),
+            atlas_api::Reason::Libc,
         ),
     };
     let mut s = step(Kind::Libc, "declared by libc", text, state);
     s.why = why;
+    s.reason = reason;
     s.form = false;
     s.elements = progress.elements.iter().map(|e| e.what.clone()).collect();
     s.notes = progress.not_applicable.clone();
@@ -1050,28 +1175,30 @@ fn can(kind: Kind, form: bool) -> &'static str {
 /// done where what is open is a person's sourced choice no measurement can check, and otherwise to
 /// do, with `can`, what a person can do about it (ATL-54): a step waits only on what can come.
 /// `form` where a person fills any of it in.
-fn from_elements(
-    open: &[Open],
-    person_open: bool,
-    form: bool,
-    text: String,
-    can: &str,
-) -> (State, String, String, bool) {
+fn from_elements(open: &[Open], person_open: bool, form: bool, text: String, can: &str) -> Stood {
+    use atlas_api::Reason;
     let why = open
         .iter()
         .map(|o| format!("{} — {}", o.what, o.methods))
         .collect::<Vec<_>>()
         .join("; ");
     if open.is_empty() {
-        (State::Done, text, "established".to_string(), form)
+        (
+            State::Done,
+            text,
+            "established".to_string(),
+            form,
+            Reason::Settled,
+        )
     } else if person_open {
-        (State::Todo, text, why, form)
+        (State::Todo, text, why, form, Reason::Yours)
     } else if open.iter().any(|o| o.available) {
         (
             State::Waiting,
             text,
             format!("waiting on a measurement: {why}"),
             form,
+            Reason::Waiting,
         )
     } else if open.iter().all(|o| o.sourced) {
         // Nothing can come and a person's sourced choice stands: nothing is left to do.
@@ -1080,6 +1207,7 @@ fn from_elements(
             text,
             format!("a person's sourced choice, not measured: {why}"),
             form,
+            Reason::SourcedChoice,
         )
     } else {
         (
@@ -1087,13 +1215,15 @@ fn from_elements(
             text,
             format!("no method known can establish it: {why}. {can}"),
             form,
+            Reason::NothingKnown,
         )
     }
 }
 
 /// Doc, errors or see also, off the names entry: done where it is there, with its source where it
 /// needs one (ps4-abi decision-24, decision-33).
-fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
+fn manual(kind: Kind, entry: Option<&Value>) -> Stood {
+    use atlas_api::{CarrySection, Reason};
     let backed = entry
         .map(|e| names::backed_parts("function", e))
         .unwrap_or_default();
@@ -1118,15 +1248,21 @@ fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
         let page = entry
             .and_then(|e| e["freebsd_page"].as_str())
             .filter(|p| *p != atlas_external::freebsd_carry::NONE)
-            .map_or_else(
-                || "the page matched by measurement".to_string(),
-                str::to_string,
-            );
+            .map(str::to_string);
+        let section = if kind == Kind::Doc {
+            CarrySection::Description
+        } else {
+            CarrySection::Errors
+        };
+        let shown = page
+            .clone()
+            .unwrap_or_else(|| "the page matched by measurement".to_string());
         return (
             State::Done,
-            format!("{s} carried from FreeBSD's {page}"),
+            format!("{s} carried from FreeBSD's {shown}"),
             "carried in names/ (decision-40)".to_string(),
             true,
+            Reason::Pulled { section, page },
         );
     }
     let text = match (kind, value) {
@@ -1152,14 +1288,24 @@ fn manual(kind: Kind, entry: Option<&Value>) -> (State, String, String, bool) {
             text,
             "none written in names/ yet".to_string(),
             true,
+            Reason::NotWritten,
         ),
         (Some(_), Some(p)) if !backed.contains(p) => (
             State::Todo,
             text,
             format!("no source backs the {p} (decision-18)"),
             true,
+            Reason::Unsourced {
+                parts: vec![p.to_string()],
+            },
         ),
-        _ => (State::Done, text, "written in names/".to_string(), true),
+        _ => (
+            State::Done,
+            text,
+            "written in names/".to_string(),
+            true,
+            Reason::Written,
+        ),
     }
 }
 

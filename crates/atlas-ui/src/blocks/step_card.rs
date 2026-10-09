@@ -10,6 +10,9 @@ use egui::{Id, RichText, Ui, WidgetInfo, WidgetType};
 use super::super::atoms::{Button, ButtonKind, DiffLine, Field, FieldAction, KeyHint, Mark, Tag};
 use crate::theme::{SourceKind, Tokens};
 
+/// What a note the tool measured starts with: the card draws it as the measured kind's word.
+pub const MEASURED: &str = "measured: ";
+
 /// The label the card is found by: `next step: <question>`.
 pub fn label(question: &str) -> String {
     format!("next step: {question}")
@@ -279,13 +282,34 @@ impl<'a> StepCard<'a> {
                         .wrap(),
                     );
                 }
+                // A note the tool measured says so as its kind's word (board `StepVariants`).
                 for n in self.notes {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(*n).font(t.font(t.text.small)).color(c.muted),
-                        )
-                        .wrap(),
-                    );
+                    match n.strip_prefix(MEASURED) {
+                        Some(rest) => {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = t.space.small;
+                                let kind = SourceKind::Measured;
+                                ui.label(
+                                    RichText::new(kind.words())
+                                        .font(t.font(t.text.small))
+                                        .color(t.tone(t.source(kind).tone)),
+                                );
+                                ui.label(
+                                    RichText::new(rest)
+                                        .font(t.font(t.text.small))
+                                        .color(c.muted),
+                                );
+                            });
+                        }
+                        None => {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(*n).font(t.font(t.text.small)).color(c.muted),
+                                )
+                                .wrap(),
+                            );
+                        }
+                    }
                 }
                 if let Some(s) = self.source {
                     if source(ui, &t, s) {

@@ -54,6 +54,49 @@ pub fn cite(source: &Value, trees: &[Tree]) -> Cited {
     }
 }
 
+/// Who `source` says proposes a value, as a fact a front end words (ATL-55.12): the same fields
+/// [`cite`] labels, read once here.
+pub fn by(source: &Value, trees: &[Tree]) -> atlas_api::By {
+    use atlas_api::By;
+    let field = |k: &str| source[k].as_str().unwrap_or("").to_string();
+    match source["kind"].as_str().unwrap_or("") {
+        "freebsd" => By::Page {
+            page: place(&field("at")),
+            tree: tree(&field("commit"), trees),
+        },
+        "console-run" => By::Run { run: field("run") },
+        "sony-string" => By::SonyString {
+            text: field("text"),
+        },
+        "call-site" => By::CallSite {
+            image: field("image"),
+            at: field("at"),
+        },
+        "reading" => By::Reading {
+            image: field("image"),
+            at: field("at"),
+        },
+        "argument-flow" => {
+            let chain = field("chain");
+            let (hops, tail) = match chain.find(THAT_PARAMETER) {
+                Some(i) => (&chain[..i], Some(&chain[i + THAT_PARAMETER.len()..])),
+                None => (chain.as_str(), None),
+            };
+            By::Flow {
+                callees: hops
+                    .split("; then ")
+                    .filter_map(callee)
+                    .map(str::to_string)
+                    .collect(),
+                named: tail
+                    .and_then(|t| t.split_once(" from "))
+                    .map(|(_, w)| named_from(w, trees)),
+            }
+        }
+        _ => By::Measured,
+    }
+}
+
 /// Every source of `entry`, in its order.
 pub fn cited(entry: &Value, trees: &[Tree]) -> Vec<Cited> {
     entry["sources"]

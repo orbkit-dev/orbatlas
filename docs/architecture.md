@@ -155,7 +155,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   text, and what the data holds, is drawn through `words::plain`, which takes decision and task ids
   off it and says the internal terms in plain words, the precise wording on hover. The material
   (the C, a header, a manual page) is the tool's output and is drawn as it is; tests/plain.rs walks
-  every view and holds the rest to it.
+  every view and holds the rest to it. Since ATL-55.12 the step card and the evidence are made of
+  facts (`atlas_api::facts`): a step's `Reason`, what is open of it as an `Element` with the `Way`s
+  that could settle it, who proposes a value (`By`), and each evidence entry (`EvidenceEntry`: a
+  `Fact`, who says so, `Where` it is seen as a jump target, the backend's precise wording for the
+  hover), arguments counted from 0; `words::facts` words them as the boards do, arguments from 1,
+  and the plain check holds the card and the evidence to no key of measured/, no `#0` and no
+  firmware tag.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 

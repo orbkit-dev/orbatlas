@@ -29,6 +29,8 @@ mod review;
 pub use review::*;
 mod result;
 pub use result::*;
+mod facts;
+pub use facts::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -449,7 +451,11 @@ pub struct Step {
     pub label: String,
     pub text: String,
     pub state: StepState,
+    /// Why it stands where it does, in the backend's words: the precise wording, for a hover.
     pub why: String,
+    /// Why it stands where it does, as a fact the front end words (ATL-55.12).
+    #[serde(default)]
+    pub reason: Reason,
     /// What it settles: `name`, `returns`, `arity`, `param`, `doc`, `errors`, `see_also`, `ready`.
     #[serde(default)]
     pub kind: String,
@@ -483,6 +489,9 @@ pub struct StepTake {
     /// Where it comes from, in words: ps4libdoc's file and firmware, a suggestion's origins.
     pub from: Vec<String>,
     pub edit: Edit,
+    /// Who proposes it, and from what (ATL-55.12): what `from` says, as facts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by: Vec<By>,
     /// Who proposes it (ATL-55.4): a name that hashes to the NID and what the code shows are
     /// measured, FreeBSD's page is FreeBSD's, a judgement is the person's.
     #[serde(default = "result::measured")]
@@ -1143,7 +1152,7 @@ pub trait Atlas: Send {
     fn function_list(&self, at: Revision, query: &ListQuery) -> Result<FunctionList, Refusal>;
     fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal>;
     /// What bears on a step, and only that.
-    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal>;
+    fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
     /// A step's form.
     fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal>;
     fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal>;

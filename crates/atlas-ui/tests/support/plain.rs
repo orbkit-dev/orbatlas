@@ -85,6 +85,11 @@ impl Material {
     fn walk(&mut self, v: &serde_json::Value, path: &str) {
         match v {
             serde_json::Value::Object(o) => {
+                // ATL-55.7: a line of the C is drawn whole, its tokens one text.
+                if let Some(tokens) = o.get("tokens").and_then(|t| t.as_array()) {
+                    let line: String = tokens.iter().filter_map(|t| t["text"].as_str()).collect();
+                    self.whole.insert(normal(&line));
+                }
                 for (k, x) in o {
                     self.walk(x, &format!("{path}.{k}"));
                 }
@@ -174,11 +179,28 @@ pub const RETIRED: &[&str] = &[
 /// The retired words `text` holds. `#` in a pattern is a digit; a pattern starting or ending in a
 /// letter is a word there.
 pub fn retired(text: &str) -> Vec<&'static str> {
+    let text = handed_on(text);
     RETIRED
         .iter()
         .copied()
-        .filter(|p| matches(text, p))
+        .filter(|p| matches(&text, p))
         .collect()
+}
+
+/// `text` without the boards' own plain use of a retired word (ATL-55.12, board `Main`): an
+/// argument that goes to a callee "untouched" says what the code does with it, not the queue's
+/// retired group.
+fn handed_on(text: &str) -> String {
+    let words: Vec<&str> = text.split(' ').collect();
+    let mut out: Vec<&str> = Vec::new();
+    for (i, w) in words.iter().enumerate() {
+        let untouched = w.trim_end_matches(['.', ',', ';']) == "untouched";
+        if untouched && words[..i].iter().any(|w| *w == "goes" || *w == "hands") {
+            continue;
+        }
+        out.push(w);
+    }
+    out.join(" ")
 }
 
 fn matches(text: &str, pattern: &str) -> bool {
@@ -212,6 +234,55 @@ pub fn offenders<S>(h: &egui_kittest::Harness<'_, S>, material: &Material) -> Ve
         .filter(|t| !material.holds(t))
         .filter_map(|t| {
             let r = retired(&t);
+            (!r.is_empty()).then(|| format!("{r:?} in {t:?}"))
+        })
+        .collect()
+}
+
+/// ATL-55.12: what the step card and the evidence never say, as they say what the backend
+/// measured: a field of measured/ or a key of names/ by its name (`float_ceiling`, `see_also`),
+/// an argument counted from 0 the backend's way (`#0`), a firmware's tag inside a sentence
+/// (`[ps4 11.00]`). A C type (`size_t`) and a function's label (`fn_6e0`) are no such key.
+pub fn raw(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    // `#` and a digit.
+    if chars
+        .windows(2)
+        .any(|w| w[0] == '#' && w[1].is_ascii_digit())
+    {
+        out.push("#N".to_string());
+    }
+    for tag in ["[ps4 ", "[ps5 "] {
+        if text.contains(tag) {
+            out.push(tag.trim().to_string() + "…]");
+        }
+    }
+    for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+        let parts: Vec<&str> = word.split('_').collect();
+        let key = parts.len() >= 2
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase()))
+            && parts.last() != Some(&"t");
+        if key {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
+/// Every drawn text of `h` that is not material and says what [`raw`] finds, with what.
+pub fn raw_offenders<S>(h: &egui_kittest::Harness<'_, S>, material: &Material) -> Vec<String> {
+    drawn(h)
+        .into_iter()
+        .filter(|t| !material.holds(t))
+        .filter_map(|t| {
+            // A name the C says (`clock_gettime`) is the code's, not a key.
+            let r: Vec<String> = raw(&t)
+                .into_iter()
+                .filter(|w| !material.whole.contains(w))
+                .collect();
             (!r.is_empty()).then(|| format!("{r:?} in {t:?}"))
         })
         .collect()

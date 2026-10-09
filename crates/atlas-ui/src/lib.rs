@@ -78,6 +78,8 @@ pub struct Selection {
     /// A function a fact of the evidence names, asked to be read in the code as a call followed
     /// is (ATL-55.7): the step stays.
     pub follow: Option<FunctionId>,
+    /// A FreeBSD page an evidence entry was clicked to (ATL-55.12): shown in the evidence's place.
+    pub page: Option<PageId>,
 }
 
 /// The step the step card shows, as the code view marks its places (ATL-55.7).
@@ -1257,6 +1259,11 @@ impl AtlasUi {
         // ATL-55.4: an argument's Go to its step, the step shown.
         if std::mem::take(&mut self.sel.show_steps) {
             self.show_tab(Tab::Steps);
+        }
+        // ATL-55.12: an evidence entry's page, FreeBSD's, in the evidence's place.
+        if let Some(page) = self.sel.page.take() {
+            self.freebsd.go(page);
+            self.show_tab(Tab::Freebsd);
         }
         // Asked now, so an answer kept shows this frame; one still loading repaints the window
         // when it arrives.

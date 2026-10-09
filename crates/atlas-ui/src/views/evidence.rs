@@ -4,7 +4,7 @@
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, EvidenceBlock, Said, StepAt};
+use atlas_api::{Atlas, EvidenceEntry, Said, StepAt, Where};
 
 use super::step_model;
 use crate::theme::{Theme, Tokens};
@@ -16,7 +16,7 @@ pub fn for_step(step: &str) -> String {
     format!("for this step: {step}")
 }
 /// The note under the entries.
-pub const ONLY: &str = "Only what bears on this step: the rest opens with the step it bears on.";
+pub const ONLY: &str = "Only what bears on this step. Click an entry to jump to its line or page.";
 /// What it says where nothing bears on the step.
 pub const NOTHING: &str = "nothing bears on this step";
 
@@ -67,7 +67,7 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) 
                     step: i,
                 };
                 match atlas.step_evidence(atlas.revision(), &at) {
-                    Ok(blocks) => evidence_blocks(ui, &blocks),
+                    Ok(entries) => evidence_blocks(ui, atlas, sel, &entries),
                     Err(r) => {
                         ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
                     }
@@ -154,75 +154,132 @@ fn facts(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
     });
 }
 
-/// The evidence of a step, one entry per line (board `Main`): who says so, coloured as its kind,
-/// with the block it is of; what; and, on hover, all it rests on.
-pub fn evidence_blocks(ui: &mut Ui, blocks: &[EvidenceBlock]) {
+/// The line of `code` an address is seen on: the line printing that instruction, else the
+/// nearest line that prints one.
+pub fn line_of(code: &atlas_api::FunctionC, address: u64) -> Option<usize> {
+    code.lines
+        .iter()
+        .position(|l| l.addresses.contains(&address))
+        .or_else(|| {
+            // The nearest line that prints an instruction.
+            code.lines
+                .iter()
+                .enumerate()
+                .filter_map(|(i, l)| {
+                    let d = l.addresses.iter().map(|a| a.abs_diff(address)).min()?;
+                    Some((d, i))
+                })
+                .min()
+                .map(|(_, i)| i)
+        })
+}
+
+/// What clicking an entry's place does: the line of the C it is seen on, scrolled to and
+/// selected; FreeBSD's page, opened in the evidence's place. `None` where the place is no jump
+/// (another module's code, a console's log).
+fn jump_of(at: &Where, code: Option<&atlas_api::FunctionC>) -> Option<Jump> {
+    match at {
+        Where::Code { address, .. } => line_of(code?, *address).map(Jump::Line),
+        Where::Page { page, .. } if !page.section.is_empty() => Some(Jump::Page(page.clone())),
+        _ => None,
+    }
+}
+
+enum Jump {
+    Line(usize),
+    Page(atlas_api::PageId),
+}
+
+/// The accessible label of an entry's place, apart from the C's tokens of the same text.
+pub fn place_label(text: &str) -> String {
+    format!("evidence: {text}")
+}
+
+/// The evidence of a step, one entry each (board `Main`): who says so, as its kind's word and
+/// colour; the fact, in one sentence; and where it is seen, which goes there when clicked: the
+/// line of the C, or FreeBSD's page. All it rests on is on hover.
+pub fn evidence_blocks(
+    ui: &mut Ui,
+    atlas: &dyn Atlas,
+    sel: &mut Selection,
+    entries: &[EvidenceEntry],
+) {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
-    if blocks.iter().all(|b| b.lines.is_empty()) {
+    if entries.is_empty() {
         ui.label(
             RichText::new(NOTHING)
                 .font(tk.font(tk.text.small))
                 .color(c.muted),
         );
+        return;
     }
-    for b in blocks {
-        for l in &b.lines {
-            let r = egui::Frame::new()
-                .fill(c.bg)
-                .stroke(egui::Stroke::new(1.0, c.line))
-                .corner_radius(tk.radius.frame)
-                .inner_margin(egui::Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = tk.space.tight;
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = tk.space.small;
-                        if let Some(o) = l.origin {
-                            let kind = step_model::kind_of(o);
-                            let look = tk.source(kind);
-                            ui.label(
-                                RichText::new(kind.words())
-                                    .font(tk.font(tk.text.small))
-                                    .color(tk.tone(look.tone)),
-                            );
-                        }
-                        ui.label(
-                            RichText::new(crate::words::plain(&b.title))
-                                .font(tk.font(tk.text.small))
-                                .color(c.muted),
-                        );
-                    });
-                    let text = if l.label.is_empty() {
-                        crate::words::plain(&l.text)
-                    } else {
-                        format!(
-                            "{} {}",
-                            crate::words::plain(&l.label),
-                            crate::words::plain(&l.text)
-                        )
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(text).font(tk.font(tk.text.small)).color(c.fg),
-                        )
-                        .wrap(),
+    let code = sel
+        .function
+        .as_ref()
+        .and_then(|f| atlas.function_c(atlas.revision(), f).ok());
+    let sentences = crate::words::entries(entries);
+    for (e, text) in entries.iter().zip(sentences) {
+        let r = egui::Frame::new()
+            .fill(c.bg)
+            .stroke(egui::Stroke::new(1.0, c.line))
+            .corner_radius(tk.radius.frame)
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = tk.space.tight;
+                if let Some(o) = e.origin {
+                    let kind = step_model::kind_of(o);
+                    let look = tk.source(kind);
+                    ui.label(
+                        RichText::new(kind.words())
+                            .font(tk.font(tk.text.small))
+                            .color(tk.tone(look.tone)),
                     );
-                    if !b.about.is_empty() {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(crate::words::plain(&b.about))
-                                    .font(tk.font(tk.text.small))
-                                    .color(c.muted),
-                            )
-                            .wrap(),
-                        );
+                }
+                ui.add(
+                    egui::Label::new(RichText::new(text).font(tk.font(tk.text.small)).color(c.fg))
+                        .wrap(),
+                );
+                let place = crate::words::places(&e.at);
+                if !place.is_empty() {
+                    let jump = e.at.iter().find_map(|w| jump_of(w, code.as_ref()));
+                    let shown = RichText::new(&place).font(tk.font(tk.text.small));
+                    let r = match &jump {
+                        Some(_) => ui.add(
+                            egui::Label::new(shown.color(c.teal).underline())
+                                .wrap()
+                                .sense(egui::Sense::click()),
+                        ),
+                        None => ui.add(egui::Label::new(shown.color(c.muted)).wrap()),
+                    };
+                    if jump.is_some() {
+                        let label = place_label(&place);
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label)
+                        });
                     }
-                })
-                .response;
-            if !l.detail.is_empty() {
-                r.on_hover_text(crate::words::precise(&l.detail));
-            }
+                    if r.clicked() {
+                        match jump {
+                            Some(Jump::Line(line)) => {
+                                if let Some(f) = sel.function.clone() {
+                                    sel.scroll = Some(line);
+                                    sel.token = Some(atlas_api::TokenAt {
+                                        function: f,
+                                        line,
+                                        token: 0,
+                                    });
+                                }
+                            }
+                            Some(Jump::Page(page)) => sel.page = Some(page),
+                            None => {}
+                        }
+                    }
+                }
+            })
+            .response;
+        if !e.precise.is_empty() {
+            r.on_hover_text(crate::words::precise(&e.precise));
         }
     }
 }

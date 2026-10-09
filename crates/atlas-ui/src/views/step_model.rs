@@ -351,6 +351,7 @@ mod tests {
             text: String::new(),
             state,
             why: String::new(),
+            reason: Default::default(),
             kind: kind.into(),
             position,
             form: true,

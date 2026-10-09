@@ -2,7 +2,7 @@
 //! function view applied to the in-memory copy as far as what those queries show.
 
 use atlas_api::{
-    CarryView, CheckAsk, Checked, Declaration, Edit, EvidenceBlock, FieldOf, FillIn, FormFor,
+    CarryView, CheckAsk, Checked, Declaration, Edit, EvidenceEntry, FieldOf, FillIn, FormFor,
     FunctionId, FunctionList, ListQuery, LocalId, Part, Refusal, SourceForm, StepAt, StepKind,
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use crate::Recording;
 pub struct FunctionViews {
     pub lists: Vec<(ListQuery, Result<FunctionList, Refusal>)>,
     pub declarations: Vec<(FunctionId, Result<Declaration, Refusal>)>,
-    pub evidence: Vec<(StepAt, Result<Vec<EvidenceBlock>, Refusal>)>,
+    pub evidence: Vec<(StepAt, Result<Vec<EvidenceEntry>, Refusal>)>,
     pub fill_ins: Vec<(StepAt, Result<FillIn, Refusal>)>,
     pub carries: Vec<(FunctionId, Result<CarryView, Refusal>)>,
     pub source_forms: Vec<(FormFor, Result<SourceForm, Refusal>)>,
@@ -157,7 +157,7 @@ impl FunctionViews {
         })
     }
 
-    pub fn evidence(&self, at: &StepAt) -> Result<Vec<EvidenceBlock>, Refusal> {
+    pub fn evidence(&self, at: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         find(&self.evidence, at, || {
             format!("the evidence of step {}", at.step)
         })
