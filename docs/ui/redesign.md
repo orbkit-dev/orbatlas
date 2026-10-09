@@ -310,6 +310,8 @@ Each stage leaves the app working and closes named problems from the owner's lis
 5 internal vocabulary, 6 many ways to one thing, 7 everything visible at once, 8 progress that does
 not explain itself, 9 the C competes with the work).
 
+**Every stage restyles everything its screens show, the elements carried over from the old UI included, to the boards (owner, 2026-10-09). This is a refactor of the whole UI, not new blocks beside old ones. A stage is not done until its screens match their boards side by side, except where egui cannot (a font weight it lacks).**
+
 | Stage | Work | Closes |
 |---|---|---|
 | 0 | Inventory of the current UI code. New crate with `theme` and atoms. Gallery binary. kittest harness with one snapshot. | none yet |
