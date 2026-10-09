@@ -45182,6 +45182,11 @@
           "reason": {
             "reason": "no_entry"
           },
+          "held": {
+            "held": "name",
+            "name": "sceTinyPassesSecond",
+            "yours": false
+          },
           "kind": "name",
           "position": null,
           "form": true,
@@ -45561,6 +45566,11 @@
           "reason": {
             "reason": "settled"
           },
+          "held": {
+            "held": "name",
+            "name": "sceTinyTakesPath",
+            "yours": true
+          },
           "kind": "name",
           "position": null,
           "form": true,
@@ -45575,6 +45585,10 @@
           "why": "established",
           "reason": {
             "reason": "settled"
+          },
+          "held": {
+            "held": "type",
+            "ty": "int32_t"
           },
           "kind": "returns",
           "position": null,
@@ -45591,6 +45605,11 @@
           "reason": {
             "reason": "settled"
           },
+          "held": {
+            "held": "count",
+            "count": 1,
+            "measured": true
+          },
           "kind": "arity",
           "position": null,
           "form": false,
@@ -45605,6 +45624,11 @@
           "why": "established",
           "reason": {
             "reason": "settled"
+          },
+          "held": {
+            "held": "param",
+            "name": "path",
+            "ty": "const char *"
           },
           "kind": "param",
           "position": 0,
@@ -46408,6 +46432,11 @@
           "reason": {
             "reason": "settled"
           },
+          "held": {
+            "held": "name",
+            "name": "sceTinyTakesMode",
+            "yours": true
+          },
           "kind": "name",
           "position": null,
           "form": true,
@@ -46422,6 +46451,10 @@
           "why": "established",
           "reason": {
             "reason": "settled"
+          },
+          "held": {
+            "held": "type",
+            "ty": "int32_t"
           },
           "kind": "returns",
           "position": null,
@@ -46518,6 +46551,11 @@
           "why": "arg 0 class — no callers in any corpus: only from a console run or a new corpus; sourced (reading), not measured; arg 0 width — sourced (reading), not measured; arg 0 values — a person: a name in the set clockid for the value(s) callers pass that it does not name: 99",
           "reason": {
             "reason": "yours"
+          },
+          "held": {
+            "held": "param",
+            "name": "mode",
+            "ty": "int32_t"
           },
           "kind": "param",
           "position": 0,
@@ -47752,6 +47790,11 @@
           "reason": {
             "reason": "no_entry"
           },
+          "held": {
+            "held": "name",
+            "name": "sceTinyCanary",
+            "yours": false
+          },
           "kind": "name",
           "position": null,
           "form": true,
@@ -48014,6 +48057,11 @@
           "why": "no names entry: every other choice hangs on the name, written into names/ (it must hash to the NID)",
           "reason": {
             "reason": "no_entry"
+          },
+          "held": {
+            "held": "name",
+            "name": "sceTinyPassesFunction",
+            "yours": false
           },
           "kind": "name",
           "position": null,
@@ -48401,6 +48449,11 @@
           "why": "no names entry: every other choice hangs on the name, written into names/ (it must hash to the NID)",
           "reason": {
             "reason": "no_entry"
+          },
+          "held": {
+            "held": "name",
+            "name": "sceTinyDeviceSize",
+            "yours": false
           },
           "kind": "name",
           "position": null,
@@ -71504,13 +71557,21 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_6e0",
-                  "address": 1774
+                  "address": 1774,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_6e0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_20",
-                  "address": 42
+                  "address": 42,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
                 }
               ],
               "precise": "● run system     libSceTiny.sprx fn_6e0 0x6ee call\n● run system     libSceTinyCaller.sprx fn_20 0x2a call"
@@ -71578,13 +71639,21 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_6e0",
-                  "address": 1774
+                  "address": 1774,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_6e0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_20",
-                  "address": 42
+                  "address": 42,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
                 }
               ],
               "precise": "● run system     libSceTiny.sprx fn_6e0 0x6ee call\n● run system     libSceTinyCaller.sprx fn_20 0x2a call"
@@ -71730,13 +71799,21 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_6e0",
-                  "address": 1774
+                  "address": 1774,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_6e0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_20",
-                  "address": 42
+                  "address": 42,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
                 }
               ],
               "precise": "● run system     libSceTiny.sprx fn_6e0 0x6ee call\n● run system     libSceTinyCaller.sprx fn_20 0x2a call"
@@ -71978,6 +72055,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -72347,25 +72430,41 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_550",
-                  "address": 1371
+                  "address": 1371,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_550"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_570",
-                  "address": 1402
+                  "address": 1402,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_570"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_0",
-                  "address": 4
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_20",
-                  "address": 53
+                  "address": 53,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
                 }
               ],
               "precise": "○     system     libSceTiny.sprx fn_550 0x55b call (own image)\n○     system     libSceTiny.sprx fn_570 0x57a call (own image)\n● run system     libSceTinyCaller.sprx fn_0 0x4 call\n● run system     libSceTinyCaller.sprx fn_20 0x35 call"
@@ -72456,7 +72555,8 @@
                     "page": "sceTinyTakesPath(2)",
                     "tree": "FreeBSD 000000000000"
                   }
-                ]
+                ],
+                "chosen": true
               },
               "origin": "freebsd",
               "precise": "FreeBSD 000000000000 sceTinyTakesPath(2): name and type proposed from FreeBSD's lib/libc/sys/sceTinyTakesPath.2:12 at synthetic @ 000000000000 (BSD licence), matched by its name, agreeing with the measurement (decision-15), accepted by a person"
@@ -72475,25 +72575,41 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_550",
-                  "address": 1371
+                  "address": 1371,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_550"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_570",
-                  "address": 1402
+                  "address": 1402,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_570"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_0",
-                  "address": 4
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_20",
-                  "address": 53
+                  "address": 53,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_20"
+                  }
                 }
               ],
               "precise": "○     system     libSceTiny.sprx fn_550 0x55b call (own image)\n○     system     libSceTiny.sprx fn_570 0x57a call (own image)\n● run system     libSceTinyCaller.sprx fn_0 0x4 call\n● run system     libSceTinyCaller.sprx fn_20 0x35 call"
@@ -72683,9 +72799,44 @@
           "Ok": [
             {
               "fact": {
-                "fact": "progress",
-                "established": 13,
-                "applicable": 13
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
+                "fact": "sourced",
+                "count": 3,
+                "steps": [
+                  {
+                    "kind": "name"
+                  },
+                  {
+                    "kind": "returns"
+                  },
+                  {
+                    "kind": "arity"
+                  }
+                ]
+              },
+              "origin": "measured"
+            },
+            {
+              "fact": {
+                "fact": "sourced",
+                "count": 1,
+                "steps": [
+                  {
+                    "kind": "param",
+                    "position": 0
+                  }
+                ]
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
+                "fact": "nothing_pending"
               },
               "origin": "measured",
               "precise": "complete"
@@ -73003,6 +73154,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -73438,6 +73595,12 @@
           "Ok": [
             {
               "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 2,
                 "applicable": 9
@@ -73707,13 +73870,21 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_640",
-                  "address": 1634
+                  "address": 1634,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_640"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_690",
-                  "address": 1717
+                  "address": 1717,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_690"
+                  }
                 }
               ],
               "precise": "○     system     libSceTiny.sprx fn_640 0x662 call (own image)\n○     system     libSceTiny.sprx fn_690 0x6b5 call (own image)"
@@ -73762,13 +73933,21 @@
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_640",
-                  "address": 1634
+                  "address": 1634,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_640"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTiny.sprx",
                   "function": "fn_690",
-                  "address": 1717
+                  "address": 1717,
+                  "opens": {
+                    "library": "libSceTiny",
+                    "function": "fn_690"
+                  }
                 }
               ],
               "precise": "○     system     libSceTiny.sprx fn_640 0x662 call (own image)\n○     system     libSceTiny.sprx fn_690 0x6b5 call (own image)"
@@ -73859,6 +74038,27 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
+                "fact": "sourced",
+                "count": 2,
+                "steps": [
+                  {
+                    "kind": "name"
+                  },
+                  {
+                    "kind": "returns"
+                  }
+                ]
+              },
+              "origin": "measured"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -74267,6 +74467,12 @@
           "Ok": [
             {
               "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 2,
                 "applicable": 9
@@ -74605,6 +74811,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -75034,6 +75246,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -75557,6 +75775,12 @@
           "Ok": [
             {
               "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 3,
                 "applicable": 9
@@ -75960,6 +76184,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -76404,6 +76634,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -76899,6 +77135,12 @@
           "Ok": [
             {
               "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 4,
                 "applicable": 13
@@ -77273,6 +77515,12 @@
           "Ok": [
             {
               "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
+            {
+              "fact": {
                 "fact": "progress",
                 "established": 2,
                 "applicable": 9
@@ -77638,6 +77886,12 @@
         },
         {
           "Ok": [
+            {
+              "fact": {
+                "fact": "judgement"
+              },
+              "origin": "person"
+            },
             {
               "fact": {
                 "fact": "progress",
@@ -250954,6 +251208,20 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              }
+            ]
           }
         }
       }
@@ -251201,6 +251469,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251227,6 +251515,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251450,6 +251758,23 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "arguments",
+            "until": [
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251476,6 +251801,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251502,6 +251847,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251528,6 +251893,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251554,6 +251939,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251580,6 +251985,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251606,6 +252031,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251632,6 +252077,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251658,6 +252123,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -251684,6 +252169,26 @@
             "header": null,
             "manual": null,
             "when_applied": false
+          },
+          "left_out": {
+            "left_out": "undeclared",
+            "needs": [
+              {
+                "element": "name"
+              },
+              {
+                "element": "most_arguments"
+              },
+              {
+                "element": "exact_count"
+              },
+              {
+                "element": "most_float"
+              },
+              {
+                "element": "most_stack"
+              }
+            ]
           }
         }
       }
@@ -254776,6 +255281,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -261914,6 +262436,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -264764,6 +265303,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -265426,6 +265982,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -266149,6 +266722,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -266870,6 +267460,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -267558,6 +268165,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }
@@ -268235,6 +268859,23 @@
               "header": null,
               "manual": null,
               "when_applied": true
+            },
+            "left_out": {
+              "left_out": "arguments",
+              "until": [
+                {
+                  "element": "most_arguments"
+                },
+                {
+                  "element": "exact_count"
+                },
+                {
+                  "element": "most_float"
+                },
+                {
+                  "element": "most_stack"
+                }
+              ]
             }
           }
         }

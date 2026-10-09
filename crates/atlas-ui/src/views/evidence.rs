@@ -1,10 +1,11 @@
 //! The evidence column (board `Main`, ATL-55.6 restyled): what bears on the step the card shows,
-//! one entry each: who says so, what, and where it comes from; and, under them, what the token
-//! selected in the C rests on (ATL-2.3).
+//! one entry each: who says so, what, and where it comes from; nothing else (ATL-55.12b: the facts
+//! of the code open from their line over the C, and what the token selected rests on is said
+//! under the C, [`facts_list`] and [`token_said`]).
 
 use egui::{RichText, Ui};
 
-use atlas_api::{Atlas, EvidenceEntry, Said, StepAt, Where};
+use atlas_api::{Atlas, EvidenceEntry, StepAt, Where};
 
 use super::step_model;
 use crate::theme::{Theme, Tokens};
@@ -20,8 +21,8 @@ pub const ONLY: &str = "Only what bears on this step. Click an entry to jump to 
 /// What it says where nothing bears on the step.
 pub const NOTHING: &str = "nothing bears on this step";
 
-/// The heading of the facts of the function's code, under the step's entries (ATL-55.7: the
-/// summary card above the C became one line; its every fact is here).
+/// The accessible name of the facts' line over the C, which opens their list under it
+/// (ATL-55.12b: moved out of the evidence column, which board `Main` keeps to the step).
 pub const FACTS: &str = "Facts of its code";
 
 pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) {
@@ -81,15 +82,13 @@ pub fn evidence(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &mut Selection) 
                 )
                 .wrap(),
             );
-            facts(ui, atlas, sel);
-            ui.separator();
-            marks(ui, t, atlas, sel);
         });
 }
 
 /// Every fact of the function's code (the summary, ATL-30), each going to the line it is seen
-/// on.
-fn facts(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
+/// on, or reading the function it names as a call followed is: what the facts' line over the C
+/// opens.
+pub fn facts_list(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
     let Some(f) = sel.function.clone() else {
@@ -103,11 +102,6 @@ fn facts(ui: &mut Ui, atlas: &dyn Atlas, sel: &mut Selection) {
     }
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = tk.space.tight;
-        ui.label(
-            RichText::new(FACTS)
-                .font(tk.font(tk.text.small))
-                .color(c.muted),
-        );
         for section in &s.sections {
             for e in &section.entries {
                 ui.horizontal_wrapped(|ui| {
@@ -181,6 +175,7 @@ fn jump_of(at: &Where, code: Option<&atlas_api::FunctionC>) -> Option<Jump> {
     match at {
         Where::Code { address, .. } => line_of(code?, *address).map(Jump::Line),
         Where::Page { page, .. } if !page.section.is_empty() => Some(Jump::Page(page.clone())),
+        Where::Site { opens: Some(f), .. } => Some(Jump::Function(f.clone())),
         _ => None,
     }
 }
@@ -188,7 +183,12 @@ fn jump_of(at: &Where, code: Option<&atlas_api::FunctionC>) -> Option<Jump> {
 enum Jump {
     Line(usize),
     Page(atlas_api::PageId),
+    /// Another function's code, read as a call followed is (a caller's site).
+    Function(atlas_api::FunctionId),
 }
+
+/// How many of an entry's places are listed, each its own line; the rest are counted.
+pub const PLACES: usize = 4;
 
 /// The accessible label of an entry's place, apart from the C's tokens of the same text.
 pub fn place_label(text: &str) -> String {
@@ -231,19 +231,58 @@ pub fn evidence_blocks(
                 if let Some(o) = e.origin {
                     let kind = step_model::kind_of(o);
                     let look = tk.source(kind);
-                    ui.label(
-                        RichText::new(kind.words())
-                            .font(tk.font(tk.text.small))
-                            .color(tk.tone(look.tone)),
-                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = tk.space.small;
+                        ui.label(
+                            RichText::new(kind.words())
+                                .font(tk.font(tk.text.small))
+                                .color(tk.tone(look.tone)),
+                        );
+                        // Board StepVariants: the proposal not picked stays, marked so.
+                        if matches!(
+                            e.fact,
+                            atlas_api::Fact::Suggestion {
+                                chosen: Some(false),
+                                ..
+                            }
+                        ) {
+                            ui.label(
+                                RichText::new(crate::words::NOT_CHOSEN)
+                                    .font(tk.font(tk.text.small))
+                                    .color(c.muted),
+                            );
+                        }
+                    });
                 }
                 ui.add(
                     egui::Label::new(RichText::new(text).font(tk.font(tk.text.small)).color(c.fg))
                         .wrap(),
                 );
-                let place = crate::words::places(&e.at);
-                if !place.is_empty() {
-                    let jump = e.at.iter().find_map(|w| jump_of(w, code.as_ref()));
+                // Several places are a short list, each its own jump (ATL-55.12b); a count of
+                // values names its steps.
+                let places: Vec<(String, Option<Jump>)> = match &e.fact {
+                    atlas_api::Fact::Sourced { .. } => {
+                        vec![(crate::words::entry_place(e), None)]
+                    }
+                    _ => {
+                        let mut seen: Vec<String> = Vec::new();
+                        let mut out = Vec::new();
+                        for w in &e.at {
+                            let p = crate::words::place(w);
+                            if !seen.contains(&p) {
+                                seen.push(p.clone());
+                                out.push((p, jump_of(w, code.as_ref())));
+                            }
+                        }
+                        if out.len() > PLACES {
+                            let more = out.len() - PLACES + 1;
+                            out.truncate(PLACES - 1);
+                            out.push((format!("and {more} more"), None));
+                        }
+                        out
+                    }
+                };
+                for (place, jump) in places.into_iter().filter(|(p, _)| !p.is_empty()) {
                     let shown = RichText::new(&place).font(tk.font(tk.text.small));
                     let r = match &jump {
                         Some(_) => ui.add(
@@ -272,6 +311,7 @@ pub fn evidence_blocks(
                                 }
                             }
                             Some(Jump::Page(page)) => sel.page = Some(page),
+                            Some(Jump::Function(f)) => sel.follow = Some(f),
                             None => {}
                         }
                     }
@@ -284,66 +324,38 @@ pub fn evidence_blocks(
     }
 }
 
-/// What the function and the token selected rest on, as the C marks them.
-fn marks(ui: &mut Ui, t: &Theme, atlas: &dyn Atlas, sel: &Selection) {
+/// What the token selected in the C rests on, as the C marks it, one line under the C
+/// (ATL-55.12b: moved from the evidence column; the function's own is the C's prototype comment).
+/// Nothing where no token is selected, or it rests on nothing the C marks.
+pub fn token_said(ui: &mut Ui, t: &Theme, code: &atlas_api::FunctionC, sel: &Selection) {
     let tk = Tokens::of(ui.ctx());
     let c = &tk.colour;
-    let Some(f) = &sel.function else { return };
-    let code = match atlas.function_c(atlas.revision(), f) {
-        Ok(code) => code,
-        Err(r) => {
-            ui.label(RichText::new(crate::words::refusal(&r)).color(t.red));
-            return;
-        }
-    };
-    let said_row = |ui: &mut Ui, what: &str, said: &Option<Said>| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = tk.space.tight;
-            ui.label(
-                RichText::new(what)
-                    .font(tk.font(tk.text.small))
-                    .color(c.bright),
-            );
-            match said {
-                Some(s) => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            RichText::new(&s.mark)
-                                .font(tk.font(tk.text.small))
-                                .color(t.said(&s.kind)),
-                        );
-                        ui.label(
-                            RichText::new(crate::words::plain(&s.words))
-                                .font(tk.font(tk.text.small))
-                                .color(c.soft),
-                        )
-                        .on_hover_text(crate::words::precise(&s.words));
-                    });
-                }
-                None => {
-                    ui.label(
-                        RichText::new("the C marks nothing it rests on")
-                            .font(tk.font(tk.text.small))
-                            .color(c.muted),
-                    );
-                }
-            }
-        });
-    };
-    said_row(ui, &code.name, &code.said);
-    let token = sel
+    let Some(tok) = sel
         .token
         .as_ref()
-        .filter(|at| at.function == *f)
-        .and_then(|at| code.lines.get(at.line)?.tokens.get(at.token));
-    match token {
-        Some(tok) => said_row(ui, &tok.text, &tok.said),
-        None => {
-            ui.label(
-                RichText::new("select a token of the C")
-                    .font(tk.font(tk.text.small))
-                    .color(c.muted),
-            );
-        }
-    }
+        .filter(|at| at.function == code.function)
+        .and_then(|at| code.lines.get(at.line)?.tokens.get(at.token))
+    else {
+        return;
+    };
+    let Some(s) = &tok.said else { return };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = tk.space.small;
+        ui.label(
+            RichText::new(&tok.text)
+                .font(tk.font(tk.text.small))
+                .color(c.bright),
+        );
+        ui.label(
+            RichText::new(&s.mark)
+                .font(tk.font(tk.text.small))
+                .color(t.said(&s.kind)),
+        );
+        ui.label(
+            RichText::new(crate::words::plain(&s.words))
+                .font(tk.font(tk.text.small))
+                .color(c.soft),
+        )
+        .on_hover_text(crate::words::precise(&s.words));
+    });
 }

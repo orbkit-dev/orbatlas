@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CarrySection, Origin, PageId};
+use crate::{CarrySection, FunctionId, Origin, PageId};
 
 /// What a progress element is about: the parts a function's declaration is made of, each a thing
 /// a measurement or a person settles.
@@ -171,9 +171,11 @@ pub enum By {
         callees: Vec<String>,
         named: Option<String>,
     },
-    /// A string of Sony's image.
+    /// A string of Sony's image (`image`, where the source names it).
     SonyString {
         text: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        image: String,
     },
     /// What a console run printed.
     Run {
@@ -207,10 +209,14 @@ pub enum Where {
     /// An instruction of the function itself, in its module.
     Code { module: String, address: u64 },
     /// A site in another function (`function`, its label), of `module`.
+    /// `opens` is that function where the project can show its code (ATL-55.12b), read only
+    /// where it is another library's.
     Site {
         module: String,
         function: String,
         address: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        opens: Option<FunctionId>,
     },
     /// A FreeBSD page, of a pinned tree (`FreeBSD 11`), at a line where one is known.
     Page {
@@ -336,12 +342,23 @@ pub enum Fact {
     /// The pages proposed for SEE ALSO.
     SeeAlso { pages: Vec<String> },
     /// A name proposed for an argument, `rank` 1 best, with its type and who proposes it.
+    /// `chosen` says whether the argument holds it now, where it holds a name (ATL-55.12b: the one
+    /// not picked stays in the evidence, marked so).
     Suggestion {
         rank: u32,
         name: String,
         ty: Option<String>,
         by: Vec<By>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chosen: Option<bool>,
     },
+    /// Ready is the person's judgement: its evidence is the checklist (board `Main`).
+    Judgement,
+    /// `count` of the values the header rests on come from the entry's source kind (its
+    /// `origin`): the steps that hold them.
+    Sourced { count: usize, steps: Vec<StepRef> },
+    /// No measurement is pending and nothing contradicts the entry.
+    NothingPending,
     /// How much of what the header rests on is settled.
     Progress {
         established: usize,
@@ -376,4 +393,57 @@ pub struct Measure {
     pub bits: Option<u64>,
     /// What it is used as (`int`, `pointer`), where measured.
     pub class: Option<String>,
+}
+
+/// A step of a function by what it settles: its kind and an argument's position (from 0).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct StepRef {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+}
+
+/// What a step holds now, as its row in the step list says it (ATL-55.12b, board `Main`): the
+/// value itself, never the backend's sentence about it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "held", rename_all = "snake_case")]
+pub enum Held {
+    /// A name: the entry's (`yours`), or one a list of known names gives, not taken yet.
+    Name { name: String, yours: bool },
+    /// The return type.
+    Type { ty: String },
+    /// The argument count: measured, or chosen.
+    Count { count: u64, measured: bool },
+    /// An argument's name and type, either missing.
+    Param {
+        name: Option<String>,
+        ty: Option<String>,
+    },
+    /// A text the entry writes: its description.
+    Text { text: String },
+    /// A section of FreeBSD's page pulled, with how many of its paragraphs.
+    Pulled {
+        section: CarrySection,
+        page: Option<String>,
+        paragraphs: usize,
+    },
+    /// Items the entry lists: its errors' codes, its SEE ALSO pages.
+    Listed { items: Vec<String> },
+    /// Marked ready.
+    Ready,
+    /// libc's declaration.
+    Libc { prototype: String },
+}
+
+/// Why the header writes less of a function than its entry says (ATL-55.12b, boards `Main`,
+/// `NoMeasurement`): what the result's status line words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "left_out", rename_all = "snake_case")]
+pub enum LeftOut {
+    /// Nothing is declared: what it waits on (its name, what the measurement alone lacks).
+    Undeclared { needs: Vec<Element> },
+    /// The argument list is left out until these are settled.
+    Arguments { until: Vec<Element> },
+    /// libc declares it, never a header here.
+    Libc,
 }

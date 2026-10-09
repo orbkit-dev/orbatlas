@@ -509,7 +509,12 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
          ceiling; no float ceiling; no stack ceiling",
     );
     assert!(!why.contains("ceiling") && !why.contains("arity"), "{why}");
-    assert!(has(&h, &format!("Left out: {why}")));
+    // ATL-55.12b: said as board NoMeasurement says it; the backend's wording is not drawn.
+    assert!(has(
+        &h,
+        "The argument list is left out until the argument count is settled."
+    ));
+    assert!(!has(&h, &format!("Left out: {why}")));
     assert!(has(
         &h,
         "C++: int32_t sceTinyTakesMode(...); · 3 lines folded, all of them in the file"

@@ -147,7 +147,12 @@ pub fn row_state(s: &Step, skipped: bool, now: bool) -> RowState {
 /// What a row says the step holds: its text done, and where it stands otherwise.
 pub fn row_value(s: &Step, state: RowState) -> String {
     match state {
-        RowState::Done => crate::words::plain(&s.text),
+        // ATL-55.12b: the value held, as board Main's rows say it; the backend's text only where
+        // it says no value.
+        RowState::Done => s.held.as_ref().map_or_else(
+            || crate::words::plain(&s.text),
+            |h| crate::words::held(&s.kind, h),
+        ),
         RowState::Now => "now".into(),
         RowState::Skipped => "skipped by you · go to it".into(),
         RowState::Waiting => "waiting for a measurement".into(),
@@ -352,6 +357,7 @@ mod tests {
             state,
             why: String::new(),
             reason: Default::default(),
+            held: None,
             kind: kind.into(),
             position,
             form: true,

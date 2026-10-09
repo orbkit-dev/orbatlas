@@ -20,9 +20,10 @@ marked amber. The C++ spelling of a declaration with unspecified arguments, `f(.
 into one line, which says how many lines it stands for and that all of them are in the file.
 
 Under the lines is the status: **Matches everything you entered**, or what the header leaves out
-and why. A list that waits for the exact argument count is the usual reason: the header then
-claims nothing of the arguments, `f()` in C and `f(...)` in C++, until the count is settled. A
-function the header does not declare says why. While the next step's answer is tried (the
+and why. A list that waits for the exact argument count is the usual reason (*The argument list is
+left out until the argument count is settled.*): the header then claims nothing of the arguments,
+`f()` in C and `f(...)` in C++, until the count is settled. A function the header does not declare
+says why (*Not declared until it has a name.*). While the next step's answer is tried (the
 after-preview below), a line under the status says **The change is checked when you apply it.**:
 the status is the result's as it is now, and the check of the change comes with Apply.
 
@@ -48,7 +49,9 @@ Under the proposal you can type your own: a name, a type, a count, a text. What 
 with a source, and the card says which: the source already on the function is picked for you, and
 **change** opens the one source form under the card to pick another. The button stays grey until
 what you typed can be written, and says what is missing. Where two sources disagree, both are
-shown and one is recommended; pick one, and the button takes the one picked.
+shown and one is recommended, with why where the sources say (a manual page over the kernel's
+table: callers are promised the page); pick one, and the button takes the one picked. The one you
+did not pick stays in the evidence, marked *not chosen*.
 
 A function known only by its NID asks for its name first: a name is right when its hash equals the
 NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
@@ -69,7 +72,8 @@ A step never waits on something that cannot arrive. Where the tool cannot finish
 argument count no caller and no measurement bounds), the card says so (*The code shows at least 1.
 The tool cannot find the upper limit, because nothing in the store calls this function.*) and
 offers ways on: settle it
-yourself, as your own reading, marked so in the header; measure it on the console later (the run
+yourself, as your own reading, marked so in the header (the card says what you read and where:
+*You read the code at 0x610 and it uses one argument.*, the address of the line you cited); measure it on the console later (the run
 command is not offered yet); or park it, which skips it for now.
 
 ### Ready
@@ -87,7 +91,8 @@ reports such a mark as `ready-but-unspecified`.
 
 Under the card is **All steps**: the name, the return type, the argument count, each argument
 (**argument 1**, **argument 2**, …, counted from 1), the description, the errors, see also, and
-**ready** last. Each row says where the step stands, what it holds, and, done, who says so:
+**ready** last. Each row says where the step stands, what it holds (the value itself:
+*sceTinyTakesMode*, *int32_t*, *2*, *const char \*path*, *3 pages*, *yes*), and, done, who says so:
 
 | mark | |
 |---|---|

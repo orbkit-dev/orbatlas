@@ -11,7 +11,7 @@ use atlas_api::FunctionId;
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use support::{harness_sized, has};
 
@@ -156,7 +156,7 @@ fn a_skipped_description_leaves_ready_and_a_skipped_part_of_the_prototype_blocks
     }
     assert!(has(
         &h,
-        "Argument count was skipped, so the header still says less than the function takes."
+        "Argument count was skipped, so the header still leaves the whole argument list out."
     ));
     h.get_by_role_and_label(Role::Button, "Go to argument count")
         .click();
@@ -245,4 +245,48 @@ fn the_card_shows_what_the_result_gets_and_accepting_it_makes_that_the_result() 
         .result(app.atlas.revision(), &named("sceTinyPassesSecond"))
         .expect("result");
     assert_eq!(after, preview.after);
+}
+
+/// ATL-55.12b (board Main): the evidence column keeps to the step: no facts of the code and no
+/// marks under the entries; a call site of the function's own image is a jump that reads its
+/// caller as a call followed is; the step list says the values held. The controls: the facts are
+/// one click away over the C, and a row not done says so, not a value.
+#[test]
+fn the_evidence_keeps_to_the_step_and_a_call_site_opens_its_caller() {
+    let mut h = harness("sceTinyTakesMode");
+    let evidence = h.state().tab_rect(Tab::Evidence).expect("the evidence");
+    assert!(
+        !h.query_all_by_label(atlas_ui::views::evidence::FACTS)
+            .any(|n| evidence.contains_rect(n.rect())),
+        "the facts are in the evidence column"
+    );
+    assert!(h.query_all_by_label_contains("summary: ").next().is_none());
+    assert!(!has(&h, "select a token of the C"));
+    assert!(h
+        .query_all_by_label_contains("sceTinyTakesMode")
+        .next()
+        .is_some());
+    let site = h
+        .query_all_by_role(Role::Button)
+        .filter_map(|n| n.accesskit_node().label())
+        .find(|l| l.starts_with("evidence: libSceTiny.sprx fn_"))
+        .expect("a call site of its own image, a jump");
+    h.query_all_by_role_and_label(Role::Button, &site)
+        .next()
+        .expect("the site")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.state().code.followed.is_some(),
+        "the caller is not read as a call followed"
+    );
+    // Control: the facts open from their line over the C.
+    let mut h = with_code("sceTinyTakesMode");
+    assert!(has(&h, atlas_ui::views::evidence::FACTS));
+    h.query_all_by_role_and_label(Role::Button, atlas_ui::views::evidence::FACTS)
+        .next()
+        .expect("the facts' line")
+        .click();
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("summary: ").next().is_some());
 }

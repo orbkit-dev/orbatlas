@@ -102,6 +102,8 @@ struct Card {
     primary: Option<(String, Option<String>)>,
     secondary: Option<String>,
     footnote: Option<String>,
+    pick_note: Option<String>,
+    input_note: Option<String>,
     tone: Tone,
 }
 
@@ -406,10 +408,15 @@ impl FunctionView {
             .and_then(|h| h.differs.as_ref())
             .map(|w| crate::words::plain(w));
         let none_plain = crate::words::plain(&none_why);
-        let status = match (&left_out, marked.is_empty()) {
-            (_, true) => Status::Nothing(&none_plain),
-            (Some(w), _) => Status::LeftOut(w),
-            (None, _) => Status::Matches,
+        // ATL-55.12b: why the header writes less, as boards Main and NoMeasurement word it, where
+        // the backend says it as a fact; the header's own pages say the rest.
+        let said = r.left_out.as_ref().map(crate::words::left_out);
+        let status = match (&said, &left_out, marked.is_empty()) {
+            (Some(w), _, true) if !manual => Status::Said(w),
+            (Some(w), Some(_), false) if !manual => Status::Said(w),
+            (_, _, true) => Status::Nothing(&none_plain),
+            (_, Some(w), _) => Status::LeftOut(w),
+            (_, None, _) => Status::Matches,
         };
         // ATL-56.1: what the library's check at this revision refuses; an edit about to be made
         // is checked when applied.
@@ -597,6 +604,8 @@ impl FunctionView {
             primary: None,
             secondary: Some("Skip for now".into()),
             footnote: None,
+            pick_note: None,
+            input_note: None,
             tone: if refused.is_some() {
                 Tone::Blocked
             } else {
@@ -609,7 +618,7 @@ impl FunctionView {
                 let blocker = model::row_label(&steps.steps[b]);
                 card.question = "Not ready yet".into();
                 card.reason = format!(
-                    "{blocker} was skipped, so the header still says less than the function takes."
+                    "{blocker} was skipped, so the header still leaves the whole argument list out."
                 );
                 card.tone = Tone::Blocked;
                 card.preview = result.map(|r| {
@@ -688,8 +697,15 @@ impl FunctionView {
                     said.push((f, None));
                 }
                 card.reason = crate::words::disagree(&said);
+                // Board StepVariants: why the first, where its sources say.
+                if let Some((first, rest)) = fill.suggestions.split_first() {
+                    let others: Vec<&[atlas_api::By]> =
+                        rest.iter().map(|x| x.by.as_slice()).collect();
+                    card.pick_note = crate::words::why_first(&first.by, &others);
+                }
                 card.footnote = Some(
-                    "The one you do not pick stays in the evidence, so the disagreement is on record."
+                    "The source you did not pick stays in the evidence, marked \"not chosen\", so \
+                     the disagreement is on record."
                         .into(),
                 );
             }
@@ -702,6 +718,8 @@ impl FunctionView {
                     Some(model::kind_of(p.origin)),
                     if p.by.is_empty() {
                         crate::words::plain(&p.from.join("; "))
+                    } else if s.kind == "name" {
+                        crate::words::name_by(&p.by)
                     } else {
                         crate::words::by_list(&p.by)
                     },
@@ -912,7 +930,17 @@ impl FunctionView {
             card.reason =
                 crate::words::no_measurement(fill.arity.as_ref().and_then(|a| a.floor), s);
             card.proposal = CardProposal::No;
-            card.input_title = "settle it yourself: your reading, marked as yours".into();
+            card.input_title = "Settle it yourself".into();
+            // Board NoMeasurement: the line read and the count typed, said as the reading.
+            let at = typed
+                .and_then(|e| e.form.as_ref())
+                .and_then(|f| f.pick())
+                .filter(|p| p.get("kind").is_some_and(|k| k == "reading"))
+                .and_then(|p| p.get("at").cloned());
+            let count = typed
+                .and_then(|e| e.text.first())
+                .and_then(|n| n.trim().parse().ok());
+            card.input_note = Some(crate::words::settle_yourself(at.as_deref(), count));
             card.ways.push((
                 "Measure it on the console".into(),
                 Some(SourceKind::Measured),
@@ -981,6 +1009,8 @@ impl FunctionView {
             primary: None,
             secondary: None,
             footnote: None,
+            pick_note: None,
+            input_note: None,
             tone: Tone::Done,
         }
     }
@@ -1575,6 +1605,8 @@ fn draw(ui: &mut Ui, c: &Card, id: egui::Id) -> Option<StepCardAction> {
         .ways(&ways)
         .secondary(c.secondary.as_deref())
         .footnote(c.footnote.as_deref())
+        .pick_note(c.pick_note.as_deref())
+        .input_note(c.input_note.as_deref())
         .tone(c.tone);
     if let Some(p) = proposal {
         card = card.proposal(p);

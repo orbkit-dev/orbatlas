@@ -138,6 +138,10 @@ pub struct StepCard<'a> {
     hint: &'a str,
     secondary: Option<&'a str>,
     footnote: Option<&'a str>,
+    /// Under several proposals: why the first is recommended (board `StepVariants`).
+    pick_note: Option<&'a str>,
+    /// Under the fields' title: what typing them says (board `NoMeasurement`'s own reading).
+    input_note: Option<&'a str>,
     tone: Tone,
 }
 
@@ -160,6 +164,8 @@ impl<'a> StepCard<'a> {
             hint: "Enter",
             secondary: None,
             footnote: None,
+            pick_note: None,
+            input_note: None,
             tone: Tone::Next,
         }
     }
@@ -218,6 +224,18 @@ impl<'a> StepCard<'a> {
         self
     }
 
+    /// Why the first of several proposals is recommended, under them.
+    pub fn pick_note(mut self, n: Option<&'a str>) -> StepCard<'a> {
+        self.pick_note = n;
+        self
+    }
+
+    /// What the fields typed say, under their title.
+    pub fn input_note(mut self, n: Option<&'a str>) -> StepCard<'a> {
+        self.input_note = n;
+        self
+    }
+
     pub fn footnote(mut self, f: Option<&'a str>) -> StepCard<'a> {
         self.footnote = f;
         self
@@ -272,6 +290,12 @@ impl<'a> StepCard<'a> {
                         action = Some(a);
                     }
                 }
+                if let Some(n) = self.pick_note {
+                    ui.add(
+                        egui::Label::new(RichText::new(n).font(t.font(t.text.small)).color(c.soft))
+                            .wrap(),
+                    );
+                }
                 if !self.reason.is_empty() {
                     ui.add(
                         egui::Label::new(
@@ -322,6 +346,14 @@ impl<'a> StepCard<'a> {
                             .font(t.font(t.text.small))
                             .color(c.muted),
                     );
+                    if let Some(n) = self.input_note {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(n).font(t.font(t.text.small)).color(c.soft),
+                            )
+                            .wrap(),
+                        );
+                    }
                     for (k, input) in self.inputs.iter().enumerate() {
                         let refusal = input
                             .refusal

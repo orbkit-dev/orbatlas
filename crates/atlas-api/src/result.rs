@@ -81,6 +81,10 @@ pub struct FunctionResult {
     /// library being written (ATL-56.1).
     #[serde(default)]
     pub written: Written,
+    /// Why the header writes less than the entry says, as a fact (ATL-55.12b); `None` where it
+    /// writes it all. `none` and `in_header.differs` stay its precise wording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<crate::LeftOut>,
 }
 
 /// Whether a function's lines are written now: its library's check, made once per revision.

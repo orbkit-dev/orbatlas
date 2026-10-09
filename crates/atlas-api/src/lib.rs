@@ -456,6 +456,9 @@ pub struct Step {
     /// Why it stands where it does, as a fact the front end words (ATL-55.12).
     #[serde(default)]
     pub reason: Reason,
+    /// What it holds now, as its row says it (ATL-55.12b); `None` where it holds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
     /// What it settles: `name`, `returns`, `arity`, `param`, `doc`, `errors`, `see_also`, `ready`.
     #[serde(default)]
     pub kind: String,

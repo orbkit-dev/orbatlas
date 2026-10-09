@@ -16,7 +16,8 @@ use egui_kittest::Harness;
 use support::{harness_sized, has, shot};
 
 const SIZE: (f32, f32) = (1440.0, 1200.0);
-/// ATL-55.7: the card above the C became one line; its every fact is in the evidence column.
+/// ATL-55.7: the card above the C became one line; ATL-55.12b: a click on it lists every fact
+/// under it (the evidence column keeps to the step).
 const CARD: &str = atlas_ui::views::evidence::FACTS;
 
 fn c_named(pick: impl Fn(&FunctionC) -> bool) -> FunctionC {
@@ -78,7 +79,10 @@ fn the_card_lists_facts_and_each_entry_leads_somewhere() {
         .cloned()
         .expect("a string");
     let mut h = open(&c);
-    assert!(has(&h, CARD), "no facts in the evidence");
+    assert!(has(&h, CARD), "no facts' line over the C");
+    // Control: folded, the list is not drawn.
+    assert!(!has(&h, "summary: exit"));
+    button(&mut h, CARD);
     for label in [
         "summary: \"/dev/tiny%d\"",
         "summary: exit",
@@ -116,6 +120,7 @@ fn the_card_lists_facts_and_each_entry_leads_somewhere() {
 fn a_card_lists_only_what_its_code_does() {
     let mut h = open(&device_size());
     assert!(has(&h, CARD));
+    button(&mut h, CARD);
     assert!(
         h.query_all_by_role_and_label(Role::Button, "summary: exit")
             .next()
@@ -130,8 +135,10 @@ fn a_card_lists_only_what_its_code_does() {
             .expect("its facts"),
     )
     .expect("a line of facts");
-    assert!(has(&h, &line), "no facts over the C");
+    let drawn = |h: &Harness<'_, AtlasUi>| support::plain::drawn(h).contains(&line);
+    assert!(drawn(&h), "no facts over the C");
     h.state_mut().code.view = View::Listing;
     h.run_steps(3);
-    assert!(!has(&h, &line), "the listing draws the facts");
+    assert!(!drawn(&h), "the listing draws the facts");
+    assert!(!has(&h, CARD));
 }

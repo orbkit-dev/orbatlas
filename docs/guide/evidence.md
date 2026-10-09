@@ -19,15 +19,17 @@ From top to bottom:
   method, its assumptions) is on the entry's hover. On an argument's step only that argument's
   facts are shown; a FreeBSD page that agrees with the measurement shows the prototype it
   declares, and a second page with the same one says *The same names and types.*; the ready step
-  shows how much of what the header rests on is settled, then each part still open with what could
-  settle it. The header's own lines are never repeated here: they are the result's.
+  says it is a judgement, then how many values come from each kind of source with the steps that
+  hold them (*2 values were read from the code.*, *name, returns*), then either *No measurement
+  is pending and nothing conflicts.* or how much is settled and each part still open with what
+  could settle it. A name proposed for an argument and not picked stays, marked **not chosen**.
+  Several places are listed one under another, the first few named and the rest counted; a call
+  site in the function's own image is a link that reads its caller as a call followed is. A
+  console run's log and a site in another module that is not open are said, not linked. The
+  header's own lines are never repeated here: they are the result's.
 
-- **Facts of its code**: every fact the one line over the C sums up ([The code](code.md)), each
-  going to the line it is seen on, or reading the function it names as a call followed is;
-- under a line, **the function**: where its prototype comes from, marked as in the declaration (●
-  yours: goes to the header; ○ not named yet: the decompiler's guess, and why nothing better is
-  known), the precise words on its hover; and **the token** selected in the C: what its name or
-  value rests on, or *select a token of the C*.
+The column shows nothing else: the facts of the code open from their line over the C, and what
+the token selected rests on is under the C ([The code](code.md)).
 
 Selecting another step or another token changes the entries. Only what bears on the step is
 shown; the rest opens with the step it bears on: *Only what bears on this step. Click an entry to

@@ -410,7 +410,7 @@ fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() 
     // The views are drawn in them: the C in the material, the evidence on the right.
     let c = h.get_by_label(atlas_ui::views::code::HINT).rect();
     assert!(code.contains_rect(c));
-    let e = h.get_by_label("select a token of the C").rect();
+    let e = h.get_by_label(atlas_ui::views::evidence::ONLY).rect();
     assert!(evidence.contains_rect(e));
     // Control: with the queue open the evidence is not drawn.
     let mut app = support::app();
@@ -418,7 +418,7 @@ fn functions_draws_the_rail_the_code_the_steps_and_the_evidence_left_to_right() 
     let h = harness_of(app);
     assert!(h.state().tab_rect(Tab::Functions).is_some());
     assert!(h.state().tab_rect(Tab::Evidence).is_none());
-    assert!(h.query_by_label("select a token of the C").is_none());
+    assert!(h.query_by_label(atlas_ui::views::evidence::ONLY).is_none());
 }
 
 #[test]

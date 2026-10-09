@@ -27,6 +27,7 @@ pub fn of(
     page: Result<String, String>,
     mandoc: &std::path::Path,
     written: Written,
+    open: Vec<atlas_api::Element>,
 ) -> FunctionResult {
     let nid = f.function.as_str();
     let (header, none) = match block {
@@ -50,7 +51,9 @@ pub fn of(
         .ok()
         .filter(|_| session.libc_declaration(nid).is_none())
         .map(|c| super::function::in_header(&c));
+    let left_out = left_out(session, nid, open, none.is_some(), in_header.as_ref());
     FunctionResult {
+        left_out,
         function: f.clone(),
         file: atlas_generate::generate::header_file(&f.library),
         header,
@@ -61,6 +64,59 @@ pub fn of(
         in_header,
         written,
     }
+}
+
+/// Why the header writes less of `nid` than its entry says (ATL-55.12b), from what progress
+/// still counts open of it: libc's; nothing declared, and what it waits on (its name, the count);
+/// the argument list left out until the count, then the arguments' types, are settled.
+fn left_out(
+    session: &crate::Session,
+    nid: &str,
+    open: Vec<atlas_api::Element>,
+    undeclared: bool,
+    in_header: Option<&atlas_api::InHeader>,
+) -> Option<atlas_api::LeftOut> {
+    use atlas_api::{ArgPart, Element, LeftOut};
+    if session.libc_declaration(nid).is_some() {
+        return Some(LeftOut::Libc);
+    }
+    let count = |e: &Element| {
+        matches!(
+            e,
+            Element::MostArguments
+                | Element::ExactCount
+                | Element::MostFloat
+                | Element::MostStack
+                | Element::Variadic
+        )
+    };
+    let counts: Vec<Element> = open.iter().filter(|e| count(e)).cloned().collect();
+    if undeclared {
+        let mut needs: Vec<Element> = Vec::new();
+        if session.function_entry(nid).is_none() {
+            needs.push(Element::Name);
+        }
+        needs.extend(counts);
+        return Some(LeftOut::Undeclared { needs });
+    }
+    in_header.and_then(|h| h.differs.as_ref())?;
+    let until = if counts.is_empty() {
+        open.iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Element::Argument {
+                        part: ArgPart::Type,
+                        ..
+                    }
+                )
+            })
+            .cloned()
+            .collect()
+    } else {
+        counts
+    };
+    Some(LeftOut::Arguments { until })
 }
 
 /// What the library's check at a revision says of what is written ([`crate::preview::Verdict`]).
@@ -111,7 +167,18 @@ impl App {
             (p.header_block(g, lib, nid), p.page_alone(g, lib, nid), now)
         })?;
         self.on_function(lib, nid, |wb| {
-            Ok(of(f, &wb.session, block, page, &mandoc, now))
+            // ATL-55.12b: what progress counts open of it, what the status line says it waits on.
+            let open = wb
+                .function_progress(nid)
+                .map(|e| {
+                    e.row
+                        .progress
+                        .missing()
+                        .map(|x| crate::steps::element_of(&x.what))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(of(f, &wb.session, block, page, &mandoc, now, open))
         })
     }
 

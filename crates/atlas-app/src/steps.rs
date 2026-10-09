@@ -160,6 +160,8 @@ pub struct Step {
     pub why: String,
     /// Why it stands where it does, as a fact a front end words (ATL-55.12).
     pub reason: atlas_api::Reason,
+    /// What it holds now, as its row says it (ATL-55.12b).
+    pub held: Option<atlas_api::Held>,
     /// What it still misses, each with what would settle it.
     pub open: Vec<Open>,
     /// What progress leaves out of it as not applicable, and why.
@@ -703,6 +705,7 @@ impl FunctionSteps<'_> {
             state,
             why,
             reason,
+            held: self.held(kind, position),
             open,
             notes,
             form,
@@ -720,6 +723,91 @@ impl FunctionSteps<'_> {
                 Full::Yes => self.take(kind, position),
                 Full::No(_) => None,
             },
+        }
+    }
+
+    /// What the step of `kind` holds now, as its row says it (ATL-55.12b): the names entry's
+    /// value, a known name not taken yet, the count measured or chosen, a section pulled.
+    fn held(&self, kind: Kind, position: Option<usize>) -> Option<atlas_api::Held> {
+        use atlas_api::{CarrySection, Held};
+        let entry = self.names_entry;
+        let text = |v: &Value| {
+            v.as_str()
+                .filter(|t| !t.trim().is_empty())
+                .map(str::to_string)
+        };
+        let pulled = |section: &str, as_: CarrySection| {
+            atlas_external::freebsd_carry::carry(entry)
+                .iter()
+                .find(|c| c.section == section && !c.paragraphs.is_empty())
+                .map(|c| Held::Pulled {
+                    section: as_,
+                    page: entry
+                        .and_then(|e| e["freebsd_page"].as_str())
+                        .filter(|p| *p != atlas_external::freebsd_carry::NONE)
+                        .map(str::to_string),
+                    paragraphs: c.paragraphs.len(),
+                })
+        };
+        let listed = |key: &str, field: Option<&str>| {
+            let items: Vec<String> = entry?[key]
+                .as_array()?
+                .iter()
+                .filter_map(|v| match field {
+                    Some(f) => text(&v[f]),
+                    None => text(v),
+                })
+                .collect();
+            (!items.is_empty()).then_some(Held::Listed { items })
+        };
+        match kind {
+            Kind::Name => match (entry.and_then(|e| text(&e["function"])), self.known) {
+                (Some(name), _) => Some(Held::Name { name, yours: true }),
+                (None, Some(k)) => Some(Held::Name {
+                    name: k.to_string(),
+                    yours: false,
+                }),
+                _ => None,
+            },
+            Kind::Returns => entry
+                .and_then(|e| text(&e["returns"]))
+                .map(|ty| Held::Type { ty }),
+            Kind::Arity => {
+                let c = self.session.arity_choice(self.nid)?;
+                match (c.exact, c.chosen) {
+                    (Some(n), _) => Some(Held::Count {
+                        count: n,
+                        measured: true,
+                    }),
+                    (None, Some(n)) => Some(Held::Count {
+                        count: n,
+                        measured: false,
+                    }),
+                    _ => None,
+                }
+            }
+            Kind::Param => {
+                let p = position?;
+                let param = self
+                    .params
+                    .iter()
+                    .zip(self.positions)
+                    .find(|(_, at)| **at == Some(p as u64))
+                    .map(|(v, _)| v)?;
+                let (name, ty) = (text(&param["name"]), text(&param["type"]));
+                (name.is_some() || ty.is_some()).then_some(Held::Param { name, ty })
+            }
+            Kind::Doc => pulled("DESCRIPTION", CarrySection::Description).or_else(|| {
+                entry
+                    .and_then(|e| text(&e["doc"]))
+                    .map(|text| Held::Text { text })
+            }),
+            Kind::Errors => {
+                pulled("ERRORS", CarrySection::Errors).or_else(|| listed("errors", Some("code")))
+            }
+            Kind::SeeAlso => listed("see_also", None),
+            Kind::Ready => self.entry.row.ready.then_some(Held::Ready),
+            _ => None,
         }
     }
 
@@ -1064,6 +1152,7 @@ pub fn step(kind: Kind, label: impl Into<String>, text: impl Into<String>, state
         state,
         why: String::new(),
         reason: atlas_api::Reason::Other,
+        held: None,
         open: Vec::new(),
         notes: Vec::new(),
         form: true,
@@ -1124,6 +1213,12 @@ fn libc_step(
         ),
     };
     let mut s = step(Kind::Libc, "declared by libc", text, state);
+    s.held = declared
+        .as_ref()
+        .and_then(|d| d.agreed())
+        .map(|d| atlas_api::Held::Libc {
+            prototype: d.prototype.clone(),
+        });
     s.why = why;
     s.reason = reason;
     s.form = false;

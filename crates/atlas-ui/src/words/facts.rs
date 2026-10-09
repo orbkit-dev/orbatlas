@@ -5,8 +5,8 @@
 //! each fact's `precise`, for a hover.
 
 use atlas_api::{
-    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, Reason, Registers, Step, StepState,
-    StepTake, StructurePart, UseKind, Way, Where,
+    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, Held, LeftOut, Origin, Reason,
+    Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, Way, Where,
 };
 
 use super::{argument, cap, plain};
@@ -199,7 +199,10 @@ pub fn by(b: &By) -> String {
                 ),
             }
         }
-        By::SonyString { text } => format!("a string in Sony's image: \u{201c}{text}\u{201d}"),
+        By::SonyString { text, image } if image.is_empty() => {
+            format!("a string in Sony's image: \u{201c}{text}\u{201d}")
+        }
+        By::SonyString { text, image } => format!("a string in {image}: \u{201c}{text}\u{201d}"),
         By::Run { run } => format!("console run {run}"),
         By::CallSite { image, at } => format!("a call site in {image} at {at}"),
         By::Reading { image, at } => format!("code you read, {image} at {at}"),
@@ -213,6 +216,28 @@ pub fn by(b: &By) -> String {
         By::Shares => "it shares a structure, a family of names or a caller with it".into(),
         By::Judgement => "your judgement".into(),
     }
+}
+
+/// Who proposes a function's name, as the name step's source line says it (board `Unnamed`): the
+/// hash is the proof, so each is "checked against the code".
+pub fn name_by(bs: &[By]) -> String {
+    let words: Vec<String> = bs
+        .iter()
+        .map(|b| match b {
+            By::SonyString { image, .. } if !image.is_empty() => {
+                format!("a string in {image}, checked against the code")
+            }
+            By::SonyString { .. } => "a string in Sony's image, checked against the code".into(),
+            other => by(other),
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        if !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out.join("; ")
 }
 
 /// Everyone who proposes a value, each once, joined.
@@ -351,6 +376,12 @@ pub fn flow(position: usize, to: &str, callee_position: usize, moved: bool) -> S
 
 /// One fact, as one sentence of the evidence (board `Main`).
 pub fn fact(f: &Fact) -> String {
+    fact_of(f, None)
+}
+
+/// One fact said by `origin`, as one sentence of the evidence: a count of values says where
+/// they come from by it.
+pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
     match f {
         Fact::Count {
             of, floor, ceiling, ..
@@ -522,6 +553,25 @@ pub fn fact(f: &Fact) -> String {
                 )
             }
         }
+        Fact::Judgement => "Ready is a judgement, so the evidence is the checklist.".into(),
+        Fact::Sourced { count: n, .. } => {
+            let values = count(*n as u64, "value", "values");
+            match origin {
+                Some(Origin::Freebsd) => format!(
+                    "{values} {} from FreeBSD pages.",
+                    if *n == 1 { "comes" } else { "come" }
+                ),
+                Some(Origin::Person) => format!(
+                    "{values} {} your own reading.",
+                    if *n == 1 { "is" } else { "are" }
+                ),
+                _ => format!(
+                    "{values} {} read from the code.",
+                    if *n == 1 { "was" } else { "were" }
+                ),
+            }
+        }
+        Fact::NothingPending => "No measurement is pending and nothing conflicts.".into(),
         Fact::Suggestion {
             name, ty, by: b, ..
         } => {
@@ -585,10 +635,212 @@ pub fn entries(entries: &[EvidenceEntry]) -> Vec<String> {
                 last = Some(p);
                 out.push(fact(&e.fact));
             }
-            other => out.push(fact(other)),
+            other => out.push(fact_of(other, e.origin)),
         }
     }
     out
+}
+
+/// The steps a count of values is of, as its place line names them (board `Main`): `returns,
+/// argument count, arguments 1 and 2, description`.
+pub fn steps_of(steps: &[StepRef]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut args: Vec<usize> = Vec::new();
+    let mut at = None;
+    for s in steps {
+        match (s.kind.as_str(), s.position) {
+            ("param", Some(p)) => {
+                if args.is_empty() {
+                    at = Some(out.len());
+                }
+                args.push(p + 1);
+            }
+            ("name", _) => out.push("name".into()),
+            ("returns", _) => out.push("returns".into()),
+            ("arity", _) => out.push("argument count".into()),
+            ("doc", _) => out.push("description".into()),
+            ("errors", _) => out.push("return values".into()),
+            ("see_also", _) => out.push("see also".into()),
+            ("libc", _) => out.push("libc's declaration".into()),
+            (k, _) => out.push(plain(k)),
+        }
+    }
+    if let Some(i) = at {
+        let n: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let words = match n.as_slice() {
+            [one] => format!("argument {one}"),
+            _ => format!("arguments {}", listed(&n)),
+        };
+        out.insert(i, words);
+    }
+    out.join(", ")
+}
+
+/// What an entry's place line says: where it is seen, or the steps a count of values is of.
+pub fn entry_place(e: &EvidenceEntry) -> String {
+    match &e.fact {
+        Fact::Sourced { steps, .. } => steps_of(steps),
+        _ => places(&e.at),
+    }
+}
+
+/// A proposal the person did not pick, still in the evidence (board `StepVariants`).
+pub const NOT_CHOSEN: &str = "not chosen";
+
+/// What a step holds, as its row in the step list says it (board `Main`): `sceKernelRename`,
+/// `int`, `2`, `const char *from`, `rename(2), 4 paragraphs`, `3 pages`, `yes`.
+pub fn held(kind: &str, h: &Held) -> String {
+    match h {
+        Held::Name { name, .. } => name.clone(),
+        Held::Type { ty } => ty.clone(),
+        Held::Count { count: n, .. } => n.to_string(),
+        Held::Param { name, ty } => match (ty, name) {
+            (Some(t), Some(n)) if t.ends_with('*') => format!("{t}{n}"),
+            (Some(t), Some(n)) => format!("{t} {n}"),
+            (Some(t), None) => format!("{t}, no name yet"),
+            (None, Some(n)) => format!("{n}, no type yet"),
+            (None, None) => String::new(),
+        },
+        Held::Text { text } => {
+            let first = text.lines().next().unwrap_or_default();
+            if first.chars().count() > 40 {
+                let cut: String = first.chars().take(39).collect();
+                format!("{}…", cut.trim_end())
+            } else {
+                first.to_string()
+            }
+        }
+        Held::Pulled {
+            page: p,
+            paragraphs,
+            ..
+        } => {
+            let n = count(*paragraphs as u64, "paragraph", "paragraphs");
+            match p {
+                Some(p) => format!("{}, {n}", page(p)),
+                None => format!("FreeBSD's page, {n}"),
+            }
+        }
+        Held::Listed { items } if kind == "see_also" => count(items.len() as u64, "page", "pages"),
+        Held::Listed { items } => items.join(", "),
+        Held::Ready => "yes".into(),
+        Held::Libc { prototype } => prototype.clone(),
+    }
+}
+
+/// The result's status line where the header writes less than the entry says (boards `Main`,
+/// `NoMeasurement`): `The argument list is left out until the argument count is settled.`
+pub fn left_out(l: &LeftOut) -> String {
+    let count = |e: &Element| {
+        matches!(
+            e,
+            Element::MostArguments
+                | Element::ExactCount
+                | Element::MostFloat
+                | Element::MostStack
+                | Element::Variadic
+        )
+    };
+    let of: &[Element] = match l {
+        LeftOut::Arguments { until } => until,
+        LeftOut::Undeclared { needs } => needs,
+        LeftOut::Libc => &[],
+    };
+    let typed: Vec<String> = of
+        .iter()
+        .filter_map(|e| match e {
+            Element::Argument {
+                position,
+                part: ArgPart::Type,
+            } => Some((position + 1).to_string()),
+            _ => None,
+        })
+        .collect();
+    match l {
+        LeftOut::Libc => "libc declares it: no header here does.".into(),
+        LeftOut::Undeclared { needs } => {
+            let name = needs.contains(&Element::Name);
+            let counted = needs.iter().any(count);
+            match (name, counted) {
+                (true, true) => "Not declared yet: it has no name of yours, and what the code \
+                                 shows does not fix its arguments."
+                    .into(),
+                (true, false) => "Not declared until it has a name.".into(),
+                (false, _) => {
+                    "Not declared yet: what the code shows does not fix its arguments.".into()
+                }
+            }
+        }
+        LeftOut::Arguments { until } => {
+            if until.iter().any(count) {
+                "The argument list is left out until the argument count is settled.".into()
+            } else if !typed.is_empty() {
+                match typed.as_slice() {
+                    [one] => {
+                        format!("The argument list is left out until argument {one} has a type.")
+                    }
+                    _ => format!(
+                        "The argument list is left out until arguments {} have a type.",
+                        listed(&typed)
+                    ),
+                }
+            } else {
+                "The argument list is left out until the rest of the prototype is settled.".into()
+            }
+        }
+    }
+}
+
+/// Why the first of several proposals is recommended (board `StepVariants`): a manual page over
+/// a kernel table, as callers are promised the page; else that more sources propose it.
+pub fn why_first(first: &[By], others: &[&[By]]) -> Option<String> {
+    let manual = |b: &[By]| {
+        b.iter()
+            .any(|x| matches!(x, By::Page { page: p, .. } if super::facts::page(p).ends_with(')')))
+    };
+    let table = |b: &[By]| {
+        b.iter()
+            .any(|x| matches!(x, By::Page { page: p, .. } if !super::facts::page(p).ends_with(')')))
+    };
+    if manual(first) && others.iter().any(|o| table(o) && !manual(o)) {
+        return Some(
+            "Why the first: a header is written for callers, and the manual page is what callers \
+             are promised."
+                .into(),
+        );
+    }
+    let kinds = |b: &[By]| {
+        let mut k: Vec<std::mem::Discriminant<By>> = b.iter().map(std::mem::discriminant).collect();
+        k.sort_by_key(|d| format!("{d:?}"));
+        k.dedup();
+        k.len()
+    };
+    if others.iter().all(|o| kinds(first) > kinds(o)) {
+        return Some("Why the first: more kinds of source propose it.".into());
+    }
+    None
+}
+
+/// The sentence of the settle-it-yourself panel (board `NoMeasurement`): the line read and the
+/// count typed, marked as the person's reading.
+pub fn settle_yourself(at: Option<&str>, count: Option<u32>) -> String {
+    let n = count.map(|n| match n {
+        1 => "one argument".to_string(),
+        n => format!("{n} arguments"),
+    });
+    match (at, n) {
+        (Some(at), Some(n)) => format!(
+            "You read the code at {at} and it uses {n}. The header will say so, marked as your \
+             reading and not as a measurement."
+        ),
+        (None, Some(n)) => format!(
+            "You read the code and it uses {n}. The header will say so, marked as your reading \
+             and not as a measurement."
+        ),
+        _ => "Type how many arguments you read in the code. The header will say so, marked as \
+              your reading and not as a measurement."
+            .into(),
+    }
 }
 
 /// What was measured of an argument, as the card's note under its fields says it (board
@@ -910,6 +1162,7 @@ mod tests {
             state: StepState::Current,
             why: "arg 1 name — a person: a parameter name, with its source".into(),
             reason,
+            held: None,
             kind: kind.into(),
             position,
             form: true,
@@ -1170,6 +1423,137 @@ mod tests {
                 &none
             ),
             "Name the function first: every other choice hangs on its name."
+        );
+    }
+
+    /// ATL-55.12b, board Main's rows: the value held, never the backend's sentence about it. The
+    /// control: an argument with no name yet says so, not an empty row.
+    #[test]
+    fn a_row_says_the_value_held() {
+        let name = Held::Name {
+            name: "sceKernelRename".into(),
+            yours: true,
+        };
+        assert_eq!(held("name", &name), "sceKernelRename");
+        let arg = Held::Param {
+            name: Some("from".into()),
+            ty: Some("const char *".into()),
+        };
+        assert_eq!(held("param", &arg), "const char *from");
+        let pages = Held::Listed {
+            items: vec!["a(2)".into(), "b(3)".into(), "c(3)".into()],
+        };
+        assert_eq!(held("see_also", &pages), "3 pages");
+        assert_eq!(held("ready", &Held::Ready), "yes");
+        let typed = Held::Param {
+            name: None,
+            ty: Some("int".into()),
+        };
+        assert_eq!(held("param", &typed), "int, no name yet");
+    }
+
+    /// Boards Main and NoMeasurement: the status line says what the list waits for. The control:
+    /// the count settled, the arguments' types are what is waited for.
+    #[test]
+    fn the_status_line_says_what_the_list_waits_for() {
+        assert_eq!(
+            left_out(&LeftOut::Arguments {
+                until: vec![Element::MostArguments, Element::MostFloat]
+            }),
+            "The argument list is left out until the argument count is settled."
+        );
+        assert_eq!(
+            left_out(&LeftOut::Arguments {
+                until: vec![Element::Argument {
+                    position: 1,
+                    part: ArgPart::Type
+                }]
+            }),
+            "The argument list is left out until argument 2 has a type."
+        );
+        assert!(left_out(&LeftOut::Undeclared {
+            needs: vec![Element::Name]
+        })
+        .contains("until it has a name"));
+    }
+
+    /// Board Main's ready evidence: values counted by where they come from, the steps named. The
+    /// control: one value is said in the singular.
+    #[test]
+    fn ready_counts_values_by_their_source() {
+        let steps = vec![
+            StepRef {
+                kind: "returns".into(),
+                position: None,
+            },
+            StepRef {
+                kind: "arity".into(),
+                position: None,
+            },
+            StepRef {
+                kind: "param".into(),
+                position: Some(0),
+            },
+            StepRef {
+                kind: "param".into(),
+                position: Some(1),
+            },
+            StepRef {
+                kind: "doc".into(),
+                position: None,
+            },
+        ];
+        let f = Fact::Sourced {
+            count: 5,
+            steps: steps.clone(),
+        };
+        assert_eq!(
+            fact_of(&f, Some(Origin::Freebsd)),
+            "5 values come from FreeBSD pages."
+        );
+        assert_eq!(
+            steps_of(&steps),
+            "returns, argument count, arguments 1 and 2, description"
+        );
+        let one = Fact::Sourced {
+            count: 1,
+            steps: vec![steps[0].clone()],
+        };
+        assert_eq!(
+            fact_of(&one, Some(Origin::Measured)),
+            "1 value was read from the code."
+        );
+    }
+
+    /// Board StepVariants: the manual page is recommended over the kernel's table, and why. The
+    /// control: two pages alike give no reason.
+    #[test]
+    fn why_the_first_is_said_where_the_sources_say() {
+        let man = [freebsd()];
+        let table = [By::Page {
+            page: "syscalls.master:270".into(),
+            tree: "FreeBSD 11".into(),
+        }];
+        assert!(why_first(&man, &[&table]).is_some_and(|w| w.contains("callers are promised")));
+        assert_eq!(why_first(&man, &[&man]), None);
+    }
+
+    /// Board NoMeasurement's own reading, and board Unnamed's source line. The control: with no
+    /// line read the sentence names none.
+    #[test]
+    fn the_reading_and_the_name_s_source_are_said() {
+        assert_eq!(
+            settle_yourself(Some("0x610"), Some(1)),
+            "You read the code at 0x610 and it uses one argument. The header will say so, marked \
+             as your reading and not as a measurement."
+        );
+        assert!(!settle_yourself(None, Some(2)).contains(" at "));
+        assert_eq!(
+            name_by(&[By::SonyString {
+                text: "sceTinyTakesMode: bad mode".into(),
+                image: "libSceTiny.sprx".into()
+            }]),
+            "a string in libSceTiny.sprx, checked against the code"
         );
     }
 }

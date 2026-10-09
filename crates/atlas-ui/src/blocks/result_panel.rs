@@ -36,6 +36,8 @@ pub enum Status<'a> {
     LeftOut(&'a str),
     /// Nothing is declared: why.
     Nothing(&'a str),
+    /// What is left out, said whole (ATL-55.12b): `The argument list is left out until …`.
+    Said(&'a str),
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +130,7 @@ impl<'a> ResultPanel<'a> {
                     Status::Matches => (format!("✓ {MATCHES}"), c.green),
                     Status::LeftOut(why) => (format!("Left out: {why}"), c.amber),
                     Status::Nothing(why) => (format!("Not declared: {why}"), c.amber),
+                    Status::Said(words) => (words.to_string(), c.amber),
                 };
                 ui.add(
                     egui::Label::new(

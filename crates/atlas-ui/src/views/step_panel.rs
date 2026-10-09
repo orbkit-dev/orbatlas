@@ -73,6 +73,7 @@ impl StepPanel {
                 state: s.state,
                 why: String::new(),
                 reason: Default::default(),
+                held: None,
                 kind: String::new(),
                 position: None,
                 form: false,

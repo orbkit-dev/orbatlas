@@ -683,6 +683,10 @@ impl App {
             trees: self
                 .on_function(lib, nid, |wb| Ok(wb.session.freebsd_trees().to_vec()))
                 .unwrap_or_default(),
+            library: lib.to_string(),
+            libraries: self
+                .on_function(lib, nid, |wb| Ok(wb.session.libraries()))
+                .unwrap_or_default(),
         }
     }
 

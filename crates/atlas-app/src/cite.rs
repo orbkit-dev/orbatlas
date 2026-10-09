@@ -67,6 +67,7 @@ pub fn by(source: &Value, trees: &[Tree]) -> atlas_api::By {
         "console-run" => By::Run { run: field("run") },
         "sony-string" => By::SonyString {
             text: field("text"),
+            image: field("image"),
         },
         "call-site" => By::CallSite {
             image: field("image"),

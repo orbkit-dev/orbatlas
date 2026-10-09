@@ -23,9 +23,12 @@ Under the code a hint says what a right click does there.
 
 Over the C is one line of **facts** of its code: the globals it writes, the strings it loads, the
 calls after which it may not return, who reaches it (above, sceTinyDeviceSize passes fn_ba0 to
-`pthread_once`). Its hover holds all of it. Every fact is in the evidence column too, under **Facts
-of its code**: clicking one goes to the line it is seen on, or reads the function it names as a
-call followed is.
+`pthread_once`). Its hover holds all of it, and clicking it lists every fact under it: clicking one
+goes to the line it is seen on, or reads the function it names as a call followed is.
+
+Under the code, once a token is selected, one line says what its name or value rests on, marked
+as in the declaration (● yours: goes to the header; ○ not named yet: the decompiler's guess), the
+precise words on its hover.
 
 ![pl1SObUN+Jg's assembly: addresses, instructions, the strings they load](img/code-listing.png)
 

@@ -405,6 +405,8 @@ struct Changed {
 }
 
 pub struct CodeView {
+    /// ATL-55.12b: the facts' line over the C opened to their list, each leading to its line.
+    pub facts_open: bool,
     c: Option<(Revision, FunctionId, Result<FunctionC, Refusal>)>,
     listing: Option<(Revision, FunctionId, Result<Listing, Refusal>)>,
     /// The tab shown: the C or the listing.
@@ -475,6 +477,7 @@ pub struct CodeView {
 impl Default for CodeView {
     fn default() -> CodeView {
         CodeView {
+            facts_open: false,
             c: None,
             listing: None,
             view: View::C,
@@ -1569,20 +1572,36 @@ impl CodeView {
         }
         if self.view == View::C {
             if let Ok(s) = atlas.summary(rev, &function) {
-                // One line (docs/ui/redesign.md 7); all of it on hover, every fact in the
-                // evidence column.
+                // One line (docs/ui/redesign.md 7, board `Main`); all of it on hover, and a click
+                // opens every fact under it, each leading to its line (ATL-55.12b: the evidence
+                // column keeps to the step).
                 if let Some(facts) = facts(&s) {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&facts)
-                                .font(tk.font(tk.text.small))
-                                .color(tk.colour.soft),
+                    let r = ui
+                        .add(
+                            egui::Label::new(
+                                RichText::new(&facts)
+                                    .font(tk.font(tk.text.small))
+                                    .color(tk.colour.soft),
+                            )
+                            .truncate()
+                            .sense(egui::Sense::click()),
                         )
-                        .truncate(),
-                    )
-                    .on_hover_text(format!(
-                        "{facts}\nEvery fact is in the evidence column, each leading to its line."
-                    ));
+                        .on_hover_text(format!(
+                            "{facts}\nClick to list every fact, each leading to its line."
+                        ));
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            true,
+                            crate::views::evidence::FACTS,
+                        )
+                    });
+                    if r.clicked() {
+                        self.facts_open = !self.facts_open;
+                    }
+                    if self.facts_open {
+                        crate::views::evidence::facts_list(ui, &*atlas, sel);
+                    }
                 }
             }
         }
@@ -1610,6 +1629,12 @@ impl CodeView {
             )
             .wrap(),
         );
+        // ATL-55.12b: what the token selected rests on, under the C (once the evidence column's).
+        if self.followed.is_none() && self.view == View::C {
+            if let Some(c) = self.shown().cloned() {
+                crate::views::evidence::token_said(ui, t, &c, sel);
+            }
+        }
         let area = out.area;
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);

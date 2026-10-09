@@ -149,6 +149,7 @@ pub fn steps(function: &FunctionId, s: &crate::steps::Steps, r: &Reads) -> Steps
                 state: state(x.state),
                 why: x.why.clone(),
                 reason: x.reason.clone(),
+                held: x.held.clone(),
                 kind: kind_word(x.kind).into(),
                 position: x.position,
                 form: x.form,
@@ -448,6 +449,9 @@ pub struct Reads {
     pub prototypes: Vec<(String, crate::Proposal)>,
     /// The pinned FreeBSD trees, as a source names them by commit.
     pub trees: Vec<atlas_external::Tree>,
+    /// The function's library, and every library opened: where a call site's code can be shown.
+    pub library: String,
+    pub libraries: Vec<String>,
 }
 
 fn mark(mark: &str, word: &str) -> Option<Mark> {
@@ -663,6 +667,34 @@ fn site_of(sample: &str) -> Option<Where> {
         module,
         function,
         address,
+        opens: None,
+    })
+}
+
+/// The function a call site lies in, where the project can show its code (ATL-55.12b): one of
+/// the function's own image, or of a library opened (read only there, as any other library's),
+/// by its label: an unexported start `fn_<address>` as it is, a name by the NID it hashes to.
+fn opens(library: &str, libraries: &[String], row: &crate::xrefs::Row) -> Option<FunctionId> {
+    let of = if row.own {
+        library.to_string()
+    } else {
+        let stem = row.image.rsplit('/').next()?.split('.').next()?.to_string();
+        libraries.contains(&stem).then_some(stem)?
+    };
+    let function = if row.function.starts_with("fn_") {
+        row.function.clone()
+    } else if row
+        .function
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        atlas_shared::nid(&row.function)
+    } else {
+        return None;
+    };
+    Some(FunctionId {
+        library: of,
+        function,
     })
 }
 
@@ -747,6 +779,7 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                                 module: row.image.clone(),
                                 function: row.function.clone(),
                                 address: row.at,
+                                opens: opens(&r.library, &r.libraries, row),
                             })
                             .collect(),
                         c.rows
@@ -826,6 +859,11 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                                         .iter()
                                         .map(|b| crate::cite::by(&b.source, &r.trees))
                                         .collect(),
+                                    chosen: x
+                                        .declared
+                                        .as_ref()
+                                        .and_then(|d| d.name.as_deref())
+                                        .map(|n| n == sg.name),
                                 },
                                 origin: Some(origin),
                                 at: Vec::new(),
@@ -847,6 +885,48 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
             Evidence::Progress => match &r.progress {
                 Ok(None) => {}
                 Ok(Some(p)) => {
+                    // Board Main: ready is a judgement, its evidence the checklist: how many
+                    // values each kind of source gives, then what is still pending.
+                    out.push(EvidenceEntry {
+                        fact: Fact::Judgement,
+                        origin: Some(Origin::Person),
+                        at: Vec::new(),
+                        precise: String::new(),
+                    });
+                    if let Ok(steps) = &r.steps {
+                        for origin in [Origin::Freebsd, Origin::Measured, Origin::Person] {
+                            let of: Vec<atlas_api::StepRef> = steps
+                                .steps
+                                .iter()
+                                .filter(|x| x.kind != Kind::Ready)
+                                .filter(|x| origin_of(x, r) == Some(origin))
+                                .map(|x| atlas_api::StepRef {
+                                    kind: kind_word(x.kind).into(),
+                                    position: x.position,
+                                })
+                                .collect();
+                            if !of.is_empty() {
+                                out.push(EvidenceEntry {
+                                    fact: Fact::Sourced {
+                                        count: of.len(),
+                                        steps: of,
+                                    },
+                                    origin: Some(origin),
+                                    at: Vec::new(),
+                                    precise: String::new(),
+                                });
+                            }
+                        }
+                    }
+                    let open = r
+                        .steps
+                        .as_ref()
+                        .map(|s| s.steps.iter().any(|x| !x.open.is_empty()))
+                        .unwrap_or(true);
+                    if !open && p.faults.is_empty() {
+                        out.push(measured(Fact::NothingPending, Vec::new(), p.next.clone()));
+                        continue;
+                    }
                     out.push(measured(
                         Fact::Progress {
                             established: p.established,

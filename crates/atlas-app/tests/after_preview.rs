@@ -530,3 +530,87 @@ fn a_step_s_reason_and_evidence_are_facts() {
         arity.open
     );
 }
+
+/// ATL-55.12b: a step done holds its value as a fact (the row's words), the result says why its
+/// argument list is left out, ready's evidence counts values by their source, and a call site of
+/// the function's own image opens its caller. The controls: a step not done holds no value it
+/// does not have, a function the header declares whole says nothing is left out, and nothing
+/// pending is said only where nothing is open.
+#[test]
+fn rows_status_and_ready_are_facts() {
+    use atlas_api::{Element, Fact, Held, LeftOut, Where};
+    let a = open();
+    let at = a.revision();
+    let mode = f("sceTinyTakesMode");
+    let steps = a.steps(at, &mode).expect("steps");
+    let name = steps.steps.iter().find(|s| s.kind == "name").expect("name");
+    assert_eq!(
+        name.held,
+        Some(Held::Name {
+            name: "sceTinyTakesMode".into(),
+            yours: true
+        })
+    );
+    let arity = steps
+        .steps
+        .iter()
+        .find(|s| s.kind == "arity")
+        .expect("arity");
+    assert_eq!(arity.held, None, "the count is not settled");
+    let r = a.result(at, &mode).expect("result");
+    assert!(
+        matches!(&r.left_out, Some(LeftOut::Arguments { until }) if until.contains(&Element::MostArguments)),
+        "{:?}",
+        r.left_out
+    );
+    // Control: sceTinyTakesPath's header says all its entry does.
+    let path = f("sceTinyTakesPath");
+    assert_eq!(a.result(at, &path).expect("result").left_out, None);
+    // Ready: the judgement, values by source, and what is still open.
+    let ready = steps
+        .steps
+        .iter()
+        .position(|s| s.kind == "ready")
+        .expect("ready");
+    let e = a
+        .step_evidence(
+            at,
+            &StepAt {
+                function: mode.clone(),
+                step: ready,
+            },
+        )
+        .expect("evidence");
+    assert!(e.iter().any(|x| x.fact == Fact::Judgement));
+    assert!(e.iter().any(
+        |x| matches!(&x.fact, Fact::Sourced { count, steps } if *count == steps.len() && *count > 0)
+    ));
+    assert!(
+        !e.iter().any(|x| x.fact == Fact::NothingPending),
+        "the count is open"
+    );
+    // A call site of its own image opens its caller.
+    let arity_at = steps
+        .steps
+        .iter()
+        .position(|s| s.kind == "arity")
+        .expect("arity");
+    let e = a
+        .step_evidence(
+            at,
+            &StepAt {
+                function: mode.clone(),
+                step: arity_at,
+            },
+        )
+        .expect("evidence");
+    let sites: Vec<&Where> = e
+        .iter()
+        .filter(|x| matches!(x.fact, Fact::CallSites { .. }))
+        .flat_map(|x| &x.at)
+        .collect();
+    assert!(
+        sites.iter().any(|w| matches!(w, Where::Site { opens: Some(g), .. } if g.library == mode.library && g.function.starts_with("fn_"))),
+        "{sites:?}"
+    );
+}

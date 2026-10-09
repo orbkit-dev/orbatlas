@@ -161,7 +161,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `Fact`, who says so, `Where` it is seen as a jump target, the backend's precise wording for the
   hover), arguments counted from 0; `words::facts` words them as the boards do, arguments from 1,
   and the plain check holds the card and the evidence to no key of measured/, no `#0` and no
-  firmware tag.
+  firmware tag. ATL-55.12b carries the rest of the Functions screen the same way: a step's
+  value (`Held`, the step list's rows), why the header writes less (`FunctionResult.left_out`,
+  the result's status line), ready's evidence by source (`Fact::Sourced`), a caller's site as a
+  jump (`Where::Site::opens`); the evidence column keeps to the step, the facts of the code open
+  from their line over the C.
 - **Prose** (manual pages, FreeBSD's pages) is rendered by mandoc to Markdown and shown with
   egui_commonmark. Flex or grid layout, where a form needs it, comes from egui_taffy.
 
