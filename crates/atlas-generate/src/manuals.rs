@@ -37,10 +37,9 @@ pub const UNSPECIFIED: &str = "The arguments are not known.";
 pub const RETURN_NOT_KNOWN: &str = "The return value is not known.";
 /// ERRORS where nobody listed one.
 pub const NO_ERRORS: &str = "The errors are not known.";
-/// ERRORS of an errno-wrapper that lists any (decision-17): how each is returned.
-pub const KERNEL_ERRORS: &str =
-    "On failure the function returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e, \
-     for FreeBSD's error number e: each error below is named as orbis/{file} names that value.";
+/// ERRORS of an errno-wrapper that lists any (decision-17): what it returns, in the header that
+/// names the values (owner, 2026-10-10: facts, not history).
+pub const KERNEL_ERRORS: &str = "On failure it returns one of these (orbis/{file}):";
 
 /// The file a page is written to under [`DIR`]: `man3/<name>.3`.
 pub fn file(name: &str) -> String {
@@ -399,14 +398,9 @@ impl CarriedFrom {
         }
         let lines = self.lines(name);
         let mut out = Vec::new();
-        if after {
+        // An errno-wrapper's entries follow the sentence that says what they are.
+        if after && !self.wrapper_errors(name) {
             out.push(".Pp".to_string());
-        }
-        if self.by_entry(name) {
-            out.extend(text_lines(&format!(
-                "As FreeBSD lists them for {}; which of them the console returns is not measured.",
-                self.page.reference()
-            )));
         }
         out.extend(atlas_external::freebsd_carry::for_sony(
             &lines,
@@ -419,14 +413,30 @@ impl CarriedFrom {
     }
 
     /// The origin below section `name`'s carried paragraphs, as the page's lines: whose they are,
-    /// counting them ([`Match::origin`]).
+    /// counting them ([`Match::origin`]). An errno-wrapper's ERRORS says it shorter (owner,
+    /// 2026-10-10): whose the entries are, the page and its commit, where its notice is (what
+    /// FreeBSD's licence needs, decision-40), and that which of them the console returns is not
+    /// measured.
     pub fn origin(&self, name: &str) -> Vec<String> {
         let noun = if self.by_entry(name) {
             ("entry", "entries")
         } else {
             ("paragraph", "paragraphs")
         };
+        if self.wrapper_errors(name) {
+            return text_lines(
+                &self
+                    .page
+                    .errors_origin(LICENCE_FILE, self.count(name), noun),
+            );
+        }
         text_lines(&self.page.origin_of(LICENCE_FILE, self.count(name), noun))
+    }
+
+    /// Whether section `name` is an errno-wrapper's ERRORS (decision-17), carried entry by entry
+    /// or by paragraph: the values it returns, under the sentence that names their header.
+    fn wrapper_errors(&self, name: &str) -> bool {
+        name == "ERRORS" && self.kernel.is_some()
     }
 }
 
@@ -684,9 +694,6 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
         out.extend(text_lines(
             &KERNEL_ERRORS.replace("{file}", crate::kernel_error::FILE),
         ));
-        if !errors.is_empty() {
-            out.push(".Pp".into());
-        }
     }
     if errors.is_empty() {
         if !carries("ERRORS") {

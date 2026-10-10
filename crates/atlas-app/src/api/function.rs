@@ -317,11 +317,9 @@ pub fn take_of(
                 _ => ("errors", CarrySection::Errors),
             };
             let (s, m) = section(slug)?;
-            // decision-17: FreeBSD's ERRORS is proposed for a measured errno-wrapper alone, each
-            // error as the value it returns; another function's errors are not deduced.
-            if x.kind == Kind::Errors && !s.by_entry {
-                return None;
-            }
+            // decision-17: a measured errno-wrapper's ERRORS is proposed entry by entry, each error
+            // as the value it returns; another function matched to a page is proposed the page's
+            // ERRORS as written, paragraph by paragraph, as before ATL-57 (owner, 2026-10-10).
             let value = if s.by_entry {
                 let n = s.paragraphs.iter().filter(|p| p.paragraph.default).count();
                 format!(

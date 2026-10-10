@@ -93,10 +93,12 @@ A function measured as an errno-wrapper returns `0x80020000 | errno` where FreeB
 `errno`. Its errors step proposes the ERRORS of the FreeBSD page matched to it, each error as the
 value a caller gets back: *EINVAL* as `ORBIS_KERNEL_ERROR_EINVAL`, `0x80020016`, with FreeBSD's
 text, on the manual page. **Enter** takes what is ticked there: every entry that names no argument
-the function lacks, unless you untick some; once pulled, each is ticked one by one. The manual page lists them so, says they are FreeBSD's list, and that which of
-them the console returns is not measured ([What is generated](generated.md)). An error you add
-yourself to such a function must be one of FreeBSD's. No other function is proposed its errors:
-what Sony's own functions return is yours to name.
+the function lacks, unless you untick some; once pulled, each is ticked one by one. The manual
+page lists them under *On failure it returns one of these (orbis/kernel_error.h):* and says under
+them whose they are, from which page, and that which of them the console returns is not measured
+([What is generated](generated.md)). An error you add yourself to such a function must be one of
+FreeBSD's. Another function matched to a FreeBSD page is proposed that page's ERRORS as FreeBSD
+writes it, paragraph by paragraph; what Sony's own functions return is yours to name.
 
 ## Every step
 

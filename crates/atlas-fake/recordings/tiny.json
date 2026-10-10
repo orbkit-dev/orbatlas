@@ -90467,12 +90467,7 @@
                 ],
                 "preview": [
                   "ERRORS",
-                  "     On failure the function returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e,",
-                  "     for FreeBSD's error number e: each error below is named as",
-                  "     orbis/kernel_error.h names that value.",
-                  "",
-                  "     As FreeBSD lists them for sceTinyErrnoWrapper(2); which of them the",
-                  "     console returns is not measured.",
+                  "     On failure it returns one of these (orbis/kernel_error.h):",
                   "",
                   "     ORBIS_KERNEL_ERROR_EINVAL (0x80020016)",
                   "                        The x argument is negative.",
@@ -90480,10 +90475,9 @@
                   "     ORBIS_KERNEL_ERROR_EAGAIN (0x80020023)",
                   "                        The synthetic module is busy.",
                   "",
-                  "     The two entries above are FreeBSD's, from its page sceTinyErrnoWrapper(2)",
-                  "     (lib/libc/sys/sceTinyErrnoWrapper.2) at 000000000000, matched to the",
-                  "     function by measurement (its name). They describe FreeBSD's function;",
-                  "     Sony's behaviour is not measured.  Its notice is in man/LICENSE-FreeBSD."
+                  "     The two entries above are FreeBSD's, from sceTinyErrnoWrapper(2) at",
+                  "     000000000000; its notice is in man/LICENSE-FreeBSD.  Which of them the",
+                  "     console returns is not measured."
                 ],
                 "refused": [],
                 "by_entry": true
@@ -300488,15 +300482,7 @@
             },
             {
               "kind": "added",
-              "text": "On failure the function returns ORBIS\\_KERNEL\\_ERROR(e), 0x80020000 | e, for"
-            },
-            {
-              "kind": "added",
-              "text": "FreeBSD's error number e: each error below is named as orbis/kernel\\_error.h"
-            },
-            {
-              "kind": "added",
-              "text": "names that value."
+              "text": "On failure it returns one of these (orbis/kernel\\_error.h):"
             },
             {
               "kind": "same",
@@ -300803,10 +300789,7 @@
               "On failure it returns 0x80020000 | errno.",
               "The return value is 32 bits wide.",
               ".Sh ERRORS",
-              "On failure the function returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e, for",
-              "Free\\&BSD's error number e: each error below is named as orbis/kernel_error.h",
-              "names that value.",
-              ".Pp",
+              "On failure it returns one of these (orbis/kernel_error.h):",
               ".Bl -tag -width Er",
               ".It Bq Er \"SCE_KERNEL_ERROR_EATLAS\"",
               "atlas: an error.",
@@ -300905,9 +300888,7 @@
               "",
               "# ERRORS",
               "",
-              "On failure the function returns ORBIS\\_KERNEL\\_ERROR(e), 0x80020000 | e, for",
-              "FreeBSD's error number e: each error below is named as orbis/kernel\\_error.h",
-              "names that value.",
+              "On failure it returns one of these (orbis/kernel\\_error.h):",
               "",
               "\\[`SCE_KERNEL_ERROR_EATLAS`]",
               "",

@@ -142,9 +142,9 @@ fn page_of(c: &CarryView) -> Option<String> {
     Some(m.split(',').next().unwrap_or(m).trim().to_string())
 }
 
-/// What `kind`'s step may pull of `c`, its ticks the viewer's own where nothing is carried yet.
-/// An ERRORS that is no errno-wrapper's is pulled through FreeBSD's page alone (decision-17: its
-/// errors are not deduced).
+/// What `kind`'s step may pull of `c`, its ticks the viewer's own where nothing is carried yet: an
+/// errno-wrapper's ERRORS entry by entry, as the values it returns (decision-17), another
+/// function's paragraph by paragraph, as FreeBSD's page writes them.
 pub fn pulling(c: &CarryView, kind: &str, ticks: Option<&Ticks>) -> Option<Pulling> {
     let section = match kind {
         "doc" => CarrySection::Description,
@@ -152,7 +152,7 @@ pub fn pulling(c: &CarryView, kind: &str, ticks: Option<&Ticks>) -> Option<Pulli
         _ => return None,
     };
     let s = c.sections.iter().find(|s| s.section == section)?;
-    if s.paragraphs.is_empty() || (section == CarrySection::Errors && !s.by_entry) {
+    if s.paragraphs.is_empty() {
         return None;
     }
     let page = page_of(c)?;
@@ -1305,5 +1305,48 @@ mod tests {
         );
         // Control: nothing ticked takes nothing.
         assert_eq!(None, pulling_of(&[], &["p1"], false).edit(&f, Some(&take)));
+    }
+
+    /// ATL-57's correction (owner, 2026-10-10): an ERRORS that is no errno-wrapper's is pulled
+    /// paragraph by paragraph, as FreeBSD's page writes it, as before ATL-57; a wrapper's entry by
+    /// entry. The control: a section with no paragraph pulls nothing.
+    #[test]
+    fn an_errors_section_that_is_no_wrapper_s_is_pulled_by_paragraph() {
+        let f = FunctionId {
+            library: "l".into(),
+            function: "n".into(),
+        };
+        let paragraph = |id: &str| atlas_api::Paragraph {
+            id: id.into(),
+            rendered: vec![format!("{id} text")],
+            ticked: true,
+            default: true,
+            lacking: vec![],
+            refused: None,
+            error: None,
+        };
+        let view = |paragraphs: Vec<atlas_api::Paragraph>, by_entry: bool| CarryView {
+            function: f.clone(),
+            matched: Some("rename(2), matched by its name".into()),
+            missing: None,
+            sections: vec![atlas_api::CarriedSection {
+                section: CarrySection::Errors,
+                title: "ERRORS".into(),
+                carried: false,
+                paragraphs,
+                preview: vec![],
+                refused: vec![],
+                by_entry,
+            }],
+        };
+        let c = view(vec![paragraph("p1"), paragraph("p2")], false);
+        let p = pulling(&c, "errors", None).expect("pulled by paragraph");
+        assert!(!p.by_entry);
+        assert_eq!(vec!["p1".to_string(), "p2".into()], p.defaults);
+        assert_eq!("Paragraphs 1 to 2 of FreeBSD's ERRORS", p.words());
+        assert!(
+            pulling(&view(vec![], false), "errors", None).is_none(),
+            "control"
+        );
     }
 }

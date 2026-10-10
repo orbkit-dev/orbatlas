@@ -162,6 +162,24 @@ impl Match {
     }
 }
 
+impl Match {
+    /// The origin below an errno-wrapper's ERRORS (decision-17; owner, 2026-10-10: facts, not
+    /// history): whose the `n` entries or paragraphs (`noun`) are, from which page at which
+    /// commit, where its notice is, and that which of them the console returns is not measured.
+    pub fn errors_origin(&self, licence_file: &str, n: usize, noun: (&str, &str)) -> String {
+        let whose = match n {
+            1 => format!("The {} above is", noun.0),
+            n => format!("The {} {} above are", count(n), noun.1),
+        };
+        format!(
+            "{whose} FreeBSD's, from {} at {}; its notice is in man/{licence_file}. Which of \
+             them the console returns is not measured.",
+            self.reference(),
+            self.short(),
+        )
+    }
+}
+
 /// `n` in words to ten, in figures above.
 fn count(n: usize) -> String {
     const WORDS: [&str; 11] = [

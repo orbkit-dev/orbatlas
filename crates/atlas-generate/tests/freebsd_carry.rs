@@ -342,8 +342,9 @@ fn words(text: &str) -> String {
 // --- the page ------------------------------------------------------------------------------------
 
 /// decision-17: sceKernelUnlink, a measured errno-wrapper, carrying ERRORS entry by entry: the
-/// entry chosen, its error as its constant and the value the function returns, under a lead that
-/// says how each is returned and that they are FreeBSD's list; orbis/kernel_error.h in SYNOPSIS;
+/// entry chosen, its error as its constant and the value the function returns, under one sentence
+/// naming the header and over one saying whose they are and that which is returned is not
+/// measured; orbis/kernel_error.h in SYNOPSIS;
 /// the entry not chosen left out; mandoc's lint passes. The controls: the same function no
 /// errno-wrapper keeps FreeBSD's name; ERRORS carried by paragraph on the wrapper is written as
 /// the values too.
@@ -366,15 +367,20 @@ fn an_errno_wrappers_errors_are_written_as_the_values_it_returns() {
         "{errors}"
     );
     let read = joined(errors);
+    // Owner, 2026-10-10: one sentence over the list, one under it: facts, not history.
     assert!(
-        read.contains("returns ORBIS_KERNEL_ERROR(e), 0x80020000 | e"),
+        read.contains("On failure it returns one of these (orbis/kernel_error.h):"),
         "{read}"
     );
     assert!(
-        read.contains("As Free\\&BSD lists them for unlink(2)"),
+        read.contains(
+            "The entry above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its notice is in \
+             man/LICENSE-Free\\&BSD. Which of them the console returns is not measured."
+        ),
         "{read}"
     );
-    assert!(read.contains("The entry above is Free\\&BSD's"), "{read}");
+    assert!(!read.contains("As Free\\&BSD lists them"), "{read}");
+    assert!(!read.contains("matched to the function"), "{read}");
     assert!(
         !errors.contains("EBADF") && !errors.contains("Bq Er"),
         "{errors}"
@@ -446,6 +452,20 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
     for name in ["DESCRIPTION", "ERRORS"] {
         let s = section(&text, name);
         let read = joined(s);
+        // sceKernelUnlink is an errno-wrapper: its ERRORS says whose it is shorter (decision-17;
+        // owner, 2026-10-10), its notice still named.
+        if name == "ERRORS" {
+            assert!(
+                read.contains(
+                    "The paragraph above is Free\\&BSD's, from unlink(2) at c0ffee00c0ff; its \
+                     notice is in man/LICENSE-Free\\&BSD. Which of them the console returns is \
+                     not measured."
+                ),
+                "{s}"
+            );
+            assert!(!read.contains("matched to the function"), "{s}");
+            continue;
+        }
         assert!(
             read.contains("The paragraph above is Free\\&BSD's, from its page unlink(2)"),
             "{s}"

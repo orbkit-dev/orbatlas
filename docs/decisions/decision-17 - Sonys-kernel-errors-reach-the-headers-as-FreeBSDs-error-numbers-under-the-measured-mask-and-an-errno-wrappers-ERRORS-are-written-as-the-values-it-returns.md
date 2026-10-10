@@ -43,15 +43,21 @@ are not deduced (ATL-58). Constants in general reach the headers later, by a dec
   from the transposed page as any carried section is (decision-40), its notice with it. A carry by
   paragraph of such a function's ERRORS still reads, and is written by entry at its next edit.
 - **The manual page shows them so.** Each error a measured errno-wrapper's ERRORS lists, carried or
-  its own (`errors`), is written `ORBIS_KERNEL_ERROR_EINVAL (0x80020016)`, under a fixed sentence
-  saying how the value is made, and orbis/kernel_error.h joins SYNOPSIS. Carried entries are said
-  to be FreeBSD's list, which of them the console returns not measured.
+  its own (`errors`), is written `ORBIS_KERNEL_ERROR_EINVAL (0x80020016)`, under one sentence
+  naming the header (`On failure it returns one of these (orbis/kernel_error.h):`), and
+  orbis/kernel_error.h joins SYNOPSIS. Under carried entries one sentence says whose they are, from
+  which page at which commit, where the page's notice is, and that which of them the console
+  returns is not measured (`The entry above is FreeBSD's, from munmap(2) at 5ed7eb0d97ba; its
+  notice is in man/LICENSE-FreeBSD. Which of them the console returns is not measured.`; owner,
+  2026-10-10: facts, not history).
 - **check.** An entry by entry carry on a function that is no measured errno-wrapper is refused
   (`carry-errors-not-errno-wrapper`); a wrapper's error errno.h does not define, carried or its own,
   is refused (`unknown-errno`); an entry the page does not list (`carry-error-gone`) and one naming
   a parameter the function lacks (`carry-unknown-parameter`) are refused as a paragraph is.
-- **No proposal for anything else.** A function that is no measured errno-wrapper is proposed no
-  ERRORS; what it returns is a person's to name (ATL-58).
+- **Anything else as before.** A function that is no measured errno-wrapper, matched to a FreeBSD
+  page, is proposed the page's ERRORS as FreeBSD writes it, paragraph by paragraph (ps4-abi
+  decision-40), never as values it returns; a code Sony's own function returns is a person's to
+  name (ATL-58). (Corrected 2026-10-10: the owner never asked for no proposal there.)
 
 ## Alternatives
 

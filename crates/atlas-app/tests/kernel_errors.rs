@@ -4,8 +4,8 @@
 //! orbatlas decision-17, ATL-57: the ERRORS step of a measured errno-wrapper, over the synthetic
 //! project of atlas_app::tiny: tiny's sceTinyErrnoWrapper and the page written
 //! for it, matched by its name. FreeBSD's ERRORS is proposed, each entry as its constant and the
-//! value the function returns; accepted whole or entry by entry; the manual page shows them so. The control: a
-//! function that is no errno-wrapper, matched to the same page, is proposed nothing.
+//! value the function returns; accepted whole or entry by entry; the manual page shows them so. A function that is no
+//! errno-wrapper, matched to the same page, is proposed the page's ERRORS as written.
 //!
 //! ⚠ The project is the working directory while it is open (its paths are relative to it): every
 //! test of this binary opens the same one.
@@ -208,9 +208,20 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
         .expect("errors");
     assert_eq!(errors.origin, Some(Origin::Freebsd));
 
-    // Control: a function that is no errno-wrapper, matched to the same page by a person, is
-    // proposed nothing, and its ERRORS is the page's paragraphs.
+    // A function that is no errno-wrapper, matched to the same page by a person, is proposed
+    // the page's ERRORS as FreeBSD writes it, paragraph by paragraph, never as the values it
+    // returns (owner, 2026-10-10: ATL-57 never asked for no proposal here).
     let path = f(tiny::TINY_PAGE);
+    let errors_take = |a: &dyn Atlas| {
+        a.steps(a.revision(), &path)
+            .expect("steps")
+            .steps
+            .into_iter()
+            .find(|s| s.kind == "errors")
+            .expect("an errors step")
+            .take
+    };
+    let before = errors_take(&a);
     run(
         &mut a,
         Edit::FreebsdPage {
@@ -228,13 +239,24 @@ fn an_errno_wrappers_errors_are_proposed_as_the_values_it_returns() {
     )
     .expect("matched");
     let at = a.revision();
-    let steps = a.steps(at, &path).expect("steps");
-    let errors = steps
-        .steps
-        .iter()
-        .find(|s| s.kind == "errors")
-        .expect("an errors step");
-    assert!(errors.take.is_none(), "{:?}", errors.take);
+    let take = errors_take(&a).expect("FreeBSD's ERRORS proposed as written");
+    assert_eq!(
+        take.value,
+        format!("ERRORS of {}(2)", tiny::TINY_ERRNO_PAGE),
+        "{take:?}"
+    );
+    assert_eq!(take.origin, Origin::Freebsd);
+    assert_eq!(
+        take.edit,
+        Edit::Carry {
+            function: path.clone(),
+            section: CarrySection::Errors,
+            carried: true,
+            chosen: None,
+        }
+    );
+    // Control: the proposal is the matched page's; before the match it was not this one.
+    assert_ne!(before.as_ref().map(|t| &t.value), Some(&take.value));
     let carry = a.carry(at, &path).expect("the carry");
     let s = carry
         .sections
